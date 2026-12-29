@@ -2,11 +2,14 @@
 
 import type { AgentSessionLatestTurn } from '../../../agent-session/agent-session-wire'
 import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/agent-session-turn-record'
+import { readAutomaticSwitchNote } from '../../../agent-session/journal/automatic-switch-note'
+import { agentJournalSubmissionKey } from '../../../agent-session/journal/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { readAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
 import type {
   AgentJournalItemBody,
-  AgentJournalRenderItem
+  AgentJournalRenderItem,
+  AgentJournalSubmission
 } from '../../../agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCardSubmission } from '../../../agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionUsageLimit } from '../../../agent-session/failures/agent-session-usage-limit'
@@ -26,6 +29,87 @@ export const isNativeChatUsageLimitContinue = (body: AgentJournalItemBody): bool
   body.blocks.length === 1 &&
   body.blocks[0].type === 'text' &&
   body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+
+function automaticRetries(submissions: readonly AgentJournalSubmission[]) {
+  const retries = new Map<string, string | null>()
+  for (const input of submissions) {
+    if (input.origin === 'client' || input.source || input.queuedMessageId) {
+      continue
+    }
+    const root = input.usageLimitContinuation?.turnItemId
+    if (root || input.origin === 'host') {
+      retries.set(agentJournalSubmissionKey(input.clientMessageId), root ?? null)
+      if (root && input.providerItemId && !retries.has(input.providerItemId)) {
+        retries.set(input.providerItemId, root)
+      }
+    }
+  }
+  return retries
+}
+
+/** Onward notes name the original cut. Only its immediately preceding automatic retry moved too. */
+export function automaticSwitchMovedTurnItemIds(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[],
+  anchors: ReadonlyMap<string, string>,
+  latestTurn: AgentSessionLatestTurn | null | undefined
+): ReadonlySet<string> {
+  const moved = new Set<string>()
+  let retries: ReturnType<typeof automaticRetries> | undefined
+  let previousRoot: string | undefined
+  let opener: AgentJournalRenderItem | undefined
+  let turn: AgentJournalRenderItem | AgentSessionLatestTurn | undefined
+  const previous = latestTurn?.unloadedPrevious
+  for (const item of items) {
+    if (!isRootAgentJournalItem(item)) {
+      continue
+    }
+    const scope = item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
+    if (item.body.kind === 'message' && item.body.role === 'user') {
+      if (!turn || scope !== turn.itemId) {
+        opener = item
+        turn = undefined
+      }
+    } else if (anchors.has(item.itemId)) {
+      turn = item
+    } else if (!turn && latestTurn && scope === latestTurn.itemId) {
+      turn = latestTurn
+    } else if (!turn && previous && scope === previous.itemId) {
+      turn = previous
+    }
+    if (item.body.kind !== 'status') {
+      continue
+    }
+    const note = readAutomaticSwitchNote(item.itemId, item.body.text)
+    if (!note) {
+      continue
+    }
+    if (note.move) {
+      moved.add(note.turnItemId)
+      if (note.onward && turn) {
+        retries ??= automaticRetries(submissions)
+        const anchor = anchors.get(turn.itemId)
+        const id =
+          anchor === turn.itemId
+            ? ('turn' in turn ? turn.turn : readAgentJournalTurn(turn.body))?.userItemId
+            : anchor
+        const root = id && retries.get(id)
+        const hostRetry =
+          root === null &&
+          (!previousRoot || previousRoot === note.turnItemId) &&
+          opener &&
+          id === opener.itemId &&
+          isNativeChatUsageLimitContinue(opener.body)
+        if (root === note.turnItemId || hostRetry) {
+          moved.add(turn.itemId)
+        }
+      }
+    }
+    previousRoot = note.turnItemId
+    turn = undefined
+  }
+  return moved
+}
 
 /** The limit a row reports, when it is a usage-limit row. */
 export function nativeChatUsageLimitOfRow(

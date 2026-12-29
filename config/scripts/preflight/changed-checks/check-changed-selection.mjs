@@ -48,6 +48,7 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
 
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
 const RATCHET_INPUTS = {
+  'check-area-direction-ratchet.mjs': ['src/', 'mobile/'],
   'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
   'check-compat-tag-ratchet.mjs': ['src/', 'mobile/', 'cloud/'],
   'check-daemon-blocking-call-ratchet.mjs': ['src/main/'],
@@ -71,6 +72,7 @@ const RATCHET_INPUTS = {
     'config/main-blocking-worker-entries.json',
     'config/scripts/static-analysis/process-boundaries/main-blocking-source-paths.mjs'
   ],
+  'check-method-missing-ratchet.mjs': ['src/', 'mobile/src/'],
   'check-mobile-react-compiler-hazard-ratchet.mjs': [
     'mobile/app/',
     'mobile/src/',
@@ -473,6 +475,7 @@ export function selectTypecheckProjects(files) {
 
 // These scans exclude main and shared unit tests from their inputs.
 const PRODUCT_RATCHETS = new Set([
+  'check-area-direction-ratchet.mjs',
   'check-render-write-ratchet.mjs',
   'check-bot-card-field-reader-ratchet.mjs',
   'check-compat-tag-ratchet.mjs',
@@ -484,6 +487,7 @@ const PRODUCT_RATCHETS = new Set([
   'check-layout-writer-ratchets.mjs',
   'check-main-sync-spawn-ratchet.mjs',
   'check-memo-translate-subscription-ratchet.mjs',
+  'check-method-missing-ratchet.mjs',
   'check-raw-tab-list-read-ratchet.mjs',
   'check-recurring-timer-ratchet.mjs',
   'check-repo-host-read-ratchet.mjs',

@@ -44,11 +44,13 @@ export async function runCreatePrIntentBranchPrep({
     return false
   }
 
-  if (!snapshot.memberProof && snapshot.entries.some(isStageableStatusEntry)) {
+  if (!snapshot.memberProof && snapshot.entries.length > 0) {
     const { worktreeId, worktreePath, target: repoTarget, connectionId } = operationTarget
     try {
       // The pull request must hold the edits on screen, as with the Stage buttons.
-      await saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget, connectionId }, 'all')
+      await saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget, connectionId }, 'all', {
+        includeStaged: true
+      })
     } catch (error) {
       if (!abortIfStale()) {
         setCreatePrIntentNotice({
@@ -195,8 +197,8 @@ export async function runCreatePrIntentBranchPrep({
   }
   if (!committed) {
     // Failed hooks may rewrite tracked files; restage their outputs so Create PR retries retain those changes.
-    if ((await refreshIntentSnapshot()) && !member) {
-      await stageLatestIntentPaths()
+    if ((await refreshIntentSnapshot('commit-failed')) && !member) {
+      await stageLatestIntentPaths('commit-failed')
     }
     if (abortIfStale()) {
       return false

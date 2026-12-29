@@ -2,6 +2,7 @@ import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -45,8 +46,10 @@ export function YoloPermissionsControl({
     }
   }
 
+  const showOverrideWarning = !yoloPermissions && !fullAccessBlocked && fullAccessAgents.length > 0
+
   return (
-    <div className="shrink-0 space-y-3 border-t border-border pt-4">
+    <div className="shrink-0 border-t border-border pt-4">
       <div className="flex items-center justify-between gap-6">
         <label htmlFor={switchId} className="min-w-0 cursor-pointer space-y-0.5">
           <span className="block text-sm font-medium text-foreground">
@@ -71,53 +74,55 @@ export function YoloPermissionsControl({
           onCheckedChange={(checked) => onYoloPermissionsChange?.(checked)}
         />
       </div>
-      {!yoloPermissions && !fullAccessBlocked && fullAccessAgents.length > 0 && (
-        <div
-          role="status"
-          className="scrollbar-sleek max-h-48 space-y-3 overflow-y-auto rounded-lg border border-status-warning-border bg-status-warning-background px-4 py-3 text-xs text-foreground"
-        >
-          <p>
-            {t(
-              'components.onboarding.yoloPermissions.overrideDescription',
-              'These agents can still run commands and edit files without asking. Their individual settings override Yolo mode.'
-            )}
-          </p>
-          {fullAccessAgents.map((agent) => (
-            <div key={agent} className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium">
-                {t(
-                  'components.onboarding.yoloPermissions.fullAccessOverride',
-                  '{{agent}} still has full access',
-                  { agent: getAgentLabel(agent) }
-                )}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={saving}
-                aria-label={t(
-                  'components.onboarding.yoloPermissions.useAgentOwnSettings',
-                  'Use {{agent}}’s own settings',
-                  { agent: getAgentLabel(agent) }
-                )}
-                onClick={() => void handleUseOwnSettings(agent)}
-              >
-                {t('components.onboarding.yoloPermissions.useOwnSettings', 'Use own settings')}
-              </Button>
-            </div>
-          ))}
+      <Collapse open={showOverrideWarning}>
+        <div className="pt-3">
+          <div
+            role="status"
+            className="scrollbar-sleek max-h-48 space-y-3 overflow-y-auto rounded-lg border border-status-warning-border bg-status-warning-background px-4 py-3 text-xs text-foreground"
+          >
+            <p>
+              {t(
+                'components.onboarding.yoloPermissions.overrideDescription',
+                'These agents can still run commands and edit files without asking. Their individual settings override Yolo mode.'
+              )}
+            </p>
+            {fullAccessAgents.map((agent) => (
+              <div key={agent} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium">
+                  {t(
+                    'components.onboarding.yoloPermissions.fullAccessOverride',
+                    '{{agent}} still has full access',
+                    { agent: getAgentLabel(agent) }
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={saving}
+                  aria-label={t(
+                    'components.onboarding.yoloPermissions.useAgentOwnSettings',
+                    'Use {{agent}}’s own settings',
+                    { agent: getAgentLabel(agent) }
+                  )}
+                  onClick={() => void handleUseOwnSettings(agent)}
+                >
+                  {t('components.onboarding.yoloPermissions.useOwnSettings', 'Use own settings')}
+                </Button>
+              </div>
+            ))}
+          </div>
         </div>
-      )}
-      {error && (
-        <p role="alert" className="text-xs text-destructive">
+      </Collapse>
+      <Collapse open={error}>
+        <p role="alert" className="pt-3 text-xs text-destructive">
           {t(
             'components.onboarding.yoloPermissions.saveError',
             'Could not change permissions. Try again.'
           )}
         </p>
-      )}
-      <p className="text-xs text-muted-foreground">
+      </Collapse>
+      <p className="mt-3 text-xs text-muted-foreground">
         {yoloPermissions
           ? t(
               'components.onboarding.yoloPermissions.overridePrecedence',

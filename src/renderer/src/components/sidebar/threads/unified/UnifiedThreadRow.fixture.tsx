@@ -129,7 +129,7 @@ const rows = (
       })
       useUnifiedThreads.setState({
         ...NO_UNIFIED_THREADS,
-        threadPanes: new Set(STATES.map((thread) => thread.paneKey))
+        threadPanes: new Map(STATES.map((thread) => [thread.paneKey, 'open']))
       })
     },
     render: () => {

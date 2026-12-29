@@ -3209,10 +3209,13 @@
       "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
       "retry": "Try again",
       "unlinkTitle": "Unlink {{name}} on {{service}}?",
+      "unlinkNoteTeams": "Bots shared with you won’t know it’s you there, and your own bots there stop answering until you sign in to Microsoft again.",
       "unlinkNoteWorkspace": "Bots shared with you won’t know it’s you in that workspace.",
       "unlinkNote": "Bots shared with you won’t know it’s you on {{service}}.",
       "slackOff": "Linking Slack isn’t available yet.",
-      "unlinkTitleIn": "Unlink {{name}} in {{workspace}}?"
+      "unlinkTitleIn": "Unlink {{name}} in {{workspace}}?",
+      "unlinkTitleService": "Unlink {{service}}?",
+      "linkedOn": "Linked {{date}}"
     },
     "integrations": {
       "gitea": {
@@ -3570,22 +3573,6 @@
           "lan": "lan",
           "noRoute": "no route to host",
           "terminal": "terminal"
-        }
-      },
-      "animationOffload": {
-        "copy": "Spinners and pulses keep moving without waking the whole window for each frame. This uses less CPU and battery while agents work. Restart to apply.",
-        "killSwitched": "Paused by Orca for all users because of a known problem.",
-        "paused": "Paused for this version after graphics crashes. Turn it off and on again to retry.",
-        "active": "Active in this session.",
-        "restartBanner": "Restart Orca to apply the change.",
-        "restartNow": "Restart now",
-        "title": "Native animations",
-        "description": "Uses less CPU and battery for spinners and other loading animations.",
-        "kw": {
-          "spinner": "spinner",
-          "animation": "animation",
-          "battery": "battery",
-          "cpu": "cpu"
         }
       },
       "unifiedSidebar": {
@@ -5007,7 +4994,8 @@
           "branch": "was {{branch}}",
           "mr": "was MR !{{number}}",
           "pr": "was PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "The setup script or its run setting was changed elsewhere. Check it, then create again."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Failed to upload dropped files.",
@@ -9452,10 +9440,6 @@
           "openTerminalWarning_one": "{{count}} open terminal in this project will be closed.",
           "openTerminalWarning_other": "{{count}} open terminals in this project will be closed."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Hide from sidebar",
-          "88d402b71d": "Onboarding checklist"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Show less",
           "showMore_one": "Show {{count}} more line",
@@ -10724,8 +10708,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Finish the core workflows that make Orca useful for parallel agent work.",
-            "48a9e5ef2d": "Getting started",
-            "f3b5ffb2a6": "Hide checklist"
+            "48a9e5ef2d": "Getting started"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} of {{value1}} setup steps complete"
@@ -23106,7 +23089,6 @@
       "errors": {
         "hostChangedInFlight": "The host changed while {{method}} was in flight; refresh to see whether it ran.",
         "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues.",
-        "quickOpenUpdateRequired": "Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.",
         "remoteDownloadUpdateRequired": "Remote file download requires a newer Orca server. Update the headless server and try again."
       },
       "repoHooks": {
@@ -24458,13 +24440,11 @@
         "percentLabel": "Context {{percent}}% used",
         "title": "Context",
         "estimated": "Estimated from the last response.",
-        "deferredNote": "Loaded on demand. Not counted in the used total.",
+        "onDemand": "On demand, not counted",
         "categories": {
           "systemPrompt": "System prompt",
           "systemTools": "System tools",
-          "deferredSystemTools": "System tools (deferred)",
           "mcpTools": "MCP tools",
-          "deferredMcpTools": "MCP tools (deferred)",
           "mcpInstructions": "MCP instructions",
           "customAgents": "Custom agents",
           "memoryFiles": "Memory files",
@@ -25533,7 +25513,12 @@
       },
       "workerDock": {
         "commandOutputPending": "No output yet.",
+        "commandUnavailable": "Command unavailable",
         "copyCommand": "Copy command",
+        "copyFailed": "Couldn't copy",
+        "loadingCommand": "Loading command",
+        "output": "Output",
+        "preview": "Preview",
         "notNow": "Not now",
         "retry": "Retry",
         "dismiss": "Dismiss",
@@ -26323,6 +26308,7 @@
         "bareGitHubReferencesSearchPreview": "preview"
       },
       "voice": {
+        "setupFailed": "Could not set up dictation.",
         "dictationLanguage": {
           "unsupported": "{{model}} doesn't support {{language}}, so it detects the language itself.",
           "auto": "Auto-detect",
@@ -26403,6 +26389,7 @@
             "parakeetV3": "Fast. {{languages}} European languages.",
             "parakeetV2": "Fast. English only, and the most accurate at it.",
             "parakeetUnifiedEn": "English only. Words appear as you speak.",
+            "qwen3Asr": "Automatically detects {{languages}} languages, including Cantonese and Hindi.",
             "whisperTiny": "Smallest download. Good for trying dictation out.",
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
@@ -26547,7 +26534,8 @@
         }
       },
       "repositoryHooks": {
-        "availableEnvVars": "Available environment variables"
+        "availableEnvVars": "Available environment variables",
+        "saveFailed": "The hook settings for {{name}} may not have been saved. Check them and try again."
       },
       "RepositoryHooksSection": {
         "folderRunPolicyDescription": "Default behavior when a new workspace is created.",
@@ -28502,8 +28490,6 @@
       "title": "Match Claude Code to your Orca theme?",
       "description": "Claude Code on this computer would use your terminal colors and follow theme changes, including outside Orca. You can change this in Settings.",
       "accept": "Match theme",
-      "accepted": "Claude Code theme sync is on",
-      "acceptedDescription": "New Claude Code sessions on this computer use your Orca theme.",
       "decline": "No thanks",
       "failed": "Could not turn on Claude Code theme sync",
       "failedDescription": "Turn it on in Settings."
@@ -28668,7 +28654,6 @@
       "couldNotCheck": "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
       "staysOnProfile": "This chat stays on {{from}}. New chats use {{to}}.",
-      "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
       "onwardStopped": "{{from}} is signed out, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
     },
     "wslAccountNotApplied": {
@@ -29486,6 +29471,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "Waiting for local agent CLI update to finish"
+    },
     "releaseNotReady": {
       "title": "No update yet"
     },
@@ -30035,7 +30023,11 @@
       "earlierMoveWaitsForText": "An earlier move to the {{distro}} host waits for unsaved changes. Save or undo your unsaved changes. If a file is not open, reopen the changes view where you edited it, such as All Changes.",
       "unsavedTextNotKept": "Nothing was moved, because the move could not keep some unsaved changes. Save or undo your unsaved changes. If a file is not open, reopen the changes view where you edited it, such as All Changes.",
       "finishedEarlierMove": "Orca finished an earlier move to the {{distro}} host. Choose Check again to move the remaining projects now.",
-      "distroReplacedOrImported": "{{distro}} was replaced, restored or imported again since Orca last used it. If it is the distro you want, choose Move to host and your projects go on there. If not, remove the host from Orca. Nothing in the distro is deleted."
+      "distroReplacedOrImported": "{{distro}} was replaced, restored or imported again since Orca last used it. If it is the distro you want, choose Move to host and your projects go on there. If not, remove the host from Orca. Nothing in the distro is deleted.",
+      "autoMovedNoticeChats_one": "Your open chat is still on this computer. Find it in the sidebar under Moved to WSL hosts.",
+      "autoMovedNoticeChats_other": "Your open chats are still on this computer. Find them in the sidebar under Moved to WSL hosts.",
+      "showChats_one": "Show chat",
+      "showChats_other": "Show chats"
     },
     "bridgePrompt": {
       "label": "Move projects to the {{distro}} host",
@@ -30445,6 +30437,8 @@
       "terminalEqualizePaneSizes": "Equalize panes",
       "terminalExpandPane": "Expand / collapse pane",
       "chatFind": "Find in chat",
+      "chatIncreaseEffort": "Increase reasoning effort",
+      "chatDecreaseEffort": "Decrease reasoning effort",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",
@@ -30541,11 +30535,6 @@
       "title": "Restart Orca in Safe Graphics Mode?",
       "message": "Orca's graphics process has crashed repeatedly.",
       "detail": "Safe graphics mode disables hardware acceleration and WebGL for this Orca version. Terminals and 3D content may render more slowly. Keep Running leaves graphics settings unchanged."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "Restart",
-      "title": "Restart Orca Without Native Animations?",
-      "detail": "Native animations are experimental and may be the cause. They stay off from the next start until Orca is updated or you turn them on again in Settings."
     }
   },
   "localBuild": {
@@ -31051,7 +31040,8 @@
     "contactGroup": "Bot group",
     "contactBot": "Bot",
     "reasoning": "Reasoning",
-    "openInTerminal": "Open in terminal",
+    "commandNotRunnable": "Command can’t run",
+    "otherAgents": "Other agents",
     "terminalIgnoresModel": "{{agent}} uses its own model in the terminal. Your pick applies to chats.",
     "bots": "Bots",
     "models": "Models",
@@ -32790,6 +32780,7 @@
       "hostNeedsUpdate": "Your Orca needs an update before {{bot}} can do this.",
       "errors": {
         "notFound": "This webhook was deleted.",
+        "goneOrNotShared": "This webhook was deleted or isn’t shared with you.",
         "unavailable": "Webhooks aren’t available right now.",
         "signedOut": "Paused while signed out of Orca."
       },
@@ -33059,7 +33050,8 @@
         "settingUp": "Setting up",
         "reconnectAccount": "Reconnect {{email}}",
         "chooseAccounts": "Choose accounts…",
-        "accounts": "Accounts"
+        "accounts": "Accounts",
+        "whoNoteOwner": "Anyone who can ask {{name}} can have it read and send {{owner}}’s email, calendar and files."
       },
       "copied": "Copied. Send it to your Google admin.",
       "share": {
@@ -35214,7 +35206,7 @@
     "teamShare": {
       "addLabel": "Add people",
       "done": "Done",
-      "emailNotSent": "Email not sent yet",
+      "emailNotSent": "Email not sent",
       "invite": "Invite {{email}}",
       "inviteActions": "Invite actions for {{name}}",
       "invited": "Invited",
@@ -35993,6 +35985,11 @@
         "ask": "Ask {{owner}} to sign in to Microsoft once. Until then {{name}} can’t answer in Teams.",
         "unnamed": "The owner of this bot has to sign in to Microsoft once. Until then {{name}} can’t answer in Teams."
       }
+    },
+    "member": {
+      "teamPaused": "This agent's computer can't check your team right now. You can use it again once it can.",
+      "askAdmin": "Only an Admin can do this. Ask {{names}}.",
+      "adminOnly": "Only an Admin can do this."
     }
   },
   "plugins": {
@@ -36156,7 +36153,12 @@
       "installTooltip": "One-time download · {{size}} MB",
       "downloading": "Setting up dictation",
       "downloadingTooltip": "{{done}} of {{size}} MB",
-      "ready": "Dictation is ready. Press <kbd></kbd>",
+      "english": "English",
+      "european": "25 European",
+      "cjk": "CJK + English",
+      "allLanguages": "All ~100 languages",
+      "advanced": "Settings → Voice · Cloud and advanced",
+      "ready": "Dictation is ready · Press <kbd></kbd>",
       "readyNoShortcut": "Dictation is ready.",
       "failed": "Download stopped. Check your connection.",
       "tryAgain": "Try again",
@@ -36904,8 +36906,7 @@
     "orcaFail": "Orca failed",
     "prep": "Preparing…",
     "ready": "Orca ready",
-    "readyTitle": "Orca v{{v}} ready",
-    "restart": "Restart"
+    "readyTitle": "Orca v{{v}} ready"
   },
   "agentOptions": {
     "modelDescription": {
@@ -37300,6 +37301,8 @@
     "noProject": "No project",
     "command": "Command to run",
     "commandPlaceholder": "Command to run (optional)",
+    "openBrowser": "Open browser",
+    "newFile": "New file",
     "disconnected": "{{name}} is disconnected.",
     "branchInUse": "A workspace already has {{branch}}.",
     "taskPlaceholder": "Describe a task, / for skills, @ for files",
@@ -37349,6 +37352,46 @@
     "noMatchesHelp": "Try fewer words, or paste a link.",
     "showClosedIssues": "Show closed issues",
     "showClosedPullRequests": "Show merged and closed",
-    "noTypedSources": "No issues or pull requests yet"
+    "noTypedSources": "No issues or pull requests yet",
+    "hostUpdate": {
+      "updateAndSend": "Update & send",
+      "updateAndStart": "Update & start",
+      "retry": "Retry update",
+      "gettingReady": "Getting ready",
+      "restarting": "Restarting",
+      "updating": "Updating",
+      "updatingProgress": "Updating {{percent}}%",
+      "stepDownload": "On {{host}}, open {{url}}",
+      "stepInstall": "Install Orca over the old version",
+      "stepOpen": "Open Orca again",
+      "hostRestarting": "Restarting Orca on {{host}}",
+      "hostUpdating": "Updating Orca on {{host}}",
+      "checking": "Checking {{host}} for an update…",
+      "checkFailed": "Couldn't check {{host}} for an update",
+      "failed": "Couldn't update Orca on {{host}}",
+      "chat": "Opens in a terminal on {{host}}",
+      "tooOld": "Orca on {{host}} is too old",
+      "dontSend": "Don't send",
+      "sendsAfter": "Stay here to send once {{host}} is back",
+      "review": "Update…",
+      "firstDisconnects_one": "May disconnect {{count}} terminal on {{host}}",
+      "firstDisconnects_other": "May disconnect {{count}} terminals on {{host}}",
+      "first": "Updates Orca on {{host}} first",
+      "updateForChat": "Update for chat",
+      "update": "Update",
+      "byHand": "Update by hand",
+      "details": "Details",
+      "showSteps": "Show steps",
+      "title": "Update Orca on {{host}}",
+      "disconnects_one": "Orca restarts there, which may disconnect {{count}} open terminal for a moment.",
+      "disconnects_other": "Orca restarts there, which may disconnect {{count}} open terminals for a moment.",
+      "updateAnyway": "Update anyway",
+      "copyFailed": "Couldn't copy the steps.",
+      "copied": "Copied",
+      "copySteps": "Copy steps",
+      "notSent": "Orca on {{host}} is updated, but your task wasn't sent. Check the choices under it, then send it."
+    },
+    "alwaysStartNew": "Always start in a new workspace?",
+    "alwaysStartLast": "Always start in your last workspace?"
   }
 }
