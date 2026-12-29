@@ -44,6 +44,7 @@ async function checkPreviousTranscript(source: string, destination: string): Pro
 
 export async function carryClaudeCopyTranscript(input: {
   previousHome: string
+  requireCopyTranscript?: boolean
   claudeConfigDir: string
   providerSessionId: string
   cwd?: string
@@ -58,7 +59,10 @@ export async function carryClaudeCopyTranscript(input: {
     })
   try {
     const source = await find(input.previousHome)
-    if (!source) {
+    if (!source && input.requireCopyTranscript) {
+      throw new Error(`The Claude transcript is missing from ${input.previousHome}.`)
+    }
+    if (!source || input.previousHome === input.claudeConfigDir) {
       return
     }
     const existing = await find(input.claudeConfigDir)

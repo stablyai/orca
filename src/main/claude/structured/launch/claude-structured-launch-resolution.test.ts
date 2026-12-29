@@ -409,6 +409,14 @@ it('leaves both transcripts intact when both folders gained a turn', async () =>
   expect([standard, copy].map((file) => readFileSync(file, 'utf8'))).toEqual(before)
 })
 
+it('refuses stale history when the previous copy transcript is missing', async () => {
+  const { record, standard, copy, back } = returningClaudeChat()
+  const original = readFileSync(standard, 'utf8')
+  rmSync(copy)
+  await expect(back()).rejects.toThrow(record.launchedAccount.accountHome.path)
+  expect(readFileSync(standard, 'utf8')).toBe(original)
+})
+
 it('forks from the last Claude transcript into the agent copy folder', async () => {
   const { root, configDir } = managedClaudeProfile()
   const home = join(root, 'copy')

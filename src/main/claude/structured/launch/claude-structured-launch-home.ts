@@ -50,6 +50,7 @@ export async function claudeLaunchResumesTranscript(input: {
   /** The home the chat last ran in, which may hold its transcript or rewind fork. */
   launchedHome?: string
   carryCopyHistory?: boolean
+  requireCopyTranscript?: boolean
   /** The launch cwd; Claude keeps its transcript in this folder's project bucket. */
   cwd?: string
   /** Claude's --session-id collision check reads only the cwd's bucket, so skip the every-bucket scan. */
@@ -62,9 +63,14 @@ export async function claudeLaunchResumesTranscript(input: {
   const { router, providerSessionId, claudeConfigDir, cwd, cwdBucketOnly } = input
   const hasHistory = input.leafUuid !== null || input.adopted === true
   const previousHome = input.launchedHome ?? input.recordHome
-  if (input.carryCopyHistory && previousHome !== claudeConfigDir && !input.ephemeral) {
+  if (
+    input.carryCopyHistory &&
+    (previousHome !== claudeConfigDir || input.requireCopyTranscript) &&
+    !input.ephemeral
+  ) {
     await carryClaudeCopyTranscript({
       previousHome,
+      requireCopyTranscript: input.requireCopyTranscript,
       claudeConfigDir,
       providerSessionId,
       cwd,

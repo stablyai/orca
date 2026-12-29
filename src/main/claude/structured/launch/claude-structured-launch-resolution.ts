@@ -227,6 +227,7 @@ export function claudeStructuredLaunchPart(
       router,
       recordHome: accountHome.path,
       carryCopyHistory: copyHome.carryHistory,
+      requireCopyTranscript: record.launchedAccount?.copyHome && !active.pendingClear && !fork,
       ...(launchedHome ? { launchedHome } : {}),
       cwd,
       hasTranscript,
