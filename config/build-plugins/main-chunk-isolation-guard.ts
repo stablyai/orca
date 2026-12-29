@@ -1,5 +1,8 @@
 import type { Rollup } from 'vite'
 import {
+  BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES,
+  BACKEND_BROWSER_HOST_ROOT_SUFFIXES,
+  BACKEND_BROWSER_ROOT_SUFFIXES,
   BACKEND_ACTION_ROOT_SUFFIXES,
   BACKEND_TOOL_ROOT_SUFFIXES,
   BACKEND_AFTER_PAINT_ROOT_SUFFIXES,
@@ -63,6 +66,12 @@ const BACKEND_AFTER_PAINT_CHUNKS = new Set([
 ])
 
 const BACKEND_ON_DEMAND_CHUNKS = new Set([
+  'main-lazy-backend-browser-host',
+  'packed-backend-browser-host',
+  'main-lazy-backend-browser-commands',
+  'packed-backend-browser-commands',
+  'main-lazy-backend-browser',
+  'packed-backend-browser',
   `${PACKED_LAZY_CHUNK_PREFIX}backend-actions`,
   `${PACKED_LAZY_CHUNK_PREFIX}backend-tools`,
   'packed-backend-actions',
@@ -178,12 +187,20 @@ export function describeImport(
   return `"${target.fileName}" via ${path.join(' -> ')}${imports}`
 }
 
+const ACTION_ROOTS = [
+  ...BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES,
+  ...BACKEND_BROWSER_HOST_ROOT_SUFFIXES,
+  ...BACKEND_ACTION_ROOT_SUFFIXES,
+  ...BACKEND_TOOL_ROOT_SUFFIXES
+]
+
 export function assertDeferredPluginAndBackendReadyIsolation(
   allMainChunks: readonly OutputChunk[],
   byFileName: Map<string, OutputChunk>,
   getModuleInfo: (id: string) => Rollup.ModuleInfo | null,
   guardedEntryChunks: readonly OutputChunk[] = []
-): ReadonlySet<OutputChunk> {
+): { backendStartup: ReadonlySet<OutputChunk>; browserStartup: ReadonlySet<OutputChunk> } {
+  const browserStartup = new Set<OutputChunk>()
   const backendStartup = new Set<OutputChunk>()
   const includeBackendStartup = (closure: readonly OutputChunk[]): void => {
     for (const dep of closure) {
@@ -250,6 +267,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
       (dep) =>
         DESKTOP_STARTUP_CHUNK_NAMES.has(dep.name) ||
         dep.name.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX) ||
+        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}browser` ||
         dep.name === `${PACKED_LAZY_CHUNK_PREFIX}misc`
     )
     if (leakedDesktopCore) {
@@ -293,7 +311,6 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
   }
 
-  const actionRoots = [...BACKEND_ACTION_ROOT_SUFFIXES, ...BACKEND_TOOL_ROOT_SUFFIXES]
   const windowRoots = [...DESKTOP_BOOT_ROOT_SUFFIXES, ...BACKEND_READY_BOOT_ROOT_SUFFIXES]
   const backendRoots = [...BACKEND_READY_BOOT_ROOT_SUFFIXES, ...BACKEND_AFTER_PAINT_ROOT_SUFFIXES]
   for (const chunk of byFileName.values()) {
@@ -311,7 +328,15 @@ export function assertDeferredPluginAndBackendReadyIsolation(
         includeBackendStartup(closure)
       }
     }
-    if (actionRoots.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
+    if (BACKEND_BROWSER_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
+      const closure = collectChunkClosure(chunk, byFileName, false)
+      assertBackendDesktopIsolated(chunk, closure)
+      assertNoPluginLeak(chunk, closure)
+      for (const dep of closure) {
+        browserStartup.add(dep)
+      }
+    }
+    if (ACTION_ROOTS.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
       const closure = collectChunkClosure(chunk, byFileName, false)
       assertBackendDesktopIsolated(chunk, closure)
       assertNoPluginLeak(chunk, closure)
@@ -369,5 +394,5 @@ export function assertDeferredPluginAndBackendReadyIsolation(
       assertBackendDesktopIsolated(chunk, staticClosure)
     }
   }
-  return backendStartup
+  return { backendStartup, browserStartup }
 }

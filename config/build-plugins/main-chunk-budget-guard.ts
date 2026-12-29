@@ -308,7 +308,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       const guardedEntries = ['index', 'backend-entry']
         .map((name) => entryByName.get(name))
         .filter((entry): entry is OutputChunk => entry !== undefined)
-      const backendStartup = assertDeferredPluginAndBackendReadyIsolation(
+      const { backendStartup, browserStartup } = assertDeferredPluginAndBackendReadyIsolation(
         allMainChunks,
         byFileName,
         (id) => this.getModuleInfo(id),
@@ -409,6 +409,18 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
           3_600_000,
           (id) => this.getModuleInfo(id),
           'Defer the import with import() until first use or update BACKEND_READY_BOOT_ROOT_SUFFIXES or BACKEND_AFTER_PAINT_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
+        )
+        assertStartupGroupBudget(
+          browserStartup,
+          [
+            'main-lazy-backend-browser',
+            'packed-backend-browser',
+            'main-lazy-backend-browser-shared',
+            'packed-backend-browser-shared'
+          ],
+          2_300_000,
+          (id) => this.getModuleInfo(id),
+          'Defer the import until first use or update BACKEND_BROWSER_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
         )
         for (const [workerName, budgetBytes] of [
           ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
