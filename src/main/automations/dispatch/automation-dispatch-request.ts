@@ -1,4 +1,8 @@
-import { botAutomationPrecheckEnv, type BotPrecheckHomeOf } from './bot-automation-precheck-env'
+import {
+  botAutomationPrecheckEnv,
+  type BotPrecheckHomeOf,
+  type BotPrecheckRefusal
+} from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -23,12 +27,7 @@ import type {
 } from '../ownership/run-target-resolution'
 import type { AutomationBotRunTarget } from '../bot-run-target'
 import { withAutomationRerunContext } from '../automation-rerun'
-import {
-  canDispatchTo,
-  describeOfflineWslRefusal,
-  describeScheduledRefusal,
-  describeStoppedWslDistroRefusal
-} from './dispatch-refusal'
+import { canDispatchTo, describeScheduledRefusal, describeWslRefusal } from './dispatch-refusal'
 import {
   automationRunFailure,
   type AutomationRunFailure
@@ -149,11 +148,8 @@ export async function requestAutomationDispatch(
   if (refusal || !target.ok) {
     return refuse(refusal ?? automationRunFailure('noDispatchHost'))
   }
-  // The distro may have stopped since the tick decided; a manual run may start it.
-  const stopped =
-    run.trigger === 'scheduled'
-      ? await describeStoppedWslDistroRefusal(ctx.store, target)
-      : describeOfflineWslRefusal(target)
+  // The distro may have stopped since the tick decided.
+  const stopped = await describeWslRefusal(ctx.store, automation, run.trigger, target)
   if (stopped) {
     return refuse(stopped)
   }
@@ -268,7 +264,8 @@ export async function runAutomationRequestPrecheck(
   runId: string,
   resolveTarget: (automation: Automation) => AutomationRunTargetResult,
   signal: AbortSignal,
-  botPrecheckHomeOf?: BotPrecheckHomeOf
+  botPrecheckHomeOf?: BotPrecheckHomeOf,
+  botPrecheckRefusal?: BotPrecheckRefusal
 ): Promise<AutomationPrecheckResult | null> {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   if (!automation) {
@@ -284,6 +281,11 @@ export async function runAutomationRequestPrecheck(
   const target = resolveTarget(automation)
   if (!target.ok) {
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
+  }
+  const refusal =
+    automation.bot && 'bot' in target && botPrecheckRefusal?.(target.bot, automation.bot)
+  if (refusal) {
+    return failedPrecheckResult(automation.precheck, Date.now(), refusal)
   }
   // cmd.exe cannot start in a UNC folder and silently runs in C:\Windows instead.
   const localCwd =
