@@ -9,7 +9,8 @@ import {
   type BotMember,
   type BotSlackLink,
   type BotTeamsLink,
-  type BotTelegramLink
+  type BotTelegramLink,
+  type BotWeComLink
 } from './bots/core/bot-record-schemas'
 import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
 
@@ -50,7 +51,8 @@ export {
   type BotDiscordLink,
   type BotTeamsLink,
   type BotTelegramLink,
-  type BotLarkLink
+  type BotLarkLink,
+  type BotWeComLink
 } from './bots/core/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
@@ -109,6 +111,11 @@ export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
 }
 
+/** Connected local WeCom bots, in saved order. */
+export function botWeComBots(bot: Pick<Bot, 'wecomBots'>): BotWeComLink[] {
+  return bot.wecomBots ?? []
+}
+
 /** "@name" for a linked Telegram bot. */
 export function botTelegramHandle(tg: Pick<BotTelegramLink, 'botUsername'>): string {
   return `@${normalizeTelegramUsername(tg.botUsername)}`
@@ -151,7 +158,8 @@ export const BOT_WAKE_CONNECTION_FIELDS = [
   'discordServers',
   'teamsCompanies',
   'telegramBots',
-  'larkApps'
+  'larkApps',
+  'wecomBots'
 ] as const satisfies readonly (keyof Bot)[]
 
 export type BotWakeConnectionField = (typeof BOT_WAKE_CONNECTION_FIELDS)[number]
@@ -167,7 +175,8 @@ export function botHasWakeConnection(bot: BotWakeConnectionOwner): boolean {
     botDiscordServers({ discordServers: bot.discordServers }).length > 0 ||
     botTeamsCompanies({ teamsCompanies: bot.teamsCompanies }).length > 0 ||
     botTelegramBots({ telegramBots: bot.telegramBots }).length > 0 ||
-    botLarkApps({ larkApps: bot.larkApps }).length > 0
+    botLarkApps({ larkApps: bot.larkApps }).length > 0 ||
+    botWeComBots({ wecomBots: bot.wecomBots }).length > 0
   )
 }
 

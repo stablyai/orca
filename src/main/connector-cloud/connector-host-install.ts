@@ -29,6 +29,7 @@ import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
+import { installWecomHost } from '../wecom/wecom-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/sharing/bot-older-build-support'
 import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
@@ -302,6 +303,24 @@ export function installConnectorHost({
   stops.push(() => {
     runtime.parts.bots.larkHostLifecycle = null
     larkInstall.stop()
+  })
+  const wecomInstall = installWecomHost({
+    deps: {
+      userDataPath,
+      getBots: () => store.getBots(),
+      seam: () => runtime.parts.bots.getExternalConversationSeam(),
+      host: () => runtimeConversationHost(runtime),
+      updateBot: (id, updater) => runtime.parts.bots.records.update(id, updater),
+      onStateChanged: () => runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
+    },
+    onInstance: (service) => {
+      runtime.parts.bots.wecomHost = service
+    }
+  })
+  runtime.parts.bots.wecomHostLifecycle = wecomInstall
+  stops.push(() => {
+    runtime.parts.bots.wecomHostLifecycle = null
+    wecomInstall.stop()
   })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.

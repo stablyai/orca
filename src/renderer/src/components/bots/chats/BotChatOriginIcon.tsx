@@ -48,6 +48,7 @@ function useChatKindLabel({ origin, homeOf }: ChatKind): string {
     case 'telegram':
     case 'lark':
     case 'imessage':
+    case 'wecom':
       return t('bots.chats.kindConnector', '{{source}} chat', {
         source: CONNECTOR_SOURCE_NAMES[kind]
       })

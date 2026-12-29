@@ -123,6 +123,18 @@ export const BotLarkAppId = lazyZodSchema(() => z.object({ appId: Id }))
 export const BotLarkPeople = lazyZodSchema(() => z.object({ appId: Id, query: Query }))
 export const BotLarkDisconnect = lazyZodSchema(() => z.object({ botId: Id, appId: Id }))
 
+export const BotWeComState = lazyZodSchema(() => z.object({ botId: Id.optional() }))
+export const BotWeComConnect = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    wecomBotId: z.string().trim().min(1).max(128),
+    secret: z.string().trim().min(1).max(256),
+    /** Reconnects an existing link with a new Secret; must equal `wecomBotId`. */
+    replaceWecomBotId: z.string().trim().min(1).max(128).optional()
+  })
+)
+export const BotWeComBot = lazyZodSchema(() => z.object({ botId: Id, wecomBotId: Id }))
+
 const TripSource = lazyZodSchema(() => z.enum(CONNECTOR_TRIP_SOURCES))
 const ClientLoopback = lazyZodSchema(() =>
   z.object({

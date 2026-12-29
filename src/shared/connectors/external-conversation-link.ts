@@ -9,6 +9,7 @@ export const CONNECTOR_SOURCES = [
   'teams',
   'telegram',
   'lark',
+  'wecom',
   'imessage'
 ] as const
 export type ConnectorSource = (typeof CONNECTOR_SOURCES)[number]
@@ -22,6 +23,7 @@ export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   teams: 'Microsoft Teams',
   telegram: 'Telegram',
   lark: 'Feishu / Lark',
+  wecom: 'WeCom',
   imessage: 'iMessage'
 }
 

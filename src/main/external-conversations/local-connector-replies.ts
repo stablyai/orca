@@ -18,6 +18,10 @@ import { parseTelegramConversationExternalId } from '../telegram/telegram-addres
 import { telegramReplyAccount } from '../telegram/telegram-bridge-delivery'
 import { larkReplyAccount, parseLarkConversationExternalId } from '../lark/lark-message-text'
 import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
+import {
+  parseWecomConversationExternalId,
+  wecomReplyAccount
+} from '#shared/connector-bot-wecom-contract'
 
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
@@ -110,7 +114,11 @@ const LOCAL_REPLY_ACCOUNTS: Record<string, (externalId: string) => string | null
     return parsed ? larkReplyAccount(parsed.appId) : null
   },
   // A binding's conversation id is its outbox account.
-  imessage: (id) => (id.startsWith('imessage:') ? id : null)
+  imessage: (id) => (id.startsWith('imessage:') ? id : null),
+  wecom: (id) => {
+    const parsed = parseWecomConversationExternalId(id)
+    return parsed ? wecomReplyAccount(parsed.wecomBotId) : null
+  }
 }
 
 // Replies being written, by pane and reply id.

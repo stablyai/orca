@@ -68,6 +68,7 @@ export function conversationPlaceLabel(
     case 'slack':
     case 'imessage':
     case 'lark':
+    case 'wecom':
     case 'teams':
       // Slack, Teams & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows an icon only.
       return null

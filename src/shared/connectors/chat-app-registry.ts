@@ -21,6 +21,7 @@ export const CHAT_APP_SOURCES = [
   'discord',
   'lark',
   'telegram',
+  'wecom',
   'imessage',
   'teams'
 ] as const
@@ -65,6 +66,11 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     command: 'telegram',
     verbs: ['find', 'post']
   },
+  wecom: {
+    source: 'wecom',
+    label: CONNECTOR_SOURCE_NAMES.wecom,
+    command: null
+  },
   imessage: {
     source: 'imessage',
     label: CONNECTOR_SOURCE_NAMES.imessage,
@@ -81,7 +87,7 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
 }
 
 const CHAT_APP_SET: ReadonlySet<string> = new Set(CHAT_APP_SOURCES)
-const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage'] as const
+const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'wecom', 'imessage'] as const
 export type LocalChatAppSource = (typeof LOCAL_CHAT_APP_SOURCES)[number]
 const LOCAL_CHAT_APP_SET: ReadonlySet<string> = new Set(LOCAL_CHAT_APP_SOURCES)
 
@@ -205,7 +211,14 @@ export function wrongSourceRefusal(
 export type BotChatAppLinks = Partial<
   Pick<
     Bot,
-    'id' | 'slack' | 'slackApps' | 'discordServers' | 'larkApps' | 'telegramBots' | 'teamsCompanies'
+    | 'id'
+    | 'slack'
+    | 'slackApps'
+    | 'discordServers'
+    | 'larkApps'
+    | 'telegramBots'
+    | 'teamsCompanies'
+    | 'wecomBots'
   >
 >
 
@@ -232,6 +245,9 @@ export function botConnectedChatApps(
   }
   if (botTelegramBots({ telegramBots: bot.telegramBots }).length > 0) {
     connected.push('telegram')
+  }
+  if ((bot.wecomBots ?? []).length > 0) {
+    connected.push('wecom')
   }
   if (options?.cloudHasTeams && botIsInTeams(bot)) {
     connected.push('teams')
