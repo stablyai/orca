@@ -213,29 +213,29 @@ export function useNativeChatReaderScrollInput(
       }
       const geometry = nativeChatFindGeometry(transcript)
       geometry.scrollIntoBoxes(match)
-      const delta = geometry.inView(match, bar)
-        ? 0
-        : nativeChatFindScrollDelta(match.getBoundingClientRect(), geometry.view(), bar)
-      const maxScrollTop = transcript.scrollHeight - transcript.clientHeight
-      const target = Math.min(Math.max(transcript.scrollTop + delta, 0), maxScrollTop)
-      const row = match.startContainer.parentElement?.closest<HTMLElement>(
-        '[data-native-chat-window] > [data-index]'
-      )
-      // Hold the match's row, in view already or not, in place of an older one. Near the end the
-      // scroll stays the reader's own, which resumes following.
-      if (row && scrollMessageToTop && maxScrollTop - target > NATIVE_CHAT_FOLLOW_REARM_PX) {
-        onReaderScroll()
-        const moved = target - transcript.scrollTop
-        const rowTop = row.getBoundingClientRect().top - nativeChatRowDrawnAbove(row)
-        scrollMessageToTop(row, 'start', geometry.view().top - rowTop + moved)
+      if (geometry.inView(match, bar)) {
+        onTakeScroll?.() // An older jump's hold could push this match out of view.
         return
       }
+      const delta = nativeChatFindScrollDelta(match.getBoundingClientRect(), geometry.view(), bar)
+      const maxScrollTop = transcript.scrollHeight - transcript.clientHeight
+      const target = Math.min(Math.max(transcript.scrollTop + delta, 0), maxScrollTop)
       // A scroll that cannot move fires no scroll event, so nothing would re-arm following.
       if (Math.abs(target - transcript.scrollTop) < 1) {
-        onTakeScroll?.()
         return
       }
       onReaderScroll()
+      const row = match.startContainer.parentElement?.closest<HTMLElement>(
+        '[data-native-chat-window] > [data-index]'
+      )
+      // Hold the match's row, so older messages landing now cannot move it. Near the end the scroll
+      // stays the reader's own, which resumes following.
+      if (row && scrollMessageToTop && maxScrollTop - target > NATIVE_CHAT_FOLLOW_REARM_PX) {
+        const rowTop = row.getBoundingClientRect().top - nativeChatRowDrawnAbove(row)
+        const moved = target - transcript.scrollTop
+        scrollMessageToTop(row, 'start', geometry.view().top - rowTop + moved)
+        return
+      }
       onLeaveEnd()
       transcript.scrollTop = target
     },

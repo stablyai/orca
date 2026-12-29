@@ -182,6 +182,9 @@ export function useNativeChatTranscriptWindow({
     isVisible,
     transcriptKey
   })
+  if (swapping) {
+    endAlign() // The hold is the chat's that was here; its row is not worth a search in this one.
+  }
   useNativeChatFallbackAnchor({
     itemKeys,
     scrollRef,
