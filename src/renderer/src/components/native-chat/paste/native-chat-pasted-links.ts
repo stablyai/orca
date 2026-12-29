@@ -60,19 +60,31 @@ function findLabel(text: string, label: string, from: number, budget: { left: nu
   return -1
 }
 
-// Hidden nodes never reach the plain text, so the alignment skips them.
-function isHiddenNode(node: Node): boolean {
-  if (node instanceof Element && node.matches('[hidden], script, style, template')) {
-    return true
-  }
-  return (
-    (node instanceof HTMLElement || node instanceof SVGElement) && node.style.display === 'none'
-  )
-}
-
 // Nodes and characters the alignment may read before it falls back to findLabel.
 const MAX_ALIGNED_WALK_NODES = 10_000
 const MAX_ALIGNED_WALK_CHARS = 64 * 1024
+
+// Prune the clipboard copy before reading textContent so both matching paths see the same labels.
+function visibleAnchors(doc: Document): Element[] {
+  const anchors = doc.querySelectorAll('a[href]')
+  if (anchors.length === 0 || anchors.length > MAX_PASTED_LINKS) {
+    return []
+  }
+  const hidden = '[hidden], script, style, template'
+  const candidates = doc.querySelectorAll(`${hidden}, [style*="display" i]`)
+  if (candidates.length > MAX_ALIGNED_WALK_NODES) {
+    return []
+  }
+  for (const node of candidates) {
+    if (
+      node.matches(hidden) ||
+      ((node instanceof HTMLElement || node instanceof SVGElement) && node.style.display === 'none')
+    ) {
+      node.remove()
+    }
+  }
+  return Array.from(anchors).filter((anchor) => anchor.isConnected)
+}
 
 function anchorLabel(anchor: Node): string {
   return (anchor.textContent ?? '').replace(/\s+/g, ' ').trim()
@@ -81,7 +93,7 @@ function anchorLabel(anchor: Node): string {
 // Match the intervening prose too: an earlier copy of the label may be plain text.
 function alignedAnchorOffsets(
   doc: Document,
-  anchors: NodeListOf<Element>,
+  anchors: readonly Element[],
   text: string
 ): Map<Node, number> | null {
   const anchorSet = new Set<Node>(anchors)
@@ -101,14 +113,6 @@ function alignedAnchorOffsets(
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (--nodesLeft < 0) {
       return null
-    }
-    if (isHiddenNode(node)) {
-      // Park on the subtree's last node so nextNode() continues after it.
-      let child = walker.lastChild()
-      while (child) {
-        child = walker.lastChild()
-      }
-      continue
     }
     if (node.nodeName === 'LI') {
       at = skipWhitespace(text, at)
@@ -158,8 +162,8 @@ export function withPastedLinks(text: string, html: string | null | undefined): 
     return text
   }
   const doc = new DOMParser().parseFromString(html, 'text/html')
-  const anchors = doc.querySelectorAll('a[href]')
-  if (anchors.length === 0 || anchors.length > MAX_PASTED_LINKS) {
+  const anchors = visibleAnchors(doc)
+  if (anchors.length === 0) {
     return text
   }
   const offsets = alignedAnchorOffsets(doc, anchors, text)
