@@ -2483,6 +2483,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Los indicadores y pulsos siguen moviéndose sin despertar toda la ventana en cada fotograma. Esto consume menos CPU y batería mientras los agentes trabajan. Reinicia para aplicar.",
+        "killSwitched": "Orca las ha pausado para todos los usuarios debido a un problema conocido.",
+        "paused": "En pausa para esta versión tras varios fallos gráficos. Desactívalas y vuelve a activarlas para intentarlo de nuevo.",
+        "active": "Activas en esta sesión.",
+        "restartBanner": "Reinicia Orca para aplicar el cambio.",
+        "restartNow": "Reiniciar ahora",
+        "title": "Animaciones nativas",
+        "description": "Consume menos CPU y batería en los indicadores y otras animaciones de carga.",
+        "kw": {
+          "spinner": "indicador",
+          "animation": "animación",
+          "battery": "batería",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
         "description": "Los hilos y los espacios de trabajo comparten una sola lista en la barra lateral, y Nuevo abre una página de inicio en lugar del cuadro de diálogo de creación. Reemplaza la sección Hilos. El historial de hilos permanece en este equipo.",
@@ -30555,6 +30571,11 @@
       "title": "¿Reiniciar Orca en modo de gráficos seguro?",
       "message": "El proceso de gráficos de Orca ha fallado repetidamente.",
       "detail": "El modo de gráficos seguro desactiva la aceleración por hardware y WebGL para esta versión de Orca. Los terminales y el contenido 3D pueden mostrarse más lentamente. Seguir ejecutando no cambia la configuración de gráficos."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Reiniciar",
+      "title": "¿Reiniciar Orca sin las animaciones nativas?",
+      "detail": "Las animaciones nativas son experimentales y pueden ser la causa. Permanecen desactivadas desde el próximo inicio hasta que Orca se actualice o vuelvas a activarlas en Ajustes."
     }
   },
   "profileState": {
