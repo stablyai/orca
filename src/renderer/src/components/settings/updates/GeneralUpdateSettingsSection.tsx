@@ -157,31 +157,33 @@ export function GeneralUpdateSettingsSection({
         }
       }}
     >
-      <SearchableSetting
-        title={t(
-          'auto.components.settings.GeneralUpdateSettingsSection.6d27bd46e3',
-          'Check for updates'
-        )}
-        description={t(
-          'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
-          'Check for app updates and install a newer Orca version.'
-        )}
-        keywords={getCheckForUpdatesSearchEntry().keywords}
-        forceVisible={showAllRows}
-      >
-        <UpdateStatusRow
-          model={model}
-          status={updateStatus}
-          appVersion={appVersion}
-          iconUrl={getBuiltInAppIconUrl(appIcon)}
-          onDownload={handleDownload}
-          onRestart={handleRestartToUpdate}
-        />
-      </SearchableSetting>
       {isWebClientLocation() ? null : (
-        <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
+        <>
+          <SearchableSetting
+            title={t(
+              'auto.components.settings.GeneralUpdateSettingsSection.6d27bd46e3',
+              'Check for updates'
+            )}
+            description={t(
+              'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
+              'Check for app updates and install a newer Orca version.'
+            )}
+            keywords={getCheckForUpdatesSearchEntry().keywords}
+            forceVisible={showAllRows}
+          >
+            <UpdateStatusRow
+              model={model}
+              status={updateStatus}
+              appVersion={appVersion}
+              iconUrl={getBuiltInAppIconUrl(appIcon)}
+              onDownload={handleDownload}
+              onRestart={handleRestartToUpdate}
+            />
+          </SearchableSetting>
+          <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
+          {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
+        </>
       )}
-      {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
       {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
       <GeneralRemoteServerUpdates forceVisible={showAllRows} />
     </SettingsGroup>

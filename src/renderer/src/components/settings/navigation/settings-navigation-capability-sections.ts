@@ -209,7 +209,7 @@ export function buildSetupSettingsSections(
       searchEntries: getGeneralPaneSearchEntries({
         includeProjectRuntime: isLocalWindowsHost,
         includeDefaultWorktreeHost: defaultWorktreeHostAvailable,
-        includeAutomaticUpdates: showDesktopOnlySettings,
+        includeAppUpdates: showDesktopOnlySettings,
         includeUpdateDelay: showUpdateDelay,
         includeSettingsFile: showSettingsFile,
         includeRemoteServerUpdates: showRemoteServerUpdates

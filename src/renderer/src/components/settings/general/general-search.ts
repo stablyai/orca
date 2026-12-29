@@ -184,7 +184,7 @@ export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
 ])
 
 type GeneralUpdateSearchOptions = {
-  includeAutomaticUpdates?: boolean
+  includeAppUpdates?: boolean
   includeUpdateDelay?: boolean
   includeRemoteServerUpdates?: boolean
 }
@@ -192,12 +192,13 @@ type GeneralUpdateSearchOptions = {
 export function getGeneralUpdateSearchEntries(
   options: GeneralUpdateSearchOptions = {}
 ): SettingsSearchEntry[] {
-  const includeAutomaticUpdates = options.includeAutomaticUpdates ?? !isWebClientLocation()
-  const includeUpdateDelay = options.includeUpdateDelay ?? true
+  const includeAppUpdates = options.includeAppUpdates ?? !isWebClientLocation()
+  const includeUpdateDelay = includeAppUpdates && (options.includeUpdateDelay ?? true)
   const includeRemoteServerUpdates = options.includeRemoteServerUpdates === true
   return [
-    ...(includeAutomaticUpdates ? [getAutomaticUpdatesSearchEntry()] : []),
-    getCheckForUpdatesSearchEntry(),
+    ...(includeAppUpdates
+      ? [getAutomaticUpdatesSearchEntry(), getCheckForUpdatesSearchEntry()]
+      : []),
     ...(includeUpdateDelay ? [getUpdateDelaySearchEntry()] : []),
     ...(includeRemoteServerUpdates ? [getRemoteServerUpdatesSearchEntry()] : [])
   ]
