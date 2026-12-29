@@ -6,6 +6,7 @@ import {
 import type { Store } from '../../persistence/loading-store/store'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../telemetry/automatic-account-switch-limit-telemetry'
 import { track } from '../../telemetry/client'
+import { unifiedSidebarMode } from '../../telemetry/unified-sidebar-mode'
 import { prepareLocalWorktreeRootsForRepos } from '../../workspaces/creation/worktree-root-preparation'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 
@@ -46,8 +47,19 @@ export function refreshWorktreeRootsAfterUpdate({
   }
 }
 
-/** Emits allowlisted boolean keys only, never raw values; new value kinds need matching schema support. */
 export function trackChangedSettings({ sanitizedArgs, before, result }: SettingsTransition): void {
+  if (
+    'experimentalUnifiedSidebar' in sanitizedArgs ||
+    'unifiedSidebarIntro' in sanitizedArgs ||
+    'unifiedSidebarView' in sanitizedArgs
+  ) {
+    const previousMode = unifiedSidebarMode(before)
+    const mode = unifiedSidebarMode(result)
+    if (previousMode !== mode) {
+      track('unified_sidebar_changed', { previous_mode: previousMode, mode })
+    }
+  }
+  // Generic settings_changed reports allowlisted boolean keys only, never raw values.
   for (const key of Object.keys(sanitizedArgs)) {
     const afterValue = Reflect.get(result, key)
     if (
