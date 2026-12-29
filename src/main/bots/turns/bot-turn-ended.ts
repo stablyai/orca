@@ -174,12 +174,12 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         : undefined
     },
     mailItemUids: (from) => mailItemUids(runtime.parts.orchestration.getOrchestrationDb(), from),
-    members: async (botId, sessionId, message) => {
+    team: async (botId, sessionId, message) => {
       const bot = bots.byId(botId)
-      const { membersInTurn } = await import('../../runtime/rpc/methods/bots/access/member-turn')
-      return bot ? membersInTurn(runtime, bot, sessionId, message) : []
+      const { teamInTurn } = await import('../../runtime/rpc/methods/bots/access/member-turn')
+      return bot ? teamInTurn(runtime, bot, sessionId, message) : { members: [], admins: [] }
     },
-    admins: (botId) => botMemberRefusal(runtime, botId).data.admins,
+    adminNames: (botId) => botMemberRefusal(runtime, botId).data.admins,
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })

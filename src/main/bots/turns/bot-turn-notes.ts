@@ -17,10 +17,10 @@ import type { BotTurnLists } from './bot-turn-lists'
 import type { BotRecentChatsSection } from '../chats/bot-recent-chats'
 import {
   type BotTurnAudience,
-  type BotTurnTeammate,
+  type BotTurnTeam,
   botTurnAskerLine,
   botTurnScope,
-  memberTurnLine
+  teamTurnLine
 } from './bot-turn-audience'
 import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '#shared/bot-types'
@@ -56,14 +56,14 @@ export type BotTurnNoteSources = {
   ) => Parameters<typeof botIdleItemsNote>[3] | undefined
   /** The items this turn's mail is about (`mailItemUids`). */
   mailItemUids?: (from: AgentMessageSource) => readonly string[]
-  /** The team Members who wrote this turn's message. */
-  members?: (
+  /** Who from the team wrote this turn's message. */
+  team?: (
     botId: string,
     sessionId: string,
     message: AgentJournalMessageItem
-  ) => Promise<BotTurnTeammate[]>
+  ) => Promise<BotTurnTeam>
   /** Whom a Member asks for a change, by name. */
-  admins?: (botId: string) => string[]
+  adminNames?: (botId: string) => string[]
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
 }
@@ -158,11 +158,8 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         agent
       )
       // A failed read drops this line, never the note; the bot's commands are checked again as they run.
-      const members =
-        message && (await sources.members?.(botId, sessionId, message).catch(() => []))
-      const member = members?.length
-        ? memberTurnLine(members, sources.admins?.(botId) ?? [], agent)
-        : null
+      const team = message && (await sources.team?.(botId, sessionId, message).catch(() => null))
+      const role = team ? teamTurnLine(team, sources.adminNames?.(botId) ?? [], agent) : null
       const items = work?.idle
       const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
       let idle: ReturnType<typeof botIdleItemsNote> = null
@@ -191,11 +188,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         lookItems && clientMessageId && sources.isLookOpening?.(botId, sessionId, clientMessageId)
           ? lookAroundIdleItemFacts(lookItems, agent)
           : null
-      if (!unanswered && !needsYou && !idle && !lookFacts && !asker && !member) {
+      if (!unanswered && !needsYou && !idle && !lookFacts && !asker && !role) {
         return null
       }
       return {
-        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker, member]
+        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker, role]
           .filter(Boolean)
           .join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),

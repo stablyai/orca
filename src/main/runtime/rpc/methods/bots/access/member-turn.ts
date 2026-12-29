@@ -1,5 +1,5 @@
 // A turn of a shared bot that a team Member wrote in: the bot works in it as for anyone, but nothing in
-// it changes the bot. The bot is told so (`memberTurnLine`), and its own Orca commands are refused here.
+// it changes the bot. The bot is told so (`teamTurnLine`), and its own Orca commands are refused here.
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { Bot } from '#shared/bot-types'
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
@@ -15,7 +15,11 @@ import {
   teammateMethodClass
 } from '../../../../../bots/team-share/teammate-rules'
 import { workPersonOfAutomation } from '../../../../../bots/team-share/work-person'
-import { teammateOf, type BotTurnTeammate } from '../../../../../bots/turns/bot-turn-audience'
+import {
+  teammateOf,
+  type BotTurnTeam,
+  type BotTurnTeammate
+} from '../../../../../bots/turns/bot-turn-audience'
 import { sameSession } from '../../../../../bots/turns/bot-turn-for'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -26,17 +30,18 @@ import { withCallerHome } from '../../automations/runs-in-caller-chat'
 import { readBotTurn } from '../../orchestration/messaging/bot-turn-read'
 
 /** The Members who wrote in the chat's running turn, or the one `opening` starts, by today's roles: not
- *  whom its chat is merely for, as an Admin in a Member's chat is an Admin. */
-export async function membersInTurn(
+ *  whom its chat is merely for, as an Admin in a Member's chat is an Admin. `admins`: the team's owners
+ *  and admins, when nobody else wrote in it. */
+export async function teamInTurn(
   runtime: OrcaRuntimeService,
   { id: botId, shares }: Pick<Bot, 'id' | 'shares'>,
   sessionId: string,
   opening?: AgentJournalMessageItem
-): Promise<BotTurnTeammate[]> {
+): Promise<BotTurnTeam> {
   // Shared with no one, nor was when this chat began: nobody to look for.
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
   if (!shares && !readBotConversationActsFor(runtime, root)?.actsFor.some(teammateOf)) {
-    return []
+    return { members: [], admins: [] }
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const { turn } = await readBotTurn(runtime, db, sessionId, opening)
@@ -44,21 +49,24 @@ export async function membersInTurn(
   const wrote = turn.askedBy.some((asker) => asker.kind === 'unknown')
     ? turn.askers
     : [...turn.askedBy, ...(turn.carried ?? [])]
+  const { shareRoles } = runtime.parts.bots.records
   // Someone whose share ended or is paused may change it no more than a Member.
-  const isMember = (accountId: string) =>
-    runtime.parts.bots.records.shareRoles.accessOf({ botId, accountId }) !== 'full'
-  const people = new Map(
-    wrote.flatMap((asker) => {
-      const teammate = teammateOf(asker)
-      return teammate && isMember(teammate.accountId) ? [[teammate.accountId, teammate]] : []
-    })
-  )
+  const isMember = (accountId: string) => shareRoles.accessOf({ botId, accountId }) !== 'full'
+  const team = wrote.map(teammateOf)
+  const people = new Map(team.flatMap((person) => (person ? [[person.accountId, person]] : [])))
+  const members = [...people.values()].filter(({ accountId }) => isMember(accountId))
   // Several people's queued messages sent as one name nobody, so a Member may be among them.
-  return people.size === 0 &&
+  if (
+    members.length === 0 &&
     turn.typedByUnnamed &&
     shares?.some((share) => share.kind === 'account' && isMember(share.accountId))
-    ? [{ accountId: '', name: 'Someone here' }]
-    : [...people.values()]
+  ) {
+    members.push({ accountId: '', name: 'Someone here' })
+  }
+  const allAdmins =
+    members.length === 0 &&
+    team.every((person) => person && shareRoles.roleOf({ botId, accountId: person.accountId }))
+  return { members, admins: allAdmins ? [...people.values()] : [] }
 }
 
 /** `bots.` methods no teammate's app calls that a bot's work needs, and that leave the bot as it is.
@@ -150,7 +158,7 @@ async function refusalInTurn(
   write: AutomationWrite | null
 ): Promise<Refusal | null> {
   const bot = botOfSession(runtime.parts.bots.records, sessionId)
-  const members = bot ? await membersInTurn(runtime, bot, sessionId) : []
+  const members = bot ? (await teamInTurn(runtime, bot, sessionId)).members : []
   return !bot ||
     members.length === 0 ||
     (write && isMembersAutomation(runtime, bot.id, members, sessionId, write))
