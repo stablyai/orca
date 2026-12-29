@@ -67,6 +67,19 @@ describe('CSV text mutations', () => {
       ['Coffee', '2,75']
     ])
   })
+  it('keeps a comma CSV with one data row intact after editing a heading with tabs', () => {
+    const source = 'Name,Price\nTea,10'
+    const path = 'orders.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'cells', edits: [{ row: 0, column: 0, value: 'Name\tType\tGroup' }] }
+    )
+    expect(result).toBe('"Name\tType\tGroup",Price\nTea,10')
+    expect(parseCsvTextDocument(result, detectCsvDelimiter(path, result), path).rows).toEqual([
+      ['Name\tType\tGroup', 'Price'],
+      ['Tea', '10']
+    ])
+  })
   it('keeps an untouched route together when an edit makes semicolons consistent', () => {
     const source = 'Route,Start;Via;End\r\nA,London\r\nB,Paris;Lyon;Nice\r\n'
     const document = parseCsvTextDocument(source, detectCsvDelimiter('routes.csv', source))

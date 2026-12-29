@@ -22,6 +22,7 @@ import {
   resolveLocaleSourceKey,
   syncLocalePluralForms
 } from '../../locale-catalog/locale-plural-forms.mjs'
+import { reportNewHashedKeys } from './verify-localization-catalog-hashed-keys.mjs'
 import {
   collectSearchKeywordTuples,
   createSearchKeywordNames,
@@ -624,5 +625,7 @@ export async function main(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(await main())
+  const options = parseArgs(process.argv.slice(2))
+  const exitCode = await main(process.cwd(), options)
+  process.exit(exitCode || reportNewHashedKeys(process.cwd(), options.surface))
 }
