@@ -98,9 +98,8 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
    * one mount — which the fault path produces — would otherwise be primed from before its own
    * writes, and `publishPageStorage` clears the page's cache to match.
    *
-   * The frame is built synchronously, because the page refuses every member until `init` lands and
-   * the golden recorder mounts its screen in the same turn it drains one; a frame whose contents
-   * waited on a promise would change what the first render of every replay sees.
+   * The frame is built synchronously, because the page refuses every member until `init` lands; a
+   * frame whose contents waited on a promise would delay the first render.
    *
    * A refused route sends nothing at all, and a post the view would not take is one diagnostic and
    * no further attempt: nothing here holds a frame, and nothing retries one.
