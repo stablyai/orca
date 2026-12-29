@@ -909,7 +909,7 @@
         "checksumSidecar": "Vérifié à partir du fichier annexe .sha256",
         "pinnedPackage": "Paquet",
         "checksumSidecarNotice": "Cet éditeur ne fournit pas de SHA-256 intégré dans le registre. Orca vérifiera la présence d’un fichier annexe .sha256 avant l’ajout et annulera si aucun n’est publié.",
-        "managedPackageTrustNotice": "Installe un paquet {{runner}} géré isolé sur {{host}}, épinglé à la version v{{version}}. N’ajoutez que des paquets provenant d’éditeurs de confiance.",
+        "managedPackageTrustNotice": "Installe un paquet {{runner}} géré et isolé sur {{host}}, épinglé à la version v{{version}}. N’ajoutez que des paquets provenant d’éditeurs de confiance.",
         "envHint": "Paires KEY=value facultatives transmises au lancement. Laissez vide si l’agent utilise sa propre connexion.",
         "adding": "Ajout…",
         "rowManaged": "Géré · v{{version}}",
