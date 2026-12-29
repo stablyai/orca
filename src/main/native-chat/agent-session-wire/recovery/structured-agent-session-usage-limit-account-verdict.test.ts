@@ -128,7 +128,7 @@ it('recovers an Antigravity hold early only when the demand pool window recovers
     group: string,
     usedPercent: number,
     windowMinutes: number,
-    resetsAt: number
+    resetsAt: number | null
   ) => ({
     id,
     name: `${group} · ${windowMinutes === 300 ? '5h' : 'weekly'}`,
@@ -300,6 +300,49 @@ it('recovers an Antigravity hold early only when the demand pool window recovers
       window: 'weekly'
     }).resetsAt
   ).toBe(updatedAt)
+
+  // A stop > 5h after turnEndedAt is weekly; a 5h bucket within reset tolerance cannot release it.
+  const fiveHoursAfterTurn = turnEndedAt + 300 * 60_000
+  const justPastFiveHours = turnEndedAt + 302 * 60_000
+  const weeklyUnstampedHighNearBoundary = [
+    bucket('gemini-5h', 'Gemini', 20, 300, fiveHoursAfterTurn),
+    bucket('gemini-weekly', 'Gemini', 80, 10_080, null)
+  ]
+  expect(
+    verdict('gemini-4-neon', weeklyUnstampedHighNearBoundary, {
+      resetsAt: justPastFiveHours
+    }).resetsAt
+  ).toBe(justPastFiveHours)
+
+  // Once the unstamped weekly bucket itself recovers <= 50%, the > 5h stop releases early.
+  const weeklyUnstampedRecoveredNearBoundary = [
+    bucket('gemini-5h', 'Gemini', 20, 300, fiveHoursAfterTurn),
+    bucket('gemini-weekly', 'Gemini', 40, 10_080, null)
+  ]
+  expect(
+    verdict('gemini-4-neon', weeklyUnstampedRecoveredNearBoundary, {
+      resetsAt: justPastFiveHours
+    }).resetsAt
+  ).toBe(updatedAt)
+
+  // A matching weekly bucket > 5h after turnEndedAt recovers even if the 5h bucket near 5h is high.
+  const weeklyMatchedRecoveredNearBoundary = [
+    bucket('gemini-5h', 'Gemini', 80, 300, fiveHoursAfterTurn),
+    bucket('gemini-weekly', 'Gemini', 15, 10_080, justPastFiveHours)
+  ]
+  expect(
+    verdict('gemini-4-neon', weeklyMatchedRecoveredNearBoundary, {
+      resetsAt: justPastFiveHours
+    }).resetsAt
+  ).toBe(updatedAt)
+
+  // When the weekly bucket is absent, a low 5h bucket within tolerance still cannot release a > 5h stop.
+  const sessionOnlyNearBoundary = [bucket('gemini-5h', 'Gemini', 20, 300, fiveHoursAfterTurn)]
+  expect(
+    verdict('gemini-4-neon', sessionOnlyNearBoundary, {
+      resetsAt: justPastFiveHours
+    }).resetsAt
+  ).toBe(justPastFiveHours)
 })
 
 it('wires host Antigravity usage readings into usageLimitAccountSources with account isolation', async () => {

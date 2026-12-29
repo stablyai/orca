@@ -78,16 +78,18 @@ function antigravityStoppingWindowRecovered(
   if (!allowUnnamed) {
     return false
   }
-  const byReset = scoped.filter(
+  const exceedsSessionWindow =
+    cut.turnEndedAt !== undefined && cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS
+  const candidates = exceedsSessionWindow
+    ? scoped.filter((bucket) => bucket.windowMinutes !== SESSION_WINDOW_MINUTES)
+    : scoped
+  const byReset = candidates.filter(
     (bucket) =>
       typeof bucket.resetsAt === 'number' &&
       Math.abs(bucket.resetsAt - cut.resetsAt) <= ANTIGRAVITY_BUCKET_RESET_MATCH_MS
   )
-  const exceedsSessionWindow =
-    cut.turnEndedAt !== undefined && cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS
   if (byReset.length > 0) {
-    const hasAmbiguousUnstamped =
-      !exceedsSessionWindow && scoped.some((bucket) => typeof bucket.resetsAt !== 'number')
+    const hasAmbiguousUnstamped = candidates.some((bucket) => typeof bucket.resetsAt !== 'number')
     if (!hasAmbiguousUnstamped) {
       return byReset.every((bucket) => bucket.usedPercent <= RECOVERED_MAX_USED_PERCENT)
     }
