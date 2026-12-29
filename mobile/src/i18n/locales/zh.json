@@ -9265,6 +9265,8 @@
       "orca": {
         "only": "仅连接 {{name}}",
         "already": "{{workspace}} 的 Slack 已有 Orca。请在 Slack 中点击“允许”以添加 {{name}}。",
+        "first": "请在 Slack 中批准 Orca 以添加 {{name}}。只需操作一次。",
+        "declined": "Orca 未在 Slack 中获得批准。",
         "waitingDetail": "请在 Slack 中完成操作。如果需要管理员批准 Orca，请在批准后返回此处。",
         "continue": "在 Slack 中继续",
         "adding": "正在将 {{name}} 添加到 Slack…",

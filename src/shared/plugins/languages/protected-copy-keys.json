@@ -1428,6 +1428,8 @@
     "bots.slack.orca.adding",
     "bots.slack.orca.already",
     "bots.slack.orca.continue",
+    "bots.slack.orca.declined",
+    "bots.slack.orca.first",
     "bots.slack.orca.only",
     "bots.slack.orca.ownApproval",
     "bots.slack.orca.waitingDetail",

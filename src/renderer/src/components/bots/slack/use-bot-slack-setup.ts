@@ -7,10 +7,14 @@ import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
-import { refreshBotSlack, slackReturnUrl } from '@/lib/bot-slack-state'
+import { readBotSlack, refreshBotSlack, slackReturnUrl } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { CONNECT_ACCOUNT_CHANGED } from '../../../../../shared/connectors/connector-cloud-contract'
-import { settleSlackSetup, type SlackOrcaStep } from '../../../../../shared/bots/slack-orca-setup'
+import {
+  settleSlackSetup,
+  slackOrcaOpened,
+  type SlackOrcaStep
+} from '../../../../../shared/bots/slack-orca-setup'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
@@ -115,7 +119,7 @@ export function useBotSlackSetup(
         (await openConnectorPageByDefault('cloud', bot, step.link.authorizeUrl, { signal }))
       await refreshBotSlack(bot)
       if (mounted.current === mount) {
-        setStep(opened ? { ...step, link: null } : step)
+        setStep(open ? slackOrcaOpened(bot.id, step, opened) : step)
       }
     },
     [bot]
@@ -141,13 +145,23 @@ export function useBotSlackSetup(
       const host = botSlackCalls(bot.hostId)
       const viaOrca = { viaOrca: true, adminRequest: press === 'ask' ? 'send' : 'offer' } as const
       const args = { botId: bot.id, teamId, ...(only ? {} : viaOrca) }
+      const known = readBotSlack(bot)
+      const before = known.status === 'ready' ? known.slack : null
       const result = await settleSlackSetup(
         teamId,
         () =>
           sharedAccountId
             ? host.setUpAppForAccount({ ...args, expectedAccountId: sharedAccountId })
             : host.setUpApp(args),
-        { current: () => mounted.current === mount, onAdding: adding, unasked, press }
+        {
+          botId: bot.id,
+          before,
+          orca,
+          current: () => mounted.current === mount,
+          onAdding: adding,
+          unasked,
+          press
+        }
       )
       if (result === null) {
         return
@@ -158,7 +172,8 @@ export function useBotSlackSetup(
       }
       if ('step' in result) {
         if (result.step.kind === 'orca') {
-          const open = !unasked && (orca !== undefined || bot.hostId === LOCAL_EXECUTION_HOST_ID)
+          const atOnce = bot.hostId === LOCAL_EXECUTION_HOST_ID && result.step.screen !== 'first'
+          const open = !unasked && (orca !== undefined || atOnce)
           await showOrca(result.step, mount, open)
         } else {
           void refreshBotSlack(bot)
