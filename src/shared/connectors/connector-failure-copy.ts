@@ -73,7 +73,26 @@ export function connectorFailureSentence(
     case 'unconfirmed':
       return `Lost track of this on ${ownersMachine}. It may still finish. Check Orca.`
     case 'agent_error':
-      return `${agent} ran into an error, so ${actor} stopped. Send again to retry.`
+      return `${agent} ran into an error, so ${actor} stopped. Send again to retry. If you can open the chat in Orca, it shows what happened.`
+  }
+}
+
+/** Why a message never got into its chat; null when nobody is to be told (a Stop, connectors off) or
+ *  a failed reply says it (`failure`: the chat did take the message). */
+export function connectorRefusalSentence(
+  refused: { reason: string; failure?: ConnectorFailure },
+  platform: string | undefined
+): string | null {
+  if (refused.failure) {
+    return null
+  }
+  switch (refused.reason) {
+    case 'agent_not_reachable':
+      return `Couldn’t reach the agent in Orca on ${OWNER}’s ${machineWord(platform)}.`
+    case 'disk_full':
+      return `The bot’s owner’s ${machineWord(platform)} is out of disk space.`
+    default:
+      return null
   }
 }
 

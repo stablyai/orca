@@ -8,9 +8,11 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { connectorRefusalSentence } from '../../shared/connectors/connector-failure-copy'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import {
+  isBotAddressed,
   parseTelegramConversationExternalId,
   type TelegramRoutedCallback,
   type TelegramRoutedMessage
@@ -184,6 +186,22 @@ export class TelegramBridge {
           await this.turnUi.finishSlot(externalId, slot)
         }
         await this.ackReactions.clear(telegramBotId, [deliveryId])
+        // Said to a person who asked it; an answer to another bot could start a loop.
+        const asked =
+          !message.from?.is_bot &&
+          (routed.isDm || isBotAddressed(message, telegramBotId, routed.botRef.botUsername))
+        const sentence =
+          asked && res.outcome === 'refused' && connectorRefusalSentence(res, process.platform)
+        if (sentence) {
+          await client
+            .sendMessage({
+              chatId: target.chatId,
+              text: sentence,
+              messageThreadId: target.threadId,
+              replyToMessageId: msgId
+            })
+            .catch((error: unknown) => console.warn('[telegram] refusal notice failed', error))
+        }
         return
       }
       this.ackReactions.setConversation(telegramBotId, deliveryId, externalId)
