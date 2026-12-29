@@ -144,7 +144,7 @@ export class DaemonLaunchNotes {
     const pgid = note.handoverPgid ?? note.launchPgid
     const knownGroup = pgid !== undefined && job.foregroundPgid !== undefined
     const agentInFront = foreground === 'agent' && (pty.launchAgent ?? agent) === agent
-    if (agentInFront && job.named && knownGroup && job.foregroundPgid === pgid) {
+    if (agentInFront && job.launched && knownGroup && job.foregroundPgid === pgid) {
       holdLaunch(pty, incarnationId, { agent, token: note.launchToken, config: note.launchConfig })
     } else if (
       foreground === 'shell' ||

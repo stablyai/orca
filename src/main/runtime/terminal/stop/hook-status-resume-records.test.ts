@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { getDaemonSessionResultMetadata } from '../../../daemon/protocol/daemon-create-or-attach-result'
 import { SessionLaunchNote } from '../../../daemon/sessions/session-launch-note'
 import type { PtyRuntimeControllerDeps } from '../../../ipc/pty/runtime/controller-deps'
@@ -125,7 +126,8 @@ function reattachedDuringCheck(handoverPgid?: number) {
 /** The saved options after a restarted Orca attaches by itself, as a server does: no pane opens. */
 async function afterMainAttach(
   front: { shell?: true; pgid: number },
-  source: 'restart' | 'before-input' | 'unobserved' | 'handover' = 'restart'
+  source: 'restart' | 'before-input' | 'unobserved' | 'handover' = 'restart',
+  launchAgent: TuiAgent = 'claude'
 ) {
   const { runtime } = setupLayoutOwnerRuntime()
   const incarnationId = 'incarnation-a'
@@ -187,7 +189,7 @@ async function afterMainAttach(
       isReattach: true,
       incarnationId,
       ...getDaemonSessionResultMetadata({
-        launchAgent: 'claude',
+        launchAgent,
         launchNote,
         historySeeded: undefined,
         wslDistro: null
@@ -195,6 +197,8 @@ async function afterMainAttach(
     })
   } as unknown as IPtyProvider
   setLocalPtyProvider(surviving)
+  // Windows can't name the agent in front, so it never gets this far.
+  using _platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main's attach reads only `runtime`.
     const deps = { runtime } as unknown as PtyRuntimeControllerDeps
@@ -219,6 +223,9 @@ it('keeps options across conversations only for the original job after a server 
   expect(same.optionsFor('session-b')).toEqual(fullAccess)
   const idle = await afterMainAttach({ pgid: 22 }, 'before-input')
   expect(idle.optionsFor('session-b')).toEqual(fullAccess)
+  // Its wrapper shows the `claude` it runs.
+  const team = await afterMainAttach({ pgid: 22 }, 'restart', 'claude-agent-teams')
+  expect(team.optionsFor('session-b')).toEqual(fullAccess)
   const replacement = await afterMainAttach({ pgid: 33 })
   expect(replacement.optionsFor('session-b')).toBeUndefined()
   expect(replacement.noteChanges).toEqual([{ retire: 'token' }])
