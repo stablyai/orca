@@ -364,16 +364,16 @@ async function retryAbortedChallenge(
 /** A locked key failed the first dial before a cached password was sent; try sending it without the key. */
 async function tryUnsentCachedPassword(
   host: Ssh2CredentialFallbackHost,
-  { resolved, effectiveProxy }: FailedSsh2Attempt,
+  attempt: FailedSsh2Attempt,
   firstError: Error
 ): Promise<'connected' | 'refused-unsupported' | 'skipped'> {
   const unsentPassword = isPassphraseError(firstError) ? host.cachedPassword() : null
   if (!unsentPassword) {
     return 'skipped'
   }
-  const keylessConfig = buildKeylessConfig(host, resolved)
+  const keylessConfig = buildPasswordRetryConfig(host, attempt, attempt.config, firstError)
   keylessConfig.password = unsentPassword
-  const passwordError = await connectOrContinue(host, keylessConfig, effectiveProxy)
+  const passwordError = await connectOrContinue(host, keylessConfig, attempt.effectiveProxy)
   if (!passwordError) {
     return 'connected'
   }

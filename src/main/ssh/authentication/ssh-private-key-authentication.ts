@@ -58,7 +58,11 @@ export function configurePrivateKeyAuthentication(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
   passphraseKeyPath?: string,
-  options: { deferKeyboardInteractive?: () => boolean; offerAgent?: boolean } = {}
+  options: {
+    deferKeyboardInteractive?: () => boolean
+    offerAgent?: boolean
+    passwordAfterKey?: string
+  } = {}
 ): void {
   const { offerAgent = true } = options
   const firstKey = keys[0]
@@ -78,6 +82,8 @@ export function configurePrivateKeyAuthentication(
   let partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
   let agentSigned = false
   let passwordSent = false
+  let keyOffered = false
+  let passwordAfterKey = options.passwordAfterKey
   const onAgentSign: AgentSignObserver = (withdraw) => {
     agentSigned = true
     firstFactorAcceptedByHost.add(config)
@@ -114,6 +120,15 @@ export function configurePrivateKeyAuthentication(
         const method = authMethodName(attempt)
         return method !== 'none' && offered.includes(method)
       })
+      // A deferred key can complete MFA on this socket without replaying earlier keys.
+      if (keyOffered && hostListsPassword && passwordAfterKey) {
+        queue.unshift({
+          type: 'password',
+          username: config.username ?? '',
+          password: passwordAfterKey
+        })
+        passwordAfterKey = undefined
+      }
     }
     let attempt = queue.shift()
     // Like OpenSSH, skip methods the host does not list, so no password is disclosed and no missing agent dialled.
@@ -145,7 +160,9 @@ export function configurePrivateKeyAuthentication(
     if (attempt === 'keyboard-interactive') {
       offeredKeyboardInteractive.add(config)
     }
-    passwordSent = attempt !== undefined && authMethodName(attempt) === 'password'
+    const method = attempt && authMethodName(attempt)
+    passwordSent = method === 'password'
+    keyOffered = method === 'publickey'
     next((attempt ?? false) as Parameters<NextAuthHandler>[0])
   }
 }

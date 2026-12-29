@@ -86,6 +86,7 @@ function buildHeldBackKeyConfig(
   keyConfig.agentForward = config.agentForward
   configurePrivateKeyAuthentication(keyConfig, keys, options.passphraseKeyPath, {
     offerAgent: false,
+    passwordAfterKey: didHostRefusePassword(config) ? undefined : config.password,
     deferKeyboardInteractive: options.deferKeyboardInteractive
   })
   return keyConfig

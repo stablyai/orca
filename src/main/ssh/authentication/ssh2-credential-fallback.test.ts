@@ -87,7 +87,11 @@ beforeAll(async () => {
         if (ctx.method === 'publickey' && !ctx.signature) {
           receivedPublicKeys.push(ctx.key.data)
         }
-        if (ctx.method === 'publickey' && secondFactor) {
+        if (
+          ctx.method === 'publickey' &&
+          secondFactor &&
+          (!acceptedPublicKey || acceptedPublicKey.equals(ctx.key.data))
+        ) {
           if (ctx.signature) {
             keyAccepted = true
             ctx.reject([secondFactor], true)
@@ -157,6 +161,7 @@ function ssh2Connect(
 
 type FallbackScenario = {
   resolved?: SshResolvedConfig
+  includePrivateKey?: boolean
   answers?: Partial<Record<SshCredentialKind, string | null>>
   cachedPassphrase?: string
   cachedPassword?: string
@@ -179,7 +184,9 @@ async function connectWithPrompts(
     accepted.push(config)
   }
   const resolved = scenario.resolved ?? null
-  const config = buildConnectConfig(target, resolved)
+  const config = buildConnectConfig(target, resolved, {
+    includePrivateKey: scenario.includePrivateKey
+  })
   if (passphrase) {
     config.passphrase = passphrase
   }
@@ -438,6 +445,21 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     }
   )
 
+  it('keeps forwarding when a locked key prevents sending the cached password', async () => {
+    listedMethods = ['password']
+    const { accepted, prompts } = await connectWithPrompts(
+      { ...baseTarget, ...withAgent, identityFile: join(fakeHome, 'work_key'), port },
+      {
+        includePrivateKey: true,
+        cachedPassword: REMOTE_PASSWORD,
+        resolved: parseSshGOutput('forwardagent yes')
+      }
+    )
+    expect(prompts).toEqual([])
+    expect(accepted[0]).toMatchObject({ agent: withAgent.identityAgent, agentForward: true })
+    expect(receivedMethods).toEqual(['none', 'password'])
+  })
+
   it('keeps keyboard-interactive as a second factor after an SSH agent key is partially accepted', async () => {
     listedMethods = ['publickey']
     secondFactor = 'keyboard-interactive'
@@ -543,6 +565,42 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     expect(prompts).toEqual(['passphrase'])
     expect(passphrase).toBe('key-passphrase')
     expect(receivedPublicKeys).toEqual([plainKeyPub, workKeyPub])
+  })
+
+  it('uses a cached password only after the deferred key succeeds and never replays a refused password', async () => {
+    listedMethods = ['publickey']
+    secondFactor = 'password'
+    acceptedPublicKey = parseUserKey(encryptedKey, 'key-passphrase').getPublicSSH()
+    const target = { ...baseTarget, configHost: 'prod', source: 'ssh-config' as const }
+    const scenario = {
+      cachedPassphrase: 'key-passphrase',
+      cachedPassword: REMOTE_PASSWORD,
+      host: { hasCredentialPrompter: () => false },
+      resolved: parseSshGOutput(
+        [
+          'hostname 127.0.0.1',
+          `port ${port}`,
+          'user dev',
+          `identityagent ${withAgent.identityAgent}`,
+          `identityfile ${join(fakeHome, 'plain_key')}`,
+          `identityfile ${join(fakeHome, 'work_key')}`
+        ].join('\n')
+      )
+    }
+    const { prompts } = await connectWithPrompts(target, scenario)
+    expect(prompts).toEqual([])
+    expect(receivedPublicKeys).toEqual([
+      parseUserKey(unencryptedKey).getPublicSSH(),
+      acceptedPublicKey
+    ])
+    expect(receivedMethods.at(-1)).toBe('password')
+
+    listedMethods = ['publickey', 'password']
+    receivedMethods = []
+    await expect(connectWithPrompts(target, scenario)).rejects.toThrow(
+      /All configured authentication methods failed/
+    )
+    expect(receivedMethods.filter((method) => method === 'password')).toEqual(['password'])
   })
 
   it('signs in with a deferred encrypted default-path key after an explicit unencrypted key and agent fail', async () => {
