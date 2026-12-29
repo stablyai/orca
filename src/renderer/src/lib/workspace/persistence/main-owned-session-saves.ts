@@ -29,6 +29,7 @@ import {
   verifyPrunedWindowViewOracle,
   verifyWindowViewRecordOracle
 } from './main-owned-session-view-dedup'
+import { withoutWaitingDraftWorkspaces } from './waiting-draft-view-workspaces'
 import {
   clearWindowLayoutCopyUnsettled,
   emptiedViewHosts,
@@ -70,10 +71,11 @@ export function withMainOwnedView<
   unsettledViewHosts.delete(hostId)
   emptiedViewHosts.delete(hostId)
   seededInitialViewHosts.delete(hostId)
+  const { window } = windowCopyWith(hostId, snapshot.state, true)
   return {
     ...snapshot,
     state: withoutLayoutSessionFields(snapshot.state),
-    view: windowViewRecordOf(hostId, windowCopyWith(hostId, snapshot.state, true).window, null)
+    view: withoutWaitingDraftWorkspaces(windowViewRecordOf(hostId, window, null), window)
   }
 }
 
@@ -91,7 +93,8 @@ export function patchWithMainOwnedView(
     partitionSaveIndices.get(hostId)?.markDirty()
     unsettledViewHosts.delete(hostId)
     const { window } = windowCopyWith(hostId, slice)
-    return { patch, view: windowViewRecordOf(hostId, window, null, changed) }
+    const view = windowViewRecordOf(hostId, window, null, changed)
+    return { patch, view: withoutWaitingDraftWorkspaces(view, window) }
   }
   // A visit alone still goes as a record, so main keeps the visited workspaces' owner rows.
   const visited = Object.keys(slice.lastVisitedAtByWorktreeId ?? {})
@@ -138,12 +141,7 @@ function buildMainOwnedEntriesResult(
     prevWindowState
       ? (prevWorkspaces, prevIndex) => {
           const scopedPrev = isInitialSeeded
-            ? filterInitialSeededWorkspaces(
-                prevWorkspaces,
-                windowState,
-                changedVisitWorkspaces,
-                changed
-              )
+            ? filterInitialSeededWorkspaces(prevWorkspaces, windowState, changedVisitWorkspaces)
             : prevWorkspaces
           if (scopedPrev.size > 0) {
             previousView =
@@ -157,7 +155,7 @@ function buildMainOwnedEntriesResult(
   // were never in the window's slice and must not emit empty view records that would clear main's views.
   const workspaces =
     isInitialSeeded && rawWorkspaces
-      ? filterInitialSeededWorkspaces(rawWorkspaces, windowState, changedVisitWorkspaces, changed)
+      ? filterInitialSeededWorkspaces(rawWorkspaces, windowState, changedVisitWorkspaces)
       : rawWorkspaces
   const rawView =
     workspaces?.size === 0
@@ -187,7 +185,8 @@ function buildMainOwnedEntriesResult(
   if (!pruned) {
     return { patch: stripped }
   }
-  return { patch: stripped, view: pruned, ...(workspaces === null ? { isWholeView: true } : {}) }
+  const view = withoutWaitingDraftWorkspaces(pruned, windowState)
+  return { patch: stripped, view, ...(workspaces === null ? { isWholeView: true } : {}) }
 }
 
 /** An entries patch without layout fields, with the view of the workspaces whose layout records changed. */

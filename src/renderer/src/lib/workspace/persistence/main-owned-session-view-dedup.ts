@@ -42,17 +42,11 @@ export function changedVisitWorkspacesOf(patch: WorkspaceSessionEntriesPatch): S
 export function filterInitialSeededWorkspaces(
   workspaces: ReadonlySet<string>,
   windowState: WorkspaceSessionState,
-  changedVisitWorkspaces: ReadonlySet<string>,
-  changed: ReadonlySet<string>
+  changedVisitWorkspaces: ReadonlySet<string>
 ): Set<string> {
-  // A left-out workspace can still list a waiting draft, but it has no tabs to report.
-  const hasNoTabs = (key: string): boolean =>
-    changed.has('unifiedTabs') && !Object.hasOwn(windowState.unifiedTabs ?? {}, key)
   return new Set(
     [...workspaces].filter(
-      (key) =>
-        changedVisitWorkspaces.has(key) ||
-        (workspaceMembership(windowState, key) !== 0 && !hasNoTabs(key))
+      (key) => changedVisitWorkspaces.has(key) || workspaceMembership(windowState, key) !== 0
     )
   )
 }
@@ -289,8 +283,7 @@ export function verifyWindowViewRecordOracle(
       ? filterInitialSeededWorkspaces(
           rawExpectedWorkspaces,
           windowState,
-          initialSeededVisitWorkspaces,
-          changed
+          initialSeededVisitWorkspaces
         )
       : rawExpectedWorkspaces
   const expectedView =
