@@ -23,6 +23,7 @@ import {
   nativeChatTextAttachmentParts
 } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { withAgentCopyOption } from '#shared/agent-launch/catalog/agent-copies'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
@@ -32,6 +33,8 @@ import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import type { StructuredLaunchFailure } from './structured-agent-session-launch-failure'
 import { launchAgentInNewTabWithOutcome } from './new-tab/launch-agent-in-new-tab'
 import { moveStructuredAgentLaunchDraft } from './structured-agent-session-launch-draft'
+import { readStructuredAgentLaunchRecord } from './structured-agent-session-launch-persistence'
+import { getStructuredLaunchStateBySessionId } from './structured-agent-session-launch-state-store'
 import { findStructuredLaunchTab } from './structured-agent-session-launch-surface'
 
 type MovedChatCatalog = Pick<
@@ -177,8 +180,12 @@ export async function openMovedProjectChat({
   }
   opening.add(sessionId)
   try {
+    const original =
+      getStructuredLaunchStateBySessionId(sessionId)?.intent.params ??
+      readStructuredAgentLaunchRecord(sessionId)
     const launch = launchAgentInNewTabWithOutcome({
       agent,
+      sessionOptions: withAgentCopyOption<string>(undefined, original?.agentCopy),
       worktreeId: workspaceKey,
       workspaceExecutionHostId: hostId,
       requestedSurface: 'chat',

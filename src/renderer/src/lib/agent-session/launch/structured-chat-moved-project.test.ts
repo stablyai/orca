@@ -10,6 +10,10 @@ import { nativeChatPastedTextToken } from '@/store/native-chat/drafts/native-cha
 import { projectNativeChatPastedText } from '@/components/native-chat/paste/native-chat-composer-pasted-text-references'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { openMovedProjectChat } from './structured-chat-moved-project'
+import {
+  deleteStructuredAgentLaunchRecord,
+  writeStructuredAgentLaunchRecord
+} from './structured-agent-session-launch-persistence'
 
 const { call } = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
@@ -62,8 +66,33 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  deleteStructuredAgentLaunchRecord('old-chat')
   call.mockReset()
   vi.unstubAllGlobals()
+})
+
+it('starts the saved copy on the WSL host after the project move reloads the window', async () => {
+  writeStructuredAgentLaunchRecord({
+    sessionId: 'old-chat',
+    executionHostId: 'local',
+    agent: 'claude',
+    agentCopy: 'claude.work',
+    lifecycle: 'failed',
+    clientOperationId: 'old-operation',
+    payloadFingerprint: 'old-fingerprint',
+    expectedRuntimeFence: null
+  })
+  call.mockImplementation(async (_target, method) =>
+    method === 'agentSession.createSupport'
+      ? { supported: true }
+      : {
+          ok: true,
+          value: { sessionId: newChats()[0]!.entityId, fence: 1, page: { submissions: [] } }
+        }
+  )
+  await open()
+  const create = call.mock.calls.find(([, method]) => method === 'agentSession.create')
+  expect(create?.[2]).toMatchObject({ agent: 'claude', agentCopy: 'claude.work' })
 })
 
 it('keeps the typed text in the old chat until the host has started the new one', async () => {

@@ -169,6 +169,7 @@ export type RuntimeStore = {
     defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
     newWorkspaceSetupOnly?: GlobalSettings['newWorkspaceSetupOnly']
     disabledTuiAgents?: GlobalSettings['disabledTuiAgents']
+    agentCopies?: GlobalSettings['agentCopies']
     agentCmdOverrides?: GlobalSettings['agentCmdOverrides']
     agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
     agentPermissionDefault?: GlobalSettings['agentPermissionDefault']

@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { agentCopyIdFromLaunchOptions } from '#shared/agent-launch/catalog/agent-copies'
 import { resolveBackendDraftStartup } from '@/lib/workspace/creation/worktree-draft-startup-view-mode'
 import { toast } from 'sonner'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -96,9 +97,15 @@ function planWindowStartup(
 
 export function worktreeCreationAgentLaunchOptions(
   request: WorktreeCreationRequest
-): Pick<CreateWorktreeCallOptions, 'creationAgentLaunch' | 'legacyStartup'> {
+): Pick<CreateWorktreeCallOptions, 'creationAgentLaunch' | 'legacyStartup' | 'deferredAgentCopy'> {
+  if (request.agentLaunchRoute === 'structured-native-chat' || request.canSwitchToChat) {
+    const copy = agentCopyIdFromLaunchOptions(
+      request.launchInputs?.sessionOptions,
+      request.launchInputs?.chatSessionOptions
+    )
+    return request.agent && copy ? { deferredAgentCopy: copy } : {}
+  }
   if (
-    request.agentLaunchRoute === 'structured-native-chat' ||
     request.ephemeralVmCheckoutMode === 'provisioned-root' ||
     request.ephemeralVmRecipe ||
     !request.agent ||

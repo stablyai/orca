@@ -75,3 +75,25 @@ it('refuses a create whose agent the window starts later, and leaves the first t
   })
   await expect(create(['claude'])).resolves.toEqual({})
 })
+
+it('allows a copy with a distro command when the base agent is Windows-only', async () => {
+  const args = buildManagedWorktreeCreateArgs(
+    WorktreeCreate.parse({
+      repo: 'repo',
+      name: 'app',
+      agentStartedLater: 'claude',
+      startupSessionOptions: { agentCopy: 'claude.work' }
+    }),
+    {}
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the repo's remote status matters.
+  const repo = { id: 'repo', path: '/home/dev/app' } as never
+  const settings = {
+    agentCopies: [
+      { id: 'claude.work', agent: 'claude' as const, name: 'Work', command: '/opt/bin/claude' }
+    ]
+  }
+  await expect(
+    refuseWindowsOnlyCreateAgent(Promise.resolve({}), args, repo, settings)
+  ).resolves.toEqual({})
+})
