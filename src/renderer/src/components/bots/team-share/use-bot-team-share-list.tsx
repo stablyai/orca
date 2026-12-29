@@ -175,7 +175,7 @@ export function useBotTeamShareList(
     },
     removal,
     onResend: (person) =>
-      void resendBotTeamShare(bot, person.key)
+      void resendBotTeamShare(bot, person.key, true)
         .then(({ emailed }) => {
           if (!emailed) {
             toast.message(t('bots.teamShare.emailNotSent', 'Email not sent'))
@@ -184,6 +184,6 @@ export function useBotTeamShareList(
         .catch(failed),
     // A declined person is asked again under a new share id: a new grant once they accept.
     onShareAgain: (person) =>
-      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key))
+      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key, false))
   }
 }

@@ -299,7 +299,8 @@ describe('a changed share list', () => {
       (entry) => entry.name === 'bots.teamShares.resend'
     )!
     const add = (added: string[]) => addMethod.handler({ botId: 'bot-1', emails: added }, context)
-    const resend = (shareId: string) => resendMethod.handler({ botId: 'bot-1', shareId }, context)
+    const resend = (shareId: string) =>
+      resendMethod.handler({ botId: 'bot-1', shareId, emailOnly: true }, context)
     const register = async (email: string) => {
       const { shareId } = harness.bot().shares!.find((share) => share.email === email)!
       await resolveBotShareInvite(records, {
@@ -380,6 +381,27 @@ describe('a changed share list', () => {
     await resend(hana).catch(() => {})
     disk.resolve()
     await changing
+    expect(mail).toHaveBeenCalledTimes(3)
+
+    // Declined before the press arrives: Resend never asks again; Share again does, owing no email.
+    sharesHeld.mockImplementation(async () => [])
+    await add(['ida@example.com'])
+    const ida = await register('ida@example.com')
+    await records.update('bot-1', ({ shares: saved }) => ({
+      shares: [
+        ...withBotShareAnswer(
+          saved!,
+          { shareId: ida, accountId: 'acct-ida@example.com', answer: 'declined' },
+          4
+        )
+      ]
+    }))
+    const listed = () => harness.bot().shares!.find((share) => share.email === 'ida@example.com')!
+    await expect(resend(ida)).rejects.toThrow('no longer on the share list')
+    expect(listed()).toMatchObject({ shareId: ida, declinedAt: 4 })
+    await resendMethod.handler({ botId: 'bot-1', shareId: ida }, context)
+    expect(listed().shareId).not.toBe(ida)
+    expect(listed()).not.toHaveProperty('unemailed')
     expect(mail).toHaveBeenCalledTimes(3)
     dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
   })

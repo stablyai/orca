@@ -134,12 +134,13 @@ export const BOT_TEAM_SHARES_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotTeamSharesResend,
-    handler: async ({ botId, shareId }, context) => {
+    handler: async ({ botId, shareId, emailOnly }, context) => {
       sharerOnly(context)
       const saved = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       const invite = saved?.shares?.find((share) => share.shareId === shareId)
       // A declined account is asked again under a new share id: its old one is never offered again.
-      if (saved && invite?.kind === 'account' && invite.declinedAt !== undefined) {
+      const declined = invite?.kind === 'account' && invite.declinedAt !== undefined
+      if (saved && declined && !emailOnly) {
         const bot = await context.runtime.parts.bots.records.update(botId, (current) => ({
           shares: [
             ...withBotShareRenewed(current.shares ?? [], shareId, () => ({
@@ -152,7 +153,8 @@ export const BOT_TEAM_SHARES_METHODS = [
       }
       // An account that answered, or was mailed, has nothing left to resend.
       const settled =
-        invite?.kind === 'account' && (invite.acceptedAt !== undefined || !invite.unemailed)
+        declined ||
+        (invite?.kind === 'account' && (invite.acceptedAt !== undefined || !invite.unemailed))
       if (!saved || !invite || settled) {
         throw new InvalidArgumentError('That invite is no longer on the share list.')
       }

@@ -303,7 +303,7 @@ export function withBotShareRenewed(
     if (share.shareId !== shareId || share.kind !== 'account' || share.declinedAt === undefined) {
       return share
     }
-    const { acceptedAt: _accepted, declinedAt: _declined, ...rest } = share
+    const { acceptedAt: _accepted, declinedAt: _declined, unemailed: _owed, ...rest } = share
     return { ...rest, ...mint() }
   })
 }
