@@ -471,6 +471,8 @@ export function persistMuseResumeCursor(input: {
     handle: AgentSessionProviderHandle
   }) => Promise<void>
   logger: StructuredAgentSessionLogger
+  /** One log line per failing stretch: every turn saves again. */
+  saveState: { failing: boolean }
 }): AgentSessionProviderHandleLink {
   const handle = {
     transport: input.transport,
@@ -478,15 +480,21 @@ export function persistMuseResumeCursor(input: {
     nativeId: input.mspSessionId,
     resumeCursor: input.viewCursor
   }
-  void input
-    .persistResumePoint({ sessionId: input.sessionId, fence: input.fence, handle })
-    .catch((error: unknown) => {
-      input.logger.warn('Muse resume cursor was not persisted', {
-        scope: 'muse-resume-cursor',
-        sessionId: input.sessionId,
-        error
-      })
-    })
+  void input.persistResumePoint({ sessionId: input.sessionId, fence: input.fence, handle }).then(
+    () => {
+      input.saveState.failing = false
+    },
+    (error: unknown) => {
+      if (!input.saveState.failing) {
+        input.logger.warn('Muse resume cursor was not persisted', {
+          scope: 'muse-resume-cursor',
+          sessionId: input.sessionId,
+          error
+        })
+      }
+      input.saveState.failing = true
+    }
+  )
   return {
     linkId: input.linkId,
     handle,
