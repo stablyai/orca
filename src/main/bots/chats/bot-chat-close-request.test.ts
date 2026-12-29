@@ -148,10 +148,9 @@ describe('orca bot chats close', () => {
             await beforeTabGoes.run?.()
             return { hostList: true }
           }
-        }
-      },
-      listAutomations: () => automations,
-      listAutomationRuns: () => []
+        },
+        commands: { automations: { list: () => automations, listRuns: () => [] } }
+      }
     })
     /** Runs the command from `from` (else the owner's own terminal): each chat's status or reason. */
     const close = async (chatIds: string[], from?: OrcaSessionId, terminalHandle?: string) => {

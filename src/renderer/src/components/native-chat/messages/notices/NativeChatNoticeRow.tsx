@@ -1,3 +1,4 @@
+import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
@@ -108,6 +109,7 @@ export function NativeChatNoticeRow({
   const t = useTranslate()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const orcaStopView = useNativeChatOrcaStopView()
+  const memberReason = useChatMemberReason()
 
   if (block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return <NativeChatGoalCheckNotice text={block.text} />
@@ -175,7 +177,11 @@ export function NativeChatNoticeRow({
         icon={<Notebook aria-hidden className="size-3.5" />}
         label={text}
         timestamp={timestamp}
-        onOpen={() => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)}
+        onOpen={
+          memberReason
+            ? undefined
+            : () => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)
+        }
       >
         {text}
       </NativeChatEventRow>
