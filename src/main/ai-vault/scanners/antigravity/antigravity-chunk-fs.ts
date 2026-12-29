@@ -1,6 +1,6 @@
 import type { Dirent, Stats } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   wslGatedLstat,
   wslGatedReaddir

@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,8 +9,8 @@ import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
-import { BotItemsStore } from '../items/bot-items-store'
 import { botIdleItemsNote } from '../items/bot-idle-items-note'
+import { BotItemsStore } from '../items/bot-items-store'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botRecentChatsSection } from '../chats/bot-recent-chats'
 import { botShareAsker } from '../team-share/bot-share-chats'
@@ -75,17 +76,29 @@ afterEach(() => {
 })
 
 // The runtime members the live-work read uses: the real item store, and no workers.
-const runtime = () =>
+const runtime = (age = 0) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
-    botItems: {
-      store: () => ({
-        list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
-      }),
-      views: async (records: BotItemRecord[]) =>
-        records.map((record) => ({ ...record, links: [], wait: null, chat: { id: record.chatId } }))
-    },
-    botWork: { listActive: async () => [] }
+    parts: {
+      bots: {
+        botItems: {
+          store: () => ({
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
+          }),
+          views: async (records: BotItemRecord[]) =>
+            records.map((record) => ({
+              ...record,
+              updatedAt: record.updatedAt - age,
+              lastActivityAt: record.lastActivityAt - age,
+              links: [],
+              wait: null,
+              chat: { id: record.chatId }
+            }))
+        },
+        botWork: { listActive: async () => [] },
+        records: { list: () => [] }
+      }
+    }
   }) as never
 
 async function turnText(
@@ -95,11 +108,19 @@ async function turnText(
 ): Promise<string> {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
-      getOrchestrationDb: () => db,
-      getExistingOrchestrationDb: () => db,
-      listAutomationRuns: () => [],
-      showAutomation: () => {
-        throw new Error('none')
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          getExistingOrchestrationDb: () => db
+        },
+        commands: {
+          automations: {
+            listRuns: () => [],
+            show: () => {
+              throw new Error('none')
+            }
+          }
+        }
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }),
@@ -121,6 +142,7 @@ async function turnText(
         sessionAgent
       ),
     activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId
@@ -160,34 +182,42 @@ async function turnText(
   return plan?.text ?? ''
 }
 
-it('retains temporarily absent items across a restart until their next working period', () => {
-  const scan = (first: number, event: number) =>
-    Array.from({ length: 12 }, (_, i) => ({
-      chatId: OWNER_CHAT,
-      number: first + i,
-      key: `e${event + i}`,
-      statusEvent: `e${event - 100 + i}`
-    }))
-  const memo = new Map<string, Map<number, string>>()
-  const route = (chat: string) => chat
-  const working = scan(101, 4000)
-  botIdleItemsNote(memo, OWNER_CHAT, working, route)?.given()
-  const next = botIdleItemsNote(memo, OWNER_CHAT, scan(201, 5000), route)
-  next?.given()
-  const restarted = (statusEvent: number) =>
-    botIdleItemsNote(
-      new Map(),
-      OWNER_CHAT,
-      working.map((item, i) => ({
-        ...item,
-        key: `e${6000 + i}`,
-        statusEvent: `e${statusEvent + i}`
-      })),
-      route,
-      next?.idleKey
+it('keeps a saved idle reminder through later comments, until the item goes In progress again', async () => {
+  const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+  const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
+  const [item] = items.list({
+    botId: BOT,
+    statuses: ['working'],
+    chatIds: [OWNER_CHAT],
+    limit: 1
+  }).items
+  const reminded = async (saved: string) => {
+    const { idle } = await readBotActiveWork(runtime(181_000), BOT, scope)
+    return (
+      botIdleItemsNote(
+        new Map(),
+        OWNER_CHAT,
+        idle ?? [],
+        (chat) => chat,
+        saved,
+        'set Needs you'
+      ) !== null
     )
-  expect(restarted(3900)).toBeNull()
-  expect(restarted(5900)).not.toBeNull()
+  }
+  // As saved by hosts that remembered only the item's newest event.
+  const savedNow = () => JSON.stringify([[item.number, `e${items.get(item.uid)?.lastEventId}`]])
+  expect((await readBotActiveWork(runtime(), BOT, scope)).idle).toEqual([])
+  expect(await reminded('[]')).toBe(true)
+  const added = savedNow()
+  items.comment(item.uid, 'Still on it', actor)
+  expect(await reminded(added)).toBe(false)
+
+  items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
+  items.set(item.uid, { status: 'working' }, actor)
+  expect(await reminded(added)).toBe(true)
+  const again = savedNow()
+  items.comment(item.uid, 'Deployed', actor)
+  expect(await reminded(again)).toBe(false)
 })
 
 it("tells a teammate's turn who asks, and lists each person only their own items", async () => {
@@ -213,6 +243,7 @@ it.each([
   { who: 'a Discord guest', source: 'discord', role: 'member', hearsOwnerChats: false },
   { who: 'a Telegram guest', source: 'telegram', role: 'member', hearsOwnerChats: false },
   { who: 'a GitHub guest', source: 'github', role: 'member', hearsOwnerChats: false },
+  { who: 'another app', source: 'lark', role: null, hearsOwnerChats: false },
   { who: 'the owner on Slack', source: 'slack', role: 'owner', hearsOwnerChats: true },
   {
     who: 'a linked Slack teammate',

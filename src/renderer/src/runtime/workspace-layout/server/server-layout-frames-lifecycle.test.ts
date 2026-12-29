@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 
-import type { PublishedTab } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type {
+  PublishedTab,
+  PublishedWorkspaceLayout
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
@@ -11,6 +14,13 @@ import {
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { LAYOUT_EMPTY_GROUPS_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { VISIBILITY_INVENTORY_REMOVAL_EPOCH } from '../../web-session-tabs-sync/state'
+import { serverLayoutApplyRoute } from './server-layout-apply-routes'
+import { serverShowsNoTabs } from './awaited-server-frames'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
   CAPABLE,
@@ -163,6 +173,77 @@ describe('paired server layout frames lifecycle', () => {
     expect(Object.values(removal?.draftsSet ?? {})).toMatchObject([
       { dirtyDraftContent: 'stored beside it', startedHere: true }
     ])
+  })
+
+  it.each<[string, Record<string, PublishedWorkspaceLayout>, boolean]>([
+    ['no layout of the workspace', {}, true],
+    [
+      'a layout without tabs or groups',
+      { [WT]: { ...serverLayout([]), groups: [], groupLayout: undefined } },
+      true
+    ],
+    [
+      'a layout with a tab',
+      { [WT]: serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')]) },
+      false
+    ]
+  ])('knows from the first frame whether a workspace has tabs: %s', async (_, layouts, noTabs) => {
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    expect(serverShowsNoTabs(ENV, WT)).toBe(false)
+    mocks.streams!.send(stream, senderSnapshot(mainLayoutFrameSender(), layouts, 1))
+    await settle()
+    expect(serverShowsNoTabs(ENV, WT)).toBe(noTabs)
+  })
+
+  it("keeps a selected empty workspace's root group when its server connects after the click", async () => {
+    const store = harness.mirroredStore()
+    const hostId = toRuntimeExecutionHostId(ENV)
+    store.setState({
+      groupsByWorktree: {},
+      layoutByWorktree: {},
+      activeGroupIdByWorktree: {},
+      worktreesByRepo: {
+        repo: [makeWorktree({ id: WT, repoId: 'repo', path: '/worktree', hostId })]
+      }
+    })
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    store
+      .getState()
+      .runtimeStatusByEnvironmentId.get(ENV)!
+      .status!.capabilities!.push(LAYOUT_EMPTY_GROUPS_CAPABILITY)
+    const root = store.getState().ensureWorktreeRootGroup(WT)
+    // On the first connect the mirror's answer can come before any layout frame.
+    mirrorSnapshot(store, ENV, { ...sessionTabs([], 2), activeGroupId: null, activeTabType: null })
+    expect(store.getState().groupsByWorktree[WT]?.map((group) => group.id)).toEqual([root])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    const sender = mainLayoutFrameSender()
+    const empty = { ...serverLayout([]), groups: [], groupLayout: undefined }
+    const filled = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')])
+    const shownGroups = async (layout: PublishedWorkspaceLayout, seq: number) => {
+      mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layout }, seq))
+      await settle()
+      return store.getState().groupsByWorktree[WT]?.map((group) => group.id)
+    }
+    expect(await shownGroups(empty, 1)).toEqual([root])
+    expect(serverLayoutApplyRoute(ENV, WT)?.holdsEmptyGroups).toBe(true)
+    expect(runtimeEnvironmentIdUnlessTwin(store.getState(), WT)).toBe(ENV)
+    expect(store.getState().layoutByWorktree[WT]).toEqual({ type: 'leaf', groupId: root })
+    // A tab opened by another client brings the server's group, without the window's beside it.
+    expect(await shownGroups(filled, 2)).toEqual(['host-group-1'])
+    expect(await shownGroups(empty, 3)).toBeUndefined()
+
+    // A workspace removed on the host loses its root.
+    setFrameDrawnServerWorkspaces(ENV, new Set())
+    store.getState().ensureWorktreeRootGroup(WT)
+    mirrorSnapshot(store, ENV, {
+      ...sessionTabs([], 4),
+      publicationEpoch: VISIBILITY_INVENTORY_REMOVAL_EPOCH
+    })
+    expect(store.getState().groupsByWorktree[WT]).toBeUndefined()
   })
 
   it('shows the text of a tab that comes back to a strip where the file was opened again clean', async () => {

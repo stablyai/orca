@@ -4,14 +4,14 @@ import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/r
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { provenAbsent } from '../../terminal/surface/main-pane-verdict'
 import type { MainSurfacePublisher } from '../../terminal/surface/main-terminal-surface-publisher'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
 import { closeInMainLayout, type MainLayoutCloseHost } from './main-layout-close-command'
 
 type HandleTarget = { worktreeId: string; ptyId: string | null; tabId?: string; leafId?: string }
 
 export type MainHandleCloseHost = {
-  runtime: object
+  surfaces: MainSurfaces['started']
   /** The handle's live terminal, when it names one. */
   livePty: () => { ptyId: string; worktreeId: string } | null
   /** The handle's pane in the runtime graph; throws as a stale handle does. */
@@ -25,7 +25,8 @@ export type MainHandleCloseHost = {
   /** This machine's live terminals, asked afresh; null when it did not answer. */
   readInventory: () => Promise<ReadonlySet<string> | null>
   controllerHasPty: (ptyId: string) => boolean
-  stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
+  stop: MainLayoutCloseHost['stop']
+  whileClosing: MainLayoutCloseHost['whileClosing']
   describe: (
     handle: string,
     tabId: string,
@@ -64,7 +65,7 @@ export async function closeMainOwnedPaneByHandle(
   handle: string,
   wholeTab: boolean
 ): Promise<RuntimeTerminalClose | null> {
-  const surfaces = startedMainTerminalSurfaces(host.runtime)
+  const { surfaces } = host
   if (!surfaces) {
     return null
   }
@@ -101,7 +102,8 @@ export async function closeMainOwnedPaneByHandle(
               )
             }
           },
-          stop: host.stop
+          stop: host.stop,
+          whileClosing: host.whileClosing
         },
         {
           worktreeId: target.worktreeId,

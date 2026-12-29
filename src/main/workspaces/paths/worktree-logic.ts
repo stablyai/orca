@@ -7,6 +7,7 @@ import {
   resolveRuntimePath
 } from '../../../shared/file-access/cross-platform-path'
 import { isWslUncPath, resolveWslRepoWorktreeBasePath } from '../../../shared/file-access/wsl-paths'
+import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '#shared/worktree/removal/removal'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import { getWslHome, getWslHomeAsync } from '../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
@@ -25,10 +26,17 @@ export function ensurePathWithinWorkspace(targetPath: string, workspaceDir: stri
   const rel = relative(resolvedWorkspaceDir, resolvedTargetPath)
 
   if (isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`)) {
-    throw new Error('Invalid worktree path')
+    throw new Error(invalidWorktreePathMessage(workspaceDir))
   }
 
   return resolvedTargetPath
+}
+
+/** A Windows path saved for a Linux or macOS host fails every create, so say which settings to change. */
+function invalidWorktreePathMessage(workspaceDir: string): string {
+  return process.platform !== 'win32' && /^(?:\\\\|[A-Za-z]:[\\/])/.test(workspaceDir)
+    ? `New worktrees are set to go to ${workspaceDir}, which is a Windows path. Change Worktree location in the project's settings, or Workspace directory in General settings.`
+    : 'Invalid worktree path'
 }
 
 /** Keep WSL worktrees on the distro filesystem to avoid cross-filesystem I/O and Windows-shell startup. */
@@ -310,6 +318,10 @@ export function formatWorktreeRemovalError(
 
   if (!(error instanceof Error)) {
     return fallback
+  }
+
+  if (error.message.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
+    return `${PARTIAL_WORKTREE_REMOVAL_WARNING} ${fallback}${error.message.slice(PARTIAL_WORKTREE_REMOVAL_WARNING.length)}`
   }
 
   const errorWithStreams = error as Error & { stderr?: string; stdout?: string }

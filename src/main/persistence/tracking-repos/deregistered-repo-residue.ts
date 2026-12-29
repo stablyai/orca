@@ -13,6 +13,7 @@ import {
   canProveRepoIdsNotWslMoved
 } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { ownerKeyWorktreeIds } from '../../orca-profiles/project-transfer/profile-project-worktree-identity'
+import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
 
 /** Paired-host catalogs live on the remote host. */
 const isPairedHost = (hostId: string | null | undefined): boolean =>
@@ -113,12 +114,13 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
     addWorktreeId(childId)
     addWorktreeId(state.worktreeLineageById[childId].parentWorktreeId)
   }
-  for (const childKey in state.workspaceLineageByChildKey) {
-    if (!Object.hasOwn(state.workspaceLineageByChildKey, childKey)) {
+  const workspaceLineage: Record<string, WorkspaceLineage> = state.workspaceLineageByChildKey
+  for (const childKey in workspaceLineage) {
+    if (!Object.hasOwn(workspaceLineage, childKey)) {
       continue
     }
     addOwnerKey(childKey)
-    addOwnerKey(state.workspaceLineageByChildKey[childKey].parentWorkspaceKey)
+    addOwnerKey(workspaceLineage[childKey].parentWorkspaceKey)
   }
   // Never the cross-store parent: its repo id belongs to another store.
   if (state.crossStoreLineageByChildKey) {

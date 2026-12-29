@@ -12,10 +12,11 @@ import type { BotAgent } from '../../../shared/bot-types'
 import type { BotWorkerSummary } from '../../../shared/bots/work/bot-work-list'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from '../chats/bot-active-work'
-import { type ActiveWorkScan, createActiveWorkCache } from './bot-active-work-cache'
-import type { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { type BotItemAccess, botItemListScope } from '../items/bot-item-access'
+
+import { type ActiveWorkScan, createActiveWorkCache } from './bot-active-work-cache'
+import type { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 
 // Cursors are two numbers per scope; keep a wider bound so rotating scopes never starve Planned scans.
 const MAX_PLANNED_CURSORS = 2048
@@ -39,6 +40,7 @@ export type BotActiveWorkItemOptions = {
 }
 
 export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
+  itemWrites?: BotItemWriteRevisions
   items: (
     status: 'needs_you' | 'working' | 'waiting' | 'planned',
     limit: number,
@@ -47,20 +49,15 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
   ) => Promise<{
     items: R[]
     counts: Partial<Record<BotItem['status'], number>>
-    statusEvents?: Record<number, string>
+    statusEvents?: Record<string, number>
   }>
   views: (items: readonly R[]) => Promise<Shown[]>
   workers: () => Promise<BotWorkerSummary[]>
   staleDays?: number | null
   turn?: BotActiveWorkTurn
-  itemWrites?: BotItemWriteRevisions
 }
 
 type PlannedCursor = { at: number; number: number }
-
-/** A reader of the section, which rejects on a failure so the turn keeps what it last had.
- *  Concurrent or slow reads for the same bot coalesce onto the single in-flight read so a
- *  turn-note timeout never stacks overlapping scans. */
 export function createBotActiveWorkReader() {
   const cache = createActiveWorkCache()
   const inFlight = new Map<string, ActiveWorkScan>()
@@ -72,24 +69,16 @@ export function createBotActiveWorkReader() {
     reads: BotActiveWorkReads<R>,
     now?: number
   ): Promise<BotActiveWorkSection> => {
-    const current = async ({
-      section,
-      itemUnchanged
-    }: ActiveWorkScan): Promise<BotActiveWorkSection> => {
+    const current = async ({ section, itemUnchanged }: ActiveWorkScan) => {
       const result = await section
       if (!result.idle?.length || !itemUnchanged) {
         return result
       }
-      // Each caller rechecks the items after hydration, including turns sharing a scan.
       const idle = result.idle.filter((item) => itemUnchanged(item.uid))
       return idle.length === result.idle.length ? result : { ...result, idle }
     }
-    const active = inFlight.get(key)
-    if (active) {
-      return current(active)
-    }
     const startedAt = now ?? Date.now()
-    const hit = cache.get(key, startedAt, now !== undefined)
+    const hit = inFlight.get(key) ?? cache.get(key, startedAt, now !== undefined)
     if (hit) {
       return current(hit)
     }
@@ -263,13 +252,13 @@ export function readBotActiveWork(
   const reader = readers.get(runtime) ?? createBotActiveWorkReader()
   readers.set(runtime, reader)
   const people = botItemListScope(scope.items)
-  const bot = runtime.bots?.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   const staleDays = botItemStaleDays(bot?.itemsStale)
   const turnKey = `${turn.agent ?? ''}\n${turn.cliCommand ?? ''}`
   return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${turnKey}`, {
-    itemWrites: runtime.botItems.itemWrites,
+    itemWrites: runtime.parts.bots.botItems.itemWrites,
     items: (status, limit, cursor, options) =>
-      runtime.botItems.store().list({
+      runtime.parts.bots.botItems.store().list({
         botId,
         statuses: [status],
         ...(status === 'working' ? { withStatusEvents: true } : {}),
@@ -280,8 +269,8 @@ export function readBotActiveWork(
         ...(options?.activeAtMost !== undefined ? { activeAtMost: options.activeAtMost } : {}),
         ...(options?.skipCounts ? { skipCounts: true } : {})
       }),
-    views: (items) => runtime.botItems.views(items),
-    workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : []),
+    views: (items) => runtime.parts.bots.botItems.views(items),
+    workers: async () => (scope.workers ? runtime.parts.bots.botWork.listActive(botId) : []),
     staleDays,
     turn
   })

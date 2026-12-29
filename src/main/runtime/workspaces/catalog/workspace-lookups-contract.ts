@@ -16,6 +16,7 @@ import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-ho
 import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { RuntimeOrchestration } from '../../orchestration/runtime-orchestration-contract'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { Late } from '../../parts/late'
@@ -24,6 +25,7 @@ import type { TerminalRecords } from '../../terminal/records/terminal-records-co
 import type { WorkspaceIdentityHostHint } from '../../window-ownership/workspace-identity-resolution'
 import type { RuntimeWorkspaceSelection } from '../runtime-workspace-selection'
 import type { SavedSessions } from '../session-hosts/saved-sessions-contract'
+import type { HostedReviewCheckouts } from '../source-control/hosted-review-checkouts'
 import type { WorkspaceSelectorLookup } from '../workspace-selector-lookup'
 import type { RepoWorktreeScans } from './repo-worktree-scans'
 import type { ResolvedWorktreeCatalog } from './resolved-worktree-catalog'
@@ -72,10 +74,7 @@ export type WorkspaceLookups = {
     includeSidebarHidden?: boolean
   ): ResolvedWorktreeSnapshot
   isWorkspaceNotificationMuted(workspaceId: string): boolean
-  resolveHostedReviewTarget(args: { repoSelector: string; worktreeSelector?: string }): Promise<{
-    repo: Repo
-    repoPath: string
-  }>
+  resolveHostedReviewTarget: HostedReviewCheckouts['targetOf']
   getHostedReviewExecutionOptions(
     repo: Repo,
     admissionTier?: GitAdmissionTier
@@ -166,43 +165,8 @@ export type WorkspaceLookupsDeps = {
   orchestration: RuntimeOrchestration
   records: TerminalRecords
 
+  events: Late<RuntimeEvents, 'notifyWorktreesChanged'>
   sessions: Late<SavedSessions, 'findSessionHostId' | 'getOwnWorkspaceSessionForWorktree'>
   tabs: Late<SessionTabLists, 'mobileSessionTabsByWorktree'>
   commands: Late<RuntimeCommands, 'runtimeFileTargets' | 'workspaceFileTargets'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const WORKSPACE_LOOKUPS_API = [
-  'createRuntimeWorkspacePathResolver',
-  'detectProjectLaunchContext',
-  'findWorkspaceReferences',
-  'getExplicitSessionWorktreeIdSelector',
-  'getKnownWorktreeIdForPty',
-  'invalidateResolvedWorktreeCache',
-  'invalidateSshWorktreeScanCache',
-  'invalidateWorktreeCatalog',
-  'invalidateWorktreeScanCacheForRepo',
-  'isWorkspaceNotificationMuted',
-  'listCrossStoreLineage',
-  'listDetectedManagedWorktrees',
-  'listManagedWorktrees',
-  'listRepos',
-  'listRetiredWorktreeNames',
-  'listVisibleRepos',
-  'listWorkspaceReferences',
-  'peekPublishedWorkspaceFileTarget',
-  'readAgentWorkerWorkspaces',
-  'readAgentWorkspaceSet',
-  'repoScans',
-  'resolveAgentDetectionHost',
-  'resolveManagedFolderWorkspace',
-  'resolveManagedTerminalWorkspaceTarget',
-  'resolveProjectRuntimeForWorktree',
-  'resolveRuntimeWorkspacePath',
-  'resolveTerminalWorkspaceLaunchScope',
-  'resolveWorkspaceIdentity',
-  'showManagedTerminalWorkspace',
-  'showManagedWorktree',
-  'showTerminalWorkspaceLaunchScope',
-  'worktreeCatalog'
-] as const

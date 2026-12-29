@@ -18,6 +18,7 @@ export const ConnectorEventTriggerSchema = z.object({
   id: Id,
   automationId: Id,
   botId: Id,
+  // Teams: sent only to a cloud listing `triggers.teams`; an older one drops it as unreadable.
   source: z.enum(CONNECTOR_PLACE_SOURCES),
   event: z.string().min(1).max(64),
   // Places as refs (slack:T1:C1, github:<installation>:<repoId>, linear:<org>:team:<teamId>, or a whole

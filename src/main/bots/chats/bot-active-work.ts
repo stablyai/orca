@@ -25,12 +25,12 @@ export const NOTHING_LIVE = '[Orca: you have no live work now: no open items or 
 const LIVE_WORKER = new Set(['working', 'unverifiable'])
 const OPEN_PR = new Set(['open', 'draft'])
 
-/** `idle`: In progress items nothing runs for, each with its owning chat and working period; their note is said apart
+/** `idle`: In progress items nothing runs for, each with its owning chat and when that began; their note is said apart
  *  from the section (`botIdleItemsNote`), so another item's change never repeats it. */
 export type BotActiveWorkSection = {
   text: string
   key: string
-  idle?: readonly IdleCandidate[]
+  idle?: readonly BotIdleItemInChat[]
   idleLookItems?: readonly BotIdleItem[]
   /** Needs you items, each said apart to the chat that owns it (`botNeedsYouInChatNote`). */
   needsYou?: readonly BotNeedsYouItem[]
@@ -45,6 +45,7 @@ type Row = { id: string; state: string; line: string; keyLine: string }
 
 type ItemRead = Pick<
   BotItem,
+  | 'uid'
   | 'number'
   | 'title'
   | 'status'
@@ -54,20 +55,21 @@ type ItemRead = Pick<
   | 'links'
   | 'wait'
 > &
-  Partial<Pick<BotItem, 'uid' | 'chat' | 'question' | 'updatedAt'>>
+  Partial<Pick<BotItem, 'chat' | 'question' | 'updatedAt'>>
 
 export type BotItemInChat = { number: number; key: string; chatId: string }
-export type IdleCandidate = BotItemInChat & { uid?: string; statusEvent?: string }
+
+/** `since`: the event that put it In progress, 0 when it was added so. */
+export type BotIdleItemInChat = BotItemInChat & { uid: string; since: number }
 
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & { line: string }
-
-const IDLE_GRACE_MS = 3 * 60_000
 
 /** In progress with no live worker and no wait linked: nothing will move it on. */
 const nothingRuns = (item: ItemRead): boolean =>
   item.status === 'working' && !botItemHasLiveWake(item)
 
+const IDLE_GRACE_MS = 3 * 60_000
 // A worker's completion wakes the chat without updating the item itself.
 const readyToRemind = (item: ItemRead, now: number): boolean =>
   nothingRuns(item) &&
@@ -76,6 +78,7 @@ const readyToRemind = (item: ItemRead, now: number): boolean =>
     (link) =>
       link.kind === 'dispatch' && link.settledAt !== null && now - link.settledAt < IDLE_GRACE_MS
   )
+
 
 const title = (text: string | null, agent: BotAgent | undefined): string =>
   quotedFor(agent, sliceAtCodeUnitLimit(cleanBotWorkText(text ?? ''), BOT_ACTIVE_WORK.titleChars))
@@ -115,7 +118,8 @@ export function botActiveWorkSection(
     unread?: number
     unreadPlanned?: number
     now?: number
-    statusEvents?: Readonly<Record<number, string>>
+    /** Each In progress item's newest status event, by uid. */
+    statusEvents?: Readonly<Record<string, number>>
     staleDays?: number | null
     /** The agent of the turn the section is for. */
     agent?: BotAgent
@@ -213,15 +217,15 @@ export function botActiveWorkSection(
     status: item.status,
     ...(staleAge(item) !== null ? { staleDays: staleAge(item)! } : {})
   })
-  const idle: IdleCandidate[] = items.flatMap((item) =>
+  const idle: BotIdleItemInChat[] = items.flatMap((item) =>
     item.chat && readyToRemind(item, now)
       ? [
           {
             uid: item.uid,
             number: item.number,
             key: item.lastEventId,
-            statusEvent: statusEvents?.[item.number],
-            chatId: item.chat.id
+            chatId: item.chat.id,
+            since: statusEvents?.[item.uid] ?? 0
           }
         ]
       : []

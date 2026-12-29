@@ -16,11 +16,11 @@ _(Optional: set `POSTHOG_HOST=https://eu.posthog.com` if your project is in EU C
 
 ## Tracked Events
 
-| Event                       | Key Properties                                                                                          | Emitted From                                  |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `app_opened`                | `bun_aot_runtime_enabled: boolean`                                                                      | `src/main/telemetry/client.ts`                |
-| `bun_aot_runtime_lifecycle` | `action`, `platform`, `arch`, `duration_ms?`, `bytes?`, `error_code?`                                   | `src/main/runtime/bun-aot-runtime-manager.ts` |
-| `bun_aot_runtime_health`    | `runtime_mode` (`bun_aot` \| `electron_node`), `child_role`, `ready_ms?`, `rss_mb?`, `fallback_reason?` | Desktop helper spawners / startup             |
+| Event                       | Key Properties                                                                                          | Emitted From                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `app_opened`                | `bun_aot_runtime_enabled: boolean`                                                                      | `src/main/telemetry/client.ts`                    |
+| `bun_aot_runtime_lifecycle` | `action`, `platform`, `arch`, `duration_ms?`, `bytes?`, `error_code?`, `daemon_app_version_match?`      | `src/main/bun-runtime/bun-aot-runtime-manager.ts` |
+| `bun_aot_runtime_health`    | `runtime_mode` (`bun_aot` \| `electron_node`), `child_role`, `ready_ms?`, `rss_mb?`, `fallback_reason?` | Desktop helper spawners / startup                 |
 
 ---
 
@@ -42,7 +42,7 @@ Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row
 
 | `phase`   | Sent                                                                      | Fields                                                             |
 | --------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| absent    | A start or a failed start, as before                                      | `daemon_kind`, `helper_switch` (daemon and sidecar)                |
+| absent    | A start or a failed start, as before                                      | `daemon_kind`, `helper_switch` (daemon and sidecar, good starts)   |
 | `adopted` | Once per terminal daemon the app found already running                    | `uptime_bucket`, `daemon_app_version_match`                        |
 | `exited`  | A helper ended after a good start, up to 3 per helper and session         | `uptime_bucket`, `exit_code` or `exit_signal`                      |
 | `busy`    | Once per terminal daemon runtime and session, after five bursts of output | `busy_reply_ms`, `busy_reply_max_ms`                               |
@@ -50,10 +50,10 @@ Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row
 
 - `busy` is sent once per daemon runtime and session, after five bursts of heavy output (256 KB within 250 ms, at least 10 s apart). `busy_reply_ms` is the median and `busy_reply_max_ms` the slowest time the daemon took to answer an empty request then. Ctrl+C and typing wait about as long.
 - `adopted`, `memory` and `busy` rows for Node are a 10% sample and carry `sample_rate`. Bun rows are never sampled.
-- Quitting, idle stops and planned restarts are not `exited`. `SIGTERM` usually means Orca stopped a helper that no longer answered. The Electron backend reports a signal as `exit_code` 128 + n. A daemon this app did not start has neither field.
+- Quitting, idle stops and planned restarts are not `exited`. A scanner stopped for missing a request deadline is not either, even if it had to be killed, so the scanner's `exit_free_pct` below misses those. `SIGTERM` usually means Orca stopped a helper that no longer answered. The Electron backend reports a signal as `exit_code` 128 + n. A daemon this app did not start has neither field.
 - `daemon_kind = 'provider_relay'` still runs on Bun on Linux and Windows. Filter on `terminal` for the slow-output daemon.
-- `daemon_build` says which Bun build a daemon row is about: `jit` is the one Macs download, `aot` is `orca-runtime`, which is fast only in builds that read the `*-daemon-v3` switches. Bun rows without it come from older, slow builds. A Node row carries it only when Node took over from that build.
-- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v3` switch, a terminal daemon row reports that switch. It is absent when the launch never asked it, such as for people outside the Bun rollout.
+- `daemon_build` says which Bun build a daemon row is about: `jit` is the one Macs download, `aot` is `orca-runtime`, which is fast only in builds that read the `*-daemon-v3` or later switches. Bun rows without it come from older, slow builds. A Node row carries it only when Node took over from that build.
+- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v3` or later switch, a terminal daemon row reports that switch if it was asked in this app session, and otherwise the older daemon switch, such as `macos-daemon` on macOS below 13.5. A good start reports the last answer that helper's switch gave in this app session, even if this launch did not ask it, such as a sidecar restarted on Node after Bun failed. It is absent when the switch was never asked, such as for people outside the Bun rollout, and on provider relay rows on Linux and Windows. Failed-start and fallback rows never carry it, whatever the switch said. `helper_switch_name` is the switch's key in the policy file, on the same rows, in builds after 1.4.325.
 - `xterm_fast_path` is on Node terminal daemon rows only: whether xterm's fast path was on when the app started or found that daemon. An `adopted` daemon from another version may be too old to have it. Compare `true` with `false` within one version. A rollout percentage picks the same installs each time, so also compare them with their own earlier rows.
 
 **Response during heavy output**
@@ -187,7 +187,8 @@ SELECT
   properties.app_version AS version,
   uniqIf(distinct_id, properties.action = 'boot_active') AS active,
   uniqIf(distinct_id, properties.action = 'boot_fallback') AS fallback,
-  uniqIf(distinct_id, properties.action = 'auto_disabled') AS auto_disabled
+  uniqIf(distinct_id, properties.action = 'auto_disabled'
+    AND coalesce(properties.daemon_app_version_match, '') != 'different') AS auto_disabled
 FROM events
 WHERE event = 'bun_aot_runtime_lifecycle'
   AND properties.platform = 'darwin'
@@ -209,7 +210,22 @@ These have their own switches, in apps after 1.4.321: `config/bun-aot-policy/sta
 | `macos-daemon`           | The macOS terminal daemon and provider relay. Stays killed, see below |
 | `terminal-daemon`        | The Linux and Windows terminal daemon. Stays killed, see below        |
 | `macos-computer-sidecar` | The computer-use sidecar                                              |
-| `linux-daemon-v3`        | The fast Linux terminal daemon, see below. No entry yet, so off       |
+| `macos-daemon-v4`        | The fast macOS terminal daemon of 1.4.325. Stays at 0, see below      |
+| `macos-daemon-v5`        | The same in later builds, on Apple silicon                            |
+| `macos-daemon-v5-x64`    | The same in later builds, on Intel                                    |
+| `linux-daemon-v4`        | The fast Linux terminal daemon, see below. No entry yet, so off       |
+
+`linux-server-v2` and `linux-server-arm64-v2` run Orca's server on Bun on SSH and WSL Linux hosts. They have no entry yet, so they are off, even for people who opted in. The same names without `-v2` are retired and must never be used: the releases that read them can stop a healthy server. CI rejects them as unknown keys. `linux-server-daemon` only applies on hosts that already run that server, so it keeps its name.
+
+Before raising either of the two `-v2` keys:
+
+- **Check that few installs still run 1.4.322 to 1.4.324**, or any later release without #89309. The new names keep these apps from moving a host to Bun, but not from harming one that a newer app moved: they look only at the host's records, not at the switch, so on a shared host they can still stop the healthy server. 1.4.322 and 1.4.323 do this over SSH, 1.4.324 also in WSL.
+- **Measure a real Bun server on Linux.** One that has not published its port counts as hanging, and is replaced, if it writes next to nothing and uses less than 1 second of CPU in 2 minutes (`IDLE_CPU_TICKS`, 100, in `orcad-never-published-server.ts`). That second is an estimate. "Next to nothing" leaves room for the server's own lock refresh, which goes on while it hangs: nothing in `write_bytes`, and less than 512 bytes in `wchar`, both counted over the server and its child processes. The server's own `wchar` may also rise in at most 3 of the 24 looks. The lock and watchdog code alone, on Bun 1.5.0 in WSL, added 96 bytes to `wchar` once a minute and nothing to `write_bytes`. Measure:
+  - An idle server that never becomes ready, in both kinds of hang: main thread blocked, and event loop running but waiting. Its CPU ticks over 120 seconds show how far the limit can come down. Both must be found: any other timer that writes, or a log line, can keep the server for good. Measure the lock refresh on the file systems that hosts really use, not only ext4: where it raises `write_bytes`, a hanging server is never replaced. Measure again if it (`ORCAD_LOCK_HEARTBEAT_MS`) gets faster than once a minute.
+  - Slow starts that are still working. None may count as hanging: a large profile being read from a slow disk and from a network folder (reads do not count as work), a start that writes only a few bytes to a Windows or in-memory folder (3 small writes look like the lock refresh), a start waiting for the network, and one waiting for a lock that another process holds.
+  - A start with a real data upgrade: it must not count as hanging either.
+- **Set the 512-byte limit from a real Bun server with its connected terminal daemon.** Today a server that hangs after its daemon has started may not be found, and then it stays. The limit covers the server and its child processes together. The server's lock refresh adds 96 bytes to `wchar` a minute, and an idle Node child about 120 in 2 minutes. In WSL, the idle daemon of a healthy Node server added 794 in 125 seconds (up to 778 in the 24 looks of one check); the server itself may have caused part of that. Before raising a `-v2` key, measure the daemon behind a hanging real Bun server and set the limit from that. Measure a hang after the daemon and other late timers have started, with the daemon still running and connected: one that no server connects to can end by itself, and then the test proves nothing.
+- **Run the check over SSH** on a real Linux host, not only in WSL. An idle, hanging server must actually be found, and a writing one kept. Only seeing servers kept proves nothing: where `/proc/<pid>/io` is missing or unreadable, no server is ever replaced.
 
 For the sidecar, and for a future daemon under a new name:
 
@@ -231,18 +247,31 @@ Raise `revision` in every file you change. CI rejects a change without it, and a
 
 `macos-daemon` and `terminal-daemon` keep the daemon on Node, because the ahead-of-time compiled Bun daemon is slow with bulk terminal output. Both are killed, and a missing file, key or readable cache also means Node, even for people who opted in. On Linux the provider relay stays on the shared percentage; on macOS it follows `macos-daemon`.
 
-Never turn these two on (CI rejects it): every app that reads them has the slow daemon. A build with a fast one must read a new name, such as `macos-daemon-v3` or `linux-daemon-v3`. Apps skip names they do not know, so raising that one reaches only builds with the fix. The daemon steps, limits and queries below are for that build.
+Never turn these two on (CI rejects it): every app that reads them has the slow daemon. A build with a fast one must read a new name, such as `macos-daemon-v4` or `linux-daemon-v4`. Apps skip names they do not know, so raising that one reaches only builds with the fix. The daemon steps, limits and queries below are for that build.
 
-The `*-daemon-v2` names are retired: 1.4.323 reads them but has an older, slower daemon. CI rejects them too.
+The `*-daemon-v2` and `*-daemon-v3` names are retired and must never be used: 1.4.323 reads v2 but has an older, slower daemon, and 1.4.324 reads v3 but starts a crashed daemon on Bun again, so the next crash loses terminals once more. CI rejects any entry with these names, even one at 0.
+
+From v4 on, one crash of a running Bun terminal daemon sends the next ones of that app version to Node, also when the app was closed at the time. `auto_disabled` rows then carry `error_code = 'jit_daemon_crashed'`, or `jit_daemon_hung` when Orca had to end a daemon that no longer answered. Quitting, updates, idle stops, restarts from the app, signing out and restarting the computer do not count.
+
+A daemon can outlive an update. The version that started it is then the one that moves to Node, not the version that finds the crash. `daemon_app_version_match` on these two rows says which it was: `different` means the crashed daemon came from another version than the row's `app_version`, so leave those rows out when you judge that version. `unknown` means the daemon did not record its version; it counts against the current one. The event never says which other version it was.
+
+### Fast terminal daemon on macOS
+
+- **`macos-daemon-v4` stays at 0 for good.** 1.4.325 reads it on both chips and has no Node copy ready when Bun fails, which on Intel can end in a daemon started by the app instead of launchd. At 0 it serves the people who opted in. CI rejects more.
+- **Later builds read `macos-daemon-v5` on Apple silicon and `macos-daemon-v5-x64` on Intel**, so the chips ramp apart. Earlier apps skip both names.
+- **Before a build with these names ships, both files need a 0% entry for both.** Without one, that build runs the daemon on Node even for people who opted in.
+- `helper_switch_name` on `bun_aot_runtime_health` says which name an install read. Rows without it come from 1.4.325 or earlier.
 
 ### Fast terminal daemon on Linux
 
-`linux-daemon-v3` runs the terminal daemon on the `orca-runtime` that ships in the app, so there is nothing to download. Without an entry it stays off, even for people who opted in. The other helpers, the provider relay and `orca serve` ignore this switch.
+`linux-daemon-v4` runs the terminal daemon on the `orca-runtime` that ships in the app, so there is nothing to download. Without an entry it stays off, even for people who opted in. The other helpers, the provider relay and `orca serve` ignore this switch.
 
 - **It applies to the next daemon.** A running one stays, so the first one after someone is selected is usually still Node.
 - **AppImages run it from their extracted copy.** Until that copy exists they use Node.
 - **One failed start turns it off** for that app version on that install. `auto_disabled` then has an `error_code` that starts with `jit_daemon_`, the role's older name. The other helpers are not affected, and their failures do not affect it. A start that hangs delays the first terminal by about 4 s, once per version.
 - **Killing it or opting out** leaves a running daemon alone. The next one is Node.
+
+`selected` counts only installs where a daemon then started, on Bun or Node, because failed starts and fallbacks do not carry `helper_switch`.
 
 ```sql
 SELECT properties.app_version AS version,

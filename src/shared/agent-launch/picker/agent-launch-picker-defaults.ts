@@ -14,6 +14,8 @@ export type AgentPickerDefaultSettings = Partial<
     | 'agentDefaultArgs'
     | 'agentPermissionDefault'
     | 'agentPermissionOverrides'
+    | 'activeClaudeManagedAccountId'
+    | 'activeClaudeManagedAccountIdsByRuntime'
     | 'nativeChatSessionOptions'
     | 'nativeChatPermissionMode'
   >

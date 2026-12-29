@@ -1,3 +1,4 @@
+import { fileMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { joinGitFilePath, joinPath } from '@/lib/path'
 import { areLocalWindowsWslPathAliases } from '../../../../../shared/file-access/wsl-path-aliases'
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
@@ -48,6 +49,7 @@ export type EditorSaveQuiesceTarget =
   | {
       fileId: string
       /** Don't Save: no flush, and autosave held until the release runs. */ discard?: true
+      /** Flushes, then holds autosave until the release runs. */ hold?: true
     }
   | EditorPathMutationTarget
 
@@ -55,7 +57,7 @@ export type EditorSaveQuiesceDetail = EditorSaveQuiesceTarget & {
   claim: () => void
   resolve: () => void
   reject?: (message: string) => void
-  /** A path or discard quiesce holds autosave of that file in every workspace until this release runs. */
+  /** A path, discard or `hold` quiesce holds autosave of that file in every workspace until this release runs. */
   onHold?: (release: () => void) => void
 }
 
@@ -66,6 +68,8 @@ export type EditorSaveFileTarget = {
   overwrite?: true
   /** Only the user's confirmation to replace a non-UTF-8 file's unreadable characters sets this. */
   convertToUtf8?: true
+  /** A save made for Stage: refused when the file is gone, so it cannot undo a deletion. */
+  beforeStage?: true
 }
 
 export type EditorSaveAndCloseDetail = {
@@ -125,6 +129,7 @@ export function isAutosaveSuspendedForFile(
 ): boolean {
   return (
     file.externalMutation === 'changed' ||
+    fileMemberReason(state, file) !== null ||
     file.pendingOwnerMigration === true ||
     isEditDroppedOnClose(file.id) ||
     isAutosavePausedForNonUtf8File(file, state)

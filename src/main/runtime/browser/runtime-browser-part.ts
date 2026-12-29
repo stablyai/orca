@@ -8,6 +8,8 @@ import type { BrowserBackend } from '../../browser/browser-backend'
 import type { BrowserTabLiveRowFields } from '../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import type { ServerPagePopupPresentation } from '../../browser/guest-lifecycle/popups/browser-popup-ownership'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import type { BrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry'
+import { createBrowserHostLeases } from '../browser-host/leases/create-browser-host-leases'
 import type { WindowRelayLists } from '../client/events/window-relay-guard'
 import type {
   RuntimeEdgeCommandController,
@@ -22,10 +24,7 @@ import type { BrowserRowRetirement } from '../session-tabs/layout/browser-row-re
 import { holderOfTabList, windowOwns } from '../session-tabs/person/person-workspace-target'
 import { HeldPageStarts } from '../session-tabs/person/teammate-workspace-surfaces'
 import type { MobileBrowserTabOwnership } from '../session-tabs/restoration/mobile-browser-tab-ownership'
-import {
-  collectRuntimeBrowserPageIds,
-  emptyMobileSessionTabsSnapshot
-} from '../terminal/surface/main-terminal-surfaces'
+import { emptyMobileSessionTabsSnapshot } from '../session-tabs/publication/empty-session-tabs-frame'
 import { resolveBrowserTargetOwnerWindowKey } from '../window-ownership/browser-target-window-owner'
 import { createBrowserCommandControls } from './browser-command-controls'
 import { createBrowserRowControls } from './browser-row-controls'
@@ -42,7 +41,9 @@ import type { ServeBrowserTabs } from './headless/serve-browser-tabs'
 import { runtimeBrowserEngineSessionTabs } from './installation/runtime-browser-commands-factory'
 import { RuntimeBrowserHostBindings } from './installation/runtime-browser-host-bindings'
 import { PendingBrowserMetadata } from './pending-browser-metadata'
+import { forgetEndedTerminalOutputs } from '../terminal/output/tail/ended-terminal-output'
 import { releaseRemovedWorkspacePages } from './release-removed-workspace-pages'
+import { collectRuntimeBrowserPageIds } from './runtime-browser-page-ids'
 import type { RuntimeBrowser, RuntimeBrowserDeps } from './runtime-browser-contract'
 
 const NO_LIVE_PAGE: BrowserTabLiveRowFields = { certificateFailure: null }
@@ -50,6 +51,7 @@ const NO_LIVE_PAGE: BrowserTabLiveRowFields = { certificateFailure: null }
 export class RuntimeBrowserPart implements RuntimeBrowser {
   readonly heldPageStarts = new HeldPageStarts()
   readonly browserHostBindings = new RuntimeBrowserHostBindings()
+  readonly hostLeases: BrowserHostLeaseRegistry
   readonly serveBrowserTabs: ServeBrowserTabs
   readonly edgeCommands: RuntimeEdgeCommandController
   /** For the driver commands the service installs. */
@@ -72,10 +74,12 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   )
 
   constructor(private readonly deps: RuntimeBrowserDeps) {
+    this.hostLeases = createBrowserHostLeases(deps.host, (page) => this.notifyBrowserPageList(page))
     this.serveBrowserTabs = createServeBrowserTabs(deps, this.browserHostBindings)
     const commands = createBrowserCommandControls(deps, {
       browserHostBindings: this.browserHostBindings,
       emulatorBinding: this.emulatorBinding,
+      hostLeases: this.hostLeases,
       serveBrowserTabs: this.serveBrowserTabs,
       notifyBrowserPageList: (page) => this.notifyBrowserPageList(page),
       ownerWindowKeyForBrowserTarget: (target) => this.ownerWindowKeyForBrowserTarget(target),
@@ -89,7 +93,9 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
 
     const rows = createBrowserRowControls(deps, {
       browserHostBindings: this.browserHostBindings,
+      hostLeases: this.hostLeases,
       serveBrowserTabs: this.serveBrowserTabs,
+      browserTabClose: (params) => this.browserTabClose(params),
       hasPendingMetadata: (list) => this.pendingMetadata.has(list),
       cancelBrowserMetadataChanges: (list) => this.cancelBrowserMetadataChanges(list)
     })
@@ -223,7 +229,9 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
     worktreeId: string,
     entryPoint: 'worktree-removal' | 'folder-removal' | 'project-removal'
   ): void {
-    releaseRemovedWorkspacePages(this.deps.host.service, this, worktreeId, entryPoint)
+    this.deps.workspaceCreation().forgetWorktreeCreate(worktreeId)
+    forgetEndedTerminalOutputs(this.deps.records.ptysById, worktreeId)
+    releaseRemovedWorkspacePages(this.deps.host.key, this, worktreeId, entryPoint)
   }
 
   /** The one way a browser page's change is announced, from every page write and client-page path:
@@ -270,7 +278,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   /** A main-written workspace's live browser pages (client-hosted, offscreen), which its layout
    *  never lists. A workspace main holds no rows for starts from none, so its only pages still show. */
   refreshRuntimeBrowserPages(worktreeId: string): boolean {
-    const instanceId = this.deps.host.store?.getWorktreeMeta?.(worktreeId)?.instanceId
+    const instanceId = this.deps.host.store?.getWorktreeMeta(worktreeId)?.instanceId
     const tabs = this.deps.tabs()
     const stored =
       tabs.mobileSessionTabsByWorktree.get(worktreeId) ??
@@ -283,7 +291,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
     const backend = this.offscreenBrowserBackend
     return collectRuntimeBrowserPageIds({
       worktreeId,
-      registryPages: getRuntimeBrowserPageRegistry(this.deps.host.service).pagesOf(worktreeId),
+      registryPages: getRuntimeBrowserPageRegistry(this.deps.host.key).pagesOf(worktreeId),
       backend,
       bridge: this.agentBrowserBridge,
       unstartedServeTabs: backend ? this.serveBrowserTabs.listUnstarted(worktreeId) : [],
@@ -314,7 +322,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
     return {
       heldPty: (ptyId) => this.deps.records.isTeammatePtyId(ptyId),
       heldPage: (browserPageId) => {
-        const registry = getRuntimeBrowserPageRegistry(this.deps.host.service)
+        const registry = getRuntimeBrowserPageRegistry(this.deps.host.key)
         const page = registry.getPage(browserPageId)
         // Filed under a teammate's own workspace, or theirs while it starts.
         return page ? !windowOwns(page.workspaceId) : registry.heldBy(browserPageId) !== null

@@ -1,4 +1,5 @@
 import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
+import { agentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -35,13 +36,18 @@ import {
   startDeferredProviderSync,
   WORKTREE_TRASH_SWEEP_FALLBACK_MS
 } from './desktop-core-deferred-maintenance'
-import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { initCohortClassifier } from '../telemetry/cohort-classifier'
+import {
+  createAutomationRunsDailyOutcomeReporter,
+  createOrchestrationDailyOutcomeReporter
+} from '../telemetry/daily-outcome-reporters'
+import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
 import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
 import { StatsCollector } from '../stats/collector'
 import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
@@ -70,7 +76,7 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   })
   core.uninstallHookStatusRepublish = installHookStatusSessionTabsRepublish(
     agentHookServer,
-    () => core.runtime
+    () => core.runtime?.parts.tabs
   )
   core.skillTransactionRecovery = startSkillTransactionRecovery(paths.userData)
   // Hydrate repo count before IPC/window tracking; cohort classification reads it synchronously.
@@ -120,14 +126,14 @@ function startBrowserAutomation(
   native: DesktopCoreNative,
   userDataPath: string
 ): void {
-  runtime.setAgentBrowserBridgeLoader(() =>
+  runtime.parts.browser.setAgentBrowserBridgeLoader(() =>
     native.createAgentBrowserBridge((worktreeId) =>
-      runtime.notifyMobileSessionTabsChanged(worktreeId)
+      runtime.parts.tabs.notifyMobileSessionTabsChanged(worktreeId)
     )
   )
   // Reclaim browser daemons orphaned by prior crashes/SIGKILL without loading the bridge when empty.
   void sweepOrphanedAgentBrowserSessionsIfPresent(userDataPath, () =>
-    runtime.ensureAgentBrowserBridge()
+    runtime.parts.browser.ensureAgentBrowserBridge()
   )
   let dispatcherPromise: Promise<RpcDispatcher> | null = null
   const getDispatcher = (): Promise<RpcDispatcher> => {
@@ -181,7 +187,7 @@ function startBrowserAutomation(
     return response.result
   })
   // Only Orca-managed emulator helpers belong to workspaces; external serve-sim stays independent. macOS capability gates live in CLI/runtime.
-  runtime.setEmulatorBridgeLoader(async () => {
+  runtime.parts.browser.setEmulatorBridgeLoader(async () => {
     const { EmulatorBridge } = await import('../emulator/emulator-bridge')
     const bridge = new EmulatorBridge()
     core.emulatorBridge = bridge
@@ -224,18 +230,20 @@ export async function composeDesktopCore(
   await loadStoredBotGroups(runtime)
   if (!native.isServeMode()) {
     // Converted only by the desktop quit.
-    runtime.allowOrchestrationDbConversion()
+    runtime.parts.orchestration.allowOrchestrationDbConversion()
+    setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter(store))
   }
+  const { windowOwnership } = runtime.parts.window
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
-    (session) => runtime.quitResumeRecordsFor(session),
-    (session, partition) => runtime.shutdownReconnectFactsFor(session, partition),
+    (session) => runtime.parts.resume.quitResumeRecordsFor(session),
+    (session, partition) => runtime.parts.resume.shutdownReconnectFactsFor(session, partition),
     {
-      ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
-      shareOf: (windowKey, workspace) => runtime.windowOwnership.shareOf(windowKey, workspace),
-      updateWindowView: (key, update) => runtime.windowOwnership.updateWindowView(key, update),
-      hasSecondaryClaims: () => runtime.windowOwnership.hasSecondaryClaims(),
-      runtimeRehydration: runtime.windowOwnership.runtimeRehydration
+      ownerOf: (workspace) => windowOwnership.ownerOf(workspace),
+      shareOf: (windowKey, workspace) => windowOwnership.shareOf(windowKey, workspace),
+      updateWindowView: (key, update) => windowOwnership.updateWindowView(key, update),
+      hasSecondaryClaims: () => windowOwnership.hasSecondaryClaims(),
+      runtimeRehydration: windowOwnership.runtimeRehydration
     }
   )
   core.automations = desktopAutomationService(runtime, {
@@ -246,7 +254,10 @@ export async function composeDesktopCore(
     // Remote clients mirror schedules; only server processes execute remote_host_service ownership.
     allowRemoteHostScheduling: native.isServeMode(),
     // A macOS update closes windows long before will-quit.
-    isHostQuitting: () => native.isQuitting() || native.isNativeUpdateInstallUnderWay()
+    isHostQuitting: () => native.isQuitting() || native.isNativeUpdateInstallUnderWay(),
+    onTelemetryTick: native.isServeMode()
+      ? undefined
+      : createAutomationRunsDailyOutcomeReporter(store)
   })
   configureRuntimeServices(core, runtime, {
     store,
@@ -284,11 +295,11 @@ export async function composeDesktopCore(
       return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
     }
   })
-  bindFirstCliLaunch({ store, sendToPty: runtime.sendAgentHookNotice })
+  bindFirstCliLaunch({ store, sendToPty: runtime.parts.window.sendAgentHookNotice })
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
-  await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime)
+  await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
   registerAgentCliConsent(runtime, store)
-  runtime.agentCliAutoUpdate().activate()
+  agentCliAutoUpdate(runtime).activate()
   logStartupMilestone('services-initialized')
 }

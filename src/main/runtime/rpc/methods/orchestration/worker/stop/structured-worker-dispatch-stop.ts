@@ -38,8 +38,7 @@ export async function stopStructuredDispatch(
   if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'stopped') {
     db.workerStops.settleWorkerStop(dispatchId)
   }
-  bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return {
     dispatchId,
     state: db.workerDispatches.getWorkerDispatch(dispatchId)?.state ?? 'stopped',
@@ -61,15 +60,15 @@ function settleStopOfCancelledStart(
     if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'stopping') {
       if (stopped) {
         db.workerStops.settleWorkerStop(dispatchId)
-        bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
       } else {
         db.workerStops.markWorkerStopUnknown(
           dispatchId,
           'Its agent was still starting when stopped; the start ended, but its exit was not proven.'
         )
       }
+      bounceStoppedWorkerUnreadMail(runtime.parts.mail, db, dispatchId)
     }
-    runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+    runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   } catch (error) {
     console.warn('[orchestration] settling the stop of a starting worker failed', dispatchId, error)
   }
