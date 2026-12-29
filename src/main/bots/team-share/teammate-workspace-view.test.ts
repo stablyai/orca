@@ -340,7 +340,7 @@ async function clientEvents(
     runtime.parts.events.emitClientEvent(event)
   }
   await vi.waitFor(() => expect(received.at(-1)?.type).toBe('agentListChanged'))
-  runtime.cleanupSubscription(subscriptionId)
+  runtime.parts.events.subscriptions.cleanup(subscriptionId)
   await done
   return received.slice(0, -1)
 }

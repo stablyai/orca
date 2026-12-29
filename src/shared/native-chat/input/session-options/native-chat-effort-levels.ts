@@ -1,4 +1,7 @@
-import type { SessionOptionSelectChoice } from '../native-chat-session-options'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionSelectChoice
+} from '../native-chat-session-options'
 import { TEXT_ACTION_DEFAULT_MODEL } from '../../../agent-launch/picker/agent-launch-picker-text-action'
 import { orderEffortLevels } from '../../../agent-session/options/view/effort-level-order'
 
@@ -52,4 +55,33 @@ export function effortLevelUnderUltracode(
     return remembered
   }
   return has('xhigh') ? 'xhigh' : stops[0]?.value
+}
+
+/** Moves effort one level; false when it cannot, so the key keeps its text meaning. */
+export type StepEffort = (direction: 1 | -1) => boolean
+
+/** The level one step up or down; null at either end, undefined when effort cannot be stepped. */
+export function steppedEffortLevel(
+  effort: SessionOptionDescriptor | undefined,
+  direction: 1 | -1
+): string | null | undefined {
+  if (
+    !effort?.settable ||
+    effort.category !== 'thought_level' ||
+    effort.action ||
+    effort.kind.type !== 'select'
+  ) {
+    return undefined
+  }
+  const { stops } = effortSliderLevels(effort.kind.choices)
+  const level = displayedEffortLevel(
+    stops,
+    effort.valueSource === 'unknown' ? undefined : effort.kind.currentValue
+  )
+  // Unset is the agent's own default, one step below the first level.
+  const index = stops.findIndex((stop) => stop.value === level)
+  if (stops.length < 2 || (index === -1 && level !== undefined)) {
+    return undefined
+  }
+  return stops[index + direction]?.value ?? null
 }
