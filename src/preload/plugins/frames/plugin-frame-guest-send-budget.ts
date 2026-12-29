@@ -11,6 +11,9 @@ export const PRELOAD_PLUGIN_FRAME_LANES = {
   saveAs: { method: 'files.saveAs', maxBytes: 64 * 1024 * 1024 + 4096 },
   /** `editor.applyEdit` carries a whole document (64 MiB plus envelope). */
   edit: { method: 'editor.applyEdit', maxBytes: 64 * 1024 * 1024 + 4096 },
+  /** The newest title wins, so titles have a window of their own and never use up the one that edits,
+   *  save replies and pongs need. */
+  title: { event: 'editor.title', maxBytes: 1024, maxMessages: 3000 },
   /** A components panel's tree and persisted state: the host's render lane and its walk caps. */
   render: {
     events: ['ui.render', 'ui.persist', 'ui.retain'],
@@ -65,12 +68,20 @@ export function measurePluginFrameMessageBytes(
   return total
 }
 
+function frameEvent(message: unknown): unknown {
+  return typeof message === 'object' && message !== null && 'event' in message
+    ? message.event
+    : null
+}
+
 function laneCap(message: unknown): { maxBytes: number; walk?: typeof DEFAULT_WALK } {
   const method =
     typeof message === 'object' && message !== null && 'method' in message ? message.method : null
-  const event =
-    typeof message === 'object' && message !== null && 'event' in message ? message.event : null
-  const { saveAs, edit, shared, render } = PRELOAD_PLUGIN_FRAME_LANES
+  const event = frameEvent(message)
+  const { saveAs, edit, shared, render, title } = PRELOAD_PLUGIN_FRAME_LANES
+  if (event === title.event) {
+    return { maxBytes: title.maxBytes }
+  }
   if (typeof event === 'string' && render.events.includes(event)) {
     return { maxBytes: render.maxBytes, walk: render }
   }
@@ -88,10 +99,22 @@ export type PluginFrameSendRefusal =
   | { code: 'too_large' }
   | { code: 'rate_limited'; retryAfterMs: number }
 
+type SendRate = typeof PRELOAD_PLUGIN_FRAME_RATE
+
 /** Returns null to send, or why not; held in the isolated world so page script cannot reset it. */
 export function createPluginFrameSendBudget(
   now: () => number = () => Date.now(),
   rate = PRELOAD_PLUGIN_FRAME_RATE
+): (message: unknown) => PluginFrameSendRefusal | null {
+  const { event, maxMessages } = PRELOAD_PLUGIN_FRAME_LANES.title
+  const admitTitle = createSendWindow(now, { ...rate, maxMessages })
+  const admit = createSendWindow(now, rate)
+  return (message) => (frameEvent(message) === event ? admitTitle(message) : admit(message))
+}
+
+function createSendWindow(
+  now: () => number,
+  rate: SendRate
 ): (message: unknown) => PluginFrameSendRefusal | null {
   const sent: { at: number; bytes: number }[] = []
   let windowBytes = 0

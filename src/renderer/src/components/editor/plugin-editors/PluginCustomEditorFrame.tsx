@@ -1,8 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   useCustomEditorViewStore,
+  useTabTitleOwner,
   type ActivePluginCustomEditor
 } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
@@ -28,6 +30,7 @@ import {
   usePluginEditorCaptureReport,
   usePluginEditorCaptureView
 } from './plugin-editor-capture-status'
+import { liveViewOwnerKey } from '../model-lifetime/retention/editor-view-state-owners'
 import { createCustomEditorHost } from './plugin-custom-editor-host'
 import type {
   CustomEditorBinaryDocument,
@@ -92,6 +95,7 @@ export default function PluginCustomEditorFrame({
   )
   // Why refs: the host is built once per frame; props change on every keystroke.
   const latestRef = useRef({
+    editorKey: editor.key,
     content,
     readOnly,
     viewStateKey,
@@ -104,6 +108,7 @@ export default function PluginCustomEditorFrame({
   })
   useLayoutEffect(() => {
     latestRef.current = {
+      editorKey: editor.key,
       content,
       readOnly,
       viewStateKey,
@@ -163,6 +168,16 @@ export default function PluginCustomEditorFrame({
         } else {
           setWithLRU(pluginEditorViewStateCache, key, json, undefined, owner)
         }
+      },
+      onTitle: (title) => {
+        const { editorKey, viewStateOwner: owner } = latestRef.current
+        // A held title also commits when its frame goes away, maybe because the tab closed.
+        if (liveViewOwnerKey(useAppStore.getState(), owner) === undefined) {
+          return
+        }
+        useCustomEditorViewStore
+          .getState()
+          .setTitle(owner.tabId, title === null ? null : { editorKey, title })
       },
       onKeyChord: (chord, context) => {
         const event = new KeyboardEvent('keydown', chord)
@@ -251,6 +266,11 @@ export default function PluginCustomEditorFrame({
     })
   }, [fileId, host])
 
+  // An isolated-only editor never runs in the srcdoc fallback main hands back without a guest.
+  const needsDesktop = entry.status === 'ready' && !guest && editor.frame === 'isolated'
+  const replaced = needsDesktop || entry.status === 'unresponsive' || entry.status === 'error'
+  useTabTitleOwner(viewStateOwner.tabId, replaced ? null : undefined)
+
   if (entry.status === 'loading') {
     return (
       <FrameMessage>
@@ -269,8 +289,7 @@ export default function PluginCustomEditorFrame({
       </FrameMessage>
     )
   }
-  // An isolated-only editor never runs in the srcdoc fallback main hands back without a guest.
-  if (entry.status === 'ready' && !guest && editor.frame === 'isolated') {
+  if (needsDesktop) {
     return (
       <PluginEditorNeedsDesktopNotice
         title={editor.title}

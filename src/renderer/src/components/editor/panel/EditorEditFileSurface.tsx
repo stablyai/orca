@@ -33,7 +33,10 @@ import { BinaryFileDefaultAppButton } from '../document-media/BinaryFileDefaultA
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
 import { EditorMarkdownFileSurface } from './EditorMarkdownFileSurface'
 import type { MarkdownRenderState } from '../markdown/render-mode/markdown-render-mode'
-import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
+import {
+  useTabTitleOwner,
+  type ActivePluginCustomEditor
+} from '@/store/plugins/file-editors/plugin-custom-editors'
 import { PluginEditorSourceFallbackNotice } from '../plugin-editors/PluginEditorNeedsDesktopNotice'
 import PluginCustomEditorFrame from '../plugin-editors/PluginCustomEditorFrame'
 import PluginBytesCustomEditorSurface from '../plugin-editors/PluginBytesCustomEditorSurface'
@@ -124,6 +127,8 @@ export function EditorEditFileSurface({
     () => ({ fileId: activeFile.id, tabId: viewStateScopeId }),
     [activeFile.id, viewStateScopeId]
   )
+  // Not while the file loads: a tab keeps its title in the background, and back in view.
+  useTabTitleOwner(viewStateScopeId, fileContent && (customEditor?.key ?? null))
   if (activeFile.conflict?.kind === 'conflict-placeholder') {
     return <ConflictPlaceholderView file={activeFile} />
   }

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import type {
   PluginHostCustomEditor,
@@ -99,16 +99,31 @@ export function resolveCustomEditorChoice(
   return picked ?? editors.find((editor) => editor.priority === 'default') ?? null
 }
 
+/** The name a tab's editor gave it, which shows only while the tab shows that editor. */
+type CustomEditorTabTitle = { editorKey: string; title: string }
+
 type CustomEditorViewState = {
   choices: Record<string, CustomEditorViewChoice>
+  /** By tab id. */
+  titles: Record<string, CustomEditorTabTitle>
   setChoice: (fileId: string, choice: CustomEditorViewChoice) => void
+  setTitle: (tabId: string, title: CustomEditorTabTitle | null) => void
 }
 
 /** Why session-only: a pick names a plugin that may be gone next launch; defaults then apply. */
 export const useCustomEditorViewStore = create<CustomEditorViewState>()((set) => ({
   choices: {},
+  titles: {},
   setChoice: (fileId, choice) =>
-    set((state) => ({ choices: { ...state.choices, [fileId]: choice } }))
+    set((state) => ({ choices: { ...state.choices, [fileId]: choice } })),
+  setTitle: (tabId, title) =>
+    set((state) => {
+      const { [tabId]: current, ...others } = state.titles
+      if (title === null) {
+        return current ? { titles: others } : state
+      }
+      return { titles: { ...others, [tabId]: title } }
+    })
 }))
 
 /** Custom editors of enabled plugins, sharing the plugin-list refresh. */
@@ -148,4 +163,26 @@ export function useTabCustomEditor(file: {
     isEdit ? file.filePath : undefined
   )
   return resolveCustomEditorChoice(customEditors, customEditorChoice)
+}
+
+/** Drops a title the tab has from any editor but `editorKey`: null when Orca shows something else in
+ *  the editor's place, undefined while that is not known yet. */
+export function useTabTitleOwner(tabId: string, editorKey: string | null | undefined): void {
+  useEffect(() => {
+    const { titles, setTitle } = useCustomEditorViewStore.getState()
+    if (editorKey !== undefined && titles[tabId]?.editorKey !== editorKey) {
+      setTitle(tabId, null)
+    }
+  }, [editorKey, tabId])
+}
+
+/** The name `editor` gave its tab; null when another editor or Source is picked. */
+export function useCustomEditorTabTitle(
+  tabId: string,
+  editor: ActivePluginCustomEditor | null
+): string | null {
+  return useCustomEditorViewStore((state) => {
+    const named = state.titles[tabId]
+    return named && named.editorKey === editor?.key ? named.title : null
+  })
 }

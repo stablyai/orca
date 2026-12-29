@@ -31,7 +31,10 @@ import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
 import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-access'
-import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
+import {
+  useCustomEditorTabTitle,
+  useTabCustomEditor
+} from '@/store/plugins/file-editors/plugin-custom-editors'
 import { EditorFileTabIcon, TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
 import { appStoreActions } from '@/store/actions'
@@ -66,6 +69,8 @@ export default function EditorFileTab({
   )
   const isConflictReview = file.mode === 'conflict-review'
   const customEditor = useTabCustomEditor(file)
+  const customEditorTitle = useCustomEditorTabTitle(file.tabId ?? file.id, customEditor)
+  const label = customEditorTitle ?? getEditorDisplayLabel(file, undefined, t)
   const leadingIcon: TabLeadingIconSpec = {
     kind: 'editor',
     file,
@@ -75,7 +80,7 @@ export default function EditorFileTab({
   const { attributes, listeners, setNodeRef } = useSortable({
     // Split copies share a file entity; unified tab IDs keep each copy independently draggable.
     id: file.tabId ?? file.id,
-    data: { ...dragData, leadingIcon }
+    data: { ...dragData, label: customEditorTitle ?? dragData.label, leadingIcon }
   })
   // Strike through missing paths only; changed content is explained by the editor’s on-disk banner.
   const isMissingFileMutation =
@@ -301,7 +306,7 @@ export default function EditorFileTab({
               openRenameInput()
             }}
           >
-            {getEditorDisplayLabel(file, undefined, t)}
+            {label}
             {placedElsewhere && repo ? ` · ${repo.displayName}` : ''}
           </span>
         )}
@@ -342,7 +347,7 @@ export default function EditorFileTab({
             tabRoot
           ) : (
             <TabHoverCard
-              title={`${getEditorDisplayLabel(file, undefined, t)}${placedElsewhere && repo ? ` · ${repo.displayName}` : ''}`}
+              title={`${label}${placedElsewhere && repo ? ` · ${repo.displayName}` : ''}`}
               programName={customEditor?.title ?? t('tabHoverCard.editor', 'Editor')}
               icon={
                 <EditorFileTabIcon

@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'r
 import { useTranslate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { readRuntimeFileBytes } from '@/runtime/files/reads/runtime-paged-file-read'
-import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
+import {
+  useTabTitleOwner,
+  type ActivePluginCustomEditor
+} from '@/store/plugins/file-editors/plugin-custom-editors'
 import { CUSTOM_EDITOR_DOCUMENT_MAX_BYTES } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
 import { matchPluginFile } from '../../../../../shared/plugins/contributions/plugin-file-match'
 import { fileTypeOfPath } from '../../../../../shared/plugins/contributions/plugin-file-type'
@@ -137,6 +140,8 @@ export default function PluginBytesCustomEditorSurface({
       cancelled = true
     }
   }, [loadKey, source, fileType, attempt, fileId])
+
+  useTabTitleOwner(viewStateOwner.tabId, state.status === 'ok' ? undefined : null)
 
   const name = basename(filePath)
   if (state.status === 'too_large') {

@@ -4,6 +4,7 @@ import {
   editorPlacementIndex,
   openFileIndex
 } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { useCustomEditorViewStore } from '@/store/plugins/file-editors/plugin-custom-editors'
 import type { AppState } from '@/store/types'
 import { forgetDiffViewerTab } from '../../diff/monaco-view/diff-monaco-model-disposal'
 import {
@@ -42,6 +43,8 @@ export function liveViewOwnerKey(
 export function releaseClosedFileViews(fileId: string): void {
   forgetVideoNotes(fileId)
   unpinEditorViewStateOwner(fileId)
+  // The legacy editor keeps its title under its file ID.
+  useCustomEditorViewStore.getState().setTitle(fileId, null)
 }
 
 export function releaseClosedTabViews(
@@ -69,6 +72,7 @@ export function releaseClosedTabViews(
   }
   for (const [tabId, fileId] of removed) {
     unpinEditorViewStateOwner(tabOwnerKey(tabId))
+    useCustomEditorViewStore.getState().setTitle(tabId, null)
     forgetVideoNotes(fileId, tabId)
     // Whole-file closure goes through the kept-buffer and reopen checks.
     if (openFileIndex(openFiles).has(fileId)) {

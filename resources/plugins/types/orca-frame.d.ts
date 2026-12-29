@@ -64,6 +64,12 @@ declare module 'orca/frame' {
      *  debounce: a tab switch unloads the frame at once. Orca coalesces bursts and always keeps the
      *  newest view; skip unchanged ones. Absent on older Orca: check `'setViewState' in orca.document`. */
     setViewState(state: JsonValue): void
+    /** Names this tab, for an editor that shows something other than its file (a diff viewer, one
+     *  sheet of a workbook); null goes back to the file's name. One line of plain text: Orca cuts it
+     *  at 120 characters. The tab keeps it while Orca runs, also when it is in the background, and
+     *  drops it when Orca shows Source, Changes or a notice here: set it each time the editor starts.
+     *  Absent on older Orca: check `'setTitle' in orca.document`. */
+    setTitle(title: string | null): void
   }
   /** `decode`/`encode` default to plain text; a bytes editor passes both. */
   export type EditorSessionOptions<T> = {

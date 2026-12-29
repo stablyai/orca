@@ -33,6 +33,17 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
   function markDocumentSubscribed() {
     if (!documentSubscribed) { documentSubscribed = true; post({ kind: 'evt', event: E.editorSubscribed }) }
   }
+  // Undefined when none waits. Why a microtask: a burst is one message, and a tab switch loses none.
+  var nextTitle
+  function postTitle(title) {
+    var queued = nextTitle !== undefined
+    nextTitle = title
+    if (!queued) Promise.resolve().then(function () {
+      var newest = nextTitle
+      nextTitle = undefined
+      post({ kind: 'evt', event: E.editorTitle, payload: newest })
+    })
+  }
   if (C.surface === 'editor') {
     orca.document = Object.freeze({
       get: function () {
@@ -63,6 +74,10 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
         if (json.length > C.viewStateMaxChars) throw new RangeError('view state is over ' + C.viewStateMaxChars + ' characters of JSON')
         viewState = JSON.parse(json)
         post({ kind: 'evt', event: E.editorViewState, payload: viewState === null ? null : json })
+      },
+      setTitle: function (title) {
+        if (title != null && typeof title !== 'string') throw new TypeError('title must be a string or null')
+        postTitle(title == null ? null : title.slice(0, C.titleMaxChars))
       }
     })
   }
