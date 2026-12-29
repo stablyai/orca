@@ -6,7 +6,7 @@ import { useMobileBotQuestionAnswering } from './transcript/bot-questions/use-mo
 import { MobileBotCardContexts } from './transcript/bot-cards/MobileBotCardContexts'
 import type { MobileNativeChatViewProps } from './mobile-native-chat-view-props'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { useCallback, useContext, useMemo } from 'react'
+import { useCallback, useContext, useLayoutEffect, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { nativeChatTaskListPredecessors } from '../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 import {
@@ -221,6 +221,25 @@ export function MobileNativeChatView({
     { scope: sendSurfaceId, agent, draftKey, inputRef, hasAttachments, dictating },
     !promptOwnsInput && !offlineQueue.composerHidden
   )
+  // Runs after the send hook's effect. An open question keeps Reply off the menu; closing it restores the hook's rule.
+  useLayoutEffect(() => {
+    if (!replyComposerAvailable) {
+      return
+    }
+    const composerOpen =
+      !promptOwnsInput && !readFailedFinally && !clearing && !offlineQueue.composerHidden
+    replyComposerAvailable.current = composerOpen && questionAnswer.control.answering === null
+    return () => {
+      replyComposerAvailable.current = false
+    }
+  }, [
+    clearing,
+    offlineQueue.composerHidden,
+    promptOwnsInput,
+    questionAnswer.control.answering,
+    readFailedFinally,
+    replyComposerAvailable
+  ])
 
   const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
   const loadEarlierNearTop = hasMore && olderPages === 'idle' ? loadEarlier : undefined

@@ -35,6 +35,7 @@ import {
 import { useMobileBotCardHost } from '../bot-cards/mobile-bot-card-host'
 import {
   goesToMobileChat,
+  isMobileChatReplyIntent,
   sameMobileBotQuestion,
   type MobileBotQuestionAnswering,
   type MobileBotQuestionAnsweringControl
@@ -195,6 +196,10 @@ export function useMobileBotQuestionAnswering(
     send: async (text, intent) => {
       const picked = draftKey === null ? [] : readMobileNativeChatPickedSkills(draftKey)
       if (goesToMobileChat(text, intent, agent, picked)) {
+        // A Reply leaves the question strip; otherwise the next send still looks like an answer.
+        if (isMobileChatReplyIntent(intent)) {
+          stop()
+        }
         return send(text, intent)
       }
       if (!answering) {

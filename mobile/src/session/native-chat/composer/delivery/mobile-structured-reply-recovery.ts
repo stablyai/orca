@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo } from 'react'
 import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import { dispatchWasWithdrawn } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionSettledSends } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-settlement'
 import { returnMobileNativeChatInFlightSend } from '../drafts/mobile-native-chat-draft-store'
 import {
@@ -73,6 +74,23 @@ export function mobileStructuredReplyTakenOver(disposition: Disposition): boolea
   return disposition === 'accepted' || disposition === 'waiting'
 }
 
+/** Journal rows record a Stop as rejected. Resume must not treat that as a failed reply. */
+export function mobileStructuredJournalReplyDisposition(
+  submission: Parameters<typeof dispatchWasWithdrawn>[0],
+  queued: boolean
+): Disposition | undefined {
+  if (queued) {
+    return 'waiting'
+  }
+  if (dispatchWasWithdrawn(submission)) {
+    return 'withdrawn'
+  }
+  if (!submission) {
+    return undefined
+  }
+  return submission.dispatchState === 'pending' ? 'waiting' : submission.dispatchState
+}
+
 function mobileStructuredRecoveryProjection(
   submissions: readonly AgentJournalSubmission[],
   queuedMessages: readonly AgentSessionQueuedMessage[],
@@ -88,13 +106,11 @@ function mobileStructuredRecoveryProjection(
   )
   const replyDisposition = (id: string): Disposition => {
     const submission = recorded.get(id) ?? handoffs.get(id)
-    if (
+    return mobileStructuredJournalReplyDisposition(
+      submission,
       queueIds.has(id) ||
-      (submission?.keptAsQueuedMessageId && queueIds.has(submission.keptAsQueuedMessageId))
-    ) {
-      return 'waiting'
-    }
-    return submission?.dispatchState === 'pending' ? 'waiting' : submission?.dispatchState
+        Boolean(submission?.keptAsQueuedMessageId && queueIds.has(submission.keptAsQueuedMessageId))
+    )
   }
   return {
     replyDisposition,

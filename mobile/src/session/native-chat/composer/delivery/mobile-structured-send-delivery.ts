@@ -11,6 +11,16 @@ export type MobileStructuredSendDelivery = {
   error: string | null
 }
 
+/** A withdrawn reply stops. It must not return to the queue or count as delivered. */
+export function mobileStructuredReplyLiveFinish(
+  outcome: MobileNativeChatSendOutcome
+): 'withdrawn' | 'rejected' | 'continue' {
+  if (outcome === 'withdrawn') {
+    return 'withdrawn'
+  }
+  return outcome === 'rejected' ? 'rejected' : 'continue'
+}
+
 export function mobileStructuredSendDelivery(
   result: StructuredAgentSessionMutationCallResult<AgentSessionSendResult>,
   reply = false

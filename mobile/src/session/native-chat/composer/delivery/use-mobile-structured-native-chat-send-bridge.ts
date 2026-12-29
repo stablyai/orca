@@ -24,6 +24,7 @@ import {
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
 import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
+import { mobileStructuredReplyLiveFinish } from './mobile-structured-send-delivery'
 import {
   unconfirmedReplyQueuedMessage,
   unconfirmedSendRestoredMessage
@@ -172,6 +173,10 @@ export function useMobileStructuredNativeChatSendBridge(args: {
                 handBack(true, true)
               }
               settleMobileNativeChatInFlightSend(inFlightId)
+              return outcome
+            }
+            if (mobileStructuredReplyLiveFinish(outcome) === 'withdrawn') {
+              settleMobileNativeChatInFlightSend(inFlightId, 'observed')
               return outcome
             }
             if (outcome === 'rejected') {

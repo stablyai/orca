@@ -26,7 +26,10 @@ import {
   returnMobileNativeChatInFlightSend,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
+import { DISPATCH_REJECTED_CANCELLED } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { mobileStructuredReplyLiveFinish } from '../delivery/mobile-structured-send-delivery'
 import {
+  mobileStructuredJournalReplyDisposition,
   mobileStructuredReplyOutcome,
   settleMobileStructuredReply
 } from '../delivery/mobile-structured-reply-recovery'
@@ -101,6 +104,39 @@ it.each(['withdrawn', 'rejected'] as const)(
     }
   }
 )
+
+it('does not resume a stopped reply that the journal recorded as rejected', () => {
+  const scope = 'host\0worktree\0withdrawn-journal'
+  const text = '> Original A\n\nReply A'
+  try {
+    const id = beginMobileNativeChatInFlightSend(
+      {
+        draftKey: scope,
+        draftDestination: mobileNativeChatDraftDestination(scope),
+        draftEditGeneration: 0,
+        pendingKey: scope + '\0stopped',
+        normalizedText: text,
+        boundary: { afterMessageId: null },
+        sentAt: 1
+      },
+      'structured',
+      text,
+      { intent: { originalReplyDraft: 'Reply A', replySourceMessageId: 'message-A' } }
+    )!
+    const disposition = mobileStructuredJournalReplyDisposition(
+      { dispatchState: 'rejected', reason: DISPATCH_REJECTED_CANCELLED, rejection: undefined },
+      false
+    )
+    expect(disposition).toBe('withdrawn')
+    expect(mobileStructuredReplyLiveFinish(disposition)).toBe('withdrawn')
+    settleMobileStructuredReply(id, id, disposition, () => {})
+    resumeMobileNativeChatOfflineSends(scope, 'A')
+    expect(readMobileNativeChatInFlightSend(id)).toBeNull()
+    expect(readMobileNativeChatOfflineSends(scope)).toEqual([])
+  } finally {
+    closeMobileNativeChatTabDraft(scope)
+  }
+})
 
 it.each(['terminal', 'structured'] as const)(
   'recovers an unconfirmed %s retry ahead of its backlog',
