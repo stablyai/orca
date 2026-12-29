@@ -72,14 +72,13 @@ export function writerOf(
   }
   const { paneKey } = author
   const handle = paneKey ? runtime.parts.records.getTerminalHandleForPaneKey(paneKey) : null
-  const latest = paneKey
+  const row = paneKey
     ? selectLatestAgentStatusRow({
         handles: new Set(handle ? [handle] : []),
         paneKey,
         hookRows: runtime.parts.agents.getAgentStatusRowsForPane(paneKey)
       })
     : null
-  const row = latest?.agentEnded ? null : latest
   const agent = handTypedAgent ?? row?.agentType ?? null
   return { agent, model: row && row.agentType === agent ? (row.model ?? null) : null }
 }
