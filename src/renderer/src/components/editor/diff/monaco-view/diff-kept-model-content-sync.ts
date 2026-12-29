@@ -1,5 +1,6 @@
 import type { editor } from 'monaco-editor'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { hasByteOrderMark } from '#shared/text/byte-order-mark'
 import { restoreDiffLeadingCharacter } from './diff-model-file-text'
 import {
   syncContentOnMount,
@@ -53,7 +54,6 @@ function showOutsideText(
   beginProgrammaticContentSync(key)
   try {
     syncContentUpdate(modifiedEditor, text)
-    restoreDiffLeadingCharacter(model, text)
   } finally {
     endProgrammaticContentSync(key)
   }
@@ -75,7 +75,14 @@ export function useDiffModelContentUpdate(
     shownRef.current = { modelKey, modelText }
     const model = modifiedEditor?.getModel()
     // Mounts and file switches reconcile on their own; a kept model may hold typing no prop carries.
-    if (modifiedEditor && model && shown.modelKey === modelKey && shown.modelText !== modelText) {
+    if (
+      modifiedEditor &&
+      model &&
+      shown.modelKey === modelKey &&
+      shown.modelText !== modelText &&
+      // syncContentUpdate would take a U+FEFF that is text here for the file's marker.
+      !hasByteOrderMark(modelText)
+    ) {
       showOutsideText(modifiedEditor, model, modelText)
     }
   }, [modifiedEditor, modelKey, modelText])
