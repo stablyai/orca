@@ -88,6 +88,17 @@ describe('agentsReadFilter startup hydration and sync behavior', () => {
     vi.unstubAllGlobals()
   })
 
+  it('keeps the full URL preference off when an earlier enable arrives during a flip-back', () => {
+    const store = createUiTestStore(vi.fn().mockResolvedValue(undefined))
+    const state = store.getState()
+    state.hydratePersistedUI(getDefaultUIState(), 'startup')
+    state.setBrowserAlwaysShowFullUrl(true)
+    state.notePersistedUIWriteStarted(['browserAlwaysShowFullUrl'])
+    state.setBrowserAlwaysShowFullUrl(false)
+    state.hydratePersistedUI({ ...getDefaultUIState(), browserAlwaysShowFullUrl: true }, 'sync')
+    expect(store.getState().browserAlwaysShowFullUrl).toBe(false)
+  })
+
   it('preserves an early toggle through startup hydration and settles for later sync updates', () => {
     const uiSet = vi.fn().mockResolvedValue(undefined)
     const store = createUiTestStore(uiSet)
@@ -256,6 +267,21 @@ describe('web UI agentsReadFilter one-time default and storage boundaries', () =
     const reloaded = readLocalWebUIState()
     expect(reloaded.agentsReadFilter).toBe('all')
     expect(reloaded._agentsReadFilterDefaultedToUnread).toBe(true)
+  })
+
+  it('acknowledges offline full URL edits without acknowledging unsaved host fields', async () => {
+    installFakeLocalStorage()
+    callRuntimeResultMock.mockRejectedValue(new Error('offline'))
+    const ui = createWebUiApi()
+    await ui.setWithAck!({ browserAlwaysShowFullUrl: true })
+    expect(readLocalWebUIState().browserAlwaysShowFullUrl).toBe(true)
+
+    const marks = { activityClearedAtByPaneKey: {}, manuallyUnreadTurnsByPaneKey: {} }
+    await ui.setPersistedUIWithAck({ browserAlwaysShowFullUrl: false }, marks, marks).request
+    expect(readLocalWebUIState().browserAlwaysShowFullUrl).toBe(false)
+    await expect(
+      ui.setWithAck!({ browserAlwaysShowFullUrl: true, sidebarWidth: 340 })
+    ).rejects.toThrow('offline')
   })
 
   it('omits pairing-local read filter fields for older hosts and pins local web values across host merges', () => {
