@@ -140,8 +140,10 @@ export function buildHostedRemoteFileUrl(
   }
   const isCommit = /^[\da-f]{40}(?:[\da-f]{24})?$/.test(branch)
   if (remote.provider === 'azure-devops') {
+    // Azure has no HEAD version; without one it opens the default branch.
+    const version = branch === 'HEAD' ? '' : `&version=${isCommit ? 'GC' : 'GB'}${encodedBranch}`
     // Azure marks a selection that ends before the first column of the line after it.
-    return `${baseUrl}?path=/${encodedFilePath}&version=${isCommit ? 'GC' : 'GB'}${encodedBranch}&line=${line}&lineEnd=${(rangeEnd ?? line) + 1}&lineStartColumn=1&lineEndColumn=1&_a=contents`
+    return `${baseUrl}?path=/${encodedFilePath}${version}&line=${line}&lineEnd=${(rangeEnd ?? line) + 1}&lineStartColumn=1&lineEndColumn=1&_a=contents`
   }
   if (remote.provider === 'gitea') {
     const rangeSuffix = rangeEnd === undefined ? '' : `-L${rangeEnd}`

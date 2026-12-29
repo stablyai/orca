@@ -22,6 +22,10 @@ export const resolveForgeRemote: ForgeRemoteResolver = async (repoPath, remoteNa
   if (!serverApiUrl) {
     return null
   }
+  // Another port on the same host can be another server, such as GitLab.
+  if (gitea.explicitHttpRemote && new URL(gitea.webBaseUrl).port !== new URL(serverApiUrl).port) {
+    return null
+  }
   // An SSH remote names neither the web scheme and port nor the subfolder; the setting does.
   const webBaseUrl = gitea.explicitHttpRemote
     ? gitea.webBaseUrl
