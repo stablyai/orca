@@ -4,6 +4,9 @@ const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Home', 'End'])
 // Why: cmdk highlights its first row whenever its value is empty; a value no row has keeps it clear.
 const NO_HIGHLIGHT = '\u0000none'
 
+export const movesHighlight = (event: KeyboardEvent): boolean =>
+  NAVIGATION_KEYS.has(event.key) || (event.ctrlKey && 'jknp'.includes(event.key))
+
 /**
  * One source for the lit row, which Enter and the setup card also use: where the user moved to,
  * else `start`, else a search's first result. A result that arrives later never takes it.
@@ -50,8 +53,7 @@ export function usePickerHighlight(
         navigating.current = false
       },
       onKeyDownCapture: (event: KeyboardEvent) => {
-        navigating.current =
-          NAVIGATION_KEYS.has(event.key) || (event.ctrlKey && 'jknp'.includes(event.key))
+        navigating.current = movesHighlight(event)
       }
     },
     /** Call once a key has bubbled past the list. */
