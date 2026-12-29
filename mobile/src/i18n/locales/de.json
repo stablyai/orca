@@ -1206,7 +1206,6 @@
       "clear": "Ziel entfernen",
       "expand": "Vollständiges Ziel anzeigen",
       "collapse": "Vollständiges Ziel ausblenden",
-      "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
       "pause": "Pausieren",
       "resume": "Fortsetzen",
       "checks_one": "{{count}} Prüfung",
@@ -3387,7 +3386,10 @@
       "pinsNotSaved": "Anheftungen konnten nicht gespeichert werden",
       "unpinnedOne": "Anheftung von {{name}} aufgehoben",
       "cantReachMany": "{{count}} Computer sind nicht erreichbar. Ihre Bots erscheinen, sobald sie wieder erreichbar sind.",
-      "allBots": "Alle Bots"
+      "allBots": "Alle Bots",
+      "viewAll": "Alle anzeigen",
+      "viewAllNeedsYou": "Alle anzeigen: {{title}}, {{asks}}, {{bots}}",
+      "searchNeedsYou": "„Braucht dich“ durchsuchen"
     },
     "computers": {
       "pairComputer": "Computer koppeln"

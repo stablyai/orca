@@ -2408,6 +2408,22 @@
           "terminal": "터미널"
         }
       },
+      "animationOffload": {
+        "copy": "스피너와 펄스는 프레임마다 전체 창을 깨우지 않고 계속 움직입니다. 에이전트가 작업하는 동안 CPU와 배터리 사용량을 줄입니다. 적용하려면 다시 시작하세요.",
+        "killSwitched": "알려진 문제로 인해 Orca가 모든 사용자에 대해 일시 중지했습니다.",
+        "paused": "그래픽 충돌 후 이 버전에서 일시 중지되었습니다. 다시 시도하려면 껐다가 다시 켜세요.",
+        "active": "이 세션에서 활성화됨.",
+        "restartBanner": "변경 사항을 적용하려면 Orca를 다시 시작하세요.",
+        "restartNow": "지금 다시 시작",
+        "title": "네이티브 애니메이션",
+        "description": "스피너 및 기타 로딩 애니메이션의 CPU와 배터리 사용량을 줄입니다.",
+        "kw": {
+          "spinner": "스피너",
+          "animation": "애니메이션",
+          "battery": "배터리",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "통합 사이드바",
         "description": "스레드와 워크스페이스가 하나의 사이드바 목록을 공유하며, 새로 만들기를 누르면 생성 대화상자 대신 시작 페이지가 열립니다. 스레드 섹션을 대체합니다. 스레드 기록은 이 컴퓨터에 유지됩니다.",
@@ -17498,8 +17514,7 @@
             "fileCount_other": "파일 {{value0}}개",
             "databaseCount_one": "데이터베이스 {{value0}}개",
             "databaseCount_other": "데이터베이스 {{value0}}개",
-            "scanning": "{{value0}} 스캔 중",
-            "checking": "{{value0}} 확인 중",
+            "loadingSessions": "세션 로드 중: {{value0}}",
             "agentCheckedCount_one": "{{agent}}: 기록 후보 {{total}}개 중 {{settled}}개 확인함",
             "agentCheckedCount_other": "{{agent}}: 기록 후보 {{total}}개 중 {{settled}}개 확인됨",
             "historyRefreshed": "기록을 새로고침함"
@@ -18261,9 +18276,6 @@
           "FeatureWallModal": {
             "33dca8bbbe": "Orca에 대한 짧은 워크플로별 둘러보기입니다.",
             "3567e147c8": "Orca에 대해 알아보세요"
-          },
-          "FeatureWallPreview": {
-            "a666384798": "이 워크플로의 다른 기능"
           },
           "FeatureWallRail": {
             "69ea857689": "완료됨",
@@ -19700,8 +19712,6 @@
           "912e136cd9": "보내기",
           "a743da52ff": "세부 정보 확장",
           "a41fb5376e": "세부 정보 축소",
-          "5ae84475cc": "닫기",
-          "b06e13fcf7": "에이전트 닫기",
           "0272969e28": "이 에이전트에게 보내기",
           "justNow": "방금",
           "timeAgo": "{{duration}} 전",
@@ -23194,7 +23204,6 @@
         "paused": "목표 일시 중지됨",
         "blocked": "목표 차단됨",
         "limited": "목표 제한됨",
-        "attachmentsUnsupported": "목표를 설정하기 전에 첨부 파일을 제거하세요.",
         "checks_one": "확인 {{count}}회",
         "checks_other": "확인 {{count}}회",
         "last-check": "마지막 목표 확인",
@@ -26222,6 +26231,12 @@
         "addedCount_other": "파일 {{count}}개 추가됨",
         "moreFailures": "…외 {{count}}개"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "닫기",
+        "closeAgent": "에이전트 닫기"
+      }
     }
   },
   "dashboardPopout": {
@@ -28052,6 +28067,7 @@
       "sortResultsAriaLabel": "결과 정렬: {{value0}}",
       "remoteDisabled": "이 컴퓨터에서는 검색이 비활성화되어 있습니다. 세션을 검색하려면 해당 컴퓨터에서 기록 색인화를 활성화하세요.",
       "titleOnly": "이 컴퓨터에서는 전체 텍스트 검색이 꺼져 있어 세션 제목만 일치시킵니다.",
+      "listIncomplete": "세션 목록을 로드하는 중이므로 결과가 완전하지 않을 수 있습니다.",
       "notReady": "검색 색인이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
       "noService": "이 컴퓨터에서는 검색을 사용할 수 없습니다. Orca 업데이트나 검색 지원이 가능한 런타임이 필요할 수 있습니다.",
       "failed": "이 컴퓨터를 검색할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
@@ -29991,6 +30007,11 @@
       "title": "Orca를 안전 그래픽 모드로 다시 시작할까요?",
       "message": "Orca의 그래픽 프로세스가 반복적으로 충돌했습니다.",
       "detail": "안전 그래픽 모드는 이 Orca 버전에서 하드웨어 가속과 WebGL을 비활성화합니다. 터미널과 3D 콘텐츠가 더 느리게 렌더링될 수 있습니다. 계속 실행을 선택하면 그래픽 설정이 변경되지 않습니다."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "다시 시작",
+      "title": "네이티브 애니메이션 없이 Orca를 다시 시작할까요?",
+      "detail": "네이티브 애니메이션은 실험적이며 원인일 수 있습니다. Orca가 업데이트되거나 설정에서 다시 켤 때까지 다음 시작부터 꺼진 상태로 유지됩니다."
     }
   },
   "profileState": {
@@ -30585,6 +30606,7 @@
     "contactBot": "봇",
     "reasoning": "추론",
     "openInTerminal": "터미널에서 열기",
+    "terminalIgnoresModel": "{{agent}}은(는) 터미널에서 자체 모델을 사용합니다. 선택한 모델은 채팅에 적용됩니다.",
     "bots": "봇",
     "models": "모델",
     "searchBotsAndModels": "봇 및 모델 검색",
@@ -31355,44 +31377,6 @@
         "name": "AI로 출시",
         "description": "AI가 커밋과 PR 초안을 준비하게 하세요."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "병렬 워크스페이스 오케스트레이션"
-      },
-      "tile02": {
-        "title": "Ghostty급 터미널"
-      },
-      "tile03": {
-        "title": "GitHub 및 Linear 네이티브 통합"
-      },
-      "tile04": {
-        "title": "지원되는 CLI 에이전트"
-      },
-      "tile05": {
-        "title": "내장 브라우저 + 디자인 모드"
-      },
-      "tile06": {
-        "title": "원격 워크스페이스"
-      },
-      "tile07": {
-        "title": "Monaco 편집기에서 에이전트로 드래그"
-      },
-      "tile08": {
-        "title": "인라인 리뷰를 에이전트에게 전달"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "키보드 중심"
-      },
-      "tile11": {
-        "title": "사용량 및 속도 제한 파악"
-      },
-      "tile12": {
-        "title": "PDF, 이미지, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -31818,7 +31802,7 @@
       "telegram": "Telegram 그룹, 포럼 토픽 및 다이렉트 메시지에서 봇과 채팅하세요.",
       "lark": "Feishu 또는 Lark 그룹 및 다이렉트 메시지에서 봇과 채팅하세요.",
       "title": "커넥터",
-      "teams": "Microsoft Teams 채널, 스레드, 다이렉트 메시지에서 어시스턴트와 채팅하세요."
+      "teams": "Microsoft Teams 채널, 스레드, 다이렉트 메시지에서 봇과 채팅하세요."
     },
     "files": {
       "tab": "파일"
@@ -35978,8 +35962,12 @@
         "rateLimited": "시도 횟수가 너무 많습니다. 1분 뒤에 다시 시도하세요.",
         "signedOut": "Microsoft Teams를 연결하려면 Orca Cloud에 로그인하세요.",
         "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
-        "unknownBot": "Orca Cloud에서 이 어시스턴트를 찾을 수 없습니다. 1분 후 다시 시도하세요.",
-        "otherHost": "이 어시스턴트는 다른 컴퓨터에 속해 있습니다. 그 컴퓨터에서 연결하세요."
+        "unknownBot": "Orca Cloud에서 이 봇을 찾을 수 없습니다. 1분 후 다시 시도하세요.",
+        "otherHost": "이 봇은 다른 컴퓨터에 속해 있습니다. 그 컴퓨터에서 연결하세요.",
+        "ownerSetsUp": "지금은 이 봇의 소유자만 Teams에서 설정할 수 있습니다.",
+        "signInBusy": "이 봇 소유자의 컴퓨터에서 다른 사람이 로그인하고 있습니다. 몇 분 후에 다시 시도하세요.",
+        "ownerUpdates": "먼저 이 봇의 소유자가 Orca를 업데이트해야 합니다.",
+        "signInReplaced": "이 소유자의 봇을 위한 다른 로그인이 시작되어 내 로그인이 종료되었습니다. 몇 분 후에 다시 시도하세요."
       },
       "status": {
         "attention": "확인 필요",
@@ -36020,7 +36008,7 @@
       },
       "itsMe": {
         "title": "Microsoft 계정 연결",
-        "why": "어시스턴트가 Teams에서 나를 알아볼 수 있도록",
+        "why": "봇이 Teams에서 나를 알아볼 수 있도록",
         "which": "“It’s me”를 누른 회사의 Teams에서 사용하는 계정으로 로그인하세요. Orca 계정에 연결됩니다.",
         "again": "“It’s me”는 한 번만, 10분 동안 쓸 수 있습니다. Teams에서 다시 누르세요.",
         "goBack": "Teams로 돌아가 다시 요청하세요.",
@@ -36037,6 +36025,12 @@
       "unreadable": {
         "team": "{{name}}이(가) {{team}}의 이전 메시지를 읽을 수 없습니다. 팀 소유자가 {{name}}을(를) 팀에서 제거하고 다시 추가하면 해결됩니다.",
         "unnamed": "{{name}}이(가) 한 팀의 이전 메시지를 읽을 수 없습니다. 팀 소유자가 {{name}}을(를) 팀에서 제거하고 다시 추가하면 해결됩니다."
+      },
+      "owner": {
+        "signIn": "{{name}}이(가) 답할 수 있도록 Microsoft에 한 번 로그인하세요.",
+        "hasTo": "{{owner}} 님이 Microsoft에 한 번 로그인해야 합니다.",
+        "ask": "{{owner}} 님에게 Microsoft에 한 번 로그인해 달라고 요청하세요. 그때까지 {{name}}은(는) Teams에서 답할 수 없습니다.",
+        "unnamed": "이 봇의 소유자가 Microsoft에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) Teams에서 답할 수 없습니다."
       }
     },
     "member": {

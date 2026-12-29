@@ -8,6 +8,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 let itsMe: { pressed: string; account: string | null } | null = null
 const listeners = createListenerSet()
+let presses = 0
 
 function publish(next: typeof itsMe): void {
   itsMe = next
@@ -17,9 +18,11 @@ function publish(next: typeof itsMe): void {
 /** Does nothing unless this account surely has Teams now and no setup is open: it can be pressed again
  *  in Teams. */
 export async function openTeamsItsMe(pressed: string): Promise<void> {
+  const press = ++presses
   const account = hostConnectorAccount(LOCAL_EXECUTION_HOST_ID)
   const { status } = await readTeamsOffer(LOCAL_EXECUTION_HOST_ID)
-  if (account !== hostConnectorAccount(LOCAL_EXECUTION_HOST_ID)) {
+  // A newer link was pressed, or another account signed in, while it was asked.
+  if (press !== presses || account !== hostConnectorAccount(LOCAL_EXECUTION_HOST_ID)) {
     return
   }
   if (status === 'on' && (itsMe || !isConnectorSetupOpen())) {

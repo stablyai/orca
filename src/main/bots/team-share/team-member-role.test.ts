@@ -19,7 +19,7 @@ import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { BotShareRoles } from './bot-share-roles'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
-import { B, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { B, C, O, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 
 withTeamSharingOn()
 const cleanups: (() => Promise<void> | void)[] = []
@@ -177,6 +177,67 @@ describe('a team Member', () => {
     TIMEOUT
   )
 
+  it('renames, deletes and rewinds only their own chats, and rewinds no files', async () => {
+    const r = await rig()
+    await rolesOf(r).save({ [SHARE]: MEMBER })
+    const mate = await matesComputer(r)
+    const rewind = (sessionId: string, restoreFiles?: boolean) =>
+      mate.call('agentSession.rewind', {
+        envelope: {
+          sessionId,
+          clientOperationId: `rewind-${sessionId}-${restoreFiles}`,
+          expectedRuntimeFence: 1,
+          payloadFingerprint: 'a'.repeat(64)
+        },
+        itemId: 'item-1',
+        expectedEpoch: 'epoch-1',
+        ...(restoreFiles ? { restoreFiles } : {})
+      })
+    // O is the owner's chat, B and C are Mate's.
+    expect(await mate.call('agentSession.rename', { sessionId: O, name: 'Mine' })).toMatchObject(
+      refusedAsMember
+    )
+    expect(await mate.call('agentSession.delete', { sessionId: O })).toMatchObject(refusedAsMember)
+    expect(await rewind(O)).toMatchObject(refusedAsMember)
+    expect(await rewind(B, true)).toMatchObject(refusedAsMember)
+    // Their own pass the gate; the rig's chats have no provider conversation to rename or rewind.
+    expect(await rewind(B)).not.toMatchObject(refusedAsMember)
+    expect(
+      await mate.call('agentSession.rename', { sessionId: B, name: 'Mine' })
+    ).not.toMatchObject(refusedAsMember)
+    expect(await mate.call('agentSession.delete', { sessionId: C })).toMatchObject({
+      result: { outcome: 'deleted' }
+    })
+  })
+
+  it('has agents that reach the shared agent as them, whoever they say they speak for', async () => {
+    const r = await rig()
+    await rolesOf(r).save({ [SHARE]: MEMBER })
+    const mate = await matesComputer(r)
+    const deliver = (to: string, id: string) =>
+      mate.call('orchestration.peerMailDeliver', {
+        conversationId: `peerconv_${id.repeat(12)}`,
+        messageId: `msg_${id.repeat(12)}`,
+        to,
+        senderLabel: 'Codex on Mate’s computer',
+        subject: 'Hello',
+        body: 'Hello',
+        type: 'status',
+        askers: [{ kind: 'owner' }]
+      })
+    expect(await deliver('orca_session_id:not-the-agents', 'b')).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('Nothing was delivered') }
+    })
+    expect(await deliver(`bot:${TEAMMATE.botId}`, 'a')).toMatchObject({ ok: true })
+    const { record } = r.runtime.parts.orchestration
+      .getOrchestrationDb()
+      .botRequests.getBotRequest(`msg_${'a'.repeat(12)}`)!
+    expect(JSON.parse(record).askers).toEqual([
+      expect.objectContaining({ kind: 'person', userId: TEAMMATE.accountId, role: 'member' })
+    ])
+  })
+
   it('reads no file through a link that leads out of the folder', async () => {
     const r = await rig()
     await rolesOf(r).save({ [SHARE]: MEMBER })
@@ -287,7 +348,7 @@ it('marks no method for Members that writes files, git or settings, or drives a 
   )
   expect(
     marked.filter((name) =>
-      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!workerDock(Read|Subscribe|Result)$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams)\.(?!state|status|list|problems|connections|eventsStatus))/.test(
+      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!(workerDock(Read|Subscribe|Result)|peerMail(Deliver|Pull|Ack|Return))$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams)\.(?!state|status|list|problems|connections|eventsStatus))/.test(
         name
       )
     )

@@ -84,7 +84,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // "Rewind to here"; phones offer it only where AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY says so.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: RewindParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.rewind']> => {
       requireStructuredCapability(ctx)
