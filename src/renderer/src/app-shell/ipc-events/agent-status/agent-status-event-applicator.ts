@@ -201,6 +201,7 @@ export function createAgentStatusEventApplicator(
       : resolvedPayload
     const statusPayloadWithProgramStatus = {
       ...statusPayload,
+      ...(Number.isFinite(data.personSentAt) ? { personSentAt: data.personSentAt } : {}),
       ...(data.promptInteractionKey ? { promptInteractionKey: data.promptInteractionKey } : {}),
       ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
       ...(data.observation ? { observation: data.observation } : {}),

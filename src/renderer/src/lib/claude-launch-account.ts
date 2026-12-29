@@ -4,7 +4,6 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { AppState } from '@/store/types'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -54,7 +53,7 @@ export function findLaunchRepo(
 }
 
 type ClaudeLaunchAccountTarget = {
-  agent: TuiAgent
+  agent: string
   worktreeId: string
   trustWorktreeId?: string
   claudeAccountId?: string

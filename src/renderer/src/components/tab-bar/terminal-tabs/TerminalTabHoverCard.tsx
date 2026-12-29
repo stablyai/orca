@@ -3,7 +3,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
-import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { useClaudeTabAccountLabel } from './use-claude-tab-account-label'
 
@@ -21,7 +20,7 @@ export function TerminalTabHoverCard({
 }: {
   tab: Pick<TerminalTab, 'id' | 'worktreeId'>
   title: string
-  agent: TerminalAgent | null
+  agent: string | null
   shell: string | null | undefined
   identityDetail?: string
   icon: ReactNode

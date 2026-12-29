@@ -129,7 +129,7 @@ function ipcSpawnResponse(ctx: PtyIpcSpawnState) {
         : ctx.effectiveShellOverride
     : undefined
   return {
-    ...provenSpawnResponse(providerResult, ctx.provedSnapshotSeq),
+    ...provenSpawnResponse(providerResult, ctx.provedSnapshotSeq, ctx.earlyOutput),
     ...(effectiveShellOverride ? { effectiveShellOverride } : {}),
     ...(!ctx.result.isReattach && !resumeSpawnRefusal(ctx.resumeAdmission)
       ? {

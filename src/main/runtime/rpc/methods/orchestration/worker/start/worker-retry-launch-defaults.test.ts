@@ -62,6 +62,9 @@ function startFollowUp(requested: LaunchPreferences, effective = OPUS_MAX) {
 }
 
 const NO_LAUNCHER = {
+  host: {
+    accounts: { getClaudeAccountsSnapshot: () => ({ accounts: [], activeAccountId: null }) }
+  },
   orchestration: {
     resolveOrchestrationWorkerServer: () => Promise.reject(new Error('no paired server'))
   },
@@ -127,7 +130,12 @@ describe('withRetryWorkerLaunchDefaults', () => {
       const prior = startChatWorker(pinned, NOTHING_REQUESTED)
       const snapshot = { accounts: accounts.map(claudeAccount), activeAccountId: null }
       return withRetryWorkerLaunchDefaults(
-        { getClaudeAccountsSnapshot: () => snapshot, parts: NO_LAUNCHER },
+        {
+          parts: {
+            ...NO_LAUNCHER,
+            host: { accounts: { getClaudeAccountsSnapshot: () => snapshot } }
+          }
+        },
         db,
         prior.task_id,
         { retryOf: prior.id, worktree: 'current', ...flags }

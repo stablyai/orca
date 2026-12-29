@@ -4,6 +4,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
+import { visit as visitJson } from 'jsonc-parser'
 
 // TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
 import ts from 'typescript-api'
@@ -22,16 +23,18 @@ import {
   resolveLocaleSourceKey,
   syncLocalePluralForms
 } from '../../locale-catalog/locale-plural-forms.mjs'
+import { reportNewHashedKeys } from './verify-localization-catalog-hashed-keys.mjs'
 import {
   collectSearchKeywordTuples,
   createSearchKeywordNames,
   expressionNameText,
   recordSearchKeywordImport
 } from './verify-localization-catalog-search-keywords.mjs'
+import { collectSourceFiles } from './verify-localization-catalog-sources.mjs'
 import * as rawElements from './verify-localization-catalog-raw-elements.mjs'
 
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
-const SKIP_PATH_PARTS = new Set(['.git', 'dist', 'node_modules', 'out', '__snapshots__', 'assets'])
+export { collectSourceFiles }
+
 const LOCALIZATION_FUNCTION_NAMES = new Set(['t', 'translate', 'translateMain'])
 // Every translator, hook, alias import and searchKeywords() call spells one of these names.
 const LOCALIZATION_NAME_RE = /\bt\b|[tT]ranslat|searchKeywords/
@@ -40,48 +43,6 @@ export const LOCALIZATION_SOURCE_ROOTS = LOCALIZATION_SURFACES.desktop.sourceRoo
 
 function normalizePath(root, filePath) {
   return path.relative(root, filePath).split(path.sep).join('/')
-}
-
-function isSkippedFile(root, filePath) {
-  const relative = normalizePath(root, filePath)
-  if (
-    relative.endsWith('.d.ts') ||
-    // Build output (bundled engines, protocol schemas) is not translatable source.
-    relative.includes('.generated.') ||
-    relative.includes('.test.') ||
-    relative.includes('.spec.') ||
-    relative.includes('/__tests__/')
-  ) {
-    return true
-  }
-  return relative.split('/').some((part) => SKIP_PATH_PARTS.has(part))
-}
-
-export async function collectSourceFiles(root, dir) {
-  if (SOURCE_EXTENSIONS.has(path.extname(dir))) {
-    return isSkippedFile(root, dir) ? [] : [dir]
-  }
-  const entries = await fs.readdir(dir, { withFileTypes: true })
-  const files = []
-
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      if (!SKIP_PATH_PARTS.has(entry.name)) {
-        files.push(...(await collectSourceFiles(root, fullPath)))
-      }
-      continue
-    }
-    if (
-      entry.isFile() &&
-      SOURCE_EXTENSIONS.has(path.extname(entry.name)) &&
-      !isSkippedFile(root, fullPath)
-    ) {
-      files.push(fullPath)
-    }
-  }
-
-  return files
 }
 
 function flattenCatalogKeys(value, prefix = '') {
@@ -356,8 +317,35 @@ function applyMissingEnglishEntries(catalog, missing) {
   return changed
 }
 
-// Why: JSON.parse silently keeps the last duplicate key.
+// Only build a syntax tree for diagnostics. JSON.parse would silently keep the last duplicate.
+function needsDuplicateDiagnostics(text) {
+  const objects = []
+  let check = false
+  visitJson(text, {
+    onObjectBegin() {
+      objects.push(new Set())
+    },
+    onObjectProperty(name) {
+      const keys = objects.at(-1)
+      if (keys.has(name)) {
+        check = true
+      }
+      keys.add(name)
+    },
+    onObjectEnd() {
+      objects.pop()
+    },
+    onError() {
+      check = true
+    }
+  })
+  return check
+}
+
 function collectDuplicateCatalogKeys(fileName, text) {
+  if (!needsDuplicateDiagnostics(text)) {
+    return []
+  }
   const sourceFile = ts.parseJsonText(fileName, text)
   const duplicates = []
   const visit = (node, prefix) => {
@@ -665,5 +653,7 @@ export async function main(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(await main())
+  const options = parseArgs(process.argv.slice(2))
+  const exitCode = await main(process.cwd(), options)
+  process.exit(exitCode || reportNewHashedKeys(process.cwd(), options.surface))
 }

@@ -1,5 +1,6 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { RuntimeAccountController } from '../../../../../../agent-session/environment/runtime-account-controller'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import {
@@ -16,7 +17,10 @@ export function resolveWorkerClaudeAccount(
   selector: string
 ): ClaudeLaunchAccountResolution {
   try {
-    return resolveClaudeLaunchAccount(runtime.getClaudeAccountsSnapshot(), selector)
+    return resolveClaudeLaunchAccount(
+      runtime.parts.host.accounts.getClaudeAccountsSnapshot(),
+      selector
+    )
   } catch (error) {
     throw new OrchestrationError('invalid_argument', errorMessage(error))
   }
@@ -44,9 +48,13 @@ export async function assertLocalWorktree(
   }
 }
 
+export type ClaudeAccountsRuntime = {
+  parts: { host: { accounts: Pick<RuntimeAccountController, 'getClaudeAccountsSnapshot'> } }
+}
+
 // Why: the start would otherwise fail on an `--account` the sender never passed.
 export function assertWorkerAccountRemains(
-  runtime: Partial<Pick<OrcaRuntimeService, 'getClaudeAccountsSnapshot'>>,
+  runtime: ClaudeAccountsRuntime,
   dispatchId: string,
   options: { account?: string; accountEmail?: string }
 ): void {
@@ -54,8 +62,8 @@ export function assertWorkerAccountRemains(
   if (!accountId) {
     return
   }
-  const accounts = runtime.getClaudeAccountsSnapshot?.().accounts
-  if (!accounts || accounts.some((a) => a.id === accountId)) {
+  const accounts = runtime.parts.host.accounts.getClaudeAccountsSnapshot().accounts
+  if (accounts.some((a) => a.id === accountId)) {
     return
   }
   throw new OrchestrationError(
@@ -67,7 +75,7 @@ export function assertWorkerAccountRemains(
 
 /** The `--account` a retry keeps; a follow-up into a live terminal recorded none, so its origin's counts. */
 export function retriedWorkerAccount(
-  runtime: Parameters<typeof assertWorkerAccountRemains>[0],
+  runtime: ClaudeAccountsRuntime,
   db: OrchestrationDb,
   dispatchId: string,
   agent: string,

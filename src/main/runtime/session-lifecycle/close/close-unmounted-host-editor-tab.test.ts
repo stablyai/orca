@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   SESSION_TAB_CLOSE_CANCELED_ERROR,
+  SESSION_TAB_CLOSE_PINNED_ERROR,
   SESSION_TAB_NOT_FOUND_ERROR
 } from '../../../../shared/workspace-layout/client-views/session-tab-close'
 import {
@@ -14,7 +15,10 @@ import {
   openTopologyStore
 } from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
+import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import { SESSION_TAB_CLOSE_METHODS } from '../../rpc/methods/session-tabs/session-tab-close-methods'
 import { HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR } from '../../session-tabs/restoration/headless-editor-tabs'
 
 const HOST_WINDOW_ID = 1
@@ -29,9 +33,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     }
   })
 
-  async function createHostRuntime(
-    closeSessionTab: NonNullable<RuntimeNotifier['closeSessionTab']>
-  ) {
+  async function createHostRuntime(closeSessionTab: RuntimeNotifier['closeSessionTab']) {
     const dir = mkdtempSync(join(tmpdir(), 'orca-host-editor-close-'))
     tempDirs.push(dir)
     const store = await openTopologyStore(dir)
@@ -46,11 +48,53 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     store.addRepo(repo)
     const wt = `${repo.id}::${dir}`
     const runtime = new OrcaRuntimeService(store)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closeMobileSessionTab calls only closeSessionTab on notifier for editor rows.
-    runtime.parts.window.setNotifier({ closeSessionTab } as RuntimeNotifier)
+    runtime.parts.window.setNotifier(quietRuntimeNotifier({ closeSessionTab }))
     await runtime.parts.graph.syncWindowGraph(HOST_WINDOW_ID, { tabs: [], leaves: [] })
     return { dir, store, wt, runtime }
   }
+
+  it('carries only pin consent from the wire to the window that shows a pinned chat', async () => {
+    const tabId = 'agent-session:session-alpha'
+    const { runtime, wt } = await createHostRuntime((_id, _workspace, options) => {
+      expect(options?.force).toBeUndefined()
+      if (!options?.pinConfirmed) {
+        throw new Error(SESSION_TAB_CLOSE_PINNED_ERROR)
+      }
+    })
+    runtime.parts.tabs.publishSessionTabs(wt, {
+      worktree: wt,
+      publicationEpoch: 'published',
+      snapshotVersion: 1,
+      activeGroupId: null,
+      activeTabId: tabId,
+      activeTabType: 'agent-session',
+      tabs: [
+        {
+          type: 'agent-session',
+          sessionId: 'session-alpha',
+          id: tabId,
+          title: 'Pinned chat',
+          isPinned: true,
+          agent: 'claude',
+          isActive: true
+        }
+      ]
+    })
+    const dispatcher = new RpcDispatcher({ runtime, methods: SESSION_TAB_CLOSE_METHODS })
+    const close = (pinConfirmed?: true) =>
+      dispatcher.dispatch({
+        id: 'close',
+        authToken: 'test',
+        method: 'session.tabs.close',
+        params: { worktree: `id:${wt}`, tabId, reason: 'user', pinConfirmed }
+      })
+
+    await expect(close()).resolves.toMatchObject({
+      ok: false,
+      error: { message: 'session_tab_close_pinned' }
+    })
+    await expect(close(true)).resolves.toMatchObject({ ok: true, result: { closed: true } })
+  })
 
   it('protects unsaved drafts and live cancellations while allowing preview, concurrent split-view, and forced closes', async () => {
     let windowError = SESSION_TAB_NOT_FOUND_ERROR

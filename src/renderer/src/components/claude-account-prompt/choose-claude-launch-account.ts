@@ -2,7 +2,6 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ClaudeManagedAccountSummary } from '#shared/agent-accounts/managed-account-types'
 import type { RepoAgentAccounts } from '#shared/claude/project-claude-account-preference'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -174,7 +173,7 @@ export async function chooseClaudeLaunchAccountIdForRepo(
 
 // Why sync when no prompt applies: menu-close focus handoffs keep their timing. A cancelled prompt resolves undefined.
 export function launchWithClaudeAccountChoice<R>(
-  agent: TuiAgent,
+  agent: string,
   target: { repoId?: string; worktreeId?: string; afterDeferredLaunch?: () => void },
   launch: (claudeAccountId: string | undefined, deferred: boolean) => R
 ): R | Promise<R | undefined> {

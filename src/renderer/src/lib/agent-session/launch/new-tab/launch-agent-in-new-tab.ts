@@ -1,3 +1,4 @@
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { refuseAgentTabLaunch, refuseUnavailableAgentTabLaunch } from './launch-agent-tab-refusal'
 import {
   launchNewTabPromptThroughHost,
@@ -21,7 +22,10 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { snapshotAgentTabLaunchArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
-import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  isTuiAgent,
+  TUI_AGENT_CONFIG
+} from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   agentTabLaunchStore,
   resolveAgentLaunchExecutionContext
@@ -35,6 +39,7 @@ import {
 } from './launch-agent-in-new-tab-host-agents'
 import { claudeLaunchAccountId, relaunchWithClaudeAccount } from '@/lib/claude-launch-account'
 import type { AgentTabLaunchOutcome } from './launch-agent-in-new-tab-host-agents'
+import { tryLaunchCustomCliAgentInNewTab } from './launch-custom-cli-agent-in-new-tab'
 
 /**
  * Create a new terminal tab and queue the agent's launch command, optionally
@@ -50,6 +55,11 @@ export function launchAgentInNewTabWithOutcome(
   args: LaunchAgentInNewTabArgs,
   notifyFailure = true
 ): AgentTabLaunchOutcome {
+  const memberReason = workspaceMemberReason(useAppStore.getState(), args.worktreeId)
+  if (memberReason) {
+    // A Member's own way to an agent is a chat with the bot, which the menus and keys start first.
+    return refuseAgentTabLaunch(args, memberReason, () => toast.error(memberReason), notifyFailure)
+  }
   const notify = () => notifyAgentLaunchFailure(args.agent)
   try {
     return openAgentInNewTab(args, notifyFailure, notify)
@@ -86,7 +96,8 @@ function openAgentInNewTab(
   const store = agentTabLaunchStore(useAppStore.getState(), args)
   const trimmedPrompt = prompt?.trim() ?? ''
   const hasPrompt = trimmedPrompt.length > 0
-  const isFollowupPath = TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
+  const isFollowupPath =
+    isTuiAgent(agent) && TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
   // Why: a followup-path agent gets its prompt pasted unsubmitted after start, so route it as a draft.
   const routePromptDelivery =
     hasPrompt && isFollowupPath && promptDelivery === 'auto-submit' ? 'draft' : promptDelivery
@@ -164,6 +175,12 @@ function openAgentInNewTab(
     )
   }
 
+  if (!isTuiAgent(agent)) {
+    const customOutcome = tryLaunchCustomCliAgentInNewTab(store, args, notifyFailure)
+    return customOutcome !== undefined
+      ? customOutcome
+      : refuseAgentTabLaunch(args, agentLaunchCheckSettingsMessage(), notify, notifyFailure)
+  }
   const executionContext = resolveAgentLaunchExecutionContext(store, {
     worktreeId,
     launchPlatform,
@@ -199,7 +216,8 @@ function openAgentInNewTab(
   args.focusIntent?.cancel()
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)
   if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
-    return launchTerminalOnHost(args, runtimeEnvironmentId, executionContext, trimmedPrompt, {
+    const hostArgs = { ...args, agent }
+    return launchTerminalOnHost(hostArgs, runtimeEnvironmentId, executionContext, trimmedPrompt, {
       claudeAccountId: claudeLaunchAccountId(store, args),
       relaunch: relaunchWithClaudeAccount(launchAgentInNewTabWithOutcome, args)
     })

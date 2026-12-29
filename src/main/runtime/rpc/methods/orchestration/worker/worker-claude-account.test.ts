@@ -31,11 +31,20 @@ function account(id: string, email: string): ClaudeManagedAccountSummary {
 
 function createRuntime() {
   return {
-    parts: { workers: { validateOrchestrationAgentLauncher: vi.fn() } },
-    getClaudeAccountsSnapshot: vi.fn(() => ({
-      accounts: [account('acct-a', 'active@example.com'), account('acct-b', 'pinned@example.com')],
-      activeAccountId: 'acct-a'
-    }))
+    parts: {
+      workers: { validateOrchestrationAgentLauncher: vi.fn() },
+      host: {
+        accounts: {
+          getClaudeAccountsSnapshot: () => ({
+            accounts: [
+              account('acct-a', 'active@example.com'),
+              account('acct-b', 'pinned@example.com')
+            ],
+            activeAccountId: 'acct-a'
+          })
+        }
+      }
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { launchAgentInWebHostTab } from './launch-agent-web-host-tab'
 import type { AgentLaunchExecutionContext } from './launch-agent-execution-context'
 import type { AgentStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
@@ -151,7 +152,7 @@ export function launchOnceHostAnswered(
 }
 
 export function launchTerminalOnHost(
-  args: LaunchAgentInNewTabArgs,
+  args: LaunchAgentInNewTabArgs & { agent: TuiAgent },
   environmentId: string | null,
   execution: AgentLaunchExecutionContext,
   prompt: string,
