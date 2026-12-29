@@ -201,3 +201,9 @@ SILENT  Added before any run. The PR that lets one confirmation restart a termin
           O, E          frozen with the app open; healthy. FIX same questions and outcome as BASE, not over 1.5 s slower (best of the rounds).
           Every row: Restart succeeds in the end, a new terminal works, exactly one service runs.
           Panes, box and pictures are checked apart in a signed full build of the PR, on Node only because no Bun file can be built for it before a merge.
+
+PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
+          a Restart). One Mac each, macOS 15 arm64, test project only. Two terminals, app closed, service frozen, app opened, the button in the window pressed.
+          silent        FIX: the message says the service isn't responding and the terminal may still run, never "Quit and reopen"; one question; the frozen service gone;
+                        the pane takes typing in a new shell without Retry and its message is gone; at most 25 s from "Restart service" (goal about 15 s).
+          recovers      thawed at the question. FIX: a second question, nothing ended; after Cancel the pane has its SAME shell again.

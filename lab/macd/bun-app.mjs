@@ -383,6 +383,116 @@ async function look() {
     await m.stopEverything()
   }
 }
+/** RULE.txt PANES. */
+async function panes() {
+  m.install(NEW)
+  const fix = process.env.FIX === '1'
+  // A published NEW has its Bun file; a build of the PR has none.
+  for (const runtime of fix ? ['node'] : ['node', 'bun']) {
+    for (const how of ['silent', 'recovers']) {
+      const why = `${NEW} on ${runtime}, ${how}`
+      const d = await serveOn(runtime, ['w1', 'w2'])
+      m.cli(['terminal', 'switch', '--terminal', terms.w2.handle, '--json'])
+      await delay(5000)
+      const w2 = terms.w2.pid
+      await m.quit()
+      process.kill(exact(d.pid), 'SIGSTOP')
+      const t = Date.now(), s = (from = t) => Math.round((Date.now() - from) / 100) / 10
+      await m.open()
+      const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
+      const p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+      let n = 0
+      const shot = async (what) => {
+        say(`PANES ${why}, ${s()} s, ${what}: ${await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 1500)).catch((e) => e.message.slice(0, 200))}`)
+        await p.screenshot({ path: join(LAB, `panes-${fix ? 'fix' : 'base'}-${runtime}-${how}-${n++}.png`), timeout: 15_000 }).catch(() => say('no picture'))
+      }
+      const click = (name, scope = p) => scope.getByRole('button', { name }).first().click({ timeout: 4000 }).then(() => true, () => false)
+      const issue = () => p.getByText('Terminal issue').count()
+      const typed = async (what) => {
+        const f = file(`pane-${n}`)
+        rmSync(f, { force: true })
+        const from = Date.now()
+        const ok = await until(async () => {
+          await p.locator('.xterm-helper-textarea:visible').last().focus({ timeout: 1000 }).catch(() => {})
+          await p.keyboard.type(`echo $$ > ${f}`)
+          await p.keyboard.press('Enter')
+          await delay(700)
+          return existsSync(f)
+        }, 20_000, 300)
+        say(`PANES ${why}, ${what}: pane takes typing ${Boolean(ok)}, shell ${got(`pane-${n}`)}, was ${w2}, after ${s(from)} s`)
+        return ok ? Number(got(`pane-${n}`)) : 0
+      }
+      await click(/not now/i)
+      await click(/got it/i)
+      await p.getByText('master', { exact: true }).first().click({ timeout: 4000 }).catch(() => say('PANES no workspace row'))
+      verdict(Boolean(await until(issue, 120_000, 250)), `${why}: the pane shows its message`, `${s()} s`)
+      await delay(700)
+      await shot('message')
+      const said = await p.evaluate(() => document.body.innerText)
+      const box = await until(() => p.getByRole('button', { name: /^restart service$/i }).count(), 40_000, 250)
+      const boxAt = s()
+      await shot('Restart service')
+      if (fix) {
+        verdict(/isn.t responding/.test(said) && /may still be running/.test(said) && !/Quit and reopen/i.test(said), `${why}: the message names the silent service and not "Quit and reopen"`)
+      }
+      verdict(Boolean(box) && (await click(/^restart service$/i)), `${why}: Restart service is offered`, `${boxAt} s`)
+      const pressed = Date.now()
+      const dialog = p.locator('[role=dialog],[role=alertdialog]').last()
+      await dialog.waitFor({ timeout: 10_000 }).catch(() => {})
+      await shot('question 1')
+      if (how === 'recovers') {
+        process.kill(exact(d.pid), 'SIGCONT')
+        await delay(3000)
+      }
+      let questions = 1
+      const answered = Date.now()
+      await click(/^restart$/i, dialog)
+      await delay(500)
+      await until(async () => !(await p.getByText('Restarting…').count()), 90_000, 100)
+      let second = await click(/^cancel$/i, p.locator('[role=dialog]:visible,[role=alertdialog]:visible').last().filter({ hasText: /restart/i })) ? 'cancelled' : null
+      if (second) questions++
+      const settled = s(answered)
+      await shot(second ? 'second question, cancelled' : 'settled')
+      if (how === 'recovers') {
+        if (fix) {
+          verdict(second && alive(d.pid) && living() === `${shells().length} of ${shells().length}`, `${why}: a second question came and nothing had ended`, `${living()} ${alive(d.pid)}`)
+          if (await issue()) await click(/^retry$/i)
+          verdict((await typed('Retry')) === w2, `${why}: after Cancel, Retry brings back the same shell`)
+        }
+      } else if (fix) {
+        verdict(!second && !alive(d.pid), `${why}: one question, the silent service is gone`, `${questions} questions, ${settled} s`)
+        const shell = await typed('no Retry')
+        const total = s(pressed)
+        verdict(shell && shell !== w2 && !(await issue()), `${why}: the pane works again by itself and its message is gone`, `${total} s after Restart service`)
+        verdict(total <= 25, `${why}: from Restart service to a working pane in at most 25 s`, `${total} s`)
+      } else {
+        // As today: answer the second question too, then see what Retry does.
+        await until(() => p.getByRole('button', { name: /^restart service$/i }).count(), 90_000, 250)
+        await click(/^restart service$/i)
+        for (let i = 0; i < 3 && alive(d.pid); i++) {
+          await delay(1000)
+          await click(/^restart$/i, p.locator('[role=dialog],[role=alertdialog]').last())
+          await delay(500)
+          await until(async () => !(await p.getByText('Restarting…').count()), 90_000, 100)
+        }
+        await delay(5000)
+        say(`PANES ${why}: after Restart the pane still shows its message: ${Boolean(await issue())}`)
+        await shot('after Restart')
+        if (await issue()) {
+          say(`PANES ${why}: Retry pressed ${await click(/^retry$/i)}`)
+          await delay(3000)
+        }
+        await typed('Retry')
+      }
+      await shot('end')
+      await browser.close()
+      m.forget()
+      if (alive(d.pid)) process.kill(exact(d.pid), 'SIGKILL')
+      await m.quit()
+      await m.stopEverything()
+    }
+  }
+}
 async function reboot() {
   m.install(NEW)
   for (const how of ['orderly', 'power cut']) {
@@ -1352,7 +1462,7 @@ async function killed() {
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { look, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
+  await { look, panes, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }
