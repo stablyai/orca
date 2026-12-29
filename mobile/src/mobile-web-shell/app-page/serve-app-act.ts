@@ -70,6 +70,9 @@ export async function serveAppAct(
     case 'renew-computer':
       return { done: await app.renewComputer(act.hostId) }
     case 'read-stored-rows':
+      if (act.keys.length === 0) {
+        return { done: true, value: { values: [], deferred: [] } }
+      }
       return {
         done: true,
         value: await serveDeviceStoreVerb(processDeviceStore(), act.hostId, {
@@ -136,7 +139,7 @@ export async function serveAppAct(
       } else {
         crashNativeCode?.()
       }
-      return { done: true }
+      return { done: act.part === 'app' || crashNativeCode !== null }
     case 'dismiss-update':
       appUpdateChecker.dismiss(act.version)
       return { done: true }
