@@ -133,12 +133,13 @@ export function useMobileTasksSelection(
           if (current.visit === visit) {
             setActionItem(null)
           } else if (state && taskItemResultKey(current.item) === taskItemResultKey(item)) {
-            hydrateActionItem(withHostedItemState(current.item, state))
+            // Not hydrate: this reads the details again, as a read still under way holds the old state.
+            setActionItem(withHostedItemState(current.item, state))
           }
         }
       }
     },
-    [hydrateActionItem, setActionItem]
+    [setActionItem]
   )
   const claimPublication = useCallback(
     (item: TaskItem | null, accepted?: DetailPayload | null) => {
