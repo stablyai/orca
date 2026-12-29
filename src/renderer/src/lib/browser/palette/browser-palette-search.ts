@@ -132,11 +132,14 @@ export function buildSearchableBrowserPageDocument(args: {
   worktree: Worktree
   repoName: string
 }): PaletteDocument {
-  const secondaryTexts = browserPaletteSecondaryTexts(args.page, args.worktree)
+  const locationTexts = browserPaletteSecondaryTexts(args.page, args.worktree)
   return buildPaletteTabDocument({
     id: args.page.id,
-    title: args.page.title || secondaryTexts[0],
-    secondaryTexts,
+    title: args.page.title || locationTexts[0],
+    // A folder in a preview's path ranks like its workspace name, as for editor tabs.
+    ...(args.page.docLocation?.filePath
+      ? { secondaryTexts: [], containerSecondaryTexts: locationTexts }
+      : { secondaryTexts: locationTexts }),
     worktreeName: resolveWorktreeDisplayName(args.worktree),
     branch: resolveWorktreeBranchLabel(args.worktree),
     repoName: args.repoName,
