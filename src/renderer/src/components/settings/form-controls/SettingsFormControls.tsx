@@ -281,19 +281,20 @@ export function NumberField({
   disabledReason
 }: NumberFieldProps): React.JSX.Element {
   const t = useTranslate()
-  const [draft, setDraft] = useState(Number.isFinite(value) ? String(value) : '')
+  const savedDraft = Number.isFinite(value) ? String(value) : ''
+  const [draft, setDraft] = useState(savedDraft)
   const [prevValue, setPrevValue] = useState(value)
 
   if (value !== prevValue) {
     setPrevValue(value)
-    setDraft(Number.isFinite(value) ? String(value) : '')
+    setDraft(savedDraft)
   }
 
   const commit = (): void | Promise<void> => {
     if (disabled) {
       return
     }
-    const revert = (): void => setDraft(Number.isFinite(value) ? String(value) : '')
+    const revert = (): void => setDraft(savedDraft)
     const trimmed = draft.trim()
     const next = Number(trimmed)
     if (trimmed === '' || (clearOnZero && next === 0)) {
@@ -362,6 +363,11 @@ export function NumberField({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   void commit()
+                }
+                if (e.key === 'Escape' && draft !== savedDraft) {
+                  // Settings closes on an Escape nothing has handled.
+                  e.preventDefault()
+                  setDraft(savedDraft)
                 }
               }}
               className="number-input-clean w-24 tabular-nums"

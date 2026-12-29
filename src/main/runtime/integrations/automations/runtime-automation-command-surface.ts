@@ -1,13 +1,4 @@
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import {
-  RuntimeAutomationCommands,
-  type RuntimeAutomationCommandsHost
-} from './runtime-automation-commands'
-import { RuntimeAutomationController } from './runtime-automation-controller'
-
-type RuntimeAutomationTarget = RuntimeAutomationCommandSurface &
-  ConstructorParameters<typeof RuntimeAutomationController>[1] &
-  Pick<RuntimeAutomationCommandsHost, 'notifyAutomationsChanged' | 'servesWithoutWindow'>
+import type { RuntimeAutomationCommands } from './runtime-automation-commands'
 
 export type RuntimeAutomationCommandSurface = {
   listAutomations: RuntimeAutomationCommands['list']
@@ -35,18 +26,10 @@ export type RuntimeAutomationCommandSurface = {
   setWebhooks: RuntimeAutomationCommands['setWebhooks']
 }
 
-/** Puts the automation API on the runtime and returns the controller behind it. */
-export function installRuntimeAutomations(
-  target: RuntimeAutomationTarget,
-  store: RuntimeStore | null
-): RuntimeAutomationController {
-  const controller = new RuntimeAutomationController(store, target)
-  const automations = new RuntimeAutomationCommands({
-    controller,
-    store,
-    notifyAutomationsChanged: (payload) => target.notifyAutomationsChanged(payload),
-    servesWithoutWindow: () => target.servesWithoutWindow()
-  })
+export function installRuntimeAutomationCommandSurface(
+  target: RuntimeAutomationCommandSurface,
+  automations: RuntimeAutomationCommands
+): void {
   Object.assign(target, {
     listAutomations: automations.list.bind(automations),
     listAutomationsForScope: automations.listForScope.bind(automations),
@@ -73,5 +56,4 @@ export function installRuntimeAutomations(
     getWebhooks: automations.getWebhooks.bind(automations),
     setWebhooks: automations.setWebhooks.bind(automations)
   } satisfies RuntimeAutomationCommandSurface)
-  return controller
 }
