@@ -8,14 +8,15 @@ import {
 export function requireOpenableUrl(
   caller: BrowserExtensionCaller,
   rawUrl: string | undefined,
-  sess: Electron.Session
+  sess: Electron.Session,
+  urlInError = rawUrl ?? ''
 ): string {
   const resolved = resolveBrowserExtensionRequestedUrl(rawUrl, caller.extension.id)
   if (
     !resolved ||
     (resolved.kind === 'extension' && !sess.extensions.getExtension(resolved.extensionId))
   ) {
-    throw new BrowserExtensionApiError(`Cannot open URL: ${rawUrl ?? ''}`)
+    throw new BrowserExtensionApiError(`Cannot open URL: ${urlInError}`)
   }
   return resolved.url
 }

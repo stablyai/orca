@@ -33,3 +33,23 @@ export function agentLaunchPromptOwnership(
 ): boolean | Promise<boolean> {
   return delivery ? newAgentPromptOutcome({ delivery }).then((outcome) => outcome.delivered) : true
 }
+
+/** Whether a finished launch leaves nothing to send again. A message nobody confirmed counts: its chat
+ *  shows it, and gives it back if the host never took it. */
+export function agentLaunchPromptArrived(
+  launch:
+    | { promptDeliveryResult?: Promise<StructuredPromptDeliveryResult> }
+    | { refused: StructuredPromptDeliveryResult }
+    | null
+): boolean | Promise<boolean> {
+  if (!launch || 'refused' in launch) {
+    return false
+  }
+  return launch.promptDeliveryResult
+    ? launch.promptDeliveryResult.then(
+        (result) =>
+          result.unconfirmed === true || agentLaunchPromptOwnership(Promise.resolve(result)),
+        () => false
+      )
+    : true
+}

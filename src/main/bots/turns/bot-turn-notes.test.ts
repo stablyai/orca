@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -78,14 +79,24 @@ afterEach(() => {
 const runtime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
-    botItems: {
-      store: () => ({
-        list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
-      }),
-      views: async (records: BotItemRecord[]) =>
-        records.map((record) => ({ ...record, links: [], wait: null, chat: { id: record.chatId } }))
-    },
-    botWork: { listActive: async () => [] }
+    parts: {
+      bots: {
+        botItems: {
+          store: () => ({
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
+          }),
+          views: async (records: BotItemRecord[]) =>
+            records.map((record) => ({
+              ...record,
+              links: [],
+              wait: null,
+              chat: { id: record.chatId }
+            }))
+        },
+        botWork: { listActive: async () => [] },
+        records: { list: () => [] }
+      }
+    }
   }) as never
 
 async function turnText(
@@ -95,11 +106,19 @@ async function turnText(
 ): Promise<string> {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
-      getOrchestrationDb: () => db,
-      getExistingOrchestrationDb: () => db,
-      listAutomationRuns: () => [],
-      showAutomation: () => {
-        throw new Error('none')
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          getExistingOrchestrationDb: () => db
+        },
+        commands: {
+          automations: {
+            listRuns: () => [],
+            show: () => {
+              throw new Error('none')
+            }
+          }
+        }
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }),
@@ -121,6 +140,7 @@ async function turnText(
         sessionAgent
       ),
     activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId
@@ -171,7 +191,16 @@ it('keeps a saved idle reminder through later comments, until the item goes In p
   }).items
   const reminded = async (saved: string) => {
     const { idle } = await readBotActiveWork(runtime(), BOT, scope)
-    return botIdleItemsNote(new Map(), OWNER_CHAT, idle ?? [], (chat) => chat, saved) !== null
+    return (
+      botIdleItemsNote(
+        new Map(),
+        OWNER_CHAT,
+        idle ?? [],
+        (chat) => chat,
+        saved,
+        'set Needs you'
+      ) !== null
+    )
   }
   // As saved by hosts that remembered only the item's newest event.
   const savedNow = () => JSON.stringify([[item.number, `e${items.get(item.uid)?.lastEventId}`]])

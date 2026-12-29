@@ -56,7 +56,10 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
           discardPendingLiveChunksSalvagingQueries()
           return 'refetch'
         }
-        session.answerSnapshotCoveredQueries(chunk, snapshotSeq)
+        session.answerSnapshotCoveredQueries(
+          chunk,
+          Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0) || undefined
+        )
         // Why: advance the continuity point so reconciliation neither re-drops drained chunks as duplicates nor misreads the next live chunk as a gap.
         if (typeof chunk.seq === 'number') {
           session.restoredSnapshot.advanceTo(chunk.seq)
