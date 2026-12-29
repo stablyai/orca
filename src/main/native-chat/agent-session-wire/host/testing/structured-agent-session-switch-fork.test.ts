@@ -163,6 +163,29 @@ describe('forking a reply across an in-chat provider switch', () => {
   })
 })
 
+it('hands the active copy environment to a native conversation fork', async () => {
+  const copy = { id: 'codex.work', agent: 'codex' as const, name: 'Work', env: { GATEWAY: 'yes' } }
+  const copyConversation = vi.fn(async () => ({ sessionId: 'fixture-native-fork' }))
+  rig = await createQueuedMessageTestRig({
+    restartable: true,
+    attach: { agentCopy: copy.id },
+    hostDeps: { resolveWorkspacePath: async () => tmpdir() },
+    wrapAdapter: (adapter) => ({ ...adapter, copyConversation })
+  })
+  const turn = await rig.workingSend()
+  const reply = await codexReply(rig, 'first', 'Source reply')
+  await rig.settleAccepted(turn, 'first')
+  await resolveStructuredAgentSessionForkIntent({
+    host: rig.host,
+    agent: copy.agent,
+    location: rig.store.requireWritableRecord(SESSION).location,
+    readAgentCopySettings: () => ({ agentCopies: [copy] }),
+    forkFrom: { sessionId: SESSION, throughItemId: agentJournalItemKey(reply) },
+    envelope: { sessionId: randomUUID(), clientOperationId: hostTestOperationId() }
+  })
+  expect(copyConversation).toHaveBeenCalledWith(expect.objectContaining({ copyEnv: copy.env }))
+})
+
 const rollout = (home: string, id: string) =>
   join(home, 'sessions', '2026', '12', '08', `rollout-2026-12-08T10-00-00-${id}.jsonl`)
 

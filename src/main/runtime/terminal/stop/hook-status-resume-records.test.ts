@@ -8,7 +8,8 @@ import {
 import { resolveAgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
 import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 import { sleepingAgentSessionRecordSchema } from '#shared/workspace-session/workspace-session-sleeping-agents'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { publishAgentLaunchTabEarly } from '../../rpc/methods/agent-launch/agent-launch-tab-publication'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -248,6 +249,25 @@ it('restores the same terminal copy after its process and launch note are gone',
   expect(restored?.launchConfig).toMatchObject({ agentCopy: 'claude.gateway' })
   settings.agentCopies = []
   expect(resume).toThrow('Unknown agent copy "claude.gateway"')
+})
+
+it('publishes the copy from agent launch before its terminal spawns', async () => {
+  const { runtime } = setupLayoutOwnerRuntime()
+  const publish = vi.spyOn(runtime.parts.tabEdits.mainLayoutLaunchTabs, 'publish')
+  const tab = await publishAgentLaunchTabEarly(
+    {
+      agent: 'claude',
+      surface: 'terminal',
+      nativeChatDefault: false,
+      target: { kind: 'existing', worktree: `id:${WORKTREE_ID}` },
+      sessionOptions: { agentCopy: 'claude.gateway' }
+    },
+    { runtime }
+  )
+  tab?.finish()
+  expect(publish).toHaveBeenCalledWith(
+    expect.objectContaining({ launchAgentCopy: 'claude.gateway' })
+  )
 })
 
 it.each(['published', 'admitted'])(

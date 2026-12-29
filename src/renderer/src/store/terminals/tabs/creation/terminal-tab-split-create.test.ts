@@ -170,6 +170,21 @@ describe('split-with-new-terminal main-first', () => {
     await flush()
   }
 
+  it('keeps the copy selected in the new-tab menu on the terminal draft', async () => {
+    await bootWorkspace()
+    const { buildTerminalTabDraft } = await import('./terminal-tab-draft')
+    const launch = {
+      agent: 'claude' as const,
+      target: { kind: 'existing' as const, worktree: `id:${WT}` },
+      sessionOptions: { agentCopy: 'claude.work' }
+    }
+    const { tab } = buildTerminalTabDraft(store.getState(), WT, undefined, {
+      launchAgent: launch.agent,
+      pendingStartup: { agentLaunch: { launch } }
+    })
+    expect(tab.launchAgentCopy).toBe('claude.work')
+  })
+
   it('closes the tab in main and holds it absent on split-create call_failed before its frame arrives', async () => {
     await bootWorkspace()
 
