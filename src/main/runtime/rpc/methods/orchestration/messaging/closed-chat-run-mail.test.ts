@@ -1,3 +1,4 @@
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import {
   createOrcaSessionId,
@@ -15,6 +16,7 @@ import { botChat } from '../federation/sending-bot-turn.test-fixture'
 import { tellSender } from './bot-request-sender-notice'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 
+const MOVED = createOrcaSessionId(() => '55555555-5555-4555-8555-555555555555')
 const CLOSED = createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
 const OPEN = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
 const ALSO_CLOSED = createOrcaSessionId(() => '33333333-3333-4333-8333-333333333333')
@@ -24,14 +26,18 @@ let db: OrchestrationDb
 
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
-  const records = new Map<string, ReturnType<typeof botChat>['record']>(
+  const records = new Map<string, AgentSessionConversationView>(
     [CLOSED, OPEN, ALSO_CLOSED, BACKGROUND].map((id) => [id, botChat('Docs', id).record])
   )
+  records.set(MOVED, {
+    ...botChat('Docs', MOVED).record,
+    chatMove: { state: 'moved', label: 'studio-server' }
+  })
   const store = {
     getConversation: (id: string) => records.get(id) ?? null,
     listConversations: () => [...records.values()],
-    getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [OPEN] }),
-    isSessionTabRetired: (id: string) => id !== OPEN,
+    getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [OPEN, MOVED] }),
+    isSessionTabRetired: (id: string) => id !== OPEN && id !== MOVED,
     isSessionInBackground: (id: string) => id === BACKGROUND
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recipient routing reads only the host's record store.
@@ -80,6 +86,18 @@ function route(chat: OrcaSessionId, senderRunId?: string): string {
   expect(offered(chat)).toBe(sent.ok)
   return sent.ok ? sent.to : sent.code
 }
+
+it('refuses a moved mailbox before a sender can strand mail there', () => {
+  expect(route(MOVED)).toBe('session_caller_host_boundary')
+  const handle = `orca_session_id:${MOVED}`
+  expect(
+    resolveBareOrchestrationRecipient({ runtime: new OrcaRuntimeService(null), db, handle })
+  ).toMatchObject({
+    ok: false,
+    code: 'session_caller_host_boundary',
+    message: 'This chat continues on studio-server. No message was sent.'
+  })
+})
 
 it('refuses mail to a closed chat unless the Run it is about still has a reader', () => {
   const run = runOf(CLOSED)

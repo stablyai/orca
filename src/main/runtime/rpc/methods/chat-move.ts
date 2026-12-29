@@ -111,13 +111,13 @@ export const CHAT_MOVE_METHODS = [
         const host = await moveHost(ctx, identity, 'source')
         const { sessionId } = identity
         return host.serialize(sessionId, async () => {
-          if (!host.deps.store.chatMove(sessionId)) {
-            if (!(await host.closeForMove(sessionId))) {
-              throw new Error('chat_move_busy')
-            }
-            await checkSource(ctx, host, sessionId)
-          }
-          const state = await host.deps.store.moveChat({ action: 'lock', identity, proof, label })
+          const lock = () => host.deps.store.moveChat({ action: 'lock', identity, proof, label })
+          const state = host.deps.store.chatMove(sessionId)
+            ? await lock()
+            : await host.withClosedMoveJournal(sessionId, async () => {
+                await checkSource(ctx, host, sessionId)
+                return lock()
+              })
           if (state !== 'locked' && state !== 'moved') {
             throw new Error('chat_move_changed')
           }
@@ -136,10 +136,18 @@ export const CHAT_MOVE_METHODS = [
         const { answer, ...identity } = params
         const host = await moveHost(ctx, identity, 'source')
         return host.serialize(identity.sessionId, async () => {
-          const state = await host.deps.store.moveChat({
-            action: answer === 'cancelled' ? 'release' : 'finish',
-            identity
-          })
+          const { sessionId } = identity
+          const finish = () =>
+            host.deps.store.moveChat({
+              action: answer === 'cancelled' ? 'release' : 'finish',
+              identity
+            })
+          const state =
+            answer === 'cancelled' &&
+            host.hasSession(sessionId) &&
+            host.deps.store.chatMove(sessionId)?.state === 'locked'
+              ? await host.withClosedMoveJournal(sessionId, finish)
+              : await finish()
           if (state !== 'released' && state !== 'moved') {
             throw new Error('chat_move_changed')
           }

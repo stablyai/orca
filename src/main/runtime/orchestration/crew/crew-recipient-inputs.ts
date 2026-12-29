@@ -191,14 +191,15 @@ export function createCrewRecipientInputs(
     if (!records.getRecord(id)) {
       return 'unknown'
     }
-    return deriveStructuredSessionMailReach(
+    const reach = deriveStructuredSessionMailReach(
       running(id),
       (liveId) => keyFor(liveId) !== undefined,
       () => {
         const isClosed = (closed ??= sessionTabClosedCheck(records))
         return { present: true, isListed: (id) => !isClosed(id) }
       }
-    ).kind
+    )
+    return reach.kind === 'reachable' && reach.session.chatMove ? 'other-host' : reach.kind
   }
   const resolve = (id: Recipient, senderRunId?: string) => {
     const key = keyForInput(id)

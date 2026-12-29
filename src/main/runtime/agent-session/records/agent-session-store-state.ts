@@ -186,6 +186,12 @@ export function setUnreadableRecord(
         lease: { ...decoded.lease, unreconciled: true }
       })
     : undefined
+  const move = decoded && readSavedMove(sessionId, value)?.move
+  if (conversation && move) {
+    Object.assign(conversation, {
+      chatMove: Object.freeze({ state: move.state, label: move.label })
+    })
+  }
   state.unreadableRecords.set(sessionId, {
     reason: unreadableRecordReason(value),
     raw: value,

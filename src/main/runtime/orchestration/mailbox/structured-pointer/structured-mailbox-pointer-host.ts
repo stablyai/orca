@@ -89,9 +89,10 @@ export async function readStructuredMailAdmitFacts(
   const block = structuredAgentSessionSendBlock(host.deps.store.getRecord(sessionId))
   const distroHold = await readBackgroundStartHold(host.deps, sessionId, 'agent-mail')
   const failedTurn = work?.activeTurnId() ? null : await readFailedTurnHold(host, sessionId)
+  const chat = host.deps.store.getConversation(sessionId)
   return {
     attached: true,
-    fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
+    fenced: !chat?.chatMove && chat?.currentFence != null,
     refusal: block ? block.refusal.message : null,
     behindPrompt: work?.hasActionablePrompt() === true,
     ...(work ? { turnRunning: work.activeTurnId() !== null } : {}),
@@ -194,8 +195,9 @@ export function createStructuredMailboxPointerHost(
       if (!host) {
         return { kind: 'unreadable' }
       }
-      const fence = host.deps.store.getConversation(sessionId)?.currentFence
-      if (fence === undefined) {
+      const chat = host.deps.store.getConversation(sessionId)
+      const fence = chat?.currentFence
+      if (chat?.chatMove || fence === undefined) {
         return { kind: 'unreadable' }
       }
       // A dispatched or withdrawn card's delete only writes a no-op receipt. A missing card may
@@ -280,9 +282,8 @@ export function createStructuredMailboxPointerHost(
     },
 
     currentFence(sessionId) {
-      return (
-        getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.currentFence ?? null
-      )
+      const chat = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
+      return chat?.chatMove ? null : (chat?.currentFence ?? null)
     },
 
     async send(input) {

@@ -160,12 +160,32 @@ export class StructuredAgentSessionHost {
 
   private now = (): number => this.deps.now?.() ?? Date.now()
 
-  closeForMove = async (id: string) => {
+  async withClosedMoveJournal<T>(id: string, run: () => Promise<T>): Promise<T> {
+    const reopen = this.sessions.has(id)
+    if (!(await this.closeForMove(id))) {
+      throw new Error('chat_move_busy')
+    }
+    try {
+      return await run()
+    } finally {
+      if (reopen) {
+        await this.conversationDelivery.open(id, { signal: this.lifetime.signal })
+      }
+    }
+  }
+
+  private closeForMove = async (id: string) => {
+    const session = this.sessions.get(id)
+    if (session?.journal.locked) {
+      this.sessions.delete(id)
+      await session.journal.close()
+      return true
+    }
     if (
       this.runtimeState.hasDeliveryWork(id) ||
       this.startingSessionIds().includes(id) ||
       this.clientDelivery.childWorkOpen(id) ||
-      this.sessions.get(id)?.child ||
+      session?.child ||
       this.deps.adapter.holdsDispatch?.(id)
     ) {
       return false
