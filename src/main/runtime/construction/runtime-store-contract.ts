@@ -159,6 +159,8 @@ export type RuntimeStore = RuntimeStoreProjectGroups & {
     branchPrefixCustom: string
     defaultTuiAgent?: GlobalSettings['defaultTuiAgent']
     defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
+    experimentalUnifiedSidebar?: GlobalSettings['experimentalUnifiedSidebar']
+    unifiedSidebarView?: GlobalSettings['unifiedSidebarView']
     newWorkspaceSetupOnly?: GlobalSettings['newWorkspaceSetupOnly']
     disabledTuiAgents?: GlobalSettings['disabledTuiAgents']
     agentCmdOverrides?: GlobalSettings['agentCmdOverrides']
