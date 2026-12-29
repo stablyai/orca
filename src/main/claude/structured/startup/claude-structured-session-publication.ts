@@ -158,6 +158,7 @@ export function createClaudeSessionPublication(input: {
           }
         : {
             kind: 'fresh',
+            ...(input.launch.copyHome ? { copyHome: true as const } : {}),
             route: input.launch.accountRecipe?.route ?? 'unknown',
             accountHome: agentSessionAccountHome(
               CLAUDE_STRUCTURED_AGENT,

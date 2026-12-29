@@ -212,6 +212,9 @@ export function claudeStructuredLaunchPart(
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
+      carryCopyHistory:
+        !basis.targetAccount &&
+        (copyEnv !== undefined || record.launchedAccount?.copyHome === true),
       ...(launchedHome ? { launchedHome } : {}),
       cwd,
       hasTranscript,
@@ -289,6 +292,7 @@ export function claudeStructuredLaunchPart(
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
+        ...(copyEnv ? { copyHome: true as const } : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,

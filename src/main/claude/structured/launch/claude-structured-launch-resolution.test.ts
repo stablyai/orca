@@ -1,5 +1,6 @@
 import {
   existsSync,
+  readFileSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -273,4 +274,53 @@ it('routes only terminals with their own Claude account outside the managed prof
   expect(await terminal(token, 'claude.gateway')).not.toHaveProperty('ORCA_CLAUDE_PROFILE_POINTER')
   expect(await terminal({}, 'claude.plain')).toMatchObject({ CLAUDE_CONFIG_DIR: configDir })
   expect(await terminal(folder)).toMatchObject({ CLAUDE_CONFIG_DIR: configDir })
+})
+
+it('carries Claude history to a copy and back without losing intervening turns', async () => {
+  const { root, configDir } = managedClaudeProfile()
+  const cwd = realpathSync(root)
+  const home = join(root, 'copy')
+  const id = '5cb2acdc-b8f7-42d0-a39f-296b59100b52'
+  const handle = claudeProviderHandle(id, 'leaf')
+  const bucket = join('projects', encodeClaudeProjectPaths(cwd)[0])
+  const file = (dir: string) => join(dir, bucket, id + '.jsonl')
+  mkdirSync(join(configDir, bucket), { recursive: true })
+  writeFileSync(file(configDir), 'first\n')
+  const record = {
+    ...agentSessionRecordFixture(agentSessionLeaseFixture()),
+    provider: 'claude',
+    providerHandleChain: [
+      { linkId: 'link', origin: 'created' as const, handle, mintedAtFence: 1, observedAt: 1 }
+    ],
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: configDir }
+  }
+  const launch = (dir: string) =>
+    resolveClaudeLaunchPartFixture(
+      { ...record, agentCopy: 'claude.gateway' },
+      { cwd, providerHandle: handle, copyEnv: { CLAUDE_CONFIG_DIR: dir } }
+    )
+  expect((await launch(home)).launch.options.resume).toBe(id)
+  expect(readFileSync(file(home), 'utf8')).toBe('first\n')
+  writeFileSync(file(home), 'first\nsecond\n')
+  expect(readFileSync(file(configDir), 'utf8')).toBe('first\n')
+  const back = await resolveClaudeLaunchPartFixture(
+    {
+      ...record,
+      launchedAccount: {
+        fence: 2,
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: home },
+        copyHome: true as const
+      }
+    },
+    { cwd, providerHandle: handle }
+  )
+  expect(back.launch.options.resume).toBe(id)
+  expect(readFileSync(file(configDir), 'utf8')).toBe('first\nsecond\n')
+  expect(readFileSync(file(home), 'utf8')).toBe('first\nsecond\n')
+  const blocked = join(root, 'blocked')
+  writeFileSync(blocked, 'file')
+  await expect(launch(blocked)).rejects.toMatchObject({
+    reason: 'launchPreparationFailed',
+    message: expect.stringContaining('Claude')
+  })
 })

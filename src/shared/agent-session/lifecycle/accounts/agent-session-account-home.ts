@@ -109,6 +109,8 @@ export type AgentSessionLaunchedAccount = {
   accountId?: string
   /** Explicit payer classification; absent on legacy records written before this field existed. */
   route?: AgentSessionLaunchedAccountRoute
+  /** The last launch used an agent copy’s own Claude folder. */
+  copyHome?: true
 }
 
 const MAX_LAUNCHED_ACCOUNT_ID_CHARS = 200
@@ -134,6 +136,7 @@ export function isAgentSessionLaunchedAccount(
     (!('accountId' in value) ||
       value.accountId === undefined ||
       isBoundedAccountString(value.accountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS)) &&
+    (!('copyHome' in value) || value.copyHome === true) &&
     (!('route' in value) || isOptionalLaunchedAccountRoute(value.route))
   )
 }

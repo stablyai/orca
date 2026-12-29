@@ -24,6 +24,7 @@ export type AgentSessionLaunchAccountProof =
     }
   | {
       kind: 'fresh'
+      copyHome?: true
       route: AgentSessionLaunchedAccountRoute
       accountHome?: AgentSessionAccountHome
       /** Saved account ID (for `managed`) or special auth route token (for `unknown`, e.g. agy). */
@@ -107,6 +108,7 @@ export function launchedAgentSessionAccount(
     fence: args.fence,
     accountHome,
     route,
+    ...(launchAccount.copyHome ? { copyHome: true as const } : {}),
     ...(accountId ? { accountId } : {})
   }
 }
