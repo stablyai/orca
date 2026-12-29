@@ -3,7 +3,7 @@ import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import type { SshDesktopHost } from '../../ssh/application/ssh-desktop-host'
 import { fullAppWindows, hasFullTrustWindow } from '../../window/app-window-registry'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
-import { notifyReposChanged } from '../repos/repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 
 export function createElectronSshDesktopHost(
   getMainWindow: () => BrowserWindow | null

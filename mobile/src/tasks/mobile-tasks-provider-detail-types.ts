@@ -1,7 +1,10 @@
 import type { GitLabProjectRef } from '../../../src/shared/gitlab/gitlab-types'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { GitRemoteIdentity } from '../../../src/shared/git/remotes/git-remote-identity'
-import type { ProviderCheckSummary } from '../../../src/shared/github/pull-requests/pull-request-types'
+import type {
+  GitHubPRMergeMethodSettings,
+  ProviderCheckSummary
+} from '../../../src/shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../src/shared/github/repositories/repository-identity'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { HostedReviewDecision } from '../../../src/shared/source-control/hosted-review/hosted-review-contracts'
@@ -53,6 +56,7 @@ export type GitHubWorkItem = {
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  mergeMethodSettings?: GitHubPRMergeMethodSettings
   namedBySearch?: boolean
 }
 
@@ -149,6 +153,7 @@ export type LinearState = {
   name: string
   type: string
   color?: string
+  position?: number
 }
 
 export type LinearTeam = {
@@ -168,9 +173,11 @@ export type DetailComment = {
   // True when the host's gh/glab account wrote it; older hosts send it only for GitHub GraphQL reads.
   viewerDidAuthor?: boolean
   body: string
+  /** Signed addresses of its private pictures, by the address in the text. */
+  bodyImageUrls?: Record<string, string>
   createdAt?: string
   url?: string
-  // Preserve provider tokens: GitHub sends +1/-1/etc.; GitLab may omit content. The legacy emoji map is not the wire vocabulary.
+  // Preserve provider tokens: GitHub sends +1/-1/etc.; GitLab may omit content.
   reactions?: Array<{
     content?: string
     count: number
@@ -218,7 +225,9 @@ export type DetailPayload =
       targetKey?: string
       body: string
       bodyUnavailable?: boolean
+      imageUrls?: Record<string, string>
       comments: DetailComment[]
+      commentsLoaded?: boolean
       labels: string[]
       assignees: string[]
       reviewDecision?: string | null
@@ -250,7 +259,9 @@ export type DetailPayload =
   | {
       provider: 'linear'
       description: string
+      imageUrls?: Record<string, string>
       comments: DetailComment[]
+      commentsLoaded?: false
       labels: string[]
       assignee?: string
       project?: LinearProject
@@ -260,6 +271,7 @@ export type DetailPayload =
       provider: 'jira'
       description: string
       comments: DetailComment[]
+      commentsLoaded?: false
       labels: string[]
       assignee?: string
       projectName: string

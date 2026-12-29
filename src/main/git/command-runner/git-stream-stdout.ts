@@ -194,7 +194,7 @@ function streamInSpan(
             reject(Object.assign(error, { stderr, stdoutBytes }))
             return
           }
-          resolve({ stoppedEarly })
+          resolve({ stoppedEarly, stderr })
         }
 
         function onStdoutData(chunk: Buffer): void {

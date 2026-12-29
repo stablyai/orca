@@ -17,6 +17,9 @@ import { createNativeSpeechServer } from './speech/native-speech'
 import { nativeSpeechDeviceEngine } from './speech/native-speech-device'
 import { serveNativeClipboardVerb } from './clipboard/native-clipboard'
 import { serveNativeAnnounceVerb } from './accessibility/native-accessibility-announce'
+import { serveNativeAlertVerb } from './alert/native-alert-verb'
+import { BRIDGE_ALERT_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-alert-verb'
+import { BRIDGE_APP_VERB } from '../mobile-web-shell/bridge/app-page/bridge-app-page-names'
 import { serveNativeLinkOpenVerb } from './external-links/native-link-open-verb'
 import { createNativeMediaVerbServer } from './media-picking/native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/native-media-device'
@@ -75,6 +78,12 @@ export function useNativeDeviceVerbs(
       }
       if (verb === 'native.link.open') {
         return serveNativeLinkOpenVerb(params)
+      }
+      if (verb === BRIDGE_ALERT_VERB) {
+        return serveNativeAlertVerb(params)
+      }
+      if (verb === BRIDGE_APP_VERB) {
+        return Promise.reject(new Error('only an app page may ask the app to act'))
       }
       if (verb === BRIDGE_DIRECT_PAIRINGS_VERB) {
         return Promise.resolve({ installationIds: directPairingInstallationIds(hostId) })
