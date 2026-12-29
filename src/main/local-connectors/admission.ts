@@ -3,11 +3,11 @@ import type { Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
 import { threadMuteSaving } from '../connector-cloud/connector-thread-mute-saves'
-import { LocalBotAsks } from './bot-asks'
+import { botLimitText, LocalBotAsks } from './bot-asks'
 import { localGroupAllowed, localSenderRole, refusedText, type SenderRole } from './sender-role'
 
 export type LocalConnectorSource = 'lark' | 'telegram' | 'imessage'
-export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused'
+export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused' | 'bot_limit'
 export type ChatBot = Pick<Bot, 'name' | 'paused' | 'members'>
 export type ChatPlace = {
   readonly kind: 'dm' | 'group'
@@ -143,16 +143,22 @@ export class LocalConnectorAdmission {
     msg: InboundMessage,
     now = (this.options.now ?? Date.now)()
   ): AdmissionDecision {
-    const { accountId, place, author, text, botSenderId } = msg
+    const { accountId, place, author, botSenderId } = msg
     const hasContent = msg.hasContent ?? true
     const mentioned = msg.mentioned ?? false
     const isGroup = place.kind === 'group'
     const inBoundThread = isGroup && Boolean(place.threadId)
-    if (
-      !author.id ||
-      (botSenderId && author.id === botSenderId) ||
-      (isGroup && !inBoundThread && !mentioned)
-    ) {
+    if (!author.id || (botSenderId && author.id === botSenderId)) {
+      return IGNORED
+    }
+    const personalRole =
+      !author.fromBot && localSenderRole(bot, this.source, accountId, ownerId, author.id)
+    const groupAllowed = isGroup && localGroupAllowed(bot, this.source, accountId, place.chatId)
+    // Whomever they write to there, someone is with the bots again.
+    if (!author.fromBot && (personalRole || groupAllowed)) {
+      this.botAsks.personAsked(msg)
+    }
+    if (isGroup && !inBoundThread && !mentioned) {
       return IGNORED
     }
     const muteId = place.externalId ?? place.threadId
@@ -167,26 +173,15 @@ export class LocalConnectorAdmission {
     if (author.fromBot) {
       return this.evaluateBot(bot, ownerId, msg, now)
     }
-    const personalRole = localSenderRole(bot, this.source, accountId, ownerId, author.id)
-    const rawRole =
-      personalRole ??
-      (isGroup && mentioned && localGroupAllowed(bot, this.source, accountId, place.chatId)
-        ? 'member'
-        : null)
+    const rawRole = personalRole || (mentioned && groupAllowed ? 'member' : null)
     const role = this.options.ownerOnly && rawRole !== 'owner' ? null : rawRole
     if (!role) {
       if (bot.paused) {
         return IGNORED
       }
       if (inBoundThread && !mentioned) {
-        if (msg.bufferTeammate && text) {
-          const ctxKey = `${accountId}:${place.threadId}`
-          const list = this.teammateLines.get(ctxKey) ?? []
-          list.push({ userId: author.id, ...(author.name ? { name: author.name } : {}), text })
-          if (list.length > MAX_TEAMMATE_CONTEXT_LINES) {
-            list.shift()
-          }
-          this.teammateLines.set(ctxKey, list)
+        if (msg.bufferTeammate) {
+          this.keepLine(msg)
         }
         return IGNORED
       }
@@ -201,12 +196,12 @@ export class LocalConnectorAdmission {
     if (!hasContent) {
       return { kind: 'no_content', role }
     }
-    this.botAsks.personAsked(msg)
     return reopening(this.admit(accountId, place.threadId, role))
   }
 
   // Another bot asks as itself, as on Slack: only in a group, by naming this bot, and only when it is
-  // on Who can ask. Never the owner; a refusal says nothing, since an answer could start a loop.
+  // on Who can ask. Never the owner. A refusal says nothing, since an answer could start a loop, but for
+  // the one line that says it stopped.
   private evaluateBot(
     bot: ChatBot,
     ownerId: string | null | undefined,
@@ -229,10 +224,34 @@ export class LocalConnectorAdmission {
     ) {
       return IGNORED
     }
-    if (!this.botAsks.take(msg, now)) {
+    const asked = this.botAsks.take(msg, now)
+    if (asked === 'stopped') {
+      // Lark reads its thread again; Telegram can't.
+      if (this.source === 'telegram' && place.threadId) {
+        this.keepLine(msg)
+      }
+      const listed = bot.members.find((m) => m.id === author.id && m.workspaceId === accountId)
+      return {
+        kind: 'notice',
+        noticeKind: 'bot_limit',
+        text: botLimitText(author.name ?? listed?.name ?? ''),
+        releaseNotice: () => this.botAsks.unsaid(msg)
+      }
+    }
+    if (asked === 'refused') {
       return IGNORED
     }
     return this.admit(accountId, place.threadId, role)
+  }
+
+  private keepLine({ accountId, place, author, text }: InboundMessage): void {
+    if (!text) {
+      return
+    }
+    const key = `${accountId}:${place.threadId}`
+    const line = { userId: author.id, ...(author.name ? { name: author.name } : {}), text }
+    const lines = [...(this.teammateLines.get(key) ?? []), line]
+    this.teammateLines.set(key, lines.slice(-MAX_TEAMMATE_CONTEXT_LINES))
   }
 
   private takeNotice(

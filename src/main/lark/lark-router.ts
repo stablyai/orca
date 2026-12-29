@@ -204,7 +204,7 @@ export class LarkRouter {
         threadId: thread?.threadId,
         externalId: muteThreadId ? larkConversationExternalId(app.appId, muteThreadId) : undefined
       },
-      author,
+      author: { ...author, name: event.writtenFor?.botName },
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot,

@@ -1,5 +1,5 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import { LocalConnectorAdmission } from '../local-connectors/admission'
+import { LocalConnectorAdmission, localConnectorContextItem } from '../local-connectors/admission'
 import { localSenderRole } from '../local-connectors/sender-role'
 import { botTelegramBots, type Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
@@ -241,7 +241,21 @@ export class TelegramRouter {
       // Another bot's starts no automation, and isn't kept: a group on Who can ask lets its people
       // ask, not the bots in it.
       if (author.fromBot) {
-        return IGNORE
+        if (decision.kind !== 'notice') {
+          return IGNORE
+        }
+        if (!bound) {
+          hear()
+        }
+        const { text: line, releaseNotice } = decision
+        return {
+          ...telegramTurnAwayNotice(botRef, msg, line, releaseNotice, topicId),
+          // Telegram would hand a reply to the other bot.
+          replyToMessageId: undefined,
+          // In its thread, so a reply to it goes on there.
+          sent: (id) =>
+            this.deps.stateStore.addMessageToThread(botId, g.externalId, [...g.itemIds, id], now)
+        }
       }
       // A paused bot keeps nothing, so no paused message reaches a later request's context.
       if (!bot.paused) {
@@ -309,7 +323,10 @@ export class TelegramRouter {
             whole && quoted.length > 0 ? reply.message_id : undefined
           )
         : []
-    return { ...routed, context: [...recent, ...quoted, ...own.forwarded] }
+    const refused = decision
+      .takeTeammateContext()
+      .map((line) => localConnectorContextItem(line, 'member'))
+    return { ...routed, context: [...recent, ...refused, ...quoted, ...own.forwarded] }
   }
 
   /** Claims a message and records who sent it; null when nothing more is done with it. */

@@ -78,6 +78,7 @@ export type TelegramRouteDecision =
       text: string
       /** Lets the next message try again when this notice could not be sent. */
       unsent?: () => void
+      sent?: (messageId: number) => Promise<void>
     }
 
 export function isPrivateTelegramChatId(chatId: number | string): boolean {
@@ -333,7 +334,7 @@ export const telegramTurnAwayNotice = (
   text: string,
   unsent: () => void,
   messageThreadId?: number
-): TelegramRouteDecision => ({
+): Extract<TelegramRouteDecision, { kind: 'notice' }> => ({
   kind: 'notice',
   botRef,
   chatId: msg.chat.id,

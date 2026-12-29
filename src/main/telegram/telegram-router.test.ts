@@ -346,9 +346,38 @@ describe('TelegramRouter', () => {
       // Half of them start a reply chain of their own.
       again.push((await say(pip, `${name} and now?`, i % 2 ? {} : underAnswer)).kind)
     }
-    expect(again.filter((kind) => kind === 'message')).toHaveLength(5)
-    expect((await say(maya, 'go on', underAnswer)).kind).toBe('message')
-    expect((await say(pip, `${name} and now?`, underAnswer)).kind).toBe('message')
+    // The sixth in a row is its last; the next gets the one line, and the rest nothing.
+    expect(again.join()).toBe(`${'message,'.repeat(5)}notice,ignore,ignore`)
+    const goOn = await say(maya, 'go on', underAnswer)
+    expect(goOn).toMatchObject({ kind: 'message', context: [] })
+    const untilStopped = async (text: string) => {
+      for (let i = 0; i < 6; i += 1) {
+        expect((await say(pip, `${name} and now?`, underAnswer)).kind).toBe('message')
+      }
+      return say(pip, `${name} ${text}`, underAnswer)
+    }
+    const stop = await untilStopped('ship 2.4?')
+    expect(stop).toMatchObject({
+      kind: 'notice',
+      text: 'Pip has asked me 6 times in a row, so I stopped here. Reply to me and we go on.',
+      replyToMessageId: undefined
+    })
+    // A reply to that line goes on in the same chat, with what was refused.
+    await (stop.kind === 'notice' && stop.sent?.(91))
+    const underLine = { reply_to_message: { message_id: 91, chat, from: scout, date } }
+    expect(await say(maya, 'go on', underLine)).toMatchObject({
+      externalId: `telegram:${scoutId}:-1001:chain:102`,
+      context: [{ kind: 'earlier', userId: '700007', name: 'Pip', text: `${name} ship 2.4?` }]
+    })
+    // A line that could not be sent is said at the next request; a person who tags the other bot
+    // only starts the count again.
+    const unsent = await untilStopped('and 2.5?')
+    if (unsent.kind === 'notice') {
+      unsent.unsent?.()
+    }
+    expect((await say(pip, `${name} and 2.5?`, underAnswer)).kind).toBe('notice')
+    expect((await say(maya, '@pip_bot carry on')).kind).toBe('ignore')
+    expect((await say(pip, `${name} and 2.5?`, underAnswer)).kind).toBe('message')
 
     expect((await say({ ...pip, id: 700008 }, `${name} hi`)).kind).toBe('ignore')
     // Off the list, what it wrote before is nobody's who may ask, though the group is allowed.

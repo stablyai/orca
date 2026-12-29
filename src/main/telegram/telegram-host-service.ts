@@ -126,9 +126,8 @@ export class TelegramHostService {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {
             const client = this.clients.get(cred.telegramBotId)
-            if (!(await client?.sendMessage(d).catch(() => null))) {
-              d.unsent?.()
-            }
+            const sent = await client?.sendMessage(d).catch(() => null)
+            await (sent ? d.sent?.(sent.message_id) : d.unsent?.())
           }
           if (d.kind !== 'ignore' && signal.aborted) {
             await this.router.release(cred.telegramBotId, update).catch(() => undefined)
