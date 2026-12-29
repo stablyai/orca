@@ -24,7 +24,6 @@ import {
   useAgentPickerSearch,
   type AgentLaunchSetupSearch
 } from './agent-picker-search-rows'
-import { Collapse } from '@/components/ui/collapse'
 import { Command, CommandList, CommandGroup } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -196,28 +195,6 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     />
   )
   const catalogBannerOutsideList = Boolean(isSwitcher && catalogMessage && !searching && hasModels)
-  const [lastOutsideBanner, setLastOutsideBanner] = useState<{
-    message: string
-    pending: boolean
-    retryable: boolean
-  } | null>(() =>
-    catalogBannerOutsideList && catalogMessage
-      ? { message: catalogMessage, pending: catalogPending, retryable: state.catalogRetryable }
-      : null
-  )
-  if (
-    catalogBannerOutsideList &&
-    catalogMessage &&
-    (lastOutsideBanner?.message !== catalogMessage ||
-      lastOutsideBanner.pending !== catalogPending ||
-      lastOutsideBanner.retryable !== state.catalogRetryable)
-  ) {
-    setLastOutsideBanner({
-      message: catalogMessage,
-      pending: catalogPending,
-      retryable: state.catalogRetryable
-    })
-  }
   const catalogStatus = !catalogMessage ? null : isSwitcher && catalogPending ? (
     <AgentPickerModelSkeleton label={catalogMessage} />
   ) : (
@@ -303,7 +280,6 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           ) : (
             <CommandList
               {...listScrollReveal}
-              animateHeight
               className="max-h-56 min-h-0 scroll-py-0"
               data-focus-behavior="page"
               aria-busy={props.optionWriteInFlight}
@@ -385,21 +361,9 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           )}
         </Command>
       )}
-      <Collapse open={catalogBannerOutsideList} className="shrink-0">
-        {lastOutsideBanner ? (
-          <div className="border-t border-border">
-            {isSwitcher && lastOutsideBanner.pending ? (
-              <AgentPickerModelSkeleton label={lastOutsideBanner.message} />
-            ) : (
-              <AgentPickerCatalogStatus
-                entry={entry}
-                message={lastOutsideBanner.message}
-                retryable={lastOutsideBanner.retryable}
-              />
-            )}
-          </div>
-        ) : null}
-      </Collapse>
+      {catalogBannerOutsideList && (
+        <div className="shrink-0 border-t border-border">{catalogStatus}</div>
+      )}
       <AgentLaunchSetupSelectFooter
         {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
         {...{ density, onEdit: editDraft, optionWriteInFlight: props.optionWriteInFlight }}

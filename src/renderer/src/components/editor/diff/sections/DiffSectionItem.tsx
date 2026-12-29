@@ -368,12 +368,12 @@ export const DiffSectionItem = memo(function DiffSectionItem({
         trailingContent={renderHeaderTrailingContent?.(section, index)}
       />
 
-      <Collapse open={Boolean(section.saveConflict)}>
+      {section.saveConflict && (
         <DiffSectionSaveConflictBar
           onReload={() => retrySection(index)}
           onOverwrite={() => void handleSectionSaveRef.current(index, 'overwrite')}
         />
-      </Collapse>
+      )}
       <Collapse open={!section.collapsed}>
         <DiffSectionBody
           key={modelPathBase}

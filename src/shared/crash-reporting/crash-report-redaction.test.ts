@@ -48,6 +48,33 @@ it('redacts Slack xapp- app-level tokens', () => {
   expect(redactSecretLike(names)).toBe(names)
 })
 
+it('redacts classic and routable GitLab personal access tokens without touching lookalikes', () => {
+  const classic = ['glpat', 'a1B2c3D4e5F6g7H8i9J0'].join('-')
+  const trailingHyphen = ['glpat', 'a1B2c3D4e5F6g7H8i9J-'].join('-')
+  const longTrailingHyphen = ['glpat', 'a1B2c3D4e5F6g7H8i9J0-'].join('-')
+  const routable = ['glpat', 'c29tZXBheWxvYWR0aGF0aXNyb3V0YWJsZQ.01.120abcdef'].join('-')
+
+  for (const token of [classic, trailingHyphen, longTrailingHyphen, routable]) {
+    expect(containsSecretLike(`gitlab ${token}`)).toBe(true)
+    expect(redactSecretLike(`gitlab ${token}. Retry`)).toBe('gitlab [redacted-secret]. Retry')
+    expect(sanitizeCrashReportString(`gitlab ${token}. Retry`)).toBe(
+      'gitlab [redacted-secret]. Retry'
+    )
+  }
+
+  for (const prefix of ['_', 'foo-', '--']) {
+    expect(redactSecretLike(`prefix ${prefix}${classic}`)).toBe(`prefix ${prefix}[redacted-secret]`)
+    expect(sanitizeCrashReportString(`prefix ${prefix}${classic}`)).toBe(
+      `prefix ${prefix}[redacted-secret]`
+    )
+  }
+
+  const lookalikes = `glpat-dev glpat-short-123 my${classic}`
+  expect(containsSecretLike(lookalikes)).toBe(false)
+  expect(redactSecretLike(lookalikes)).toBe(lookalikes)
+  expect(sanitizeCrashReportString(lookalikes)).toBe(lookalikes)
+})
+
 it('redacts a whole private key that follows a secret key name', () => {
   const key =
     '-----BEGIN RSA PRIVATE KEY-----\nmade-up-body\nmade-up-end\n-----END RSA PRIVATE KEY-----'

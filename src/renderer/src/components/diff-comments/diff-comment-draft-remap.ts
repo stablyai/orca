@@ -23,7 +23,7 @@ function clampDiffCommentDraft(
 }
 
 // Treats the refresh as one edit between the common prefix and suffix; inside it only unique text carries the draft.
-function mapDiffCommentDraftThroughEdit(
+export function mapDiffCommentDraftThroughEdit(
   draft: DraftZoneEntry['draft'],
   oldLines: readonly string[],
   newLines: readonly string[]

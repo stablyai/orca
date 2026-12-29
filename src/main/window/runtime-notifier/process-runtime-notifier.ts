@@ -37,7 +37,7 @@ export function ensureProcessRuntimeNotifier(
   const targets = createRuntimeNotifierTargets(runtime, state)
 
   // Process-scoped runtime notifier: resolves targets dynamically without capturing a single window.
-  runtime.setNotifier({
+  runtime.parts.window.setNotifier({
     worktreesChanged: (repoId, renamed, options) => {
       if (options?.invalidateGitScans !== false) {
         runWorktreeChangeInvalidators(repoId)
@@ -82,7 +82,7 @@ export function ensureProcessRuntimeNotifier(
       context
     ) => {
       const ws = runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, context?.hostId)
-      const ownerKey = runtime.windowOwnership.ownerOf(ws)
+      const ownerKey = runtime.parts.window.windowOwnership.ownerOf(ws)
       if (context?.fromCreate) {
         const originWindowKey = context.creatorWindowKey ?? MAIN_WINDOW_KEY
         if (originWindowKey !== ownerKey) {
@@ -318,5 +318,5 @@ export function clearProcessRuntimeNotifier(runtime: OrcaRuntimeService): void {
   }
   existing.detachClientEvents()
   notifierStateByRuntime.delete(runtime)
-  runtime.setNotifier(null)
+  runtime.parts.window.setNotifier(null)
 }

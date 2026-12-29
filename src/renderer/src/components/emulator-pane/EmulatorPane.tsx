@@ -15,8 +15,7 @@ import type { EmulatorKeyboardCapture } from './input/emulator-keyboard-submenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { EmulatorStreamOrientation, StreamSize } from './frame/emulator-device-frame-layout'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Collapse } from '@/components/ui/collapse'
+import { useEffect, useMemo, useRef } from 'react'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
 
@@ -123,19 +122,6 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         (!isLive
           ? t('auto.components.emulator.pane.EmulatorPane.59b08fa031', 'No emulator connected')
           : null))
-  const [lastPaneMessage, setLastPaneMessage] = useState<{
-    text: string
-    isOpening: boolean
-  } | null>(() => (paneMessage ? { text: paneMessage, isOpening: Boolean(openingMessage) } : null))
-  if (
-    paneMessage &&
-    (lastPaneMessage?.text !== paneMessage || lastPaneMessage.isOpening !== Boolean(openingMessage))
-  ) {
-    setLastPaneMessage({ text: paneMessage, isOpening: Boolean(openingMessage) })
-  }
-  const displayedPaneMessage = paneMessage
-    ? { text: paneMessage, isOpening: Boolean(openingMessage) }
-    : lastPaneMessage
 
   return (
     <div
@@ -199,16 +185,14 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onPasteCapture={checkOnInteraction}
       >
         <MobileEmulatorAgentSetupGuideLayer isActive={isActive}>
-          <Collapse open={Boolean(paneMessage)} className="shrink-0">
-            {displayedPaneMessage ? (
-              <p
-                role={displayedPaneMessage.isOpening ? 'status' : undefined}
-                className="pb-4 text-center text-xs text-balance text-muted-foreground"
-              >
-                {displayedPaneMessage.text}
-              </p>
-            ) : null}
-          </Collapse>
+          {paneMessage ? (
+            <p
+              role={openingMessage ? 'status' : undefined}
+              className="mb-4 text-center text-xs text-balance text-muted-foreground"
+            >
+              {paneMessage}
+            </p>
+          ) : null}
           <EmulatorDeviceFrame
             worktreeId={worktreeId}
             deviceId={deviceId}

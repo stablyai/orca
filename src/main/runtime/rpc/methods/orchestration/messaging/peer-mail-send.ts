@@ -78,12 +78,14 @@ export async function sendPeerMail(args: {
     ...params,
     to
   })
-  const conversation = runtime.getOrchestrationDb().peerMail.openHomePeerMailConversation({
-    environmentId: server.environmentId,
-    peerFingerprint: peerMailPairing(server),
-    localParty: caller.address,
-    localPaneKey: caller.paneKey
-  })
+  const conversation = runtime.parts.orchestration
+    .getOrchestrationDb()
+    .peerMail.openHomePeerMailConversation({
+      environmentId: server.environmentId,
+      peerFingerprint: peerMailPairing(server),
+      localParty: caller.address,
+      localPaneKey: caller.paneKey
+    })
   const id = peerMailMessageId(args.orchestrationMutation)
   // An Orca from before files keeps the words and drops the files, so they go only where they're taken.
   const files = server.takesFiles ? params.files : undefined
@@ -98,7 +100,7 @@ export async function sendPeerMail(args: {
           }
         ]
       : []
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
   if (type === 'question') {

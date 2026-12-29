@@ -34,12 +34,6 @@ const MonacoCodeExcerpt = lazy(() =>
 
 const CODE_CONTEXT_FALLBACK_LINES = 20
 const CODE_CONTEXT_MAX_BLOCK_LINES = CODE_CONTEXT_FALLBACK_LINES * 2 + 1
-const CODE_CONTEXT_LINE_HEIGHT_PX = 20
-const CODE_CONTEXT_CHROME_HEIGHT_PX = 40
-const CODE_CONTEXT_SKELETON_CONTEXT_LINES = 3
-const CODE_CONTEXT_SKELETON_MIN_HEIGHT_PX = 120
-const CODE_CONTEXT_SKELETON_MAX_HEIGHT_PX = 240
-const CODE_CONTEXT_SKELETON_WIDTHS = ['w-3/5', 'w-4/5', 'w-2/3', 'w-11/12', 'w-1/2', 'w-3/4']
 
 /** Why: each host owns a private PR file-contents cache, so the loader is injected instead of shared. */
 export type LoadPRFileContents = (args: {
@@ -202,12 +196,10 @@ export function CommentCodeContext({
 
   if (!contents) {
     return (
-      <CommentCodeContextSkeleton
-        line={line}
-        startLine={startLine}
-        contextBefore={contextBefore}
-        contextAfter={contextAfter}
-      />
+      <div className="mb-3 flex items-center gap-2 rounded-md border border-border/40 bg-muted/20 px-3 py-2 text-[12px] text-muted-foreground">
+        <LoaderCircle className="size-3.5 animate-spin" />
+        {t('auto.components.GitHubItemDialog.db61d76cd5', 'Loading code context…')}
+      </div>
     )
   }
 
@@ -262,66 +254,6 @@ export function CommentCodeContext({
           language={language}
         />
       </Suspense>
-    </div>
-  )
-}
-
-function CommentCodeContextSkeleton({
-  line,
-  startLine,
-  contextBefore,
-  contextAfter
-}: {
-  line: number
-  startLine: number | null | undefined
-  contextBefore: number
-  contextAfter: number
-}): React.JSX.Element {
-  const t = useTranslate()
-  const commentedLineCount = Math.abs(line - (startLine ?? line)) + 1
-  const estimatedLines =
-    commentedLineCount + contextBefore + contextAfter + CODE_CONTEXT_SKELETON_CONTEXT_LINES
-  const skeletonMinHeightPx = Math.min(
-    CODE_CONTEXT_SKELETON_MAX_HEIGHT_PX,
-    Math.max(
-      CODE_CONTEXT_SKELETON_MIN_HEIGHT_PX,
-      CODE_CONTEXT_CHROME_HEIGHT_PX + estimatedLines * CODE_CONTEXT_LINE_HEIGHT_PX
-    )
-  )
-  const skeletonRows = Math.min(
-    8,
-    Math.max(
-      3,
-      Math.floor(
-        (skeletonMinHeightPx - CODE_CONTEXT_CHROME_HEIGHT_PX) / CODE_CONTEXT_LINE_HEIGHT_PX
-      )
-    )
-  )
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="mb-3 overflow-hidden rounded-md border border-border/50 bg-muted/20"
-      style={{ minHeight: skeletonMinHeightPx }}
-    >
-      <div className="flex items-center gap-2 border-b border-border/40 px-3 py-1.5 text-[11px] text-muted-foreground">
-        <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
-        {t('auto.components.GitHubItemDialog.db61d76cd5', 'Loading code context…')}
-      </div>
-      <div aria-hidden="true" className="py-1">
-        {Array.from({ length: skeletonRows }).map((_, index) => (
-          <div key={index} className="flex h-5 items-center">
-            <span className="w-12 shrink-0 border-r border-border/40 px-2">
-              <span className="ml-auto block h-2.5 w-5 animate-pulse rounded bg-muted/50" />
-            </span>
-            <span className="min-w-0 flex-1 px-3">
-              <span
-                className={`block h-2.5 animate-pulse rounded bg-muted/50 ${CODE_CONTEXT_SKELETON_WIDTHS[index % CODE_CONTEXT_SKELETON_WIDTHS.length]}`}
-              />
-            </span>
-          </div>
-        ))}
-      </div>
     </div>
   )
 }

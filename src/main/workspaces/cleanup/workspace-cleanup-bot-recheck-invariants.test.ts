@@ -545,19 +545,17 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       runtime: {
         onClientEvent: () => () => {},
         parts: {
+          orchestration: { getExistingOrchestrationDb: () => null },
+          host: { readStoreInstallationId: async () => undefined },
           commands: {
             hostPRCache: null,
             listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
           },
           events: { notifyWorkspaceCleanupRunFinished: notifySpy },
           overview: {
-            getWorktreePs: async () => {
-              await psGate
-              return { truncated: false, worktrees: [] }
-            }
+            getWorktreePs: () => psGate.then(() => ({ truncated: false, worktrees: [] }))
           }
-        },
-        getExistingOrchestrationDb: () => null
+        }
       } as unknown as OrcaRuntimeService,
       store: partialRuntimeStore({
         getRepos: () => [repo],
