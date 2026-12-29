@@ -18,7 +18,8 @@ import {
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { ptyDataHandlers } from '../../pty-transport/shutdown/pty-shutdown-data-suspension'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { buildPaneIdentityEnv, getWorkspacePath } from './detached-pane-restart-spawn-context'
+import { getWorkspacePath } from '@/lib/workspace/ownership/workspace-path'
+import { buildPaneIdentityEnv } from './detached-pane-restart-spawn-context'
 import { restartPaneOwner } from '../pane-ownership/codex-restart-main-pane'
 import { hasFreeDetachedRestartSlot, holdDetachedRestartSlot } from './detached-pane-restart-slots'
 import { restartsDetachedPaneInMain } from './detached-pane-restart-through-main'
@@ -188,7 +189,7 @@ async function executeDetachedCodexPaneRestart(
 
   const paneOwner = restartPaneOwner(state, worktreeId, tab.id, leafId)
   if (paneOwner === 'missing') {
-    // A pane main's layout lacks has no tab to start into; a graft would invent one (L197).
+    // A pane main's layout lacks has no tab to start into; a graft would invent one.
     reopenCurrentCodexRestartPrompt(located, ptyId)
     return
   }

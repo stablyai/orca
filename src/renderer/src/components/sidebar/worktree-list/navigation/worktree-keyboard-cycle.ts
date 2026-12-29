@@ -151,7 +151,7 @@ export function resolveCycledWorkspaceRow(args: {
   return worktreeRows.find((row) => getCyclableRowIdentity(row) === nextIdentity) ?? null
 }
 
-/** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers (W26). */
+/** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers. */
 export function getCyclableSidebarTargets(
   rows: readonly HostSectionRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy

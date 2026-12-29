@@ -17,7 +17,7 @@ import { buildPersistedUnifiedTabSessionData } from './workspace-session-unified
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 import { buildActiveConnectionIdsAtShutdown } from './workspace-session-reconnect-targets'
-import { withoutStagedBrowserTabs } from './workspace-session-staged-browser-tabs'
+import { withoutUnsavedBrowserTabs } from './workspace-session-staged-browser-tabs'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
 import { buildBrowserSessionData } from './workspace-session-browser-tabs'
 import { pickCloseIntents, type CloseIntentFields } from './workspace-session-close-intents'
@@ -25,7 +25,7 @@ import { buildSanitizedTabsByWorktree } from './workspace-session-sanitized-tabs
 import { withShownTabLabels, type SavedTitleOptions } from './workspace-session-live-titles'
 import { withStrandedEditorDrafts, type StrandedEditorDrafts } from './stranded-editor-drafts'
 import { filterPersistedActiveTabTypes } from './workspace-session-editor-filters'
-import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropped-on-close'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 
 /** Why (issue #1158): require both flags so a hydration failure can't overwrite orca-data.json with empty error-path state. */
 export function shouldPersistWorkspaceSession(
@@ -282,9 +282,9 @@ export function buildTerminalSessionData(
 
 export function buildWorkspaceSessionPayload(
   fullSnapshot: WorkspaceSessionSnapshot,
-  options?: SavedTitleOptions
+  options?: SavedTitleOptions & { keepsPairedDesktopTabs?: boolean }
 ): WorkspaceSessionState {
-  const snapshot = withoutStagedBrowserTabs(fullSnapshot)
+  const snapshot = withoutUnsavedBrowserTabs(fullSnapshot, options)
   const terminalSessionData = buildTerminalSessionData(snapshot)
 
   const payload = {

@@ -17,7 +17,10 @@ import { upsertAddedRepoWithProjectHostSetup } from '../completion/add-repo-stor
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { runWithFinally } from '@/lib/run-with-finally'
-import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
+import {
+  openFolderConfirmation,
+  type FolderHandoff
+} from '../host-selection/use-add-repo-hosted-controller'
 
 export function useRemoteRepo(
   fetchWorktrees: (
@@ -170,8 +173,7 @@ export function useRemoteRepo(
           if (message.includes('Not a valid git repository')) {
             // Match local adds: confirm non-git feature limits before handing off to a folder workspace.
             closeModal()
-            appStoreActions.openModal('confirm-non-git-folder', {
-              folderHandoff,
+            openFolderConfirmation(folderHandoff, {
               folderPath: trimmedRemotePath,
               connectionId: selectedTargetId,
               runtimeEnvironmentId: serverEnvironmentId

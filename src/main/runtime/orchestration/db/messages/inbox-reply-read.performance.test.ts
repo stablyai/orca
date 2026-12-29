@@ -63,7 +63,7 @@ afterEach(() => {
 function mail(bodies: string[]): void {
   db.db.exec('BEGIN')
   for (const [index, body] of bodies.entries()) {
-    db.insertMessage({ from: 'term_a', to: 'term_b', subject: `${index}`, body })
+    db.messages.insertMessage({ from: 'term_a', to: 'term_b', subject: `${index}`, body })
   }
   db.db.exec('COMMIT')
   mainMessageSql = []

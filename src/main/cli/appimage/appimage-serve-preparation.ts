@@ -15,9 +15,10 @@ import {
   type AppImageExtractionOptions
 } from './appimage-extracted-root'
 import { APPIMAGE_EXTRACTION_TIMEOUT_MS } from './appimage-extraction-pruning'
+import { tightenGroupWritableCache } from './appimage-group-write-risk'
 import { rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const APPIMAGE_SERVE_PREPARATION_BUDGET_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS
 const PROGRESS_INTERVAL_MS = 15_000
@@ -124,7 +125,10 @@ export async function probeAppImageCache(
       return `${cacheRootPath} belongs to another user`
     }
     if ((stats.mode & 0o022) !== 0) {
-      return `${cacheRootPath} is writable by other users`
+      const risk = await tightenGroupWritableCache(cacheRootPath)
+      if (risk) {
+        return risk
+      }
     }
     const fileSize = appImageDescriptor
       ? Number(appImageDescriptor.snapshot.size)

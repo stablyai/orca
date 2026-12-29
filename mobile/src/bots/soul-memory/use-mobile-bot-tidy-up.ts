@@ -1,7 +1,7 @@
 // A bot's Tidy-up on its host, re-read with the route (botsChanged, reconnect, foreground) so a
 // run that ends, or one started on the desktop, shows without reopening Settings.
 import { useCallback, useEffect, useState } from 'react'
-import type { BotTidyUpView } from '../../../../src/shared/bots/bot-tidy-up'
+import type { BotTidyUpView } from '../../../../src/shared/bots/soul-memory/bot-tidy-up'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { tidyUpGet, tidyUpNow, tidyUpUndo } from './bot-tidy-up-operations'

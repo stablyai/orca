@@ -2,7 +2,7 @@ import type { ClaudeProfileRouter } from '../routing/claude-profile-router'
 import { readFile, realpath, rename } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
-import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
 import {
   claudeLaunchExternalAuth,
@@ -10,9 +10,9 @@ import {
 } from '../../../claude/structured/startup/claude-external-auth'
 import { isPrivateHeader } from './claude-profile-private-settings'
 import { CLAUDE_AUTH_ENV_VARS } from '../../runtime-auth/environment'
-import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { readUserClaudeConfigDir, type ClaudeProfileDescriptor } from '../claude-profile-paths'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function present(value: unknown) {
   return typeof value === 'string' ? !!value.trim() : value !== undefined
@@ -25,11 +25,15 @@ const keys = new Set<string>([
   'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
   'CLAUDE_CODE_CLIENT_KEY'
 ])
-const nameOf = (name: string) => (process.platform === 'win32' ? name.toUpperCase() : name)
+const nameOf = (name: string, platform = process.platform) =>
+  platform === 'win32' ? name.toUpperCase() : name
 
-function hasClaudeCredential(env: Record<string, unknown>): boolean {
+export function hasClaudeCredential(
+  env: Record<string, unknown>,
+  platform = process.platform
+): boolean {
   return Object.entries(env).some(([name, value]) => {
-    const key = nameOf(name)
+    const key = nameOf(name, platform)
     if (!present(value)) {
       return false
     }
@@ -44,7 +48,7 @@ function hasClaudeCredential(env: Record<string, unknown>): boolean {
     return (
       keys.has(key) ||
       (key.startsWith('CLAUDE_CODE_USE_') &&
-        Object.values(claudeLaunchExternalAuth({ [key]: String(value) })).some(Boolean))
+        Object.values(claudeLaunchExternalAuth({ [key]: String(value) }, platform)).some(Boolean))
     )
   })
 }

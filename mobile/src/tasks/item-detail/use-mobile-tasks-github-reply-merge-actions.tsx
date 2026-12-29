@@ -47,7 +47,6 @@ export function useMobileTasksGithubReplyMergeActions<
   const {
     claimPublication,
     client,
-    detailPayload,
     itemReplyDrafts,
     captureTaskListRefresh,
     setActionItem,
@@ -165,7 +164,8 @@ export function useMobileTasksGithubReplyMergeActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.replyFailed', 'Failed to reply')
+            : translate('tasks.itemActions.replyFailed', 'Failed to reply'),
+          item
         )
       } finally {
         finish()
@@ -177,7 +177,8 @@ export function useMobileTasksGithubReplyMergeActions<
   const mergeHostedReview = useCallback(
     async (
       item: Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }>,
-      method: HostedReviewMergeMethod
+      method: HostedReviewMergeMethod,
+      expectedHeadSha: string | undefined
     ): Promise<void> => {
       if (!client) {
         return
@@ -193,7 +194,8 @@ export function useMobileTasksGithubReplyMergeActions<
           translate(
             'tasks.itemActions.githubMergeConflicts',
             'GitHub reports merge conflicts. Open in GitHub to continue.'
-          )
+          ),
+          item
         )
         return
       }
@@ -215,11 +217,7 @@ export function useMobileTasksGithubReplyMergeActions<
                     prNumber: item.source.number,
                     prRepo: requireGitHubTaskTarget(item.source).repository,
                     method,
-                    expectedHeadSha:
-                      (detailPayload?.provider === 'github' &&
-                      detailPayload.targetKey === githubTaskKey(item.source)
-                        ? detailPayload.headSha
-                        : undefined) ?? item.source.headSha
+                    expectedHeadSha
                   },
                   { timeoutMs: 60_000 }
                 )
@@ -231,7 +229,8 @@ export function useMobileTasksGithubReplyMergeActions<
                     repo: `id:${item.source.repoId}`,
                     iid: item.source.number,
                     method,
-                    projectRef: item.source.projectRef
+                    projectRef: item.source.projectRef,
+                    expectedHeadSha
                   },
                   { timeoutMs: 60_000 }
                 )
@@ -260,13 +259,14 @@ export function useMobileTasksGithubReplyMergeActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.mergeFailed', 'Failed to merge')
+            : translate('tasks.itemActions.mergeFailed', 'Failed to merge'),
+          item
         )
       } finally {
         finish()
       }
     },
-    [claimPublication, client, captureTaskListRefresh, detailPayload, tryBeginMutation]
+    [claimPublication, client, captureTaskListRefresh, tryBeginMutation]
   )
 
   const setLinearStatus = useCallback(
@@ -324,7 +324,8 @@ export function useMobileTasksGithubReplyMergeActions<
             : translate(
                 'tasks.itemActions.updateLinearIssueFailed',
                 'Failed to update Linear issue'
-              )
+              ),
+          item
         )
       } finally {
         finish()

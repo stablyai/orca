@@ -1,3 +1,5 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { AgentSessionRevealReply } from '../../../../../shared/rpc-contract/structured-agent-session/agent-session-rpc-results'
 import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure,
@@ -68,7 +70,7 @@ export function callStructuredSessionParty(
   messageIds: readonly string[],
   options?: { beforeSend?: () => void; admissionSignal?: AbortSignal }
 ): Promise<OrchestrationPartyLocationResult> {
-  return callRuntimeRpc<OrchestrationPartyLocationResult>(
+  return callRuntimeRpc<RpcResultByMethod[typeof method]>(
     owner,
     method,
     { address, ...(messageIds.length ? { messageIds } : {}) },
@@ -116,7 +118,7 @@ export async function revealStructuredSession(target: {
   }
   let result: AgentSessionRevealReply | undefined
   try {
-    const request = callRuntimeRpc<AgentSessionRevealReply>(
+    const request = callRuntimeRpc(
       host,
       'agentSession.reveal',
       // A shared agent's host moves only the asking window, never its owner's.
@@ -162,10 +164,6 @@ export async function revealStructuredSession(target: {
       ? unreachableOpenFailure(result.refusal)
       : 'host-cannot-open'
 }
-
-type AgentSessionRevealReply =
-  | { ok: true; sessionId: string; workspaceId: string; agent: string; frameSeq?: number }
-  | { ok: false; refusal: { code?: string; message?: string; details?: unknown } }
 
 /** Where the host's layout frames draw the workspace in this window, only the reply's frame can add the tab. */
 async function waitForRevealedTabFrame(

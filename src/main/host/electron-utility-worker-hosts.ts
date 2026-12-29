@@ -12,13 +12,13 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../worker-threads/worker-thread-entry-path'
-import { JOURNAL_SQL_READER_HOST_NAME } from '../native-chat/agent-session-journal/journal-sql-reader-host-name'
-import { setJournalSqlReaderSpawner } from '../native-chat/agent-session-journal/journal-sql-reader-spawn'
-import { JOURNAL_READER_REPLY_CREDIT_BYTES } from '../native-chat/agent-session-journal/journal-sql-reader-reply-credit'
+import { JOURNAL_SQL_READER_HOST_NAME } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-host-name'
+import { setJournalSqlReaderSpawner } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-spawn'
+import { JOURNAL_READER_REPLY_CREDIT_BYTES } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-reply-credit'
 import {
   journalReaderRequestData,
   readJournalReaderRequests
-} from '../native-chat/agent-session-journal/journal-sql-reader-requests'
+} from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-requests'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'

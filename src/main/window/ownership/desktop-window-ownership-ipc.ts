@@ -15,7 +15,12 @@ import {
   parseOwnershipReleaseResponse,
   settleAllHeldInput
 } from './ownership-release-response-parser'
-import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
+import {
+  appWindowByKey,
+  isAppWindowRendererCrashed,
+  isFullTrustWindowSender,
+  windowOfSender
+} from '../app-window-registry'
 import { resolveWindowDropTarget } from './window-drop-target'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
@@ -146,7 +151,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       }
       const onGone = (): void => settle(null)
       const timer = setTimeout(() => {
-        // Keep transferId briefly so late replies still deliver held keys to current owners (F5).
+        // Keep transferId briefly so late replies still deliver held keys to current owners.
         rememberFollowUpRelease(request.transferId, entry.webContentsId, allowedWorkspaces)
         settle(null)
       }, timeoutMs)
@@ -192,10 +197,14 @@ export function installDesktopWindowOwnershipIpc(deps: {
     assertFullTrust('ownership:dropTarget', event.sender)
     return resolveWindowDropTarget(windowOfSender(event.sender), x, y)
   })
-  bindHandler('ownership:listOtherWindowTabs', (event) => {
+  bindHandler('ownership:listOtherWindowTabs', async (event) => {
     assertFullTrust('ownership:listOtherWindowTabs', event.sender)
     const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? claims.MAIN_WINDOW_KEY
-    return core.listOtherWindowTabs(askingWindowKey)
+    const tabs = await core.listOtherWindowTabs(askingWindowKey)
+    return tabs.map((tab) => {
+      const entry = appWindowByKey(tab.windowKey)
+      return { ...tab, isWindowOpen: entry !== null && !isAppWindowRendererCrashed(entry) }
+    })
   })
 
   bindHandler(
@@ -234,7 +243,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       const identity = claims.workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
       const tabId =
         typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
-      // Use the gated main-window opener registered by main-window-actions (N2).
+      // Use the gated main-window opener registered by main-window-actions.
       const ok = await selectWorkspace(identity, {
         focus: options?.focus !== false,
         ...(portUrl ? { portUrl } : {}),
@@ -274,7 +283,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     const pending = pendingReleases.get(response.transferId)
     if (pending) {
       if (pending.webContentsId === event.sender.id) {
-        // Keep transferId briefly so post-reply keys drained on detach/moved still deliver (R1).
+        // Keep transferId briefly so post-reply keys drained on detach/moved still deliver.
         rememberFollowUpRelease(response.transferId, pending.webContentsId, pending.workspaces)
         pending.resolve(response)
       } else {

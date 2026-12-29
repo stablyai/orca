@@ -11,9 +11,9 @@ import {
   refuseCredentialSealedElsewhere,
   savedCredentialUnreadable
 } from '../credentials/saved-credential-readability'
-import { refreshAfterCredentialChange } from '../ipc/accounts/credential-change-rate-limit-refresh'
+import { refreshAfterCredentialChange } from '../rate-limits/service/credential-change-rate-limit-refresh'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
-import type { DeepSeekCredentialsStatus } from '../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
+import type { DeepSeekCredentialsStatus } from '#shared/agent-accounts/usage-credentials/deepseek-credentials-status'
 
 type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateDeepSeekCredentialState'>
 

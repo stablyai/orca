@@ -8,7 +8,7 @@ import {
   type AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { refusedBeforeWrite } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 import type { JournalContinuationContext } from '../agent-session-journal/journal-reads'
 import { writeContinuationContext } from './recovery/structured-agent-session-continuation-context'
 import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'

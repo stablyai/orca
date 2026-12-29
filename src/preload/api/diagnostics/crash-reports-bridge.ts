@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { trackClipboardWrite } from '../clipboard-write-revision'
 import type {
   CrashReportBreadcrumbData,
   CrashReportCopyDiagnosticsArgs,
@@ -6,9 +7,9 @@ import type {
   CrashReportSubmitResult,
   ReactErrorBoundaryReportArgs,
   ReactErrorBoundaryReportResult
-} from '../../../shared/crash-reporting/crash-reporting'
-import type { RendererHeapStatistics } from '../../../shared/crash-reporting/renderer-heap-statistics'
-import type { RendererProcessMemory } from '../../../shared/crash-reporting/renderer-process-memory'
+} from '#shared/crash-reporting/crash-reporting'
+import type { RendererHeapStatistics } from '#shared/crash-reporting/renderer-heap-statistics'
+import type { RendererProcessMemory } from '#shared/crash-reporting/renderer-process-memory'
 import { readRendererHeapStatistics } from '../../renderer/diagnostics/renderer-heap-statistics-reader'
 import { readRendererProcessMemory } from '../../renderer/diagnostics/renderer-process-memory-reader'
 import type { PreloadApi } from '../../api-types'
@@ -26,7 +27,7 @@ export const crashReportsApi = {
   submit: (args: CrashReportSubmitArgs): Promise<CrashReportSubmitResult> =>
     ipcRenderer.invoke('crashReports:submit', args),
   copyLatestDiagnostics: (args?: CrashReportCopyDiagnosticsArgs) =>
-    ipcRenderer.invoke('crashReports:copyLatestDiagnostics', args),
+    trackClipboardWrite(ipcRenderer.invoke('crashReports:copyLatestDiagnostics', args)),
   readHeapStatistics: (): RendererHeapStatistics | null => readRendererHeapStatistics(),
   readProcessMemory: (): Promise<RendererProcessMemory | null> => readRendererProcessMemory()
 } satisfies PreloadApi['crashReports']

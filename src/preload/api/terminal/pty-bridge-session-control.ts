@@ -205,6 +205,9 @@ export const ptySessionControlApi = {
   setRendererPtyVisible: (id: string, visible: boolean): void => {
     sendPty('pty:setRendererPtyVisible', { id, visible })
   },
+  prioritizeRestore: (id: string): void => {
+    sendPty('pty:prioritizeRestore', id)
+  },
   setHiddenRendererPty: (
     id: string,
     hidden: boolean,
@@ -221,7 +224,7 @@ export const ptySessionControlApi = {
   },
   killFenced: (request: PtyFencedTerminationRequest): Promise<PtyFencedTerminationOutcome> =>
     invokePty('pty:killFenced', request),
-  kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }): Promise<void> =>
+  kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }): Promise<void | false> =>
     invokePty('pty:kill', {
       id,
       keepHistory: opts?.keepHistory ?? false,
@@ -250,6 +253,8 @@ export const ptySessionControlApi = {
     opts?: { scrollbackRows?: number }
   ): Promise<PtyMainBufferSnapshot | null> =>
     ipcRenderer.invoke('pty:getMainBufferSnapshot', { id, opts }),
+  getPlaceholderImages: (id: string, imageIds: number[]): Promise<string[]> =>
+    ipcRenderer.invoke('pty:getPlaceholderImages', { id, imageIds }),
   getRendererDeliveryDebugSnapshot: (): Promise<{
     pendingPtyCount: number
     pendingChars: number

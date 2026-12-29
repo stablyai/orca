@@ -108,7 +108,7 @@ export function AutomationsPageSurface({
             setOwnerAction(null)
             hostCatalog.recover(action, ownerAction.host)
             if (action === 'retry') {
-              void pageRefresh.refresh()
+              void pageRefresh.refresh({ refreshExternalScopeKeys: [] })
             }
           }}
           onDismiss={() => setOwnerAction(null)}
@@ -311,6 +311,7 @@ export function AutomationsPageSurface({
           back={controller.back}
           nav={nav}
           selected={selected}
+          pausedBot={selectedRow?.pausedBot}
           selectedExternal={selectedExternal}
           selectedRuns={setup.selectedRuns}
           selectedRunsNotice={setup.selectedRunsNotice}

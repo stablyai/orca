@@ -1,7 +1,7 @@
 import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
-import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import type { AutomationTriggeredBy } from '../../bots/access/bot-acts-for'
 import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
@@ -110,6 +110,8 @@ export type AutomationRunUsage = {
   totalTokens: number | null
   estimatedCostUsd: number | null
   estimatedCostSource: 'api_equivalent' | null
+  /** Some of the run's tokens have no price, so `estimatedCostUsd` leaves them out. Older hosts and records omit it. */
+  hasUnpricedModels?: true
   providerSessionId: string | null
   attribution: AutomationRunUsageAttribution | null
   collectedAt: number
@@ -162,11 +164,12 @@ export type AutomationRun = {
   sessionKind: 'terminal' | 'chat'
   chatSessionId: string | null
   terminalSessionId: string | null
-  /** Retain the executed pane/PTY because terminal tabs may later point elsewhere. */
-  terminalPaneKey: string | null
-  terminalPtyId: string | null
+  /** Retain the executed pane/PTY because terminal tabs may later point elsewhere. Hosts before v1.4.100 omit both. */
+  terminalPaneKey?: string | null
+  terminalPtyId?: string | null
   outputSnapshot: AutomationRunOutputSnapshot | null
-  precheckResult: AutomationPrecheckResult | null
+  /** Hosts before v1.4.36 omit it. */
+  precheckResult?: AutomationPrecheckResult | null
   usage: AutomationRunUsage | null
   error: string | null
   /** Localizes `error`; old records omit it and clients show `error` as stored. */
@@ -203,7 +206,7 @@ export type AutomationRun = {
   handledInTurn?: true
   /** The run failed before any agent turn started (for example a pre-start refusal after admission). */
   notStarted?: true
-  /** A transient pre-start failure that a one-time wait may retry with bounded backoff. */
+  /** A transient pre-start failure that its scheduler may retry with bounded backoff. */
   retryableStartFailure?: true
   /** Setup was skipped: the new workspace's branch has different setup than the automation approved. */
   setupSkippedReason?: AutomationRunSetupSkippedReason
@@ -212,6 +215,10 @@ export type AutomationRun = {
   /** Derived on read for non-final runs (never stored); older hosts omit it. */
   waiting?: AutomationRunWaiting
 }
+
+/** What this version stores and sends, with the fields older hosts omit. */
+export type SentAutomationRun = AutomationRun &
+  Required<Pick<AutomationRun, 'precheckResult' | 'terminalPaneKey' | 'terminalPtyId'>>
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'
 

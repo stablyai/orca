@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useRef, useState } from 'react'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
@@ -24,12 +25,14 @@ const PERMANENT_HOOKS_RPC_ERROR_CODES = [
   'selector_ambiguous',
   'invalid_argument',
   'forbidden',
-  'permission_denied',
-  'method_not_found'
+  'permission_denied'
 ] as const
 
 function isPermanentHooksRpcError(error: unknown): boolean {
-  return PERMANENT_HOOKS_RPC_ERROR_CODES.some((code) => hasRuntimeRpcErrorCode(error, code))
+  return (
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_3) ||
+    PERMANENT_HOOKS_RPC_ERROR_CODES.some((code) => hasRuntimeRpcErrorCode(error, code))
+  )
 }
 
 function onceOnRetrySignal(retry: () => void): () => void {
@@ -129,7 +132,7 @@ export function useSettingsRepoHooksInspection(args: {
           const repoHostIdentity = getRepoHostIdentity(repo)
           const hostId = getRepoExecutionHostId(repo)
           try {
-            // Showing Settings is no act on the repo's WSL distro (E9).
+            // Showing Settings is no act on the repo's WSL distro.
             const result = await checkRuntimeHooks(hostId, repo.id, {
               background: true,
               signal: abortController.signal

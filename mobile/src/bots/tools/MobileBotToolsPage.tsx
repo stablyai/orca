@@ -6,13 +6,14 @@ import {
   botToolsLine,
   botToolSubtitle,
   botToolTitle
-} from '../../../../src/shared/bots/bot-tool-labels'
-import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
+} from '../../../../src/shared/bots/tools/bot-tool-labels'
+import { botToolSignInFace } from '../../../../src/shared/bots/tools/bot-tool-sign-in-face'
 import { COMPOSIO_SESSION_MCP_URL } from '../../../../src/shared/composio/composio-apps'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-servers/mcp-servers'
 import {
   botToolProblemOwnWords,
   botToolProblemText,
+  maySetUpBotTools,
   type BotToolProblem
 } from '../../../../src/shared/bot-tools'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
@@ -205,7 +206,7 @@ export function MobileBotToolsPage(props: {
     const inherited = page.tools?.inherited ?? []
     const hostMcp = page.tools?.hostMcpServers
     const hostMcpWorkspaceKey = page.tools?.hostMcpWorkspaceKey ?? null
-    const showHostMcp = hostMcp !== undefined && mcpServersRelayed
+    const showHostMcp = hostMcp !== undefined && mcpServersRelayed && maySetUpBotTools(props.bot)
     return (
       <>
         <SheetHeader title={t('bots.tools.title', 'Tools')} onBack={props.onBack} />
