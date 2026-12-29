@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
   readCodexSubagentActivity,
@@ -14,59 +14,102 @@ import {
 } from '../items/codex-thread-item-identity'
 import { codexBodyHasWords } from '../items/codex-unfinished-item-body'
 import { codexCompactionKey } from '../journal/codex-structured-journal-compactions'
+import { codexTurnLifecycleIdentity } from '../journal/codex-structured-journal-translation-turns'
 import { CodexTurnOrdinals } from '../journal/codex-turn-ordinals'
 
-export type SavedCodexRows = Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'>
+export type SavedCodexRows = {
+  sessionId: string
+  reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'historyItems'>
+}
 
-/** Asked of a turn's items in order: false when one finished but the chat has no finished row for it. */
-export function savedCodexItemCheck(
+/** Asked of a turn's item pages in order: false when one finished but the chat has no finished row for it. */
+export function savedCodexItemsCheck(
   chat: {
     threadId: string
     savedRows?: SavedCodexRows
     savedHelpers?: ReadonlySet<string>
+    signal?: AbortSignal
   },
   turnId: string
-): (item: CodexThreadItem) => Promise<boolean> {
-  const { threadId, savedRows: rows, savedHelpers } = chat
+): (items: readonly CodexThreadItem[]) => Promise<boolean> {
+  const { threadId, savedRows, savedHelpers, signal } = chat
   const ordinals = new CodexTurnOrdinals()
-  return async (item) => {
-    const live = codexItemIdentity({ threadId, turnId, item, ordinals })
-    if (readCodexSubagentActivity(item) !== null) {
-      // Its card shows it, and only a helper with a card is sure to be rebuilt.
-      return readCodexSubagentAnnouncements(item, threadId).every(
-        ({ agentThreadId, spawned }) => !spawned || savedHelpers?.has(agentThreadId) === true
+  const compactionKey = agentJournalItemKey({
+    provider: 'orca',
+    clientMessageId: `codex-compaction:${codexCompactionKey(threadId, turnId)}`
+  })
+  return async (items) => {
+    const finished: { item: CodexThreadItem; body: AgentJournalItemBody; keys: string[] }[] = []
+    for (const item of items) {
+      const live = codexItemIdentity({ threadId, turnId, item, ordinals })
+      if (readCodexSubagentActivity(item) !== null) {
+        // Its card shows it, and only a helper with a card is sure to be rebuilt.
+        const carded = readCodexSubagentAnnouncements(item, threadId).every(
+          ({ agentThreadId, spawned }) => !spawned || savedHelpers?.has(agentThreadId) === true
+        )
+        if (!carded) {
+          return false
+        }
+        continue
+      }
+      // A command's output isn't compared, and hashing a large one would block the main process.
+      const body = codexItemBody(
+        item.type === 'commandExecution' ? { ...item, aggregatedOutput: null } : item
       )
+      if (
+        // A person's messages show from their sends.
+        item.type === 'userMessage' ||
+        !body ||
+        !codexBodyHasWords(body) ||
+        // Still running: its end arrives live.
+        item.status === 'inProgress' ||
+        (body.kind === 'tool-call' && body.state === 'running')
+      ) {
+        continue
+      }
+      const keys =
+        item.type === 'contextCompaction'
+          ? [compactionKey]
+          : [live, codexNonMessageIdentity(threadId, turnId, item.id, true)].map(
+              agentJournalItemKey
+            )
+      finished.push({ item, body, keys })
     }
-    const body = codexItemBody(item)
-    if (
-      // A person's messages show from their sends.
-      item.type === 'userMessage' ||
-      !body ||
-      !codexBodyHasWords(body) ||
-      // Still running: its end arrives live.
-      item.status === 'inProgress' ||
-      (body.kind === 'tool-call' && body.state === 'running')
-    ) {
+    if (finished.length === 0) {
       return true
     }
-    const compaction: AgentJournalItemIdentity = {
-      provider: 'orca',
-      clientMessageId: `codex-compaction:${codexCompactionKey(threadId, turnId)}`
+    if (!savedRows) {
+      return false
     }
-    const read = async (identity: AgentJournalItemIdentity) =>
-      (await rows?.itemBody(agentJournalItemKey(identity))) ?? null
-    const saved =
-      item.type === 'contextCompaction'
-        ? await read(compaction)
-        : ((await read(live)) ??
-          (await read(codexNonMessageIdentity(threadId, turnId, item.id, true))))
-    // Cut while streaming, a reply or plan is saved without its end.
-    if (saved?.kind === 'message' && body.kind === 'message') {
-      return saved.state === 'completed' || isDeepStrictEqual(saved.blocks, body.blocks)
-    }
-    if (saved?.kind === 'status' && body.kind === 'status' && item.type === 'plan') {
-      return saved.text === body.text
-    }
-    return saved !== null && !(saved.kind === 'tool-call' && saved.state === 'running')
+    const read = await savedRows.reads.historyItems(
+      finished.flatMap(({ keys }) => keys),
+      { signal }
+    )
+    const rows = new Map(read.map(({ key, item }) => [key, item]))
+    const turnItemId = agentJournalItemKey(codexTurnLifecycleIdentity(savedRows.sessionId, turnId))
+    return finished.every(({ item, body, keys }) => {
+      // A live tool key names no turn, and Codex can reuse a tool id in a later one.
+      const liveToolKey = agentJournalItemKey(codexNonMessageIdentity(threadId, turnId, item.id))
+      const saved = keys
+        .map((key) => ({ key, row: rows.get(key) }))
+        .find(
+          ({ key, row }) =>
+            row &&
+            (key !== liveToolKey ||
+              (row.turnScope?.kind === 'turn' && row.turnScope.turnItemId === turnItemId))
+        )?.row?.body
+      return saved !== undefined && savedWhole(saved, body)
+    })
   }
+}
+
+/** An interrupted reply or plan is saved as ended without its last words. */
+function savedWhole(saved: AgentJournalItemBody, body: AgentJournalItemBody): boolean {
+  if (saved.kind === 'message' && body.kind === 'message') {
+    return isDeepStrictEqual(saved.blocks, body.blocks)
+  }
+  if (saved.kind === 'status' && body.kind === 'status' && body.presentation === 'plan-document') {
+    return saved.text === body.text
+  }
+  return !(saved.kind === 'tool-call' && saved.state === 'running')
 }

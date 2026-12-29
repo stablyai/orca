@@ -48,12 +48,22 @@ it('commits a split history page in order only if both halves still match discov
   ])
 })
 
+const COMMAND = {
+  type: 'commandExecution',
+  id: 'cmd-1',
+  command: 'ls',
+  cwd: '/w',
+  status: 'completed'
+}
+
 /** Streams `turn-0` live until its reply holds `partial`, then stops listening. */
 async function streamRunningTurn(
   c: Chat,
   clock: { now: number },
   partial: string,
-  completes = false
+  completes = false,
+  /** The turn that also ran `cmd-1` to its end. */
+  commandTurnId?: string
 ) {
   const body: AgentJournalMessageItem = {
     kind: 'message',
@@ -98,6 +108,9 @@ async function streamRunningTurn(
   send('item/agentMessage/delta', { turnId, itemId: reply.id, delta: partial })
   if (completes) {
     send('item/completed', { turnId, item: { ...reply, text: partial } })
+  }
+  if (commandTurnId) {
+    send('item/completed', { turnId: commandTurnId, item: COMMAND })
   }
   translator.flush()
   await c.deferred.drained()
@@ -334,12 +347,16 @@ it.each([
     [{ type: 'agentMessage', id: 'a-1', text: 'unseen' }],
     'Missing saved item'
   ],
+  ['a command finished unseen', true, [COMMAND], 'Missing saved item'],
+  ['a command saved in this turn', true, [COMMAND], null, 'turn-0'],
   [
-    'a command finished unseen',
+    "a command finished unseen under an earlier one's id",
     true,
-    [{ type: 'commandExecution', id: 'cmd-1', command: 'ls', cwd: '/w', status: 'completed' }],
-    'Missing saved item'
+    [COMMAND],
+    'Missing saved item',
+    'turn-earlier'
   ],
+  ['a reply was saved as ended without its last words', 'answ', [], 'Missing saved item'],
   [
     'a helper with a saved card',
     true,
@@ -354,10 +371,16 @@ it.each([
   ]
 ])(
   'reattaches an oversized running turn on a shared server only without losing items: %s',
-  async (_name, replySaved, unseen, failure) => {
+  async (_name, replySaved, unseen, failure, commandTurnId?: string) => {
     const clock = { now: STARTED_AT * 1000 + 125 }
     const c = await chat(clock)
-    const { prompt, reply } = await streamRunningTurn(c, clock, 'answer', replySaved)
+    const { prompt, reply } = await streamRunningTurn(
+      c,
+      clock,
+      typeof replySaved === 'string' ? replySaved : 'answer',
+      replySaved !== false,
+      commandTurnId
+    )
     const items = [prompt, { ...reply, text: replySaved ? 'answer' : 'answer 0' }, ...unseen]
     const header = { id: 'turn-0', status: 'inProgress', startedAt: STARTED_AT }
     const request: KeptRequest = async (method, params) => {

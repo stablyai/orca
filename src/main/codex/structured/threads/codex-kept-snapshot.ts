@@ -344,7 +344,10 @@ export async function openKeptCodexState(input: {
   chatKey: string
   threadId: string
   journal: {
-    reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody' | 'visitItems'>
+    reads: Pick<
+      StructuredAgentSessionHistoryJournal['reads'],
+      'itemBody' | 'visitItems' | 'historyItems'
+    >
   } | null
   timeoutMs: number
   signal?: AbortSignal
@@ -366,7 +369,7 @@ export async function openKeptCodexState(input: {
     ...(journal
       ? {
           savedTurn: savedTurnTiming(journal.reads, input.chatKey, input.threadId),
-          savedRows: journal.reads
+          savedRows: { sessionId: input.chatKey, reads: journal.reads }
         }
       : {}),
     ...(saved ? { savedRunning: saved.running } : {}),
