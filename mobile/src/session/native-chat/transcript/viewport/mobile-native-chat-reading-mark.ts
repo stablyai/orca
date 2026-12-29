@@ -1,13 +1,11 @@
 import { lineOnScreen } from '../../../../platform/status-bar/line-on-screen'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
-import { mobileNativeChatRowId } from './mobile-native-chat-reading-place'
-import { rowElement } from './mobile-native-chat-user-rows'
+import { mobileNativeChatRowId, rowElement } from './mobile-native-chat-user-rows'
 
 /** The line on screen, by its position in its row, so it is found again once the row is redrawn. */
 export type MobileNativeChatReadingMark = {
   key: string
-  path: number[]
-  text: string
+  line: { path: number[]; text: string }
   /** From the top of the view. */
   top: number
 }
@@ -32,7 +30,11 @@ export function mobileNativeChatReadingMark(
   }
   const id = row.getAttribute('data-testid')
   return id?.startsWith(ROW_PREFIX)
-    ? { key: id.slice(ROW_PREFIX.length), path, text: sampleOf(line.element), top: line.top }
+    ? {
+        key: id.slice(ROW_PREFIX.length),
+        line: { path, text: sampleOf(line.element) },
+        top: line.top
+      }
     : null
 }
 
@@ -47,11 +49,19 @@ export function mobileNativeChatMarkDrift(
     return undefined
   }
   const row = rowElement(rowBox, mark.key) ?? rowElement(rowBox, keys.current(mark.key) ?? '')
-  let node: Element | undefined = row ?? undefined
-  for (const index of mark.path) {
-    node = node?.children[index]
-  }
-  return node && sampleOf(node) === mark.text
+  const node = row && mobileNativeChatMarkedLine(row, mark.line)
+  return node
     ? node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - mark.top
     : undefined
+}
+
+export function mobileNativeChatMarkedLine(
+  row: Element,
+  line: MobileNativeChatReadingMark['line']
+): Element | undefined {
+  let node: Element | undefined = row
+  for (const index of line.path) {
+    node = node?.children[index]
+  }
+  return node && sampleOf(node) === line.text ? node : undefined
 }

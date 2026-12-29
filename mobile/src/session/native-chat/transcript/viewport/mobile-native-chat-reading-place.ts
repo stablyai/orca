@@ -1,9 +1,17 @@
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
 import {
+  mobileNativeChatMarkedLine,
+  mobileNativeChatReadingMark,
+  type MobileNativeChatReadingMark
+} from './mobile-native-chat-reading-mark'
+import {
   mobileNativeChatReadingParts,
   mobileNativeChatScrollRootKey
 } from './mobile-native-chat-scroll-root-handle'
 import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
+import { mobileNativeChatRowId } from './mobile-native-chat-user-rows'
+
+export { mobileNativeChatRowId }
 
 type Box = { top: number; bottom: number }
 
@@ -30,21 +38,18 @@ export type MobileNativeChatReadingUnit = {
   top: number
   member?: string
   placed: string
+  line?: MobileNativeChatReadingMark['line']
 }
 
 /** How many screens of rows the page list draws above the view. */
 export const DRAW_AHEAD_SCREENS = 3
 
-const ROW = 'chat-row:'
+const ROW = mobileNativeChatRowId('')
 const MEMBER = 'chat-member:'
 const ROWS = 'data-chat-rows'
 
 // Lets the reading place index rows instead of searching the page.
 export const mobileNativeChatRowBoxProps = { [ROWS]: '' }
-
-export function mobileNativeChatRowId(key: string): string {
-  return `${ROW}${key}`
-}
 
 export function mobileNativeChatMemberId(id: string): string {
   return `${MEMBER}${id}`
@@ -62,24 +67,25 @@ function onScreen(box: Box, view: Box): boolean {
   return box.bottom > view.top && box.top < view.bottom
 }
 
-// Prefer visible tool lines, then a visible run header, then the row as reading anchors.
+// Prefer visible tool lines and run headers before falling back to the message.
 function unitsOf(
+  scroller: MobileNativeChatScrollNode,
   row: Tagged,
   view: Box,
   self: MobileNativeChatReadingUnit,
   rowBox: Box
 ): MobileNativeChatReadingUnit[] {
   const shown: MobileNativeChatReadingUnit[] = []
-  const parts =
-    typeof Element !== 'undefined' && row instanceof Element
-      ? mobileNativeChatReadingParts(row, rowBox).map((node) => ({
-          node,
-          id:
-            mobileNativeChatScrollRootKey(node) !== undefined
-              ? `root:${mobileNativeChatScrollRootKey(node)}`
-              : (node.getAttribute('data-testid')?.slice(MEMBER.length) ?? '')
-        }))
-      : tagged(row, MEMBER)
+  const element = typeof Element !== 'undefined' && row instanceof Element ? row : null
+  const parts = element
+    ? mobileNativeChatReadingParts(element, rowBox).map((node) => ({
+        node,
+        id:
+          mobileNativeChatScrollRootKey(node) !== undefined
+            ? `root:${mobileNativeChatScrollRootKey(node)}`
+            : (node.getAttribute('data-testid')?.slice(MEMBER.length) ?? '')
+      }))
+    : tagged(row, MEMBER)
   for (const { id, node } of parts) {
     const box = node.getBoundingClientRect()
     if (box.top >= view.bottom) {
@@ -89,8 +95,18 @@ function unitsOf(
       shown.push({ ...self, top: box.top - view.top, member: id })
     }
   }
-  const lines = shown.filter((unit) => unit.member !== 'run')
-  return lines.length > 0 ? lines : [shown[0] ?? self]
+  if (shown.length > 0) {
+    const lines = shown.filter((unit) => unit.member !== 'run')
+    return lines.length > 0 ? lines : [shown[0]!]
+  }
+  // A diagram can grow above the reader inside one tall message without moving the row's top.
+  if (element && self.top < 0 && rowBox.bottom - rowBox.top > view.bottom - view.top) {
+    const mark = mobileNativeChatReadingMark(scroller, element.parentElement)
+    if (mark?.key === self.key && mark.top > self.top) {
+      return [{ ...mark, placed: self.placed }, self]
+    }
+  }
+  return [self]
 }
 
 function rowIdOf(node: Tagged): string | undefined {
@@ -264,7 +280,7 @@ export function mobileNativeChatReadingPlace(
     if (id === undefined || rowRect.bottom <= rowRect.top) {
       return []
     }
-    return unitsOf(node, view, unit({ id, node }, rowRect), rowRect)
+    return unitsOf(scroller, node, view, unit({ id, node }, rowRect), rowRect)
   })
   // The nearest rows off screen stand in when the update takes away all that was on it.
   const nearest = [nearestRow(rows, end, 1), nearestRow(rows, low - 1, -1)]
@@ -283,7 +299,8 @@ function drawn(
     return roots?.frame(member.slice(5))
   }
   if (member === undefined) {
-    return keys.placement(key) === unit.placed ? rows.get(key) : undefined
+    const row = keys.placement(key) === unit.placed ? rows.get(key) : undefined
+    return unit.line && row instanceof Element ? mobileNativeChatMarkedLine(row, unit.line) : row
   }
   const row = rows.get(member === 'run' ? key : (keys.current(key) ?? ''))
   const paired = member.startsWith('result:') ? `call:${member.slice('result:'.length)}` : member
@@ -310,7 +327,7 @@ export function mobileNativeChatReadingDrift(
       if (box.bottom <= box.top) {
         continue
       }
-      const top = unit.member === undefined ? rowContentTop(node, box) : box.top
+      const top = unit.member === undefined && !unit.line ? rowContentTop(node, box) : box.top
       return top - scroller.getBoundingClientRect().top - unit.top
     }
   }
