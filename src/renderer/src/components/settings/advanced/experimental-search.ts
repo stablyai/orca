@@ -125,7 +125,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
         title: translate('settings.experimental.animationOffload.title', 'Native animations'),
         description: translate(
           'settings.experimental.animationOffload.description',
-          'Uses less CPU and battery for spinners and other loading animations.'
+          "Smooth spinners and loading animations that don't wake the whole window for each frame."
         ),
         keywords: searchKeywords([
           ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],

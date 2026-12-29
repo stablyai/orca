@@ -2,6 +2,8 @@ import type React from 'react'
 
 // Shared keyframes for every stepped spinner (main.css); one clock keeps their steps on the same frames.
 const SPINNER_ANIMATION_NAME = 'agent-spinner-rotate'
+// Replaces the steps while animation offload is active (animation-offload.css).
+const SMOOTH_SPINNER_ANIMATION_NAME = 'agent-spinner-turn'
 // Working badge dots (main.css); stepped on the same clock so they land on the rings' frames.
 const PULSE_ANIMATION_NAME = 'agent-working-pulse'
 // The stale-review shimmer (text-shimmer.css); unanchored rows each repaint on their own frames.
@@ -13,6 +15,7 @@ const DOT_WAVE_ANIMATION_NAME = 'worker-dock-dot-wave'
 
 const SHARED_CLOCK_ANIMATION_NAMES = new Set([
   SPINNER_ANIMATION_NAME,
+  SMOOTH_SPINNER_ANIMATION_NAME,
   PULSE_ANIMATION_NAME,
   SHIMMER_ANIMATION_NAME,
   SHIMMER_FADE_ANIMATION_NAME,
@@ -115,6 +118,7 @@ function anchorToDocumentClock(event: React.AnimationEvent<HTMLElement>, name: s
 
 export function handleSpinnerAnimationStart(event: React.AnimationEvent<HTMLElement>): void {
   anchorToDocumentClock(event, SPINNER_ANIMATION_NAME)
+  anchorToDocumentClock(event, SMOOTH_SPINNER_ANIMATION_NAME)
 }
 
 export function handlePulseAnimationStart(event: React.AnimationEvent<HTMLElement>): void {

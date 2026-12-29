@@ -3573,14 +3573,14 @@
         }
       },
       "animationOffload": {
-        "copy": "Spinners and pulses keep moving without waking the whole window for each frame. This uses less CPU and battery while agents work. Restart to apply.",
+        "copy": "Spinners turn smoothly, and loading animations don't wake the whole window for each frame. Restart to apply.",
         "killSwitched": "Paused by Orca for all users because of a known problem.",
         "paused": "Paused for this version after graphics crashes. Turn it off and on again to retry.",
         "active": "Active in this session.",
         "restartBanner": "Restart Orca to apply the change.",
         "restartNow": "Restart now",
         "title": "Native animations",
-        "description": "Uses less CPU and battery for spinners and other loading animations.",
+        "description": "Smooth spinners and loading animations that don't wake the whole window for each frame.",
         "kw": {
           "spinner": "spinner",
           "animation": "animation",

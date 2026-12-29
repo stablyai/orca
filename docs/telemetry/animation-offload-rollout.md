@@ -4,6 +4,8 @@
 
 It takes effect at the next start, because Chromium features are fixed at launch.
 
+While it's on, spinners turn smoothly, at 30 frames per second instead of 12 steps. The GPU process draws these frames on Windows and Linux, so for spinners alone it can use as much CPU there as without the setting. On macOS, WindowServer does.
+
 ## Dashboard
 
 [Native animations rollout](https://us.posthog.com/project/406068/dashboard/2557808). To change it, edit and run the script, which needs `hog auth login`:

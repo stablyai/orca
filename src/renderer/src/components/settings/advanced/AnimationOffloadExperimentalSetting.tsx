@@ -73,7 +73,7 @@ export function AnimationOffloadExperimentalSetting({
           <p className="text-xs text-muted-foreground">
             {t(
               'settings.experimental.animationOffload.copy',
-              'Spinners and pulses keep moving without waking the whole window for each frame. This uses less CPU and battery while agents work. Restart to apply.'
+              "Spinners turn smoothly, and loading animations don't wake the whole window for each frame. Restart to apply."
             )}
           </p>
           {enabled && status.killSwitched ? (

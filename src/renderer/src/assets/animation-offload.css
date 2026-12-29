@@ -4,3 +4,14 @@
   :is(.palette-skeleton-bar, [data-composer-field-skeleton-bar], .indeterminate-progress-track) {
   will-change: transform;
 }
+
+/* The page isn't woken for these frames, so rings turn smoothly. One turn per loop: a day-long one can't be taken over. */
+@keyframes agent-spinner-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+:root[data-animation-offload] {
+  --spinner-animation: agent-spinner-turn 1s linear infinite;
+}
