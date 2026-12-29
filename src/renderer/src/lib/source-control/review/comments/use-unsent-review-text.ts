@@ -34,6 +34,12 @@ function addUnconfirmedBody(key: string, body: string): void {
   }
 }
 
+export function unsentReviewTextKeys(prefix: string): string[] {
+  return Array.from(unsentTexts.keys()).filter(
+    (key) => key.startsWith(prefix) && hasUnsentReviewText(key)
+  )
+}
+
 export function hasUnsentReviewText(key: string): boolean {
   const { body, sending } = read(key)
   return sending || Boolean(body.trim())

@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { RepoSelector, RepoWithGitHubTarget, SlugRepo } from './github-repo-target-params'
+import {
+  RepoWithGitHubAccountExpectation,
+  RepoSelector,
+  RepoWithGitHubTarget,
+  SlugRepo
+} from './github-repo-target-params'
 import { ClientWriteId, requiredString } from '../rpc-param-primitives'
 import { IssueUpdate } from './github-issue-update-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -35,3 +40,18 @@ export const IssueComment = lazyZodSchema(() =>
     clientWriteId: ClientWriteId.optional()
   })
 )
+
+export const ChangeIssueComment = lazyZodSchema(() =>
+  RepoWithGitHubAccountExpectation.extend({
+    ownerRepo: SlugRepo,
+    number: z.number().int().positive(),
+    commentId: z.number().int().positive(),
+    baseBody: z.string(),
+    clientWriteId: ClientWriteId.optional(),
+    change: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('edit'), body: z.string().refine((body) => !!body.trim()) }),
+      z.object({ kind: z.literal('delete') })
+    ])
+  })
+)
+export type ChangeIssueComment = z.infer<typeof ChangeIssueComment>

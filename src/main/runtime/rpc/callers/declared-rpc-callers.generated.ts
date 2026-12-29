@@ -829,6 +829,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'github.addIssueComment': CALLERS_8,
   'github.addPRReviewComment': CALLERS_8,
   'github.addPRReviewCommentReply': CALLERS_8,
+  'github.changeIssueComment': CALLERS_0,
   'github.countWorkItems': CALLERS_8,
   'github.createIssue': CALLERS_8,
   'github.issue': CALLERS_9,

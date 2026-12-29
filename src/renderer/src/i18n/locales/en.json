@@ -5183,6 +5183,17 @@
         "fcbee32f08": "Telemetry notice"
       },
       "GitHubItemDialog": {
+        "missingComment": "You can’t edit or reply here right now. You can still copy your draft.",
+        "discardEdit": "Discard draft",
+        "deletingComment": "Deleting comment…",
+        "savingComment": "Saving comment…",
+        "commentConflict": "This comment changed. Copy your draft before cancelling to edit the latest version.",
+        "commentChangeFailed": "Could not confirm the comment change.",
+        "commentEditUnavailable": "Saving is unavailable on this host. You can still copy your draft.",
+        "editComment": "Edit comment",
+        "deleteComment": "Delete comment",
+        "deleteCommentTitle": "Delete this comment?",
+        "deleteCommentDescription": "This permanently removes your comment from the GitHub issue.",
         "refreshTask": "Refresh task",
         "refreshTaskFailed": "Unable to refresh this task. Try again.",
         "refreshTaskUnsupported": "Update Orca on this server to refresh tasks here.",
@@ -31285,6 +31296,10 @@
       "issueNotFound": "Issue not found — it may have been deleted.",
       "issueUpdateFailed": "Failed to update issue: {{detail}}",
       "github": {
+        "commentChanged": "This comment changed on GitHub. Review the latest text before trying again.",
+        "commentLoginUnavailable": "Could not verify your GitHub account. Check your login and update GitHub CLI if needed.",
+        "commentUnavailable": "This comment is unavailable or you don’t have permission to change it.",
+        "commentOwnerChanged": "Could not verify that you wrote this comment on this issue. Refresh and try again.",
         "repoUnresolved": "Could not resolve GitHub owner/repo for this repository",
         "unexpectedResponse": "Unexpected response from GitHub",
         "pullRequestIdUnresolved": "Could not resolve GitHub pull request ID",

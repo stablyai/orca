@@ -48,6 +48,8 @@ export type GhExecOptions = Omit<GitExecOptions, 'cwd' | 'stdin'> & {
   cwd?: string
   wslDistro?: string
   idempotent?: boolean
+  /** A previous credential lookup selected this CLI host. Do not retry on another machine. */
+  pinExecutionHost?: boolean
   // Pin API/repo shorthand to its host, including GHES, and scope rate-limit state there.
   host?: string
   /** Per-project account binding; the runner resolves and injects a child-only token. */
@@ -166,7 +168,7 @@ export async function ghExecFileWithScopeAsync(
   let attemptedDefaultWslFallback = false
   // A missing WSL gh can fail during token resolution; fall back and resolve credentials on the new host.
   const tryHostFallbackAfterBoundResolveFailure = (error: unknown): boolean => {
-    if (attemptedHostFallback) {
+    if (options.pinExecutionHost || attemptedHostFallback) {
       return false
     }
     const { stderr } = extractExecError(error)
@@ -279,6 +281,7 @@ export async function ghExecFileWithScopeAsync(
       }
       if (
         process.platform === 'win32' &&
+        !options.pinExecutionHost &&
         !attemptedDefaultWslFallback &&
         resolved.wsl === null &&
         !options.cwd &&
@@ -297,7 +300,11 @@ export async function ghExecFileWithScopeAsync(
           continue
         }
       }
-      if (!attemptedHostFallback && canFallBackToHostGitHubCli('gh', args, resolved, stderr)) {
+      if (
+        !options.pinExecutionHost &&
+        !attemptedHostFallback &&
+        canFallBackToHostGitHubCli('gh', args, resolved, stderr)
+      ) {
         resolved = resolveHostGitHubCli('gh', args)
         attemptedHostFallback = true
         // Resolve the token again on the new execution host.

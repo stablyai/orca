@@ -571,7 +571,13 @@ import {
 } from './filesystem/files-terminal-artifact-params'
 import { BindableAccounts, ValidateAccountBinding } from './github/github-account-binding-params'
 import { UploadGitHubAttachment } from './github/github-attachment-params'
-import { CreateIssue, Issue, IssueComment, UpdateIssue } from './github/github-issue-params'
+import {
+  ChangeIssueComment,
+  CreateIssue,
+  Issue,
+  IssueComment,
+  UpdateIssue
+} from './github/github-issue-params'
 import {
   ClearProjectItemField,
   GithubProjectListAccessibleParams,
@@ -2066,6 +2072,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.addIssueComment': IssueComment,
   'github.addPRReviewComment': PRReviewComment,
   'github.addPRReviewCommentReply': PRReviewCommentReply,
+  'github.changeIssueComment': ChangeIssueComment,
   'github.countWorkItems': WorkItemsCount,
   'github.createIssue': CreateIssue,
   'github.issue': Issue,

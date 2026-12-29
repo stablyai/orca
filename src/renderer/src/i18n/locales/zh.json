@@ -4012,6 +4012,17 @@
         "fcbee32f08": "遥测通知"
       },
       "GitHubItemDialog": {
+        "missingComment": "暂时无法在此编辑或回复。你仍可复制草稿。",
+        "discardEdit": "丢弃草稿",
+        "deletingComment": "正在删除评论…",
+        "savingComment": "正在保存评论…",
+        "commentConflict": "评论已更改。请先复制草稿，再取消编辑并基于最新版本修改。",
+        "commentChangeFailed": "无法确认评论更改是否成功。",
+        "commentEditUnavailable": "此主机暂时无法保存评论。你仍可复制草稿。",
+        "editComment": "编辑评论",
+        "deleteComment": "删除评论",
+        "deleteCommentTitle": "删除这条评论？",
+        "deleteCommentDescription": "此操作将从 GitHub 议题中永久删除你的评论。",
         "3cd5ae5b7b": "没有更改任何文件",
         "filesUnavailable": "无法加载更改的文件",
         "filesRetry": "重试",
@@ -31141,6 +31152,10 @@
       "issueNotFound": "未找到议题 — 可能已被删除",
       "issueUpdateFailed": "更新议题失败：{{detail}}",
       "github": {
+        "commentChanged": "这条评论在 GitHub 上已更改。请查看最新内容后重试。",
+        "commentLoginUnavailable": "无法验证 GitHub 账号。请检查登录状态，必要时升级 GitHub CLI。",
+        "commentUnavailable": "此评论不可用，或你没有权限更改它。",
+        "commentOwnerChanged": "无法确认此评论由你在该议题中发表。请刷新后重试。",
         "repoUnresolved": "无法确定此仓库的 GitHub 所有者和仓库名称",
         "unexpectedResponse": "GitHub 返回了意外响应",
         "pullRequestIdUnresolved": "无法确定 GitHub PR ID",

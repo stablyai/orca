@@ -8,6 +8,14 @@ export const CODE_HOST_FAILURE_COPY = {
   invalidRequest: 'Invalid request — {{detail}}',
   issueNotFound: 'Issue not found — it may have been deleted.',
   issueUpdateFailed: 'Failed to update issue: {{detail}}',
+  'github.commentChanged':
+    'This comment changed on GitHub. Review the latest text before trying again.',
+  'github.commentLoginUnavailable':
+    'Could not verify your GitHub account. Check your login and update GitHub CLI if needed.',
+  'github.commentUnavailable':
+    'This comment is unavailable or you don’t have permission to change it.',
+  'github.commentOwnerChanged':
+    'Could not verify that you wrote this comment on this issue. Refresh and try again.',
   'github.repoUnresolved': 'Could not resolve GitHub owner/repo for this repository',
   'github.unexpectedResponse': 'Unexpected response from GitHub',
   'github.pullRequestIdUnresolved': 'Could not resolve GitHub pull request ID',

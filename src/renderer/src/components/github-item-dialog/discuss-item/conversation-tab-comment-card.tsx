@@ -20,6 +20,7 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { loadPRFileContents } from '../load-item-details/pr-file-content-cache'
+import { IssueCommentBody } from './issue-comment-body'
 import { CommentReplyForm } from './comment-reply-form'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -147,14 +148,16 @@ export function renderCommentCard(
           baseSha={ctx.baseSha}
           loadPRFileContents={loadPRFileContents}
         />
-        <CommentMarkdown
-          content={comment.body}
-          bodyImageUrls={comment.bodyImageUrls}
-          variant="document"
-          githubRepo={ctx.markdownGitHubRepo}
-          extension={gitHubEmojiMarkdown}
-          className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
-        />
+        <IssueCommentBody itemType={ctx.itemType} comment={comment}>
+          <CommentMarkdown
+            content={comment.body}
+            bodyImageUrls={comment.bodyImageUrls}
+            variant="document"
+            githubRepo={ctx.markdownGitHubRepo}
+            extension={gitHubEmojiMarkdown}
+            className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
+          />
+        </IssueCommentBody>
         <CommentReactions reactions={comment.reactions} />
         {ctx.isReplying && (
           <CommentReplyForm

@@ -1,3 +1,4 @@
+import { MissingCommentDrafts } from '../discuss-item/issue-comment-body'
 import React from 'react'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
@@ -102,6 +103,9 @@ export function GitHubItemDialogIssueBody({
           </div>
         )}
         <div className="min-w-0">
+          {detailsCacheKey && detailsLoaded && (
+            <MissingCommentDrafts cacheKey={detailsCacheKey} comments={comments} />
+          )}
           <ConversationTab
             item={displayWorkItem ?? workItem}
             repoPath={repoPath}

@@ -1,3 +1,5 @@
+import { isPositiveSafeInteger } from '#shared/validation/positive-safe-integer'
+import { isRecord } from '#shared/validation/record'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type {
@@ -239,6 +241,100 @@ export function patchCachedWorkItemBody(
   })
 }
 
+// Only the details cache needs this notification. Never send comment text across windows.
+type IssueCommentChange = {
+  repositoryKey: string
+  number: number
+  deletedCommentId?: number
+  unconfirmedDeleteId?: number
+}
+let commentChannel: BroadcastChannel | undefined
+if (typeof window !== 'undefined' && window.BroadcastChannel) {
+  try {
+    commentChannel = new window.BroadcastChannel('orca:github-issue-comment-changed')
+  } catch {
+    // A restricted renderer can still refresh the current window.
+  }
+}
+if (commentChannel) {
+  commentChannel.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (!isRecord(data)) {
+      return
+    }
+    const { repositoryKey, number, deletedCommentId, unconfirmedDeleteId } = data
+    if (
+      typeof repositoryKey === 'string' &&
+      repositoryKey &&
+      !repositoryKey.includes('\0') &&
+      isPositiveSafeInteger(number) &&
+      (deletedCommentId === undefined || isPositiveSafeInteger(deletedCommentId)) &&
+      (unconfirmedDeleteId === undefined || isPositiveSafeInteger(unconfirmedDeleteId))
+    ) {
+      applyIssueCommentChange({ repositoryKey, number, deletedCommentId, unconfirmedDeleteId })
+    }
+  }
+}
+
+function applyIssueCommentChange({
+  repositoryKey,
+  number,
+  deletedCommentId,
+  unconfirmedDeleteId
+}: IssueCommentChange) {
+  const suffix = `\0${repositoryKey}\0issue\0${number}`
+  let matched = false
+  for (const key of workItemDetailsCache.keys()) {
+    if (!key.endsWith(suffix)) {
+      continue
+    }
+    if (deletedCommentId) {
+      transformIssueComments(key, (comments) => comments.filter((c) => c.id !== deletedCommentId))
+    } else if (unconfirmedDeleteId) {
+      // Keep the displayed row until a read succeeds. A local echo must not override that read.
+      const posted = optimisticWorkItemComments.get(key)
+      const echo = posted?.find((comment) => comment.id === unconfirmedDeleteId)
+      const entry = workItemDetailsCache.get(key)
+      if (posted && echo && entry?.details?.item.type === 'issue') {
+        const { details } = entry
+        if (!details.comments.some((comment) => comment.id === echo.id)) {
+          workItemDetailsCache.set(key, {
+            ...entry,
+            details: { ...details, comments: [...details.comments, echo] }
+          })
+        }
+        optimisticWorkItemComments.set(
+          key,
+          posted.filter((c) => c.id !== unconfirmedDeleteId)
+        )
+      }
+    }
+    markWorkItemDetailsRereadOwed(key)
+    matched = true
+  }
+  if (matched) {
+    workItemDetailsCacheListeners.notify()
+  }
+}
+
+export function settleIssueCommentChange(
+  change: IssueCommentChange,
+  edit?: { key: string; id: number; body: string }
+) {
+  if (edit) {
+    transformIssueComments(edit.key, (comments) =>
+      comments.map((comment) =>
+        comment.id === edit.id ? { ...comment, body: edit.body, bodyImageUrls: undefined } : comment
+      )
+    )
+  }
+  applyIssueCommentChange(change)
+  try {
+    commentChannel?.postMessage(change)
+  } catch {
+    // A closed channel cannot undo a successful GitHub write.
+  }
+}
+
 // Share event listeners across dialogs and unsubscribe on HMR to avoid accumulating subscriptions.
 let workItemMutatedUnsub: (() => void) | undefined
 let workItemDetailsCacheEventUnsub: (() => void) | undefined
@@ -257,6 +353,8 @@ if (typeof window !== 'undefined' && window.api?.gh?.onWorkItemMutated) {
 }
 if (import.meta !== undefined && import.meta.hot) {
   import.meta.hot.dispose(() => {
+    commentChannel?.close()
+    commentChannel = undefined
     workItemMutatedUnsub?.()
     workItemDetailsCacheEventUnsub?.()
   })
@@ -284,4 +382,18 @@ export function settleWorkItemComment(key: string, comment: PRComment): void {
         }
       : null
   })
+}
+
+function transformIssueComments(key: string, apply: (comments: PRComment[]) => PRComment[]): void {
+  const optimistic = optimisticWorkItemComments.get(key)
+  if (optimistic) {
+    optimisticWorkItemComments.set(key, apply(optimistic))
+  }
+  const entry = workItemDetailsCache.get(key)
+  if (entry?.details?.item.type === 'issue') {
+    workItemDetailsCache.set(key, {
+      ...entry,
+      details: { ...entry.details, comments: apply(entry.details.comments) }
+    })
+  }
 }

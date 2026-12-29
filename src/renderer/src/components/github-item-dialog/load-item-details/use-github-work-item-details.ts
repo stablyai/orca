@@ -263,6 +263,11 @@ export function useGitHubWorkItemDetails({
   )
 
   const targetContext = useGitHubItemTargetContext({
+    refreshTask: refresh.canRefreshTask ? refresh.refreshTask : undefined,
+    target: operationTarget,
+    binding,
+    detailsCacheKey,
+    expectedGhAccount,
     resource,
     effectiveRepoId,
     sourceContext

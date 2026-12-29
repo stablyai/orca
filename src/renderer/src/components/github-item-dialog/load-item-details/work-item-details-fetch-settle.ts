@@ -26,6 +26,7 @@ import {
   WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE,
   WORK_ITEM_DETAILS_FRESH_MS,
   markUserActionWorkItemDetailsRead,
+  optimisticWorkItemComments,
   touchWorkItemDetailsCache,
   workItemDetailsCache,
   withWorkItemDetailsItem
@@ -108,6 +109,8 @@ export async function settleWorkItemDetailsFetch(
   }
 ) {
   const { detailsCacheKey, inflight } = args
+  // A canonical refresh also settles deletions, but cannot account for posts made during the read.
+  const atStart = args.userAction ? optimisticWorkItemComments.get(detailsCacheKey) : undefined
   let result: GitHubWorkItemDetails | null = null
   let error: string | undefined
   let targetError = false
@@ -155,6 +158,15 @@ export async function settleWorkItemDetailsFetch(
     return { status: 'failed', error: error ?? WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE } as const
   }
   const details = keepLoadedDescription(result, prev.details)
+  // Once GitHub has returned a posted comment, it must not mask a later external deletion.
+  const posted = optimisticWorkItemComments.get(detailsCacheKey)
+  if (details.item.type === 'issue' && posted?.length) {
+    const ids = new Set(details.comments.map((comment) => comment.id))
+    optimisticWorkItemComments.set(
+      detailsCacheKey,
+      posted.filter((comment) => !ids.has(comment.id) && !atStart?.includes(comment))
+    )
+  }
   touchWorkItemDetailsCache(detailsCacheKey, {
     ...prev,
     details,
