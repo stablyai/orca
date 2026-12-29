@@ -6,12 +6,12 @@ import type {
 import { AiReviewRunStatusSchema } from '#shared/ai-review/ai-review-schema'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { translate } from '@/i18n/i18n'
 import { errorMessage } from '#shared/errors/error-message'
 import { isRecord } from '#shared/validation/record'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const CALL_TIMEOUT_MS = 30_000
 
@@ -19,8 +19,7 @@ const CALL_TIMEOUT_MS = 30_000
 export function aiReviewErrorMessage(error: unknown): string {
   // A call throws RuntimeRpcCallError; a stream hands over its frame's plain `{ code, message }`.
   const failure = !(error instanceof Error) && isRecord(error) ? error : null
-  const code = error instanceof RuntimeRpcCallError ? error.code : failure?.code
-  if (code === 'method_not_found') {
+  if (isMethodMissing(error, HOSTS_BEFORE.v1_4_327)) {
     return translate(
       'aiReview.errors.hostTooOld',
       'Update Orca on the host this workspace runs on to review with AI.'

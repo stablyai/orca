@@ -10,6 +10,7 @@ import { AiReviewRunStatusSchema } from '../../../../src/shared/ai-review/ai-rev
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-message'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
+import { HOSTS_BEFORE, isMethodMissing } from '../../../../src/shared/older-versions/hosts-before'
 import { translate } from '../../i18n/mobile-i18n'
 import {
   aiReviewCancelRun,
@@ -37,7 +38,7 @@ function failure(error: unknown): string {
     'Review with AI is not available. Update Orca on the host this workspace runs on.'
   )
   // An older host refuses the unknown method with its own wording; it needs the update instruction.
-  if (error instanceof RpcRefusedError && error.code === 'method_not_found') {
+  if (error instanceof RpcRefusedError && isMethodMissing(error, HOSTS_BEFORE.v1_4_327)) {
     return updateHost
   }
   return refusedRpcMessageOrFallback(error, updateHost)
