@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure preflight with both snapshot and localization changes
+run-name: Compare first matches over a series of release tags
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Combined preflight on ${{ matrix.os }}
+    name: Compare release searches on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,10 +17,14 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: parent-first
-          - os: ubuntu-24.04
             order: head-first
-    timeout-minutes: 32
+          - os: ubuntu-24.04
+            order: parent-first
+          - os: macos-15
+            order: parent-first
+          - os: windows-2022
+            order: head-first
+    timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -35,282 +39,168 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 40d1c83a3a639fcd3712b82bad8345ac9ccfc5b7
+          ref: a6a450e7f65e0877bb4b92c9c50dd874f78537ce
           fetch-depth: 2
-      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
         with:
-          ref: 4dbfe85683d1fdf5a524744b3cdb20be34485fe1
-          fetch-depth: 1
-          persist-credentials: false
-          path: snapshot-tooling
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /config/scripts/static-analysis/tree-snapshot/tree-snapshot-reader.mjs
-            /config/scripts/static-analysis/tree-snapshot/tree-snapshot-source.mjs
-            /config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs
-            /config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs
-            /config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs
-      - name: Keep the snapshot sources outside the checkout
-        shell: bash
-        run: mv snapshot-tooling "$RUNNER_TEMP/snapshot-tooling"
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: node
-          persist-native-cache: 'false'
           node-version: '24'
-      - name: Repeat the developer gate with cold caches and three subsequent edits
+          package-manager-cache: false
+      - uses: ./.github/actions/setup-pnpm
+      - name: Verify release search and measure the developer CLI
+        env:
+          RUNDIR: ${{ runner.temp }}/compat-search
+          PYTHONUTF8: '1'
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 40d1c83a3a639fcd3712b82bad8345ac9ccfc5b7
-          test "$(git rev-parse HEAD^)" = da8e8100f878d2707900477efd06c6be7897cca0
-          export RUNDIR="$RUNNER_TEMP/localization-plans"
+          test "$(git rev-parse HEAD)" = a6a450e7f65e0877bb4b92c9c50dd874f78537ce
+          test "$(git rev-parse HEAD^)" = 198d3c3ed829304e6b1a33fea43854f5dc807c1c
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
+          cat > "$RUNNER_TEMP/search.py" <<'SEARCH'
+          import json, os, shutil, statistics, subprocess as sp, sys, time
           from pathlib import Path
-          def process_role(p,role):
-              if role in ('MainThread','node','node-MainThread','bun.exe','bun'):
-                  args=(p/'cmdline').read_bytes().split(b'\x00')
-                  for val in args[:7]:
-                      if val.endswith((b'.js',b'.cjs',b'.mjs'))and b'/scripts/' in val:
-                          return val.rsplit(b'/',1)[1].decode('utf8','replace')[:56]
-              return role
-          def tree_pss(pid):
-              result=0
-              part={}
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      role=process_role(p,(p/'comm').read_text().strip()[:19])
-                      part[role]=part.get(role,0)+round(value/1024)
-                      result+=value
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024,part
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample,by_role=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              if by_role.get('esbuild'):
-                  esbuildSeconds+=stamp-lastTime
-                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
-              lastTime=stamp; lastPss=sample
-              if sample>peak:peak=sample;roles=by_role
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.08)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > "$RUNDIR/route.mjs" <<'PROBE'
-          import {registerHooks}from'node:module'
-          import {execFileSync}from'node:child_process'
-          import {readFileSync}from'node:fs'
-          import path from 'node:path'
-          import {pathToFileURL}from'node:url'
-          import assert from 'node:assert/strict'
-          const root=process.cwd()
-          const file='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
-          const call=(...a)=>execFileSync('git',a,{encoding:'utf8',maxBuffer:24*1024*1024,timeout:19000})
-          let key=0
-          const load=async(f,source)=>{
-           const url=pathToFileURL(path.resolve(f)).href+'?reference='+key++
-           const hook=registerHooks({load(ref,ctx,next){
-            if(ref!==url)return next(ref,ctx)
-            return {format:'module',source,shortCircuit:true}
-           }})
-           try{return await import(url)}finally{hook.deregister()}
-          }
-          const selector=async s=>load(file,s+'\nexport {isSelected}')
-          const before=await selector(call('show',(process.argv[2]||'HEAD^')+':'+file))
-          const after=await selector(readFileSync(file,'utf8'))
-          const catalog='config/scripts/localization/catalog-validation/verify-localization-catalog.mjs'
-          const {isSkippedFile:catalogSkips}=await load(catalog,readFileSync(catalog,'utf8')+'\nexport {isSkippedFile}')
-          const {isSkippedFile:coverageSkips}=await import(pathToFileURL(path.resolve('config/scripts/localization/source-extraction/audit-localization-coverage.mjs')))
-          const relevant=new Set(['localization catalogs','localization coverage','startup and worktree localization coverage','mobile localization','mobile localization coverage'])
-          const facts=mod=>mod.VERIFY_CHECKS.filter(c=>relevant.has(c.name))
-          assert.equal(facts(before).length,5);assert.equal(facts(after).length,5)
-          const files=call('ls-files','-z').split('\0').filter(Boolean)
-          const dropped=new Map()
-          const left=facts(before),right=facts(after)
-          let paths=0
-          for(const item of files){
-           let changed=false
-           const q=path.resolve(item)
-           for(const [i,c]of left.entries()){
-             const n=right[i]
-             assert.equal(c.name,n.name)
-             const x=before.isSelected(c,[item],{}),y=after.isSelected(n,[item],{})
-             if(x===y)continue
-             assert(x&&!y,item)
-             assert(catalogSkips(root,q)&&coverageSkips(root,q),item)
-             assert(/\.(test|spec)\.[cm]?[jt]sx?$/.test(item),item)
-             changed=true
-             dropped.set(c.name,(dropped.get(c.name)??0)+1)
-           }
-           if(changed)paths++
-          }
-          assert(paths>600)
-          const opts={scriptsDir:path.resolve('config/scripts'),listDirectory:()=>[]}
-          const projection=({checks,...p})=>({...p,checks:checks.map(c=>[c.name,c.args,c.runtime])})
-          const sample=['src/shared/bots/foo.test.ts','src/renderer/src/abc.spec.tsx','src/shared/worktree/path.test.ts','src/main/startup/abc.test.ts','mobile/web-entry/example.test.ts','mobile/app/a.test.tsx','mobile/src/test-item.spec.ts','src/shared/normal.test-fixture.ts','src/renderer/src/components/Thing.self-test.ts','src/shared/stubs.ts','config/scripts/localization/catalog-validation/verify-localization-catalog.mjs','mobile/locales/en.test.json','src/renderer/src/i18n/locales/strings.test.json','src/shared/plugins/languages/protected-copy-keys.json','config/mobile-localization-coverage-allowlist.json','package.json','pnpm-lock.yaml','config/scripts/preflight/changed-checks/check-changed.mjs']
-          let plans=0
-          for(const edit of sample){
-           for(const additional of [[],[edit.replace(/\.(?:test|spec)\./,'.')],['src/shared/bots/text.ts'],['mobile/src/text.ts']]){
-            const paths=[edit,...additional]
-            const a=projection(before.planChangedChecks(paths,opts)),b=projection(after.planChangedChecks(paths,opts))
-            a.checks=a.checks.filter(([n])=>!relevant.has(n)||paths.some(f=>!/\.(test|spec)\.[cm]?[jt]sx?$/.test(f)&&before.isSelected(facts(before).find(c=>c.name===n),[f],{}))||!/\.(test|spec)\.[cm]?[jt]sx?$/.test(edit))
-            assert.deepEqual(a,b,paths.join(', '))
-            plans++
-           }
-          }
-          console.log('PASS tracked',files.length,'affected test paths',paths,'full plans',plans,'verified exclusions by both scanners')
-          console.log('Omitted',JSON.stringify(Object.fromEntries(dropped)))
-          PROBE
-          cat > "$RUNDIR/cycle.py" <<'PROBE'
-          from pathlib import Path
-          import sys,os,json,subprocess as sp,re,hashlib,shutil
-          d=Path(os.environ['RUNDIR'])
-          def git(*args):
-           return sp.check_output(['git',*map(str,args)],encoding='utf-8',timeout=25).strip()
-          real=git('rev-parse','HEAD')
-          parent=git('rev-parse','HEAD^')
-          assert real=='40d1c83a3a639fcd3712b82bad8345ac9ccfc5b7' and parent=='da8e8100f878d2707900477efd06c6be7897cca0'
-          selector='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
-          assert git('diff','--name-only',parent,real)==selector
-          assert not git('status','--porcelain')
-          snap=Path(os.environ['RUNNER_TEMP'])/'snapshot-tooling'
-          revision='4dbfe85683d1fdf5a524744b3cdb20be34485fe1'
-          assert git('-C',snap,'rev-parse','HEAD')==revision
-          updated=['config/scripts/static-analysis/tree-snapshot/tree-snapshot-reader.mjs', 'config/scripts/static-analysis/tree-snapshot/tree-snapshot-source.mjs', 'config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs', 'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs', 'config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs']
-          for file in updated:
-           assert git('hash-object',snap/file)==git('-C',snap,'rev-parse','HEAD:'+file)
-           Path(file).write_bytes((snap/file).read_bytes())
-          git('add','--',*updated)
-          assert git('diff','--name-only','--cached').splitlines()==updated
-          git('-c','user.name=Orca benchmark','-c','user.email=benchmark@localhost','commit','-m','Compare preflight with PR 88083 snapshot')
-          assert git('rev-parse','HEAD^{tree}')=='87dfa86868da7b621ef112165a2dedbac8365409'
-          print('PASS combined tree',git('rev-parse','HEAD^{tree}'),'from',real,revision)
-          real=git('rev-parse','HEAD')
-          files=['src/shared/bots/items/bot-item-pr-url.test.ts']
-          initial={p:Path(p).read_text() for p in files}
-          def edit(phase):
-           file=files[0];value=initial[file]
-           assert value.count('/42')==2 and value.count('#42')==1
-           n=str(43+phases.index(phase))
-           Path(file).write_text(value.replace('/42','/'+n).replace('#42','#'+n))
-           assert git('diff','--name-only','HEAD')==file
-           assert not git('ls-files','--others','--exclude-standard')
-           return hashlib.sha256(Path(file).read_bytes()).hexdigest()
-          def reset():
-           for p,src in initial.items():Path(p).write_text(src)
-           assert not git('status','--porcelain')
-          cachepaths=[Path(s)for s in ['.git/orca-cache','.cache','node_modules/.cache','node_modules/.vite']]
-          def retire(label):
-           for p in cachepaths:
-            if p.exists():
-             dest=d/'discard'/label/p
-             dest.parent.mkdir(parents=True,exist_ok=True)
-             p.rename(dest)
-          env=os.environ.copy()
-          for k in ['CI','GITHUB_ACTIONS','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED','FORCE_COLOR']:
-           env.pop(k,None)
-          env['NO_COLOR']='1'
-          def run(args,timeout=260):
-           return sp.run(args,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',timeout=timeout)
-          phases=['first','repeat1','repeat2','repeat3']
-          digest={}
-          tasks={}
-          retire('install')
-          order=[('before',parent),('after',real)]
-          if os.environ.get('PAIR')=='head-first':order.reverse()
-          for label,ref in order:
-           git('switch','--detach',ref)
-           assert not git('status','--porcelain')
-           temp=d/'work'/label/'tmp'
-           temp.mkdir(parents=True)
-           env['TMPDIR']=str(temp)
-           setup=run(['pnpm','run','build:packages'])
-           print('Developer dependencies ready',label,setup.stdout[-280:],flush=True)
-           setup.check_returncode()
-           retire(label+'-setup')
-           try:
-            for phase in phases:
-             fingerprint=edit(phase)
-             assert digest.setdefault(phase,fingerprint)==fingerprint
-             print('::group::'+label+' '+phase+' '+str(fingerprint),flush=True)
-             p=run([sys.executable,d/'meter.py',label,phase,'timeout','620s','pnpm','check:changed','--base=HEAD','--maxWorkers=2'],timeout=645)
-             print(p.stdout[-4600:],flush=True)
-             print('::endgroup::',flush=True)
-             p.check_returncode()
-             assert '1 changed file(s) since HEAD' in p.stdout and 'check(s) passed' in p.stdout
-             assert 'using pnpm v' not in p.stdout
-             tasknames=set(re.findall(r'^✓ (.+?) \([0-9.]+s\)$',p.stdout,re.M))
-             assert 'unit tests' in tasknames
-             assert 'typecheck (tsconfig.node)' in tasknames,tasknames
-             tasks[label,phase]=tasknames
-           finally:reset()
-           retire(label)
-          assert len(set(digest.values()))==len(phases)
-          git('switch','--detach',real)
-          expected={'localization catalogs','localization coverage'}
-          metrics=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
-          out=['### Joint impact of PRs 88083 and 91492 on four edits','','The combined tree contains the two PRs over the localization parent. Both versions use the same two CPUs and run the actual preflight including tests and typechecking. Caches start empty for each version, then three edits reuse that version’s caches.','','| Edit | Version | Tasks | Wall s | CPU s | Peak MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for phase in phases:
-           before,after=(tasks[name,phase]for name in ('before','after'))
-           assert len(after)>=12 and not (after-before) and before-after==expected,(before-after,after-before)
-           print('PASS',phase,'identical edited test and retained tasks, only removed',sorted(before-after))
-           for label in ['before','after']:
-            r,=[m for m in metrics if m['kind']==label and m['label']==phase]
-            out.append(f'| {phase} | {label} | {len(tasks[label,phase])} | '+' | '.join(f'{r[k]:.3f}' for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
-          from statistics import mean
-          for label in ('before','after'):
-           repeats=[m for m in metrics if m['kind']==label and m['label'].startswith('repeat')]
-           assert len(repeats)==3
-           out.append('| Repeat mean | '+label+' | '+str(len(tasks[label,'repeat1']))+' | '+' | '.join(f'{mean(m[k]for m in repeats):.3f}' for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
-          print(*out,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
-          PROBE
-          cat > "$RUNDIR/paired.sh" <<'PROBE'
-          set -euo pipefail
-          d="$RUNDIR"
-          node "$d/route.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
+          if os.name!='nt':import resource
+          root=Path.cwd()
+          work=Path(os.environ['RUNDIR']).resolve()
+          sample=work/'sample'
+          sample.mkdir()
+          script=Path('config/scripts/static-analysis/compat-tags/find-release-text.mjs')
+          assert json.loads((root/'package.json').read_text())['scripts']['compat:find']=='node '+script.as_posix()
+          base_env=os.environ.copy()
+          for k in list(base_env):
+           if k.startswith('GIT_CONFIG_VALUE_')or k.startswith('GIT_CONFIG_KEY_')or k in ['GIT_CONFIG_COUNT','GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_ALTERNATE_OBJECT_DIRECTORIES','FORCE_COLOR']:del base_env[k]
+          base_env.update(NO_COLOR='1',ORCA_BACKGROUND_LAUNCH='1',LC_ALL='C')
+          for i,(k,v) in enumerate([('grep.threads','2'),('color.grep','always'),('grep.column','true'),('grep.lineNumber','true'),('grep.patternType','extended'),('column.tag','always'),('tag.sort','-version:refname'),('core.autocrlf','false'),('core.preloadindex','false'),('user.name','Orca local fixture'),('user.email','benchmark@localhost'),('commit.gpgsign','false'),('tag.gpgsign','false')]):
+           base_env['GIT_CONFIG_KEY_'+str(i)]=k;base_env['GIT_CONFIG_VALUE_'+str(i)]=v
+          base_env['GIT_CONFIG_COUNT']=str(i+1)
+          def run(cmd,cwd=sample,valid=(0,),env=base_env,data=None):
+           p=sp.run([str(x)for x in cmd],cwd=cwd,capture_output=True,env=env,input=data,timeout=45)
+           if p.returncode not in valid:
+            print(cmd[:4],p.returncode,p.stderr.decode(errors='replace')[-450:]);raise RuntimeError('command failed')
+           return p
+          def git(*args,cwd=sample,env=base_env,data=None):return run(['git',*args],cwd=cwd,env=env,data=data).stdout.decode().strip()
+          def init(dst):
+           git('init','--quiet',cwd=dst)
+           (dst/script).parent.mkdir(parents=True,exist_ok=True)
+           shutil.copyfile(root/script,dst/script)
+           pkg=json.loads((root/'package.json').read_text())
+           (dst/'package.json').write_text(json.dumps({'name':'release-fixture','private':True,'packageManager':pkg['packageManager'],'scripts':{'compat:find':pkg['scripts']['compat:find']}}))
+          def cli(*args,cwd=sample,ok=True,env=base_env,pnpm=False):
+           cmd=['node',script] if not pnpm else [shutil.which('pnpm'),'--silent','compat:find']
+           p=run([*cmd,*args],cwd=cwd,valid=((0,)if ok else(1,)),env=env)
+           return p.stdout.decode().replace('\r\n','\n').splitlines(),p.stderr.decode().strip()
+          init(sample)
+          location='src/compat [literal]'
+          file=location+'/quoted file.ts'
+          (sample/location).mkdir(parents=True)
+          (sample/'src/compat l').mkdir()
+          (sample/'src/compat l/leak.ts').write_text('must not match\n')
+          items=['alpha.beta','alpha','alpha.beta','constant','$literal[1]','-dash','桃子','removed','must not match','late','older','other release','end']
+          for n in range(21):
+           if n==4:continue
+           lines=['alphaXbeta' if n==1 else 'none','alpha.beta' if n>=2 else 'none','constant'if n>=10 else 'none','桃子 $literal[1] -dash' if n==12 else '', 'removed' if n in (3,15)else '','late' if n==20 else '', 'older'if n==0 else '', 'end'if n==20 else '']
+           (sample/file).write_bytes('\r\n'.join(lines).encode())
+           git('add','--','src');git('commit','-q','--allow-empty','-m','fixture')
+           if n==8:git('tag','-a','v9.1.8','-m','annotated stable')
+           else:git('tag','v9.1.'+str(n))
+          (sample/file).write_text('late\nother release\n')
+          git('add','--','src');git('commit','-q','-m','other')
+          for name in ['v9.1.0-rc.1','v9.1.01','v9.10.0','v9.1.1-preview','v9.1.0+metadata']:git('tag',name)
+          git('branch','v9.1.0')
+          expect=[]
+          for key,hint in zip(dict.fromkeys(items),[(2,2),(1,1),(10,3),(12,4),(12,4),(12,4),(3,5),None,(20,6),(0,7),None,(20,8)],strict=True):
+           dest='no local match' if not hint else f'v9.1.{hint[0]}:{file}:{hint[1]}'
+           expect.append(key+'\t'+dest)
+          actual,notice=cli('v9.1',location,*items)
+          assert actual==expect,(actual,expect)
+          assert 'gaps' in notice and '20 local tags' in notice,notice
+          assert 'gaps'not in cli('v9.10',location,'late')[1]
+          assert cli('v9.1',location.replace('/',os.sep),'constant')[0]==[expect[2]]
+          for args in [(),('v9.1',),('v9.1',location),('v9.1',location,''),('v9.1',location,'a\nb'),('v9.1',location,'a\rb'),('v9.2',location,'alpha'),('--all',location,'alpha'),('v9.1.*',location,'alpha')]:
+           rows,err=cli(*args,ok=False)
+           assert not rows and err
+          assert cli('v9.1',location,'constant','alpha.beta',pnpm=True)[0]==[expect[2],expect[0]]
+          print('PASS pnpm, release ordering across batches, overlapping literals, removal, non-ASCII, no final newline, scope, column and color settings, gaps, no tags and invalid requests',flush=True)
+          # Compare a small series over the same real RPC tree, without fetching any history.
+          refwork=work/'lookup'
+          refwork.mkdir()
+          init(refwork)
+          env={**base_env,'GIT_ALTERNATE_OBJECT_DIRECTORIES':str((root/git('rev-parse','--git-path','objects',cwd=root)).resolve())}
+          def ref(*args,data=None):return git(*args,cwd=refwork,env=env,data=data)
+          path='src/main/runtime/rpc'
+          series='v8.6'
+          refs=[]
+          actual=os.environ.get('LIVE_TAGS')=='1'
+          if actual:
+           series='v1.4'
+           for i in [0,3,61,102,153,193,210,241,265,277,300,324]:
+            full='refs/tags/'+series+'.'+str(i)
+            obj=git('rev-parse',full,cwd=root)
+            ref('update-ref',full,obj)
+            refs.append(full)
+           terms=['accounts.list','bots.roster','agentSession.cancel','bots.avatar.slackIcon.upload','bot.group.list','workspace.list','worktree.list','bots.delete','browser.screenshot','bots.activity','agentSession.missingProbe','never.shipped']
+          else:
+           tree=git('rev-parse','HEAD:'+path,cwd=root)
+           ref('read-tree','--prefix='+path+'/',tree)
+           terms=['accounts.list','browser.screenshot']+['release.sample.'+str(i)for i in range(3,11)]+['release.unknown','never.shipped']
+           for i in range(12):
+            # Repeated names, plus a unique label to keep all tags distinct.
+            source=('// '+str(i)+'\n'+''.join("name: '"+k+"',\n" for k in terms[2:min(i,10)])).encode()
+            obj=ref('hash-object','-w','--stdin',data=source)
+            ref('update-index','--add','--cacheinfo','100644',obj,path+'/release-probe.ts')
+            commit=ref('commit-tree',ref('write-tree'),'-m','single release '+str(i))
+            full='refs/tags/'+series+'.'+str(i)
+            ref('update-ref',full,commit);refs.append(full)
+          terms=["name: '"+k+"'" for k in terms]
+          def cpu():
+           if os.name=='nt':return 0
+           r=resource.getrusage(resource.RUSAGE_CHILDREN);return r.ru_utime+r.ru_stime
+          def measure(mode):
+           t=time.monotonic();start=cpu()
+           if mode=='loop':
+            answer={};calls=0
+            for name in terms:
+             for full in refs:
+              p=run(['git','grep','--no-color','-IFq','-e',name,full,'--',path],cwd=refwork,env=env,valid=(0,1));calls+=1
+              if p.returncode==0:
+               answer[name]=full[len('refs/tags/'):];break
+             else:answer[name]='no local match'
+            result=answer
+           else:
+            output,notice=cli(series,path,*terms,cwd=refwork,env=env,pnpm=mode=='pnpm')
+            assert '12 local tags'in notice,notice
+            entries=dict(x.split('\t',1)for x in output)
+            result={name:val.split(':',1)[0]for name,val in entries.items()}
+            calls=2
+           elapsed=time.monotonic()-t;usage=cpu()-start
+           print(mode,'search and tag calls',calls,'wall',round(elapsed,3),'CPU',round(usage,3)if os.name!='nt'else 'n/a','matched',sum(x!='no local match' for x in result.values()),flush=True)
+           if mode!='loop':
+            for name,val in entries.items():
+             if val=='no local match':continue
+             version,file,line=val.split(':')
+             assert version in [x[len('refs/tags/'):] for x in refs] and file.startswith(path+'/')
+             blob=ref('cat-file','blob','refs/tags/'+version+':'+file)
+             assert name in blob.splitlines()[int(line)-1],(name,val)
+           return result,elapsed,usage,calls
+          order=['loop','node','pnpm']
+          if os.environ.get('PAIR')=='head-first': order.reverse()
+          samples={mode:measure(mode) for mode in order}
+          assert samples['loop'][0]==samples['node'][0]==samples['pnpm'][0]
+          assert 4<=sum(x!='no local match'for x in samples['loop'][0].values())<=10
+          print('PASS all first local tags and all matching source lines on',len(refs),'tags',len(terms),'queries')
+          if os.environ.get('GITHUB_STEP_SUMMARY'):
+           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:
+            print('### Twelve literal queries across twelve release tags\n\nEach synthetic release contains the actual checked-out RPC subtree plus one changing file. Each first match agrees with the individual Git searches. We verified each line against its tagged blob. CPU time is unavailable on Windows.\n\n| Version | Git calls | Wall s | CPU s |\n|---|---:|---:|---:|',file=f)
+            for k in ['loop','node','pnpm']:
+             _,w,c,n=samples[k];print(f'| {k} | {n} | {w:.3f} | '+(f'{c:.3f}'if os.name!='nt'else 'n/a')+' |',file=f)
+          SEARCH
           if [[ "$RUNNER_OS" = Linux ]];then
-           python3 -u "$d/cycle.py"
-          fi
-          PROBE
-
-          if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1700s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 440s taskset -c "$cpus" python3 "$RUNNER_TEMP/search.py"
+          elif [[ "$RUNNER_OS" = Windows ]];then
+            python "$RUNNER_TEMP/search.py"
           else
-            bash "$RUNDIR/paired.sh"
+            python3 "$RUNNER_TEMP/search.py"
           fi
