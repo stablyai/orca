@@ -38,11 +38,13 @@ export async function closeAgentChat(
       `Orca can't verify chat ${orcaSessionId}'s current conversation after /clear, so it closed nothing. Close the tab in Orca instead.`
     )
   }
+  // The tab record decides first: a chat with no messages yet has a tab but no status row.
+  const tabs = getStructuredAgentSessionHost()?.tabs
+  const hasTab = tabs?.isSessionTabVisible(running.sessionId) ?? false
   // A bot keeps running its chat after the tab closes, so its status row outlives the tab.
   const tablessBotRun =
-    getStructuredAgentSessionHost()?.tabs.getSessionTabId(running.sessionId) === null &&
-    runsForBot(ctx.runtime.bots, running.sessionId)
-  if (tablessBotRun || places.length === 0) {
+    tabs !== undefined && !hasTab && runsForBot(ctx.runtime.parts.bots.records, running.sessionId)
+  if (tablessBotRun || (!hasTab && places.length === 0)) {
     throw new AgentConversationRefusal(CODES.notOpen, `Chat ${orcaSessionId} is not open.`)
   }
   await closeStructuredAgentSessionForUser(ctx, running.sessionId, () =>
