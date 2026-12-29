@@ -54,7 +54,7 @@ export function activityInboxKind(thread: AgentPaneThread): ActivityInboxKind | 
 /**
  * An agent blocked on you right now (a live question or permission ask, or a pane that must be restarted): a to-do,
  * like an access request. It stays listed, and lights the dot, until it is answered, read or not; Mark all read
- * leaves it alone. Only a wait whose agent went quiet is news that leaves once read.
+ * leaves it alone. A wait whose agent went quiet is news: once read it no longer lights the dot.
  */
 export function isActivityInboxToDo(thread: AgentPaneThread): boolean {
   if (thread.migrationUnsupportedPtyId !== undefined) {
@@ -66,9 +66,16 @@ export function isActivityInboxToDo(thread: AgentPaneThread): boolean {
   )
 }
 
-/** The agent waits on your answer or permission, even once quiet; a pane to restart is Orca's ask, not the agent's. */
+/**
+ * The agent waits on your answer or permission, even once quiet; a pane to restart is Orca's ask, not the agent's.
+ * An agent that exited drops its pane's status row, and its last question, left in the events, waits on no one.
+ */
 export function activityInboxWaitsForYou(thread: AgentPaneThread): boolean {
-  return thread.migrationUnsupportedPtyId === undefined && activityInboxKind(thread) === 'ask'
+  return (
+    thread.migrationUnsupportedPtyId === undefined &&
+    (thread.currentAgentEntry !== null || thread.paneEntry !== undefined) &&
+    activityInboxKind(thread) === 'ask'
+  )
 }
 
 /** A dispatched worker reports to its coordinator, not to you; its coordinator's row speaks for it. */
