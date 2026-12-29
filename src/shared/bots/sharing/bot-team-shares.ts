@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { BOT_AGENTS } from '../core/bot-agents'
+import { BotShareViewerRoleFields } from './bot-share-role'
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
 export const BOT_MAX_SHARES = 50
@@ -94,6 +95,7 @@ export const BotSharePeopleFields = {
     z
       .object({
         accountId: z.string(),
+        ...BotShareViewerRoleFields,
         ownerName: z
           .string()
           .nullable()
@@ -222,6 +224,11 @@ export type BotShareAnswered = { declinedAt?: number }
  *  no keys or pairing on the teammate's computer. */
 export function botShareUsable(share: BotShareAnswered): boolean {
   return share.declinedAt === undefined
+}
+
+/** Whether its teammate accepted it: an open invitation is usable, but nobody joined by it yet. */
+export function botShareJoined(share: BotShareAnswered & { acceptedAt?: number }): boolean {
+  return share.acceptedAt !== undefined && botShareUsable(share)
 }
 
 /** The share an accept names, while it is still that account's and usable. */

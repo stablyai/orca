@@ -130,7 +130,7 @@ export class AcpWarmSidecarPool {
       } finally {
         active.inFlight = Math.max(0, active.inFlight - 1)
       }
-    } catch (error) {
+    } catch {
       if (signal.aborted || input.shouldExecute?.() === false) {
         if (worker?.tainted) {
           await this.disposeWorker(worker)
@@ -143,8 +143,7 @@ export class AcpWarmSidecarPool {
       }
       this.deps.logger?.warn('Warm ACP prompt suggestion failed', {
         scope: 'acp-warm-sidecar',
-        agent: this.deps.spec.agent,
-        error
+        agent: this.deps.spec.agent
       })
       return null
     }

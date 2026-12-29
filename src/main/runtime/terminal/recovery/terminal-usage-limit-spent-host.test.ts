@@ -411,6 +411,60 @@ const staggerTwo = async (
   return Promise.all([p1, p2])
 }
 
+describe('Claude terminal limit delivery', () => {
+  it.each(['prompt first', 'limit first', 'replacement before prompt'])(
+    'counts a live Claude limit once with %s',
+    async (order) => {
+      const g = await createClaudeHookGate()
+      try {
+        await g.post(PANE, { hook_event_name: 'SessionStart', source: 'startup' })
+        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'first' })
+        await g.post(PANE, { hook_event_name: 'Stop' })
+        const prior = g.detector.latestRow(PANE)!
+        const promptId = '11111111-1111-4111-8111-111111111112'
+        const prompt = () =>
+          g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'next' }, { promptId })
+        const limit = () =>
+          g.post(
+            PANE,
+            {
+              hook_event_name: 'StopFailure',
+              error: 'rate_limit',
+              last_assistant_message: "You've hit your limit · resets 8pm (UTC)"
+            },
+            { promptId }
+          )
+        if (order === 'prompt first') {
+          await prompt()
+        }
+        await limit()
+        const stopped = g.detector.latestRow(PANE)!
+        if (order === 'replacement before prompt') {
+          g.launchReplacement(PANE)
+          g.trigger.reconcileHydratedPane(PANE)
+          await g.accept(PANE)
+          expect(g.moves).toEqual(['1:acc-b'])
+          return
+        }
+        if (order === 'limit first') {
+          expect(stopped.stateStartedAt).toBe(prior.stateStartedAt)
+          expect(stopped.turnEndedAt).toBeGreaterThan(prior.turnEndedAt!)
+          await prompt()
+        }
+        await limit()
+        expect(g.moves).toEqual(['1:acc-b'])
+        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'new input' })
+        await limit()
+        expect(g.detector.latestRow(PANE)?.prompt).toBe('new input')
+        expect(g.switches).toHaveLength(1)
+        await g.accept(PANE)
+      } finally {
+        g.cleanup()
+      }
+    }
+  )
+})
+
 describe('terminal limit when host is already on a spent account', () => {
   it.each(['claude', 'codex', 'antigravity'] as const)(
     'reports cooldown room only for metered %s stops',
@@ -630,4 +684,52 @@ it('remembers who refused when a title came before the resumed row and someone t
   } finally {
     g.cleanup()
   }
+})
+
+describe('Claude continuation ownership', () => {
+  const LOGIN_EXPIRED = 'Login expired · Please run /login'
+  it('never moves on a newer prompt before or after acceptance, even with identical words', async () => {
+    for (const variant of ['person-before-ack', 'same-words-after-ack'] as const) {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        if (variant === 'person-before-ack') {
+          await g.clearAndResume(PANE)
+          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'different work' })
+          await g.accept(PANE, 0)
+        } else {
+          await g.followupAndAccept(PANE, 0)
+          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
+        }
+        await g.stopAuth(PANE, LOGIN_EXPIRED)
+        expect(g.host()).toBe('acc-b')
+        expect(g.moves).toEqual(['1:acc-b'])
+      } finally {
+        g.cleanup()
+      }
+    }
+  })
+
+  it.each(['other token', 'missing token', 'no tokens', 'other session'])(
+    'ignores an unowned failure with %s',
+    async (variant) => {
+      const g = await createClaudeHookGate([PANE], {
+        processless: true,
+        tokenless: variant === 'no tokens',
+        otherFailureSession: variant === 'other session'
+      })
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.followupAndAccept(PANE)
+        await g.stopAuth(PANE, LOGIN_EXPIRED, {
+          oldProcess: variant !== 'other session',
+          promptId: '',
+          omitToken: variant === 'missing token'
+        })
+        expect(g.moves).toEqual(['1:acc-b'])
+      } finally {
+        g.cleanup()
+      }
+    }
+  )
 })

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NotificationPushCoverageParams } from '#shared/rpc-contract/notifications/notifications-params'
+import type { MobilePushDeliveryMode } from './mobile-push-delivery-policy'
 import { PushDispatcher } from './push-dispatcher'
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 
@@ -12,11 +14,7 @@ describe('PushDispatcher', () => {
     vi.useRealTimers()
   })
 
-  it.each([
-    ['redacted', 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'],
-    ['full', 'agent-attention:local%00%00new:retry:question:q1'],
-    ['disabled', 'agent-attention:local%00%00new:retry:question:q1']
-  ] as const)('redacts private payloads in %s mode', (deliveryMode, notificationId) => {
+  function start(deliveryMode: MobilePushDeliveryMode) {
     const sent: PushSendNotification[] = []
     const client: Pick<PushGatewayClient, 'send'> = {
       send: async ({ registrationIds, notification }) => {
@@ -32,6 +30,7 @@ describe('PushDispatcher', () => {
         deviceId: 'phone-1',
         pushRegistration: {
           registrationId: 'reg-1',
+          tokenDigest: 'phone-digest',
           filter: { onlyWhenDesktopAway: false },
           expiresAt: NOW + 60_000
         }
@@ -43,6 +42,42 @@ describe('PushDispatcher', () => {
       deliveryMode
     })
     dispatcher.start()
+    return { dispatcher, sent }
+  }
+
+  it("does not tell an older mirror that another pane's push covered this question", async () => {
+    const { dispatcher } = start('full')
+    const question = {
+      type: 'notification',
+      source: 'agent-task-complete',
+      agentState: 'blocked',
+      worktreeId: 'repo',
+      notificationEpoch: 'epoch-1',
+      title: 'Needs input',
+      body: 'Continue?',
+      emittedAt: NOW,
+      agentTurnId: 'turn'
+    } as const
+    const request = NotificationPushCoverageParams.parse({
+      subject: 'repo',
+      tokenDigests: ['phone-digest'],
+      alertId: 'blocked:turn:tab:b'
+    })
+
+    dispatcher.enqueue({ ...question, paneKey: 'tab:a', notificationSeq: 1 })
+    expect(await dispatcher.coveredTokenDigests(request)).toEqual({ coveredTokenDigests: [] })
+    dispatcher.enqueue({ ...question, paneKey: 'tab:b', notificationSeq: 2 })
+    expect(await dispatcher.coveredTokenDigests(request)).toEqual({
+      coveredTokenDigests: ['phone-digest']
+    })
+  })
+
+  it.each([
+    ['redacted', 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'],
+    ['full', 'agent-attention:local%00%00new:retry:question:q1'],
+    ['disabled', 'agent-attention:local%00%00new:retry:question:q1']
+  ] as const)('redacts private payloads in %s mode', (deliveryMode, notificationId) => {
+    const { dispatcher, sent } = start(deliveryMode)
     dispatcher.enqueue({
       type: 'notification',
       source: 'agent-task-complete',
