@@ -341,6 +341,7 @@ export function identityHoverContent(
     autoNameFailure: card.autoNameFailure,
     branchName,
     workspaceTitle,
+    titleTab: card.tab?.tab,
     identityNotes: card.compactLine ? lineIdentityNotes(card) : undefined,
     renameFrom: card.lineTask ? worktree.displayName : undefined,
     workspaceTitleRenameDisabled: card.isDeleting || affiliateListMode,
@@ -363,7 +364,9 @@ export function identityHoverContent(
           ) : null}
         </>
       ) : null,
-    onRenameWorkspaceTitle: affiliateListMode ? undefined : card.handleRenameTitle,
+    // A rename would name the whole shared folder after one of its tabs.
+    onRenameWorkspaceTitle:
+      affiliateListMode || card.tab?.inSharedFolder ? undefined : card.handleRenameTitle,
     onEditIssue: affiliateListMode ? undefined : card.handleEditIssue,
     onEditComment: affiliateListMode ? undefined : card.handleEditComment,
     onOpenGitHubIssueInOrca:

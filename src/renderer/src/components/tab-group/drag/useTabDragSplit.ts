@@ -72,7 +72,7 @@ export function useTabDragSplit({
   )
   const clearDragStateRef = useRef<() => void>(() => {})
   const { setTabPreviewNode, isTabOutsideRef, followTab, dropTab, endTabFollow } =
-    useTabWindowDrag()
+    useTabWindowDrag(clearDragStateRef)
   const tabInsertion = useHoveredTabInsertion(isTabDragData, getDragPointer)
   const {
     acquireWebviewDragPassthrough,
