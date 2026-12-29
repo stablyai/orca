@@ -66,7 +66,13 @@ export function VoiceSpeechModelSection({
   const [pendingDeleteModelIds, setPendingDeleteModelIds] = useState<ReadonlySet<string>>(
     () => new Set()
   )
-  const rows = voiceSpeechModelRows(catalog, modelStates, tab, ratingLanguage)
+  const rows = voiceSpeechModelRows(
+    catalog,
+    modelStates,
+    tab,
+    ratingLanguage,
+    voiceSettings.sttModel
+  )
 
   const setDeletePending = (modelId: string, pending: boolean): void =>
     setPendingDeleteModelIds((prev) => {

@@ -55,33 +55,34 @@ export function hasHardwareGpu(devices: readonly SpeechDevice[]): boolean {
   )
 }
 
-export async function probeSpeechGpu(
+export function probeSpeechGpu(
   spawn: SpawnSttWorkerProcess,
   speechModulesDir: string,
   signal?: AbortSignal
-): Promise<boolean> {
-  if (signal?.aborted) {
-    return false
-  }
+): { result: Promise<boolean>; exit: Promise<number> } {
   const worker = spawn()
-  const { promise, resolve } = Promise.withResolvers<boolean>()
+  const { promise: result, resolve } = Promise.withResolvers<boolean>()
   const stop = (): void => resolve(false)
   const timeout = setTimeout(stop, 10_000)
   signal?.addEventListener('abort', stop)
-  try {
-    worker.on('exit', stop)
-    worker.on('error', stop)
-    worker.on('message', (reply: { devices?: SpeechDevice[] }) =>
-      resolve(hasHardwareGpu(reply.devices ?? []))
-    )
-    worker.postMessage({ type: 'probe-backends', speechModulesDir } satisfies SttWorkerRequest)
-    return await promise
-  } finally {
+  // Bound the recommendation wait even if the driver is slow to exit.
+  const exit = result.then(() => {
     clearTimeout(timeout)
     signal?.removeEventListener('abort', stop)
     worker.removeAllListeners()
-    void worker.terminate().catch(() => undefined)
+    return worker.terminate()
+  })
+  worker.on('exit', stop)
+  worker.on('error', stop)
+  worker.on('message', (reply: { devices?: SpeechDevice[] }) =>
+    resolve(hasHardwareGpu(reply.devices ?? []))
+  )
+  try {
+    worker.postMessage({ type: 'probe-backends', speechModulesDir } satisfies SttWorkerRequest)
+  } catch {
+    stop()
   }
+  return { result, exit }
 }
 
 export function createSpeechGpuDetector(
@@ -107,7 +108,11 @@ export function createSpeechGpuDetector(
 export class SttService {
   private readonly state: SttSessionState
 
-  constructor(modelManager: ModelManager, spawnWorker: SpawnSttWorkerProcess) {
+  constructor(
+    modelManager: ModelManager,
+    spawnWorker: SpawnSttWorkerProcess,
+    private readonly spawnProbe?: SpawnSttWorkerProcess
+  ) {
     this.state = createSttSessionState(modelManager, spawnWorker)
     modelManager.setProgressCallback((modelId) => {
       if (sileroVadLanded(modelManager, modelId)) {
@@ -117,6 +122,7 @@ export class SttService {
   }
 
   private readonly probeShutdown = new AbortController()
+  private probeExit?: Promise<number>
   private detectGpu?: ReturnType<typeof createSpeechGpuDetector>
 
   async hasSpeechGpu(modulesDir: string | null): Promise<boolean> {
@@ -124,9 +130,14 @@ export class SttService {
       return false
     }
     const allowed = await speechGpuProbeAllowed(this.state.modelManager.getModelsDir(), modulesDir)
-    this.detectGpu ??= createSpeechGpuDetector(() =>
-      probeSpeechGpu(this.state.spawnWorker, modulesDir, this.probeShutdown.signal)
-    )
+    this.detectGpu ??= createSpeechGpuDetector(async () => {
+      if (!this.spawnProbe || this.probeShutdown.signal.aborted) {
+        return false
+      }
+      const probe = probeSpeechGpu(this.spawnProbe, modulesDir, this.probeShutdown.signal)
+      this.probeExit = probe.exit
+      return probe.result
+    })
     return this.detectGpu(allowed)
   }
 
@@ -242,8 +253,8 @@ export class SttService {
   }
 
   /** For app exit: resolves once the speech process is gone; none starts after it. */
-  shutDown(): Promise<void> {
+  async shutDown(): Promise<void> {
     this.probeShutdown.abort()
-    return shutDownSttEngine(this.state)
+    await Promise.all([shutDownSttEngine(this.state), this.probeExit])
   }
 }

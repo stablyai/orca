@@ -30,6 +30,20 @@ describe('local speech suggestions', () => {
     expect(pick(['en'], true, { uiLanguage: 'system' })).toBe('parakeet-unified-en-0.6b')
   })
 
+  it('checks the full language set before recommending a specialized model', () => {
+    for (const gpu of [false, true]) {
+      expect(pick(['uk-UA', 'zh-CN'], gpu)).toBe('whisper-large-v3-turbo')
+      expect(pick(['en-US', 'zh-CN'], gpu)).toBe('qwen3-asr-0.6b')
+      expect(pick(['en-US', 'es-ES'], gpu)).toBe('parakeet-tdt-0.6b-v3-int8')
+    }
+    expect(pick(['th-TH', 'ar-SA'], false)).toBe('whisper-large-v3-turbo')
+  })
+
+  it('preserves the primary language if no model covers the combination', () => {
+    expect(pick(['fil-PH', 'uk-UA'], true)).toBe('qwen3-asr-0.6b')
+    expect(pick(['uk-UA', 'fil-PH'], false)).toBe('parakeet-tdt-0.6b-v3-int8')
+  })
+
   it('honors explicit dictation languages before OS and app languages', () => {
     expect(pick(['en', 'ja'], true, { dictationLanguage: 'fr' })).toBe('parakeet-tdt-0.6b-v3-int8')
     expect(pick(['en'], false, { dictationLanguage: 'zh-Hant' })).toBe('qwen3-asr-0.6b')

@@ -53,7 +53,7 @@ describe('speech backend detection', () => {
       })
       const pending = probeSpeechGpu(() => worker, 'modules')
       await vi.advanceTimersByTimeAsync(10_000)
-      expect(await pending).toBe(false)
+      expect(await pending.result).toBe(false)
       expect(running).toBe(false)
     } finally {
       vi.useRealTimers()
@@ -68,9 +68,10 @@ describe('speech backend detection', () => {
         worker.receiveExit(null)
       }
     })
-    const result = probeSpeechGpu(() => worker, 'modules', shutdown.signal)
+    const { result, exit } = probeSpeechGpu(() => worker, 'modules', shutdown.signal)
     shutdown.abort()
     expect(await result).toBe(false)
+    expect(await exit).toBe(1)
     expect(worker.listenerCount('message')).toBe(0)
   })
 
@@ -81,7 +82,7 @@ describe('speech backend detection', () => {
       },
       kill: () => {}
     })
-    expect(await probeSpeechGpu(() => worker, 'modules')).toBe(false)
+    expect(await probeSpeechGpu(() => worker, 'modules').result).toBe(false)
   })
 
   it('falls back to CPU if backend discovery fails', async () => {
