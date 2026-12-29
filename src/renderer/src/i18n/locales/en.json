@@ -36844,9 +36844,19 @@
     "filterByStatusActive": "Filter: {{status}}",
     "rowCount_one": "{{count}} item",
     "rowCount_other": "{{count}} items",
+    "noMessages": "No messages from agents",
+    "noMessagesDetail": "Notes and questions agents send you appear here.",
     "messageFromAgent": "Agent",
     "messageQuestion": "Question",
-    "messageNote": "Note"
+    "messageNote": "Note",
+    "viewAll": "All",
+    "viewMessages": "Messages",
+    "viewNotifications": "Notifications",
+    "view": "Show",
+    "messagesReadFailed": "Couldn't read agent messages from {{computers}}.",
+    "retryRead": "Retry",
+    "messagesOmitted_one": "{{count}} more agent message appears as you clear these.",
+    "messagesOmitted_other": "{{count}} more agent messages appear as you clear these."
   },
   "orchestration": {
     "progressNote": {

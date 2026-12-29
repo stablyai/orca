@@ -6,6 +6,7 @@ import type { BrowserDevToolsDockLayout } from '../../../../../shared/browser/de
 import type {
   ActivityGroupBy,
   ActivityInboxStatusFilter,
+  ActivityInboxView,
   ThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import type {
@@ -133,6 +134,8 @@ export type UISlicePreferences = {
   /** Activity inbox status filter; kept while Activity is closed so reopening it shows the same filter. */
   activityInboxStatusFilter: ActivityInboxStatusFilter
   setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
+  activityInboxView: ActivityInboxView
+  setActivityInboxView: (v: ActivityInboxView) => void
   collapsedGroups: Set<string>
   toggleCollapsedGroup: (key: string) => void
   setCollapsedGroups: (keys: Set<string>) => void

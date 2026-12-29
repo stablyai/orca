@@ -4,6 +4,7 @@ import { getNotificationWorkspaceLabels } from '@/attention/notification-workspa
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClampedText'
+import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { revealAgentPane } from '@/lib/workspace/activation/reveal-agent-pane'
@@ -61,6 +62,7 @@ export function ActivityInboxMessageRow({
   const { message, thread, hostId, bot } = entry
   const t = useTranslate()
   const controls = useActivityInboxRowControls(entry)
+  const computer = useBotHostLabel(hostId)
   const place = useAppStoreFields(workspaceOwnerKeys, (state) => {
     if (!message.worktreeId) {
       return null
@@ -116,6 +118,7 @@ export function ActivityInboxMessageRow({
             <span className="flex h-4 min-w-0 flex-1 flex-wrap content-start items-center overflow-hidden">
               <span title={source} className="max-w-full min-w-0 truncate">
                 <span className="font-medium text-foreground/80">{source}</span>
+                {computer ? ` · ${computer}` : null}
               </span>
               {model ? (
                 <span

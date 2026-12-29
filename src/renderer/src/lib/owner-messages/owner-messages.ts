@@ -1,23 +1,35 @@
 import { useSyncExternalStore } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  isBotHostListingHydrated,
+  readBotHostIds,
+  readBotHostState,
+  subscribeToBotChanges
+} from '@/lib/bot-catalog-snapshot'
+import { botHostHasCapability } from '@/lib/bot-host-capability'
 import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { createListenerSet } from '#shared/collections/listener-set'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   OWNER_MESSAGE_LIMITS,
   type OwnerMessage,
   type OwnerMessageList
 } from '#shared/owner-messages/owner-message'
+import { OWNER_MESSAGES_RUNTIME_CAPABILITY } from '#shared/owner-messages/owner-messages-runtime-capability'
+import { isRuntimeHostContactRevoked } from '#shared/remote-runtime/host-status/runtime-host-status'
 
 export type HostedOwnerMessage = { hostId: ExecutionHostId; message: OwnerMessage }
 
 type OwnerMessagesSnapshot = {
   messages: readonly HostedOwnerMessage[]
+  failedHosts: readonly ExecutionHostId[]
+  omitted: number
   pending: boolean
 }
 
@@ -29,21 +41,45 @@ type HostRead = {
   stale: boolean
 }
 
-const PENDING: OwnerMessagesSnapshot = { messages: [], pending: true }
+const SETTLE_MS = 10_000
+const PENDING: OwnerMessagesSnapshot = { messages: [], failedHosts: [], omitted: 0, pending: true }
 const reads = new Map<ExecutionHostId, HostRead>()
 const clearing = new Set<string>()
+const forcedCheckAt = new Map<ExecutionHostId, number>()
 const listeners = createListenerSet()
 let listenerCount = 0
+let unreadable: readonly ExecutionHostId[] = []
 let snapshot = PENDING
+let settledByTime = false
 let stop: (() => void) | null = null
 
 const refKey = (hostId: ExecutionHostId, id: string): string => `${hostId}\u0000${id}`
 
+function listingSettled(): boolean {
+  if (settledByTime) {
+    return true
+  }
+  if (!isBotHostListingHydrated()) {
+    return false
+  }
+  const statuses = readRuntimeStatuses()
+  return (useAppStore.getState().runtimeEnvironments ?? []).every(({ id }) => {
+    const entry = statuses.get(id)
+    return entry !== undefined && (entry.checkedAt > 0 || isRuntimeHostContactRevoked(entry))
+  })
+}
+
 function publish(): void {
   const messages: HostedOwnerMessage[] = []
-  let pending = false
+  const failedHosts = [...unreadable]
+  let omitted = 0
+  let pending = !listingSettled()
   for (const [hostId, read] of reads) {
+    if (read.failed) {
+      failedHosts.push(hostId)
+    }
     pending ||= !read.failed && !read.list
+    omitted += read.list?.omitted ?? 0
     for (const message of read.list?.messages ?? []) {
       if (!clearing.has(refKey(hostId, message.id))) {
         messages.push({ hostId, message })
@@ -51,7 +87,7 @@ function publish(): void {
     }
   }
   messages.sort((a, b) => a.message.createdAt - b.message.createdAt)
-  snapshot = { messages, pending }
+  snapshot = { messages, failedHosts, omitted, pending }
   listeners.notify()
 }
 
@@ -108,25 +144,66 @@ function rereadHost(hostId: ExecutionHostId): void {
 
 const readAll = (): void => reads.forEach((read, hostId) => readHost(hostId, read))
 
-function follow(hostId: ExecutionHostId): void {
-  const read: HostRead = { list: null, failed: false, reading: false, again: false, stale: false }
-  reads.set(hostId, read)
-  readHost(hostId, read)
+function follow(): void {
+  const statuses = readRuntimeStatuses()
+  const live = new Set<ExecutionHostId>()
+  const down: ExecutionHostId[] = []
+  for (const hostId of readBotHostIds()) {
+    if (
+      isSharedBotHost(hostId) ||
+      !botHostHasCapability(hostId, OWNER_MESSAGES_RUNTIME_CAPABILITY, statuses)
+    ) {
+      continue
+    }
+    if (readBotHostState(hostId) === 'live') {
+      live.add(hostId)
+    } else {
+      down.push(hostId)
+    }
+  }
+  unreadable = down
+  for (const hostId of reads.keys()) {
+    if (!live.has(hostId)) {
+      reads.delete(hostId)
+    }
+  }
+  for (const hostId of live) {
+    if (!reads.has(hostId)) {
+      const read: HostRead = {
+        list: null,
+        failed: false,
+        reading: false,
+        again: false,
+        stale: false
+      }
+      reads.set(hostId, read)
+      readHost(hostId, read)
+    }
+  }
+  publish()
 }
 
 function start(): () => void {
+  const timer = setTimeout(() => {
+    settledByTime = true
+    publish()
+  }, SETTLE_MS)
   const stops = [
+    subscribeToBotChanges(follow),
+    subscribeAppStoreKeys(['runtimeEnvironments', 'runtimeStatusByEnvironmentId'], follow),
     onBotsChanged(rereadHost, undefined, { kinds: ['ownerMessages'] }),
     onBotHostCameBack(rereadHost)
   ]
   window.addEventListener('focus', readAll)
   window.addEventListener('online', readAll)
-  follow(LOCAL_EXECUTION_HOST_ID)
+  follow()
   return () => {
+    clearTimeout(timer)
     stops.forEach((stopOne) => stopOne())
     window.removeEventListener('focus', readAll)
     window.removeEventListener('online', readAll)
     reads.clear()
+    settledByTime = false
     snapshot = PENDING
   }
 }
@@ -154,6 +231,24 @@ export function useOwnerMessages(): OwnerMessagesSnapshot {
 
 export function useHasOwnerMessages(): boolean {
   return useSyncExternalStore(subscribe, readHasMessages)
+}
+
+export function retryOwnerMessages(): void {
+  for (const [hostId, read] of reads) {
+    if (read.failed) {
+      readHost(hostId, read)
+    }
+  }
+  const now = Date.now()
+  for (const hostId of unreadable) {
+    const parsed = parseExecutionHostId(hostId)
+    if (parsed?.kind === 'runtime' && now - (forcedCheckAt.get(hostId) ?? 0) >= SETTLE_MS) {
+      forcedCheckAt.set(hostId, now)
+      void useAppStore
+        .getState()
+        .refreshRuntimeEnvironmentStatus(parsed.environmentId, undefined, { force: true })
+    }
+  }
 }
 
 export function clearOwnerMessages(refs: readonly { hostId: ExecutionHostId; id: string }[]): void {

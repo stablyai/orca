@@ -17,6 +17,11 @@ import {
   type SidebarActivityCounts
 } from './sidebar-activity-badge'
 import { INBOX_ENTRIES, THREADS, now } from './activity-inbox-v1-data-fixture'
+import { STUDIO_HOST } from './activity-inbox-messages-data-fixture'
+import { ActivityInboxViewSwitch } from '../inbox/ActivityInboxViewSwitch'
+import { matchesActivityInboxView } from '../inbox/activity-inbox-filters'
+import type { ActivityInboxView } from '#shared/agent-status/presentation/agents-view-thread-filters'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { ActivityInboxEmpty } from '../inbox/ActivityInboxEmpty'
 import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
 import { ActivityInboxToolbar } from '../inbox/ActivityInboxToolbar'
@@ -108,11 +113,16 @@ const noop = (): void => {}
 /** The inbox as ActivityInbox draws it: the toolbar, then one flat list, newest first; read rows stay at a
  *  lighter title weight. */
 const NO_PICKS: readonly string[] = []
+const NO_HOSTS: readonly ExecutionHostId[] = []
 
 function InboxPreview({
   picked = NO_PICKS,
-  unreadsOnly = false
+  unreadsOnly = false,
+  view = 'all',
+  failedHosts = NO_HOSTS
 }: {
+  view?: ActivityInboxView
+  failedHosts?: readonly ExecutionHostId[]
   picked?: readonly string[]
   unreadsOnly?: boolean
 }) {
@@ -121,12 +131,15 @@ function InboxPreview({
     selection.set(picked)
     return { selection, toggleRead: noop, clear: noop }
   })
-  const ordered = orderActivityInboxEntries(INBOX_ENTRIES)
+  const ordered = orderActivityInboxEntries(INBOX_ENTRIES).filter((entry) =>
+    matchesActivityInboxView(entry, view)
+  )
   const shown = unreadsOnly ? ordered.filter(needsActivityInboxAttention) : ordered
   const pickable = shown.filter(isActivityInboxEntryNews)
   const pickedEntries = pickable.filter((entry) => picked.includes(entry.key))
   return (
     <>
+      <ActivityInboxViewSwitch view={view} failedHosts={failedHosts} omitted={0} />
       <ActivityInboxToolbar
         pickedCount={pickedEntries.length}
         pickableCount={pickable.length}
@@ -137,7 +150,7 @@ function InboxPreview({
         unreadsOnly={unreadsOnly}
         onUnreadsOnlyChange={noop}
         statusFilter="all"
-        onStatusFilterChange={noop}
+        onStatusFilterChange={view === 'messages' ? undefined : noop}
         searchQuery=""
         onSearchQueryChange={noop}
         onPickAll={noop}
@@ -258,6 +271,28 @@ export const inbox = defineFixture({
     <RailFrame height={860}>
       <ActivityHeader />
       <InboxPreview />
+    </RailFrame>
+  )
+})
+
+export const inboxMessages = defineFixture({
+  width: 340,
+  setup: railSetup({ body: 'agents', activity: true }),
+  render: () => (
+    <RailFrame height={560}>
+      <ActivityHeader />
+      <InboxPreview view="messages" />
+    </RailFrame>
+  )
+})
+
+export const inboxMessagesReadFailed = defineFixture({
+  width: 340,
+  setup: railSetup({ body: 'agents', activity: true }),
+  render: () => (
+    <RailFrame height={560}>
+      <ActivityHeader />
+      <InboxPreview view="messages" failedHosts={[STUDIO_HOST]} />
     </RailFrame>
   )
 })

@@ -1,6 +1,9 @@
 // Pure status and search filters for the Activity inbox toolbar.
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
-import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import type {
+  ActivityInboxStatusFilter,
+  ActivityInboxView
+} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { formatBotItemNumber } from '../../../../../shared/bots/items/bot-items'
 import {
   type ComposedSearchQuery,
@@ -22,11 +25,13 @@ export function filterActivityInboxEntries(
   {
     unreadsOnly,
     openedKey,
+    view,
     statusFilter,
     searchQuery
   }: {
     unreadsOnly: boolean
     openedKey: string | null
+    view: ActivityInboxView
     statusFilter: ActivityInboxStatusFilter
     searchQuery: string
   }
@@ -36,7 +41,8 @@ export function filterActivityInboxEntries(
       return false
     }
     return (
-      matchesActivityInboxStatusFilter(entry, statusFilter) &&
+      matchesActivityInboxView(entry, view) &&
+      matchesActivityInboxStatusFilter(entry, effectiveStatusFilter(view, statusFilter)) &&
       matchesActivityInboxSearch(entry, searchQuery)
     )
   })
@@ -45,6 +51,20 @@ export function filterActivityInboxEntries(
 /** The opened row stays, read or not, until another opens. */
 export function isListedUnderUnreads(entry: ActivityInboxEntry, openedKey: string | null): boolean {
   return (!entry.gone && needsActivityInboxAttention(entry)) || entry.key === openedKey
+}
+
+export function effectiveStatusFilter(
+  view: ActivityInboxView,
+  statusFilter: ActivityInboxStatusFilter
+): ActivityInboxStatusFilter {
+  return view === 'messages' ? 'all' : statusFilter
+}
+
+export function matchesActivityInboxView(
+  entry: ActivityInboxEntry,
+  view: ActivityInboxView
+): boolean {
+  return view === 'all' || (view === 'messages') === (entry.kind === 'message')
 }
 
 export function matchesActivityInboxStatusFilter(

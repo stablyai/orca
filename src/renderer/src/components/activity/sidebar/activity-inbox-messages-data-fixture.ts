@@ -7,7 +7,7 @@ import type { HostedOwnerMessage } from '@/lib/owner-messages/owner-messages'
 
 const MIN = 60_000
 
-const STUDIO_HOST: ExecutionHostId = 'runtime:studio'
+export const STUDIO_HOST: ExecutionHostId = 'runtime:studio'
 
 export function fixtureOwnerMessages(askerPaneKey: string, now: number): HostedOwnerMessage[] {
   const local: OwnerMessage[] = [
