@@ -1,4 +1,5 @@
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { wslNotRunningRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'
 import type { ClaudeUsageAccount } from './claude-usage-account'
@@ -144,6 +145,17 @@ export class UsagePolling {
       if (!this.deps.isStopped() && isAllowed()) {
         await this.runPlan(this.deps.plan.next(Date.now()))
       }
+    }
+  }
+
+  /** Reads again what `distro` refused while stopped; a read already running covers its own lane. */
+  rereadAfterWslStart(distro: string): void {
+    const providers = this.deps.plan
+      .activeProviders()
+      .filter(({ limits }) => wslNotRunningRefusalDistro(limits?.error) === distro.toLowerCase())
+      .map(({ provider }) => provider)
+    if (providers.length > 0 && !this.deps.isStopped()) {
+      void this.runPlan({ kind: 'providers', providers }).catch(() => {})
     }
   }
 

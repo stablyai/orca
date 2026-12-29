@@ -11,6 +11,7 @@ import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import {
   LONG_STALE_THRESHOLD_MS,
@@ -31,7 +32,12 @@ export function hasKnownProvenanceChange(
   return (
     (previousProvenance !== undefined &&
       freshProvenance !== undefined &&
-      previousProvenance !== freshProvenance) ||
+      previousProvenance !== freshProvenance &&
+      // A stopped distro can't name its account, so only the distro has to match.
+      !(
+        isWslDistroNotRunningRefusal(fresh.error) &&
+        previousProvenance.startsWith(`${freshProvenance}:`)
+      )) ||
     (previousSlot !== undefined &&
       freshSlot !== undefined &&
       !isSameUsageSlot(previousSlot, freshSlot))
@@ -87,8 +93,9 @@ function mergeWithPrevious(
   }
 
   // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
+  const stoppedDistro = isWslDistroNotRunningRefusal(fresh.error)
   if (
-    fresh.status === 'unavailable' ||
+    (fresh.status === 'unavailable' && !stoppedDistro) ||
     (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
     isCodexUsageSignInRequired(fresh) ||
     isCodexUsageUnavailable(fresh) ||
@@ -129,7 +136,7 @@ function mergeWithPrevious(
       ...previous.usageMetadata,
       ...fresh.usageMetadata,
       // Error kind and attempt belong to this failure, not an older snapshot.
-      failureKind: fresh.usageMetadata?.failureKind,
+      failureKind: stoppedDistro ? undefined : fresh.usageMetadata?.failureKind,
       refreshNeedsGhSetup: fresh.usageMetadata?.refreshNeedsGhSetup,
       attemptedAccount: fresh.usageMetadata?.attemptedAccount,
       authFailureAccount: fresh.usageMetadata?.authFailureAccount,
