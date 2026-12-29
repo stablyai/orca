@@ -84,8 +84,7 @@
                 },
                 {
                   "el": "TabTitle",
-                  "when": "place.tab == true",
-                  "props": { "dimWhenRead": "=vars.v1" }
+                  "when": "place.tab == true"
                 },
                 {
                   "el": "Title",
