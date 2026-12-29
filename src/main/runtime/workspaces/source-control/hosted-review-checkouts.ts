@@ -1,5 +1,7 @@
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
 import {
   getLocalProjectGhExecOptions,
   type LocalProjectGhExecOptions
@@ -11,6 +13,20 @@ export type HostedReviewCheckoutSources = {
   requireStore(): RuntimeStore
   resolveRepo(selector: string): Promise<Repo>
   resolveGitWorktree(selector: string): Promise<ResolvedWorktree>
+}
+
+/** Only explicit local creation may wake WSL to read the project's shared links. */
+export async function getHostedReviewCreationOptions(
+  repo: Repo,
+  options: HostedReviewExecutionOptions = {}
+): Promise<HostedReviewExecutionOptions> {
+  if (getRepoSshConnectionId(repo)) {
+    return options
+  }
+  const { getInteractiveSharedLinkPaths } =
+    await import('../../../git/worktrees/content-paths/worktree-shared-directories')
+  const paths = await getInteractiveSharedLinkPaths(repo, 'review')
+  return paths.length ? { ...options, sharedLinks: { repoPath: repo.path, paths } } : options
 }
 
 /** The checkout a hosted review reads, and how git and gh run in it. */
