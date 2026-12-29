@@ -1,7 +1,10 @@
 import { useEffect, useMemo } from 'react'
 import { CaseSensitive, LoaderCircle, Search } from 'lucide-react'
 import { findGitHubIssueOrPRLinkInText } from '../../../../../shared/github/repositories/links'
-import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
+import {
+  gitLabLinkOwnsInput,
+  parseGitLabIssueOrMRLink
+} from '../../../../../shared/new-workspace/gitlab-links'
 import {
   isSmartWorkspaceLinearIssueIntentMatch,
   parseBoundedSmartWorkspaceLinearIssueInput,
@@ -83,8 +86,9 @@ export function useWorkItemSourcePresentation(
         : null,
     [mode, value]
   )
-  // A Linear or GitLab link that takes the whole input wins over a GitHub link after it.
-  const otherLinkOwnsInput = linearUrlIntentOwnsInput || gitlabUrlIntent !== null
+  // A Linear or GitLab link wins over a GitHub link after it.
+  const otherLinkOwnsInput =
+    linearUrlIntentOwnsInput || (gitlabUrlIntent !== null && gitLabLinkOwnsInput(value))
   const githubUrlIntent = useMemo(
     () =>
       isSmartWorkspaceSourceQueryWithinLimit(value) &&

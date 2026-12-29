@@ -1,5 +1,5 @@
 import { resolveWorkItemSourceRow } from './work-item-source-selection'
-import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
+import { gitLabLinkOwnsInput } from '#shared/new-workspace/gitlab-links'
 import { useCallback, useEffect, useMemo } from 'react'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -91,7 +91,7 @@ export function useWorkItemSourceSearch({
     () =>
       sourceQueryWithinLimit &&
       foundation.mode === 'smart' &&
-      parseGitLabIssueOrMRLink(foundation.debouncedQuery) !== null,
+      gitLabLinkOwnsInput(foundation.debouncedQuery),
     [foundation.debouncedQuery, foundation.mode, sourceQueryWithinLimit]
   )
   const shouldQueryGithub =

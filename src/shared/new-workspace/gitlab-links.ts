@@ -88,3 +88,9 @@ export function parseGitLabIssueOrMRLink(input: string): {
     number
   }
 }
+
+/** Whether the input reads as one GitLab link; another link before it can also end like one. */
+export function gitLabLinkOwnsInput(input: string): boolean {
+  const [first] = input.trim().split(/\s/, 1)
+  return parseGitLabIssueOrMRLink(input) !== null && parseGitLabIssueOrMRLink(first) !== null
+}
