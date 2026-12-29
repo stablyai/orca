@@ -38,6 +38,7 @@ export function simulatorKeyFrames(
 type HeldInput =
   | { kind: 'key'; press: SimulatorKeyPress; layout: number }
   | { kind: 'text'; text: string }
+  | { kind: 'paste'; send: () => Promise<unknown>; cancel: () => void }
 
 export type HeldSimulatorInputSinks = {
   /** The key's frames under the simulator's current layout, or null when it has no key for it. */
@@ -57,8 +58,8 @@ function isPrintable(key: string): boolean {
 }
 
 /**
- * Keeps simulator keys and committed text in typing order. Keys go straight to the HID socket
- * unless a layout sync or a text commit is in flight; then they wait behind it. Text waits for
+ * Keeps simulator keys, committed text and paste in typing order. Keys go straight to the HID socket
+ * unless a layout sync or a text send is in flight; then they wait behind it. Text waits for
  * the spaced frames of keys sent before it, since it reaches the simulator another way.
  */
 export class HeldSimulatorInput {
@@ -102,7 +103,29 @@ export class HeldSimulatorInput {
       this.holdText(text)
       return
     }
-    this.type(text)
+    this.runText(() => sinks.typeText(text))
+  }
+
+  pasteText(send: () => Promise<boolean>, sinks: HeldSimulatorInputSinks): Promise<boolean> {
+    this.sinks = sinks
+    return new Promise((resolve) => {
+      const paste: HeldInput = {
+        kind: 'paste',
+        send: async () => {
+          try {
+            resolve(await send())
+          } catch {
+            resolve(false)
+          }
+        },
+        cancel: () => resolve(false)
+      }
+      if (this.holding) {
+        this.held.push(paste)
+      } else {
+        this.runText(paste.send, paste.cancel)
+      }
+    })
   }
 
   startSync(): void {
@@ -119,6 +142,11 @@ export class HeldSimulatorInput {
   /** Drops held input so nothing typed in one capture (or pane) lands in a later one. */
   clear(): void {
     this.generation += 1
+    for (const item of this.held) {
+      if (item.kind === 'paste') {
+        item.cancel()
+      }
+    }
     this.held = []
     this.syncing = false
     this.typing = false
@@ -158,14 +186,10 @@ export class HeldSimulatorInput {
     return true
   }
 
-  private type(text: string): void {
-    const sinks = this.sinks
-    if (!sinks) {
-      return
-    }
+  private runText(send: () => Promise<unknown>, cancel?: () => void): void {
     this.typing = true
     const generation = this.generation
-    const start = (): unknown => (generation === this.generation ? sinks.typeText(text) : undefined)
+    const start = (): unknown => (generation === this.generation ? send() : cancel?.())
     const wait = this.framesDoneAt - Date.now()
     const typed =
       wait > 0
@@ -203,7 +227,7 @@ export class HeldSimulatorInput {
     }
     const frames: ServeSimKeyboardFrame[] = []
     let text = ''
-    for (let item = this.held[0]; item; item = this.held[0]) {
+    for (let item = this.held[0]; item && item.kind !== 'paste'; item = this.held[0]) {
       if (item.kind === 'text') {
         text += item.text
       } else {
@@ -225,7 +249,13 @@ export class HeldSimulatorInput {
       this.send(frames, sinks)
     }
     if (text) {
-      this.type(text)
+      this.runText(() => sinks.typeText(text))
+    } else {
+      const next = this.held[0]
+      if (next?.kind === 'paste') {
+        this.held.shift()
+        this.runText(next.send, next.cancel)
+      }
     }
   }
 }
