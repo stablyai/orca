@@ -32,6 +32,13 @@ export class DaemonHelloTimeoutError extends DaemonConnectionError {
   }
 }
 
+/** Only the app's own timer throws this: nothing accepted the connection, as when a hung daemon has used up its Windows pipe instances. */
+export class DaemonConnectTimeoutError extends DaemonConnectionError {
+  constructor() {
+    super('connect_timeout')
+  }
+}
+
 /** A create and its cancel both went unanswered, so the daemon is stuck rather than slow. */
 export class DaemonUnresponsiveError extends DaemonRequestTimeoutError {
   readonly connectionErrorCode = 'daemon_unavailable'

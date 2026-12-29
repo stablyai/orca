@@ -168,7 +168,12 @@ export default function LinkedFolderList({
           <RefreshCw className="size-3" />
         </HeaderButton>
       </div>
-      <ScrollArea className="min-h-0 flex-1" viewportRef={setScroller} viewportClassName="h-full">
+      <ScrollArea
+        className="min-h-0 flex-1"
+        viewportRef={setScroller}
+        scrollbarClassName="w-2"
+        viewportClassName="h-full"
+      >
         {entries.length === 0 ? (
           <FileExplorerTreeStatus
             isLoading={!loaded}

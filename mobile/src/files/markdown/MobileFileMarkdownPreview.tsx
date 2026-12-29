@@ -1,4 +1,5 @@
 import { withFrontMatterAsCode } from './mobile-markdown-front-matter'
+import { markdownImageLocalPath } from './mobile-markdown-image-source'
 import { MobileMarkdownPreviewImage } from './MobileMarkdownPreviewImage'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
@@ -26,7 +27,8 @@ type Props = {
   connected: boolean
   worktreeId?: string
   initialLine?: number
-  onOpenFile?: (pathText: string) => void
+  initialAnchor?: string
+  onOpenFile?: (pathText: string, anchor?: string) => void
 }
 
 export function MobileFileMarkdownPreview({
@@ -36,6 +38,7 @@ export function MobileFileMarkdownPreview({
   truncated,
   byteLength,
   initialLine,
+  initialAnchor,
   client,
   connected,
   worktreeId,
@@ -46,6 +49,7 @@ export function MobileFileMarkdownPreview({
   const scrollRef = useRef<ScrollViewInstance>(null)
   return mode === 'preview' ? (
     <ScrollView
+      key={relativePath}
       ref={scrollRef}
       style={styles.scroll}
       contentContainerStyle={[
@@ -59,12 +63,13 @@ export function MobileFileMarkdownPreview({
         textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
         onOpenFile={onOpenFile}
         scrollView={scrollRef}
+        initialAnchor={initialAnchor}
         documentImages={worktreeId !== undefined}
         renderImage={
           worktreeId
             ? (href, alt, width, layout) => {
                 if (!/^https?:\/\//i.test(href)) {
-                  const kind = classifyMobileArtifact((href.split(/[?#]/, 1)[0] ?? '').trim())
+                  const kind = classifyMobileArtifact(markdownImageLocalPath(href))
                   if (kind !== 'image' && kind !== 'vector') {
                     return null
                   }

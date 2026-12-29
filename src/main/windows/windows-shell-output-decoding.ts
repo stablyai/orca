@@ -23,13 +23,33 @@ function readWindowsOemDecoder(): TextDecoder | null {
   return windowsOemDecoder
 }
 
+function isValidCutUtf8Prefix(bytes: Buffer, start: number, length: number): boolean {
+  const lead = bytes[start]
+  if (lead < 0xc2 || lead > 0xf4) {
+    return false
+  }
+  const characterLength = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : 2
+  if (characterLength <= length) {
+    return false
+  }
+  if (length === 1) {
+    return true
+  }
+  const second = bytes[start + 1]
+  return !(
+    (lead === 0xe0 && second < 0xa0) ||
+    (lead === 0xed && second >= 0xa0) ||
+    (lead === 0xf0 && second < 0x90) ||
+    (lead === 0xf4 && second >= 0x90)
+  )
+}
+
 // Output cut mid-character by a kill or flush stays UTF-8 rather than turning its whole line into OEM text.
 function isUtf8BeforeCutCharacter(bytes: Buffer): boolean {
   for (let length = 1; length <= Math.min(3, bytes.length); length++) {
-    const byte = bytes[bytes.length - length]
-    if ((byte & 0xc0) !== 0x80) {
-      const characterLength = byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : byte >= 0xc0 ? 2 : 1
-      const cutLength = characterLength > length ? length : 0
+    const start = bytes.length - length
+    if ((bytes[start] & 0xc0) !== 0x80) {
+      const cutLength = isValidCutUtf8Prefix(bytes, start, length) ? length : 0
       return isUtf8(bytes.subarray(0, bytes.length - cutLength))
     }
   }

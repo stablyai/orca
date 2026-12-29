@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
+import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { StructuredAgentDefinition } from '../providers/structured-agent-definition'
 import {
   confirmedCurrentOptions,
@@ -45,7 +46,9 @@ export function structuredAgentSessionCurrentOptions({
     model,
     storedEffort,
     restingOptions,
-    split ? { models: reported.models, override } : undefined
+    split || agent === 'antigravity'
+      ? { models: reported.models, override: split ? override : undefined }
+      : undefined
   )
   // Shown and sent, never saved; the answer at rest withholds it under launch arguments.
   const standIn = level === restingOptions.current.effort ? level : undefined
@@ -67,6 +70,11 @@ export function structuredAgentSessionCurrentOptions({
         ? reported.current.effort
         : savedEffectiveEffort({ model, effort: reported.current.effort }, agent, restingOptions)
             .effort),
+    // Unsaved, what the agent runs wins over the answer at rest, which can only say off.
+    ultracode:
+      saved.ultracode === undefined && saved.effort !== ULTRACODE_EFFORT
+        ? (reported.current.ultracode ?? selected.current.ultracode)
+        : selected.current.ultracode,
     // A running model's Fast says nothing about another selected model, which keeps its own default.
     fastMode:
       selected.current.fastMode ??
@@ -89,7 +97,14 @@ export function structuredAgentSessionCurrentOptions({
       ? displayDefault !== undefined || selected.current.defaulted?.includes(key) === true
       : reported.current.defaulted?.includes(key) === true
   const acceptedInputSources: AgentSessionAcceptedInputSources = {}
-  for (const key of ['model', 'effort', 'fastMode', 'serviceTier', 'interactionMode'] as const) {
+  for (const key of [
+    'model',
+    'effort',
+    'ultracode',
+    'fastMode',
+    'serviceTier',
+    'interactionMode'
+  ] as const) {
     if (current[key] !== undefined && saved[key] !== undefined) {
       acceptedInputSources[key] = 'saved'
     }
@@ -119,9 +134,9 @@ function currentEffort(
   model: string | undefined,
   effort: string | undefined,
   resting: StructuredAgentSessionRestingOptions,
-  variant: { models: AgentSessionOptionsResult['models']; override: string | undefined } | undefined
+  menu: { models: AgentSessionOptionsResult['models']; override: string | undefined } | undefined
 ): ReturnType<typeof savedEffectiveEffort> {
-  const override = variant?.override
+  const override = menu?.override
   if (
     override &&
     override !== effort &&
@@ -135,9 +150,9 @@ function currentEffort(
     }
   }
   const saved = savedEffectiveEffort({ model, effort }, agent, resting)
-  if (saved.effort || !variant || !effort) {
+  if (saved.effort || !menu || !effort) {
     return saved
   }
-  const live = variant.models.find((row) => row.id === model)
+  const live = menu.models.find((row) => row.id === model)
   return live?.efforts.some((level) => level.value === effort) ? { effort } : {}
 }

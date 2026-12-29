@@ -1,5 +1,6 @@
 // Open conversations with queued sends always need delivery; opening also wakes leftover recovery.
 
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { syncStructuredSessionLocationFromStore } from '../host/structured-agent-session-host-tabs'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
@@ -136,8 +137,53 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     isDisposed: () => loop.isDisposed,
     logger: deps.logger
   })
+  let nextReplacementWaitVersion = 0
+  const replacementWaitVersion = new Map<string, number>()
+  const replacementWaiters = new Map<string, Set<() => void>>()
+  const notifyReplacementWaiters = (sessionId: string): void => {
+    replacementWaitVersion.set(sessionId, ++nextReplacementWaitVersion)
+    const waiters = replacementWaiters.get(sessionId)
+    if (!waiters) {
+      return
+    }
+    replacementWaiters.delete(sessionId)
+    for (const wake of waiters) {
+      wake()
+    }
+  }
+  const permissionReplacementWait = {
+    version: (sessionId: string) => replacementWaitVersion.get(sessionId) ?? 0,
+    wait: async (sessionId: string, sinceVersion: number, signal?: AbortSignal): Promise<void> => {
+      if (
+        !sessions.has(sessionId) ||
+        (replacementWaitVersion.get(sessionId) ?? 0) !== sinceVersion
+      ) {
+        return
+      }
+      let resolveWait!: () => void
+      const pending = new Promise<void>((resolve) => {
+        resolveWait = resolve
+      })
+      let waiters = replacementWaiters.get(sessionId)
+      if (!waiters) {
+        waiters = new Set()
+        replacementWaiters.set(sessionId, waiters)
+      }
+      waiters.add(resolveWait)
+      try {
+        await waitForPromiseWithSignal(pending, signal)
+      } finally {
+        const current = replacementWaiters.get(sessionId)
+        current?.delete(resolveWait)
+        if (current?.size === 0) {
+          replacementWaiters.delete(sessionId)
+        }
+      }
+    }
+  }
   const loop = new StructuredAgentSessionDeliveryLoop({
     activityChanged: (id) => sessions.get(id)?.workChanged?.(),
+    onWake: notifyReplacementWaiters,
     onParked: offAccount.retryIfPending,
     sessions,
     adapter: deps.adapter,
@@ -145,13 +191,19 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     serialize: input.serialize,
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
-    stopPermissionTransitionChild: (id, evictedBy, next) => {
+    stopPermissionTransitionChild: (id, evictedBy, next, onlyIf) => {
       const onEvicted =
         evictedBy === 'input-account' && !deps.adapter.launchAuthRetired?.(id)
           ? liveAccountPolicy(deps, id, sessions.get(id)?.child ?? null, next)?.accountReplaced
           : undefined
-      return input.stopAgent(id, { cause: 'evict', evictedBy, onEvicted })
+      return input.stopAgent(id, {
+        cause: 'evict',
+        evictedBy,
+        onEvicted,
+        ...(onlyIf ? { onlyIf } : {})
+      })
     },
+    permissionReplacementWait,
     retireOutgrownChild,
     childOnOtherAccount: (id, next) => otherAccount(deps, sessions, id, next),
     switchForSubmission: switchHooks.switchForSubmission,
@@ -288,12 +340,22 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     loop,
     pendingGoneRunRepairs,
     closed: (sessionId: string) => {
+      notifyReplacementWaiters(sessionId)
+      replacementWaitVersion.delete(sessionId)
       switchHooks.clearSession(sessionId)
       keptOpens.closed(sessionId)
       offAccount.clear(sessionId)
     },
+    notifyWorkCleared: (sessionId: string) => {
+      notifyReplacementWaiters(sessionId)
+      const journal = sessions.get(sessionId)?.journal
+      if (journal) {
+        commitWakes.afterCommit(sessionId, journal)
+      }
+    },
     hasPendingWake: commitWakes.hasPendingWake,
     afterCommit: (sessionId: string, journal: AgentSessionJournal) => {
+      notifyReplacementWaiters(sessionId)
       pendingGoneRunRepairs.onCommit(sessionId, journal)
       commitWakes.afterCommit(sessionId, journal)
       if (!loop.isRunning(sessionId)) {
@@ -301,6 +363,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       }
     },
     afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => {
+      notifyReplacementWaiters(sessionId)
       input.clientDelivery.publishStatusAndSettlement(sessionId)
       commitWakes.afterCommit(sessionId, journal)
       offAccount.retryIfPending(sessionId)
@@ -312,6 +375,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     retryOffAccount: offAccount.retryIfPending,
     noteOffAccountCommit: offAccount.noteCommitWhileRetrying,
     dispose: () => {
+      for (const sessionId of replacementWaiters.keys()) {
+        notifyReplacementWaiters(sessionId)
+      }
       ;[offAccount, switchHooks, loop, keptOpens, pendingGoneRunRepairs].forEach((d) => d.dispose())
       stopResettling()
     },
