@@ -3,6 +3,7 @@ import { Check, LoaderCircle, X } from 'lucide-react'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useStructuredAgentSessionRead } from '../../native-chat/session/structured/read/use-structured-agent-session-read'
 import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { nativeChatToolRowVerb } from '../../native-chat/tools/lines/native-chat-tool-line-label'
@@ -125,7 +126,10 @@ export function BotLookSteps({
           <StepIcon step={step} />
           <span className="min-w-0 flex-1 truncate">{stepText(step)}</span>
           {step.state === 'running' ? (
-            <LoaderCircle className="size-3 shrink-0 animate-spin" />
+            <AgentWorkingSpinner
+              size={12}
+              classic={<LoaderCircle className="size-3 shrink-0 animate-spin" />}
+            />
           ) : step.state === 'failed' ? (
             <X className="size-3 shrink-0" />
           ) : (

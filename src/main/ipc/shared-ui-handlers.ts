@@ -1,4 +1,5 @@
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { Store } from '../persistence/loading-store/store'
@@ -6,6 +7,27 @@ import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/qui
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import { updateStoreUIWithHookTrust } from '../runtime/client/mutate-trusted-orca-hooks'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+
+const hostFields = ['botSidebarFolders', 'threadNotificationSnoozes'] as const
+
+/** Host-only writes should not make every renderer rebuild its repo state. */
+export function onlyHostUIChanged(previous: PersistedUIState, next: PersistedUIState): boolean {
+  if (
+    !hostFields.some(
+      (key) =>
+        previous[key] !== next[key] || Object.hasOwn(previous, key) !== Object.hasOwn(next, key)
+    )
+  ) {
+    return false
+  }
+  const before = { ...previous }
+  const after = { ...next }
+  for (const key of hostFields) {
+    delete before[key]
+    delete after[key]
+  }
+  return persistedUIValuesEqual(before, after)
+}
 
 /** The main window's `ui:set`, whichever process answers it. */
 export async function applyMainWindowUIUpdate(

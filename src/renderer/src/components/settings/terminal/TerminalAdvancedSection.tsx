@@ -208,6 +208,10 @@ export function TerminalAdvancedSection({
                       if (e.key === 'Enter') {
                         void commitScrollbackRowsDraft()
                       }
+                      if (e.key === 'Escape' && scrollbackRowsDraft !== String(scrollbackRows)) {
+                        e.preventDefault()
+                        setScrollbackRowsDraft(String(scrollbackRows))
+                      }
                     }}
                     className="number-input-clean w-24 tabular-nums"
                   />
@@ -306,6 +310,7 @@ export function TerminalAdvancedSection({
         >
           <SettingsRow
             alignTop
+            setting="terminalWindowsPowerShellImplementation"
             label={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
             description={
               pwshAvailable ? (
