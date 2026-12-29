@@ -42,10 +42,11 @@ export function useHostProjectRemoval(args: {
   clientForRow: (item: Worktree) => RpcClient | null
   fetchWorktrees: (options?: FetchWorktreesOptions) => Promise<void>
   hostCapabilities: readonly string[]
+  hostStatusKnown: boolean
   hostId: string | undefined
   state: HostScreenState
 }) {
-  const { clientForRow, fetchWorktrees, hostCapabilities, hostId, state } = args
+  const { clientForRow, fetchWorktrees, hostCapabilities, hostStatusKnown, hostId, state } = args
   const { setActionError, setLastKnownWorktrees, setServerWorkspaces, setWorktrees } = state
   const queryClient = useQueryClient()
   const desktopAdmits = hostCapabilities.includes(MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY)
@@ -65,13 +66,15 @@ export function useHostProjectRemoval(args: {
         serverGates === null || (serverGates.statusReadable && !serverGates.statusPending)
       const serverAdmits =
         serverGates?.hostCapabilities.includes(MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY) ?? true
-      const outdatedHost = !desktopAdmits
-        ? target.desktopName
-        : serverKnown && !serverAdmits
-          ? target.hostName
-          : null
+      const outdatedHost = !hostStatusKnown
+        ? null
+        : !desktopAdmits
+          ? target.desktopName
+          : serverKnown && !serverAdmits
+            ? target.hostName
+            : null
       const rowClient = clientForRow(row)
-      if (outdatedHost !== null || !serverKnown || !rowClient) {
+      if (outdatedHost !== null || !hostStatusKnown || !serverKnown || !rowClient) {
         triggerError()
         setActionError(
           outdatedHost !== null
@@ -81,7 +84,7 @@ export function useHostProjectRemoval(args: {
                 { host: outdatedHost }
               )
             : t('hostScreen.removeProject.unreachable', '{{host}} can’t be reached right now.', {
-                host: target.hostName
+                host: hostStatusKnown ? target.hostName : target.desktopName
               })
         )
         return
@@ -130,7 +133,7 @@ export function useHostProjectRemoval(args: {
         }
       }
     },
-    [desktopAdmits, clientForRow, fetchWorktrees, queryClient]
+    [desktopAdmits, hostStatusKnown, clientForRow, fetchWorktrees, queryClient]
   )
 
   return { removeProject }

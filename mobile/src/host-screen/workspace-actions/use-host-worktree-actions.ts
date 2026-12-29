@@ -41,6 +41,8 @@ export function useHostWorktreeActions(args: {
   fetchWorktrees: (options?: { allowDuringModal?: boolean; serverRows?: boolean }) => Promise<void>
   forgetHostClient: ReturnType<typeof useForgetHostClient>
   hostCapabilities: readonly string[]
+  /** The desktop's status has been read; before that its capabilities are unknown, not missing. */
+  hostStatusKnown: boolean
   hostId: string | undefined
   onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
   pathname: string
@@ -54,6 +56,7 @@ export function useHostWorktreeActions(args: {
     fetchWorktrees,
     forgetHostClient,
     hostCapabilities,
+    hostStatusKnown,
     hostId,
     onRowTaken,
     pathname,
@@ -329,7 +332,14 @@ export function useHostWorktreeActions(args: {
 
   return {
     ...worktreeDelete,
-    ...useHostProjectRemoval({ clientForRow, fetchWorktrees, hostCapabilities, hostId, state }),
+    ...useHostProjectRemoval({
+      clientForRow,
+      fetchWorktrees,
+      hostCapabilities,
+      hostStatusKnown,
+      hostId,
+      state
+    }),
     ...rowWrites,
     handleRemoveHost,
     leaveHost,

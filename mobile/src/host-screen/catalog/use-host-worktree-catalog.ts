@@ -142,6 +142,10 @@ export function useHostWorktreeCatalog(args: {
   const appliedCatalogReadAt = useRef(0)
   // The first page drawn while the full catalog was out, until a confirmed catalog replaces it.
   const firstPageRef = useRef<Worktree[] | null>(null)
+  // A hold belongs to the host whose removal failed; another host's reads must not spend it.
+  useEffect(() => {
+    heldActionErrorReads.current = 0
+  }, [hostId])
   // Even unchanged replies reassert host truth over optimistic local edits.
   useEffect(() => {
     const confirmedSnapshot = catalog.data

@@ -53,6 +53,7 @@ function mountHome() {
         fetchWorktrees: async () => {},
         forgetHostClient: mountFixture<Args['forgetHostClient']>(() => {}),
         hostCapabilities: [],
+        hostStatusKnown: true,
         // Without a host id the hook leaves the phone's own pin store alone.
         hostId: undefined,
         onRowTaken: () => {},

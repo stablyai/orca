@@ -77,6 +77,9 @@ export function HostScreenOverlays({
     if (statusTarget !== null) {
       setStatusTarget(null)
     }
+    if (removeProjectTarget !== null) {
+      setRemoveProjectTarget(null)
+    }
     if (handOffChoices !== null) {
       setHandOffChoices(null)
     }
@@ -164,7 +167,9 @@ export function HostScreenOverlays({
             <ProjectRemoveConfirmSheet
               projectName={actionTarget.repo}
               hostName={actionHostName}
-              waiting={actionServer.server?.gates.statusPending === true}
+              waiting={
+                controller.hostStatusPending || actionServer.server?.gates.statusPending === true
+              }
               onCancel={() => setRemoveProjectTarget(null)}
               onRemove={() => {
                 void actions.removeProject(
