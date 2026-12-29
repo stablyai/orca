@@ -12,6 +12,7 @@ import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
 } from '../../../../../shared/workspace/identity/workspace-scope'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
@@ -22,6 +23,7 @@ import {
   workspaceIdsNamedByPartition
 } from '../../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
 import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../../shared/workspace-session/workspace-session-browser-dedupe'
+import { ownWorkspaceEntries } from '../ownership/own-workspace-entries'
 import { mergeWorkspaceSessionsWithHostShadow } from './workspace-session-host-contention'
 
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
@@ -46,6 +48,8 @@ export type WorkspaceSessionHostRead = {
   runtimeHostIdByWorkspaceSessionKey: Record<string, ExecutionHostId>
   contestedHostWorkspaceSessions: HostSessionSlices
   contestedPrimaryHostBySessionKey: Record<string, ExecutionHostId>
+  /** Session keys whose terminal tabs came from a runtime partition, not merely some other field. */
+  serverSavedTerminalKeys: ReadonlySet<string>
   /** Runtime partitions this read actually loaded, so a later write may speak for all of their rows. */
   hydratedRuntimeSessionHostIds: ExecutionHostId[]
   /** Raw main-owned partitions (`local` and `ssh:*`) returned by `session:get` for initial-save diffing. */
@@ -109,6 +113,9 @@ function buildRuntimeHostIdByWorkspaceSessionKey(
   const ambiguous = new Set<string>()
   for (const [hostId, slice] of nonLocalHostSessionEntries(slices)) {
     for (const worktreeId of collectWorkspaceSessionKeysFromHostSession(slice)) {
+      if (isFloatingWorkspaceId(worktreeId)) {
+        continue
+      }
       if (owners[worktreeId] && owners[worktreeId] !== hostId) {
         ambiguous.add(worktreeId)
         delete owners[worktreeId]
@@ -118,6 +125,19 @@ function buildRuntimeHostIdByWorkspaceSessionKey(
     }
   }
   return owners
+}
+
+function serverSavedTerminalKeys(
+  slices: HostSessionSlices,
+  primaryHostBySessionKey: Readonly<Record<string, ExecutionHostId>>
+): Set<string> {
+  return new Set(
+    nonLocalHostSessionEntries(slices).flatMap(([hostId, slice]) =>
+      ownWorkspaceEntries(slice.tabsByWorktree)
+        .filter(([key, tabs]) => tabs.length > 0 && primaryHostBySessionKey[key] === hostId)
+        .map(([key]) => key)
+    )
+  )
 }
 
 export function listKnownRuntimeHostIds(
@@ -265,6 +285,7 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     runtimeHostIdByWorkspaceSessionKey: buildRuntimeHostIdByWorkspaceSessionKey(merged.slices),
     contestedHostWorkspaceSessions: shadow,
     contestedPrimaryHostBySessionKey: primaryHostBySessionKey,
+    serverSavedTerminalKeys: serverSavedTerminalKeys(merged.slices, primaryHostBySessionKey),
     hydratedRuntimeSessionHostIds: [...runtimeHostIds].filter((hostId) => slices[hostId]),
     hydratedMainOwnedSessionsByHost
   }

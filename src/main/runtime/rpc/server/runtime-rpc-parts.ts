@@ -20,7 +20,7 @@ import { createOwnerPairingAdminContext } from './pairing/pairing-offer-requests
 import { RUNTIME_METADATA_OWNERSHIP_POLL_MS } from './runtime-metadata-ownership-watch'
 import { RuntimeMetadataPublication } from './runtime-metadata-publication'
 import { RuntimeRpcLifecycle } from './runtime-rpc-lifecycle'
-import { KEEPALIVE_INTERVAL_MS, LONG_POLL_CAP } from './runtime-rpc-long-poll'
+import { KEEPALIVE_INTERVAL_MS } from './runtime-rpc-long-poll'
 import { DEFAULT_WS_PORT, type OrcaRuntimeRpcServerOptions } from './runtime-rpc-pairing-types'
 import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
 import { ShareDeviceRequests } from './share-device-requests'
@@ -49,7 +49,6 @@ export function createRuntimeRpcParts({
   onRemoteRuntimeClientReady,
   webClientRoot,
   keepaliveIntervalMs = KEEPALIVE_INTERVAL_MS,
-  longPollCap = LONG_POLL_CAP,
   metadataOwnershipPollMs = RUNTIME_METADATA_OWNERSHIP_POLL_MS,
   fenceUntilCommitted = false,
   methods
@@ -66,12 +65,12 @@ export function createRuntimeRpcParts({
   ])
   const authToken = randomBytes(24).toString('hex')
   const buildError: BuildRpcError = (id, code, message) =>
-    errorResponse(id, { runtimeId: runtime.getRuntimeId() }, code, message)
+    errorResponse(id, { runtimeId: runtime.parts.host.getRuntimeId() }, code, message)
   const admission = new ClientAdmission(fenceUntilCommitted, {
-    runtimeId: () => runtime.getRuntimeId(),
+    runtimeId: () => runtime.parts.host.getRuntimeId(),
     isStreamingMethod: (method) => streamingMethods.has(method)
   })
-  const longPolls = new LongPollAdmission(longPollCap)
+  const longPolls = new LongPollAdmission()
   const transports = new LiveTransports()
   const metadata = new RuntimeMetadataPublication(
     { userDataPath, pid, authToken, pollIntervalMs: metadataOwnershipPollMs },
@@ -118,7 +117,8 @@ export function createRuntimeRpcParts({
     admission,
     sockets,
     serverRelay,
-    cleanupSubscriptions: (connectionId) => runtime.cleanupSubscriptionsForConnection(connectionId)
+    cleanupSubscriptions: (connectionId) =>
+      runtime.parts.events.subscriptions.cleanupForConnection(connectionId)
   })
   const listener: WebSocketListener = new WebSocketListener(
     {
@@ -136,7 +136,7 @@ export function createRuntimeRpcParts({
   )
 
   const dispatchAborts = new WebSocketDispatchAborts()
-  const stagedReplies = new RuntimeRpcStagedReplies(() => runtime.getRuntimeId())
+  const stagedReplies = new RuntimeRpcStagedReplies(() => runtime.parts.host.getRuntimeId())
   const localRequests = new LocalRpcRequests({
     authToken,
     admission,
@@ -195,6 +195,7 @@ export function createRuntimeRpcParts({
     pairedDeviceContexts,
     dispatcher,
     runtime,
+    workspaces: runtime.parts.workspaces,
     buildError
   })
   const socketEvents = new ClientSocketEvents({
@@ -209,8 +210,9 @@ export function createRuntimeRpcParts({
     binaryStreams,
     desktopClients,
     remoteClientReady: onRemoteRuntimeClientReady,
-    placeUnshownTerminals: () => void placeUnshownLiveTerminalsBestEffort(runtime),
+    placeUnshownTerminals: () => void placeUnshownLiveTerminalsBestEffort(runtime.parts.queries),
     forgetPeerViewPicks: (device) => forgetPeerViewPicks(runtime, device),
+    sidebar: runtime.parts.sidebar,
     runtime
   })
 

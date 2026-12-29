@@ -1,3 +1,4 @@
+import { automationRunPlaces, type AutomationRunPlace } from './dispatch/automation-run-place'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import type { Store } from '../persistence/loading-store/store'
 import {
@@ -27,7 +28,7 @@ import { createAutomationRunWriter, type CancellableRunWriter } from './run-hist
 import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
   canDispatchTo,
-  describeScheduledTickRefusal,
+  describeAdmissionRefusal,
   recordRefusedAutomationRun
 } from './dispatch/dispatch-refusal'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
@@ -57,6 +58,8 @@ export class AutomationService {
   /** Settled by the first admitted pass: held rows rerun within Grace, stranded owners hear of it. */
   private restartCatchUp: RestartCatchUp | null = null
   private readonly automationLanes = new Map<string, Promise<void>>()
+  private readonly precheckingRuns = new Map<string, { runId: string; abort: AbortController }>()
+  private readonly precheckRemovals = new Map<string, Promise<void>>()
   /** Shares this service's lanes and tick; `drain` closes unused completed run terminals. */
   readonly runTerminalRetention: RunTerminalRetention | null
   /** A bot's waits: their cards in its Chat, their expiry and removal. */
@@ -118,6 +121,13 @@ export class AutomationService {
     this.completionWatcher?.dispose()
     clearInterval(this.timer ?? undefined)
     this.timer = null
+  }
+
+  /** Empty when a manual run would start nothing on this computer or has no valid target. */
+  manualRunPlaces(automationId: string): AutomationRunPlace[] {
+    const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
+    const target = automation && this.resolveTarget(automation)
+    return automation && target?.ok ? automationRunPlaces(this.store, automation, target) : []
   }
 
   /** With `rerunRunId`, retries that finished run for its own time and event. */
@@ -262,12 +272,12 @@ export class AutomationService {
       runs: this.runs,
       wakeGateDelayMs,
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
-      describeRefusal: (target) => {
+      describeRefusal: (target, automation, trigger) => {
         const canDispatch = canDispatchTo(
           { repo: Boolean(this.availableLauncher()), bot: Boolean(this.opts.botDispatcher) },
           target
         )
-        return describeScheduledTickRefusal(this.store, { target, canDispatch })
+        return describeAdmissionRefusal(this.store, automation, trigger, { target, canDispatch })
       },
       resolveTarget: this.resolveTarget,
       dispatch: (automation, run, target) =>
@@ -293,6 +303,26 @@ export class AutomationService {
     return runKeyedSerializedOperation(this.automationLanes, automationId, operation)
   }
 
+  /** A delete during a precheck must take effect before that check can start an agent. */
+  runAutomationRemoval<T>(
+    automationId: string,
+    operation: (precheckingRunId?: string) => Promise<T>
+  ): Promise<T> {
+    const prechecking = this.precheckingRuns.get(automationId)
+    if (!prechecking) {
+      return this.runInAutomationLane(automationId, operation)
+    }
+    return runKeyedSerializedOperation(this.precheckRemovals, automationId, async () => {
+      try {
+        return await operation(prechecking.runId)
+      } finally {
+        if (!this.store.listAutomations().some((entry) => entry.id === automationId)) {
+          prechecking.abort.abort(new Error('The automation was removed during its precheck.'))
+        }
+      }
+    })
+  }
+
   private requestDispatch(
     automation: Automation,
     run: AutomationRun,
@@ -316,15 +346,23 @@ export class AutomationService {
           resolveTarget: this.resolveTarget,
           ...(this.opts.onRunRefused ? { onRunRefused: this.opts.onRunRefused } : {}),
           onLaunchTimedOut: () => this.opts.onRunNotLaunched?.(automation),
-          runPrecheck: (signal) =>
-            runAutomationRequestPrecheck(
+          runPrecheck: (signal) => {
+            const abort = new AbortController()
+            this.precheckingRuns.set(automation.id, { runId: run.id, abort })
+            return runAutomationRequestPrecheck(
               this.store,
               automation.id,
               run.id,
               this.resolveTarget,
-              signal,
-              this.opts.botPrecheckHomeOf
-            ),
+              AbortSignal.any([signal, abort.signal]),
+              this.opts.botPrecheckHomeOf,
+              this.opts.botPrecheckRefusal
+            )
+          },
+          finishPrecheck: async () => {
+            this.precheckingRuns.delete(automation.id)
+            await this.precheckRemovals.get(automation.id)
+          },
           markDispatchResult: (result) => this.markDispatchResult(result),
           watchRun: (dispatched) => this.completionWatcher?.watch(dispatched)
         },

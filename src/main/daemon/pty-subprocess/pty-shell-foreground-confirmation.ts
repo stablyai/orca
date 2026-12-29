@@ -1,4 +1,5 @@
 import type * as pty from 'node-pty'
+import { confirmDarwinIdleShell } from './darwin-idle-shell'
 import { confirmLinuxIdleShell } from './linux-idle-shell'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
 import { confirmShellForegroundProcess } from '../../providers/foreground/agent-process'
@@ -20,6 +21,13 @@ export async function confirmPtyShellForeground(
     return (
       !!args.shellPath &&
       (await confirmLinuxIdleShell(args.process.pid, args.shellPath)) &&
+      !args.isDead()
+    )
+  }
+  if (context === 'idle' && process.platform === 'darwin') {
+    return (
+      !!args.shellPath &&
+      (await confirmDarwinIdleShell(args.process, args.shellPath)) &&
       !args.isDead()
     )
   }

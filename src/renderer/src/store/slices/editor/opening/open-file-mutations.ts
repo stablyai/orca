@@ -1,3 +1,4 @@
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { notifyEditorFileChosen } from './editor-file-chosen'
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import {
@@ -121,6 +122,9 @@ export function createOpenFileMutations(
             : s.activeFileIdByWorktree
         }
       })
+      if (opts?.recordFocus !== false) {
+        noteUserFilePick(fileId)
+      }
       notifyEditorFileChosen(fileId)
       const state = get()
       const worktreeId = targetWorktreeId ?? file.worktreeId ?? state.activeWorktreeId

@@ -1,4 +1,4 @@
-import type { SavedPortForward } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SavedPortForward } from '#shared/remote-runtime/ssh/ssh-types'
 
 export type ForwardMapping = Pick<SavedPortForward, 'localPort' | 'remoteHost' | 'remotePort'>
 

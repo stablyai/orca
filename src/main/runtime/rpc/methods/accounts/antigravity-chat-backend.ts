@@ -33,13 +33,14 @@ import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
 } from '../../../../wsl/discovery/wsl-default-distro'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 const CHAT_BACKEND_WAIT_MS = 1_500
 const LAUNCH_HOME_WAIT_MS = 1_000
 
 /** The agy new chats on this host would run, found where launches look; bare when absent. */
 async function hostAgyInput(runtime: OrcaRuntimeService) {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   const started = antigravityLaunchSettingsSignature(settings)
   const env = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
   // Someone is looking (a chat or Settings), so agy may be started once to answer.
@@ -50,7 +51,8 @@ async function hostAgyInput(runtime: OrcaRuntimeService) {
     settings,
     { startsProgram: true }
   )
-  return antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) === started
+  return antigravityLaunchSettingsSignature(runtime.parts.host.requireStore().getSettings()) ===
+    started
     ? input
     : null
 }
@@ -60,7 +62,7 @@ async function hostChatRoute(
   runtime: OrcaRuntimeService,
   input?: Awaited<ReturnType<typeof hostAgyInput>>
 ) {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   const orcaHome = !savedChatAuthIsPersonal(settings.antigravityChatAuth)
   // Enterprise runs on Orca's home but with agy's login, so its sign-in is read too.
   if (orcaHome && !savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)) {
@@ -70,7 +72,7 @@ async function hostChatRoute(
   const isCurrent = () =>
     Boolean(
       agy &&
-      antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) ===
+      antigravityLaunchSettingsSignature(runtime.parts.host.requireStore().getSettings()) ===
         antigravityLaunchSettingsSignature(agy.settings)
     )
   return {
@@ -119,11 +121,16 @@ export function sharedAgyLaunchHome(
 
 /** agy in the terminal and on agy's own home starts with the shell's AGY_ADC_AUTH. */
 async function agyLaunchUsesAdc(runtime: OrcaRuntimeService): Promise<boolean> {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   return envSelectsAgyAdcAuth(
     await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
   )
 }
+
+type Adds<Field extends keyof AntigravityAccountState> = AddedReplyField<
+  AntigravityAccountState,
+  Field
+>
 
 /** Adds whether new chats on this host run on agy, and so on the account these rows switch. */
 export async function withAntigravityChatBackend(
@@ -137,7 +144,7 @@ export async function withAntigravityChatBackend(
     const resolved =
       trimmed || (await resolveWslDefaultDistro().catch(() => UNRESOLVED_WSL_DEFAULT))
     return typeof resolved === 'string' && resolved
-      ? { ...state, resolvedWslDistro: resolved }
+      ? ({ ...state, resolvedWslDistro: resolved } satisfies Adds<'resolvedWslDistro'>)
       : state
   }
   // Found as a launch finds it (PATH, then Google's install folders), on the host, not in WSL.
@@ -147,7 +154,9 @@ export async function withAntigravityChatBackend(
     null
   )
   const installed =
-    input && !input.commandResolutionError ? { agyInstalled: isAbsolute(input.command) } : {}
+    input && !input.commandResolutionError
+      ? ({ agyInstalled: isAbsolute(input.command) } satisfies Adds<'agyInstalled'>)
+      : {}
   // A cold agy check takes seconds; the rows don't wait for it, and a later refresh shows it.
   const [route, adc] = await Promise.all([
     withTimeout(
@@ -166,12 +175,14 @@ export async function withAntigravityChatBackend(
   ])
   const stillCurrent =
     !input ||
-    antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) ===
+    antigravityLaunchSettingsSignature(runtime.parts.host.requireStore().getSettings()) ===
       antigravityLaunchSettingsSignature(input.settings)
   if (!stillCurrent) {
     return state
   }
-  const withAdc: AntigravityAccountState = adc ? { ...state, agyAdcAuth: true } : state
+  const withAdc: AntigravityAccountState = adc
+    ? ({ ...state, agyAdcAuth: true } satisfies Adds<'agyAdcAuth'>)
+    : state
   if (route === null) {
     return { ...withAdc, ...installed }
   }
@@ -182,9 +193,9 @@ export async function withAntigravityChatBackend(
     ...installed,
     chatUsesAgy: agy === 'signedIn',
     chatAgySignedOut: agy === 'signedOut',
-    ...(route.orcaHome ? { chatKeyOnAgy: true } : {}),
-    ...(version ? { chatAgyVersion: version } : {})
-  }
+    ...(route.orcaHome ? ({ chatKeyOnAgy: true } satisfies Adds<'chatKeyOnAgy'>) : {}),
+    ...(version ? ({ chatAgyVersion: version } satisfies Adds<'chatAgyVersion'>) : {})
+  } satisfies Adds<'chatUsesAgy' | 'chatAgySignedOut'>
 }
 
 /** A running `agy acp` may keep the login it started with, so idle chats on agy stop and resume on
@@ -204,7 +215,9 @@ export function restartIdleAgyChats(target: AntigravityAccountTarget): void {
   }
   for (const id of host.loadedSessionIds()) {
     const home =
-      host.sessionAgent(id) === 'antigravity' ? host.childAccountHome(id, true) : undefined
+      host.reads.sessionAgent(id) === 'antigravity'
+        ? host.reads.childAccountHome(id, true)
+        : undefined
     // Orca's homes use agy's Google login too (Enterprise, the retired server's chats).
     if (home && (isAntigravityHostAccountHome(home) || isAntigravityAgyOrcaAccountHome(home))) {
       void host.releaseIdleSession(id, true).catch((error: unknown) => {
@@ -231,7 +244,10 @@ export function evictRemovedAgyAccount<T>(
     return state
   }
   for (const id of host.loadedSessionIds()) {
-    if (host.reads.childAccountKey(id) === accountId && host.sessionAgent(id) === 'antigravity') {
+    if (
+      host.reads.childAccountKey(id) === accountId &&
+      host.reads.sessionAgent(id) === 'antigravity'
+    ) {
       void host.releaseIdleSession(id, true, accountId).catch((error: unknown) => {
         console.warn('[antigravity] an idle chat kept the removed account:', error)
       })
@@ -248,7 +264,7 @@ export async function releaseIdleAntigravityChats(reason: string): Promise<void>
   if (!host) {
     return
   }
-  const ids = host.loadedSessionIds().filter((id) => host.sessionAgent(id) === 'antigravity')
+  const ids = host.loadedSessionIds().filter((id) => host.reads.sessionAgent(id) === 'antigravity')
   await Promise.allSettled(
     ids.map((id) =>
       host.releaseIdleSession(id, true).catch((error: unknown) => {

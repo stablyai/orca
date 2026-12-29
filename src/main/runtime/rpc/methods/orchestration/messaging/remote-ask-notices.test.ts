@@ -18,11 +18,12 @@ const UNREACHABLE = Object.assign(new Error('offline'), { code: 'remote_runtime_
 describe("a paired worker's question its coordinator here stopped on", () => {
   let db: OrchestrationDb
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these paths read only the stubbed members.
-  const runtime = {} as unknown as OrcaRuntimeService
+  const runtime = {
+    parts: { orchestration: { getOrchestrationDb: () => db } }
+  } as unknown as OrcaRuntimeService
 
   beforeEach(() => {
     db = new OrchestrationDb(':memory:')
-    runtime.getOrchestrationDb = () => db
     call.send.mockReset()
   })
   afterEach(() => db.close())
@@ -71,6 +72,16 @@ describe("a paired worker's question its coordinator here stopped on", () => {
     onTestFinished(questions.stop)
     return questions.reconciler
   }
+
+  it('retires the notice when its worker has settled before the paired computer takes it', async () => {
+    call.send.mockResolvedValue({ expired: true })
+    const reconciler = start()
+    const id = askedFromBox()
+    db.inbox.markAsRead([id], { kind: 'session', sessionId: COORDINATOR })
+    await decided(reconciler)
+
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'dropped', awaiting: null })
+  })
 
   it('keeps it owed while that computer is unreachable, and sends it on its next pull', async () => {
     call.send.mockRejectedValueOnce(UNREACHABLE).mockResolvedValue({})

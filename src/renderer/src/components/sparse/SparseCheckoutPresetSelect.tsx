@@ -13,23 +13,32 @@ import {
   type SparsePresetDraftState
 } from '@/components/sparse/sparse-preset-draft'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SparsePresetDraft } from './SparseCheckoutPresetDraftForm'
 import { SparsePresetInlineEditor } from './SparsePresetInlineEditor'
 import { appStoreActions } from '@/store/actions'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type { SparsePresetDraftState }
 
 type SparseCheckoutPresetSelectProps = {
   repoId: string
+  hostId: ExecutionHostId
   presets: SparsePreset[]
   selectedPresetId: string | null
   onSelectPreset: (preset: SparsePreset | null) => void
   disabled?: boolean
   disabledReason?: string
   onEditingChange?: (editing: boolean) => void
+  /** Held by the form, so an unsaved draft outlives the popover this is in. */
+  ownsSparseSave?: (draft: SparsePresetDraft, selected: string | null, savedId?: string) => boolean
+  draft: SparsePresetDraft | null
+  onDraftChange: (draft: SparsePresetDraft | null) => void
   onDraftStateChange?: (state: SparsePresetDraftState) => void
   compact?: boolean
   labelId?: string
@@ -37,28 +46,34 @@ type SparseCheckoutPresetSelectProps = {
 
 export default function SparseCheckoutPresetSelect({
   repoId,
+  hostId,
   presets,
   selectedPresetId,
   onSelectPreset,
   disabled = false,
   disabledReason,
   onEditingChange,
+  draft,
+  ownsSparseSave,
+  onDraftChange: setDraft,
   onDraftStateChange,
   compact = false,
   labelId
 }: SparseCheckoutPresetSelectProps): React.JSX.Element {
   const t = useTranslate()
-  const repo = useAppStoreKey('repos', (repos) => repos.find((entry) => entry.id === repoId))
+  const repo = useAppStoreKey('repos', (repos) =>
+    repos.find((entry) => repoMatchesHostIdentity(entry, repoId, hostId))
+  )
+  const cacheKey = sparsePresetCacheKey(repoId, hostId)
   const fetchSparsePresets = appStoreActions.fetchSparsePresets
   const saveSparsePreset = appStoreActions.saveSparsePreset
-  const presetsForRepo = useAppStoreEntry('sparsePresetsByRepo', repoId)
-  const presetsLoadStatus = useAppStoreEntry('sparsePresetsLoadStatusByRepo', repoId) ?? 'idle'
+  const presetsForRepo = useAppStoreEntry('sparsePresetsByRepo', cacheKey)
+  const presetsLoadStatus = useAppStoreEntry('sparsePresetsLoadStatusByRepo', cacheKey) ?? 'idle'
   const presetsLoading = presetsLoadStatus === 'loading'
-  const presetsLoadError = useAppStoreEntry('sparsePresetsErrorByRepo', repoId) ?? null
+  const presetsLoadError = useAppStoreEntry('sparsePresetsErrorByRepo', cacheKey) ?? null
 
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<SparsePresetDraft | null>(null)
-  const [editorOpen, setEditorOpen] = useState(false)
+  const [editorOpen, setEditorOpen] = useState(draft !== null)
   const [submitting, setSubmitting] = useState(false)
   const [operationError, setOperationError] = useState<string | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -79,13 +94,14 @@ export default function SparseCheckoutPresetSelect({
     onDraftStateChange?.(draftState)
     onEditingChange?.(draftState === 'unsaved')
   }, [draftState, onDraftStateChange, onEditingChange])
-  useEffect(
-    () => () => {
+  const dropUnchangedDraft = useLatestHandler(() => {
+    if (draftState !== 'unsaved') {
+      setDraft(null)
       onDraftStateChange?.('idle')
-      onEditingChange?.(false)
-    },
-    [onDraftStateChange, onEditingChange]
-  )
+    }
+    onEditingChange?.(false)
+  })
+  useEffect(() => dropUnchangedDraft, [dropUnchangedDraft])
 
   const finishDraft = useCallback(() => {
     setDraft(null)
@@ -93,7 +109,7 @@ export default function SparseCheckoutPresetSelect({
     onDraftStateChange?.('idle')
     onEditingChange?.(false)
     triggerRef.current?.focus()
-  }, [onDraftStateChange, onEditingChange])
+  }, [onDraftStateChange, onEditingChange, setDraft])
 
   const dismissEditor = useCallback(() => {
     setEditorOpen(false)
@@ -165,11 +181,11 @@ export default function SparseCheckoutPresetSelect({
         focusSparseNameIfOwned(nameInputRef.current, triggerRef.current)
       })
     },
-    [cancelNameInputFocusFrame, disabled, presetsLoaded]
+    [cancelNameInputFocusFrame, disabled, presetsLoaded, setDraft]
   )
 
   const startNewPreset = useCallback((): void => {
-    startDraft({ mode: 'new', name: '', directoriesText: '' })
+    startDraft({ editSession: Symbol(), mode: 'new', name: '', directoriesText: '' })
   }, [startDraft])
 
   const handleRetryLoadPresets = useCallback((): void => {
@@ -179,8 +195,8 @@ export default function SparseCheckoutPresetSelect({
     shouldFocusSearchAfterLoadRef.current = true
     setDraft(null)
     setEditorOpen(false)
-    void fetchSparsePresets(repoId)
-  }, [disabled, fetchSparsePresets, presetsLoading, repoId])
+    void fetchSparsePresets(repoId, hostId)
+  }, [disabled, fetchSparsePresets, hostId, presetsLoading, repoId, setDraft])
 
   const startEditPreset = useCallback(
     (preset: SparsePreset): void => {
@@ -203,12 +219,17 @@ export default function SparseCheckoutPresetSelect({
     try {
       const saved = await saveSparsePreset({
         repoId,
+        hostId,
         id: draft.presetId,
         name: trimmedName,
         directories: parsedDirectories.directories
       })
-      if (saved && mountedRef.current) {
-        if (draft.mode === 'new' || selectedPresetId === saved.id) {
+      // Closing the popover meanwhile must not leave the saved draft behind.
+      if (ownsSparseSave && !ownsSparseSave(draft, selectedPresetId, saved?.id)) {
+        return
+      }
+      if (saved) {
+        if (draft.mode === 'new' || draft.editSession || selectedPresetId === saved.id) {
           onSelectPreset(saved)
         }
         finishDraft()
@@ -233,7 +254,9 @@ export default function SparseCheckoutPresetSelect({
     canSave,
     draft,
     finishDraft,
+    hostId,
     mountedRef,
+    ownsSparseSave,
     onSelectPreset,
     parsedDirectories,
     repoId,
@@ -249,7 +272,7 @@ export default function SparseCheckoutPresetSelect({
     onSelectPreset(null)
     setDraft(null)
     setOpen(false)
-  }, [disabled, onSelectPreset, presetsLoaded])
+  }, [disabled, onSelectPreset, presetsLoaded, setDraft])
 
   const handleSelectPreset = useCallback(
     (preset: SparsePreset): void => {
@@ -260,7 +283,7 @@ export default function SparseCheckoutPresetSelect({
       setDraft(null)
       setOpen(false)
     },
-    [disabled, onSelectPreset, presetsLoaded]
+    [disabled, onSelectPreset, presetsLoaded, setDraft]
   )
 
   const triggerLabel =
@@ -411,6 +434,7 @@ export default function SparseCheckoutPresetSelect({
           onSave={() => void handleSaveDraft()}
           operationError={operationError}
           repoRootPath={repo?.path}
+          repoHostId={hostId}
           repoConnectionId={repo?.connectionId ?? undefined}
         />
       ) : null}

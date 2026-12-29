@@ -37,6 +37,10 @@ const STALE_DAEMON_CWD_MARKERS = [
   'node-pty: daemon_cwd failed: ENOENT'
 ]
 
+// Thrown by daemon-stale-replacement.ts and daemon-preflight-guard.ts; arrives IPC-wrapped.
+const UNANSWERING_DAEMON_MARKER =
+  'Daemon replacement aborted: the existing daemon could not be confirmed stopped'
+
 // Thrown by ipc/pty.ts when a persisted pane owner can't be proven alive or dead (STA-3536).
 const PANE_OWNER_UNVERIFIED_MARKER = 'terminal_pane_owner_unverified'
 
@@ -71,6 +75,13 @@ const SOURCE_RESTORE_REQUIRED = tokenPattern(
 
 // The pane's saved session is owned by another host connection, e.g. an older build's relay tab.
 const OWNER_HOST_MISMATCH = tokenPattern('terminal_pane_owner_host_mismatch')
+
+// Worded by legacy-wsl-runtime-auth-inspect-outcome.ts: WSL did not answer a login check step in time.
+const WSL_LOGIN_CHECK_TIMEOUT = /Legacy WSL auth drain \w+ failed \(timeout\)/
+
+export function isWslLoginCheckTimeout(error: string): boolean {
+  return WSL_LOGIN_CHECK_TIMEOUT.test(error)
+}
 
 export type TerminalPaneErrorCode = 'ssh-connect-failed'
 export type TerminalPaneErrorOptions = {
@@ -109,6 +120,11 @@ export function shouldOfferDaemonRestart(error: string): boolean {
   return [STALE_NODE_PTY_DAEMON_MARKERS, STALE_DAEMON_CWD_MARKERS].some((markers) =>
     markers.every((marker) => error.includes(marker))
   )
+}
+
+/** The local daemon does not answer and may still run work, so only a confirmed restart replaces it. */
+export function isUnansweringDaemonError(error: string): boolean {
+  return error.includes(UNANSWERING_DAEMON_MARKER)
 }
 
 export function isExplainedTerminalError(error: string): boolean {

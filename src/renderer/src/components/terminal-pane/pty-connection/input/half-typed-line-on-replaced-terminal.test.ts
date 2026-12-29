@@ -82,13 +82,13 @@ async function openPane() {
     pendingTerminalInputIntentFor: () => null,
     inferIntentFromExactTerminalInput: () => null,
     noteTerminalInputForPty: noop,
-    claimViewportForUserActivity: noop,
+    viewportClaim: { claimForUserActivity: noop },
     markAcceptedTerminalInputSent: noop,
     observeAcceptedShellCommandInput: noop,
     observeAcceptedTerminalInput: noop,
     observeSentTerminalInputIntent: noop,
     requestRecoveryForUndeliverableInput: noop,
-    scheduleForegroundGridDriftCheck: noop
+    gridDriftProbe: { schedule: noop }
   } as unknown as ConnectPanePtySession
   const transport = createRemoteRuntimePtyTransport('env-1', buildPaneTransportOptions(session))
   onTestFinished(() => transport.destroy?.())

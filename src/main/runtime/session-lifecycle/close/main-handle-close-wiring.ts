@@ -6,7 +6,7 @@ import type { SessionTabClosingDeps } from './session-tab-closing-contract'
 /** What a close through a terminal's handle reads and stops when main's layout holds the pane. */
 export function mainHandleCloseHost(
   {
-    host,
+    mainSurfaces,
     records,
     ptyHost,
     sessions,
@@ -14,13 +14,13 @@ export function mainHandleCloseHost(
     workers
   }: Pick<
     SessionTabClosingDeps,
-    'host' | 'records' | 'ptyHost' | 'sessions' | 'layout' | 'workers'
+    'mainSurfaces' | 'records' | 'ptyHost' | 'sessions' | 'layout' | 'workers'
   >,
   stops: ExplicitClosePtyStops,
   handle: string
 ): MainHandleCloseHost {
   return {
-    runtime: host.service,
+    surfaces: mainSurfaces.started,
     livePty: () => records.getLivePtyForHandle(handle)?.pty ?? null,
     liveLeaf: () => records.getLiveLeafForHandle(handle).leaf,
     remoteSessionIdOf: (worktreeId, tabId) =>
@@ -35,6 +35,7 @@ export function mainHandleCloseHost(
     },
     controllerHasPty: (ptyId) => ptyHost.ptyController?.hasPty?.(ptyId) === true,
     stop: (ptyIds, addressed) => stops.stop(ptyIds, addressed),
+    whileClosing: (ptyIds, close) => ptyHost.closingPtys.hold(stops.captureOwed(ptyIds), close),
     describe: (...close) => stops.describe(...close)
   }
 }

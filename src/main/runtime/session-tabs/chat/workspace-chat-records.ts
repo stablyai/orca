@@ -2,6 +2,7 @@ import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
 import type { StructuredSessionLocations } from './structured-session-locations'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -38,7 +39,7 @@ export class WorkspaceChatRecords {
     const worktree = await this.locations.resolve(worktreeSelector)
     const host = getStructuredAgentSessionHost()
     const reads = host
-      ? await host.attentionReads.workspace(worktree)
+      ? await host.reads.attentionReads.workspace(worktree)
       : await (await this.host.openRecords()).workspaceAttentionReads(worktree)
     return { worktree, reads }
   }
@@ -49,9 +50,41 @@ export class WorkspaceChatRecords {
     return (await this.host.openRecords()).listWorkspaceSessions(location)
   }
 
-  /** Every chat record this computer keeps, closed chats included; none before the first chat. */
-  async listSaved(): Promise<AgentSessionRecord[]> {
-    return this.host.hasSavedRecords() ? (await this.host.openRecords()).listRecords() : []
+  /** Every chat record this computer keeps, closed chats included, and the ids of those deleted
+   *  from it; none before the first chat. */
+  async listSaved(): Promise<{ saved: AgentSessionRecord[]; deletedIds: string[] }> {
+    if (!this.host.hasSavedRecords()) {
+      return { saved: [], deletedIds: [] }
+    }
+    const store = await this.host.openRecords()
+    return { saved: store.listRecords(), deletedIds: store.deletedChats.sessionIds() }
+  }
+
+  /**
+   * This computer's chats an agent holds a conversation for, also ones this build can't fully read.
+   * Rejects when a saved chat doesn't even say where it belongs: the list would miss it.
+   */
+  async listContinuable(): Promise<
+    { sessionId: string; workspaceId: string; name: string | null }[]
+  > {
+    if (!this.host.hasSavedRecords()) {
+      return []
+    }
+    const store = await this.host.openRecords()
+    if (store.conversationCount() < store.listHeldSessionIds().length) {
+      throw new Error('saved_chat_unreadable')
+    }
+    return store
+      .listConversations()
+      .filter(
+        ({ location, neverStarted }) =>
+          location.executionHostId === LOCAL_EXECUTION_HOST_ID && !neverStarted
+      )
+      .map(({ sessionId, location, conversationName }) => ({
+        sessionId,
+        workspaceId: location.workspaceId,
+        name: conversationName ?? null
+      }))
   }
 
   assertWritable(): Promise<void> {
@@ -87,5 +120,54 @@ export class WorkspaceChatRecords {
         return worktree ? this.locations.ofTarget(this.host.targetOf(worktree)) : null
       }
     )
+  }
+
+  /** One chat goes to another workspace on its host; it keeps starting in the folder its conversation belongs to. */
+  async moveChat(
+    sessionId: string,
+    fromWorkspaceId: string,
+    toWorkspaceId: string
+  ): Promise<'moved' | 'busy' | 'elsewhere'> {
+    const store = peekActiveAgentSessionRecordStore() ?? (await this.host.openRecords())
+    const record = store.getConversation(sessionId)
+    if (!record) {
+      // A chat this build can't read keeps its tab where its record says.
+      return store.isSessionUnreadable(sessionId) ? 'busy' : 'moved'
+    }
+    if (store.readOnly) {
+      return 'busy'
+    }
+    const { location } = record
+    if (location.workspaceId === toWorkspaceId) {
+      return 'moved'
+    }
+    const target = await this.locations.resolve(`id:${toWorkspaceId}`)
+    if (
+      location.workspaceId !== fromWorkspaceId ||
+      target.executionHostId !== location.executionHostId ||
+      target.wslDistro !== location.wslDistro
+    ) {
+      return 'elsewhere'
+    }
+    const saved = store.getRecord(sessionId)
+    if (saved?.launchDirectory === undefined) {
+      const source = this.host.findLocalWorktree(fromWorkspaceId)
+      if (!source) {
+        return 'elsewhere'
+      }
+      await store.pinLaunchDirectory(sessionId, source.path)
+    }
+    const updated = await store.rekeyWorkspaceLocations([
+      {
+        sessionId,
+        fromWorkspaceId,
+        toWorkspaceId,
+        toWorkspaceKind: target.workspaceKind,
+        executionHostId: target.executionHostId,
+        toWslDistro: target.wslDistro
+      }
+    ])
+    getStructuredAgentSessionHost()?.tabs.rekeyWorkspaceLocations(updated)
+    return updated.length > 0 ? 'moved' : 'busy'
   }
 }

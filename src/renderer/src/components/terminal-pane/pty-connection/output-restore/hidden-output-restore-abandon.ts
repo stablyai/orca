@@ -94,9 +94,8 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
     const replayedSeq = replayingSnapshot?.seq ?? null
     const pendingWrites: { data: string; chunk: (typeof pendingChunks)[number] }[] = []
     for (const chunk of pendingChunks) {
-      session.answerSnapshotCoveredQueries(chunk, replayedSeq)
-      const sliced =
-        replayedSeq === null ? chunk.data : session.getChunkDataAfterSnapshot(chunk, replayedSeq)
+      session.answerSnapshotCoveredQueries(chunk, chunk.coveredThroughSeq ?? replayedSeq)
+      const sliced = session.getChunkDataAfterSnapshot(chunk, replayedSeq ?? undefined)
       pendingWrites.push({ data: sliced ?? chunk.data, chunk })
     }
     if (replayingSnapshot) {
@@ -122,7 +121,7 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
           pendingData += admitted
         }
       }
-      session.recordRendererOrderedSeq(chunk)
+      session.rendererSequence.record(chunk)
     }
     if (pendingData) {
       session.writePtyOutputToXterm(pendingData, true)

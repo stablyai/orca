@@ -1,5 +1,5 @@
 /** Reuse probing, opportunistic orphan-stage sweeping, and lock-release tracking for staged remote orcad installs. */
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import {
   execCommand,
   isSshCommandExitError,
@@ -11,7 +11,8 @@ import {
   markAbandonedInstallLock
 } from '../activation/orcad-abandoned-install-locks'
 import type { OrcadHostTransport } from './orcad-host-transport'
-import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
+import type { PackedSlotSource } from './orcad-packed-slot-upload'
+import { readCachedOrcadSlotState } from './orcad-remote-install-cached-probe'
 import { sweepReusedLocalInstall, type OrcadLocalInstallOptions } from './orcad-install-artifacts'
 import { sweepLockedRemotePosixStagesCommand } from './orcad-remote-stage-commands'
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
@@ -30,14 +31,20 @@ export type InstallOrcadBundleOptions = {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   localOrcadDir: string
+  /** Sends the slot packed instead of uploading the files of `localOrcadDir`. */
+  packed?: PackedSlotSource
+  /** Replaces the files of a slot already marked complete. The caller proves that its server is stopped. */
+  replaceInstalled?: boolean
   target: NodeRuntimeTarget
   /** Lazily acquire verified runtime bytes only if the host needs them. */
   nodeRuntimeArchive: () => Promise<string>
+  /** The host's own download fallback returned, whether or not it worked. */
+  onHostNodeDownloadEnd?: () => void
   /** Offline archive location named when downloads fail. */
   nodeRuntimeOfflineArchivePath?: string
   /** Per-source connect budget for the host's own download fallback. */
   nodeRuntimeHostConnectTimeoutSeconds?: number
-  /** WSL opt-in: reuse a matching stat signature previously hashed to this pin. */
+  /** WSL opt-in: reuse a matching stat signature previously hashed to this pin; SSH always hashes. */
   recordedNodeRuntimeProbe?: boolean
   /** WSL opt-in: wait through to stale takeover instead of giving up at the step timeout. */
   localWslHost?: boolean
@@ -46,24 +53,32 @@ export type InstallOrcadBundleOptions = {
   signal?: AbortSignal
 } & OrcadLocalInstallOptions
 
-/** Check the cached-slot fast path and whether orphaned stages require an opportunistic sweep. */
+/**
+ * Asks for the pinned runtime and the slot in one exec, and whether orphaned stages require an
+ * opportunistic sweep. Every outcome but `unknown` answers for the slot, so it needs no other check
+ * before the lock.
+ */
 export async function checkCachedSlotReuseBeforeLock(
   options: InstallOrcadBundleOptions,
   remoteDir: string,
   isStandaloneSlot: boolean,
   signal?: AbortSignal
-): Promise<'reused' | 'sweep-only' | 'continue'> {
+): Promise<'reused' | 'sweep-only' | 'install-slot' | 'install-both' | 'unknown'> {
   let stages = false
-  if (
-    options.conn.cleanupTransport ||
-    isStandaloneSlot ||
-    !options.recordedNodeRuntimeProbe ||
-    options.requiredArtifacts ||
-    !(await cachedOrcadSlotInstalled({ ...options, signal }, remoteDir, () => {
-      stages = true
-    }))
-  ) {
-    return 'continue'
+  if (options.conn.cleanupTransport || isStandaloneSlot || options.requiredArtifacts) {
+    return 'unknown'
+  }
+  const cached = await readCachedOrcadSlotState({ ...options, signal }, remoteDir, () => {
+    stages = true
+  })
+  if (!cached) {
+    return 'unknown'
+  }
+  if (!cached.slotComplete) {
+    return cached.runtimeReady ? 'install-slot' : 'install-both'
+  }
+  if (!cached.runtimeReady) {
+    return 'unknown'
   }
   return stages ? 'sweep-only' : 'reused'
 }

@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -5,6 +6,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { removeCompanionCheckout } from './companion-checkout-removal'
 import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
@@ -13,7 +15,10 @@ import {
   materializePlainFolderTaskFolder,
   resolvePlainFolderMemberRelativePath
 } from './plain-folder-task-folder'
-import { maybeMaterializePlainFolderTaskFolder } from './plain-folder-task-folder-plan'
+import {
+  maybeMaterializePlainFolderTaskFolder,
+  resolvePlainFolderTaskRootPath
+} from './plain-folder-task-folder-plan'
 
 const tempDirs: string[] = []
 
@@ -179,6 +184,35 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
         anchorCheckoutPath: ''
       })
     ).rejects.toThrow(/uncommitted changes/i)
+    // A phone forces every delete and never lists this file, so its force can't delete it.
+    await expect(
+      assertCompanionMembersCleanForRemoval({
+        members: materialized.members,
+        anchorCheckoutPath: '',
+        force: true,
+        checkForcedChanges: true
+      })
+    ).rejects.toThrow(/uncommitted changes: api/i)
+    const apiMember = materialized.members.find((member) => member.checkoutPath === apiCheckout)
+    assert(apiMember)
+    // The last delete checks again, for a file written after the check above.
+    await expect(
+      cleanupCompanionMembersForWorktree({
+        taskFolderRoot: taskRoot,
+        members: [apiMember],
+        anchorCheckoutPath: '',
+        force: true,
+        keepCompanionChanges: true
+      })
+    ).rejects.toThrow(/uncommitted changes/i)
+    // Git's own check covers a file written after ours.
+    await expect(
+      removeCompanionCheckout(apiMember, 'feat/billing', {
+        force: true,
+        keepCompanionChanges: true
+      })
+    ).rejects.toThrow(/modified or untracked files/i)
+    expect(await fs.readFile(path.join(apiCheckout, 'dirty.txt'), 'utf8')).toBe('uncommitted\n')
 
     await fs.rm(path.join(apiCheckout, 'dirty.txt'))
 
@@ -211,6 +245,42 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(await fs.readFile(configPath, 'utf8')).toBe('{}')
     const parentCompose = await fs.readFile(composePath, 'utf8')
     expect(parentCompose).toBe('version: "3.9"\n')
+  })
+
+  it('shares a suffix when an unprefixed branch already exists in the second Git member', async () => {
+    const parent = await createTempDir('orca-plain-branches-')
+    const workspaceDir = await createTempDir('orca-plain-workspaces-')
+    const companions = ['api', 'web'].map((id) => ({
+      memberId: id,
+      displayName: id,
+      segment: id,
+      kind: 'git' as const,
+      sourcePath: path.join(parent, id)
+    }))
+    for (const { sourcePath } of companions) {
+      await fs.mkdir(sourcePath)
+      initGitRepo(sourcePath)
+    }
+    execFileSync('git', ['branch', 'billing'], { cwd: path.join(parent, 'web') })
+    const plan = await resolvePlainFolderTaskRootPath({
+      repo: {
+        id: 'parent',
+        path: parent,
+        displayName: 'parent',
+        badgeColor: '#000000',
+        addedAt: 0,
+        kind: 'folder'
+      },
+      companions,
+      settings: { workspaceDir, nestWorkspaces: false, branchPrefix: 'none' },
+      requestedName: 'billing',
+      fallbackId: 'abc123'
+    })
+    expect(Object.fromEntries(plan.memberBranchNames)).toEqual({
+      api: 'billing-2',
+      web: 'billing-2'
+    })
+    expect(await fs.readdir(workspaceDir)).toEqual(['billing-2'])
   })
 
   it("suffixes every member past one member's remote-only branch, in each repo's prefix case", async () => {

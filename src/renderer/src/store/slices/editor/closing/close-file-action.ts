@@ -66,7 +66,8 @@ export function createCloseFileAction(
               .openFiles.filter(
                 (file) =>
                   file.id === fileId ||
-                  (preClose.mode === 'edit' &&
+                  (!opts?.recordOnly &&
+                    preClose.mode === 'edit' &&
                     file.mode === 'edit' &&
                     preClose.readOnly !== true &&
                     file.readOnly !== true &&
@@ -93,6 +94,7 @@ export function createCloseFileAction(
       // Debounced isDirty can lag real edits; any editorDrafts entry also prevents empty-untitled cleanup.
       const hasDraft = fileId in get().editorDrafts
       const shouldDeleteFromDisk =
+        !opts?.recordOnly &&
         preClose !== undefined &&
         shouldDeleteUntouchedUntitledFile(preClose, hasDraft) &&
         !get().openFiles.some(
@@ -100,9 +102,15 @@ export function createCloseFileAction(
         )
 
       // Notify mirrored host closes or its next snapshot reopens the tab.
-      for (const file of preCloseFiles) {
+      for (const file of opts?.recordOnly ? [] : preCloseFiles) {
         notifyHostOfMirroredEditorClose(get(), file.worktreeId, file.id, undefined, {
-          force: opts?.discardUnsavedDraft === true && file.id === fileId
+          // A closing window discards text without asking about the pin, so it cannot vouch for it.
+          force:
+            opts?.discardUnsavedDraft === true &&
+            file.id === fileId &&
+            !state.unifiedTabsByWorktree[file.worktreeId]?.some(
+              (tab) => tab.entityId === file.id && tab.isPinned
+            )
         })
       }
 
@@ -224,6 +232,7 @@ export function createCloseFileAction(
               fileIdsToClose
             )
           const shouldDeactivateWorktree =
+            !opts?.recordOnly &&
             activeWorktreeId !== null &&
             !closesBackgroundFile &&
             remainingForWorktree.length === 0 &&
@@ -291,7 +300,7 @@ export function createCloseFileAction(
               s,
               worktreeId ? new Map([[worktreeId, closedTabOrderIds]]) : new Map()
             ),
-            pendingEditorReveal: null,
+            pendingEditorReveal: opts?.recordOnly ? s.pendingEditorReveal : null,
             pendingEditorFocusRequest:
               s.pendingEditorFocusRequest && fileIdsToClose.has(s.pendingEditorFocusRequest.fileId)
                 ? null

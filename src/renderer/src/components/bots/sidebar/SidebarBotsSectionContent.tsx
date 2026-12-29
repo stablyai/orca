@@ -167,7 +167,7 @@ export function SidebarBotsSectionContent({
   cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = cycle.useBotsActiveHome(botWorkspaceId, entries)
   // The focus watcher catches a newly opened search. An existing empty field leaves the row visible.
-  const busy = Boolean(search.showingResults || newMenuOpen || creation.mode || editingGroup)
+  const busy = Boolean(search.showingResults || newMenuOpen || creation.dialog || editingGroup)
   const cancelRename = !sidebarOpen || collapsed || busy || !!focusRequest || !!keyboardPreview
   const { reveal, revealId, handleRenameEntry, renameProps } = useBotSidebarRename(
     listRef,
@@ -231,6 +231,7 @@ export function SidebarBotsSectionContent({
             collapseAll={collapseAll && { ...collapseAll, toggle: toggleAll }}
             searchOpen={searchOpen}
             facts={facts}
+            pinned={list.pinned?.reached}
             onOpenBot={onOpenBot}
             onRenameBot={handleRenameEntry}
             hasEntries={hasEntries}
@@ -396,14 +397,8 @@ export function SidebarBotsSectionContent({
             </div>
           </BotsRevealProvider>
         </BotSidebarSearchHost>
-        {creation.mode ? (
-          <LazyBotCreationDialog
-            mode={creation.mode}
-            onClose={creation.close}
-            onOpened={onOpenBot}
-            onCreated={creation.onCreated}
-            onImport={creation.openImport}
-          />
+        {creation.dialog ? (
+          <LazyBotCreationDialog {...creation.dialog} onOpened={onOpenBot} />
         ) : null}
         {editingGroup ? (
           <LazyBotGroupMembersDialog

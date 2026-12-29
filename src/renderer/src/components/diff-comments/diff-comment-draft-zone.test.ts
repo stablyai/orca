@@ -49,6 +49,10 @@ function createFakeEditor(lines: string[], scope?: string): monacoEditor.ICodeEd
     getDomNode: () => node,
     getModel: () => ({ getLinesContent: () => lines }),
     changeViewZones: (callback: (zones: typeof accessor) => void) => callback(accessor),
+    getBottomForLineNumber: () => 0,
+    getLayoutInfo: () => ({ height: 0 }),
+    getScrollHeight: () => 0,
+    render: () => {},
     focus: () => {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements the editor methods used by the draft zone.
@@ -98,6 +102,34 @@ it('keeps a newer carried draft when an older displaced submit fails', async () 
 
   expect(lastDraftCard().draft).toEqual({ lineNumber: 3 })
   expect(lastDraftCard().context.initialBody).toBe('newer note')
+})
+
+it('gives a half-typed note once to the next editor of the same diff, on its own line', () => {
+  const open = (draftKey: string, lines: string[]) =>
+    renderHook(useDiffCommentDraftZone, {
+      initialProps: {
+        draftKey,
+        editor: createFakeEditor(lines),
+        captureCreateComment: true,
+        onCreateComment: async () => true
+      }
+    })
+  const first = open('unstaged:a.ts', ['one', 'two', 'three'])
+  act(() => first.result.current.onAddCommentClickRef.current({ lineNumber: 2, top: 0 }))
+  lastDraftCard().context.onBodyChange?.('half typed')
+  first.unmount()
+  vi.mocked(renderDiffCommentDraftCard).mockClear()
+
+  open('staged:a.ts', ['one', 'two', 'three'])
+  act(runFrames)
+  expect(renderDiffCommentDraftCard).not.toHaveBeenCalled()
+
+  open('unstaged:a.ts', ['zero', 'one', 'two', 'three'])
+  open('unstaged:a.ts', ['zero', 'one', 'two', 'three'])
+  act(runFrames)
+  expect(renderDiffCommentDraftCard).toHaveBeenCalledOnce()
+  expect(lastDraftCard().draft.lineNumber).toBe(3)
+  expect(lastDraftCard().context.initialBody).toBe('half typed')
 })
 
 it('recovers a queued failure after a collapsed submit succeeds and releases parking on cancel', async () => {
