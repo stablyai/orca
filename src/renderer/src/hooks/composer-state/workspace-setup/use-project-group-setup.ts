@@ -36,8 +36,9 @@ export function useProjectGroupSetup(
     context: string
     result: GroupHookCheckResult
   } | null>(null)
-  // Per group: an answer in another one must not bring the initial decision back here.
-  const [choices, setChoices] = useState<Readonly<Record<string, 'run' | 'skip' | null>>>({})
+  const [choice, setChoice] = useState<{ context: string; decision: 'run' | 'skip' | null } | null>(
+    null
+  )
   const groupId = group?.id
   const hostId = group ? getRepoExecutionHostId(group) : null
   useEffect(() => {
@@ -64,7 +65,7 @@ export function useProjectGroupSetup(
     inspectedOwner && support === 'supported'
       ? getSetupConfig(inspectedOwner, ready ? inspection.result.hooks : null)
       : null
-  const decision = context && context in choices ? choices[context] : (initialDecision ?? null)
+  const decision = choice?.context === context ? choice.decision : (initialDecision ?? null)
   const derived = deriveWorkspaceSetupState(
     inspectedGroup ?? undefined,
     config,
@@ -74,9 +75,12 @@ export function useProjectGroupSetup(
   )
   const setDecision: Dispatch<SetStateAction<'run' | 'skip' | null>> = (next) => {
     if (context) {
-      setChoices((current) => ({
-        ...current,
-        [context]: typeof next === 'function' ? next(current[context] ?? null) : next
+      setChoice((current) => ({
+        context,
+        decision:
+          typeof next === 'function'
+            ? next(current?.context === context ? current.decision : null)
+            : next
       }))
     }
   }

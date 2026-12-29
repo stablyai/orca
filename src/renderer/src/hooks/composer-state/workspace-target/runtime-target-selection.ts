@@ -297,6 +297,8 @@ export function useComposerRuntimeTargetSelection(
 
   return {
     isProjectGroupTarget,
+    /** A repo is picked, but its project or host is missing right now. */
+    isTargetMissing: !isProjectGroupTarget && resolvedRepoId !== '' && !selectedRepo,
     isRestoredTarget,
     isRestoredStartPoint,
     moveStartPoint,

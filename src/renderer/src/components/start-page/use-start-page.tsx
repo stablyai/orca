@@ -60,6 +60,7 @@ type StartPageArgs = {
     | 'pendingProjectGroupId'
     | 'awaitingProjectChoice'
     | 'isRestoredTarget'
+    | 'isTargetMissing'
   >
   taskBox: StartPageTaskSource | undefined
   noProject: NoProjectChoice
@@ -204,7 +205,7 @@ function useStartPageInputs({
 function usePageDraft(
   {
     modalData,
-    composer: { cardProps, snapshotSource, readFilled, awaitingProjectChoice, isRestoredTarget },
+    composer: { cardProps, snapshotSource, readFilled, awaitingProjectChoice, ...targetState },
     taskBox,
     noProject,
     agent,
@@ -245,8 +246,9 @@ function usePageDraft(
       snapshotSource.ephemeralVmRecipeId
     ]),
     cardProps.selectedRepoProjectId,
+    cardProps.repoId,
     modalData.resumed?.members,
-    isRestoredTarget,
+    targetState,
     !cardProps.selectedRepoIsGit
   )
   const readResume = (): ComposerModalData =>

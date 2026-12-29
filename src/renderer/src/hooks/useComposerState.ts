@@ -32,6 +32,7 @@ export type UseComposerStateResult = {
   readFilled: () => ComposerFilled
   hasStoppedForSetup: boolean
   isRestoredTarget: boolean
+  isTargetMissing: boolean
   /** Every host this client knows, whichever project is selected. */
   hosts: readonly ExecutionHostRegistryEntry[]
   pendingProjectGroupId: string | null
@@ -59,6 +60,7 @@ export function useComposerState(options: ComposerStateInput): UseComposerStateR
     readFilled: () => readComposerFilled(groups),
     hasStoppedForSetup: groups.asyncComposerState.hasStoppedForSetup,
     isRestoredTarget: groups.runtimeTargetSelection.isRestoredTarget,
+    isTargetMissing: groups.runtimeTargetSelection.isTargetMissing,
     hosts: groups.composerTargetStore.hostOptions,
     pendingProjectGroupId: groups.initialTargetState.pendingProjectGroupId,
     awaitingProjectChoice: groups.initialTargetState.awaitingProjectChoice,
