@@ -3,6 +3,11 @@ import { dirname, basename } from '@/lib/path'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { useAppStore } from '@/store/index'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
+import { importBrowserFileToRuntime } from '@/runtime/files/imports/browser-file-import'
+import {
+  readBrowserAttachmentFile,
+  releaseBrowserAttachmentFiles
+} from '@/lib/files/drop/browser-attachment-files'
 import {
   acquireEditorFileOperation,
   getEditorFileOperationContext
@@ -126,18 +131,9 @@ export async function insertRichMarkdownImageFromPath({
       return
     }
     destination.assertCurrent?.()
-    const { results } = await importExternalPathsToRuntime(
-      destination.context,
-      [sourcePath],
-      destination.destinationDir,
-      {
-        access: destination.access,
-        ...(destination.assertCurrent ? { assertCurrent: destination.assertCurrent } : {})
-      }
-    )
+    const destPath = await importImageBesideNote(sourcePath, destination)
     destination.assertCurrent?.()
-    const imported = results.find((result) => result.status === 'imported')
-    if (!imported) {
+    if (!destPath) {
       toast.error(
         translate('auto.components.editor.useLocalImagePick.175cb8b8ce', 'Failed to insert image.')
       )
@@ -150,7 +146,7 @@ export async function insertRichMarkdownImageFromPath({
       return
     }
 
-    const imageSrc = encodeMarkdownImageBasename(imported.destPath)
+    const imageSrc = encodeMarkdownImageBasename(destPath)
     const selection = editor.state.selection
     const cellSelection = range.cellSelection
     const selectionStillAtTarget = cellSelection
@@ -185,7 +181,24 @@ export async function insertRichMarkdownImageFromPath({
         translate('auto.components.editor.useLocalImagePick.175cb8b8ce', 'Failed to insert image.')
       )
     )
+  } finally {
+    releaseBrowserAttachmentFiles([sourcePath])
   }
+}
+
+async function importImageBesideNote(
+  sourcePath: string,
+  { context, destinationDir, access, assertCurrent }: RichMarkdownImageImportDestination
+): Promise<string | undefined> {
+  const browserFile = readBrowserAttachmentFile(sourcePath)
+  if (browserFile) {
+    return importBrowserFileToRuntime(context, browserFile, destinationDir, assertCurrent)
+  }
+  const { results } = await importExternalPathsToRuntime(context, [sourcePath], destinationDir, {
+    access,
+    ...(assertCurrent ? { assertCurrent } : {})
+  })
+  return results.find((result) => result.status === 'imported')?.destPath
 }
 
 export function encodeMarkdownImageBasename(destPath: string): string {
