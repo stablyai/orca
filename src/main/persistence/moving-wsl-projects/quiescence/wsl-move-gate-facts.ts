@@ -33,6 +33,8 @@ export type WslMoveLiveTerminal = {
   ptyId: string
   workspaceId: string
   paneKey: string | null
+  /** The key its shell was started with, which stays when the pane moves to another tab. */
+  shellPaneKey?: string | null
   wslDistro: string | null
   foregroundAgent: string | null
 }
@@ -200,13 +202,11 @@ async function readGuestForegrounds(
     [...byDistro].map(async ([distro, members]) => {
       const answers = await read(
         distro,
-        members.map((terminal) => terminal.paneKey ?? '')
+        members.map((terminal) => terminal.shellPaneKey ?? terminal.paneKey ?? '')
       ).catch(() => null)
       for (const terminal of members) {
-        byPty.set(
-          terminal.ptyId,
-          (terminal.paneKey && answers?.get(terminal.paneKey)) || 'unverifiable'
-        )
+        const shellKey = terminal.shellPaneKey ?? terminal.paneKey
+        byPty.set(terminal.ptyId, (shellKey && answers?.get(shellKey)) || 'unverifiable')
       }
     })
   )
@@ -220,7 +220,14 @@ export function listWslMovePanes(
 ): WslMoveRestoreHintPane[] {
   return withPaneKeys(sources, sources.listTerminals(scope.workspaceIds)).flatMap((terminal) =>
     terminal.paneKey
-      ? [{ paneKey: terminal.paneKey, sessionId: terminal.ptyId, wslDistro: terminal.wslDistro }]
+      ? [
+          {
+            paneKey: terminal.paneKey,
+            sessionId: terminal.ptyId,
+            wslDistro: terminal.wslDistro,
+            ...(terminal.shellPaneKey ? { shellPaneKey: terminal.shellPaneKey } : {})
+          }
+        ]
       : []
   )
 }

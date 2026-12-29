@@ -12,7 +12,9 @@ export async function readWslMovePaneShellCwds(
     const rows = await readWslGuestProcessTable(distro)
     for (const pane of panes) {
       const cwd =
-        rows && pane.wslDistro === distro ? readWslGuestPaneShellCwd(rows, pane.paneKey) : null
+        rows && pane.wslDistro === distro
+          ? readWslGuestPaneShellCwd(rows, pane.shellPaneKey ?? pane.paneKey)
+          : null
       if (cwd) {
         cwds.set(pane.paneKey, cwd)
       }
