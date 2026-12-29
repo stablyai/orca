@@ -14,6 +14,7 @@ import {
   type McpServerCatalogEntry
 } from '../../../src/shared/mcp-servers/mcp-server-catalog'
 import { toolChangeErrorText } from '../bots/core/bot-failure-message'
+import { useToolAddSend } from '../bots/tools/use-tool-add-send'
 import { MobileNoMatchState } from '../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
@@ -53,6 +54,7 @@ export function MobileMcpAddSheet(props: {
   const [barHeight, setBarHeight] = useState(0)
   const [adding, setAdding] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const sendAdd = useToolAddSend()
   const open = useRef(true)
   useEffect(
     () => () => {
@@ -133,8 +135,13 @@ export function MobileMcpAddSheet(props: {
     }
     setAdding(entry.id)
     setError(null)
-    void mcpServerAdd
-      .request(props.client, { source, name: entry.id }, { failWhenDisconnected: true })
+    void sendAdd(props.client, mcpServerAdd.operation.method, (host, writeId) =>
+      mcpServerAdd.request(
+        host,
+        { source, name: entry.id, ...writeId },
+        { failWhenDisconnected: true }
+      )
+    )
       .then((reply) => {
         const server = mcpServerAdd.interpret(reply).server
         // Closed meanwhile: the server is on the list, but nothing opens over where the user went.
