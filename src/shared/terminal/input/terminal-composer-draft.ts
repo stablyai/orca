@@ -365,6 +365,24 @@ export function readTerminalComposerTypedText(
   )
 }
 
+// Frames the draft reader does not accept: Grok's box, and Muse's rule with its voice hint.
+const EMPTY_FRAME_TOP = /^\s*(?:\u256D\u2500{8,}.*\u256E|\u2500{2} .+ \u2500{8,})\s*$/
+const EMPTY_FRAME_BOTTOM = /^\s*(?:\u2570\u2500{8,}.*\u256F|\u2500{8,})\s*$/
+
+/** Whether the cursor sits in a framed one-line composer that holds nothing at all. */
+export function isFramedTerminalComposerEmpty(
+  context: TerminalCursorContext | null | undefined
+): boolean {
+  return (
+    context != null &&
+    !context.cursorHidden &&
+    /^\s*(?:\u2502\s*)?\u276F\s*$/.test(context.beforeCursor) &&
+    /^\s*\u2502?\s*$/.test(context.rawAfterCursor) &&
+    EMPTY_FRAME_TOP.test(context.rows.at(-2) ?? '') &&
+    EMPTY_FRAME_BOTTOM.test(context.rowsBelow[0] ?? '')
+  )
+}
+
 /** Whether the agent would run text added to its composer as a shell command. */
 export function isTerminalComposerInShellMode(
   context: TerminalCursorContext | null | undefined
