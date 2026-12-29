@@ -3598,6 +3598,16 @@
           "projects": "專案",
           "archive": "封存"
         }
+      },
+      "newAgentLoader": {
+        "title": "新的代理程式載入動畫",
+        "description": "代理程式工作時，以動態圓點取代旋轉圓環。",
+        "kw": {
+          "loader": "載入動畫",
+          "spinner": "旋轉圖示",
+          "animation": "動畫",
+          "working": "工作中"
+        }
       }
     },
     "recoverServer": {
@@ -7287,38 +7297,10 @@
             "unreachable": "此終端機仍在主機上以舊版 Orca 執行。正在重新連線…"
           },
           "linkOpenHints": {
-            "fileMac": "按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以使用預設應用程式開啟",
-            "fileMacActions": "點選以檢視動作，按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以使用預設應用程式開啟",
-            "fileOther": "按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以使用預設應用程式開啟",
-            "fileOtherActions": "點選以檢視動作，按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以使用預設應用程式開啟",
-            "handleMac": "按住 ⌘ 並點選以切換終端機",
-            "handleMacActions": "點選以檢視動作，或按住 ⌘ 並點選以切換終端機",
-            "handleOther": "按住 Ctrl 並點選以切換終端機",
-            "handleOtherActions": "點選以檢視動作，或按住 Ctrl 並點選以切換終端機",
-            "orcaFileMac": "按住 ⌘ 並點選以在 Orca 中開啟",
-            "orcaFileMacActions": "點選以檢視動作，或按住 ⌘ 並點選以在 Orca 中開啟",
-            "orcaFileOther": "按住 Ctrl 並點選以在 Orca 中開啟",
-            "orcaFileOtherActions": "點選以檢視動作，或按住 Ctrl 並點選以在 Orca 中開啟",
-            "urlInvertOrcaMac": "按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以在 Orca 中開啟",
-            "urlInvertOrcaMacActions": "點選以檢視動作，按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以在 Orca 中開啟",
-            "urlInvertOrcaOther": "按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以在 Orca 中開啟",
-            "urlInvertOrcaOtherActions": "點選以檢視動作，按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以在 Orca 中開啟",
             "urlOrcaOnlyMac": "按住 ⇧⌘ 並點選以在 Orca 中開啟",
             "urlOrcaOnlyOther": "按住 Shift+Ctrl 並點選以在 Orca 中開啟",
-            "urlSystemMac": "按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以在系統瀏覽器中開啟",
-            "urlSystemMacActions": "點選以檢視動作，按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以在系統瀏覽器中開啟",
             "urlSystemOnlyMac": "按住 ⇧⌘ 並點選以在系統瀏覽器中開啟",
-            "urlSystemOnlyOther": "按住 Shift+Ctrl 並點選以在系統瀏覽器中開啟",
-            "urlSystemOther": "按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以在系統瀏覽器中開啟",
-            "urlSystemOtherActions": "點選以檢視動作，按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以在系統瀏覽器中開啟",
-            "worktreeFinderMac": "按住 ⌘ 並點選以切換工作區，或按住 ⇧⌘ 並點選以在 Finder 中開啟",
-            "worktreeFinderMacActions": "點選以檢視動作，按住 ⌘ 並點選以切換工作區，或按住 ⇧⌘ 並點選以在 Finder 中開啟",
-            "worktreeFolderOther": "按住 Ctrl 並點選以切換工作區，或按住 Shift+Ctrl 並點選以開啟資料夾",
-            "worktreeFolderOtherActions": "點選以檢視動作，按住 Ctrl 並點選以切換工作區，或按住 Shift+Ctrl 並點選以開啟資料夾",
-            "worktreeMac": "按住 ⌘ 並點選以切換工作區",
-            "worktreeMacActions": "點選以檢視動作，或按住 ⌘ 並點選以切換工作區",
-            "worktreeOther": "按住 Ctrl 並點選以切換工作區",
-            "worktreeOtherActions": "點選以檢視動作，或按住 Ctrl 並點選以切換工作區"
+            "urlSystemOnlyOther": "按住 Shift+Ctrl 並點選以在系統瀏覽器中開啟"
           },
           "pasteErrors": {
             "imagePasteFailed": "圖片貼上失敗：{{detail}}",
@@ -24782,7 +24764,9 @@
         "toggleBaselineUnknown": "目前的值未知，請改用「切換」動作。",
         "afterStartOnly": "此選項僅在工作階段啟動後可用。",
         "valueRequired": "此選項需要一個值。",
-        "toggleValueKnown": "此選項的值已知，請改選「開啟」或「關閉」。"
+        "toggleValueKnown": "此選項的值已知，請改選「開啟」或「關閉」。",
+        "unsentTerminalText": "終端機中有未傳送的文字，此操作會將其清除。請先傳送或清除文字，再變更推理強度。",
+        "unreadableTerminalInput": "在此變更推理強度可能會清除終端機中未傳送的文字。請改為在終端機中變更。"
       },
       "composerErrors": {
         "goalObjectiveMissing": "請在 /goal 後描述目標。",
@@ -25310,6 +25294,11 @@
       },
       "workerDock": {
         "commandOutputPending": "尚無輸出。",
+        "commandUnavailable": "無法取得指令",
+        "copyFailed": "無法複製",
+        "loadingCommand": "正在載入指令",
+        "output": "輸出",
+        "preview": "預覽",
         "notNow": "稍後再說",
         "retry": "重試",
         "dismiss": "關閉",
@@ -26284,6 +26273,7 @@
         "continueInTerminalButtonSearchCli": "CLI"
       },
       "voice": {
+        "setupFailed": "無法設定聽寫。",
         "dictationLanguage": {
           "unsupported": "{{model}} 不支援{{language}}，因此會自動偵測語言。",
           "auto": "自動偵測",
@@ -26365,6 +26355,7 @@
             "parakeetV3": "速度快。支援 {{languages}} 種歐洲語言。",
             "parakeetV2": "速度快。僅支援英語，英語最準確。",
             "parakeetUnifiedEn": "僅限英語。說話時即時顯示文字。",
+            "qwen3Asr": "自動偵測 {{languages}} 種語言，包括粵語和印地語。",
             "whisperTiny": "下載最小。適合試用聽寫。",
             "whisperTurbo": "語言最多，約 100 種。沒有 GPU 時較慢。",
             "senseVoice": "速度快。適用於中文、日語和韓語。",
@@ -26489,7 +26480,8 @@
         "localOnlyNotice": "相容性設定僅適用於這台電腦。{{host}} 保有自己的設定。"
       },
       "repositoryHooks": {
-        "availableEnvVars": "可用的環境變數"
+        "availableEnvVars": "可用的環境變數",
+        "saveFailed": "{{name}} 的掛鉤設定可能沒有儲存成功。請檢查設定，然後再試一次。"
       },
       "workspaceCleanup": {
         "folderCluster": {
@@ -29432,6 +29424,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "正在等待本機代理程式 CLI 更新完成"
+    },
     "installOnQuit": {
       "title": "更新已可安裝",
       "summary": "結束 Orca。安裝完成後再重新開啟。",
@@ -30540,7 +30535,8 @@
       "title": "這些專案移動前需要處理",
       "inProjects": "位於 {{names}}",
       "skipOne": "略過 {{name}}",
-      "skipMany": "略過 {{n}} 個專案"
+      "skipMany": "略過 {{n}} 個專案",
+      "usableUntilRestart": "在 Orca 重新啟動之前，你可以繼續使用這些專案。這些工作結束後，請再次選擇「移動」。"
     },
     "repair": {
       "action": "修復",
@@ -33871,6 +33867,7 @@
       "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能執行此操作。",
       "errors": {
         "notFound": "此 Webhook 已刪除。",
+        "goneOrNotShared": "此 Webhook 已刪除，或未分享給你。",
         "unavailable": "Webhook 目前無法使用。",
         "signedOut": "已登出 Orca，因此暫停。"
       },
@@ -36100,6 +36097,11 @@
       "installTooltip": "一次性下載 · {{size}} MB",
       "downloading": "正在設定聽寫",
       "downloadingTooltip": "{{done}} / {{size}} MB",
+      "english": "英語",
+      "european": "25 種歐洲語言",
+      "cjk": "中日韓 + 英語",
+      "allLanguages": "所有語言（約 100 種）",
+      "advanced": "設定 → 語音 · 雲端與進階",
       "ready": "聽寫已就緒。按下 <kbd></kbd>",
       "readyNoShortcut": "聽寫已就緒。",
       "failed": "下載已中斷。請檢查網路連線。",
@@ -37069,7 +37071,28 @@
     "running": "執行中",
     "fewer": "顯示較少",
     "showMore": "顯示更多",
-    "moreInHistory": "工作階段歷史記錄中還有 {{count}} 則"
+    "moreInHistory": "工作階段歷史記錄中還有 {{count}} 則",
+    "snooze": {
+      "until": "延後到",
+      "time": "時間",
+      "pickLater": "請選擇比現在晚的時間",
+      "untilTime": "延後到 {{time}}",
+      "action": "延後討論串",
+      "menu": "延後",
+      "pick": "選擇時間…",
+      "forHours_other": "{{count}} 小時",
+      "tomorrow": "明天",
+      "nextWeek": "下週",
+      "now": "現在",
+      "inMinutes": "{{minutes}} 分鐘後",
+      "inHours": "{{hours}} 小時後",
+      "inDays": "{{days}} 天後",
+      "wake": "取消延後",
+      "woke": "延後已結束",
+      "section": "已延後",
+      "wokeFrom": "延後已結束",
+      "quarterHour": "15 分鐘"
+    }
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",
@@ -37321,6 +37344,42 @@
     "showClosedIssues": "顯示已關閉的議題",
     "showClosedPullRequests": "顯示已合併與已關閉",
     "noTypedSources": "尚無議題或 PR",
+    "hostUpdate": {
+      "updateAndSend": "更新並傳送",
+      "updateAndStart": "更新並開始",
+      "retry": "重試更新",
+      "gettingReady": "準備中",
+      "restarting": "重新啟動中",
+      "updating": "更新中",
+      "updatingProgress": "更新中 {{percent}}%",
+      "stepDownload": "在 {{host}} 上開啟 {{url}}",
+      "stepInstall": "安裝 Orca，覆蓋舊版本",
+      "stepOpen": "重新開啟 Orca",
+      "hostRestarting": "正在重新啟動 {{host}} 上的 Orca",
+      "hostUpdating": "正在更新 {{host}} 上的 Orca",
+      "checking": "正在檢查 {{host}} 是否有更新…",
+      "checkFailed": "無法檢查 {{host}} 是否有更新",
+      "failed": "無法更新 {{host}} 上的 Orca",
+      "chat": "會在 {{host}} 的終端機中開啟",
+      "tooOld": "{{host}} 上的 Orca 版本過舊",
+      "dontSend": "不傳送",
+      "sendsAfter": "請留在此頁，{{host}} 恢復連線後就會傳送",
+      "review": "更新…",
+      "firstDisconnects_other": "可能會中斷 {{host}} 上 {{count}} 個終端機的連線",
+      "first": "會先更新 {{host}} 上的 Orca",
+      "updateForChat": "更新以使用聊天介面",
+      "update": "更新",
+      "byHand": "手動更新",
+      "details": "詳細資訊",
+      "showSteps": "顯示步驟",
+      "title": "更新 {{host}} 上的 Orca",
+      "disconnects_other": "該主機上的 Orca 會重新啟動，{{count}} 個已開啟的終端機可能會短暫中斷連線。",
+      "updateAnyway": "仍要更新",
+      "copyFailed": "無法複製步驟。",
+      "copied": "已複製",
+      "copySteps": "複製步驟",
+      "notSent": "{{host}} 上的 Orca 已更新，但你的任務沒有傳送。請檢查任務下方的選項，然後再傳送。"
+    },
     "alwaysStartNew": "一律從新工作區開始？",
     "alwaysStartLast": "一律從上次的工作區開始？"
   },
