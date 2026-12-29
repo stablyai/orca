@@ -2,8 +2,14 @@
 
 import type { CustomAcpNewChatPermission } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import { useTranslate } from '@/i18n/use-translate'
-import { Label } from '../../../ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import {
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
