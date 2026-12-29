@@ -238,7 +238,7 @@ export function createBackendCoreIpcForwarder(
         if (unloadedPageIds.size && (status === 'unchanged' || status === 'applied')) {
           noteWindowSessionSaveUnchangedIfLoaded(typeof args[1] === 'string' ? args[1] : null)
         }
-        if (channel === 'session:patch') {
+        if (channel === 'session:patch' && typeof result === 'string') {
           return
         }
       }
