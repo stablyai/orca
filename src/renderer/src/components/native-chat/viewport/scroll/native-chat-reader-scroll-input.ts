@@ -83,7 +83,7 @@ type ReaderScrollCallbacks = {
 
 export type NativeChatReaderScrollInputHandlers = Pick<
   React.HTMLAttributes<HTMLDivElement>,
-  'onWheel' | 'onTouchMove' | 'onKeyDown' | 'onPointerDown' | 'tabIndex' | 'role'
+  'onWheel' | 'onTouchMove' | 'onKeyDown' | 'onPointerDown' | 'onClick' | 'tabIndex' | 'role'
 >
 
 /** Invalidate pending navigation on input, and detach only when the transcript can move away. */
@@ -109,6 +109,18 @@ export function nativeChatReaderScrollInputHandlers({
   return {
     tabIndex: 0,
     role: 'region',
+    // Release follow before the browser opens the disclosure, including keyboard activation.
+    onClick: (event) => {
+      const target = event.target
+      if (
+        !event.defaultPrevented &&
+        target instanceof Element &&
+        target.closest('.native-chat-markdown details:not([open]) > summary') &&
+        !target.closest('a, button, input, select, textarea')
+      ) {
+        onLeaveEnd()
+      }
+    },
     onWheel: (event) => {
       if (event.ctrlKey || event.deltaY === 0) {
         return
