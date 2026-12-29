@@ -30,6 +30,6 @@ function leaveWorktreeIfEmpty(worktreeId: string): void {
     state.reconcileWorktreeTabModel(worktreeId).renderableTabCount === 0 &&
     !hasSplitLandingGroup(state, worktreeId)
   ) {
-    state.setActiveWorktree(null)
+    state.setActiveWorktree(null, undefined, { keepPendingCreation: true })
   }
 }

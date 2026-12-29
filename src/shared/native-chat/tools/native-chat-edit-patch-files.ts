@@ -7,6 +7,9 @@ import {
   type UnifiedPatchSection
 } from './native-chat-unified-patch'
 
+/** Header parsing cuts names at a tab and trims them, so such a name would be shown wrong. */
+export const UNSAFE_PATCH_HEADER_PATH = /[\t\r\n]|^\s|\s$/
+
 const FILE_COUNT_PATH = /^\d+ files?$/
 
 /** Codex reports a change to several files under the path `N files`, which names no file. */
@@ -19,8 +22,8 @@ const MOVE_MARKER = /(?:^|\n)Moved to: (.+)$/
 
 export function splitMoveMarker(patch: string): { body: string; movedTo: string | null } {
   const match = MOVE_MARKER.exec(patch)
-  return match
-    ? { body: patch.slice(0, match.index), movedTo: match[1]!.trim() }
+  return match?.[1]?.trim()
+    ? { body: patch.slice(0, match.index), movedTo: match[1] }
     : { body: patch, movedTo: null }
 }
 
@@ -146,6 +149,28 @@ export function editFilesFromPatchText(
   if (moved.movedTo !== null && files.length === 1 && files[0]) {
     const only = files[0]
     return [{ ...only, path: moved.movedTo, oldPath: only.path, changeKind: 'renamed' }]
+  }
+  // Only trust a bare move marker when Codex would have given literal file contents a header.
+  if (
+    files.length === 0 &&
+    moved.movedTo &&
+    fallbackPath &&
+    !UNSAFE_PATCH_HEADER_PATH.test(fallbackPath) &&
+    fallbackPath !== moved.movedTo &&
+    !cut &&
+    moved.body.trim() === ''
+  ) {
+    const metadata = {
+      path: moved.movedTo,
+      oldPath: fallbackPath,
+      changeKind: 'renamed' as const,
+      truncated: false
+    }
+    return [
+      summaryOnly
+        ? { ...metadata, added: 0, removed: 0 }
+        : finalizeEditFile({ ...metadata, lines: [], lineNumbersKnown: false })
+    ]
   }
   return files.length > 0 ? files : null
 }

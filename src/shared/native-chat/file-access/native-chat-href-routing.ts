@@ -17,6 +17,7 @@ export type NativeChatHrefRoute =
       pathText: string
       line: number | null
       column: number | null
+      anchor?: string
       pathKind?: 'literal'
     }
   | { kind: 'none' }
@@ -82,10 +83,16 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
 }
 
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
-function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
+function toFileRoute(pathText: string, hash: string, includeAnchor: boolean): NativeChatHrefRoute {
   const fragment = parseNativeChatLineFragment(hash)
   if (!fragment) {
-    return { kind: 'file', pathText, line: null, column: null }
+    return {
+      kind: 'file',
+      pathText,
+      line: null,
+      column: null,
+      ...(includeAnchor && hash ? { anchor: hash } : {})
+    }
   }
   return {
     kind: 'file',
@@ -95,6 +102,14 @@ function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
 }
 
 export function routeNativeChatHref(href: string | null | undefined): NativeChatHrefRoute {
+  return routeHref(href, false)
+}
+
+export function routeNativeChatHrefWithAnchor(href: string): NativeChatHrefRoute {
+  return routeHref(href, true)
+}
+
+function routeHref(href: string | null | undefined, includeAnchor: boolean): NativeChatHrefRoute {
   let trimmed = href?.trim()
   if (!trimmed) {
     return { kind: 'none' }
@@ -142,7 +157,7 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
     if (!pathText) {
       return { kind: 'none' }
     }
-    return toFileRoute(pathText, url.hash.slice(1))
+    return toFileRoute(pathText, url.hash.slice(1), includeAnchor)
   }
   const { pathText, hash } = stripQueryAndHash(trimmed)
   const decodedPathText = decodeURIComponentOrOriginal(pathText)
@@ -154,5 +169,5 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   ) {
     return { kind: 'none' }
   }
-  return decodedPathText ? toFileRoute(decodedPathText, hash) : { kind: 'none' }
+  return decodedPathText ? toFileRoute(decodedPathText, hash, includeAnchor) : { kind: 'none' }
 }
