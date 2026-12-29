@@ -121,6 +121,27 @@ describe('Task/Dispatch invariant transactions', () => {
     }
   )
 
+  it('settles for an ended attempt only while the Task still waits on it', () => {
+    const { db } = createDatabase()
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'retried work' })
+    const settle = (dispatchId: string) =>
+      db.taskStatus.updateTaskStatus(task.id, 'failed', 'late', dispatchId)
+    const refused = expect.objectContaining({ code: 'task_not_startable' })
+
+    const first = createRootDispatch(db, task.id, 'term_first')
+    expect(() => settle(first.id)).toThrowError(refused)
+    db.dispatchCompletion.failDispatch(first.id, 'lost', { workerProcessExited: true })
+    const retry = createRootDispatch(db, task.id, 'term_retry')
+    db.dispatchCompletion.failDispatch(retry.id, 'lost', { workerProcessExited: true })
+    expect(() => settle(first.id)).toThrowError(refused)
+    expect(db.tasks.getTask(task.id)?.status).toBe('ready')
+
+    expect(settle(retry.id)).toMatchObject({ status: 'failed', result: 'late' })
+    db.taskStatus.updateTaskStatus(task.id, 'completed', 'real work')
+    expect(() => settle(retry.id)).toThrowError(refused)
+    expect(db.tasks.getTask(task.id)).toMatchObject({ status: 'completed', result: 'real work' })
+  })
+
   it('rejects moving a Task to dispatched without an active Dispatch', () => {
     const { db } = createDatabase()
     const task = db.tasks.createTask({

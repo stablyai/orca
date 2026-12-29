@@ -25,6 +25,7 @@ import type {
   readPeerWorkerReportPage,
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
+import type { readOwedRemoteTaskSettlements } from '../remote-owned/remote-task-settlement'
 import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
 import type { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import type {
@@ -41,6 +42,10 @@ export type OrchestrationReads = {
   consumedWorkerReports: {
     args: Parameters<typeof readConsumedWorkerReports>[1]
     value: ReturnType<typeof readConsumedWorkerReports>
+  }
+  owedRemoteTaskSettlements: {
+    args: Parameters<typeof readOwedRemoteTaskSettlements>[1]
+    value: ReturnType<typeof readOwedRemoteTaskSettlements>
   }
   connectorWorkerCandidates: {
     args: { sessionIds: readonly string[]; now: number }

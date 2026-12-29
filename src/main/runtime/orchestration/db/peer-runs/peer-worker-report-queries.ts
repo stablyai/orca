@@ -14,7 +14,7 @@ const REPORT_PAGE = `
     LEFT JOIN peer_mail_conversations c ON unlikely(c.conversation_id = pr.conversation_id)
       AND +c.peer_fingerprint = pr.peer_fingerprint AND c.role = 'peer'
     LEFT JOIN messages m ON unlikely(m.id = u.message_id)
-      AND m.type = 'worker_done' AND m.to_handle = 'run:' || pr.run_id
+      AND m.type IN ('worker_done', 'escalation') AND m.to_handle = 'run:' || pr.run_id
     LEFT JOIN federation_relay_items relay ON unlikely(relay.dispatch_id = c.conversation_id)
       AND relay.direction = 'to_home' AND unlikely(relay.message_id = m.id)
       AND relay.kind = 'worker_mail' AND relay.acked_at IS NOT NULL
@@ -67,7 +67,7 @@ export function readConsumedWorkerReports(
       WHERE unlikely(m.id = ?) AND +p.dispatch_id = ?
         AND d.conversation_id = ? AND d.run_id = ?
         AND d.environment_id = ? AND m.run_id = d.run_id AND m.to_handle = 'run:' || d.run_id
-        AND m.read = 1 AND m.type = 'worker_done' AND m.delivery_contract <> 'audit_only'
+        AND m.read = 1 AND m.type IN ('worker_done', 'escalation') AND m.delivery_contract <> 'audit_only'
         AND l.run_id = d.run_id AND l.environment_id = d.environment_id AND l.state = 'open'
         AND l.peer_run_id = ? AND l.last_imported_sequence >= ?
         AND l.peer_fingerprint = ? AND l.home_fingerprint = ?`

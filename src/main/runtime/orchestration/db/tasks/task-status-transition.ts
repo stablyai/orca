@@ -4,6 +4,7 @@ import type { TaskRow, TaskStatus } from '../orchestration-records'
 import { settleActiveDispatchesForTask } from '../dispatch-context/dispatch-completion'
 import { explicitTaskResult } from '../dispatch-context/dispatch-worker-result'
 import { remoteHoldOnTask, retireNeverSentReservation } from '../remote-owned/remote-placements'
+import { WORKER_SETTLED_STATE_SET } from '../../terminal-authority/release/worker-terminal-ownership'
 import {
   beginLifecycleWriteTransaction,
   commitLifecycleWriteTransaction,
@@ -14,7 +15,13 @@ import {
 const UPDATE_TASK_STATUS_SAVEPOINT = 'update_task_status'
 
 export class TaskStatusStore extends OrchestrationStore {
-  updateTaskStatus(id: string, status: TaskStatus, requestedResult?: string): TaskRow | undefined {
+  /** With `endedAttempt`, only while that Dispatch is the open Task's newest and has ended. */
+  updateTaskStatus(
+    id: string,
+    status: TaskStatus,
+    requestedResult?: string,
+    endedAttempt?: string
+  ): TaskRow | undefined {
     return this.notifyCrewAfter('updateTaskStatus', id, () => {
       const result = explicitTaskResult(requestedResult)
       const terminalStatus = status === 'completed' || status === 'failed'
@@ -30,6 +37,9 @@ export class TaskStatusStore extends OrchestrationStore {
         if (!task) {
           commitLifecycleWriteTransaction(this.db, transaction)
           return undefined
+        }
+        if (endedAttempt !== undefined) {
+          this.requireEndedNewestAttempt(task, endedAttempt)
         }
         const localActive = this.db
           .prepare(
@@ -120,5 +130,22 @@ export class TaskStatusStore extends OrchestrationStore {
         throw error
       }
     })
+  }
+
+  private requireEndedNewestAttempt(task: TaskRow, dispatchId: string): void {
+    const newest = this.orchestration.dispatches.getDispatchContext(task.id)
+    const worker = this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)
+    if (
+      newest?.id !== dispatchId ||
+      ['pending', 'dispatched'].includes(newest.status) ||
+      (worker && !WORKER_SETTLED_STATE_SET.has(worker.state)) ||
+      !['blocked', 'ready'].includes(task.status)
+    ) {
+      throw new OrchestrationError(
+        'task_not_startable',
+        `Task ${task.id} is ${task.status} and does not wait on an ended Dispatch ${dispatchId}.`,
+        { taskId: task.id, dispatchId, effectsApplied: false }
+      )
+    }
   }
 }

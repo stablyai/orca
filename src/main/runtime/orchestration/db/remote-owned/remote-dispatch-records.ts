@@ -31,6 +31,7 @@ export type RemoteDispatchRow = {
   stop_retry_at: number | null
   stop_last_error: string | null
   task_settled_here: number
+  settlement_answered: number
   created_at: string
   updated_at: string
   asker_proven: number
@@ -165,6 +166,12 @@ export function recordRemoteDispatchState(
       dispatchId
     )
   return writtenRow(getRemoteDispatch(db, dispatchId), `Dispatch ${dispatchId}`)
+}
+
+export function recordRemoteSettlementAnswered(db: OrchestrationDb, dispatchId: string): void {
+  db.db
+    .prepare('UPDATE remote_dispatches SET settlement_answered = 1 WHERE dispatch_id = ?')
+    .run(dispatchId)
 }
 
 export function recordRemoteDispatchReport(
