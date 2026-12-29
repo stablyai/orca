@@ -42,7 +42,7 @@ async function readZcodeChatCredentials(
       return null
     }
     const host = localZcodeCredentialHost()
-    const v2 = readZcodeV2PlanCredential({
+    const v2 = await readZcodeV2PlanCredential({
       ...host,
       home: env.HOME?.trim() || env.USERPROFILE?.trim() || host.home,
       env
