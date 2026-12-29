@@ -8221,10 +8221,6 @@
           "linkedWorkspaceWarning_one": "此项目中的 {{count}} 个工作区也将从 Orca 中移除。",
           "openTerminalWarning_one": "此项目中已打开的 {{count}} 个终端将被关闭。"
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "从侧边栏隐藏",
-          "88d402b71d": "入门清单"
-        },
         "SetupScriptPromptCard": {
           "ff1e819a11": "添加设置脚本",
           "70715947fb": "设置脚本不能为空",
@@ -9528,8 +9524,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "完成使 Orca 对于并行智能体工作有用的核心工作流程",
-            "48a9e5ef2d": "入门",
-            "f3b5ffb2a6": "隐藏清单"
+            "48a9e5ef2d": "入门"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value1}} 个设置步骤中已完成 {{value0}} 个"
