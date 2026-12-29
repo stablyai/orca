@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify nested loaders and compare the entry audit to full parsing
+run-name: Measure Vite hook filters on Electron and web builds
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check loaders and the emitted graph on ${{ matrix.os }}
+    name: Compare Vite hook outputs on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -39,20 +39,20 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: e9bc807fe88dbe6e666515a4df62f1817cda256e
-          fetch-depth: 3
+          ref: 092684e22f5bce7853e27416ff0dff2fc0782501
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Compare detected imports and measure the audit and main build on Linux
+      - name: Verify hook parity and measure full Electron and web builds on Linux
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = e9bc807fe88dbe6e666515a4df62f1817cda256e
-          test "$(git rev-parse HEAD~2)" = c335b39d7c0626dcac935c17b9e30ec6079a4157
-          export RUNDIR="$RUNNER_TEMP/nested-entries"
+          test "$(git rev-parse HEAD)" = 092684e22f5bce7853e27416ff0dff2fc0782501
+          test "$(git rev-parse HEAD^)" = f50025b7b6dc84a2c68e7094748986fb67b5025e
+          export RUNDIR="$RUNNER_TEMP/renderer-hooks"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -110,179 +110,86 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/probe.mjs" <<'PROBE'
-          import path from 'node:path'
-          import { createRequire } from 'node:module'
-          import { existsSync } from 'node:fs'
-          const fromRepo=createRequire(path.resolve('package.json'))
-          const local=name=>fromRepo('./config/build-plugins/'+name+'.ts')
-          const {CLI_MAIN_ENTRY_NAMES:cli}=local('cli-main-entry-names')
-          const {GUARDED_ENTRY_NAMES:names}=local('plain-node-entry-guard')
-          const lib=local('built-main-entry-isolation')
-          const out=path.resolve('out/main')
-          const entries=names.filter(name=>existsSync(path.join(out,name+'.js')))
-          const timed=async (tag,fn)=>{
-           const now=performance.now(),start=process.cpuUsage()
-           const result=await fn()
-           if(result[0] || result[1]<30 || result[2]<120 || entries.length<60)throw Error('invalid graph '+result)
-           const cpu=process.cpuUsage(start)
-           console.log(tag,'wall',Math.round(performance.now()-now),'self CPU',Math.round((cpu.user+cpu.system)/1000),'rss',Math.round(process.memoryUsage().rss/1048576),'counts',result)
-          }
-          const cache=new Map()
-          const mode=process.argv[2]||'all'
-          if(mode==='all'||mode==='static') {
-           await timed('plain static',()=>[lib.auditBuiltOutMainEntries(out,entries,cache).length,entries.length,cache.size])
-           await timed('CLI static',()=>[lib.auditBuiltCliOutMainEntries(out,cli,cache).length,cli.length,cache.size])
-          }
-          if(process.env.DUMP) fromRepo("node:fs").writeFileSync(process.env.DUMP,JSON.stringify([...cache].map(([file,{targets,electron}])=>[path.relative(out,file),[...targets].map(t=>path.relative(out,t)).sort(),electron]).sort()))
-          PROBE
-          cat > "$RUNDIR/syntax.mjs" <<'PROBE'
+          cat > "$RUNDIR/fixture.mjs" <<'PROBE'
           import {createRequire} from 'node:module'
-          import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
+          import {createHash} from 'node:crypto'
+          import {readFileSync,writeFileSync} from 'node:fs'
           import path from 'node:path'
-          const top=import.meta.dirname
-          const dir=mkdtempSync(path.join(top,'module-'))
+          import assert from 'node:assert/strict'
           const req=createRequire(path.resolve('package.json'))
-          const lib=req('./config/build-plugins/built-main-entry-isolation.ts')
-          const phase=process.argv[2]
-          mkdirSync(path.join(dir,'chunks'))
-          writeFileSync(path.join(dir,'chunks/main-startup-forbidden.js'),'module.exports=1')
-          writeFileSync(path.join(dir,'nested.js'),'require("./chunks/main-startup-forbidden")')
-          const re='const pattern = /(?:createRequire\\([^)]*\\)|require|import)\\s*\\(/;'
-          writeFileSync(path.join(dir,"it\'s.js"),'require("./chunks/main-startup-forbidden")')
-          writeFileSync(path.join(dir,"ti`ck.js"),'require("./chunks/main-startup-forbidden")')
-          const tests=[
-           ['source phase','import.source("./nested")',true],
-           ['deferred phase','import.defer("./nested")',true],
-           ['spaced phase','import . defer("./nested")',true],
-           ['commented phase','import. /* x */ source("./nested")',true],
-           ['commented phase gap','import.source /*x*/ ("./nested")',true],
-           ['phase with escaped request','import.defer("\\x2e/nested")',true],
-           ['export namespace','export * as mod from "./nested"',true],
-           ['phase syntax for module','import defer * as dep from "./nested"',true],
-           ['dynamic template','let a = "name";require(`./${a}.js`)',false],
-           ['deferred star import','import source dep from "./nested"',true],
-           ['commented static import','import /* abc */ "./nested"',true],
-           ['newlines','import \n "./nested"',true],
-           ['multiline phase','import.\nsource("./nested")',true],
-           ['Meta URL unrelated','export const x = import.meta.url',false],
-           ['meta url for creation','const a= m.createRequire(import.meta.url);a("./nested")',true],
-           ['commented parens','(module . require) /* c */ ("./nested")',true],
-           ['multibyte escapes','modu\\u006Ce.\\u{72}equire("./nested")',true],
-           ['overlap comment','/* require("./other */ require("./nested")',true],
-           ['quote path', 'require("./it\'s")',true],
-           ['tick path', 'require("./ti`ck.js")',true],
-           ['template quote','require(`./it\'s.js`)',true],
-           ['URL uppercase','import('+JSON.stringify(req('node:url').pathToFileURL(path.join(dir,'nested.js')).href.replace(/^file:/,'FILE:'))+')',true],
-           ['URL title','require('+JSON.stringify(req('node:url').pathToFileURL(path.join(dir,'nested.js')).href.replace(/^file:/,'File:'))+')',true],
-           ['dynamic nested request','require(`./${require("./nested")}`)',true],
-           ['dynamic nested factory','require(`./${createRequire(__filename)("./nested")}`)',true],
-           ['static export single quote','export {x} from "./it\'s"',true],
-           ['single quote in query','require("./nested.js?x=\'")',true],
-           ['fake edge overlap','/* import "./ */ import "./nested"',true],
-           ['nothing quoted','let a = 42; require(a)',false],
-           ['commented from','export* from /* star **/ "./nested"',true],
-           ['encoded parent','import "./a/%2e%2e/nested"',true],
-           ['spaced inline percent','import( "%2E%2Fnested" )',true],
-           ['comma with require','(1,require("./nested"))',true],
-           ['line before comment','require\n /*line comment*/ ("./nested")',true],
-           ['escaped import-attribute','export * from "./ne\\x73ted" with {type:"js"}',true],
-           ['line-continuation require','require( "./nes\\\r\nted.js")',true],
-           ['member with spaces','module . require ("./nested")',true],
-           ['unusual comment or arithmetic','let q = /createRequire\\(/;const t=`require("electron")`;let b=3/2',false],
-           ['nested parentheses','(((require)))("./nested")',true],
-           ['deep comment','require (/* stars ** and / */ "./nested")',true],
-           ['factory in member','const dep = (0,m.createRequire)(import.meta.url); dep("./nested")',true],
-           ['encoded module','import "e\\u006cectron"',true],
-           ['conditional call','require?.("./nested")',true],
-           ['escaped loader member','module.requ\\u0069re("./nested")',true],
-           ['unicode loader name','cr\\u{00065}ateRequire(__filename)("electron")',true],
-           ['optional direct load','(require)?.("electron")',true],
-           ['commented export','export {x} from/***/ "./nested"',true],
-           ['callback','(()=>{module.require /* c */ ("./nested")})()',true],
-           ['property string','const k = "createRequire"; const obj = {createRequireName:k};',false],
-           ['nested resolve with comment','require(require.resolve/*a*/("./nested"))',true],
-           ['query','require("./nested.js?source")',true],
-           ['static re-export','export { x } from "./nested"',true],
-           ['named import','import { x } from "./nested"',true],
-           ['attribute import','import("./nested",{with:{type:"js"}})',true],
-           ['deferred literal','const fn=()=>require("./nested")',true],
-           ['escaped path','require("\\x2e/nested")',true],
-           ['line-continuation','require("./nes\\\nted")',true],
-           ['backtick','require(`./nested`)',true],
-           ['wildcard export','export * from "./nested"',true],
-           ['factory dynamic value','const load=m.createRequire(__filename);load(variable)',false],
-           ['spaced resolve', 'require(require . resolve ("./nested"))',true],
-           ['commented resolve','require(require./* note */resolve("./nested"))',true],
-           ['escaped side effect','import"e\\x6cectron"',true],
-           ['escaped no gap','export*from"e\\x6cectron"',true],
-           ['encoded percent','require("%2E/nested")',true],
-           ['encoded quote','require(`./ne\\x73ted`)',true],
-           ['dot resolve','module.require((require.resolve("./nested")))',true],
-           ['double parens','(require /* foo */)("./nested")',true],
-           ['module property','module.require("./nested")',true],
-           ['commented property','module./*skip*/require("./nested")',true],
-           ['double slash','require//why\n("./nested")',true],
-           ['non-ascii letter','const \\u03bb = 1;require("./nested")',true],
-           ['not a loader','function mycreateRequire(x){};mycreateRequire(__filename)',false],
-           ['url scheme','require('+JSON.stringify(req('node:url').pathToFileURL(path.join(dir,'nested.js')).href)+')',true],
-           ['absolute require','require('+JSON.stringify(path.join(dir,'nested.js'))+')',true],
-           ['escaped backtick','require(`\\u{2e}/nested`)',true],
-           ['parenthesized require','(require) /* comment */ ("electron")',true],
-           ['relative div','require /**/ ( "electron/main", "opts" )',true],
-           ['code and template','const s=`require("electron")`; const r="x";',false],
-           ['absolute loader base','const r=(0,m.createRequire)('+JSON.stringify(path.join(dir,'subdir','file.js'))+'); r("../nested")',true],
-           ['pattern alone','',false],['ordinary','require("fs")',false],['electron','require("electron")',true],
-           ['electron subpath','require("electron/renderer")',true],['ES import','import a from "electron/main"',true],
-           ['dynamic','import("electron")',true],['deferred','require(require.resolve("./nested"))',true],
-           ['same-line comment','require/*comment*/("electron")',true],['wrapped loader','(require)("electron")',true],
-           ['wrapped argument','require(("electron"))',true],['dynamic comment','import(/* test * c */ "electron")',true],
-           ['optional','require?.("electron")',true],['deferred comment','require/* loader */("./nested")',true],
-           ['escaped module','require("\\x65lectron")',true],['unicode callee','requ\\u0069re("electron")',true],
-           ['escaped factory','const r=cr\\u0065ateRequire(__filename);r("./nested")',true],
-           ['literal syntax','const x="createRequire"; const m={key:"electron"}',false],
-           ['no-call','const __createRequireFlag=1; const y="electron"',false],
-           ['template','require('+'\"./nested\"'+')',true],
-           ['factory','createRequire(__filename)("electron")',true],
-           ['named','const r=createRequire(__filename);function f(){r("electron")}',true],
-           ['member','const r=m.createRequire(__filename); r("./nested")',true],
-           ['alias','const r=(0,m.createRequire)(__filename);r("electron")',true],
-           ['comment','const r=(0,m.createRequire /* c */ )(__filename); r("./nested")',true],
-           ['line comment','const r=createRequire//z\n(__filename);r("electron")',true],
-           ['spaces','const r=m.createRequire \n (__filename); r("electron")',true],
-           ['shadowed','const r=createRequire(__filename);function f(r){r("electron")}',false],
-           ['reassigned','let r=createRequire(__filename); r=other; r("electron")',false],
-           ['file URL','const r=createRequire(require("url").pathToFileURL(__filename).href); r("./nested")',true],
-           ['absolute','const r=createRequire('+JSON.stringify(path.join(dir,'other.js'))+');r("./nested")',true],
-           ['meta URL','const r=createRequire(import.meta.url);r("./nested")',true],
-           ['optional factory','m.createRequire?.(__filename)("electron")',true]
-          ]
-          try {
-           for(const prefix of [re,'']){
-            const diff=[]
-            for(const [label,code,want]of tests){
-             writeFileSync(path.join(dir,'start.js'),prefix+code)
-             const errs=lib.auditBuiltOutMainEntries(dir,['start'])
-             if(Boolean(errs.length)!==want)diff.push(label)
-            }
-            console.log('SYNTAX',phase,prefix?'with pattern':'plain',tests.length-diff.length,'of',tests.length)
-            if(diff.length && (prefix || phase==='after'))throw Error(JSON.stringify(diff))
-           }
-          }finally{rmSync(dir,{recursive:true,force:true})}
+          const plugin=(name,fn,arg)=>req('./config/build-plugins/'+name+'.ts')[fn](arg)
+          const shiki=plugin('pierre-diffs-shiki-stub','createPierreDiffsShikiStubPlugin')
+          const alias=plugin('pierre-highlights-core-alias','createPierreHighlightsCoreAliasPlugin')
+          const css=plugin('renderer-css-supported-fallbacks','createRendererCssSupportedFallbacksPlugin')
+          const hash=x=>createHash('sha256').update(x).digest('hex')
+          let count=0,hits=0
+          const digest=createHash('sha256')
+          const emitFile=a=>{digest.update(a.name);digest.update(hash(a.source));return 'ref'}
+          const invoke=(plugin,key,...args)=>{
+           const fn=plugin[key],id=args[key==='transform'?1:0]
+           const cb=typeof fn==='function'?fn:fn.handler
+           const result=cb.apply({emitFile},args)
+           if(typeof fn!=='function'&&!fn.filter.id.test(id))assert.equal(result,null,id)
+           count++;if(result!=null)hits++
+           digest.update(JSON.stringify([plugin.name,key,result]))
+           return result
+          }
+          const stubs=new Set()
+          const suffixes=['','?import','?worker#x','#tag']
+          const importers=['/n/@pierre/diffs/dist/core.js','/n/@pierre/diffs/dist/worker/a.js','C:\\pkg\\@pierre\\diffs\\dist\\worker\\a.js','/app/script.js',undefined]
+          for(const source of ['shiki','shiki/langs','shiki/core','shiki/textmate','shiki/engine/oniguruma','shiki/engine/javascript','shiki/internal','@shikijs/core','./backends/shiki.js','./shiki-X1y.js','@pierre/theming/themes','@pierre/highlights','@pierre/highlights/core','./demo.ts','other','shikimock','@pierre/theming'])for(const suffix of suffixes)for(const importer of importers){
+           const stub=invoke(shiki,'resolveId',source+suffix,importer)
+           if(stub)stubs.add(stub)
+           invoke(alias,'resolveId',source+suffix,importer)
+          }
+          assert.equal(stubs.size,8)
+          for(const id of [...stubs,'src/index.ts','shiki','@pierre/highlights'])invoke(shiki,'load',id)
+          for(const ext of ['.css','.ts','.scss','.CSS','.module.css','.css?raw','.css#tag'])for(const code of ['.a{color:blue}', '.a{color:blue}@supports (color:color-mix(in lab, red, red)){.a{color:red}}'])invoke(css,'transform',code,'test'+ext)
+          const pierre=path.dirname(req.resolve('@pierre/highlights/package.json'))
+          const bases=[req.resolve('@shikijs/engine-oniguruma/wasm-inlined'),path.resolve(pierre,'dist/highlights.wasm.mjs'),path.resolve(pierre,'dist/emitter.wasm.mjs')]
+          for(const command of ['build','serve'])for(const keepInlined of [[],['pierre-highlights-emitter']]){
+           const wasm=plugin('inlined-wasm-assets','createInlinedWasmAssetsPlugin',{keepInlined})
+           wasm.configResolved({command})
+           for(const id of [...bases,'/n/not-a-wasm.js','/app/script.js'])for(const suffix of suffixes)invoke(wasm,'load',id+suffix)
+           for(const id of ['/n/@pierre/highlights/dist/highlighter.js','C:\\n\\@pierre\\highlights\\dist\\highlighter.js','/app/script.js','highlighter.js'])for(const suffix of suffixes)invoke(wasm,'transform','function wasmBytes(bin) { return null }',id+suffix)
+          }
+          assert.ok(hits>150)
+          console.log('PASS',count,'probes,',hits,'non-empty results. Digest',digest.digest('hex'))
+          PROBE
+          cat > "$RUNDIR/assets.py" <<'PROBE'
+          from pathlib import Path
+          import sys,os,hashlib,json
+          d=Path(os.environ['RUNDIR']);tag=sys.argv[1];mode=sys.argv[2]
+          root=Path(sys.argv[3]);rows={}
+          def exact(pairs):
+           assert len(pairs)==len(dict(pairs))
+           return dict(pairs)
+          for p in sorted(root.rglob('*')):
+           if not p.is_file():continue
+           name=p.relative_to(root).as_posix()
+           data=p.read_bytes()
+           if name=='.vite/manifest.json':
+            manifest=json.loads(data,object_pairs_hook=exact)
+            print(mode,tag,'manifest',len(manifest),'keys. Preserve array order.')
+            data=json.dumps(manifest,sort_keys=True).encode()
+           rows[name]=hashlib.sha256(data).hexdigest()
+          print(mode,tag,'assets',len(rows),'wasm',sum(name.endswith('.wasm')for name in rows))
+          assert len(rows)>500
+          (d/(mode+'-'+tag+'.json')).write_text(json.dumps(rows,sort_keys=True))
           PROBE
           cat > "$RUNDIR/results.py" <<'PROBE'
           from pathlib import Path
           from statistics import mean
           import os,json
           data=[json.loads(t)for t in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
-          assert len(data)==6
-          lines=['','### Build and entry audit','',
-          'Two CPUs. The audit rows average two runs per revision with reversed order. Each machine runs one full build pair with identical Git IDs and local CLI checks. ARM64 tests E2E, x64 tests production. Each peak includes proportional anonymous memory, shared memory and swap across the tree.','',
+          assert len(data)==4
+          lines=['','### Renderer and web build','',
+          'Two CPUs per runner. One build per target and revision. The two platforms reverse the order for each pair. Electron E2E and production web. Each peak includes proportional anonymous memory, shared memory and swap across the tree.','',
           '| Scope | Revision | Wall s | CPU s | Peak MiB | MiB·s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|']
-          for mode in ['audit',os.environ['MODE']]:
+          for mode in ['renderer','web']:
            for version in ['before','after']:
             rows=[x for x in data if x['kind']==version and x['label']==mode]
-            assert len(rows)==(2 if mode=='audit'else 1)
+            assert len(rows)==1
             values=[mean(x[k] for x in rows) for k in ('wall','cpu','pss','memorySeconds','writes')]
             lines.append('| %s | %s | %.3f | %.3f | %.1f | %.1f | %.1f |'%(mode,version,*values))
           print(*lines,sep='\n')
@@ -291,42 +198,43 @@ jobs:
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           d="$RUNDIR"
-          file=config/build-plugins/built-main-entry-isolation.ts
-          test "$(git diff --name-only HEAD~2 HEAD)" = "$file"
-          trap 'git restore --source=HEAD --worktree -- "$file"' EXIT
+          files=(
+          config/build-plugins/inlined-wasm-assets.ts
+          config/build-plugins/pierre-diffs-shiki-stub.ts
+          config/build-plugins/pierre-highlights-core-alias.ts
+          config/build-plugins/renderer-css-supported-fallbacks.ts
+          )
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' "${files[@]}")"
+          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
           if [[ "$PAIR" = head-first ]]; then a=after;b=before;else a=before;b=after;fi
           select_revision(){
            local rev=HEAD
-           if [[ "$1" = before ]];then rev=HEAD~2;fi
-           git restore --source="$rev" --worktree -- "$file"
+           if [[ "$1" = before ]];then rev=HEAD^;fi
+           git restore --source="$rev" --worktree -- "${files[@]}"
           }
           for version in "$a" "$b";do
            select_revision "$version"
-           node --import tsx "$d/syntax.mjs" "$version" |tee -a "$GITHUB_STEP_SUMMARY"
+           node --import tsx "$d/fixture.mjs" |tee "$d/hooks-$version"
           done
+          cmp "$d/hooks-before" "$d/hooks-after"
+          cat "$d/hooks-before" >>"$GITHUB_STEP_SUMMARY"
           if [[ "$RUNNER_OS" != Linux ]];then exit 0;fi
-          if [[ "$RUNNER_ARCH" = ARM64 ]];then mode=e2e;else mode=production;fi
-          export MODE="$mode"
+          for mode in renderer web;do
            for version in "$a" "$b";do
             select_revision "$version"
-            timeout 184s python3 "$d/meter.py" "$version" "$mode" env -u CI ORCA_BUILD_OUTPUT_CACHE=0 ORCA_ELECTRON_VITE_TARGET=main NODE_OPTIONS=--max-old-space-size=5856 node --import ./config/scripts/test-runtime/environment/remove-live-orca-env.mjs node_modules/electron-vite/bin/electron-vite.js build --mode "$mode" --config config/electron-vite-target.config.cts --ignoreConfigWarning >"$d/$mode-$version.log" 2>&1 || { tail -20 "$d/$mode-$version.log";exit 1; }
-            grep -E 'built in|CLI environment OK' "$d/$mode-$version.log"
-            (cd out && find main -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum) >"$d/$mode-$version.sha"
-            test "$(wc -l < "$d/$mode-$version.sha")" -gt 100
+            if [[ $mode = renderer ]];then
+             cli=(node --import ./config/scripts/test-runtime/environment/remove-live-orca-env.mjs node_modules/electron-vite/bin/electron-vite.js build --mode e2e --config config/electron-vite-target.config.cts --ignoreConfigWarning)
+            else
+             cli=(node config/scripts/web-build/execution/run-vite-web-build.mjs)
+            fi
+            timeout 195s python3 "$d/meter.py" "$version" "$mode" env -u CI ORCA_BUILD_OUTPUT_CACHE=0 ORCA_ELECTRON_VITE_TARGET=renderer NODE_OPTIONS=--max-old-space-size=5856 "${cli[@]}" >"$d/$mode-$version.log" 2>&1 || { tail -18 "$d/$mode-$version.log";exit 1; }
+            grep -E 'built in|modules transformed' "$d/$mode-$version.log" |tail -2
+            python3 "$d/assets.py" "$version" "$mode" "out/$mode"
            done
-           cmp "$d/$mode-before.sha" "$d/$mode-after.sha"
-           echo "MATCH $mode $(wc -l < "$d/$mode-before.sha") files" |tee -a "$GITHUB_STEP_SUMMARY"
-          for version in "$a" "$b" "$b" "$a";do
-           select_revision "$version"
-           DUMP="$d/$version.edges" timeout 103s python3 "$d/meter.py" "$version" audit node --max-old-space-size=5120 --import tsx "$d/probe.mjs" static
+           cmp "$d/$mode-before.json" "$d/$mode-after.json"
+           echo "MATCH $mode file names and contents. JSON object key order ignored only for the Vite manifest." |tee -a "$GITHUB_STEP_SUMMARY"
+           tmp=$a;a=$b;b=$tmp
           done
-          cmp "$d/before.edges" "$d/after.edges"
-          select_revision before
-          sed -i 's/const requests = exact ? null : possibleRequests(code)/const requests = null/' "$file"
-          grep -q 'const requests = null' "$file"
-          DUMP="$d/exact.edges" timeout 185s node --max-old-space-size=5800 --import tsx "$d/probe.mjs" static
-          cmp "$d/exact.edges" "$d/after.edges"
-          echo "PASS emits identical dependency graph and Electron usage to the complete parse" |tee -a "$GITHUB_STEP_SUMMARY"
           python3 "$d/results.py"
           PROBE
 
