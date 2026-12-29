@@ -1,1 +1,84 @@
-import type { z } from 'zod'\nimport type { PluginHostMethodSpec } from '../../../../shared/plugins/workers/plugin-host-api'\nimport type { PluginHostCallScope } from './plugin-host-call-scope'\nimport type { PluginSurface } from '../../../../shared/plugins/frames/plugin-protocol'\nimport type { PluginHostServices } from './plugin-host-method-bindings'\n\nexport type PluginHostMethodContext = {\n  pluginId: string\n  surface: PluginSurface\n  services: PluginHostServices\n  scope: PluginHostCallScope\n}\n\nexport type PreparedPluginHostCall =\n  | { ok: false; issue: string }\n  | {\n      ok: true\n      params: unknown\n      execute: (ctx: PluginHostMethodContext) => Promise<{ value: unknown } | null>\n    }\n\ntype PluginValidationIssue = {\n  path?: readonly PropertyKey[]\n  message?: string\n  code?: string\n  errors?: readonly (readonly PluginValidationIssue[])[]\n}\n\nexport function firstPluginValidationIssue(\n  issue: PluginValidationIssue | undefined\n): PluginValidationIssue | undefined {\n  if (issue?.code === 'invalid_union' && issue.errors) {\n    for (const branch of issue.errors) {\n      for (const branchIssue of branch) {\n        const nested = firstPluginValidationIssue(branchIssue)\n        if (nested?.path?.length) {\n          return { ...nested, path: [...(issue.path ?? []), ...nested.path] }\n        }\n      }\n    }\n  }\n  return issue\n}\n\nexport function formatPluginValidationPath(path: readonly PropertyKey[] | undefined): string {\n  return (\n    path?.reduce<string>(\n      (result, segment) =>\n        typeof segment === 'number' ? result + '[' + segment + ']' : result + '.' + String(segment),\n      'input'\n    ) ?? 'input'\n  )\n}\n\nexport type BoundPluginHostMethod = {\n  spec: PluginHostMethodSpec\n  prepare: (params: unknown) => PreparedPluginHostCall\n}\n\nexport function bind<P extends z.ZodType, R extends z.ZodType>(\n  spec: PluginHostMethodSpec<P, R>,\n  handler: (params: z.output<P>, ctx: PluginHostMethodContext) => Promise<z.input<R>>\n): BoundPluginHostMethod {\n  return {\n    spec,\n    prepare(raw) {\n      const parsed = spec.params.safeParse(raw)\n      if (!parsed.success) {\n        const issue = firstPluginValidationIssue(parsed.error.issues[0])\n        const path = formatPluginValidationPath(issue?.path)\n        return { ok: false, issue: path + ': ' + (issue?.message ?? 'invalid params') }\n      }\n      return {\n        ok: true,\n        params: parsed.data,\n        async execute(ctx) {\n          const result = spec.result.safeParse(await handler(parsed.data, ctx))\n          return result.success ? { value: result.data } : null\n        }\n      }\n    }\n  }\n}\n
+import type { z } from 'zod'
+import type { PluginHostMethodSpec } from '../../../../shared/plugins/workers/plugin-host-api'
+import type { PluginHostCallScope } from './plugin-host-call-scope'
+import type { PluginSurface } from '../../../../shared/plugins/frames/plugin-protocol'
+import type { PluginHostServices } from './plugin-host-method-bindings'
+
+export type PluginHostMethodContext = {
+  pluginId: string
+  surface: PluginSurface
+  services: PluginHostServices
+  scope: PluginHostCallScope
+}
+
+export type PreparedPluginHostCall =
+  | { ok: false; issue: string }
+  | {
+      ok: true
+      params: unknown
+      execute: (ctx: PluginHostMethodContext) => Promise<{ value: unknown } | null>
+    }
+
+type PluginValidationIssue = {
+  path?: readonly PropertyKey[]
+  message?: string
+  code?: string
+  errors?: readonly (readonly PluginValidationIssue[])[]
+}
+
+export function firstPluginValidationIssue(
+  issue: PluginValidationIssue | undefined
+): PluginValidationIssue | undefined {
+  if (issue?.code === 'invalid_union' && issue.errors) {
+    for (const branch of issue.errors) {
+      for (const branchIssue of branch) {
+        const nested = firstPluginValidationIssue(branchIssue)
+        if (nested?.path?.length) {
+          return { ...nested, path: [...(issue.path ?? []), ...nested.path] }
+        }
+      }
+    }
+  }
+  return issue
+}
+
+export function formatPluginValidationPath(path: readonly PropertyKey[] | undefined): string {
+  return (
+    path?.reduce<string>(
+      (result, segment) =>
+        typeof segment === 'number' ? result + '[' + segment + ']' : result + '.' + String(segment),
+      'input'
+    ) ?? 'input'
+  )
+}
+
+export type BoundPluginHostMethod = {
+  spec: PluginHostMethodSpec
+  prepare: (params: unknown) => PreparedPluginHostCall
+}
+
+export function bind<P extends z.ZodType, R extends z.ZodType>(
+  spec: PluginHostMethodSpec<P, R>,
+  handler: (params: z.output<P>, ctx: PluginHostMethodContext) => Promise<z.input<R>>
+): BoundPluginHostMethod {
+  return {
+    spec,
+    prepare(raw) {
+      const parsed = spec.params.safeParse(raw)
+      if (!parsed.success) {
+        const issue = firstPluginValidationIssue(parsed.error.issues[0])
+        const path = formatPluginValidationPath(issue?.path)
+        return { ok: false, issue: path + ': ' + (issue?.message ?? 'invalid params') }
+      }
+      return {
+        ok: true,
+        params: parsed.data,
+        async execute(ctx) {
+          const result = spec.result.safeParse(await handler(parsed.data, ctx))
+          return result.success ? { value: result.data } : null
+        }
+      }
+    }
+  }
+}
+
