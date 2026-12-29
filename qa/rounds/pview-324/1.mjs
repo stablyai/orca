@@ -1,0 +1,5 @@
+const { only } = await import('../../packaged.mjs')
+only('1.4.324', '1d3471e78a89ebb2cb3aa6a0990fdc835322b3edb01a1ecf2ee6d1340eece095')
+const { run } = await import('../../plugin-view.mjs')
+await run({ tag: 'pv', w: 'w91224' })
+process.exit(0)

@@ -47,3 +47,5 @@ globalThis.PK.policy = policy
 export async function published(mode, from = '1.4.323', auto = false, to = '1.4.324') { FROM = from; TO = to; try { for (const v of new Set([FROM, TO])) if (v !== 'main') get(v); globalThis.PACKED(true); if (mode === 'published') await comesBack('v' + FROM) } catch (e) { log('SETUP THREW ' + e.stack); process.exit(0) } const { run } = await import('./moved-update.mjs'); await run(mode, auto) }
 /** the packaged app in the drive rounds: Repair, and the move out of a distro with the app's own restart */
 export async function onDrive(...names) { globalThis.PACKED_TAG = 'ud-rep'; try { unpacked(); await comesBack('vmain') } catch (e) { log('SETUP THREW ' + e.stack); process.exit(0) } const { run } = await import('./drive-repair.mjs'); await run(...names) }
+/** one published version, installed fresh; the file must be the release's own */
+export function only(v, sha) { TO = v; get(v); const h = q.ps(`(Get-FileHash '${file(v)}').Hash`).trim().toLowerCase(); if (h !== sha) throw new Error('SETUP: other file ' + h); globalThis.PACKED(false) }

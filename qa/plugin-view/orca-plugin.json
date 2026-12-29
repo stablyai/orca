@@ -1,0 +1,13 @@
+{
+  "manifestVersion": 2,
+  "id": "qa-view",
+  "name": "QA view",
+  "version": "0.0.1",
+  "description": "Test plugin: serves one page from its worker on 127.0.0.1 and opens it in a tab.",
+  "engines": { "orca": ">=1.4.300" },
+  "pluginApi": 1,
+  "execution": "trusted-worker",
+  "main": "worker.mjs",
+  "capabilities": [{ "kind": "workspace:read" }],
+  "contributes": { "commands": [{ "id": "open-view", "title": "QA: open view" }] }
+}
