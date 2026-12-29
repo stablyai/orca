@@ -49,7 +49,8 @@ export function notifyWebhooksChanged(): void {
 
 function nextRead<T>(previous: WebhookRead<T>, error: WebhookErrorCode): WebhookRead<T> {
   // A deleted hook is gone; any other failure keeps what was showing, with the reason beside it.
-  return previous.status === 'ready' && error !== 'webhook_not_found'
+  const gone = error === 'webhook_not_found' || error === 'webhook_gone_or_not_shared'
+  return previous.status === 'ready' && !gone
     ? { ...previous, refreshError: error }
     : { status: 'failed', error }
 }

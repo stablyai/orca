@@ -38,7 +38,11 @@ export function setWebhookHostTransportForTests(next: Transport | null): void {
   transport = next ?? runtimeTransport
 }
 
-export type WebhookErrorCode = (typeof WEBHOOK_ERROR_CODES)[number] | 'failed'
+/** `webhook_gone_or_not_shared`: a teammate's host answers both alike, so neither is claimed. */
+export type WebhookErrorCode =
+  | (typeof WEBHOOK_ERROR_CODES)[number]
+  | 'webhook_gone_or_not_shared'
+  | 'failed'
 
 /** Why a webhooks.* call failed, in the host's codes; a host without the methods needs an update. */
 export function webhookErrorCode(error: unknown): WebhookErrorCode {
@@ -48,7 +52,14 @@ export function webhookErrorCode(error: unknown): WebhookErrorCode {
   if (!(error instanceof RuntimeRpcCallError)) {
     return 'failed'
   }
-  return WEBHOOK_ERROR_CODES.find((code) => code === error.code) ?? 'failed'
+  // Only the host's teammate guard refuses with this code.
+  if (error.code === 'not_found') {
+    return 'webhook_gone_or_not_shared'
+  }
+  // The host sends its code as the message of a runtime_error.
+  return (
+    WEBHOOK_ERROR_CODES.find((code) => code === error.code || code === error.message) ?? 'failed'
+  )
 }
 
 /** One id per owner click, so a retried rotate or secret change isn't applied twice. */
