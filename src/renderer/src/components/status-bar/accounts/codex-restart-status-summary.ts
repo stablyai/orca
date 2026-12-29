@@ -96,12 +96,10 @@ function buildSharedCodexRestartIndex({
       tabIdByPtyId.set(tab.ptyId, tab.id)
     }
   }
-  const staleTabIds = new Set<string>()
   for (const [tabId, ptyIds] of Object.entries(ptyIdsByTabId)) {
     for (const ptyId of ptyIds) {
       if (stalePtyIdSet.has(ptyId)) {
         tabIdByPtyId.set(ptyId, tabId)
-        staleTabIds.add(tabId)
       }
     }
   }
@@ -110,6 +108,12 @@ function buildSharedCodexRestartIndex({
     if (!canRestartCodexPane(ptyId, tabIdByPtyId.get(ptyId), runtimeStatusByEnvironmentId)) {
       stalePtyIdSet.delete(ptyId)
       bulkGroupCountByPtyId.set(ptyId, 0)
+    }
+  }
+  const staleTabIds = new Set<string>()
+  for (const [tabId, ptyIds] of Object.entries(ptyIdsByTabId)) {
+    if (ptyIds.some((ptyId) => stalePtyIdSet.has(ptyId))) {
+      staleTabIds.add(tabId)
     }
   }
   const stalePtyIds = [...stalePtyIdSet]
