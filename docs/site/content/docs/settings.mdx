@@ -12,6 +12,14 @@ Orca keeps your portable preferences in `~/.orca/settings.json`: theme, language
 
 This is rolling out gradually. If **Settings → General** doesn't show `settings.json` at the bottom, your copy of Orca doesn't use the file yet.
 
+To get suggestions and typo warnings while you edit the file by hand, add this line right after the opening `{`. It works in VS Code and other editors that support JSON Schema.
+
+```json
+"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/settings/settings.schema.json",
+```
+
+In VS Code, set the file's language to **JSON with Comments** if it has comments. A trailing comma still shows a warning there, and Orca accepts it.
+
 ```json
 {
   // Comments and trailing commas are fine.

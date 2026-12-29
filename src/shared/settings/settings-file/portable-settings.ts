@@ -1,27 +1,36 @@
+import type { z } from 'zod'
 import type { GlobalSettings } from '../global-settings-types'
-import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
-import { normalizeUiLanguage } from '../../i18n/ui-language'
+import { isTuiAgent, TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
+import { normalizeUiLanguage, UI_LANGUAGE_NATIVE_NAMES } from '../../i18n/ui-language'
 
-type ValueCheck = (value: unknown) => boolean
+type ValueCheck = { test: (value: unknown) => boolean; schema: z.core.JSONSchema.BaseSchema }
 type StringSettingKey = {
   [K in keyof GlobalSettings]-?: NonNullable<GlobalSettings[K]> extends string ? K : never
 }[keyof GlobalSettings]
 
-const bool: ValueCheck = (value) => typeof value === 'boolean'
-const text: ValueCheck = (value) => typeof value === 'string' && value.length <= 1_000
-const range =
-  (min: number, max: number): ValueCheck =>
-  (value) =>
-    typeof value === 'number' && value >= min && value <= max
+const bool: ValueCheck = {
+  test: (value) => typeof value === 'boolean',
+  schema: { type: 'boolean' }
+}
+const TEXT_MAX_LENGTH = 1_000
+const text: ValueCheck = {
+  test: (value) => typeof value === 'string' && value.length <= TEXT_MAX_LENGTH,
+  schema: { type: 'string', maxLength: TEXT_MAX_LENGTH }
+}
+const range = (minimum: number, maximum: number): ValueCheck => ({
+  test: (value) => typeof value === 'number' && value >= minimum && value <= maximum,
+  schema: { type: 'number', minimum, maximum }
+})
 
 /** Lists every member of the setting's union, so a new member fails typecheck until it is added. */
 const oneOf =
   <K extends StringSettingKey>(_key: K) =>
   <const V extends readonly NonNullable<GlobalSettings[K]>[]>(
     ...values: [Exclude<NonNullable<GlobalSettings[K]>, V[number]>] extends [never] ? V : never
-  ): ValueCheck =>
-  (value) =>
-    typeof value === 'string' && new Set<string>(values).has(value)
+  ): ValueCheck => ({
+    test: (value) => typeof value === 'string' && new Set<string>(values).has(value),
+    schema: { enum: [...values] }
+  })
 
 type PortableSetting = {
   /** Its name in settings.json. */
@@ -72,13 +81,18 @@ const setting = (name: string, check: ValueCheck, fileWords?: FileWords): Portab
  * - starts differently for new and existing profiles (NEW_PROFILE_COHORT_SEEDS);
  * - Orca itself changes (such as a last-used choice), or that changes a setting not listed here.
  */
-const PORTABLE_SETTINGS = {
+export const PORTABLE_SETTINGS = {
   // Appearance
   theme: setting('appearance.theme', oneOf('theme')('system', 'dark', 'light')),
-  uiLanguage: setting(
-    'appearance.language',
-    (value) => typeof value === 'string' && normalizeUiLanguage(value) === value
-  ),
+  uiLanguage: setting('appearance.language', {
+    test: (value) => typeof value === 'string' && normalizeUiLanguage(value) === value,
+    schema: {
+      anyOf: [
+        { enum: Object.keys(UI_LANGUAGE_NATIVE_NAMES) },
+        { type: 'string', pattern: '^plugin:' }
+      ]
+    }
+  }),
   appFontFamily: setting('appearance.fontFamily', text),
   reduceVisualEffects: setting('appearance.reduceVisualEffects', bool),
   showTitlebarAppName: setting('appearance.showAppNameInTitleBar', bool),
@@ -229,8 +243,10 @@ const PORTABLE_SETTINGS = {
   // Agents and chat
   defaultTuiAgent: setting(
     'agents.defaultAgent',
-    (value) =>
-      value === null || value === 'blank' || (typeof value === 'string' && isTuiAgent(value)),
+    {
+      test: (value) => value === null || value === 'blank' || isTuiAgent(value),
+      schema: { enum: [null, 'blank', ...Object.keys(TUI_AGENT_CONFIG)] }
+    },
     words([null, 'auto'], ['blank', 'none'])
   ),
   agentDefaultSurface: setting('agents.openAs', oneOf('agentDefaultSurface')('chat', 'terminal')),
@@ -257,7 +273,7 @@ export const PORTABLE_SETTING_KEYS: readonly PortableSettingKey[] =
   Object.keys(PORTABLE_SETTINGS).filter(isPortableSettingKey)
 
 export function isValidPortableSetting(key: PortableSettingKey, value: unknown): boolean {
-  return PORTABLE_SETTINGS[key].check(value)
+  return PORTABLE_SETTINGS[key].check.test(value)
 }
 
 const KEYS_BY_NAME: ReadonlyMap<string, PortableSettingKey> = new Map(
