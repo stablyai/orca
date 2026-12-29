@@ -194,8 +194,11 @@ function PdfDocumentViewer({
         return
       }
       const next = stepPdfScalePreference(viewer.currentScale, direction, SCALE_BOUNDS)
-      viewer.currentScale = next.scale
-      recordScalePreference(next.preference)
+      if (next === null) {
+        return
+      }
+      viewer.currentScale = next
+      recordScalePreference(next)
     },
     [recordScalePreference]
   )
