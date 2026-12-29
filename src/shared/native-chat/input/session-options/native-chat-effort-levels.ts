@@ -57,6 +57,9 @@ export function effortLevelUnderUltracode(
   return has('xhigh') ? 'xhigh' : stops[0]?.value
 }
 
+/** Moves effort one level; false when it cannot, so the key keeps its text meaning. */
+export type StepEffort = (direction: 1 | -1) => boolean
+
 /** The level one step up or down; null at either end, undefined when effort cannot be stepped. */
 export function steppedEffortLevel(
   effort: SessionOptionDescriptor | undefined,

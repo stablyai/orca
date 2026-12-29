@@ -5,7 +5,7 @@ import type {
   NativeChatComposerDraftImage
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { StepEffort } from '@/components/native-chat/composer/native-chat-composer-types'
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type { LinkedPromptSource } from './linked-prompt-source'
 import type { StartPageContact } from './start-page-contact-pick'

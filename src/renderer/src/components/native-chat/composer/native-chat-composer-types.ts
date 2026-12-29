@@ -1,3 +1,4 @@
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatAfterStopSend } from './submit/native-chat-composer-target'
 import type { NativeChatOptimisticSendOutcome } from '../session/terminal/delivery/native-chat-optimistic-send-outcome'
@@ -53,9 +54,6 @@ export type NativeChatComposerRoom = {
 }
 
 /** A launch prompt that is the page's whole box: the chat's own control row, with the page's agent and button. */
-/** Moves effort one level; false when it cannot, so the key keeps its text meaning. */
-export type StepEffort = (direction: 1 | -1) => boolean
-
 export type NativeChatLaunchToolbar = {
   /** Draws the + button, in place of the chat's own. */
   attach?: (attach: { disabled: boolean; onAttach: () => void }) => React.ReactNode

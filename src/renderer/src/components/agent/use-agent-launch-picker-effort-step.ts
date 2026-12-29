@@ -5,8 +5,10 @@ import type {
 } from '#shared/agent-launch/picker/agent-launch-picker'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
-import { steppedEffortLevel } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
-import type { StepEffort } from '../native-chat/composer/native-chat-composer-types'
+import {
+  steppedEffortLevel,
+  type StepEffort
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 
 export type AgentLaunchPickerEffortStep = {
   /** The new chat's effort, stepped through `stepEffortRef` while the menu is closed. */
