@@ -39,7 +39,7 @@ export async function sendRegister(
   client: UnvalidatedRpcRequestPort,
   token: MobilePushToken,
   filter: MobilePushFilter
-): Promise<boolean> {
+): Promise<'registered' | 'gateway-unreachable' | 'unconfirmed'> {
   const params: Omit<MobilePushRegisterInput, 'deviceId'> = {
     platform: token.platform,
     token: token.token,
@@ -50,10 +50,14 @@ export async function sendRegister(
     .request(client, params, { timeoutMs: REQUEST_TIMEOUT_MS, failWhenDisconnected: true })
     .catch(() => null)
   const registration = reply && pushRouteRegister.interpret(reply)
-  if (!registration?.accepted) {
-    return false
+  if (registration?.accepted && registration.value?.registered === true) {
+    return 'registered'
   }
-  return registration.value?.registered === true
+  return registration?.accepted &&
+    registration.value?.registered === false &&
+    registration.value.reason === 'gateway_unreachable'
+    ? 'gateway-unreachable'
+    : 'unconfirmed'
 }
 
 export async function sendUnregister(

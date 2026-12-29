@@ -14,6 +14,7 @@ export type HostPushState = {
 export type HostPushSupportCompletion = {
   readonly completed: Promise<boolean | null>
   readonly signal: AbortSignal
+  readonly registrationUnavailable: boolean
 }
 
 export function createHostPushSupportCompletion() {
@@ -25,6 +26,7 @@ export function createHostPushSupportCompletion() {
   return {
     completed,
     signal: controller.signal,
+    registrationUnavailable: false,
     complete,
     retire() {
       complete(null)

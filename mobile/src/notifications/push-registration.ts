@@ -32,6 +32,7 @@ import {
   type MobilePushToken
 } from './push-registration/push-token'
 import { clearAppIconBadge } from './push-registration/app-icon-badge'
+import { waitForPromiseWithSignal } from '../../../src/shared/concurrency/abort-signal-reason'
 
 const REQUEST_TIMEOUT_MS = 5_000
 const REMOVAL_TIMEOUT_MS = 2_000
@@ -51,6 +52,36 @@ export function getHostPushSupportCompletion(
   const connection = hostsById.get(hostId)?.connection
   return connection?.client === client ? connection.support : null
 }
+
+export function isHostPushRegistrationUnavailable(
+  support: HostPushSupportCompletion | null
+): boolean {
+  return (
+    support !== null &&
+    !support.signal.aborted &&
+    support.registrationUnavailable &&
+    AppState.currentState === 'active'
+  )
+}
+
+export async function waitForHostPushRegistration(
+  hostId: string,
+  support: HostPushSupportCompletion | null,
+  signal: AbortSignal
+): Promise<void> {
+  const state = hostsById.get(hostId)
+  if (!support || !state || state.connection.support !== support) {
+    return
+  }
+  try {
+    await waitForPromiseWithSignal(state.chain, signal)
+  } catch (error) {
+    if (!signal.aborted) {
+      throw error
+    }
+  }
+}
+
 let registrationRecords: RegistrationRecords | null = null
 let tokenPromise: Promise<MobilePushToken | null> | null = null
 // A late registration must not overwrite a newer preference or consent choice.
@@ -107,7 +138,14 @@ async function reconcileHost(hostId: string): Promise<void> {
     return
   }
   const generation = consentGeneration
-  const isCurrent = () => hostsById.get(hostId) === state && state.connection.client === client
+  const support = state.connection.support
+  if (support) {
+    support.registrationUnavailable = false
+  }
+  const isCurrent = () =>
+    hostsById.get(hostId) === state &&
+    state.connection.client === client &&
+    state.connection.support === support
   const value = await readRecords()
   // Unregister intent takes priority even before the capability probe answers.
   if (value.pending.has(hostId)) {
@@ -169,7 +207,19 @@ async function reconcileHost(hostId: string): Promise<void> {
   ) {
     return
   }
-  if (!(await sendRegister(client, token, filter)) || hostsById.get(hostId) !== state) {
+  const registered = await sendRegister(client, token, filter)
+  if (registered !== 'registered' || hostsById.get(hostId) !== state) {
+    // Only a confirmed unreachable gateway on a fresh route permits live fallback.
+    if (
+      registered === 'gateway-unreachable' &&
+      support &&
+      isCurrent() &&
+      generation === consentGeneration &&
+      !value.registered.has(hostId) &&
+      !value.pending.has(hostId)
+    ) {
+      support.registrationUnavailable = true
+    }
     return
   }
   if (generation !== consentGeneration) {

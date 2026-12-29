@@ -3,7 +3,12 @@ import { dismissHostPushNotification } from './dismissal/push-socket-dismissal'
 import type { DismissNotificationEvent } from './dismissal/desktop-notification-events'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { waitForPushFallback } from './push-registration/push-fallback'
-import { getHostPushSupported, getHostPushSupportCompletion } from './push-registration'
+import {
+  getHostPushSupported,
+  getHostPushSupportCompletion,
+  isHostPushRegistrationUnavailable,
+  waitForHostPushRegistration
+} from './push-registration'
 import { loadHostCatalog } from '../host-catalog/host-store'
 import { deriveHostFingerprint } from './payload-identity/push-host-fingerprint'
 import { presentForegroundPush } from './foreground-delivery/android-foreground-push'
@@ -37,14 +42,20 @@ export function subscribeToDesktopNotifications(client: RpcClient, hostId: strin
       getHostPushSupportCompletion(hostId, client) === support
     let noToken = false
     const isCurrent = () =>
-      currentConnection() && (noToken || getHostPushSupported(hostId) === false)
+      currentConnection() &&
+      (noToken ||
+        getHostPushSupported(hostId) === false ||
+        isHostPushRegistrationUnavailable(support))
     async function prepareFallback(): Promise<boolean> {
       noToken = false
       if (!currentConnection()) {
         return false
       }
-      if (getHostPushSupported(hostId) !== false) {
+      if (getHostPushSupported(hostId) !== false && !isHostPushRegistrationUnavailable(support)) {
         noToken = (await waitForPushFallback([support], pending.signal)) === 'no-token'
+        if (!noToken && currentConnection() && getHostPushSupported(hostId) === true) {
+          await waitForHostPushRegistration(hostId, support, pending.signal)
+        }
       }
       return isCurrent()
     }
