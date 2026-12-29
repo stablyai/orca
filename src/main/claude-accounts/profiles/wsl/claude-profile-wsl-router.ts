@@ -1,5 +1,10 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { requireRunningNow, WslAddressChecks } from './claude-profile-wsl-address'
+import {
+  requireRunningForReads,
+  requireRunningNow,
+  type RequireRunning,
+  WslAddressChecks
+} from './claude-profile-wsl-address'
 import { lstat, readFile } from 'node:fs/promises'
 import { posix } from 'node:path'
 import {
@@ -9,6 +14,7 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import { getWslHomeAsync, listRunningWslDistrosAsync } from '../../../wsl/discovery/distro-catalog'
+import { hasCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
 import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -106,13 +112,25 @@ export class ClaudeWslProfileRouter {
     )
   }
 
-  private async resolve(distro: string, action: 'use' | 'publish' | 'remove' = 'use') {
+  private async homeOf(distro: string, requireRunning?: RequireRunning): Promise<string> {
+    if (!hasCachedWslHome(distro)) {
+      await requireRunning?.()
+    }
     const home = parseWslUncPath((await getWslHomeAsync(distro)) ?? '')?.linuxPath
     if (!home?.startsWith('/')) {
       throw new Error(`Could not read the home folder of WSL distro ${distro}.`)
     }
+    return home
+  }
+
+  private async resolve(
+    distro: string,
+    action: 'use' | 'publish' | 'remove' = 'use',
+    requireRunning?: RequireRunning
+  ) {
+    const home = await this.homeOf(distro, requireRunning)
     const selected = this.selectedProfile(home, distro)
-    const profile = await this.routed(distro, home, selected)
+    const profile = await this.routed(distro, home, selected, requireRunning)
     if (action !== 'remove') {
       void this.checks.scan(distro, home, selected?.accountId, action === 'publish').catch(() => {})
     }
@@ -123,12 +141,18 @@ export class ClaudeWslProfileRouter {
   private async routed(
     distro: string,
     home: string,
-    selected: ClaudeProfileDescriptor | null
+    selected: ClaudeProfileDescriptor | null,
+    requireRunning?: RequireRunning
   ): Promise<ClaudeProfileDescriptor | null> {
-    if (!selected || (await guestLogin(distro, posix.join(selected.home, '.claude.json')))) {
+    if (!selected) {
+      return null
+    }
+    await requireRunning?.()
+    if (await guestLogin(distro, posix.join(selected.home, '.claude.json'))) {
       return selected
     }
     const saved = findClaudeAccount(this.args.getSettings(), selected.accountId)
+    await requireRunning?.()
     const systemDefault = await guestLogin(distro, posix.join(home, '.claude.json'))
     return saved && systemDefault && isSameClaudeLogin(saved, systemDefault) ? null : selected
   }
@@ -222,16 +246,26 @@ export class ClaudeWslProfileRouter {
   /** Read usage from the same guest login the account would launch with. */
   async accountUsagePreparation(
     distro: string,
-    accountId: string
+    accountId: string,
+    requireRunning: RequireRunning
   ): Promise<ClaudeRuntimeAuthPreparation> {
-    const { home } = await this.resolve(distro)
+    const home = await this.homeOf(distro, requireRunning)
     const { profile } = wslClaudeProfile(home, distro, accountId)
-    return this.preparationFor(distro, home, await this.routed(distro, home, profile), accountId)
+    const routed = await this.routed(distro, home, profile, requireRunning)
+    void this.checks
+      .scan(distro, home, this.selectedProfile(home, distro)?.accountId)
+      .catch(() => {})
+    return this.preparationFor(distro, home, routed, accountId)
   }
 
+  /** For the background usage check: every step refuses once the distro stopped. */
   async preparation(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
-    const { home, selected, profile } = await this.resolve(distro)
-    await this.assertPresent(distro, profile)
+    const requireRunning = requireRunningForReads(distro)
+    const { home, selected, profile } = await this.resolve(distro, 'use', requireRunning)
+    if (profile) {
+      await requireRunning()
+      await this.assertPresent(distro, profile)
+    }
     return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
   }
 
@@ -269,8 +303,8 @@ export class ClaudeWslProfileRouter {
   }
 
   /** Falling back would run the wrong account. */
-  private async assertPresent(distro: string, profile: ClaudeProfileDescriptor | null) {
-    if (profile && !(await guestStat(distro, profile.home))?.isDirectory()) {
+  private async assertPresent(distro: string, profile: ClaudeProfileDescriptor) {
+    if (!(await guestStat(distro, profile.home))?.isDirectory()) {
       throw claudeProfileMissing()
     }
   }

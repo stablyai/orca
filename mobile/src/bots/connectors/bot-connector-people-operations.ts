@@ -13,6 +13,7 @@ import {
   ConnectorDiscordPeopleResponse,
   ConnectorDiscordState
 } from '../../../../src/shared/connector-bot-discord-contract'
+import { ConnectorBotTeamsPeopleResponse } from '../../../../src/shared/connector-bot-teams-contract'
 import type { IMessageCard } from '../../../../src/shared/connector-imessage-contract'
 import { ConnectorBotSlackMembersResponse } from '../../../../src/shared/connector-bot-slack-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
@@ -29,6 +30,7 @@ function connectorRead<
     | 'bots.discord.state'
     | 'bots.telegram.people'
     | 'bots.lark.people'
+    | 'bots.teams.people'
     | 'bots.imessage.setup',
   Value extends z.ZodType
 >(method: Method, value: Value) {
@@ -49,8 +51,17 @@ function connectorRead<
   )
 }
 
-export const linearStateRead = connectorRead('bots.linear.state', ConnectorLinearState)
-export const gitHubStateRead = connectorRead('bots.github.state', ConnectorGitHubState)
+// A teammate's view of a shared agent has no install address.
+const TEAMMATE_INSTALL_URL = { installUrl: z.string() }
+
+export const linearStateRead = connectorRead(
+  'bots.linear.state',
+  ConnectorLinearState.extend(TEAMMATE_INSTALL_URL)
+)
+export const gitHubStateRead = connectorRead(
+  'bots.github.state',
+  ConnectorGitHubState.extend(TEAMMATE_INSTALL_URL)
+)
 export const slackMembersRead = connectorRead(
   'bots.slack.members',
   ConnectorBotSlackMembersResponse
@@ -70,10 +81,16 @@ export const telegramPeopleRead = connectorRead(
   'bots.telegram.people',
   z.looseObject({
     people: z.array(
-      z.looseObject({ userId: z.string(), name: z.string(), username: z.string().optional() })
+      z.looseObject({
+        userId: z.string(),
+        name: z.string(),
+        username: z.string().optional(),
+        app: z.literal(true).optional().catch(undefined)
+      })
     )
   })
 )
+export const teamsPeopleRead = connectorRead('bots.teams.people', ConnectorBotTeamsPeopleResponse)
 export const larkPeopleRead = connectorRead(
   'bots.lark.people',
   z.looseObject({
@@ -93,7 +110,9 @@ export const larkPeopleRead = connectorRead(
         })
       )
       .optional(),
-    complete: z.boolean().optional()
+    complete: z.boolean().optional(),
+    findsColleagues: z.boolean().optional().catch(undefined),
+    searchFailed: z.literal(true).optional().catch(undefined)
   })
 )
 // Only what the phone lists it by; the rest is the computer's to show.

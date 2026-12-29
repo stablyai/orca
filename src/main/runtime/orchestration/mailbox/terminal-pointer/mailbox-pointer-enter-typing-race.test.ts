@@ -83,7 +83,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
         size: { cols: 240, rows: 40 }
       })
       try {
-        await runtime.listTerminals()
+        await runtime.parts.queries.listTerminals()
         let seq = 1
         write.mockImplementation((_ptyId: string, data: string) => {
           if (isMailboxPointer(data)) {
@@ -100,7 +100,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
 
         const run = createBoundRun(db, `Typing race ${agent}`)
         const message = insertDirectRunMessage(db, run.id, 'Incoming update')
-        runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+        runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
 
         // Pointer is staged immediately into the empty composer; Enter is scheduled 500 ms later.
         await vi.advanceTimersByTimeAsync(150)
@@ -110,7 +110,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
 
         // User starts typing at t = 150 ms before Enter fires.
         const userText = 'hold on checking logs'
-        runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', userText)
+        runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', userText)
         runtime.parts.ingestion.onPtyData(
           PTY_ID,
           paintAgentComposer(agent, `${staged} ${userText}`),
@@ -132,7 +132,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
           delivered_at: null,
           pointer_enter_pending: 0
         })
-        expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
+        expect(runtime.parts.mail.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
 
         // Once the user clears or submits their prompt, unread mail stages fresh and submits cleanly.
         runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent, ''), ++seq)

@@ -55,7 +55,8 @@ export class AlertSender {
     if (!device || device.dead) {
       return { status: 'dead', reason: 'registration_unavailable' }
     }
-    const delivery = buildPushDelivery({ ...alert, hostFingerprint: alert.host })
+    const { collapseId } = alert
+    const delivery = { ...buildPushDelivery({ ...alert, hostFingerprint: alert.host }), collapseId }
     const outcome =
       device.platform === 'ios'
         ? await this.providers.apns.send(delivery, {

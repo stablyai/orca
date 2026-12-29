@@ -2,11 +2,12 @@ import { useCallback, useRef, type MutableRefObject } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
 
 type Params = {
   client: RpcClient | null
   mountedRef: MutableRefObject<boolean>
-  sendGitRequest: <T>(method: string, params?: Record<string, unknown>) => Promise<T>
+  sendGitRequest: SendMobileGitRequest
   setLocalBranches: (next: RuntimeGitLocalBranches | null) => void
   setLocalBranchesError: (next: string | null) => void
 }
@@ -30,7 +31,7 @@ export function useMobileLocalBranchesLoader({
       return
     }
     // Opening or retrying the picker is a user act, so it may start a stopped WSL distro.
-    void sendGitRequest<RuntimeGitLocalBranches>('git.localBranches', { wakeWslDistro: true })
+    void sendGitRequest('git.localBranches', { wakeWslDistro: true })
       .then((result) => {
         if (mountedRef.current && requestRef.current === request) {
           setLocalBranches(result)
