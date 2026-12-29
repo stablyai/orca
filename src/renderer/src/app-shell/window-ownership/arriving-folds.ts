@@ -17,6 +17,7 @@ import {
 import {
   cancelPendingBotFolderToggle,
   hasPendingBotFolderToggle,
+  foldsBeforeLaterClicks,
   mirrorArrivingBotFolds,
   pendingBotFolderReveal,
   readBotFolderFoldRevision,
@@ -353,7 +354,8 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
       snapshotBotFolderHandoff(undefined)
     } else if (transfer) {
       const departing = moves.filter(({ from }) => from === here).map(({ workspace }) => workspace)
-      const before = heldByBotFolder(readBotFolders())
+      const folders = readBotFolders()
+      const before = heldByBotFolder(folders)
       const leaving = new Set(
         [...before].flatMap(([key, members]) =>
           members.some((ws) => departing.includes(ws))
@@ -365,7 +367,8 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
         transfer,
         leaving,
         departing,
-        foldsByWindow[here]?.pendingBotFolderFolds
+        foldsByWindow[here]?.pendingBotFolderFolds,
+        { folders, earlier: foldsBeforeLaterClicks(transfer, foldsByWindow[here]) }
       )
     }
   }

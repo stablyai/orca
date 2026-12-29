@@ -32,6 +32,7 @@ import {
   mainWindow,
   publishDeparture,
   seedFoldedSiblings,
+  saveUnrelatedFolds,
   workspaces,
   deferSaves,
   notifyHandoff,
@@ -366,10 +367,11 @@ it.each([
   { saves: 32 },
   { saves: 65 },
   { saves: 31, locate: true },
-  { saves: 65, locate: true }
+  { saves: 65, locate: true },
+  { saves: 32, reopen: true }
 ])(
   'keeps the original fold through a reveal and click %j',
-  async ({ arrival, blocked, saves = 0, locate }) => {
+  async ({ arrival, blocked, saves = 0, locate, reopen }) => {
     const { api } = mainWindow(!arrival)
     if (locate) {
       seedFoldedSiblings(saves)
@@ -390,16 +392,17 @@ it.each([
     }
     await finish()
     expect(readBotFolders()[0]?.folded).toBe(false)
-    for (let i = 0; i < saves; i++) {
-      if (locate) {
-        unfoldBotFolder(`local/sibling-${i}`, () => true)
-      } else {
-        toggleBotFolder(readBotFolders()[1]!)
-      }
+    if (reopen) {
+      toggleBotFolder(readBotFolders()[0]!)
+      await finish()
+      toggleBotFolder(readBotFolders()[0]!)
       await finish()
     }
-    toggleBotFolder(readBotFolders()[0]!)
-    await finish()
+    await saveUnrelatedFolds(saves, finish, locate)
+    if (!reopen) {
+      toggleBotFolder(readBotFolders()[0]!)
+      await finish()
+    }
     expect(arrive(moving, 'empty')).toBe(!arrival)
     const receiver = window.api
     vi.stubGlobal('api', api)
@@ -411,6 +414,22 @@ it.each([
   }
 )
 
+it('settles a delayed move using the reveal before a returning member closes the folder', async () => {
+  const { folder } = mainWindow(false)
+  const finish = deferSaves()
+  toggleBotFolder(folder)
+  await finish()
+  const moving = captureMove(true)
+  unfoldBotFolder('runtime:other/reviewer', () => true)
+  await finish()
+  await saveUnrelatedFolds(32, finish)
+  publishDeparture(moving)
+  const closing = saveFolders(() => foldedFolders)
+  await finish()
+  expect(await closing).toBe(true)
+  expect(arrive(moving, 'empty')).toBe(true)
+})
+
 it('keeps an unrelated earlier reveal from displacing the first click after a move', async () => {
   const { folder } = mainWindow(true)
   seedFoldedSiblings(1)
@@ -420,10 +439,7 @@ it('keeps an unrelated earlier reveal from displacing the first click after a mo
   const moving = captureMove(true)
   toggleBotFolder(folder)
   await finish()
-  for (let i = 0; i < 31; i++) {
-    toggleBotFolder(readBotFolders()[1]!)
-    await finish()
-  }
+  await saveUnrelatedFolds(31, finish)
   expect(arrive(moving, 'empty')).toBe(true)
 })
 

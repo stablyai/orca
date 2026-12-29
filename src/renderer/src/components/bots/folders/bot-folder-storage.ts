@@ -1,3 +1,4 @@
+import type { WindowFolds } from '#shared/window-ownership/window-claims'
 import { committedTransaction, indexedDbConnection } from '@/app-shell/storage/indexeddb-connection'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { botFolderFoldKey, botFolderMirrorOf } from '#shared/bots/folders/bot-folder-mirror'
@@ -207,6 +208,7 @@ export function saveFolders(
     onWrite?: () => void
   } = {}
 ): Promise<boolean> {
+  let queued = false
   const commit = (): boolean => {
     const raw = localStorage.getItem(key)
     let before: FolderLayout
@@ -223,7 +225,7 @@ export function saveFolders(
     if (edited === before) {
       return false
     }
-    const next = withFoldHistory(raw, before, edited, foldedAt)
+    const next = withFoldHistory(raw, before, edited, foldedAt, undefined, queued || publishing)
     if (next.folders.length || next.loose.length) {
       localStorage.setItem(key, JSON.stringify(next))
     } else {
@@ -231,12 +233,22 @@ export function saveFolders(
     }
     onWrite?.()
     if (foldedAt === undefined && next.recentFolds?.length) {
-      retainBotFolderFolds({ folders: next.folders, history: next.recentFolds })
+      retainBotFolderFolds(next)
     }
     notifyBotFolders(raw)
     return true
   }
-  return withFolderLock(commit, offerRetry)
+  const result = withFolderLock(commit, offerRetry)
+  if (foldedAt !== undefined && navigator.locks?.query) {
+    // Observe contention without releasing the request or changing the write order.
+    void navigator.locks
+      .query()
+      .then(({ pending }) => {
+        queued = pending?.some((lock) => lock.name === key) ?? false
+      })
+      .catch(() => {})
+  }
+  return result
 }
 
 async function withFolderLock(commit: () => boolean, offerRetry = false): Promise<boolean> {
@@ -273,11 +285,24 @@ async function withFolderLock(commit: () => boolean, offerRetry = false): Promis
 
 export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
 
-export function foldsBeforeLaterClicks(transfer: string | undefined): Map<string, boolean> {
+export function foldsBeforeLaterClicks(
+  transfer: string | undefined,
+  source?: WindowFolds
+): Map<string, boolean> {
   const moved = Number(transfer?.split(':')[2])
   const earlier = new Map<string, boolean>()
   if (Number.isFinite(moved)) {
-    for (const [id, clickedAt, before] of savedClicks(read().raw)) {
+    // Only use the move's committed sample between this folder's retained runs.
+    let sampled: Map<string, boolean> | undefined
+    let groups: Set<string> | undefined
+    const changes = savedClicks(read().raw, (id, start, end) => {
+      if (source && start <= moved && moved < end) {
+        sampled ??= new Map(source.savedBotFolderFolds)
+        groups ??= new Set(source.collapsedGroups)
+        earlier.set(id, sampled.get(id) ?? groups.has(botFolderFoldKey(id)))
+      }
+    })
+    for (const [id, clickedAt, before] of changes) {
       if (clickedAt > moved && !earlier.has(id)) {
         earlier.set(id, before)
       }

@@ -10,7 +10,12 @@ import {
 } from '#shared/bots/folders/bot-folder-mirror'
 import { workspaceIdentityOf, type WindowFolds } from '#shared/window-ownership/window-claims'
 import type { FolderLayout } from './bot-sidebar-folders'
-import { readBotFolderEntryFolded } from './bot-folder-storage'
+import {
+  readBotFolderEntryFolded,
+  readBotFolders,
+  toggleBotFolder,
+  unfoldBotFolder
+} from './bot-folder-storage'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { receivingBotFolderOrigins, snapshotBotFolderHandoff } from './bot-folder-handoff'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
@@ -35,6 +40,21 @@ export function deferSaves(onRequest?: () => void) {
       result.resolve(commit())
     }
     await setImmediate()
+  }
+}
+
+export async function saveUnrelatedFolds(
+  count: number,
+  finish: ReturnType<typeof deferSaves>,
+  locate = false
+) {
+  for (let i = 0; i < count; i++) {
+    if (locate) {
+      unfoldBotFolder(`local/sibling-${i}`, () => true)
+    } else {
+      toggleBotFolder(readBotFolders()[1]!)
+    }
+    await finish()
   }
 }
 
