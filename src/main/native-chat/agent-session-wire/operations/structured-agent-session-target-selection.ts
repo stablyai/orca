@@ -20,6 +20,7 @@ import {
   mutateStructuredAgentSession,
   type StructuredAgentSessionMutationContext
 } from './structured-agent-session-mutation-context'
+import { supportsLaunchDefault } from '../options/structured-agent-session-next-launch-options'
 import { openForWrite } from './structured-agent-session-send-preparation'
 import { setTargetSelectionPlan } from './structured-agent-session-mutation-plans'
 import {
@@ -251,7 +252,10 @@ export async function flushPendingModelChange(
         return
       }
       const curOpts = cur.options ?? {}
-      const has = await hasConversationHistorySinceClear(session.journal, fence)
+      // A clear still carries the original model until send in case another pick follows.
+      const announce =
+        (p.toModel !== undefined || supportsLaunchDefault(cur.provider)) &&
+        (await hasConversationHistorySinceClear(session.journal, fence))
       const now = Math.max(host.deps.now?.() ?? Date.now(), cur.updatedAt + 1)
       const guard = { expectedUpdatedAt: cur.updatedAt, expectedOptions: curOpts }
       const opts = { sessionId, fence, options: curOpts, pendingModelChange: null, now, ...guard }
@@ -266,7 +270,7 @@ export async function flushPendingModelChange(
       }
       const clientMessageId = ps.modelSwitchDividerItemId(fence, p)
       const id = { provider: 'orca' as const, clientMessageId }
-      if (has && !(await session.journal.reads.itemBody(agentJournalItemKey(id)))) {
+      if (announce && !(await session.journal.reads.itemBody(agentJournalItemKey(id)))) {
         const body = recOpts.modelSwitchStatusBody(cur.provider, p)
         await session.journal.appendItem(id, body, { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE })
         published = true

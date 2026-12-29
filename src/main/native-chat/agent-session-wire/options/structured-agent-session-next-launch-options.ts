@@ -6,6 +6,19 @@ import { shallowOptionsEqual } from '../../../runtime/agent-session/records/agen
 
 const LAUNCH_SEED_KEY_SET: ReadonlySet<string> = new Set(STRUCTURED_LAUNCH_SEED_OPTION_IDS)
 
+const defaults = [
+  'antigravity',
+  'claude',
+  'codex',
+  'dsh',
+  'grok',
+  'hermes',
+  'minimax-code',
+  'omp',
+  'pi'
+]
+export const supportsLaunchDefault = (agent: string) => defaults.includes(agent)
+
 export type LaunchOptionsEdit = {
   options: Readonly<Record<string, string>>
   previousOptions?: Readonly<Record<string, string>>

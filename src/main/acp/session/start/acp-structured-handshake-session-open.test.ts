@@ -1,13 +1,7 @@
-import {
-  agentSessionLeaseFixture,
-  agentSessionRecordFixture
-} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { agentSessionLeaseFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { launchSyncHarness } from '../../../native-chat/agent-session-wire/options/structured-agent-session-launch-options.test-fixture'
 import { releaseUnprovenAgentSessionOwner } from '../../../runtime/agent-session/ownership/agent-session-lease-transitions'
-import type { AgentSessionOptionsReplacement } from '#shared/agent-session/options/protocol/agent-session-options-replacement'
-import type { AgentModelCatalogReadParams } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
-import { CODEX_STRUCTURED_AGENT as CODEX } from '../../../codex/structured/launch/codex-structured-agent-definition'
-import { CLAUDE_STRUCTURED_AGENT as CLAUDE } from '../../../claude/structured/claude-structured-agent-definition'
 import { startCodexTurn } from '../../../codex/structured/turns/codex-structured-turn-start'
 import { createCodexDispatchEchoes } from '../../../codex/structured/turns/codex-structured-dispatch-echo'
 import { createCodexTurnOpenWaits } from '../../../codex/structured/turns/codex-structured-turn-open-wait'
@@ -35,20 +29,12 @@ import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import {
-  type AtRestAgentSessionOptionsReplacement,
-  replaceAgentSessionRecordOptions,
-  replaceAtRestAgentSessionOptionsBatch
-} from '../../../runtime/agent-session/records/agent-session-record-options'
 import { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
 import { savedItemRecorded } from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import { createDeferredStructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { applyStructuredAgentSessionLaunchOptionsBatch } from '../../../native-chat/agent-session-wire/options/structured-agent-session-launch-options'
 import { providerTimelineSink } from '../../../native-chat/agent-session-timeline/provider-timeline-plan'
-import { acpStructuredAgentDefinition } from '../acp-structured-agent-definitions'
 import { applyAcpSessionOption } from '../../options/acp-session-option-write'
 import { prepareAcpMessageOptions } from '../../turns/acp-message-execution-options'
-import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 
 const folders: string[] = []
 afterEach(async () => {
@@ -533,66 +519,6 @@ describe('pre-session authenticate failure on reopen', () => {
 describe('clearing a pinned bot model', () => {
   const firstId = 'chat-1'
   const old = { model: 'old' }
-  const acp = acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC)
-  const defs: Record<string, typeof acp> = { codex: CODEX, claude: CLAUDE }
-  function launchSyncHarness(
-    provider: string,
-    initialOptions: Record<string, string>,
-    read: (params: AgentModelCatalogReadParams) => AgentSessionModelCatalogResult
-  ) {
-    const released = { claimStatus: 'released', ownerProcess: null } as const
-    const lease = agentSessionLeaseFixture({ sessionId: firstId, ...released })
-    const record = { ...agentSessionRecordFixture(lease), provider, options: initialOptions }
-    const records = new Map<string, AgentSessionRecord>([[firstId, record]])
-    const definition = defs[provider] ?? acp
-    const store = {
-      deletedChats: { hasSession: () => false },
-      isSessionUnreadable: () => false,
-      getConversation: (id: string) => records.get(id),
-      getRecord: (id: string) => records.get(id) ?? null,
-      replaceSessionOptions: async (patch: AgentSessionOptionsReplacement) => {
-        const next = replaceAgentSessionRecordOptions(records.get(patch.sessionId)!, patch)
-        records.set(patch.sessionId, next)
-        return next
-      },
-      replaceAtRestOptions: async (batch: AtRestAgentSessionOptionsReplacement[]) =>
-        replaceAtRestAgentSessionOptionsBatch(records, batch)
-    }
-    const operations: Promise<unknown>[] = []
-    const context = {
-      trackProviderOperation: (op: Promise<unknown>) => operations.push(op),
-      deps: {
-        store,
-        adapter: {},
-        agents: { definition: () => definition },
-        logger: { warn: () => {}, error: () => {} },
-        launchAccountHome: async () => ({ variable: 'GEMINI_HOME', path: '/fixture/next' }),
-        modelCatalog: {
-          prepareSaved: async (params: AgentModelCatalogReadParams) => read(params),
-          read: async (params: AgentModelCatalogReadParams) =>
-            provider === 'codex' && params.verifiedOnly ? { origin: 'unknown' } : read(params)
-        }
-      },
-      sessions: new Map(),
-      startFlights: new Map(),
-      serialize: <T>(_id: string, fn: () => Promise<T>) => fn(),
-      now: () => 42,
-      publishRecordNotes: () => {}
-    }
-    type Host = Parameters<typeof applyStructuredAgentSessionLaunchOptionsBatch>[0]
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host context for launch-options sync.
-    const host = context as unknown as Host
-    const clear = (options: Record<string, string> = {}) =>
-      applyStructuredAgentSessionLaunchOptionsBatch(host, [...records.keys()], {
-        provider,
-        editedKeys: ['model'],
-        options,
-        previousOptions: initialOptions,
-        changedBy: { at: 42, via: 'settings' }
-      })
-    return { ...context, records, clear, operations }
-  }
-
   async function resumeAndPromptAntigravity(persistedOptions: Record<string, string>) {
     const opened = await openAntigravityChat({
       persistedOptions,
@@ -615,6 +541,9 @@ describe('clearing a pinned bot model', () => {
       toModelLabel: 'Gemini 2.5 Pro'
     })
 
+    expect(await cleared.flush()).toMatchObject([
+      { harnessSwitch: { fromModel: 'gemini-2.5-flash', toModel: 'gemini-2.5-pro' } }
+    ])
     expect(await resumeAndPromptAntigravity({ model: 'gemini-2.5-flash' })).toBe('gemini-2.5-flash')
   })
 

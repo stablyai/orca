@@ -19,6 +19,7 @@ import { readHostStructuredAgentSessionWork } from '../observations/structured-a
 import { confirmIdleStructuredAgentSessionOption } from './structured-agent-session-idle-option'
 import {
   computeNextLaunchOptions,
+  supportsLaunchDefault,
   type LaunchOptionsEdit
 } from './structured-agent-session-next-launch-options'
 import {
@@ -41,19 +42,8 @@ type LaunchOptionsInput = LaunchOptionsEdit & {
   stageTargets?: readonly LaunchOptionsStageTarget[]
 }
 
-const defaults = [
-  'antigravity',
-  'claude',
-  'codex',
-  'dsh',
-  'grok',
-  'hermes',
-  'minimax-code',
-  'omp',
-  'pi'
-]
 const clearsToDefault = (agent: string, keys: string[]) =>
-  keys.includes('model') && defaults.includes(agent)
+  keys.includes('model') && supportsLaunchDefault(agent)
 
 async function applyLaunchDefault(
   { deps, sessions }: LaunchOptionsContext,
