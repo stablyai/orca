@@ -35,16 +35,15 @@ export function showOutdatedServerNotice(id: string, name: string, t: Translate)
   )
 }
 
-/** Says it once per server and app start; the status bar keeps saying it. */
+/** The main window says it once per server and app start; every window closes the warnings it shows. */
 export function useOutdatedServerNotice(): void {
   const t = useTranslate()
   const servers = useOutdatedServers()
   useEffect(() => {
-    if (!isMainWindow()) {
-      return
-    }
-    for (const [id, name] of servers.filter(([outdated]) => !announced.has(outdated))) {
-      showOutdatedServerNotice(id, name, t)
+    for (const [id, name] of isMainWindow() ? servers : []) {
+      if (!announced.has(id)) {
+        showOutdatedServerNotice(id, name, t)
+      }
     }
     for (const id of announced) {
       if (!servers.some(([outdated]) => outdated === id)) {
