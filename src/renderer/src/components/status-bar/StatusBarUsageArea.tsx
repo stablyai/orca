@@ -20,6 +20,7 @@ import {
   ProviderSegment,
   isUsageUrgent
 } from './usage/StatusBarProviderSegment'
+import { UsageMenuViewContext, useUsageMenuView } from './usage/usage-menu-view'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
 import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
@@ -137,6 +138,7 @@ export function StatusBarUsageArea({
   menu?: StatusBarController
 }): React.JSX.Element {
   const t = useTranslate()
+  const menuView = useUsageMenuView()
   const [usageAreaRef, measuredWidths] = useUsageRowWidths()
   const {
     answeredUsageProviders: readings,
@@ -325,17 +327,19 @@ export function StatusBarUsageArea({
                   compact
                 >
                   {menu ? (
-                    <StatusBarUsageMenuPanel.WithFallback
-                      recoveryEnabled={false}
-                      fallback={
-                        <UsageRosterChunkFallback
-                          rowCount={Math.max(1, rosterProviders.length + waiting.length)}
-                          compact={compactBar}
-                        />
-                      }
-                      controller={menu}
-                      loading={{ isLoading: usageLoading, waiting }}
-                    />
+                    <UsageMenuViewContext value={menuView}>
+                      <StatusBarUsageMenuPanel.WithFallback
+                        recoveryEnabled={false}
+                        fallback={
+                          <UsageRosterChunkFallback
+                            rowCount={Math.max(1, rosterProviders.length + waiting.length)}
+                            compact={menuView.mode === 'compact'}
+                          />
+                        }
+                        controller={menu}
+                        loading={{ isLoading: usageLoading, waiting }}
+                      />
+                    </UsageMenuViewContext>
                   ) : null}
                 </RecoverableRenderErrorBoundary>
               </DropdownMenuContent>

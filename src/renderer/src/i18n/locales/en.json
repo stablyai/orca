@@ -8249,6 +8249,8 @@
             "listPrices": "Estimated at API list prices"
           },
           "UsageOptionsMenu": {
+            "menuView": "Usage menu",
+            "statusBar": "Status bar",
             "title": "Usage options",
             "machine": "Machine",
             "unreachable": "Can’t reach",
