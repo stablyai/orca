@@ -83,6 +83,8 @@ const EVENT_TRANSITION: Record<WslMoveOrchestratorEvent['kind'], Props['transiti
   'notice-shown': 'notice_shown',
   'notice-seen': 'notice_seen',
   'host-unverified': 'host_unverified',
+  'distro-stopped': 'distro_stopped',
+  'host-kept-disconnected': 'host_kept_disconnected',
   'host-failed': 'host_failed',
   'backoff-over-a-day': 'backoff_over_24h'
 }

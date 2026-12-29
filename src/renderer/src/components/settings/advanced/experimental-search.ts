@@ -182,6 +182,20 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.unifiedSidebar.kw.archive', 'archive'],
           ['settings.unifiedSidebar.newChatsStartIn', 'New chats start in']
         ])
+      },
+      newAgentLoader: {
+        title: translate('settings.experimental.newAgentLoader.title', 'New agent loader'),
+        description: translate(
+          'settings.experimental.newAgentLoader.description',
+          'Show moving dots instead of a spinning ring while an agent works.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.newAgentLoader.kw.loader', 'loader'],
+          ['settings.experimental.newAgentLoader.kw.spinner', 'spinner'],
+          ['settings.experimental.newAgentLoader.kw.animation', 'animation'],
+          ['settings.experimental.newAgentLoader.kw.working', 'working']
+        ])
       }
     }) satisfies Record<string, SettingsSearchEntry>
 )
