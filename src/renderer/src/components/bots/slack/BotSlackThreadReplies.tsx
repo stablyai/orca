@@ -2,7 +2,7 @@ import { useContext, useId, useRef, useState } from 'react'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { SettingsControlsOffContext } from '../settings-view/BotSettingsRows'
 
 export function BotSlackThreadReplies({

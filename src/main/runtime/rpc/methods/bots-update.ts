@@ -30,6 +30,30 @@ import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
+/** Owner only; turning mentions on also needs a cloud that marks a reply that mentions the bot. */
+function refuseSlackThreadReplies(
+  mode: 'always' | 'mentions',
+  context: RpcContext,
+  isTeammate: boolean
+): void {
+  const refusal = 'Only the owner can change when the bot replies in Slack threads'
+  ownerOnly(context, refusal)
+  if (isTeammate) {
+    throw new InvalidArgumentError(refusal)
+  }
+  if (
+    mode === 'mentions' &&
+    !context.runtime.parts.bots
+      .getConnectorCloud()
+      ?.cloudFeatures()
+      ?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE)
+  ) {
+    throw new InvalidArgumentError(
+      'Orca Cloud does not support mention-only Slack thread replies yet'
+    )
+  }
+}
+
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
@@ -41,22 +65,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     }
   }
   if (u.slackThreadReplies !== undefined) {
-    const refusal = 'Only the owner can change when the bot replies in Slack threads'
-    ownerOnly(context, refusal)
-    if (isTeammate) {
-      throw new InvalidArgumentError(refusal)
-    }
-    if (
-      u.slackThreadReplies === 'mentions' &&
-      !context.runtime.parts.bots
-        .getConnectorCloud()
-        ?.cloudFeatures()
-        ?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE)
-    ) {
-      throw new InvalidArgumentError(
-        'Orca Cloud does not support mention-only Slack thread replies yet'
-      )
-    }
+    refuseSlackThreadReplies(u.slackThreadReplies, context, isTeammate)
   }
   if (u.codeWork !== undefined || u.questions !== undefined) {
     await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, {
