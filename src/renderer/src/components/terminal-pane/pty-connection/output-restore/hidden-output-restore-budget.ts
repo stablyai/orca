@@ -1,4 +1,5 @@
 import {
+  HIDDEN_OUTPUT_RESTORE_BUSY_HOST_WAIT_MS,
   HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MAX,
   HIDDEN_OUTPUT_RESTORE_LOCAL_GATE_MAX_ATTEMPTS,
   HIDDEN_OUTPUT_RESTORE_REARM_MAX,
@@ -11,6 +12,7 @@ export class HiddenOutputRestoreBudget {
   private hostRefusals = 0
   private localRefusals = 0
   private quietRearms = 0
+  private busySince: number | null = null
 
   spendDeferredRetry(): boolean {
     if (this.deferredRetries >= HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MAX) {
@@ -22,6 +24,13 @@ export class HiddenOutputRestoreBudget {
 
   resetDeferredRetries(): void {
     this.deferredRetries = 0
+    this.busySince = null
+  }
+
+  /** Whether a busy host may be asked again; its refusals are bounded by time, not by count. */
+  mayWaitForBusyHost(): boolean {
+    this.busySince ??= Date.now()
+    return Date.now() - this.busySince < HIDDEN_OUTPUT_RESTORE_BUSY_HOST_WAIT_MS
   }
 
   /** Charges one unanswered snapshot request; true when that source's budget is gone. */
@@ -50,5 +59,6 @@ export class HiddenOutputRestoreBudget {
     this.hostRefusals = 0
     this.localRefusals = 0
     this.quietRearms = 0
+    this.busySince = null
   }
 }

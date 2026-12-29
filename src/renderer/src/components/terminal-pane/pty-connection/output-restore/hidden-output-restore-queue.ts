@@ -10,6 +10,12 @@ export class HiddenOutputRestoreQueue {
   private chars = 0
   // The newest output dropped to stay within the cap; no seq when it could not be located.
   private dropped: { seq: number | undefined; imagesBefore: number | undefined } | null = null
+  private losses = 0
+
+  /** Grows with every loss, so a caller can tell whether output still outruns its images. */
+  get lossCount(): number {
+    return this.losses
+  }
 
   get chunks(): readonly PendingHiddenOutputRestoreChunk[] {
     return this.queued
@@ -45,12 +51,18 @@ export class HiddenOutputRestoreQueue {
       if (seq !== undefined && seq <= (coveredThroughSeq ?? 0)) {
         continue
       }
-      this.dropped = {
-        seq: seq === undefined ? this.dropped?.seq : Math.max(seq, this.dropped?.seq ?? seq),
-        imagesBefore
-      }
+      this.noteLostOutput(seq, imagesBefore)
     }
     return dropped
+  }
+
+  /** Output up to `seq` is gone, here or before it was queued; only an image can show it. */
+  noteLostOutput(seq: number | undefined, imagesBefore: number | undefined): void {
+    this.losses += 1
+    this.dropped = {
+      seq: seq === undefined ? this.dropped?.seq : Math.max(seq, this.dropped?.seq ?? seq),
+      imagesBefore
+    }
   }
 
   /** The pane now shows image number `image`: what arrived before it, up to `seq`, must not be written over it. */

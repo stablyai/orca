@@ -33,4 +33,5 @@ export type PanePtyExitSession = PanePtyExitStateSession &
     | 'hasReceivedPtyOutput'
     | 'restartReplacementPtyId'
     | 'spawnColdRestoreAgentResume'
+    | 'writeHeldOutputOfEndedPty'
   >

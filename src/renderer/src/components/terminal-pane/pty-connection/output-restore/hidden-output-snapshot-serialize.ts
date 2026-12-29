@@ -6,7 +6,8 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export type HiddenOutputSnapshotResult =
   | { kind: 'snapshot'; snapshot: PtyBufferSnapshot }
-  | { kind: 'retry-worthy'; source: 'host' | 'local' }
+  // busy: an image is on its way or can be had once the output now passing has gone by.
+  | { kind: 'retry-worthy'; source: 'host' | 'local'; busy?: boolean }
   | { kind: 'permanently-unavailable' }
   | { kind: 'unknown-legacy-host' }
   | { kind: 'unavailable' }
@@ -75,9 +76,14 @@ export function bindSerializeHiddenOutputSnapshot(
           : { kind: 'retry-worthy', source: 'host' }
       }
       if (outcome.availability.kind === 'retry-worthy') {
+        const { cause } = outcome.availability
         return {
           kind: 'retry-worthy',
-          source: isHostAnsweredSnapshotRetryCause(outcome.availability.cause) ? 'host' : 'local'
+          source: isHostAnsweredSnapshotRetryCause(cause) ? 'host' : 'local',
+          busy:
+            cause === 'host-pending-output-overflowed' ||
+            cause === 'resync-in-flight' ||
+            cause === 'request-already-in-flight'
         }
       }
       if (outcome.availability.kind === 'permanently-unavailable') {

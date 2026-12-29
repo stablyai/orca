@@ -24,6 +24,7 @@ import {
   terminalOwnsDomFocus
 } from '../reattach/cursor-agent-reattach-screen'
 
+import { paneShowsPty } from '../lifecycle/pane-shows-pty'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSnapshotReplay, PaneSessionBase } from '../pane-session-field-groups'
 
@@ -42,6 +43,7 @@ export type ReplayDataDrainSession = PaneSessionBase &
   ReplayDataDrain &
   Pick<
     ConnectPanePtySession,
+    | 'handledExitPtyId'
     | 'hiddenRestore'
     | 'hiddenRestoreQueue'
     | 'transportStreamGeneration'
@@ -57,6 +59,7 @@ export type ReplayDataDrainSession = PaneSessionBase &
     | 'createReattachGridPush'
     | 'reattachDeferral'
     | 'replayWriteQueue'
+    | 'restoredSnapshot'
   >
 
 export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
@@ -118,7 +121,7 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
         return false
       }
       if (
-        session.transport.getPtyId() !== expectedPtyId ||
+        !paneShowsPty(session, expectedPtyId) ||
         session.transportStreamGeneration !== expectedStreamGeneration
       ) {
         session.pendingReplayData = null
@@ -141,7 +144,7 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
         !session.disposed &&
         payload.generation === session.replayPayloadGeneration &&
         payload.streamGeneration === session.transportStreamGeneration &&
-        session.transport.getPtyId() === payload.ptyId
+        paneShowsPty(session, payload.ptyId)
       if (!isCurrentPayload()) {
         continue
       }
@@ -213,6 +216,9 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       session.hiddenRestore.notePaintedImage(shownSeq, payload.restoreRequest)
       session.reattachDeferral.setCovered(shownSeq, payload.generation)
       session.hiddenRestoreQueue.setCovered(shownSeq, payload.generation)
+      if (shownSeq !== undefined && session.restoredSnapshot.belongsTo(payload.ptyId ?? '')) {
+        session.restoredSnapshot.advanceTo(shownSeq)
+      }
       appliedCurrentPayload = true
     }
     return appliedCurrentPayload
@@ -229,12 +235,12 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
     if (
       session.disposed ||
       !scheduledPtyId ||
-      session.transport.getPtyId() !== scheduledPtyId ||
+      !paneShowsPty(session, scheduledPtyId) ||
       session.transportStreamGeneration !== scheduledStreamGeneration
     ) {
       return
     }
-    if (getFitOverrideForPty(scheduledPtyId)) {
+    if (session.transport.getPtyId() === null || getFitOverrideForPty(scheduledPtyId)) {
       // Leave source replay geometry locally without changing the mobile-owned PTY grid.
       safeFit(session.pane)
       return
@@ -284,14 +290,14 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
           {
             shouldRestore: () =>
               !session.disposed &&
-              session.transport.getPtyId() === scheduledPtyId &&
+              paneShowsPty(session, scheduledPtyId) &&
               session.transportStreamGeneration === scheduledStreamGeneration,
             afterRestore: () => fitAfterSourceGridReplay(scheduledPtyId, scheduledStreamGeneration)
           }
         )
       )
       .then(() => {
-        replayCompleted &&= !session.disposed && session.transport.getPtyId() === scheduledPtyId
+        replayCompleted &&= !session.disposed && paneShowsPty(session, scheduledPtyId)
       })
       .finally(() => {
         replayDrainQueued = false
