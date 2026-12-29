@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import * as routing from '../../../git/command-runner/host-routing/wsl-command-resolution'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { execFileCaptureToTermination } from '../../../git/command-runner/process-capture/exec-file-capture'
 import { acquire, hasSpareSlot, release } from '../../execution/github-operation-slots'
@@ -196,3 +197,41 @@ it('releases the slot after one rate-limited verification without posting a reru
     release()
   }
 })
+
+it.each([
+  ['gh: Not Found (HTTP 404)', { checkRunId: 404, workflowRunId: 101 }, 'wsl.exe'],
+  ['/bin/sh: 1: gh: not found', { checkRunId: 404 }, 'gh']
+] as const)(
+  'uses native gh only for a missing WSL executable after %s',
+  async (stderr, input, binary) => {
+    vi.mocked(ghExecFileAsync).mockReset()
+    const capture = vi.mocked(execFileCaptureToTermination).mockReset()
+    capture.mockRejectedValueOnce(Object.assign(new Error('gh failed'), { stderr }))
+    capture.mockResolvedValue({ stdout: '', stderr: '', stdoutTruncated: false })
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const resolve = vi
+      .spyOn(routing, 'resolveCommandAsync')
+      .mockImplementation(async (_, args) => ({
+        binary: 'wsl.exe',
+        args,
+        cwd: undefined,
+        wsl: { distro: 'Ubuntu', linuxPath: '/repo' },
+        wslMode: 'login-shell'
+      }))
+    try {
+      const result = await rerunPRCheck('/repo', input)
+      const post = ['api', '-X', 'POST', 'repos/acme/widgets/check-runs/404/rerequest']
+      expect(capture.mock.calls.map(([file, args]) => [file, args])).toEqual([
+        [
+          'wsl.exe',
+          'workflowRunId' in input ? ['api', 'repos/acme/widgets/actions/jobs/404'] : post
+        ],
+        [binary, post]
+      ])
+      expect(result).toEqual({ ok: true, count: 1 })
+    } finally {
+      resolve.mockRestore()
+      platform.mockRestore()
+    }
+  }
+)
