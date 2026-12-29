@@ -62,7 +62,7 @@ export function NativeChatStructuredPromptCard({
         <div data-native-chat-dock-contents className="contents">
           <NativeChatApprovalCard
             approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
-            memoryKey={promptKey}
+            memoryKey={attachTo ? `composer:${attachTo.sessionId}` : promptKey}
             onChoose={(optionId) =>
               awaitingAuthority || void promptResponse.respond(prompt, { kind: 'option', optionId })
             }
