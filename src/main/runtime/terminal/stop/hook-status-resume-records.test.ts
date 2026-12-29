@@ -262,21 +262,19 @@ it.each(['published', 'admitted'])(
       viewMode: 'terminal' as const,
       viewer: 'none' as const
     }
-    if (route === 'published') {
-      await first.runtime.parts.tabEdits.mainLayoutLaunchTabs.publish(launch)
-    } else {
-      await spawnInAdmittedPane(
-        storeOf(first.runtime),
-        { spawn: async () => ({ id: 'pty-copy' }) },
-        {
-          ...pane,
-          cols: 80,
-          rows: 24,
-          launchAgent: launch.launchAgent,
-          launchConfig: { agentCopy: launch.launchAgentCopy, agentArgs: '', agentEnv: {} }
-        }
-      )
-    }
+    await (route === 'published'
+      ? first.runtime.parts.tabEdits.mainLayoutLaunchTabs.publish(launch)
+      : spawnInAdmittedPane(
+          storeOf(first.runtime),
+          { spawn: async () => ({ id: 'pty-copy' }) },
+          {
+            ...pane,
+            cols: 80,
+            rows: 24,
+            launchAgent: launch.launchAgent,
+            launchConfig: { agentCopy: launch.launchAgentCopy, agentArgs: '', agentEnv: {} }
+          }
+        ))
     const saved = saveWorkspaceLayout(
       loadWorkspaceLayout('local', first.session(), {
         mintId: () => 'unused',

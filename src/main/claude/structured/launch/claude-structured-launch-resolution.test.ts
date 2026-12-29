@@ -365,7 +365,7 @@ function returningClaudeChat() {
   const copy = file(home)
   const first = '{"type":"user","uuid":"first"}\n'
   writeFileSync(standard, first)
-  writeFileSync(copy, first + '{"type":"assistant","uuid":"leaf"}\n')
+  writeFileSync(copy, `${first}{"type":"assistant","uuid":"leaf"}\n`)
   const back = () => resolveClaudeLaunchPartFixture(record, { cwd, providerHandle: handle })
   return { cwd, record, standard, copy, back }
 }
