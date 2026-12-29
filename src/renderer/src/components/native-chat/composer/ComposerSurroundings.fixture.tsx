@@ -24,7 +24,7 @@ import {
 type Scene = {
   /** The worker island's list open instead of its folded pill. */
   open?: boolean
-  delay?: 'menu' | 'pending'
+  delay?: 'menu' | 'pending' | 'edit'
   ru?: boolean
   /** A question card stands in for the composer, as a chat's does. */
   question?: boolean
@@ -210,6 +210,9 @@ function scene(
     ),
     interact: async (frame) => {
       await setRendererUiLanguage(ru ? 'ru' : zh === 'zh-Hant' ? 'zh-Hant' : zh ? 'zh' : 'en')
+      if (delay === 'edit') {
+        frame.querySelector<HTMLButtonElement>('[data-chat-timer-edit]')?.click()
+      }
       if (delay === 'menu') {
         frame.querySelector<HTMLButtonElement>('[data-composer-control="send-in"] button')?.click()
       }
@@ -233,12 +236,17 @@ function delayedExample(delay: Scene['delay']) {
         timers: [
           {
             id: 'demo',
+            revision: 1,
             dueAt: Date.now() + 15000,
             text,
             steer: true,
-            sendNow: noop,
-            edit: () => true,
-            cancel: noop
+            state: 'armed' as const,
+            attachmentCount: 0,
+            sendNow: async () => {},
+            pause: async () => true,
+            save: async () => true,
+            cancel: async () => true,
+            detach: noop
           }
         ]
       }
@@ -247,6 +255,14 @@ function delayedExample(delay: Scene['delay']) {
 export const timer320 = scene(320, { usage: back, stopped: false, delay: 'pending' })
 export const timer390 = scene(390, { usage: back, stopped: false, delay: 'pending' })
 export const timer720 = scene(720, { usage: back, stopped: false, delay: 'pending' })
+export const timerEdit390 = scene(390, { usage: back, stopped: false, bare: true, delay: 'edit' })
+export const timerEditRu320 = scene(320, {
+  usage: back,
+  stopped: false,
+  bare: true,
+  ru: true,
+  delay: 'edit'
+})
 export const timerMenu320 = scene(320, { usage: back, stopped: false, bare: true, delay: 'menu' })
 export const timerMenuRu320 = scene(320, {
   usage: back,

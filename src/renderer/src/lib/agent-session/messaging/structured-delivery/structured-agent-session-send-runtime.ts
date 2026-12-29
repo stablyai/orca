@@ -17,6 +17,7 @@ import { nativeChatRewindOutcomeUnknownCopy } from '@/lib/agent-session/failure-
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
 import {
   chatSendTimers,
+  pendingChatTimerSave,
   findStructuredAgentSessionPendingSend,
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
@@ -98,10 +99,9 @@ let retryDraftJournal = false
 function returnUnissuedStructuredAgentSessionSends(): void {
   retryDraftJournal = false
   for (const sessionId of structuredAgentSessionsWithPendingSends()) {
+    pendingChatTimerSave(sessionId)?.abort()
     for (const timer of chatSendTimers(sessionId)) {
-      if (!timer.edit()) {
-        retryDraftJournal = true
-      }
+      timer.detach()
     }
     for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
       if (entry.returnOnPageHide && !entry.issued) {

@@ -5,9 +5,15 @@ import type {
 import { structuredAgentSessionSendWire } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
-import { scheduleChatSend } from '@/lib/agent-session/messaging/structured-delivery/delayed-chat-sends'
+import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { chatTimerStore } from '@/lib/agent-session/messaging/structured-delivery/delayed-chat-storage'
+import {
+  restoreChatTimers,
+  scheduleChatSend
+} from '@/lib/agent-session/messaging/structured-delivery/delayed-chat-sends'
 import type { StructuredAgentSessionSendRequest } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
-import { useCallback, useEffect, useEffectEvent, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useSyncExternalStore } from 'react'
 import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -89,7 +95,23 @@ export function useStructuredAgentSessionSends(args: {
   const pending = useSyncExternalStore(subscribe, () =>
     getStructuredAgentSessionPendingSends(sessionId)
   )
-  const timers = useSyncExternalStore(subscribe, () => chatSendTimers(sessionId))
+  const profile = useAppStoreKey('activeOrcaProfileId')
+  const hostId = target.kind === 'local' ? null : target.environmentId
+  const timerStore = useMemo(
+    () =>
+      chatTimerStore(
+        profile,
+        hostId === null ? { kind: 'local' } : { kind: 'environment', environmentId: hostId },
+        sessionId,
+        () => useAppStore.getState().activeOrcaProfileId === profile
+      ),
+    [hostId, profile, sessionId]
+  )
+  const rows = useSyncExternalStore(subscribe, () => chatSendTimers(sessionId))
+  const timers = useMemo(
+    () => rows.filter((row) => row.scope === timerStore.scope),
+    [rows, timerStore]
+  )
   const notice = useSyncExternalStore(subscribe, () =>
     getStructuredAgentSessionSendNotice(sessionId)
   )
@@ -125,16 +147,29 @@ export function useStructuredAgentSessionSends(args: {
     }
   }, [recoverLegacy, sessionId, target])
 
-  /** Whether the message was taken; 'queued' when it waits as a queued card, not a bubble. */
-  const send = useCallback(
+  const recover = historyLoaded && queue.capability === 'supported'
+  useEffect(() => {
+    if (!recover) {
+      return
+    }
+    let active = true
+    const runtime: RuntimeClientTarget =
+      hostId === null ? { kind: 'local' } : { kind: 'environment', environmentId: hostId }
+    const refresh = () => void restoreChatTimers(sessionId, runtime, timerStore, () => active)
+    const stop = timerStore.subscribe?.(refresh)
+    refresh()
+    return () => {
+      active = false
+      stop?.()
+    }
+  }, [hostId, sessionId, recover, timerStore])
+
+  const capture = useCallback(
     (
       text: string,
       attachments: readonly StructuredAgentSessionAttachment[] = [],
       request?: StructuredAgentSessionSendRequest
-    ): boolean | 'queued' => {
-      if (!text.trim() && attachments.length === 0) {
-        return false
-      }
+    ) => {
       const wire = structuredAgentSessionSendWire({
         requested: structuredAgentSessionQueueRequest(queue, request?.alternate),
         queueSupported: queue.capability === 'supported',
@@ -142,7 +177,7 @@ export function useStructuredAgentSessionSends(args: {
         currentAgent: activeAgent
       })
       const captured = sendSelection?.() ?? { options: sendOptions?.() }
-      const input = {
+      return {
         sessionId,
         target,
         onCreated: request?.onCreated,
@@ -159,13 +194,35 @@ export function useStructuredAgentSessionSends(args: {
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})
       }
-      if (request?.delay) {
-        const { target: delayed, ms } = request.delay
-        if (stopping || delayed.agent !== activeAgent || queue.capability !== 'supported') {
-          return false
-        }
-        return scheduleChatSend({ ...input, delayed }, ms) ? 'queued' : false
+    },
+    [activeAgent, queue, sendSelection, sendOptions, sessionId, stopping, takesSkills, target]
+  )
+
+  const schedule = useCallback(
+    async (...args: Parameters<typeof capture>) => {
+      const delay = args[2]?.delay
+      if (!delay || stopping || delay.target.agent !== activeAgent || !recover) {
+        return false
       }
+      const input = capture(...args)
+      const saved = await scheduleChatSend(
+        { ...input, delayed: delay.target },
+        delay.ms,
+        timerStore
+      )
+      return !!saved
+    },
+    [activeAgent, capture, recover, stopping, timerStore]
+  )
+
+  /** Whether the message was taken; 'queued' when it waits as a queued card, not a bubble. */
+  const send = useCallback(
+    (...args: Parameters<typeof capture>): boolean | 'queued' => {
+      const [text, attachments = [], request] = args
+      if (request?.delay || (!text.trim() && attachments.length === 0)) {
+        return false
+      }
+      const input = capture(...args)
       const sent = sendStructuredAgentSessionMessage(input)
       if (!sent) {
         return false
@@ -182,18 +239,7 @@ export function useStructuredAgentSessionSends(args: {
         ? 'queued'
         : true
     },
-    [
-      activeAgent,
-      isWorking,
-      queue,
-      queuedMessageIds,
-      sendSelection,
-      sendOptions,
-      sessionId,
-      stopping,
-      takesSkills,
-      target
-    ]
+    [capture, isWorking, queuedMessageIds, sessionId]
   )
 
   return {
@@ -204,6 +250,7 @@ export function useStructuredAgentSessionSends(args: {
     /** Why the last message came back to the composer, until the next send. */
     error: notice,
     send,
+    schedule,
     stopSends: () => stopStructuredAgentSessionSends(sessionId)
   }
 }

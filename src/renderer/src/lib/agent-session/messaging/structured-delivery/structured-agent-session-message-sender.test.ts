@@ -1,4 +1,5 @@
-import { scheduleChatSend } from './delayed-chat-sends'
+import { chatSendTimers } from '../structured-agent-session-pending-sends'
+import type { ChatTimerRecord, TimerStore } from './delayed-chat-storage'
 import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +17,7 @@ import {
   phases
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender.test-fixture'
 
+import { restoreChatTimers, scheduleChatSend } from './delayed-chat-sends'
 import {
   STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS,
   runtimes
@@ -44,6 +46,25 @@ import { connectedRuntimeStatus } from '@/runtime/rpc/testing/paired-runtime-env
 import { useAppStore } from '@/store/index'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 
+function timerStore(): TimerStore {
+  const values = new Map<string, ChatTimerRecord>()
+  return {
+    load: async () => [...values.values()],
+    replace: async (before, next) => {
+      const id = before?.id ?? next!.id
+      if (values.get(id)?.revision !== before?.revision) {
+        return false
+      }
+      if (next) {
+        values.set(id, structuredClone(next))
+      } else {
+        values.delete(id)
+      }
+      return true
+    }
+  }
+}
+
 describe('structured agent session message sender', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -58,14 +79,110 @@ describe('structured agent session message sender', () => {
     vi.useRealTimers()
   })
 
+  it('restores a rescheduled draft once, without reviving its previous text or deadline', async () => {
+    deferredCalls()
+    const store = timerStore()
+    const input = {
+      sessionId: SESSION,
+      target,
+      delayed: { epoch: 'original', agent: 'codex' },
+      text: 'old'
+    }
+    const original = await scheduleChatSend(input, 15000, store)
+    expect(await original!.pause()).toBe(true)
+    await vi.advanceTimersByTimeAsync(16000)
+    expect(phases()).toEqual([])
+    expect(await chatSendTimers(SESSION)[0].save('edited', 5000)).toBe(true)
+    chatSendTimers(SESSION)[0].detach()
+    await restoreChatTimers(SESSION, target, store)
+    await restoreChatTimers(SESSION, target, store)
+    expect(chatSendTimers(SESSION)).toMatchObject([{ state: 'armed', text: 'edited' }])
+    await original!.sendNow()
+    expect(phases()).toEqual([])
+    await vi.advanceTimersByTimeAsync(5000)
+    await flush()
+    expect(await store.load()).toMatchObject([{ state: 'sending', text: 'edited' }])
+    expect(phases()).toEqual(['edited:sending'])
+  })
+
+  it('restores prepared attachment paths and leaves a claimed send alone after a restart', async () => {
+    deferredCalls()
+    const store = timerStore()
+    const input = {
+      sessionId: SESSION,
+      target,
+      text: 'see image',
+      delayed: { epoch: 'original', agent: 'codex' },
+      prepareAttachments: async () => ({
+        text: 'see image',
+        attachments: [{ path: '/uploaded/image.png', previewUri: 'preview' }]
+      })
+    }
+    const timer = await scheduleChatSend(input, 1000, store)
+    timer!.detach()
+    await restoreChatTimers(SESSION, target, store)
+    await vi.advanceTimersByTimeAsync(1000)
+    await flush()
+    const first = getStructuredAgentSessionPendingSends(SESSION)
+    expect(first[0].body.blocks).toContainEqual(
+      expect.objectContaining({ type: 'image-ref', path: '/uploaded/image.png' })
+    )
+    chatSendTimers(SESSION)[0].detach()
+    await restoreChatTimers(SESSION, target, store)
+    expect(chatSendTimers(SESSION)[0].state).toBe('unknown')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(phases()).toEqual(['see image:sending'])
+  })
+
+  it('cannot arm a delayed draft after Stop while its attachments are still being prepared', async () => {
+    const store = timerStore()
+    const { promise, resolve } = Promise.withResolvers<{ text: string }>()
+    const pending = scheduleChatSend(
+      {
+        sessionId: SESSION,
+        target,
+        text: 'old',
+        delayed: { epoch: 'original', agent: 'codex' },
+        prepareAttachments: () => promise
+      },
+      1000,
+      store
+    )
+    stopStructuredAgentSessionSends(SESSION)
+    resolve({ text: 'prepared' })
+    await pending
+    expect(await store.load()).toEqual([])
+    expect(chatSendTimers(SESSION)).toEqual([])
+  })
+
+  it('holds a missed deadline after restart and never restores a cancelled draft', async () => {
+    const store = timerStore()
+    const input = {
+      sessionId: SESSION,
+      target,
+      delayed: { epoch: 'original', agent: 'codex' },
+      text: 'missed'
+    }
+    const row = await scheduleChatSend(input, 1000, store)
+    row!.detach()
+    await vi.advanceTimersByTimeAsync(2000)
+    await restoreChatTimers(SESSION, target, store)
+    expect(chatSendTimers(SESSION)[0]).toMatchObject({ text: 'missed', state: 'held' })
+    expect(phases()).toEqual([])
+    await chatSendTimers(SESSION)[0].cancel()
+    await restoreChatTimers(SESSION, target, store)
+    expect(chatSendTimers(SESSION)).toEqual([])
+  })
+
   it('does not deliver twice when Send now races the deadline or send a cancelled draft', async () => {
     deferredCalls()
     const input = { sessionId: SESSION, target, delayed: { epoch: 'original', agent: 'codex' } }
-    const first = scheduleChatSend({ ...input, text: 'first' }, 15000)
-    const second = scheduleChatSend({ ...input, text: 'second' }, 15000)
+    const store = timerStore()
+    const first = await scheduleChatSend({ ...input, text: 'first' }, 15000, store)
+    const second = await scheduleChatSend({ ...input, text: 'second' }, 15000, store)
     expect(first).not.toBeNull()
-    second!.cancel()
-    scheduleChatSend({ ...input, text: 'due' }, 15000)
+    await second!.cancel()
+    await scheduleChatSend({ ...input, text: 'due' }, 15000, store)
     send('now')
     expect(phases()).toEqual(['now:sending'])
     first!.sendNow()
@@ -76,6 +193,31 @@ describe('structured agent session message sender', () => {
       delivery: 'queue-if-active',
       delayed: { epoch: 'original', agent: 'codex' }
     })
+  })
+
+  it('keeps a timer for review if a previous send blocks dispatch across sleep', async () => {
+    const calls = deferredCalls()
+    const store = timerStore()
+    const row = await scheduleChatSend(
+      {
+        sessionId: SESSION,
+        target,
+        text: 'expired',
+        delayed: { epoch: 'original', agent: 'codex' }
+      },
+      1000,
+      store
+    )
+    const earlier = send('earlier')
+    await vi.advanceTimersByTimeAsync(1000)
+    await flush()
+    expect(phases()).toEqual(['earlier:sending', 'expired:sending'])
+    vi.setSystemTime(Date.now() + 61000)
+    calls[0].resolve(okSubmission(earlier.clientMessageId, 'accepted'))
+    await earlier.outcome
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await store.load()).toMatchObject([{ id: row!.id, state: 'held', text: 'expired' }])
+    expect(phases()).toEqual([])
   })
 
   it('chains a second send behind an in-flight send in FIFO order without fake upload state, and refuses during a hold', async () => {

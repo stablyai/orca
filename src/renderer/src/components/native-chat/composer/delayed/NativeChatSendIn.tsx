@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { MAX_CHAT_DELAY_SECONDS } from '@/lib/agent-session/messaging/structured-delivery/delayed-chat-sends'
+import { MAX_CHAT_DELAY_SECONDS } from '@/lib/agent-session/messaging/structured-delivery/delayed-chat-storage'
 import { useNativeChatPickerFocusReturn } from '../focus/native-chat-picker-focus-return'
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
 import type { DelayedChatTarget } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -83,12 +83,9 @@ function DelayPicker({
   pick: (delay: NonNullable<NativeChatComposerSendIntent['delay']>) => void
 }) {
   const t = useTranslate()
-  const [amount, setAmount] = useState('')
-  const [unit, setUnit] = useState('min')
+  const delay = useChatDelay()
   const [steerTurn, setSteerTurn] = useState<string>()
   const changed = Boolean(steerTurn && steerTurn !== target.turnId)
-  const seconds = Number(amount) * (unit === 'min' ? 60 : 1)
-  const valid = /^\d+$/.test(amount) && seconds >= 1 && seconds <= MAX_CHAT_DELAY_SECONDS
   const send = (duration: number) => {
     if (!changed) {
       pick({
@@ -101,79 +98,10 @@ function DelayPicker({
       })
     }
   }
-  const custom = t('chatTimer.custom', 'Custom delay')
   return (
     <div className="scrollbar-sleek flex max-h-(--radix-popover-content-available-height) flex-col gap-2.5 overflow-y-auto overscroll-contain p-3">
       <div className="text-sm font-medium">{t('chatTimer.sendIn', 'Send in…')}</div>
-      <div className="grid grid-cols-3 gap-1.5">
-        {(
-          [
-            [15, t('chatTimer.short', '15 sec')],
-            [300, t('chatTimer.medium', '5 min')],
-            [1800, t('chatTimer.long', '30 min')]
-          ] as const
-        ).map(([time, label]) => (
-          <Button
-            type="button"
-            key={time}
-            variant="outline"
-            size="sm"
-            disabled={changed}
-            onClick={() => send(time)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      <form
-        className="flex items-center gap-1.5"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (valid) {
-            send(seconds)
-          }
-        }}
-      >
-        <Input
-          aria-label={custom}
-          placeholder={custom}
-          inputMode="numeric"
-          autoComplete="off"
-          density="compact"
-          className="h-8 min-w-0 flex-1"
-          value={amount}
-          aria-invalid={amount !== '' && !valid}
-          onChange={(event) => setAmount(event.target.value)}
-        />
-        <ToggleGroup
-          type="single"
-          variant="segmented-pill"
-          density="compact"
-          aria-label={t('chatTimer.unit', 'Time unit')}
-          value={unit}
-          onValueChange={(value) => {
-            if (value) {
-              setUnit(value)
-            }
-          }}
-        >
-          <ToggleGroupItem value="sec">{t('chatTimer.seconds', 'sec')}</ToggleGroupItem>
-          <ToggleGroupItem value="min">{t('chatTimer.minutes', 'min')}</ToggleGroupItem>
-        </ToggleGroup>
-        <Button
-          type="submit"
-          size="icon-sm"
-          disabled={!valid || changed}
-          aria-label={t('chatTimer.start', 'Start timer')}
-        >
-          <ArrowUp className="size-4" />
-        </Button>
-      </form>
-      {amount && !valid && (
-        <p role="alert" className="text-xs text-destructive">
-          {t('chatTimer.range', 'Enter a whole number from 1 second to 24 hours.')}
-        </p>
-      )}
+      <DelayFields delay={delay} send={send} disabled={changed} />
       {target.turnId || steerTurn ? (
         <div className="flex flex-col gap-1.5 border-t pt-2">
           <div className="text-xs text-muted-foreground">
@@ -210,8 +138,116 @@ function DelayPicker({
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        {t('chatTimer.lifetime', 'Keep this window open. You can switch tabs.')}
+        {t('chatTimer.lifetime', 'Saved on this device. Missed messages wait for your review.')}
       </p>
     </div>
+  )
+}
+
+export function useChatDelay() {
+  const [amount, setAmount] = useState('')
+  const [unit, setUnit] = useState('min')
+  const seconds = Number(amount) * (unit === 'min' ? 60 : 1)
+  const valid = /^\d+$/.test(amount) && seconds >= 1 && seconds <= MAX_CHAT_DELAY_SECONDS
+
+  function preset(duration: number) {
+    setUnit(duration < 60 ? 'sec' : 'min')
+    setAmount(String(duration < 60 ? duration : duration / 60))
+  }
+  return { amount, setAmount, unit, setUnit, seconds, valid, preset }
+}
+
+export function DelayFields({
+  delay,
+  send,
+  disabled
+}: {
+  delay: ReturnType<typeof useChatDelay>
+  send?: (seconds: number) => void
+  disabled: boolean
+}) {
+  const t = useTranslate()
+  const custom = t('chatTimer.custom', 'Custom delay')
+  const { amount, setAmount, unit, setUnit, seconds, valid } = delay
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-1.5">
+        {(
+          [
+            [15, t('chatTimer.short', '15 sec')],
+            [300, t('chatTimer.medium', '5 min')],
+            [1800, t('chatTimer.long', '30 min')]
+          ] as const
+        ).map(([time, label]) => (
+          <Button
+            type="button"
+            key={time}
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            onClick={() => {
+              if (send) {
+                send(time)
+              } else {
+                delay.preset(time)
+              }
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      <form
+        className="flex items-center gap-1.5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (valid && send) {
+            send(seconds)
+          }
+        }}
+      >
+        <Input
+          aria-label={custom}
+          placeholder={custom}
+          inputMode="numeric"
+          autoComplete="off"
+          density="compact"
+          className="h-8 min-w-0 flex-1"
+          value={amount}
+          aria-invalid={amount !== '' && !valid}
+          onChange={(event) => setAmount(event.target.value)}
+        />
+        <ToggleGroup
+          type="single"
+          variant="segmented-pill"
+          density="compact"
+          aria-label={t('chatTimer.unit', 'Time unit')}
+          value={unit}
+          onValueChange={(value) => {
+            if (value) {
+              setUnit(value)
+            }
+          }}
+        >
+          <ToggleGroupItem value="sec">{t('chatTimer.seconds', 'sec')}</ToggleGroupItem>
+          <ToggleGroupItem value="min">{t('chatTimer.minutes', 'min')}</ToggleGroupItem>
+        </ToggleGroup>
+        {send && (
+          <Button
+            type="submit"
+            size="icon-sm"
+            disabled={!valid || disabled}
+            aria-label={t('chatTimer.start', 'Start timer')}
+          >
+            <ArrowUp className="size-4" />
+          </Button>
+        )}
+      </form>
+      {amount && !valid && (
+        <p role="alert" className="text-xs text-destructive">
+          {t('chatTimer.range', 'Enter a whole number from 1 second to 24 hours.')}
+        </p>
+      )}
+    </>
   )
 }

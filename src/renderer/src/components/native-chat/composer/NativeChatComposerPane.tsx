@@ -1,3 +1,4 @@
+import { parseAgentSessionInteractionCommand } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { NativeChatComposerSendIntent } from './submit/native-chat-composer-send-intent'
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
@@ -58,7 +59,10 @@ function delayChoice(
   ) {
     return undefined
   }
-  return classify(draft) === 'command' ? undefined : { target, send }
+  const interaction =
+    transport.optionSnapshot.some((entry) => entry.id === 'interactionMode') &&
+    parseAgentSessionInteractionCommand(target.agent, draft)
+  return interaction || classify(draft) === 'command' ? undefined : { target, send }
 }
 
 /** Send through the chat’s structured transport or verified PTY route, with agent-aware autocomplete and image handling. */

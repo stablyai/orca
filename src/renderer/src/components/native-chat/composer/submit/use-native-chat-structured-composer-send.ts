@@ -287,8 +287,8 @@ export function useNativeChatStructuredComposerSend({
             returnDraft()
             return false
           }
-          transferred = true
-          if (!intent?.delay) {
+          transferred = !intent?.delay
+          if (transferred) {
             completeNativeChatStructuredUserAction(
               agent,
               structuredTransport,

@@ -19,6 +19,7 @@ export type StructuredAgentSessionPendingSend = {
   queuedAt: number
   /** Staged uploads join the dispatch queue only after their files are ready. */
   dispatchQueuedAt?: number
+  delayDeadline?: number
   delayed?: DelayedChatTarget
   delivery?: 'queue-if-active'
   selection?: Readonly<Record<string, string>>
@@ -57,16 +58,23 @@ export type StructuredAgentSessionPendingSend = {
 }
 
 export type DelayedChatSend = {
+  revision: number
+  scope?: string
   id: string
   dueAt: number
   text: string
   steer: boolean
-  cancel: () => void
-  edit: () => boolean
-  sendNow: () => void
+  state: 'armed' | 'held' | 'sending' | 'unknown'
+  attachmentCount: number
+  cancel: () => Promise<boolean>
+  pause: () => Promise<boolean>
+  save: (text: string, delayMs?: number) => Promise<boolean>
+  sendNow: () => Promise<void>
+  detach: () => void
 }
 
 type SessionSends = {
+  timerSave?: AbortController | null
   timers?: readonly DelayedChatSend[]
   entries: readonly StructuredAgentSessionPendingSend[]
   /** Why the last message went back to the composer; cleared by the next send. */
@@ -131,6 +139,10 @@ export function getStructuredAgentSessionPendingSends(
 }
 
 const NO_TIMERS: readonly DelayedChatSend[] = []
+
+export function pendingChatTimerSave(sessionId: string) {
+  return sessions.get(sessionId)?.timerSave
+}
 
 export function chatSendTimers(sessionId: string): readonly DelayedChatSend[] {
   return sessions.get(sessionId)?.timers ?? NO_TIMERS

@@ -1,107 +1,317 @@
+import { emitNativeChatMessageSent } from '../../telemetry/native-chat-telemetry'
 import { translate } from '@/i18n/i18n'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   structuredAgentSessionSendBody,
   type DelayedChatTarget
 } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { SendBody } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   type DelayedChatSend,
   chatSendTimers,
   publishStructuredAgentSessionSends,
+  holdStructuredAgentSessionSends,
   structuredAgentSessionSendsHeld
 } from '../structured-agent-session-pending-sends'
-import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
 import { sendStructuredAgentSessionMessage } from './structured-agent-session-message-sender'
 import { installStructuredAgentSessionSendTeardown } from './structured-agent-session-send-runtime'
+import {
+  timerRecord,
+  MAX_CHAT_DELAY_SECONDS,
+  type TimerStore,
+  type ChatTimerRecord
+} from './delayed-chat-storage'
 
 type Input = Parameters<typeof sendStructuredAgentSessionMessage>[0] & {
   delayed: DelayedChatTarget
 }
+type Address = Pick<Input, 'sessionId' | 'target'>
 
-export const MAX_CHAT_DELAY_SECONDS = 24 * 60 * 60
-
-// The sender owns the timer across tab changes. It takes no place in the send chain until due.
-export function scheduleChatSend(input: Input, delayMs: number): DelayedChatSend | null {
-  const { sessionId, text, attachments = [], skills, delayed } = input
-  if (
-    !Number.isSafeInteger(delayMs) ||
-    delayMs < 1000 ||
-    delayMs > MAX_CHAT_DELAY_SECONDS * 1000 ||
-    input.prepareAttachments ||
-    structuredAgentSessionSendsHeld(sessionId)
-  ) {
-    return null
-  }
-  const id = createNonSecureContextUuid()
-  const scheduledAt = Date.now()
-  const dueAt = scheduledAt + delayMs
-  const body = structuredAgentSessionSendBody(text, attachments, skills)
-  const restore = () =>
-    handBackStructuredAgentSessionMessage(
-      sessionId,
-      id,
-      body,
-      attachments.map((a) => a.connectionId ?? null),
-      undefined,
-      { independent: true, replyCustody: input.replyCustody?.() }
+function storageError(sessionId: string) {
+  publishStructuredAgentSessionSends(sessionId, {
+    notice: translate(
+      'chatTimer.storage',
+      'Couldn’t save the timer. Check the message before trying again.'
     )
+  })
+}
 
-  function take() {
-    const timers = chatSendTimers(sessionId)
-    if (!timers.includes(row)) {
+function validMessage(row: ChatTimerRecord) {
+  return SendBody.safeParse(structuredAgentSessionSendBody(row.text, row.attachments, row.skills))
+    .success
+}
+
+function showTimer(
+  address: Address,
+  record: ChatTimerRecord,
+  store: TimerStore,
+  issuing = false
+): DelayedChatSend {
+  const { sessionId } = address
+  const { id, dueAt, state, text, delayed } = record
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  let changing = false
+
+  const current = () => chatSendTimers(sessionId).includes(row)
+  function detach() {
+    clearTimeout(timeout)
+    if (current()) {
+      publishStructuredAgentSessionSends(sessionId, {
+        timers: chatSendTimers(sessionId).filter((t) => t !== row)
+      })
+    }
+  }
+
+  async function change(next: ChatTimerRecord | null): Promise<boolean> {
+    if (changing || !current()) {
       return false
     }
-    clearTimeout(timeout)
-    publishStructuredAgentSessionSends(sessionId, {
-      timers: timers.filter((timer) => timer !== row)
-    })
-    return true
+    changing = true
+    try {
+      if (!(await store.replace(record, next))) {
+        detach()
+        await restoreChatTimers(sessionId, address.target, store)
+        return false
+      }
+      if (!current()) {
+        return false
+      }
+      if (next) {
+        showTimer(address, next, store, next.state === 'sending')
+      } else {
+        detach()
+      }
+      return true
+    } catch {
+      storageError(sessionId)
+      changing = false
+      return false
+    }
   }
-  function returnUnsent() {
-    restore()
-    publishStructuredAgentSessionSends(sessionId, {
-      notice: translate(
-        'chatTimer.returned',
-        'Delayed message returned to the composer. Review it before sending.'
-      )
+
+  const update = (patch: Partial<ChatTimerRecord>) => ({
+    ...record,
+    ...patch,
+    revision: record.revision + 1
+  })
+  const pause = async () =>
+    state === 'armed' ? change(update({ state: 'held' })) : state === 'held' && current()
+
+  async function save(nextText: string, delayMs?: number) {
+    if (state === 'sending' || (!nextText.trim() && !record.attachments.length)) {
+      return false
+    }
+    const now = Date.now()
+    const deadline = delayMs === undefined ? dueAt : now + delayMs
+    if (deadline <= now || (delayMs !== undefined && !validDelay(delayMs))) {
+      return false
+    }
+    const next = update({
+      text: nextText,
+      state: 'armed',
+      dueAt: deadline,
+      ...(delayMs === undefined ? {} : { scheduledAt: now })
     })
+    return validMessage(next) && change(next)
   }
-  function sendNow() {
-    if (!take()) {
+
+  async function deliver(deadline: number) {
+    if (store.isCurrent?.() === false) {
+      detach()
       return
     }
-    if (
-      !sendStructuredAgentSessionMessage({
-        ...input,
-        scheduledAt,
-        delivery: delayed.turnId ? undefined : 'queue-if-active'
+    if (state === 'sending' || structuredAgentSessionSendsHeld(sessionId)) {
+      await pause()
+      return
+    }
+    const claim = update({ state: 'sending' })
+    if (!(await change(claim))) {
+      return
+    }
+    if (store.isCurrent?.() === false) {
+      await store.replace(claim, { ...claim, revision: claim.revision + 1, state: 'held' })
+      return
+    }
+    // An interrupted claim stays visible for review. Never replay a send whose outcome is unknown.
+    const sent = sendStructuredAgentSessionMessage({
+      ...address,
+      text,
+      delayed,
+      delayDeadline: deadline,
+      scheduledAt: record.scheduledAt,
+      attachments: record.attachments,
+      options: record.options,
+      selection: record.selection,
+      optionsAgent: record.optionsAgent,
+      targetSelection: record.targetSelection,
+      skills: record.skills,
+      delivery: delayed.turnId ? undefined : 'queue-if-active',
+      callerKeepsText: true
+    })
+    const outcome = await sent?.outcome
+    if (outcome === 'unconfirmed') {
+      if (chatSendTimers(sessionId).some((item) => item.id === id)) {
+        showTimer(address, claim, store)
+      }
+      return
+    }
+    if (outcome === 'recorded') {
+      emitNativeChatMessageSent({
+        agent: delayed.agent,
+        runtime: address.target.kind === 'local' ? 'local' : 'remote'
       })
-    ) {
-      returnUnsent()
+    }
+    const next =
+      outcome === 'recorded'
+        ? null
+        : { ...claim, revision: claim.revision + 1, state: 'held' as const }
+    try {
+      if (!(await store.replace(claim, next))) {
+        return
+      }
+      const pending = chatSendTimers(sessionId).find((t) => t.id === id)
+      if (!pending) {
+        return
+      }
+      if (next) {
+        showTimer(address, next, store)
+      } else {
+        pending.detach()
+      }
+    } catch {
+      storageError(sessionId)
     }
   }
+
   const row: DelayedChatSend = {
     id,
     text,
     dueAt,
+    state: state === 'sending' && !issuing ? 'unknown' : state,
+    revision: record.revision,
+    scope: store.scope,
     steer: Boolean(delayed.turnId),
-    cancel: take,
-    edit: () => take() && restore(),
-    sendNow
+    attachmentCount: record.attachments.length,
+    cancel: () => change(null),
+    pause,
+    save,
+    detach,
+    sendNow: () => deliver(Date.now() + 60_000)
   }
-  const timeout = setTimeout(() => {
-    // A laptop waking hours later should give back the draft, never start unexpected work.
-    if (Date.now() - dueAt > 60_000) {
-      if (take()) {
-        returnUnsent()
-      }
-    } else {
-      sendNow()
-    }
-  }, delayMs)
+  const timers = chatSendTimers(sessionId)
+  const prior = timers.find((t) => t.id === id)
+  const next = [...timers.filter((t) => t !== prior), row].sort((a, b) => a.dueAt - b.dueAt)
   installStructuredAgentSessionSendTeardown()
-  publishStructuredAgentSessionSends(sessionId, {
-    timers: [...chatSendTimers(sessionId), row].sort((a, b) => a.dueAt - b.dueAt)
-  })
+  publishStructuredAgentSessionSends(sessionId, { timers: next })
+  prior?.detach()
+  if (state === 'armed') {
+    timeout = setTimeout(
+      () => {
+        if (Date.now() - dueAt > 60_000) {
+          void pause()
+        } else {
+          void deliver(dueAt + 60_000)
+        }
+      },
+      Math.max(0, dueAt - Date.now())
+    )
+  }
   return row
+}
+
+function validDelay(ms: number) {
+  return Number.isSafeInteger(ms) && ms >= 1000 && ms <= MAX_CHAT_DELAY_SECONDS * 1000
+}
+
+export async function scheduleChatSend(
+  input: Input,
+  delayMs: number,
+  store: TimerStore
+): Promise<DelayedChatSend | null> {
+  const { sessionId, target, delayed, options, selection, optionsAgent, targetSelection, skills } =
+    input
+  if (!validDelay(delayMs) || structuredAgentSessionSendsHeld(sessionId)) {
+    return null
+  }
+  const release = holdStructuredAgentSessionSends(sessionId)
+  installStructuredAgentSessionSendTeardown()
+  const controller = new AbortController()
+  publishStructuredAgentSessionSends(sessionId, { timerSave: controller })
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(60000)])
+  const scheduledAt = Date.now()
+  try {
+    // Persist resolved file paths, never a renderer-only upload callback or an unresolved chip.
+    const { text, attachments = [] } = input.prepareAttachments
+      ? await input.prepareAttachments(input, () => !signal.aborted, { signal })
+      : input
+    if (signal.aborted || store.isCurrent?.() === false) {
+      return null
+    }
+    const record = timerRecord.parse({
+      id: createNonSecureContextUuid(),
+      revision: 1,
+      scheduledAt,
+      dueAt: scheduledAt + delayMs,
+      state: 'armed',
+      text,
+      delayed,
+      attachments,
+      options,
+      selection,
+      optionsAgent,
+      targetSelection,
+      skills
+    })
+    if (!validMessage(record) || !(await store.replace(null, record))) {
+      return null
+    }
+    if (signal.aborted || store.isCurrent?.() === false) {
+      await store.replace(record, null)
+      return null
+    }
+    return showTimer({ sessionId, target }, record, store)
+  } finally {
+    publishStructuredAgentSessionSends(sessionId, { timerSave: null })
+    release()
+  }
+}
+
+export async function restoreChatTimers(
+  sessionId: string,
+  target: Input['target'],
+  store: TimerStore,
+  active: () => boolean = () => true
+) {
+  try {
+    const before = chatSendTimers(sessionId)
+    const snapshot = await store.load()
+    if (!active()) {
+      return
+    }
+    const savedIds = new Set(snapshot.map((item) => item.id))
+    for (const previous of before) {
+      if (previous.scope === store.scope && !savedIds.has(previous.id)) {
+        previous.detach()
+      }
+    }
+    for (const saved of snapshot) {
+      if (!active()) {
+        return
+      }
+      const current = chatSendTimers(sessionId).find((t) => t.id === saved.id)
+      if ((current && current.revision >= saved.revision) || !validMessage(saved)) {
+        continue
+      }
+      let record = saved
+      if (saved.state === 'armed' && saved.dueAt <= Date.now()) {
+        record = { ...saved, revision: saved.revision + 1, state: 'held' }
+        if (!(await store.replace(saved, record)) || !active()) {
+          continue
+        }
+      }
+      showTimer({ sessionId, target }, record, store)
+    }
+  } catch {
+    storageError(sessionId)
+  }
 }

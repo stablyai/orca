@@ -1,3 +1,4 @@
+import { resumeOpenChatTimers } from './resume-open-chat-timers'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { retryReadyLaunchDrafts } from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
 import { useAppStore } from '../../../store/index'
@@ -25,8 +26,10 @@ export function startNativeChatDraftLoad(): (() => void) | undefined {
     ['unifiedTabsByWorktree', 'worktreesByRepo', 'repos'],
     retryReadyLaunchDrafts
   )
+  const stopTimers = resumeOpenChatTimers()
   void hydrateNativeChatComposerDrafts()
   return () => {
+    stopTimers()
     stopRecovery()
     stopRechecks?.()
   }

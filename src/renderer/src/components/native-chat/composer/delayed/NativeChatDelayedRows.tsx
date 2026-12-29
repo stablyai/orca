@@ -1,5 +1,6 @@
 import { useNow } from '@/lib/window-activity/use-now'
-import { ArrowUp, Clock3, Pencil, X } from 'lucide-react'
+import { NativeChatTimerEditor } from './NativeChatTimerEditor'
+import { ArrowUp, Clock3, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -32,39 +33,62 @@ export function NativeChatDelayedRows({
             className="flex items-center gap-1 pl-1.5 text-xs text-muted-foreground"
           >
             <Clock3 className="size-3.5 shrink-0" />
-            <span role="timer" className="shrink-0 font-medium tabular-nums text-foreground">
-              {remainingTime(row.dueAt - now)}
+            <span
+              role="timer"
+              className="max-w-24 shrink-0 truncate font-medium tabular-nums text-foreground"
+            >
+              {row.state === 'armed'
+                ? remainingTime(row.dueAt - now)
+                : row.state === 'sending'
+                  ? t('chatTimer.sending', 'Sending…')
+                  : row.state === 'held'
+                    ? t('chatTimer.held', 'On hold')
+                    : t('chatTimer.check', 'Check chat')}
             </span>
             <span className="max-w-20 shrink-0 truncate">{mode}</span>
             <span className="min-w-0 flex-1 truncate px-1 text-foreground">
               {row.text.trim() || t('chatTimer.attachment', 'Attachment')}
             </span>
-            {[
-              { label: t('chatTimer.sendNow', 'Send now'), Icon: ArrowUp, run: row.sendNow },
-              { label: t('chatTimer.edit', 'Edit in composer'), Icon: Pencil, run: row.edit },
-              { label: t('chatTimer.cancel', 'Cancel delayed send'), Icon: X, run: row.cancel }
-            ].map(({ label, Icon, run }) => (
-              <Tooltip key={label}>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost-inset"
-                    size="icon-xs"
-                    aria-label={label}
-                    className="pointer-coarse:size-8"
-                    onClick={() => {
-                      run()
-                      focusComposer()
-                    }}
-                  >
-                    <Icon className="size-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
-                  {label}
-                </TooltipContent>
-              </Tooltip>
-            ))}
+            {row.state !== 'sending' && (
+              <NativeChatTimerEditor row={row} focusComposer={focusComposer} />
+            )}
+            {row.state !== 'sending' &&
+              [
+                ...(row.state === 'unknown'
+                  ? []
+                  : [
+                      { label: t('chatTimer.sendNow', 'Send now'), Icon: ArrowUp, run: row.sendNow }
+                    ]),
+                {
+                  label:
+                    row.state === 'unknown'
+                      ? t('chatTimer.dismiss', 'Dismiss this copy')
+                      : t('chatTimer.cancel', 'Cancel delayed send'),
+                  Icon: X,
+                  run: row.cancel
+                }
+              ].map(({ label, Icon, run }) => (
+                <Tooltip key={label}>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost-inset"
+                      size="icon-xs"
+                      aria-label={label}
+                      className="pointer-coarse:size-8"
+                      onClick={() => {
+                        void run()
+                        focusComposer()
+                      }}
+                    >
+                      <Icon className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={4}>
+                    {label}
+                  </TooltipContent>
+                </Tooltip>
+              ))}
           </div>
         )
       })}

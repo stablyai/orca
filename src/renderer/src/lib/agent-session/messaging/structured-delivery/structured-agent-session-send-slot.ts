@@ -45,10 +45,11 @@ export type StructuredAgentSessionSendInput = {
   prepareAttachments?: StructuredAgentSessionAttachmentPreparation
   text: string
   attachments?: readonly StructuredAgentSessionAttachment[]
-  /** Asks the host to hold it as a card while the agent works; decided once, at the send. */
   /** When the person armed the timer, for remote pairing checks across the delay. */
   scheduledAt?: number
+  delayDeadline?: number
   delayed?: DelayedChatTarget
+  /** Asks the host to hold it as a card while the agent works; decided once, at the send. */
   delivery?: 'queue-if-active'
   /** The composer's model and effort for the turn it starts, read once at the send. */
   selection?: Readonly<Record<string, string>>
@@ -136,6 +137,7 @@ export function takeStructuredAgentSessionSendSlot(
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
     ...(input.scheduledAt !== undefined ? { dispatchQueuedAt: input.scheduledAt } : {}),
+    ...(input.delayDeadline !== undefined ? { delayDeadline: input.delayDeadline } : {}),
     ...(input.delayed ? { delayed: input.delayed } : {}),
     ...(input.delivery ? { delivery: input.delivery } : {}),
     ...(input.options ? { options: { ...input.options } } : {}),

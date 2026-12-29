@@ -12,7 +12,10 @@ import type { AgentSessionWriteNoticePart } from '../../../../../shared/agent-se
 import { structuredAgentSessionMessageSendMutation } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_DELAYED_SEND_CAPABILITY,
+  AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
+} from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   structuredAgentSessionSendEvidence,
   type StructuredAgentSessionSendAnswer,
@@ -119,6 +122,13 @@ function sharedBotHostAnswer(error: unknown): StructuredAgentSessionSendAttempt 
   }
 }
 
+function hostAcceptsTimers(target: RuntimeClientTarget) {
+  return (
+    target.kind === 'local' ||
+    structuredAgentSessionHostSupports(target, AGENT_SESSION_DELAYED_SEND_CAPABILITY)
+  )
+}
+
 /** Null when the send was abandoned (a Stop, its deadline, the journal settling it) meanwhile. */
 export async function attemptStructuredAgentSessionSend(args: {
   entry: StructuredAgentSessionPendingSend
@@ -146,6 +156,9 @@ export async function attemptStructuredAgentSessionSend(args: {
         entry.dispatchQueuedAt ?? entry.queuedAt
       )
     }
+    if (entry.delayed && !(await hostAcceptsTimers(target))) {
+      return { kind: 'not-sent', parts: NOT_SENT }
+    }
     fence = shared ? null : await knownFence(target, entry.sessionId)
     if (
       body.skills?.length &&
@@ -163,7 +176,11 @@ export async function attemptStructuredAgentSessionSend(args: {
   if (args.abandoned()) {
     return null
   }
-  if (fence === null && !shared) {
+  // The host check, an upload or a previous send can span a sleep after the timer rang.
+  if (
+    (entry.delayDeadline !== undefined && Date.now() > entry.delayDeadline) ||
+    (fence === null && !shared)
+  ) {
     return { kind: 'not-sent', parts: NOT_SENT }
   }
   args.beforeIssue()

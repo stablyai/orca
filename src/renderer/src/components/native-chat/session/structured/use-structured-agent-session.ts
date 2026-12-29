@@ -207,11 +207,13 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       loadOlder
     }
   })
-  const send = (...input: Parameters<typeof sends.send>) =>
+  const admitsSend = () =>
     // Legacy: an older host refuses sends while a command runs; removable once those hosts age out.
     (!commandPending.current || hostStatesTurnScopes(transportState.journalItems)) &&
-    rewind.admitsSend() &&
-    sends.send(...input)
+    rewind.admitsSend()
+  const send = (...input: Parameters<typeof sends.send>) => admitsSend() && sends.send(...input)
+  const schedule = (...input: Parameters<typeof sends.schedule>) =>
+    admitsSend() && sends.schedule(...input)
   const threadGoal = useStructuredAgentSessionThreadGoal({
     journalItems: transportState.journalItems,
     journalEpoch: state.epoch,
@@ -308,6 +310,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     /** The journal's rows for sent messages, which carry a rejected message's whole fact. */
     submissions: transcript.submissions,
     send,
+    schedule,
     isWorking,
     sendsWait: transportState.sendsWait,
     queueSendsNext: transportState.queueSendsNext,

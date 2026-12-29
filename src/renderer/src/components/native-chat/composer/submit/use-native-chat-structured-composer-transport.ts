@@ -182,6 +182,14 @@ export function useNativeChatStructuredComposerTransport(args: {
         if (sendBlockedReason !== null) {
           return false
         }
+        const files = attachments.map(({ path, connectionId }) => ({
+          path,
+          previewUri: path,
+          ...(connectionId ? { connectionId } : {})
+        }))
+        if (request[0]?.delay) {
+          return !starting && supportsDelay && controller.schedule(text, files, request[0])
+        }
         const requiresSession =
           attachments.length > 0 ||
           request[0]?.prepareAttachments !== undefined ||
@@ -194,15 +202,7 @@ export function useNativeChatStructuredComposerTransport(args: {
           ) {
             return false
           }
-          return controller.send(
-            text,
-            attachments.map(({ path, connectionId }) => ({
-              path,
-              previewUri: path,
-              ...(connectionId ? { connectionId } : {})
-            })),
-            ...request
-          )
+          return controller.send(text, files, ...request)
         })
         // Until launch hands the message to the sender, no send slot can recover it on reload.
         const handBack = request[0]?.onLaunchAbandoned
