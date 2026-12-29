@@ -24425,13 +24425,11 @@
         "percentLabel": "已使用 {{percent}}% 的上下文",
         "title": "上下文",
         "estimated": "根據上一次回應的估算值。",
-        "deferredNote": "按需載入，不計入已用總量。",
+        "onDemand": "按需載入，不計入用量",
         "categories": {
           "systemPrompt": "系統提示詞",
           "systemTools": "系統工具",
-          "deferredSystemTools": "系統工具（按需載入）",
           "mcpTools": "MCP 工具",
-          "deferredMcpTools": "MCP 工具（按需載入）",
           "mcpInstructions": "MCP 指令",
           "customAgents": "自訂代理程式",
           "memoryFiles": "記憶檔案",
@@ -36872,8 +36870,7 @@
     "orcaFail": "Orca 更新失敗",
     "prep": "正在準備…",
     "ready": "Orca 已就緒",
-    "readyTitle": "Orca v{{v}} 已就緒",
-    "restart": "重新啟動"
+    "readyTitle": "Orca v{{v}} 已就緒"
   },
   "agentOptions": {
     "modelDescription": {

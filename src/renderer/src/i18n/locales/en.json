@@ -24440,13 +24440,11 @@
         "percentLabel": "Context {{percent}}% used",
         "title": "Context",
         "estimated": "Estimated from the last response.",
-        "deferredNote": "Loaded on demand. Not counted in the used total.",
+        "onDemand": "On demand, not counted",
         "categories": {
           "systemPrompt": "System prompt",
           "systemTools": "System tools",
-          "deferredSystemTools": "System tools (deferred)",
           "mcpTools": "MCP tools",
-          "deferredMcpTools": "MCP tools (deferred)",
           "mcpInstructions": "MCP instructions",
           "customAgents": "Custom agents",
           "memoryFiles": "Memory files",
@@ -29473,6 +29471,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "Waiting for local agent CLI update to finish"
+    },
     "releaseNotReady": {
       "title": "No update yet"
     },
@@ -36887,8 +36888,7 @@
     "orcaFail": "Orca failed",
     "prep": "Preparing…",
     "ready": "Orca ready",
-    "readyTitle": "Orca v{{v}} ready",
-    "restart": "Restart"
+    "readyTitle": "Orca v{{v}} ready"
   },
   "agentOptions": {
     "modelDescription": {
