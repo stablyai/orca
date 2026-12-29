@@ -72,6 +72,8 @@ export type EphemeralVmRecipeCleanupArgs = {
   repoPath: string
   context: EphemeralVmRecipeContext
   recipeResult?: EphemeralVmRecipeResult
+  /** What the driver saved before create, for a runtime that never got a result. */
+  provisionUserData?: Record<string, string>
   env?: NodeJS.ProcessEnv
   maxCaptureBytes?: number
   signal?: AbortSignal

@@ -38,7 +38,8 @@ export function isEphemeralVmProvisionLive(instanceId: string): boolean {
 
 /** Persist the `provisioning` record before spawning create so a crash cannot leak an untracked VM. */
 export function beginEphemeralVmProvisioning(
-  args: ProvisionEphemeralVmRuntimeArgs
+  args: ProvisionEphemeralVmRuntimeArgs,
+  provisionUserData?: Record<string, string>
 ): EphemeralVmWriteAhead {
   const writeAhead: EphemeralVmWriteAhead = {
     instanceId: `orca-${randomUUID()}`,
@@ -55,6 +56,7 @@ export function beginEphemeralVmProvisioning(
   }
   upsertEphemeralVmRuntime(args.userDataPath, {
     ...baseRuntimeRecord(args, writeAhead),
+    ...(provisionUserData ? { provisionUserData } : {}),
     status: 'provisioning',
     updatedAt: writeAhead.createdAt
   })

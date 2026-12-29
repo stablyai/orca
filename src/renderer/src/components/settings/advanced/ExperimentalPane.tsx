@@ -20,6 +20,8 @@ import { UnifiedSidebarExperimentalSetting } from './UnifiedSidebarExperimentalS
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
 import { HostExperimentalSetting } from './HostExperimentalSetting'
 import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
+import { OpenShellExperimentalSetting } from '../virtual-machines/openshell/OpenShellExperimentalSetting'
+import { openShellAvailable } from '@/runtime/ephemeral-vm/openshell-availability'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
@@ -100,6 +102,10 @@ export function ExperimentalPane({
         ) : null}
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
+
+        {openShellAvailable() ? (
+          <OpenShellExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
 
         {bunAotRuntimeSettingAvailable() ? (
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />

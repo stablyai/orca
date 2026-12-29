@@ -79,7 +79,9 @@ export const EphemeralVmRuntimeRecordSchema = lazyZodSchema(() =>
     createdAt: z.number().finite(),
     updatedAt: z.number().finite(),
     /** Absent only on write-ahead records persisted before `create` returned a result. */
-    recipeResult: EphemeralVmRecipeResultSchema.optional()
+    recipeResult: EphemeralVmRecipeResultSchema.optional(),
+    /** Driver data saved before create allocated anything (e.g. the owning gateway); destroy reads it when there is no result. */
+    provisionUserData: z.record(z.string(), z.string()).optional()
   })
 )
 
