@@ -71,11 +71,7 @@ function recognizeGitRemote(
   if (host === 'bitbucket.org' || host.includes('bitbucket')) {
     return { providerLabel: 'Bitbucket', repoSlug: slug, url }
   }
-  if (
-    host === 'dev.azure.com' ||
-    host === 'ssh.dev.azure.com' ||
-    host.endsWith('.visualstudio.com')
-  ) {
+  if (host === 'dev.azure.com' || host.endsWith('.visualstudio.com')) {
     return { providerLabel: 'Azure DevOps', repoSlug: slug, url }
   }
   if (host === 'codeberg.org') {
