@@ -91,7 +91,7 @@ export async function writeRemoteFileIfUnchanged(
       await callRuntimeFileMutationWithCapabilities<unknown>(
         context.target,
         'files.write',
-        async (capabilities) => {
+        async (capabilities, runtimeId) => {
           if (hostEnforcesPrecondition(capabilities, precondition)) {
             return {
               method: FILE_WRITE_IF_UNCHANGED_METHOD,
@@ -99,7 +99,11 @@ export async function writeRemoteFileIfUnchanged(
             }
           }
           const diskConflict = await checkDiskPreconditionFromClient(
-            context,
+            {
+              ...context,
+              expectedEnvironmentPairingRevision: pairingRevision,
+              expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId ?? runtimeId
+            },
             filePath,
             precondition,
             content

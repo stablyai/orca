@@ -3,6 +3,7 @@ import {
   authorityKey,
   type HostAuthority
 } from '../../../../../shared/execution-host/host-authority'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   getEnvironmentSshStateGeneration,
   getEnvironmentSshTargetConnectionGeneration
@@ -54,7 +55,7 @@ export function captureWorktreeOperationGenerationSnapshot(
       ? getRuntimeEnvironmentConnectionGeneration(environmentId)
       : null,
     runtimePairingRevision: environmentId
-      ? getRuntimeEnvironmentRevision(environmentId)
+      ? getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId))
       : undefined,
     runtimeSshGeneration: environmentId ? getEnvironmentSshStateGeneration(environmentId) : null,
     nestedSshGeneration:
@@ -92,7 +93,8 @@ export function assertWorktreeOperationGenerationSnapshotCurrent(
       getRuntimeEnvironmentConnectionGeneration(environmentId) !==
         snapshot.runtimeConnectionGeneration) ||
     (environmentId &&
-      getRuntimeEnvironmentRevision(environmentId) !== snapshot.runtimePairingRevision) ||
+      getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId)) !==
+        snapshot.runtimePairingRevision) ||
     (environmentId &&
       getEnvironmentSshStateGeneration(environmentId) !== snapshot.runtimeSshGeneration) ||
     (environmentId &&
@@ -120,11 +122,15 @@ export function captureWorktreeOperationMachineContinuity(
   if (!environmentId) {
     return undefined
   }
-  if (getRuntimeEnvironmentRegistration(environmentId)) {
-    const machine = captureRuntimeEnvironmentMachine(environmentId)
+  const pairingId = pairingEnvironmentId(environmentId)
+  if (getRuntimeEnvironmentRegistration(pairingId)) {
+    const machine = captureRuntimeEnvironmentMachine(pairingId)
     return { registered: true, isProven: machine.isProven }
   }
-  if (sharedBotHostFor({ kind: 'environment', environmentId }) !== null) {
+  if (
+    pairingId === environmentId &&
+    sharedBotHostFor({ kind: 'environment', environmentId }) !== null
+  ) {
     return {
       registered: false,
       isProven: () =>
@@ -149,7 +155,7 @@ function withUpdatedTransport(
       snapshot.runtimePairingRevision === undefined
         ? undefined
         : resolveContinuedRuntimeEnvironmentRevision(
-            environmentId,
+            pairingEnvironmentId(environmentId),
             snapshot.runtimePairingRevision
           ),
     ...(isSsh ? {} : { runtimeSshGeneration: getEnvironmentSshStateGeneration(environmentId) })
@@ -169,11 +175,13 @@ export function holdWorktreeOperationGenerationSnapshot(
   ) {
     return snapshot
   }
+  const pairingId = pairingEnvironmentId(environmentId)
   const machineProven = machineContinuity
     ? machineContinuity.isProven()
-    : getRuntimeEnvironmentRegistration(environmentId)
-      ? captureRuntimeEnvironmentMachine(environmentId).isProven()
-      : sharedBotHostFor({ kind: 'environment', environmentId }) !== null
+    : getRuntimeEnvironmentRegistration(pairingId)
+      ? captureRuntimeEnvironmentMachine(pairingId).isProven()
+      : pairingId === environmentId &&
+        sharedBotHostFor({ kind: 'environment', environmentId }) !== null
   if (!machineProven) {
     return snapshot
   }
@@ -199,7 +207,8 @@ export function refreshWorktreeOperationTransportSnapshot(
   const currentGen = getRuntimeEnvironmentConnectionGeneration(environmentId)
   const transportChanged =
     currentGen !== snapshot.runtimeConnectionGeneration ||
-    getRuntimeEnvironmentRevision(environmentId) !== snapshot.runtimePairingRevision ||
+    getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId)) !==
+      snapshot.runtimePairingRevision ||
     (!isSsh && getEnvironmentSshStateGeneration(environmentId) !== snapshot.runtimeSshGeneration)
   if (!transportChanged) {
     return machineContinuity?.registered && !machineContinuity.isProven() ? null : snapshot

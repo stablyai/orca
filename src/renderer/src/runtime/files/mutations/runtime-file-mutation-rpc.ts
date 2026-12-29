@@ -100,7 +100,7 @@ export type RuntimeFileMutationPlan<TResult> =
 export async function callRuntimeFileMutationWithCapabilities<TResult>(
   target: RuntimeFileMutationTarget,
   method: RpcMethodName,
-  plan: (capabilities: readonly string[]) => Promise<RuntimeFileMutationPlan<TResult>>,
+  plan: (caps: readonly string[], runtimeId: string) => Promise<RuntimeFileMutationPlan<TResult>>,
   timeoutMs: number,
   expectedEnvironmentPairingRevision?: number,
   beforeSend?: (provenRuntimeId?: string) => void,
@@ -124,12 +124,18 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
           expectedEnvironmentPairingRevision: requestRevision,
           wake
         })) ?? (await getRuntimeFileMutationStatus(target, requestRevision, wake, false))
+      if (
+        expectedEnvironmentRuntimeId !== undefined &&
+        status.runtimeId !== expectedEnvironmentRuntimeId
+      ) {
+        throw new RuntimeConnectionChangedError()
+      }
       const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
       const planned: RuntimeFileMutationPlan<TResult> = !status.capabilities?.includes(
         FILE_MUTATION_OWNERSHIP_RUNTIME_CAPABILITY
       )
         ? { missingCapability: new Error(FILE_MUTATION_OWNERSHIP_UPDATE_REQUIRED_MESSAGE) }
-        : await plan(status.capabilities ?? [])
+        : await plan(status.capabilities ?? [], status.runtimeId)
       if ('missingCapability' in planned) {
         if (!retriedCapability && kept) {
           retriedCapability = true

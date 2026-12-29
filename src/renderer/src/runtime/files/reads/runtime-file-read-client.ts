@@ -67,7 +67,9 @@ export function readWorktreeFileContent(
     relativePath: getRelativePathInsideWorktree(context.worktreePath, filePath) ?? undefined,
     worktreeId: context.worktreeId ?? undefined,
     connectionId: context.connectionId,
-    expectedExternalSshTargetId: context.expectedExternalSshTargetId
+    expectedExternalSshTargetId: context.expectedExternalSshTargetId,
+    expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
+    expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId
   })
 }
 
@@ -82,6 +84,7 @@ async function readRuntimeFileContentAsStored({
   access,
   terminalArtifactGrantId,
   expectedEnvironmentPairingRevision,
+  expectedEnvironmentRuntimeId,
   pageOversizedBinary,
   wakeWslDistro,
   decodeUtf16Bom,
@@ -122,9 +125,10 @@ async function readRuntimeFileContentAsStored({
     throw new Error('Remote file is outside the owning runtime worktree')
   }
 
+  const { worktreeSelector: worktree, relativePath: rel } = address
   return readRemoteFileContent(
-    { target, worktree: address.worktreeSelector, relativePath: address.relativePath },
-    { pageOversizedBinary: pageOversizedBinary === true }
+    { target, worktree, relativePath: rel, expectedEnvironmentPairingRevision },
+    { pageOversizedBinary: pageOversizedBinary === true, expectedEnvironmentRuntimeId }
   )
 }
 
