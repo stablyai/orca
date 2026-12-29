@@ -1,5 +1,6 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractPrecedingDocComment } from './hover-doc-comment'
+import { extractPythonDocstring } from './hover-python-docstring'
 import { countOpenParens, findSignatureHeaderBounds } from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
@@ -74,7 +75,19 @@ export function extractDeclarationSnippet(
     const lineStart = pos
     const lf = sourceText.indexOf('\n', pos)
     const end = lf === -1 ? sourceText.length : lf
-    const trimmed = sourceText.slice(pos, end).trimEnd()
+    let trimmed = sourceText.slice(pos, end).trimEnd()
+    if (
+      family === 'ecmascript' &&
+      pos < genericListEnd &&
+      genericListEnd < end &&
+      genericListEnd === parameterListEnd
+    ) {
+      const offset = genericListEnd - pos
+      const arrow = trimmed.slice(offset).match(/^\s*=>/)
+      if (arrow) {
+        trimmed = trimmed.slice(0, offset + arrow[0].length)
+      }
+    }
     pos = end + 1
     if (i > 0 && lineStart >= genericListEnd && trimmed.trim() === '') {
       break
@@ -95,8 +108,9 @@ export function extractDeclarationSnippet(
       bounded.endsWith(',') ||
       bounded.endsWith('=') ||
       bounded.endsWith('|') ||
-      (closedGenericOnLine &&
-        (bounded.endsWith('&') || HEADER_CLAUSE.test(sourceText.slice(pos, pos + 64))))
+      (closedGenericOnLine && bounded.endsWith('&')) ||
+      ((closedGenericOnLine || (family === 'rust' && i === 0 && /\bfn\s/.test(bounded))) &&
+        HEADER_CLAUSE.test(sourceText.slice(pos, pos + 64)))
     const closesHeader =
       !hasOpenGeneric &&
       countOpenParens(sigLines.join('\n'), family) === 0 &&
@@ -119,12 +133,14 @@ export function extractDeclarationSnippet(
     return null
   }
 
-  const docComment = extractPrecedingDocComment(
-    sourceText,
-    declarationStart,
-    HASH_COMMENT_FAMILIES.has(family),
-    family
-  )
+  const docComment =
+    (family === 'python' ? extractPythonDocstring(sourceText, declarationStart) : null) ??
+    extractPrecedingDocComment(
+      sourceText,
+      declarationStart,
+      HASH_COMMENT_FAMILIES.has(family),
+      family
+    )
   return { signature: dedentedSig, docComment }
 }
 

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as BotHosts from '@/lib/bot-hosts'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { createBotHostRead } from './bot-host-read-store'
-import type { BotReadAuthority } from './bot-read-authority'
 
 // Only the transport is stubbed: each call waits on a deferred the test settles.
 type Call = {
@@ -19,15 +18,14 @@ vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
     new Promise((resolve, reject) => calls.push({ method, options, resolve, reject }))
 }))
 
-type Value = { n: number; authority: BotReadAuthority }
 const bot = { hostId: 'local' as const, id: 'b1' }
 const KEY = 'local\u0000b1'
 let clock = 0
 
 function makeRead() {
-  return createBotHostRead<Value>(
-    'bots.items.list',
-    (result: { n: number }, authority) => ({ n: result.n, authority }),
+  return createBotHostRead(
+    'bots.activity',
+    ({ activity }, authority) => ({ n: activity.readAt, authority }),
     'read failed',
     ['automations']
   )
@@ -65,13 +63,13 @@ describe('requestSettled', () => {
     expect(calls).toHaveLength(1)
     let settled: unknown = null
     void read.requestSettled(bot).then((s) => (settled = s))
-    calls[0].resolve({ n: 1 })
+    calls[0].resolve({ activity: { readAt: 1 } })
     await flush()
     // The earlier read publishes, but cannot settle an ask made while it ran.
     expect(read.snapshot(KEY)?.n).toBe(1)
     expect(settled).toBeNull()
     expect(calls).toHaveLength(2)
-    calls[1].resolve({ n: 2 })
+    calls[1].resolve({ activity: { readAt: 2 } })
     await flush()
     expect(settled).toEqual({ ok: true, value: { n: 2, authority: { kind: 'local' } } })
   })
@@ -90,9 +88,9 @@ describe('requestSettled', () => {
     await flush()
     expect(settled).toEqual({ ok: false })
     // The predecessor and the trailing read landing later change nothing.
-    calls[0].resolve({ n: 1 })
+    calls[0].resolve({ activity: { readAt: 1 } })
     await flush()
-    calls[1].resolve({ n: 2 })
+    calls[1].resolve({ activity: { readAt: 2 } })
     await flush()
     expect(settled).toEqual({ ok: false })
     expect(read.snapshot(KEY)?.n).toBe(2)
@@ -112,10 +110,10 @@ describe('requestSettled', () => {
     void read.requestSettled(bot).then((s) => (fresh = s))
     await flush()
     // The old read's late answer belongs to the disposed entry.
-    calls[0].resolve({ n: 9 })
+    calls[0].resolve({ activity: { readAt: 9 } })
     await flush()
     expect(fresh).toBeNull()
-    calls[1].resolve({ n: 10 })
+    calls[1].resolve({ activity: { readAt: 10 } })
     await flush()
     expect(fresh).toMatchObject({ ok: true, value: { n: 10 } })
     advance(15_000)
@@ -134,7 +132,7 @@ describe('read authority', () => {
     await flush()
     replaceRuntimeEnvironmentRevisions([{ id: 'env-a', createdAt: 1, pairingRevision: 22 }])
     expect(calls[0].options).toEqual({ expectedEnvironmentPairingRevision: 11 })
-    calls[0].resolve({ n: 1 })
+    calls[0].resolve({ activity: { readAt: 1 } })
     await flush()
     expect(read.snapshot('runtime:env-a\u0000b1')?.authority).toEqual({
       kind: 'environment',

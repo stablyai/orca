@@ -13,7 +13,7 @@ export const TERMINAL_USER_ATTENTION_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: TerminalSetUserAttention,
     handler: async (params, { runtime }): Promise<{ applied: boolean }> => {
-      const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)
+      const paneKey = runtime.parts.records.getLiveTerminalPaneKey(params.terminal)
       if (!paneKey) {
         throw new Error('terminal_handle_stale')
       }

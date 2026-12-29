@@ -15,7 +15,7 @@ export class AcpSessionModelListing {
   start(kept: boolean): AgentModelCatalogLiveListing {
     const { catalogListing } = withLiveCatalogListing(
       this.options.read(),
-      this.options.configuredDefault()
+      kept ? undefined : this.options.configuredDefault()
     )
     this.listed = catalogListing.models
     return kept ? { ...catalogListing, relisted: 'reattached' } : catalogListing

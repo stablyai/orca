@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -25,7 +26,7 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
       ...(flags.get('now') === true ? { now: true } : {})
     }
     const response = await client
-      .call<AgentSendResult>(
+      .call(
         'agent.send',
         params,
         // An explicit retry may only replay its receipt; with none left on the host it sends nothing.
@@ -52,7 +53,7 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
     }
     const timeoutMs = seconds === undefined ? AGENT_WAIT_DEFAULT_MS : seconds * 1000
     const response = await client
-      .call<AgentWaitResult>(
+      .call(
         'agent.wait',
         { requestId: getRequiredStringFlag(flags, 'request-id'), timeoutMs },
         { timeoutMs: timeoutMs + AGENT_WAIT_CLIENT_GRACE_MS }
@@ -90,7 +91,8 @@ function agentMethodMissing(
 ): unknown {
   // An older host also refuses a replay-only retry's contract before looking the method up.
   return error instanceof RuntimeClientError &&
-    (error.code === 'method_not_found' || error.code === 'orchestration_migration_required')
+    (isMethodMissing(error, HOSTS_BEFORE.v1_4_287) ||
+      error.code === 'orchestration_migration_required')
     ? new RuntimeClientError(
         'incompatible_runtime',
         `This Orca host doesn't have \`orca agent ${verb}\` yet. Update Orca on ${hostName(client)}.${tail}`

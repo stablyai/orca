@@ -30,6 +30,7 @@ export function useQuickSubmitAction(
     | 'workspaceIdentityState'
     | 'asyncComposerState'
     | 'derivedComposerState'
+    | 'setupScript'
     | 'sparseCheckout'
     | 'githubSubmitResolution'
     | 'branchStartPointActions'
@@ -37,7 +38,8 @@ export function useQuickSubmitAction(
     | 'quickCreationExecution'
   >
 ) {
-  const { isSubmissionCancelled, onCreated, telemetrySource } = groups.composerTargetStore
+  const { draftScopeKey, isInFront, isSubmissionCancelled, onCreated, telemetrySource } =
+    groups.composerTargetStore
   const {
     isProjectGroupTarget,
     repoId,
@@ -46,7 +48,7 @@ export function useQuickSubmitAction(
     selectedTargetNeedsVisibleHost,
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
-  const { linkedWorkItem, name, taskSourceContext } = groups.sourceContextState
+  const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
   const {
     baseBranch,
     linkedGitLabMR,
@@ -55,14 +57,16 @@ export function useQuickSubmitAction(
     parentWorktreeId,
     sourceIntentBlocksCreate
   } = groups.workspaceIdentityState
-  const { revealSetupChoice, setCreateError, setCreating, setupDecision } =
-    groups.asyncComposerState
   const {
-    effectiveLinkedPR,
-    fallbackCreatureName,
-    parsedLinkedIssueNumber,
-    requiresExplicitSetupChoice
-  } = groups.derivedComposerState
+    lastAutoNoteRef,
+    setCreateError,
+    setCreating,
+    smartSourceSelectionRef,
+    stopForSetupChoice
+  } = groups.asyncComposerState
+  const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
+    groups.derivedComposerState
+  const { decision: setupDecision, needsChoice } = groups.setupScript
   const { error: sparseError } = groups.sparseCheckout
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { showProjectRequiredError } = groups.branchStartPointActions
@@ -124,17 +128,19 @@ export function useQuickSubmitAction(
       )
 
       if (pendingCreationId) {
-        liveStore.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
-        liveStore.setActivePendingWorktreeCreation(pendingCreationId)
-        liveStore.setActiveView('terminal')
-        liveStore.setSidebarOpen(true)
-        onCreated?.()
+        if (isInFront?.() !== false) {
+          liveStore.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
+          liveStore.setActivePendingWorktreeCreation(pendingCreationId)
+          liveStore.setActiveView('terminal')
+          liveStore.setSidebarOpen(true)
+        }
+        onCreated?.('elsewhere')
         return
       }
 
-      if (requiresExplicitSetupChoice && !setupDecision) {
+      if (needsChoice) {
         // The Run/Skip choice lives in Advanced; reveal it rather than refuse silently.
-        revealSetupChoice()
+        stopForSetupChoice()
         return
       }
 
@@ -150,14 +156,18 @@ export function useQuickSubmitAction(
         useAppStore.getState().projectHostSetups.find((entry) => entry.repoId === repoId)
           ?.projectId ??
         null
-      const memberDraft = getComposerMemberDraft(activeProjectId)
+      const memberDraft = getComposerMemberDraft(draftScopeKey, activeProjectId)
+      const source = smartSourceSelectionRef.current
+      const initialNoteIsAuto = note === lastAutoNoteRef.current
 
       setCreating(true)
+      const startPageDraft = options?.startPageDraft
       const handoff = scheduleComposerCreateHandoff({
         stagingRequest: {
           repoId,
           workspaceRunContext,
           name: workspaceNameSeed,
+          nameWasGenerated: !name.trim() && workspaceNameSeed === fallbackCreatureName,
           ...(parsedLinkedIssueNumber != null ? { linkedIssue: parsedLinkedIssueNumber } : {}),
           ...(effectiveLinkedPR != null ? { linkedPR: effectiveLinkedPR } : {}),
           setupDecision: setupDecision ?? 'inherit',
@@ -167,12 +177,17 @@ export function useQuickSubmitAction(
           note: '',
           startupPlan: null,
           quickPrompt: '',
-          quickTelemetry: null
+          quickTelemetry: null,
+          ...(startPageDraft ? { startPageDraft } : {})
         },
         // Why: closing (even under "Create more") keeps a later dismiss from cancelling this submit.
-        onHandOff: () => onCreated?.(),
+        onHandOff: () => onCreated?.('creating'),
         isCancelled: isSubmissionCancelled,
+        isInFront,
         reopenComposer: () => {
+          if (options?.onReopen?.()) {
+            return
+          }
           const liveSetups = useAppStore.getState().projectHostSetups
           let reopenTarget: WorkspaceCreationTargetHint | undefined
           if (workspaceRunContext) {
@@ -196,6 +211,7 @@ export function useQuickSubmitAction(
             }
           }
           useAppStore.getState().openModal('new-workspace-composer', {
+            reopened: true,
             prefilledName: name,
             initialRepoId: repoId,
             ...(reopenTarget ? { initialWorkspaceTarget: reopenTarget } : {}),
@@ -207,8 +223,12 @@ export function useQuickSubmitAction(
                 }
               : {}),
             linkedWorkItem,
+            initialGitHubWorkItem: source?.kind === 'github-pr' ? source.item : null,
+            initialNote: note,
+            initialNoteIsAuto,
             taskSourceContext,
-            telemetrySource
+            telemetrySource,
+            ...(agentPrompt ? { initialPrompt: agentPrompt } : {})
           })
         }
       })
@@ -227,7 +247,12 @@ export function useQuickSubmitAction(
           workspaceRunContext,
           repoId,
           options,
-          handoff,
+          startPageDraft
+            ? {
+                ...handoff,
+                start: (request) => handoff.start({ ...request, startPageDraft })
+              }
+            : handoff,
           memberDraft,
           {
             activeWorkspaceKey: liveStore.activeWorkspaceKey,
@@ -250,32 +275,38 @@ export function useQuickSubmitAction(
       }
     },
     [
+      agentPrompt,
       baseBranch,
+      draftScopeKey,
       effectiveLinkedPR,
       executeQuickCreation,
       fallbackCreatureName,
+      isInFront,
       isProjectGroupTarget,
       isSubmissionCancelled,
+      lastAutoNoteRef,
       linkedGitLabMR,
       linkedPR,
       linkedWorkItem,
       name,
+      note,
       onCreated,
       parentBranchPrefill,
       parentWorktreeId,
       parsedLinkedIssueNumber,
       repoId,
-      requiresExplicitSetupChoice,
+      needsChoice,
       resolvePendingSmartGitHubSubmit,
       selectedRepo,
       selectedRepoRequiresConnection,
       selectedTargetNeedsVisibleHost,
       selectedWorkspaceTarget,
-      revealSetupChoice,
+      stopForSetupChoice,
       setCreateError,
       setCreating,
       setupDecision,
       showProjectRequiredError,
+      smartSourceSelectionRef,
       sourceIntentBlocksCreate,
       sparseError,
       submitFolderTarget,

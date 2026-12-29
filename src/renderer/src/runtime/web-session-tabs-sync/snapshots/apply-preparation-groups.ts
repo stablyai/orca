@@ -20,6 +20,8 @@ import {
 import { sanitizeRecentTabIds, pushRecentTabId } from './state-equality-core'
 import { keepSplitLandingPlacement } from '../placement/split-landing-placement'
 import { prepareMergedBrowserGroupUpdates } from '../tab-projection/mirrored-browser-tab-dedupe'
+import { isLoneEmptyRootGroup } from '@/store/slices/tabs/tab-group-state'
+import { isWebSessionTabsWorktreeRemovalFrame } from '../tracking/session-tabs-inventory-absence'
 import { unplacedPairedDesktopTabs, withTabsInFirstGroup } from './unplaced-paired-desktop-tabs'
 
 function withRestoredPlaces(
@@ -278,7 +280,12 @@ export function prepareWebSessionTabsSnapshotGroups(
     if (awaitsServerLayout) {
       return currentGroups.length > 0 ? currentGroups : null
     }
-    return withTabsInFirstGroup(adoptedGroups, unplacedTabIds, base)
+    // The host's first answer can come before its layout frames; it lists no root for an empty workspace.
+    const keepsRoot =
+      !adoptedGroups &&
+      isLoneEmptyRootGroup(currentGroups, worktreeId) &&
+      !isWebSessionTabsWorktreeRemovalFrame(snapshot)
+    return withTabsInFirstGroup(keepsRoot ? currentGroups : adoptedGroups, unplacedTabIds, base)
   })()
 
   const nextTabBarOrder = (() => {

@@ -227,7 +227,8 @@ export class ConnectorPollBackoff {
     }
   }
 
-  private async waitFloor(signal: AbortSignal): Promise<void> {
+  /** Waits out what is left of the cloud's own Retry-After. */
+  async waitFloor(signal: AbortSignal): Promise<void> {
     const ms = this.floor.remainingMs()
     if (ms > 0 && !signal.aborted) {
       await delayUnlessAborted(ms, signal)

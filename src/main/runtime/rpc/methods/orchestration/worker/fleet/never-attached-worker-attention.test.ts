@@ -135,7 +135,10 @@ it.each(['accepted', 'worktree_creating', 'terminal_creating'])(
     const dispatchId = startingDispatch(`cut at ${stage}`)
     db.workerStages.recordWorkerStage({ dispatchId, stage })
 
-    expect(settleRestartCutStart(db, dispatchId, runtime)).toMatchObject({ state: 'failed', stage })
+    expect(settleRestartCutStart(db, dispatchId, runtime, runtime.parts.mail)).toMatchObject({
+      state: 'failed',
+      stage
+    })
 
     await expectRow(dispatchId, 'missing_status', stillActionable)
   }

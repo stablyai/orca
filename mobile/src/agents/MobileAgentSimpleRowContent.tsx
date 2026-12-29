@@ -244,7 +244,7 @@ export function simpleSessionLines(
     const detail = (feedLead ? row.entry.repo : chat) || null
     return {
       title: workspace,
-      chatTitle: false,
+      chatTitle: feedLead === 'chat',
       detail: detail && markdownPreviewLine(detail),
       place: placeBy(detail)
     }
