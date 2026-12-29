@@ -120,7 +120,10 @@ export function HostFolderBrowserPage(props: {
   useBackClaim(
     stack.length > 1
       ? () => {
-          back()
+          // Held while picking, so a refusal shows on the folder it names.
+          if (!props.picking) {
+            back()
+          }
           return true
         }
       : null
@@ -183,7 +186,11 @@ export function HostFolderBrowserPage(props: {
             : t('hostFolders.chooseFolderTitle', 'Choose a folder')
         }
         subtitle={t('hostFolders.onHost', 'On {{host}}', { host: props.hostLabel })}
-        onBack={{ label: t('common.back', 'Back'), onPress: back }}
+        onBack={{
+          label: t('common.back', 'Back'),
+          onPress: back,
+          disabled: props.picking
+        }}
       />
       {failure ? (
         <MobileLoadErrorState
