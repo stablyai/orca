@@ -142,8 +142,9 @@ const incomingSchema = lazyZodSchema(() =>
     addressed: word(['me', 'others', 'nobody'], 'nobody'),
     replyTo: quoteSchema.optional(),
     threadStart: quoteSchema.required({ id: true }).optional(),
-    /** Never the sender's own words: they answer no question and allow nothing. */
-    forwarded: z.array(quoteSchema).max(MOST_FORWARDED).optional()
+    /** Never the sender's own words: they answer no question and allow nothing. Required, so that no
+     *  plugin puts them into `text` without a thought. */
+    forwarded: z.array(quoteSchema).max(MOST_FORWARDED)
   })
 )
 export type ChatIncoming = z.infer<typeof incomingSchema>
@@ -179,9 +180,16 @@ export const chatPressedParamsSchema = lazyZodSchema(() =>
 export type ChatPressed = { note?: string; post?: Pick<ChatChange, 'buttons'> & { text?: string } }
 
 const chatChangedSchema = lazyZodSchema(() =>
-  z.object({ what: z.string(), chat: placeSchema, from: id().optional() })
+  z.discriminatedUnion('what', [
+    z.object({
+      what: z.literal('moved'),
+      chat: placeSchema.refine(({ kind }) => kind === 'group', 'only a group can move'),
+      from: id()
+    }),
+    z.object({ what: z.enum(['joined', 'left']), chat: placeSchema })
+  ])
 )
-/** Of these Orca uses only `moved`: the chat has a new id, and `from` is the old one. */
+/** Of these Orca uses only `moved`: the group has a new id, and `from` is the old one. */
 export type ChatPlaceChange = z.infer<typeof chatChangedSchema>
 export const readChatPlaceChange = (change: unknown): ChatPlaceChange =>
   chatChangedSchema.parse(change)
@@ -297,10 +305,14 @@ const sendResultSchema = lazyZodSchema(() =>
       why: z.enum(['expired', 'too-long', 'gone', 'refused']).catch('refused'),
       text: ownerText()
     }),
+    /** The group has this new id, and nothing was done in the old one. */
+    z.object({ kind: z.literal('moved'), to: id() }),
     z.object({ kind: z.literal('unknown') })
   ])
 )
 export type ChatSendResult = z.infer<typeof sendResultSchema>
+/** What is left once Orca went after a chat that has a new id. */
+export type ChatDone = Exclude<ChatSendResult, { kind: 'moved' }>
 
 export function readChatSendResult(answer: unknown): ChatSendResult {
   const parsed = sendResultSchema.safeParse(answer)

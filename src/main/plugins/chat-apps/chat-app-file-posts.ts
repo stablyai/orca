@@ -3,7 +3,7 @@ import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import type {
   ChatMessageAt,
   ChatOutgoing,
-  ChatSendResult
+  ChatDone
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type {
   OutboundFileItem,
@@ -62,7 +62,7 @@ export type ChatAppFilePlace = {
   send: (
     post: Pick<ChatOutgoing, 'id' | 'text' | 'files'>,
     options: { thread?: string; alone?: true; before: () => Promise<boolean> }
-  ) => Promise<(ChatSendResult & { alone?: true }) | null>
+  ) => Promise<(ChatDone & { alone?: true }) | null>
 }
 
 /** Each in a post of its own, after the words that wait for this chat. `endOf`: of the words that

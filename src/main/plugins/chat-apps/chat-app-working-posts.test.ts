@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatOutgoing, ChatDone } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationEvent } from '../../external-conversations/external-conversation-events'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
@@ -34,9 +34,9 @@ let can: string[]
 let hasButtons: boolean
 let button: string | undefined
 /** Before the app takes a post, a change or a removal. */
-let app: (call: 'send' | 'edit' | 'remove' | 'busy') => Promise<ChatSendResult | void> | void
+let app: (call: 'send' | 'edit' | 'remove' | 'busy') => Promise<ChatDone | void> | void
 /** The same for a "working" post alone. */
-let asWorking: (message: ChatOutgoing) => Promise<ChatSendResult | void> | ChatSendResult | void
+let asWorking: (message: ChatOutgoing) => Promise<ChatDone | void> | ChatDone | void
 let quit: () => void
 
 beforeEach(() => {

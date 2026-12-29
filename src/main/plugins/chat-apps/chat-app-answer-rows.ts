@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
 import { isLocalDirectDeliveryId } from '../../external-conversations/local-connector-replies'
-import type { ChatButton } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatButton, ChatMessageAt } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { BotOwnerNoticeCode } from '../../bots/core/bot-owner-notice-copy'
 import type { ChatAppPlan, ChatAppStateStore } from './chat-app-state-store'
 
@@ -14,30 +14,22 @@ export const answerKey = (externalId: string, answerDeliveryId: string): string 
 
 export const newPost = (text: string): ChatAppPlan['posts'][number] => ({ id: randomUUID(), text })
 
-/** The message that an answer is for; a report has none, and one of before the chat got its new id
- *  is not there any more. */
-export function questionOf({ fill }: Row, chatNow: string): string | undefined {
+/** The message that an answer is for; a report has none. */
+export function questionOf({ fill }: Row): ChatMessageAt | undefined {
   const [chat = '', message] = fill.answerDeliveryId.split('/')
-  return message &&
-    decodeURIComponent(chat) === chatNow &&
-    !isLocalDirectDeliveryId(fill.answerDeliveryId)
-    ? decodeURIComponent(message)
+  return message && !isLocalDirectDeliveryId(fill.answerDeliveryId)
+    ? { chat: decodeURIComponent(chat), message: decodeURIComponent(message) }
     : undefined
 }
 
-/** Where a conversation goes on now. `root`: the message its chain began with. Neither that nor a
- *  thread comes along when the chat gets a new id. `opened`: by the app, for the answer under way. */
+/** Where a conversation goes on now. `root`: the message its chain began with; none comes along when
+ *  the chat gets a new id. `opened`: by the app, for the answer under way. */
 export function placeNow(state: ChatAppStateStore, externalId: string, opened?: string) {
-  const { account, chat: first, kind, id } = parsePluginConversation(externalId)
-  const chat = state.chatNow(account, first)
+  const { account, chat: home, kind, id } = parsePluginConversation(externalId)
+  const chat = state.chatNow(account, home)
   const isChain = kind === 'reply'
-  const isSame = chat === first
-  const thread = isChain
-    ? state.threadOf(account, chat, externalId)
-    : isSame
-      ? (id ?? opened)
-      : undefined
-  return { chat, kind, isChain, thread, root: isChain && isSame ? id : undefined }
+  const thread = isChain ? state.threadOf(account, home, externalId) : (id ?? opened)
+  return { chat, home, kind, isChain, thread, root: isChain && chat === home ? id : undefined }
 }
 
 export type ChatAppOwnerNotice = {
@@ -52,7 +44,7 @@ export type ChatAppOwnerNotice = {
 }
 
 export type ChatAppSayOptions = {
-  replyTo?: string
+  replyTo?: ChatMessageAt
   joins?: true
   /** The chat with the question; the owner hears if it may not have arrived. */
   asksIn?: string

@@ -68,8 +68,8 @@ declare module 'orca/chat' {
     sentAt?: number // milliseconds since 1970; left out if the app does not say
     text: string // only the sender's own words, without the mention of the bot
     // What the sender passed on, never in `text`: there it could answer a question or allow
-    // something. Write `undefined` if the app has nothing like it.
-    forwarded: Quote[] | undefined
+    // something. Orca takes no message without it: [] if there is nothing.
+    forwarded: Quote[]
     addressed: 'me' | 'others' | 'nobody' // by the sender's own words
     replyTo?: Quote // the message it answers, only if the person picked it
     threadStart?: Quote & { id: string } // the first message of its thread; the bot reads it once
@@ -93,7 +93,8 @@ declare module 'orca/chat' {
   }
   export interface Quote {
     // words of somebody else
-    id?: string // of that message; both ids are left out if the app does not say
+    // Both ids are left out if the app does not say. In `replyTo` also if it is of another chat.
+    id?: string
     sender?: Partial<Person>
     text?: string
   }
@@ -122,6 +123,7 @@ declare module 'orca/chat' {
     | ({ kind: 'done' } & Got)
     | { kind: 'later'; afterMs?: number }
     | { kind: 'never'; why: 'expired' | 'too-long' | 'gone' | 'refused'; text?: string }
+    | { kind: 'moved'; to: string } // the group has this new id now, and nothing was done; see below
     | { kind: 'unknown' } // also when the function throws or takes too long
 
   export interface Sent {
@@ -258,20 +260,20 @@ declare module 'orca/chat' {
     post?: { text?: string; buttons: Button[] } // its new look; without a text it keeps its own
   }
 
-  // A chat gets a new id, such as a group that grows. Orca goes on there: who may ask, and answers
-  // that wait. Report it before the first message with the new id, as often as the app says it. If a
-  // post fails because of it, report it and answer `later` with 0. An older post that is not there
-  // any more cannot be changed or removed: answer `never`. Orca does nothing yet when the bot joins
-  // or leaves.
+  // A group gets a new id, for example when it grows. For Orca it stays the same group: who may ask,
+  // its conversations and the answers that wait. Say so with `chatChanged` before the first message
+  // with the new id, or as the answer to a post; as often as the app says it. Orca then sends the
+  // post again to the new id. It takes only a group that it had a message from, and only a new id
+  // that it never saw. Threads keep their ids; if one is not there any more, answer `gone`.
+  // Orca does nothing yet when the bot joins or leaves.
 
   export interface Chat {
-    chatChanged?(change: {
-      what: 'joined' | 'left' | 'moved'
-      chat: Place
-      from?: string // moved: the old id
-      by?: Person // joined: who brought the bot in
-    }): Promise<void>
+    chatChanged?(change: ChatChange): Promise<void>
   }
+  export type ChatChange =
+    | { what: 'moved'; from: string; chat: Place & { kind: 'group' } } // from: the old id
+    | { what: 'joined'; chat: Place; by?: Person } // by: who brought the bot in
+    | { what: 'left'; chat: Place }
 
   // Orca does not call the parts below yet.
 

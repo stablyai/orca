@@ -378,10 +378,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         }
         await this.deps.inbox.received(account, message, () => this.claim(record, message))
       },
-      moved: async (record, from, chat) => {
-        const account = talker(record)
-        if (account) {
-          await this.deps.inbox.moved(account, from, chat)
+      moved: async (record, from, to) => {
+        const id = listedId(record)
+        if (id && !(await this.deps.inbox.moved(id, from, to))) {
+          const why = 'Orca never took a message from the old id, or it knows the new one already'
+          logChatApp(record.pluginKey, `the new id of a chat was not taken: ${why}`)
         }
       },
       pressed: async (record, press) => {

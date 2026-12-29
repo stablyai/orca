@@ -489,7 +489,6 @@ describe('ChatAppConnectionKeeper', () => {
         botExists: () => true,
         botBeingDeleted: () => false,
         listAccounts: async () => undefined,
-        groupMoved: async () => undefined,
         ...noConversations
       }
     })

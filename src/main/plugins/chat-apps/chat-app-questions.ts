@@ -137,6 +137,18 @@ export class ChatAppQuestions {
     this.cards.clear(`${account}:`)
   }
 
+  /** What is open in a chat is asked again under its new id: the old posts are out of reach. */
+  moved(account: string, home: string): void {
+    const now = this.deps.state.chatNow(account, home)
+    for (const card of this.cards.under(`${account}:${pluginIdPart(home)}:`)) {
+      // One on its way right now may be there already.
+      if (card.at.chat !== now) {
+        this.cards.drop(card)
+      }
+    }
+    this.watch(true)
+  }
+
   /** True when the message was the answer to a question, and needs nothing more. */
   async answered(
     seam: ExternalConversationSeam,
@@ -155,7 +167,9 @@ export class ChatAppQuestions {
     const choice = ({ choices }: Card) => choices && typedChoice(choices, text)
     // Without an id nobody knows what it answers.
     const isReplyTo = (card: Card | null | undefined) =>
-      replyTo?.id !== undefined && replyTo.id === card?.at.message
+      replyTo?.id !== undefined &&
+      replyTo.id === card?.at.message &&
+      message.chat.id === card.at.chat
     const answers = (card: Card) =>
       mayAnswer &&
       !sender.bot &&

@@ -504,7 +504,6 @@ describe('Removing the accounts of a chat app', () => {
         botExists: () => true,
         botBeingDeleted: () => false,
         listAccounts: async () => undefined,
-        groupMoved: async () => undefined,
         ...noConversations
       }
     })

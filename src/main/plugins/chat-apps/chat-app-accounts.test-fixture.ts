@@ -5,6 +5,7 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import type {
   ChatOptionalCall,
   ChatOutgoing,
+  ChatDone,
   ChatSendResult
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { PluginService } from '../plugin-service'
@@ -18,7 +19,7 @@ export const emptyInbox = {
   connected: () => undefined,
   seen: async () => undefined,
   received: async () => undefined,
-  moved: async () => undefined,
+  moved: async () => true,
   people: async () => [],
   forget: async () => undefined,
   leave: async () => undefined,
@@ -66,7 +67,7 @@ export class FakePlugin {
   /** The functions a plugin may leave out, and what was asked of them. */
   can: ChatOptionalCall[] = []
   changes: [ChatOptionalCall, string, string?][] = []
-  onChange: () => ChatSendResult = () => ({ kind: 'done' })
+  onChange: () => ChatDone = () => ({ kind: 'done' })
   private version = 'version 1'
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()

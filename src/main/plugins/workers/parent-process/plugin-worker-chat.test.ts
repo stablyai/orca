@@ -84,7 +84,8 @@ const message = (id: string, chat = 'ops') => ({
   chat: { id: chat, kind: 'group' },
   sender: { id: 'maya' },
   text: `question ${id}`,
-  addressed: 'me'
+  addressed: 'me',
+  forwarded: []
 })
 
 async function startWorker(activate: (orca: WorkerApi) => void, holdsConnection: boolean) {
@@ -115,7 +116,13 @@ async function start(connect: PluginConnect, token = 'xoxo-secret') {
   const events: string[] = []
   const listener: PluginChatListener = {
     received: async (incoming) => void events.push(incoming.id),
-    moved: async (from, chat) => void events.push(`${from} is ${chat.id}`),
+    moved: async (from, to) => {
+      // Takes a while, so that the answer to the post would overtake it.
+      for (let turn = 0; turn < 20; turn++) {
+        await Promise.resolve()
+      }
+      events.push(`${from} is ${to}`)
+    },
     pressed: async ({ button }) => ({ note: `pressed ${button}` }),
     refused: ({ chat, why }) => void events.push(`refused ${why} in ${chat}`),
     status: (report) => void events.push(report.state),
@@ -232,7 +239,7 @@ describe('orca.chat between Orca and a plugin', () => {
     const release = await handle.chat!.holdPosts()
     release()
     const chat = { id: 'room', kind: 'group' }
-    const message = { id: 'm1', chat, sender: { id: 'maya' }, addressed: 'nobody' }
+    const message = { id: 'm1', chat, sender: { id: 'maya' }, addressed: 'nobody', forwarded: [] }
     said.resolve({
       kind: 'done',
       messages: [{ ...message, text: 7 }, { ...message, text: 'a'.repeat(3_000) }, null]
@@ -302,6 +309,23 @@ describe('orca.chat between Orca and a plugin', () => {
       'rejected'
     ])
     expect(world.events).toEqual(['m1', 'ops is big', 'm2', 'disconnected'])
+  })
+
+  it('hears of a new id from the answer to a post, also while a message is not ready', async () => {
+    const world = await start(async ({ chat }) => {
+      void chat.received(new Promise(() => undefined))
+      const moved = async () => ({ kind: 'moved', to: 'big' })
+      return { ...ME, send: moved, edit: moved, close: async () => undefined }
+    })
+    const connection = await world.connect()
+    connection.start()
+    expect(await connection.send(POST)).toEqual({ kind: 'moved', to: 'big' })
+    expect(world.events).toEqual(['ops is big'])
+    const at = { chat: 'ops', message: '7' }
+    expect(await connection.edit(at, { text: 'Hi', buttons: [] })).toEqual({
+      kind: 'never',
+      why: 'gone'
+    })
   })
 
   it('holds messages until Orca knows the bot, and answers a status at once', async () => {

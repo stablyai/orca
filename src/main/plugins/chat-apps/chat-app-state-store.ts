@@ -5,6 +5,13 @@ import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../../bots/core/profile-state-root'
 import { ConnectorStateFile } from '../../local-connectors/connector-state-file'
+import {
+  firstGroupId,
+  groupIdNow,
+  noteMovedGroup,
+  readMovedGroups,
+  type MovedGroups
+} from '../../local-connectors/moved-groups'
 
 const SEEN_MS = 7 * 24 * 60 * 60 * 1_000
 /** For each account, so that a loud room of one pushes nothing out of another. */
@@ -14,7 +21,6 @@ const MAX_PEOPLE = 5_000
 const MAX_MEMBERS = 10_000
 const MAX_GROUPS = 5_000
 const MAX_LAST = 5_000
-const MAX_MOVED = 5_000
 /** One of a chat that was deleted meanwhile stays behind. */
 const MAX_PLANS = 1_000
 const MAX_QUESTIONS = 1_000
@@ -61,7 +67,7 @@ const accountSchema = lazyZodSchema(() =>
     plans: z.array(z.tuple([z.string(), planSchema])).default([]),
     questions: z.array(z.tuple([z.string(), z.literal(true)])).default([]),
     working: z.array(z.tuple([z.string(), workingSchema])).default([]),
-    moved: z.array(z.tuple([z.string(), z.string()])).default([]),
+    moved: z.unknown(),
     datesPosts: z.boolean().optional(),
     since: z.number().optional(),
     last: z
@@ -91,8 +97,7 @@ class AccountState {
   /** Posts that showed a question: a reply to a closed one must not become an order. */
   readonly questions: Map<string, true>
   readonly working: Map<string, ChatAppShown>
-  /** Old ids of chats, and the id each got next. */
-  readonly moved: Map<string, string>
+  readonly moved: MovedGroups
   /** Whether the app says when a post was sent. */
   datesPosts: boolean | undefined
   /** When the first message that Orca took was written, by the clock of the app. */
@@ -110,7 +115,7 @@ class AccountState {
     this.plans = new Map(saved?.plans)
     this.questions = new Map(saved?.questions)
     this.working = new Map(saved?.working)
-    this.moved = new Map(saved?.moved)
+    this.moved = readMovedGroups(saved?.moved, (id) => id !== '')
     this.datesPosts = saved?.datesPosts
     this.since = saved?.since
     this.last = new Map(saved?.last)
@@ -127,7 +132,7 @@ class AccountState {
       plans: [...this.plans],
       questions: [...this.questions],
       working: [...this.working],
-      moved: [...this.moved],
+      moved: this.moved,
       datesPosts: this.datesPosts,
       since: this.since,
       last: [...this.last]
@@ -205,31 +210,27 @@ export class ChatAppStateStore {
     return true
   }
 
-  /** Where a chat is now; its conversations keep the id they began with. */
-  chatNow(account: string, chat: string): string {
-    const moved = this.accounts.get(account)?.moved
-    let now = chat
-    for (let next = moved?.get(now); next !== undefined; next = moved?.get(now)) {
-      now = next
-    }
-    return now
-  }
+  movedGroups = (account: string): MovedGroups => this.accounts.get(account)?.moved ?? []
 
-  moved(account: string, from: string, to: string): void {
-    const { moved, groups, members, last } = this.of(account)
-    // Never a circle, should it come back to an id of before.
-    moved.delete(to)
-    keep(moved, from, to, MAX_MOVED)
-    groups.add(to)
-    const old = messageKey(from, '')
-    for (const [key, name] of new Map(members)) {
-      if (key.startsWith(old)) {
-        keep(members, messageKey(to, '') + key.slice(old.length), name, MAX_MEMBERS)
-      }
+  /** The first id of a chat. What Orca knows of it stays under that one; only its messages have the
+   *  id that the app uses now. */
+  homeOf = (account: string, chat: string): string => firstGroupId(this.movedGroups(account), chat)
+
+  chatNow = (account: string, home: string): string => groupIdNow(this.movedGroups(account), home)
+
+  /** False when it changes nothing. Only from a group that Orca knows to an id that it never saw:
+   *  so nobody gets into another chat, and no chat of two becomes a group. */
+  moved(account: string, from: string, to: string): boolean {
+    const { moved, groups, last } = this.of(account)
+    const isNew = !groups.has(to) && !last.has(to)
+    if (!isNew || !groups.has(from) || !noteMovedGroup(moved, from, to)) {
+      return false
     }
+    groups.add(to)
     // There is nothing to fetch any more.
     last.delete(from)
     this.file.changed()
+    return true
   }
 
   wasTaken(account: string, chat: string, message: string): boolean {
@@ -271,7 +272,8 @@ export class ChatAppStateStore {
   passed(account: string, { id: message, chat, sentAt }: ChatIncoming): void {
     const state = this.of(account)
     state.since ??= sentAt
-    if ((sentAt ?? Infinity) >= (state.last.get(chat.id)?.sentAt ?? 0)) {
+    const isLeft = this.chatNow(account, chat.id) !== chat.id
+    if (!isLeft && (sentAt ?? Infinity) >= (state.last.get(chat.id)?.sentAt ?? 0)) {
       keep(state.last, chat.id, { message, sentAt }, MAX_LAST)
     }
     this.file.changed()

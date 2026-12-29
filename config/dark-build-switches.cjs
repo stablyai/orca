@@ -5,7 +5,7 @@ const DARK_BUILD_SWITCHES = [
   // src/shared/sidebar-list/feed/sidebar-inputs-switch.ts
   { variable: 'ORCA_SIDEBAR_INPUTS', off: 'window' },
   // src/shared/plugins/contributions/plugin-chat-app-contribution.ts
-  { variable: 'ORCA_CHAT_APP_PLUGINS', off: 'off' }
+  { variable: 'ORCA_CHAT_APP_PLUGINS', off: 'off', desktopOnly: true }
 ]
 
 function markerFileName(darkSwitch) {
@@ -25,6 +25,13 @@ function darkBuildDefines(env = process.env) {
       JSON.stringify(on.includes(darkSwitch) ? 'main' : darkSwitch.off)
     ])
   )
+}
+
+/** For a program that a later build may take over as it is: nothing in it would tell that build. */
+function reusableBuildDefines(env = process.env) {
+  const desktopOnly = DARK_BUILD_SWITCHES.filter((darkSwitch) => darkSwitch.desktopOnly)
+  const off = Object.fromEntries(desktopOnly.map(({ variable }) => [variable, undefined]))
+  return darkBuildDefines({ ...env, ...off })
 }
 
 /** Only the switches asked for: an undeclared switch already reads as off. */
@@ -81,5 +88,6 @@ module.exports = {
   darkBuildDefines,
   darkBuildMarkerFileNames,
   darkBuildMarkers,
+  reusableBuildDefines,
   turnedOnDarkBuildDefines
 }

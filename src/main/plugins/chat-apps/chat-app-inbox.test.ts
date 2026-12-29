@@ -14,21 +14,17 @@ import {
 import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-schema'
 import Database from '../../sqlite/sync-database'
 import type { AgentSessionAwaitedQuestion } from '#shared/agent-session/agent-session-wire'
-import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
-import type { ConversationChat } from '../../external-conversations/external-conversation-chat'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
-import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-links'
 import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-replies'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { InstalledChatAppHost } from './chat-app-host-install'
 import { APP, chatAppTestWorld } from './chat-app-accounts.test-fixture'
-import { saveInTestChat } from './chat-app-chats.test-fixture'
-import { membersOfMovedGroup } from './chat-app-moved-group'
+import { testChats, type TestChatMessage } from './chat-app-chats.test-fixture'
 
 const FOLDER = 'folder-scout'
 const ACCOUNT = 'acme.my-app/my-app/chat.example.com/scout'
@@ -37,13 +33,6 @@ const BEN = { id: 'ben', name: 'Ben' }
 const OWNER = { id: 'noor', name: 'Noor' }
 
 type Folder = ReturnType<NonNullable<ExternalConversationLinkStore['getFolderWorkspaces']>>[number]
-type Sent = {
-  session: string
-  text: string
-  body: AgentJournalMessageItem
-  delivery: { account: string; deliveryId: string }
-}
-
 const world = chatAppTestWorld()
 
 /** What stays on the disk of the computer when Orca quits: its chats, links and receipts. */
@@ -51,7 +40,7 @@ let db: OrchestrationDb
 let chats: InstanceType<typeof Database>
 let folder: Folder
 let bot: Bot
-let taken: Sent[]
+let taken: TestChatMessage[]
 /** What Orca still has to send. */
 let owed: JournalConnectorReplyRow[]
 /** Runs when a chat is handed a message; `save` writes it into the chat. */
@@ -106,59 +95,14 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
   const { DeliveryReceipts } =
     await import('../../external-conversations/external-conversation-delivery-receipts')
   bindChatAppPlugins(world.plugin.service)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a delivery uses.
-  const chat = {
-    deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
-    send: async (
-      _caller: unknown,
-      {
-        envelope,
-        body
-      }: {
-        envelope: { sessionId: string; clientOperationId: string }
-        body: AgentJournalMessageItem
-      }
-    ) => {
-      await onSend(() => {
-        saveInTestChat(
-          chats,
-          { folder: world.folder, workspaceId: folderWorkspaceKey(FOLDER) },
-          envelope.sessionId,
-          envelope.clientOperationId,
-          body
-        )
-        taken.push({
-          session: envelope.sessionId,
-          text: JSON.stringify(body.blocks),
-          body,
-          delivery: body.connectorDelivery!
-        })
-      })
-      return { ok: true, value: { ...envelope, submission: { dispatchState: 'accepted' } } }
-    },
-    subscribeTurnCompletions: () => () => {},
-    publishedWork: (sessionId: string) => {
-      const asksIn = asking[sessionId] && taken.find(({ session }) => session === sessionId)
-      const asyncQuestionOpener = { itemId: 'opener', body: asksIn?.body }
-      return asksIn ? { actionablePrompts: [], asyncQuestionOpener } : null
-    },
-    readStatusSummary: (sessionId: string) => ({ awaitsQuestion: asking[sessionId] }),
-    currentWork: async () => null,
-    conversation: async () => ({ journal: { queuedMessages: { returned: async () => [] } } })
-  } as unknown as ConversationChat
-  let sessions = 0
-  const conversations: ExternalConversationHost = {
-    chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} },
-    bots: {
-      refusal: () => null,
-      open: async () => ({
-        worktreeId: folderWorkspaceKey(FOLDER),
-        sessionId: `chat-${taken.length}-${++sessions}`,
-        agent: 'claude'
-      }),
-      workLinks: async () => []
-    }
-  }
+  const { chat, conversations } = testChats({
+    database: chats,
+    folder: world.folder,
+    workspaceId: folderWorkspaceKey(FOLDER),
+    taken,
+    asking,
+    onSend: (save) => onSend(save)
+  })
   const seam = new ExternalConversationSeam({
     store: {
       getWorktreeMeta: () => undefined,
@@ -192,9 +136,6 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
       botExists: () => true,
       botBeingDeleted: () => false,
       listAccounts: async () => undefined,
-      groupMoved: async (_bot, account, from, to) => {
-        bot.members = membersOfMovedGroup(bot.members, account, from, to) ?? bot.members
-      },
       bot: () => bot,
       seam: () => seam,
       host: () => conversations,
@@ -238,6 +179,7 @@ const write = (message: Partial<ChatIncoming> = {}) =>
     sender: MAYA,
     text: 'what broke?',
     addressed: 'me',
+    forwarded: [],
     ...message
   })
 const dm = (message: Partial<ChatIncoming> = {}) =>
@@ -576,7 +518,13 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
   questions.watch(true)
   await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(2))
   await new Promise((resolve) => setImmediate(resolve))
-  const written = { id: 'q2', sender: MAYA, text: 'the blue one', addressed: 'nobody' as const }
+  const written = {
+    id: 'q2',
+    sender: MAYA,
+    text: 'the blue one',
+    addressed: 'nobody' as const,
+    forwarded: []
+  }
   const room = { id: 'room:1', kind: 'group' as const }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real seam and asker are not reached.
   const unread = [seam, key, 'room/q2', {}] as unknown as [never, typeof key, string, never]
@@ -764,7 +712,8 @@ it('tells the assistant once what was said before, and whose words are no order'
     sender,
     text,
     thread: 't1',
-    addressed: 'nobody'
+    addressed: 'nobody',
+    forwarded: []
   })
   const scout = { id: 'scout', name: 'Scout' }
   const talk = [
@@ -868,16 +817,57 @@ it('takes nothing that somebody passed on for their own words', async () => {
   ])
 })
 
-it('lets the same people ask when a group gets a new id, and takes ids that begin again', async () => {
+it('knows a group again under its new id, and asks there what is still open', async () => {
   const group = { ...member(MAYA), id: 'room:1', kind: 'group' as const }
-  bot = { ...bot, members: [group] }
-  const { state } = await startOrca()
-  await write({ id: '5', sender: BEN })
+  const session = await askDrinks()
+  bot.members = [...bot.members, group]
   const { listener } = world.plugin.last.input
-  await listener.moved('room:1', { id: 'room:2', kind: 'group' })
-  await listener.moved('room:1', { id: 'room:2', kind: 'group' })
-  expect(bot.members).toEqual([{ ...group, id: 'room:2' }])
-  expect(readFileSync(state, 'utf8')).toContain('room:2')
-  await write({ id: '5', sender: BEN, chat: { id: 'room:2', kind: 'group' } })
-  expect(taken).toHaveLength(2)
+  world.plugin.onPost = () => ({ kind: 'done', id: 'card', sentAt: Date.now() - 1 })
+  await listener.moved('room:1', 'room:2')
+  await listener.moved('room:1', 'room:2')
+  await expect.poll(() => world.plugin.posts.map(({ chat }) => chat)).toEqual(['room:1', 'room:2'])
+  const there = { chat: { id: 'room:2', kind: 'group' as const }, thread: 't1' }
+  await write({ ...pick(), ...there })
+  expect(taken[1]).toMatchObject({ session, text: expect.stringContaining('Coffee') })
+
+  await world.quitOrca()
+  const { state } = await startOrca()
+  // Its messages may have numbers of before.
+  await write({ ...there, id: 'm1', sender: BEN })
+  expect(taken[2]).toMatchObject({ session, text: expect.stringContaining('Ben') })
+  expect(bot.members).toContain(group)
+  bot.members = bot.members.filter((each) => each !== group)
+  await write({ ...there, sender: BEN })
+  expect(taken).toHaveLength(3)
+
+  // Without a table that can be read it is a group that nobody let in.
+  await world.quitOrca()
+  bot.members = [...bot.members, group]
+  const saved = JSON.parse(readFileSync(state, 'utf8'))
+  saved.accounts[ACCOUNT].moved = [['room:2', 7], 'room:2']
+  writeFileSync(state, JSON.stringify(saved))
+  await startOrca()
+  await write({ ...there, sender: BEN })
+  expect(taken).toHaveLength(3)
+  await write({ ...there, sender: MAYA })
+  expect(taken).toHaveLength(4)
+  // The rest of the file is still good.
+  await world.quitOrca()
+  expect(readFileSync(state, 'utf8')).toContain('room%3A2:pick')
+})
+
+it('moves no chat of two, and nothing into a chat that is known', async () => {
+  bot.members = [...bot.members, { ...member(MAYA), id: 'room:1', kind: 'group' }]
+  await startOrca()
+  await write()
+  await write({ chat: { id: 'room:3', kind: 'group' } })
+  await dm({ id: 'd1' })
+  const { listener } = world.plugin.last.input
+  await listener.moved('dm', 'room:9')
+  await listener.moved('room:1', 'room:3')
+  await write({ sender: BEN, chat: { id: 'room:3', kind: 'group' } })
+  await write({ sender: BEN, chat: { id: 'room:9', kind: 'group' } })
+  expect(taken).toHaveLength(3)
+  await write({ sender: BEN })
+  expect(taken).toHaveLength(4)
 })

@@ -10,6 +10,7 @@ const message = (id, more = {}) => ({
   sender: { id: 'maya', name: 'Maya' },
   text: `question ${id}`,
   addressed: 'me',
+  forwarded: [],
   ...more
 })
 const unreadable = (field) =>
