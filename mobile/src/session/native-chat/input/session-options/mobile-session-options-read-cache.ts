@@ -25,7 +25,7 @@ export function readInFlightSessionOptions(
   if (existing && existing.epoch === epoch && existing.lease === lease) {
     return existing.promise
   }
-  const promise = callAgentSession<AgentSessionOptionsResult>(client, 'agentSession.options', {
+  const promise = callAgentSession(client, 'agentSession.options', {
     sessionId
   })
   const flight: Flight = { epoch, lease, promise }
