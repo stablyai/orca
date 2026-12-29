@@ -63,7 +63,7 @@ export class SharedBotHosts {
   private readonly now: () => number
   private loaded: Promise<void> | null = null
   private stopped = false
-  private droppedAt = Number.NEGATIVE_INFINITY
+  private dropRead: ReturnType<typeof setTimeout> | undefined
   private readonly sharing = new CloudSharesSupport(() => this.deps.account())
   /** This computer's phones' keys to the shared agents. */
   readonly phones: SharedBotPhoneGrants
@@ -97,11 +97,7 @@ export class SharedBotHosts {
       ...deps,
       now: this.now,
       read: () => void this.refresh(),
-      nextReadMs: (woken) => {
-        const next = this.offerWaits.nextReadMs(this.listed(), this.readState, woken)
-        const justDropped = this.now() - this.droppedAt < DROP_READ_AGAIN_MS
-        return next !== null && justDropped ? Math.min(next, DROP_READ_AGAIN_MS) : next
-      }
+      nextReadMs: (woken) => this.offerWaits.nextReadMs(this.listed(), this.readState, woken)
     })
   }
 
@@ -137,6 +133,8 @@ export class SharedBotHosts {
     this.offerWaits.clearBackoff()
     this.links.forEach((link) => link.close())
     this.links.clear()
+    // Closing a link is a drop too.
+    clearTimeout(this.dropRead)
     // As an ended share's: its host's connections go even where no link was made here.
     this.store.list().forEach((entry) => endSharedBotHostConnections(entry.environmentId))
     void this.store.flushed()
@@ -390,8 +388,10 @@ export class SharedBotHosts {
         onLinkChanged: (next, previous) => {
           this.publish()
           if (next === 'unpaired' || (previous === 'live' && next === 'offline')) {
-            this.droppedAt = this.now()
             void this.refresh()
+            clearTimeout(this.dropRead)
+            this.dropRead = setTimeout(() => void this.refresh(), DROP_READ_AGAIN_MS)
+            this.dropRead.unref?.()
           }
         }
       })

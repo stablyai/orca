@@ -11,9 +11,39 @@ import {
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 import { publishRuntimeEnvironmentDiagnostics } from '../../runtime/environments/status/runtime-environment-diagnostics-broadcast'
+import type * as HostLink from './shared-bot-host-link'
+import type { SharedBotHostEntry } from './shared-bot-host-store'
 import { SharedBotHosts } from './shared-bot-hosts'
 import type { MineShare } from './shared-bot-pairing'
 import type { SharedBotsCloud } from './shared-bots-cloud'
+
+const SLOW_DIAL_MS = 10_000
+vi.mock('./shared-bot-host-link', async (original) => {
+  const real = await original<typeof HostLink>()
+  return {
+    ...real,
+    sharedBotHostLink: (deps: Parameters<typeof real.sharedBotHostLink>[0]) => ({
+      ...real.sharedBotHostLink(deps),
+      connect: () => new Promise((resolve) => setTimeout(resolve, SLOW_DIAL_MS, 'offline'))
+    })
+  }
+})
+const OFFER: NonNullable<SharedBotHostEntry['offer']> = {
+  v: 1,
+  relay: {
+    v: 1,
+    directorUrl: 'https://director.example',
+    cellUrl: 'https://cell.example',
+    assignmentEpoch: 1,
+    relayHostId: 'AbCdEf0123_-xyZ9',
+    inviteToken: 'i'.repeat(43),
+    e2eeFraming: 2,
+    inviteExpiresAt: 1_000_000
+  },
+  hostPublicKeyB64: 'h',
+  deviceId: 'device-1',
+  botId: 'bot-a'
+}
 
 const dirs: string[] = []
 afterEach(() => {
@@ -36,7 +66,6 @@ const share = (shareId: string): MineShare => ({
 function hosts(cloud: {
   mine: () => MineShare[] | Promise<MineShare[]>
   accept: (shareId: string) => Promise<void>
-  now?: () => number
 }) {
   const dir = mkdtempSync(join(tmpdir(), 'shared-bot-revoke-'))
   dirs.push(dir)
@@ -54,7 +83,7 @@ function hosts(cloud: {
     account: () => 'ada',
     cloud: () => sharesCloud,
     publish: () => {},
-    now: cloud.now ?? (() => 1_000)
+    now: () => 1_000
   })
 }
 
@@ -79,13 +108,15 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
     // Never one of these shares: the paired path answers it as any other server.
     expect(await service.answerHere('env-unknown', 'bots.list', {}, sendNever)).toBeNull()
   })
-  it('goes soon after its host closed the connection before the cloud knew', async () => {
+
+  it('goes once its host’s slow redial ends, when the cloud knew only after the drop', async () => {
     vi.useFakeTimers()
     try {
       let mine = [share('a')]
-      const service = hosts({ mine: () => mine, accept: async () => {}, now: Date.now })
+      const service = hosts({ mine: () => mine, accept: async () => {} })
       await service.refresh()
       const { environmentId } = service.views()[0]!
+      service.store.put({ ...service.store.get('a')!, offer: OFFER })
       const hostIs = (state: RemoteRuntimeSharedConnectionDiagnostics['state']) =>
         publishRuntimeEnvironmentDiagnostics({
           environmentId,
@@ -95,13 +126,17 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
         })
       hostIs('ready')
       hostIs('closed')
-      // The read the drop started still finds the share.
-      await service.settled()
+      // The read the drop started still finds the share, and dials its host again.
+      await vi.advanceTimersByTimeAsync(1_000)
       expect(service.views()).toHaveLength(1)
       mine = []
-      await vi.advanceTimersByTimeAsync(5_000)
+      await vi.advanceTimersByTimeAsync(SLOW_DIAL_MS)
       expect(service.views()).toEqual([])
+      // Closing its links on a stop plans no read.
+      mine = [share('b')]
+      await service.refresh()
       service.stop()
+      expect(vi.getTimerCount()).toBe(0)
     } finally {
       vi.useRealTimers()
     }
