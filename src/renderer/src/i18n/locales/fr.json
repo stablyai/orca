@@ -18470,8 +18470,7 @@
             "databaseCount_one": "{{value0}} base de données",
             "databaseCount_other": "{{value0}} bases de données",
             "databaseCount_many": "{{value0}} bases de données",
-            "scanning": "Analyse de {{value0}}",
-            "checking": "Vérification de {{value0}}",
+            "loadingSessions": "Chargement des sessions : {{value0}}",
             "agentCheckedCount_one": "{{agent}} : {{settled}} sur {{total}} candidat de l’historique vérifié",
             "agentCheckedCount_other": "{{agent}} : {{settled}} sur {{total}} candidats de l’historique vérifiés",
             "agentCheckedCount_many": "{{agent}} : {{settled}} sur {{total}} candidats de l’historique vérifiés",
@@ -20674,8 +20673,6 @@
           "912e136cd9": "Envoyer",
           "a743da52ff": "Développer les détails",
           "a41fb5376e": "Réduire les détails",
-          "5ae84475cc": "Ignorer",
-          "b06e13fcf7": "Rejeter l'agent",
           "0272969e28": "Envoyer à cet agent",
           "justNow": "à l’instant",
           "timeAgo": "il y a {{duration}}",
@@ -24137,7 +24134,6 @@
         "paused": "Objectif suspendu",
         "blocked": "Objectif bloqué",
         "limited": "Objectif limité",
-        "attachmentsUnsupported": "Supprimez les pièces jointes avant de définir un objectif.",
         "checks_one": "{{count}} vérification",
         "checks_other": "{{count}} vérifications",
         "checks_many": "{{count}} vérifications",
@@ -27344,6 +27340,12 @@
         "moreFailures": "…et {{count}} de plus",
         "addedCount_many": "{{count}} fichiers ajoutés"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Fermer",
+        "closeAgent": "Fermer l'agent"
+      }
     }
   },
   "dashboardPopout": {
@@ -28573,6 +28575,7 @@
       "sortResultsAriaLabel": "Trier les résultats : {{value0}}",
       "remoteDisabled": "La recherche est désactivée sur cet ordinateur. Activez l’indexation des transcriptions sur cet ordinateur pour rechercher ses sessions.",
       "titleOnly": "La recherche en texte intégral est désactivée sur cet ordinateur ; seuls les titres des sessions sont pris en compte.",
+      "listIncomplete": "La liste des sessions est en cours de chargement ; les résultats peuvent être incomplets.",
       "notReady": "L'index de recherche n'est pas encore prêt. Réessayez sous peu.",
       "noService": "La recherche n'est pas disponible sur cet ordinateur. Il peut nécessiter une mise à jour Orca ou un runtime avec prise en charge de la recherche.",
       "failed": "Impossible d’effectuer la recherche sur cet ordinateur. Vérifiez sa connexion et réessayez.",
@@ -31178,6 +31181,7 @@
     "contactBot": "Bot",
     "reasoning": "Raisonnement",
     "openInTerminal": "Ouvrir dans le terminal",
+    "terminalIgnoresModel": "{{agent}} utilise son propre modèle dans le terminal. Votre choix s’applique aux chats.",
     "bots": "Bots",
     "models": "Modèles",
     "searchBotsAndModels": "Rechercher des bots et des modèles",
@@ -35861,7 +35865,7 @@
       "shareWithTeammates": "Partager avec des coéquipiers…",
       "addLabel": "Ajouter des personnes",
       "done": "Terminé",
-      "emailNotSent": "E-mail pas encore envoyé",
+      "emailNotSent": "E-mail non envoyé",
       "invite": "Inviter {{email}}",
       "inviteActions": "Actions d’invitation pour {{name}}",
       "invited": "Invité",

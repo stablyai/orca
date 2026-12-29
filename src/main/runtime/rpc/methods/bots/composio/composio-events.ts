@@ -79,7 +79,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
       await (byHand
         ? events.finishByHand(botId, hookId, trigger, settings, byHand)
         : events.setUp(botId, hookId, trigger, settings, replace === true))
-      context.runtime.notifyBotsChanged({ kinds: ['settings'] })
+      context.runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
       const name = await bots
         .withKey((api) => api.triggerType(trigger))
         .then(
@@ -102,7 +102,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
       const home = await composioPresserHome(context, botId)
       const { events, setup } = instanceOf(context.runtime)
       const ingress = await events.byHand(botId, hookId)
-      context.runtime.notifyBotsChanged({ kinds: ['settings'] })
+      context.runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
       await setup.in(home).eventsByHand(botId, ingress)
       return { hookId: ingress }
     }

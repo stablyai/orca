@@ -7,7 +7,7 @@ import { useOnboardingSkillRuntime } from '@/hooks/skills/runtime/use-onboarding
 import { FeatureSetupInlineTerminal } from '../../../onboarding/FeatureSetupInlineTerminal'
 import { copyWslCapabilitySkillCommand } from './copy-wsl-capability-skill-command'
 import type { OnboardingFeatureSetupRuntimeContext } from '../../../onboarding/onboarding-feature-setup-runtime'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -29,7 +29,9 @@ import {
   onboardingFeatureSetupRunTelemetry,
   onboardingFeatureSetupSkillNames,
   runOnboardingFeatureSetup,
+  selectedOnboardingFeatureSetupIds,
   type OnboardingFeatureSetupId,
+  type OnboardingFeatureSetupResult,
   type OnboardingFeatureSetupSelection
 } from '../../../onboarding/onboarding-feature-setup'
 import {
@@ -84,6 +86,11 @@ function AgentCapabilitiesSetupForRuntime(
     }),
     [browserUseBlocked, computerUseBlocked, requestedSetup]
   )
+  // Lets a Replace still planning notice that these choices changed.
+  const latestFeatureSetupRef = useRef(featureSetup)
+  useLayoutEffect(() => {
+    latestFeatureSetupRef.current = featureSetup
+  }, [featureSetup])
   const [setupBusyLabel, setSetupBusyLabel] = useState<string | null>(null)
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const activeRuntime = props.runtime
@@ -136,25 +143,37 @@ function AgentCapabilitiesSetupForRuntime(
     }
     setSetupBusyLabel(capabilitiesSetupBusyLabel())
     try {
-      const result = await runOnboardingFeatureSetup(featureSetup)
-      if (featureSetup.browserUse) {
-        recordFeatureInteraction('agent-browser-setup')
+      let result: OnboardingFeatureSetupResult = {
+        selectedIds: selectedOnboardingFeatureSetupIds(featureSetup),
+        skillNames: onboardingFeatureSetupSkillNames(featureSetup),
+        computerUsePermissionsOpened: false,
+        warnings: []
       }
-      if (featureSetup.computerUse) {
-        recordFeatureInteraction('computer-use-setup')
+      const runSetup = async (): Promise<void> => {
+        result = await runOnboardingFeatureSetup(featureSetup)
+        if (featureSetup.browserUse) {
+          recordFeatureInteraction('agent-browser-setup')
+        }
+        if (featureSetup.computerUse) {
+          recordFeatureInteraction('computer-use-setup')
+        }
+        if (featureSetup.orchestration) {
+          recordFeatureInteraction('agent-orchestration-setup')
+        }
+        const firstWarning = result.warnings[0]
+        if (firstWarning) {
+          toast.warning(
+            translate(
+              'auto.components.feature.wall.AgentCapabilitiesSetupAction.1aa657d8f4',
+              'Some capability setup needs attention'
+            ),
+            { description: firstWarning.message }
+          )
+        }
       }
-      if (featureSetup.orchestration) {
-        recordFeatureInteraction('agent-orchestration-setup')
-      }
-      const firstWarning = result.warnings[0]
-      if (firstWarning) {
-        toast.warning(
-          translate(
-            'auto.components.feature.wall.AgentCapabilitiesSetupAction.1aa657d8f4',
-            'Some capability setup needs attention'
-          ),
-          { description: firstWarning.message }
-        )
+      const replacing = installAction.kind === 'replace'
+      if (!replacing) {
+        await runSetup()
       }
       // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
       if (legacyWsl) {
@@ -168,10 +187,12 @@ function AgentCapabilitiesSetupForRuntime(
         setWslSetup({ command, runtime: activeRuntime, selection: featureSetup })
         return
       }
-      const installState = await installSkills(
-        result.skillNames,
-        installAction.kind === 'replace' ? installAction.paths : undefined
-      )
+      const installState = replacing
+        ? await installSkills(result.skillNames, installAction.paths, {
+            run: runSetup,
+            isCurrent: () => latestFeatureSetupRef.current === featureSetup
+          })
+        : await installSkills(result.skillNames)
       const telemetry =
         installState && onboardingFeatureSetupRunTelemetry(featureSetup, result, installState)
       if (telemetry) {
