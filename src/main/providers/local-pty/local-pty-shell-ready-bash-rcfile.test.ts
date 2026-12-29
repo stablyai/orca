@@ -120,4 +120,17 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
       )
     ).toContain(`BACK:${home}|||${join(home, 'hist')}|`)
   })
+
+  it('makes codex read auth.json only from an Orca account home, never from the home of the user', () => {
+    const codex = join(home, 'codex')
+    writeFileSync(codex, '#!/bin/sh\n[ "$1" = --help ] || echo "ARGS:$*:"\n')
+    chmodSync(codex, 0o755)
+    const resumeIn = (codexHome: string): string =>
+      run(`PATH="${home}:$PATH"\n`, 'codex resume abc\nexit 0\n', { ORCA_CODEX_HOME: codexHome })
+
+    expect(resumeIn(join(home, '.codex'))).toContain('ARGS:resume abc:')
+    const forced = 'ARGS:-c cli_auth_credentials_store=file resume abc:'
+    expect(resumeIn(join(home, 'orca data', 'codex-accounts', 'a1', 'home'))).toContain(forced)
+    expect(resumeIn('C:\\Users\\dev\\orca\\codex-accounts\\a1\\home')).toContain(forced)
+  })
 })

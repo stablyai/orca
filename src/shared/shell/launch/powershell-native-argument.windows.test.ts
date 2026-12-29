@@ -71,6 +71,10 @@ it.skipIf(!isWindows)(
             `$env:PATH = ${quotePowerShellLiteral(`${root};`)} + $env:PATH`,
             getPowerShellEscapeNativeArgsFunction(),
             getPowerShellCodexShellLaunchPreflight(),
+            // A pinned home of the user keeps its own login store; an Orca account home reads auth.json.
+            "$env:ORCA_CODEX_HOME = 'C:\\Users\\dev\\.codex'; '' | codex own",
+            "$env:ORCA_CODEX_HOME = 'C:\\orca data\\codex-accounts\\a1\\home'; '' | codex managed",
+            '$env:ORCA_CODEX_HOME = $null',
             "'from stdin' | codex 'arg & value'",
             'exit $LASTEXITCODE'
           ].join('\n')
@@ -84,7 +88,9 @@ it.skipIf(!isWindows)(
         }
       })
       expect(result.code, JSON.stringify(result)).toBe(17)
-      expect(result.stdout.trim().split(/\r?\n/)).toEqual([
+      expect(result.stdout.split(/\r?\n/).filter(Boolean)).toEqual([
+        "--no-daemon|-c|shell_environment_policy.set.ORCA_PANE_KEY='pane'|own",
+        "--no-daemon|-c|shell_environment_policy.set.ORCA_PANE_KEY='pane'|-c|cli_auth_credentials_store=file|managed",
         "--no-daemon|-c|shell_environment_policy.set.ORCA_PANE_KEY='pane'|arg & value",
         'from stdin'
       ])
