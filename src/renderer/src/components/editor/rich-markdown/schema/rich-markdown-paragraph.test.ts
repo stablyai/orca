@@ -164,4 +164,23 @@ describe('RichMarkdownParagraph block-marker escaping', () => {
       )
     })
   })
+
+  it('leaves the wrapped lines of a list alone when an item is split in front of a space', () => {
+    const source = '* one. two\n  goes on\n* three\n  goes on\n'
+    withEditor(source, (editor) => {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+      editor
+        .chain()
+        .setTextSelection(3 + 'one.'.length)
+        .splitListItem('listItem')
+        .run()
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+        '* one.\n* two\n  goes on\n* three\n  goes on\n'
+      )
+    })
+  })
 })

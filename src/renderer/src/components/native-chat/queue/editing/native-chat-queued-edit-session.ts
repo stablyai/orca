@@ -245,6 +245,8 @@ export type StructuredQueuedEditArgs = {
   composerScopeKey: string | undefined
   /** A question or approval holds the chat box's place. */
   promptOpen: boolean
+  /** The card's own Delete, which saving an emptied message runs. */
+  remove: (messageId: string) => Promise<void>
 }
 
 export function nativeChatQueuedEditEditor(
@@ -273,7 +275,9 @@ export function nativeChatQueuedEditEditor(
           imagesCapable,
           acquiring: shown.acquiring,
           saving: nativeChatQueuedEditSaving(shown),
-          canSave: typed.ok && !nativeChatQueuedEditHeld(shown, imagesCapable),
+          canSave:
+            (typed.ok || typed.reason === 'empty') &&
+            !nativeChatQueuedEditHeld(shown, imagesCapable),
           ...(tooLong
             ? {
                 saveBlockedReason: queuedEditTooLongReason(

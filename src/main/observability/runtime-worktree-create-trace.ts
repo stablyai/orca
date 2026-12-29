@@ -11,6 +11,7 @@ type CreatePhase =
   | 'resolve_parent'
   | 'load_checkout'
   | 'read_hooks'
+  | 'resolve_workspace_root'
   | 'resolve_username'
   | 'resolve_base'
   | 'resolve_tracking_base'
@@ -24,18 +25,10 @@ export function traceCreateGroup<T>(group: 'rpc' | 'managed', run: () => Promise
   if (!hasActiveTraceSink()) {
     return run()
   }
-  return withSpan(
-    `worktree.create.${group}`,
-    async (span) => {
-      try {
-        return await run()
-      } catch (error) {
-        span.fail(CREATE_FAILURE)
-        throw error
-      }
-    },
-    { attributes }
-  )
+  return withSpan(`worktree.create.${group}`, () => run(), {
+    attributes,
+    failureCause: CREATE_FAILURE
+  })
 }
 
 export function traceCreate<T, Args extends unknown[]>(

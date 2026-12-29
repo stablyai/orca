@@ -12,6 +12,7 @@ import type { PreparationRearmHolder } from '../../../workspaces/creation/prepar
 import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import type { RuntimeWorkspaceCreateEvents } from '../../../workspaces/creation/workspace-create-telemetry'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { WorkspaceCreationHandle } from '../lifecycle/workspace-lifecycle-creations'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -61,7 +62,7 @@ export class ManagedWorktreeCreation {
     rearm: PreparationRearmHolder,
     events: RuntimeWorkspaceCreateEvents
   ): Promise<CreateWorktreeResult> {
-    this.host.requireStore()
+    const store = this.host.requireStore()
 
     const { assertOpenCodeModelLaunchPreferencesAbsent } =
       await import('../../../opencode/model-launch/opencode-model-startup-plan')
@@ -71,6 +72,9 @@ export class ManagedWorktreeCreation {
     )
 
     const repo = await traceCreate('resolve_repo', () => this.host.resolveRepo(args.repoSelector))
+    // Before the plugin hook, the first thing a create runs.
+    assertWslMoveRepoWritable(store, repo)
+    assertWslBridgePathOnline(repo.path)
     return withProjectWorktreeCreate(repo, async () => {
       const request = await traceCreate('plugin_hook', async () => {
         const { applyWorkspaceCreatePluginHook } =
