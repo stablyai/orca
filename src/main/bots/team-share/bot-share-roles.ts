@@ -44,11 +44,14 @@ export class BotShareRoles {
     }
   ) {}
 
-  /** The one decision: what this person may do with this bot, now. Nobody's share is a Member's. */
+  /** The one decision: what this person may do with this bot, now. */
   accessOf(person: Person): BotShareAccess {
     const share = this.shareOf(person)
-    const origins = this.origins()
-    return this.unreadable || !share ? 'member' : botShareAccessOf(origins.get(share.shareId))
+    if (!share) {
+      return 'none'
+    }
+    const access = botShareAccessOf(this.origins().get(share.shareId))
+    return this.unreadable ? 'member' : access
   }
 
   /** Absent for a share made by hand. */
