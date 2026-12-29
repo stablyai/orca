@@ -27056,6 +27056,9 @@
       "passwordsUnsupportedBrowser": "{{browser}} からパスワードを直接インポートすることはできません。",
       "folder": {
         "expired": "続けるにはプロファイルフォルダをもう一度選択してください。"
+      },
+      "files": {
+        "expired": "続行するには、エクスポートしたファイルをもう一度選択してください。"
       }
     },
     "passkey": {

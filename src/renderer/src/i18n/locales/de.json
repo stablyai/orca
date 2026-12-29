@@ -1039,6 +1039,9 @@
       "passwordsUnsupportedBrowser": "Passwörter können nicht direkt aus {{browser}} importiert werden.",
       "folder": {
         "expired": "Wähle den Profilordner erneut aus, um fortzufahren."
+      },
+      "files": {
+        "expired": "Wähle die exportierte Datei erneut aus, um fortzufahren."
       }
     },
     "passkey": {

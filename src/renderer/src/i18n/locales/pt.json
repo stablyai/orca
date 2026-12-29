@@ -2180,6 +2180,9 @@
       "passwordsUnsupportedBrowser": "Não é possível importar senhas diretamente de {{browser}}.",
       "folder": {
         "expired": "Escolha a pasta do perfil de novo para continuar."
+      },
+      "files": {
+        "expired": "Escolha novamente o arquivo exportado para continuar."
       }
     },
     "passkey": {

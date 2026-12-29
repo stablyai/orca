@@ -26900,6 +26900,9 @@
       "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。",
       "folder": {
         "expired": "请重新选择配置文件夹以继续。"
+      },
+      "files": {
+        "expired": "请重新选择导出的文件以继续。"
       }
     },
     "passkey": {

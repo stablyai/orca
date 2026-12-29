@@ -1082,6 +1082,9 @@
       "detectFailed": "Couldn't look for installed browsers.",
       "folder": {
         "expired": "Choose the profile folder again to continue."
+      },
+      "files": {
+        "expired": "Choose the exported file again to continue."
       }
     },
     "docPreview": {

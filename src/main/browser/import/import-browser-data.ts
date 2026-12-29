@@ -130,6 +130,10 @@ export async function importBrowserDataFromBrowser(
   inFlightImports.add(flightKey)
 
   try {
+    if (request.browserFamily === 'file') {
+      const { importSelectedFile } = await import('./browser-import-file')
+      return await importSelectedFile(deps.renderer, request, deps.signal)
+    }
     if (request.browserFamily === 'folder') {
       const { preparedImportFolder } = await import('./browser-import-folder')
       const source = preparedImportFolder(deps.renderer, request.profileId, request.browserProfile)
