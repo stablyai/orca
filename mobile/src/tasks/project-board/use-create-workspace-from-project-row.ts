@@ -10,11 +10,12 @@ import {
 } from '../item-detail/mobile-tasks-item-mapping'
 import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
 import type { ProjectDetailLoadingModel } from './use-mobile-tasks-project-detail-loading'
+import type { ProjectBoard } from './use-project-board'
 
 /** Opens the create workspace form for a board row, or says that its repository is not in Orca. */
 export function useCreateWorkspaceFromProjectRow(
   screen: Pick<
-    ProjectDetailLoadingModel,
+    ProjectDetailLoadingModel & ProjectBoard,
     | 'activeGitHubProjectHost'
     | 'findProjectRowRepo'
     | 'setError'

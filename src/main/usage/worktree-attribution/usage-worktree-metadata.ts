@@ -48,6 +48,7 @@ export type UsageWorktreeSource = {
   getAllWorktreeMeta: () => Record<string, UsageWorktreeMeta>
   /** Worktrees seen before, removed ones included, keyed by id with their display names. */
   getRememberedWorktreeDisplayNames: () => ReadonlyMap<string, string>
+  getRememberedTaskFolderRoots?: () => ReadonlyMap<string, string>
   /** Resolves once remembered worktrees are read; attribution before that would drop removed ones. */
   whenLoaded: () => Promise<void>
 }
@@ -57,6 +58,7 @@ export function loadKnownUsageWorktreesByRepo(
     UsageWorktreeSource,
     | 'getAllWorktreeMeta'
     | 'getRememberedWorktreeDisplayNames'
+    | 'getRememberedTaskFolderRoots'
     | 'getFolderWorkspaces'
     | 'getProjectGroups'
   >,
@@ -151,10 +153,10 @@ export function loadKnownUsageWorktreesByRepo(
   }
 
   const owners = createRepoRowExecutionHostLookup(repos)
-  for (const [worktreeId, meta] of liveEntries) {
+  const addTaskFolder = (worktreeId: string, meta: UsageWorktreeMeta): void => {
     const root = meta.taskFolderRoot?.trim()
     if (!root) {
-      continue
+      return
     }
     const repoId = splitWorktreeId(worktreeId)?.repoId
     const repo = repoId && owners.byHost(repoId, LOCAL_EXECUTION_HOST_ID)
@@ -163,7 +165,7 @@ export function loadKnownUsageWorktreesByRepo(
       !isRepoOnCatalogHost(repo) ||
       (meta.hostId ? meta.hostId !== LOCAL_EXECUTION_HOST_ID : owners.rowsFor(repo.id).length !== 1)
     ) {
-      continue
+      return
     }
     const canonicalPath = canonicalWorktreePath(root)
     if (!claimedPaths.has(canonicalPath)) {
@@ -175,10 +177,25 @@ export function loadKnownUsageWorktreesByRepo(
       })
     }
   }
+  for (const [worktreeId, meta] of liveEntries) {
+    addTaskFolder(worktreeId, meta)
+  }
 
-  for (const [worktreeId, displayName] of store.getRememberedWorktreeDisplayNames()) {
+  const names = store.getRememberedWorktreeDisplayNames()
+  for (const [worktreeId, displayName] of names) {
     if (!Object.hasOwn(liveMeta, worktreeId)) {
       addWorktree(worktreeId, displayName, true)
+    }
+  }
+  // Live paths and actual checkout paths take precedence over former Task Folder roots.
+  for (const [worktreeId, root] of store.getRememberedTaskFolderRoots?.() ?? []) {
+    const displayName = names.get(worktreeId)
+    if (displayName !== undefined && !Object.hasOwn(liveMeta, worktreeId)) {
+      addTaskFolder(worktreeId, {
+        displayName,
+        taskFolderRoot: root,
+        hostId: LOCAL_EXECUTION_HOST_ID
+      })
     }
   }
 

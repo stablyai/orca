@@ -236,7 +236,7 @@ function decideAsk(
     if (listPairedServerAsks(db, { state: 'card', serverKey: asks.serverKey }).length === 1) {
       notifyPairedServerCardsChanged(runtime, [bot.id])
     } else {
-      runtime.notifyBotsChanged({ kinds: ['chats'] })
+      runtime.parts.bots.notifyBotsChanged({ kinds: ['chats'] })
     }
   }
 }
