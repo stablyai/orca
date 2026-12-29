@@ -10,7 +10,8 @@ export const TAB_CONTAINER_WIDTH_CLASSES = 'flex-1 max-w-max min-w-[88px] [&>*]:
 export const TAB_RENAME_WIDTH_CLASSES =
   'has-[[data-tab-rename-input]]:w-[220px] has-[[data-tab-rename-input]]:max-w-[220px] has-[[data-tab-rename-input]]:flex-none'
 
-// A collapsed tab is as wide as its icon.
+// A collapsed tab is as wide as its icon: a 16px icon area, px-2 and the 1px borders.
+export const TAB_COLLAPSED_WIDTH_PX = 34
 export const TAB_COLLAPSED_WIDTH_CLASSES = 'flex-none'
 
 export const TAB_LABEL_WIDTH_CLASSES = 'tab-label min-w-0 flex-1 truncate'

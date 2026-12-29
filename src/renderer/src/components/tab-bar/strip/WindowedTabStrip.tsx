@@ -5,7 +5,8 @@ import { useActiveDragVisibleTabId } from '../../tab-group/drag/tab-drag-context
 import {
   buildTabStripSegments,
   useTabStripWindowState,
-  type TabStripSegment
+  type TabStripSegment,
+  type TabStripSlotOffsets
 } from './tab-strip-window'
 
 /** Owns the strip's window state, so scrolling re-renders the strip alone, not the tab bar around it. */
@@ -13,18 +14,24 @@ export function WindowedTabStrip({
   stripRef,
   subscribeToStripResize,
   sortableIds,
+  slotOffsets,
   activeVisibleTabId,
   renderStrip
 }: {
   stripRef: RefObject<HTMLDivElement | null>
   subscribeToStripResize: (listener: () => void) => () => void
   sortableIds: string[]
+  slotOffsets: TabStripSlotOffsets | null
   activeVisibleTabId: string | null
   /** Renders the scroller (which must attach `stripRef`) with these mounted runs of the tabs. */
   renderStrip: (segments: readonly TabStripSegment[]) => React.ReactNode
 }): React.JSX.Element {
   const count = sortableIds.length
-  const { range, focusedSlotId } = useTabStripWindowState(stripRef, count, subscribeToStripResize)
+  const { range, focusedSlotId } = useTabStripWindowState(
+    stripRef,
+    slotOffsets,
+    subscribeToStripResize
+  )
   const activeDragVisibleTabId = useActiveDragVisibleTabId()
   const windowed = range !== null
   // Why keyed on sortableIds: they change only when tabs open, close or move, not on every tab write.
@@ -34,7 +41,7 @@ export function WindowedTabStrip({
   )
   const tabStripWindow = useMemo(() => {
     if (range === null || indexBySortableId === null) {
-      return { segments: buildTabStripSegments(count, null, []), sortableIds }
+      return { segments: buildTabStripSegments(count, null, null, []), sortableIds }
     }
     // Keep the active, dragged and focused tabs mounted wherever they sit in the order.
     const keptIndices = [activeVisibleTabId, activeDragVisibleTabId, focusedSlotId].flatMap(
@@ -43,7 +50,7 @@ export function WindowedTabStrip({
         return index === undefined ? [] : [index]
       }
     )
-    const segments = buildTabStripSegments(count, range, keptIndices)
+    const segments = buildTabStripSegments(count, slotOffsets, range, keptIndices)
     const mountedIds = segments.flatMap((segment) =>
       segment.kind === 'tabs' ? sortableIds.slice(segment.start, segment.end) : []
     )
@@ -55,6 +62,7 @@ export function WindowedTabStrip({
     focusedSlotId,
     indexBySortableId,
     range,
+    slotOffsets,
     sortableIds
   ])
   // Why: dnd-kit re-renders every mounted tab when this array's identity changes, and tab writes rebuild it.

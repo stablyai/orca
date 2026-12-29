@@ -28,6 +28,10 @@ export function useIsTabCollapsed(unifiedTabId: string): boolean {
   return useSyncExternalStore(changes.subscribe, () => collapsedIds.has(unifiedTabId))
 }
 
+export function useCollapsedTabIds(): ReadonlySet<string> {
+  return useSyncExternalStore(changes.subscribe, () => collapsedIds)
+}
+
 export function toggleTabCollapsed(unifiedTabId: string): void {
   const next = new Set(collapsedIds)
   if (!next.delete(unifiedTabId)) {
