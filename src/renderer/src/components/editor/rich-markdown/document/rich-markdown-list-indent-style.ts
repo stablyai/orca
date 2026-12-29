@@ -10,6 +10,8 @@ type Item = {
   /** Where the serializer writes this item. */
   canonicalColumn: number
   parent: Item | undefined
+  /** Worked out once: each level asks for the two above it. */
+  sourceIndent?: string
 }
 /** Each line that moves with an item, next to that item. */
 type List = [line: number, item: Item][]
@@ -33,14 +35,16 @@ function findLists(lines: readonly string[]): List[] {
     }
     const inFence = fences.insideFence
     let marker = inFence || THEMATIC_BREAK.test(text) ? '' : (MARKER.exec(content)?.[0] ?? '')
-    fences.consume(content.slice(marker.length).trimStart())
     if (!inFence && (marker || afterBlankLine)) {
       open = open.filter((item) => item.contentColumn <= column)
     }
     afterBlankLine = false
     const parent = open.at(-1)
+    // Four spaces outside a list make code, and a fence in it opens nothing.
+    if (inFence || parent || column < 4) {
+      fences.consume(content.slice(marker.length).trimStart())
+    }
     if (!parent) {
-      // Four spaces make code, not a list.
       marker = column < 4 ? marker : ''
       if (marker && !inList) {
         lists.push([])
@@ -64,7 +68,7 @@ function findLists(lines: readonly string[]): List[] {
 
 function sourceIndent(item: Item, indents: ReadonlyMap<number, string>): string {
   const { column, parent } = item
-  const known = indents.get(column)
+  const known = item.sourceIndent ?? indents.get(column)
   if (known !== undefined || !parent) {
     return known ?? ''
   }
@@ -72,7 +76,9 @@ function sourceIndent(item: Item, indents: ReadonlyMap<number, string>): string 
   const parentIndent = sourceIndent(parent, indents)
   const step = parent.parent ? parentIndent.slice(sourceIndent(parent.parent, indents).length) : ''
   const width = column - parent.column
-  return parentIndent + (step[0] === '\t' || step.length > width ? step : ' '.repeat(width))
+  item.sourceIndent =
+    parentIndent + (step[0] === '\t' || step.length > width ? step : ' '.repeat(width))
+  return item.sourceIndent
 }
 
 /** The serializer starts lists at the margin and nests them by the width of the marker. Indents the lists of canonical
