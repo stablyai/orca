@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare production test symbol checks on all four outputs
+run-name: Verify computed templates and measure build and audit peaks across two pairs
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Match production guard diagnostics on ${{ matrix.os }}
+    name: Check loaders and the emitted graph on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -39,20 +39,20 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 2e2880d9ee9cdb3e67a4561fb1e368d35cc9cef6
-          fetch-depth: 2
+          ref: 5832f7a493fbc93cf8b84631fe56d0a5019968ed
+          fetch-depth: 4
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Compare diagnostics and time the production verification CLI on Linux
+      - name: Compare detected imports and measure the audit and main build on Linux
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 2e2880d9ee9cdb3e67a4561fb1e368d35cc9cef6
-          test "$(git rev-parse HEAD^)" = 8524ffc676a2598b7af106a3c24d5d88cfc9700d
-          export RUNDIR="$RUNNER_TEMP/symbol-scan"
+          test "$(git rev-parse HEAD)" = 5832f7a493fbc93cf8b84631fe56d0a5019968ed
+          test "$(git rev-parse HEAD~3)" = c335b39d7c0626dcac935c17b9e30ec6079a4157
+          export RUNDIR="$RUNNER_TEMP/computed-entries"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -85,10 +85,21 @@ jobs:
           kind,label=sys.argv[1:3]
           esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
           t=time.monotonic()
+          log=Path(os.environ['RUNDIR'])/(label+'-'+kind+'.log')
+          stage=0;boundary=0;peaks=[0,0];at=[0,0];position=0
           proc=subprocess.Popen(sys.argv[3:])
           while proc.poll() is None:
               sample,by_role=tree_pss(proc.pid)
               stamp=time.monotonic()-t
+              if not stage and log.is_file():
+                  with log.open('rb') as report:
+                      report.seek(position)
+                      msg=report.read()
+                      position=max(0,report.tell()-15)
+                  if b'built in 'in msg:stage=1;boundary=stamp
+              if sample>peaks[stage]:
+                  peaks[stage]=sample
+                  at[stage]=stamp
               memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
               if by_role.get('esbuild'):
                   esbuildSeconds+=stamp-lastTime
@@ -106,62 +117,190 @@ jobs:
           if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          row=dict(phases=peaks,peakTime=at,boundary=boundary,kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/fixtures.mjs" <<'PROBE'
-          import {createHash} from 'node:crypto'
-          import {mkdirSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs'
+          cat > "$RUNDIR/probe.mjs" <<'PROBE'
           import path from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import assert from 'node:assert/strict'
-          const root=path.resolve('config/scripts/desktop-build/output-contracts')
-          const scanPath=process.argv[2]||path.join(root,'verify-production-test-seams.mjs')
-          const {scanFilesForTestSeams:scan,verifyProductionTestSeamsInTarget:verify}=await import(pathToFileURL(scanPath))
-          const {PRODUCTION_TEST_SEAM_SYMBOLS:syms}=await import(pathToFileURL(path.join(root,'production-test-seam-symbols.mjs')))
-          const dir=mkdtempSync(path.join(import.meta.dirname,'cases-'))
-          let count=0,hits=0
-          const digest=createHash('sha256')
-          const check=(strings,pattern=syms)=>{
-           const files=strings.map((s,i)=>{
-            const file=path.join(dir,'case-'+i+'.js')
-            writeFileSync(file,s)
-            return file
-           })
-           const expected=[]
-           for(let i=0;i<strings.length;i++){
-            const source=strings[i]
-            for(const symbol of pattern){
-             const at=source.indexOf(symbol)
-             if(at<0)continue
-             const excerpt=source.slice(Math.max(0,at-50),at+symbol.length+50).replaceAll('\n','\\n').replaceAll('\r','')
-             expected.push({file:files[i],symbol,excerpt})
-            }
-           }
-           const got=pattern===syms?scan(files):scan(files,pattern)
-           assert.deepEqual(got,expected)
-           digest.update(JSON.stringify(got.map(value=>[path.basename(value.file),value.symbol,value.excerpt])))
-           count+=files.length;hits+=got.length
-           for(const f of files)rmSync(f)
+          import { createRequire } from 'node:module'
+          import { existsSync } from 'node:fs'
+          const fromRepo=createRequire(path.resolve('package.json'))
+          const local=name=>fromRepo('./config/build-plugins/'+name+'.ts')
+          const {CLI_MAIN_ENTRY_NAMES:cli}=local('cli-main-entry-names')
+          const {GUARDED_ENTRY_NAMES:names}=local('plain-node-entry-guard')
+          const lib=local('built-main-entry-isolation')
+          const out=path.resolve('out/main')
+          const entries=names.filter(name=>existsSync(path.join(out,name+'.js')))
+          const timed=async (tag,fn)=>{
+           const now=performance.now(),start=process.cpuUsage()
+           const result=await fn()
+           if(result[0] || result[1]<30 || result[2]<120 || entries.length<60)throw Error('invalid graph '+result)
+           const cpu=process.cpuUsage(start)
+           console.log(tag,'wall',Math.round(performance.now()-now),'self CPU',Math.round((cpu.user+cpu.system)/1000),'rss',Math.round(process.memoryUsage().rss/1048576),'counts',result)
           }
-          try{
-           check(syms.map((s,i)=>'前🙂'.repeat(i)+'\r\n'+s+'...'+s+'🚀\n'.repeat(60)))
-           check(['','no marker','!'.repeat(180),syms.join(':'),syms.slice().reverse().join('\n')])
-           check(['abc abc zz', '[]^$(){}.*+?|','テスト😀\t','a\rb\na\\b','💾𝕒\0🧪','foo/bar', 'é/e\u0301','♥️'],['a','abc','a','bc','zz','[',']','^','$','(',')','{}','.*','+','?','|','テ','\t','\r','\n','\\','😀','𝕒','\0','🧪','e\u0301','foo/bar','é','♥️'])
-           check(['alpha','beta',''],['','', 'a','b'])
-           check(['abc','...'],[])
-           check(['a.b','axb','read(file)','readfile','^(?:hello|world)$','hello'],['a.b','read(file)','^(?:hello|world)$'])
-           check(['a'.repeat(1000)+'é'.repeat(300),'12-34','//','plain','\u2028'],['a','é','1','-','/','\u2028'])
-           const preload=path.join(dir,'index.js')
-           mkdirSync(path.join(dir,'chunks'))
-           writeFileSync(preload,'const c={layoutCacheOracle:true}')
-           assert.throws(()=>verify(dir,'preload',{checkPreloadFold:true}),/expected compile-time|expected compile|expected com|layoutCacheOracle/)
-           writeFileSync(preload,'const c={layoutCacheOracle:!1}')
-           verify(dir,'preload',{checkPreloadFold:true})
-           writeFileSync(path.join(dir,'chunks/sub.mjs'),syms[4])
-           assert.throws(()=>verify(dir,'preload',{checkPreloadFold:true}),/sub\.mjs/)
-           console.log('PASS',count,'inputs',hits,'ordered diagnostics',syms.length,'symbols',digest.digest('hex'))
+          const cache=new Map()
+          const mode=process.argv[2]||'all'
+          if(mode==='all'||mode==='static') {
+           await timed('plain static',()=>[lib.auditBuiltOutMainEntries(out,entries,cache).length,entries.length,cache.size])
+           await timed('CLI static',()=>[lib.auditBuiltCliOutMainEntries(out,cli,cache).length,cli.length,cache.size])
+          }
+          if(process.env.DUMP) fromRepo("node:fs").writeFileSync(process.env.DUMP,JSON.stringify([...cache].map(([file,{targets,electron}])=>[path.relative(out,file),[...targets].map(t=>path.relative(out,t)).sort(),electron]).sort()))
+          PROBE
+          cat > "$RUNDIR/syntax.mjs" <<'PROBE'
+          import {createRequire} from 'node:module'
+          import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
+          import path from 'node:path'
+          const top=import.meta.dirname
+          const dir=mkdtempSync(path.join(top,'module-'))
+          const req=createRequire(path.resolve('package.json'))
+          const lib=req('./config/build-plugins/built-main-entry-isolation.ts')
+          const phase=process.argv[2]
+          mkdirSync(path.join(dir,'chunks'))
+          writeFileSync(path.join(dir,'chunks/main-startup-forbidden.js'),'module.exports=1')
+          writeFileSync(path.join(dir,'nested.js'),'require("./chunks/main-startup-forbidden")')
+          const re='const pattern = /(?:createRequire\\([^)]*\\)|require|import)\\s*\\(/;'
+          writeFileSync(path.join(dir,"it\'s.js"),'require("./chunks/main-startup-forbidden")')
+          writeFileSync(path.join(dir,"ti`ck.js"),'require("./chunks/main-startup-forbidden")')
+          const beginTemplate=String.fromCharCode(96)
+          const keys=JSON.stringify(Object.fromEntries(Array.from({length:40},(_,i)=>['bundle-'+i,'source'+i])))
+          const relative='./'+ '$'+'{'+keys+'[id]}.js'
+          const template=text=>beginTemplate+text+beginTemplate
+          const token='$'+'{name}'
+          writeFileSync(path.join(dir,token+'.js'),'require("./chunks/main-startup-forbidden")')
+          const tests=[
+           ['long lookup','import('+template(relative)+')',false],
+           ['long require','require('+template(relative)+')',false],
+           ['long factory call','const a=createRequire(__filename);a('+template(relative)+')',false],
+           ['long nested load','import('+template(relative+'$'+'{require("./nested")}')+')',true],
+           ['long nested electron','import('+template(relative+'$'+'{require("electron")}')+')',true],
+           ['long nested dynamic','import('+template(relative+'$'+'{import("./nested")}')+')',true],
+           ['long nested template','import('+template(relative+'$'+'{require('+template('./nested')+')}')+')',true],
+           ['long template followed by another call','require('+template(relative)+');require("./nested")',true],
+           ['interpolation with literal file','require('+template('./'+token)+')',false],
+           ['escaped interpolation with literal file','require('+template('./\\'+token)+')',true],
+           ['ordinary string with interpolation syntax','require("./'+token+'")',true],
+           ['ordinary string escape in template','require('+template('./\\u006Eested')+')',true],
+           ['nested false positive','require('+template('./'+'$'+'{name || "electron"}')+')',false],
+           ['nested call in dynamic argument','require('+template('$'+'{require("./nested")}')+')',true],
+           ['multiline template','require('+template('./'+'$'+'{\nname\n}')+')',false],
+           ['source phase','import.source("./nested")',true],
+           ['deferred phase','import.defer("./nested")',true],
+           ['spaced phase','import . defer("./nested")',true],
+           ['commented phase','import. /* x */ source("./nested")',true],
+           ['commented phase gap','import.source /*x*/ ("./nested")',true],
+           ['phase with escaped request','import.defer("\\x2e/nested")',true],
+           ['export namespace','export * as mod from "./nested"',true],
+           ['phase syntax for module','import defer * as dep from "./nested"',true],
+           ['dynamic template','let a = "name";require(`./${a}.js`)',false],
+           ['deferred star import','import source dep from "./nested"',true],
+           ['commented static import','import /* abc */ "./nested"',true],
+           ['newlines','import \n "./nested"',true],
+           ['multiline phase','import.\nsource("./nested")',true],
+           ['Meta URL unrelated','export const x = import.meta.url',false],
+           ['meta url for creation','const a= m.createRequire(import.meta.url);a("./nested")',true],
+           ['commented parens','(module . require) /* c */ ("./nested")',true],
+           ['multibyte escapes','modu\\u006Ce.\\u{72}equire("./nested")',true],
+           ['overlap comment','/* require("./other */ require("./nested")',true],
+           ['quote path', 'require("./it\'s")',true],
+           ['tick path', 'require("./ti`ck.js")',true],
+           ['template quote','require(`./it\'s.js`)',true],
+           ['URL uppercase','import('+JSON.stringify(req('node:url').pathToFileURL(path.join(dir,'nested.js')).href.replace(/^file:/,'FILE:'))+')',true],
+           ['URL title','require('+JSON.stringify(req('node:url').pathToFileURL(path.join(dir,'nested.js')).href.replace(/^file:/,'File:'))+')',true],
+           ['dynamic nested request','require(`./${require("./nested")}`)',true],
+           ['dynamic nested factory','require(`./${createRequire(__filename)("./nested")}`)',true],
+           ['static export single quote','export {x} from "./it\'s"',true],
+           ['single quote in query','require("./nested.js?x=\'")',true],
+           ['fake edge overlap','/* import "./ */ import "./nested"',true],
+           ['nothing quoted','let a = 42; require(a)',false],
+           ['commented from','export* from /* star **/ "./nested"',true],
+           ['encoded parent','import "./a/%2e%2e/nested"',true],
+           ['spaced inline percent','import( "%2E%2Fnested" )',true],
+           ['comma with require','(1,require("./nested"))',true],
+           ['line before comment','require\n /*line comment*/ ("./nested")',true],
+           ['escaped import-attribute','export * from "./ne\\x73ted" with {type:"js"}',true],
+           ['line-continuation require','require( "./nes\\\r\nted.js")',true],
+           ['member with spaces','module . require ("./nested")',true],
+           ['unusual comment or arithmetic','let q = /createRequire\\(/;const t=`require("electron")`;let b=3/2',false],
+           ['nested parentheses','(((require)))("./nested")',true],
+           ['deep comment','require (/* stars ** and / */ "./nested")',true],
+           ['factory in member','const dep = (0,m.createRequire)(import.meta.url); dep("./nested")',true],
+           ['encoded module','import "e\\u006cectron"',true],
+           ['conditional call','require?.("./nested")',true],
+           ['escaped loader member','module.requ\\u0069re("./nested")',true],
+           ['unicode loader name','cr\\u{00065}ateRequire(__filename)("electron")',true],
+           ['optional direct load','(require)?.("electron")',true],
+           ['commented export','export {x} from/***/ "./nested"',true],
+           ['callback','(()=>{module.require /* c */ ("./nested")})()',true],
+           ['property string','const k = "createRequire"; const obj = {createRequireName:k};',false],
+           ['nested resolve with comment','require(require.resolve/*a*/("./nested"))',true],
+           ['query','require("./nested.js?source")',true],
+           ['static re-export','export { x } from "./nested"',true],
+           ['named import','import { x } from "./nested"',true],
+           ['attribute import','import("./nested",{with:{type:"js"}})',true],
+           ['deferred literal','const fn=()=>require("./nested")',true],
+           ['escaped path','require("\\x2e/nested")',true],
+           ['line-continuation','require("./nes\\\nted")',true],
+           ['backtick','require(`./nested`)',true],
+           ['wildcard export','export * from "./nested"',true],
+           ['factory dynamic value','const load=m.createRequire(__filename);load(variable)',false],
+           ['spaced resolve', 'require(require . resolve ("./nested"))',true],
+           ['commented resolve','require(require./* note */resolve("./nested"))',true],
+           ['escaped side effect','import"e\\x6cectron"',true],
+           ['escaped no gap','export*from"e\\x6cectron"',true],
+           ['encoded percent','require("%2E/nested")',true],
+           ['encoded quote','require(`./ne\\x73ted`)',true],
+           ['dot resolve','module.require((require.resolve("./nested")))',true],
+           ['double parens','(require /* foo */)("./nested")',true],
+           ['module property','module.require("./nested")',true],
+           ['commented property','module./*skip*/require("./nested")',true],
+           ['double slash','require//why\n("./nested")',true],
+           ['non-ascii letter','const \\u03bb = 1;require("./nested")',true],
+           ['not a loader','function mycreateRequire(x){};mycreateRequire(__filename)',false],
+           ['url scheme','require('+JSON.stringify(req('node:url').pathToFileURL(path.join(dir,'nested.js')).href)+')',true],
+           ['absolute require','require('+JSON.stringify(path.join(dir,'nested.js'))+')',true],
+           ['escaped backtick','require(`\\u{2e}/nested`)',true],
+           ['parenthesized require','(require) /* comment */ ("electron")',true],
+           ['relative div','require /**/ ( "electron/main", "opts" )',true],
+           ['code and template','const s=`require("electron")`; const r="x";',false],
+           ['absolute loader base','const r=(0,m.createRequire)('+JSON.stringify(path.join(dir,'subdir','file.js'))+'); r("../nested")',true],
+           ['pattern alone','',false],['ordinary','require("fs")',false],['electron','require("electron")',true],
+           ['electron subpath','require("electron/renderer")',true],['ES import','import a from "electron/main"',true],
+           ['dynamic','import("electron")',true],['deferred','require(require.resolve("./nested"))',true],
+           ['same-line comment','require/*comment*/("electron")',true],['wrapped loader','(require)("electron")',true],
+           ['wrapped argument','require(("electron"))',true],['dynamic comment','import(/* test * c */ "electron")',true],
+           ['optional','require?.("electron")',true],['deferred comment','require/* loader */("./nested")',true],
+           ['escaped module','require("\\x65lectron")',true],['unicode callee','requ\\u0069re("electron")',true],
+           ['escaped factory','const r=cr\\u0065ateRequire(__filename);r("./nested")',true],
+           ['literal syntax','const x="createRequire"; const m={key:"electron"}',false],
+           ['no-call','const __createRequireFlag=1; const y="electron"',false],
+           ['template','require('+'\"./nested\"'+')',true],
+           ['factory','createRequire(__filename)("electron")',true],
+           ['named','const r=createRequire(__filename);function f(){r("electron")}',true],
+           ['member','const r=m.createRequire(__filename); r("./nested")',true],
+           ['alias','const r=(0,m.createRequire)(__filename);r("electron")',true],
+           ['comment','const r=(0,m.createRequire /* c */ )(__filename); r("./nested")',true],
+           ['line comment','const r=createRequire//z\n(__filename);r("electron")',true],
+           ['spaces','const r=m.createRequire \n (__filename); r("electron")',true],
+           ['shadowed','const r=createRequire(__filename);function f(r){r("electron")}',false],
+           ['reassigned','let r=createRequire(__filename); r=other; r("electron")',false],
+           ['file URL','const r=createRequire(require("url").pathToFileURL(__filename).href); r("./nested")',true],
+           ['absolute','const r=createRequire('+JSON.stringify(path.join(dir,'other.js'))+');r("./nested")',true],
+           ['meta URL','const r=createRequire(import.meta.url);r("./nested")',true],
+           ['optional factory','m.createRequire?.(__filename)("electron")',true]
+          ]
+          try {
+           for(const prefix of [re,'']){
+            const diff=[]
+            for(const [label,code,want]of tests){
+             writeFileSync(path.join(dir,'start.js'),prefix+code)
+             let errs
+             try {errs=lib.auditBuiltOutMainEntries(dir,['start'])}catch(e){diff.push(label+' threw '+e.code);continue}
+             if(Boolean(errs.length)!==want)diff.push(label)
+            }
+            console.log('SYNTAX',phase,prefix?'with pattern':'plain',tests.length-diff.length,'of',tests.length)
+            if(diff.length && (prefix || phase==='after'))throw Error(JSON.stringify(diff))
+           }
           }finally{rmSync(dir,{recursive:true,force:true})}
           PROBE
           cat > "$RUNDIR/results.py" <<'PROBE'
@@ -169,53 +308,71 @@ jobs:
           from statistics import mean
           import os,json
           data=[json.loads(t)for t in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
-          assert len(data)==4
-          lines=['','### Production test symbol scan','',
-          'Two CPUs per runner. Each revision checks the same unmodified production bundles twice in reversed order. Includes Node startup, directory enumeration, UTF-8 decoding, preload validation, all production symbols and the server bundle. Each peak includes proportional anonymous memory, shared memory and swap across the tree.','',
+          assert len(data)==8
+          lines=['','### Build and entry audit','',
+          'Two CPUs. The audit rows average two runs per revision with reversed order. Each machine runs two reversed full build pairs with identical Git IDs and local CLI checks. ARM64 tests E2E, x64 tests production. Each peak includes proportional anonymous memory, shared memory and swap across the tree.','',
           '| Scope | Revision | Wall s | CPU s | Peak MiB | MiB·s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|']
-          for mode in ['verification']:
+          for mode in ['audit',os.environ['MODE']]:
            for version in ['before','after']:
             rows=[x for x in data if x['kind']==version and x['label']==mode]
             assert len(rows)==2
             values=[mean(x[k] for x in rows) for k in ('wall','cpu','pss','memorySeconds','writes')]
             lines.append('| %s | %s | %.3f | %.3f | %.1f | %.1f | %.1f |'%(mode,version,*values))
+          lines.extend(['','| Build | Revision | Peak until Vite reports built (MiB) | Peak afterwards (MiB) | Whole peak at s | Built at s |','|---|---|---:|---:|---:|---:|'])
+          for x in data:
+           if x['label']=='audit':continue
+           assert x['boundary']>0 and min(x['phases'])>0
+           lines.append('| %s phase | %s | %.1f | %.1f | %.2f | %.2f |'%(x['label'],x['kind'],*x['phases'],x['peakTime'][x['phases'].index(max(x['phases']))],x['boundary']))
           print(*lines,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as log:print(*lines,sep='\n',file=log)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as log:lines.extend(['','| Build | Revision | Peak until Vite reports built (MiB) | Peak afterwards (MiB) | Whole peak at s | Built at s |','|---|---|---:|---:|---:|---:|'])
+          for x in data:
+           if x['label']=='audit':continue
+           assert x['boundary']>0 and min(x['phases'])>0
+           lines.append('| %s phase | %s | %.1f | %.1f | %.2f | %.2f |'%(x['label'],x['kind'],*x['phases'],x['peakTime'][x['phases'].index(max(x['phases']))],x['boundary']))
+          print(*lines,sep='\n',file=log)
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           d="$RUNDIR"
-          file=config/scripts/desktop-build/output-contracts/verify-production-test-seams.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
+          file=config/build-plugins/built-main-entry-isolation.ts
+          test "$(git diff --name-only HEAD~3 HEAD)" = "$file"
           trap 'git restore --source=HEAD --worktree -- "$file"' EXIT
           if [[ "$PAIR" = head-first ]]; then a=after;b=before;else a=before;b=after;fi
           select_revision(){
            local rev=HEAD
-           if [[ "$1" = before ]];then rev=HEAD^;fi
+           if [[ "$1" = before ]];then rev=HEAD~3;fi
            git restore --source="$rev" --worktree -- "$file"
           }
           for version in "$a" "$b";do
            select_revision "$version"
-           node "$d/fixtures.mjs" |tee "$d/cases-$version"
+           node --import tsx "$d/syntax.mjs" "$version" |tee -a "$GITHUB_STEP_SUMMARY"
           done
-          cmp "$d/cases-before" "$d/cases-after"
-          tail -1 "$d/cases-after" >>"$GITHUB_STEP_SUMMARY"
           if [[ "$RUNNER_OS" != Linux ]];then exit 0;fi
-          select_revision before
-          for target in main renderer preload;do
-           timeout 206s env -u CI ORCA_BUILD_OUTPUT_CACHE=0 ORCA_ELECTRON_VITE_TARGET="$target" NODE_OPTIONS=--max-old-space-size=5856 node --import ./config/scripts/test-runtime/environment/remove-live-orca-env.mjs node_modules/electron-vite/bin/electron-vite.js build --mode production --config config/electron-vite-target.config.cts --ignoreConfigWarning >"$d/$target.log" 2>&1 || { tail -19 "$d/$target.log";exit 1; }
-           grep -E 'built in|CLI environment OK' "$d/$target.log" |tail -2
-          done
-          timeout 98s env -u CI node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --input-type=module -e 'import {buildOrcadEntry} from "./config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs"; await buildOrcadEntry(process.env.RUNDIR+"/orcad.js")'
+          if [[ "$RUNNER_ARCH" = ARM64 ]];then mode=e2e;else mode=production;fi
+          export MODE="$mode"
+           for version in "$a" "$b" "$b" "$a";do
+            select_revision "$version"
+            timeout 184s python3 "$d/meter.py" "$version" "$mode" env -u CI ORCA_BUILD_OUTPUT_CACHE=0 ORCA_ELECTRON_VITE_TARGET=main NODE_OPTIONS=--max-old-space-size=5856 node --import ./config/scripts/test-runtime/environment/remove-live-orca-env.mjs node_modules/electron-vite/bin/electron-vite.js build --mode "$mode" --config config/electron-vite-target.config.cts --ignoreConfigWarning >"$d/$mode-$version.log" 2>&1 || { tail -20 "$d/$mode-$version.log";exit 1; }
+            grep -E 'built in|CLI environment OK' "$d/$mode-$version.log"
+            (cd out && find main -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum) >"$d/$mode-$version.sha"
+            test "$(wc -l < "$d/$mode-$version.sha")" -gt 100
+            if [[ ! -e "$d/reference.sha" ]];then cp "$d/$mode-$version.sha" "$d/reference.sha";fi
+            cmp "$d/reference.sha" "$d/$mode-$version.sha"
+            grep -F 'CLI environment OK' "$d/$mode-$version.log" >/dev/null
+           done
+           cmp "$d/$mode-before.sha" "$d/$mode-after.sha"
+           echo "MATCH $mode $(wc -l < "$d/$mode-before.sha") files" |tee -a "$GITHUB_STEP_SUMMARY"
           for version in "$a" "$b" "$b" "$a";do
            select_revision "$version"
-           timeout 64s python3 "$d/meter.py" "$version" verification node "$file" --orcad "$d/orcad.js" > "$d/out-$version" 2>&1 || { tail -15 "$d/out-$version";exit 1; }
-           grep -F '[production-test-seams]' "$d/out-$version" >"$d/diag-$version"
-           test "$(wc -l < "$d/diag-$version")" -eq 4
+           DUMP="$d/$version.edges" timeout 103s python3 "$d/meter.py" "$version" audit node --max-old-space-size=5120 --import tsx "$d/probe.mjs" static
           done
-          cmp "$d/diag-before" "$d/diag-after"
-          cat "$d/diag-after" |tee -a "$GITHUB_STEP_SUMMARY"
-          echo "MATCH all four production outputs and injected diagnostics" |tee -a "$GITHUB_STEP_SUMMARY"
+          cmp "$d/before.edges" "$d/after.edges"
+          select_revision before
+          sed -i 's/const requests = exact ? null : possibleRequests(code)/const requests = null/' "$file"
+          grep -q 'const requests = null' "$file"
+          DUMP="$d/exact.edges" timeout 185s node --max-old-space-size=5800 --import tsx "$d/probe.mjs" static
+          cmp "$d/exact.edges" "$d/after.edges"
+          echo "PASS emits identical dependency graph and Electron usage to the complete parse" |tee -a "$GITHUB_STEP_SUMMARY"
           python3 "$d/results.py"
           PROBE
 
