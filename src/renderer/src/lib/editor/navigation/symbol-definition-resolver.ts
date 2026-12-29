@@ -406,16 +406,17 @@ export async function resolveSymbolDefinitions(
   const searchDeclarations = (): Promise<SearchResult | null> =>
     (declarationResult ??= host.searchFiles(declarationSearch, request.signal).catch(() => null))
 
-  const importedTypes =
-    grammar.family === 'java'
-      ? await findImportedJavaTypes(
-          request,
-          mentions.files,
-          reachedCap,
-          searchDeclarations,
-          findInFiles
-        )
-      : []
+  const javaImport = grammar.family === 'java' ? findJavaTypeImport(request) : null
+  const importedTypes = javaImport
+    ? await findImportedJavaTypes(
+        request,
+        javaImport,
+        mentions.files,
+        reachedCap,
+        searchDeclarations,
+        findInFiles
+      )
+    : []
   if (importedTypes.length > 0) {
     resolutionCache.set(cacheKey, importedTypes)
     return importedTypes
@@ -423,12 +424,22 @@ export async function resolveSymbolDefinitions(
   readCandidates.clear()
 
   let results = await findInFiles(mentions.files)
-  if (results.length === 0 && reachedCap && !request.signal?.aborted) {
-    const declarations = await searchDeclarations()
-    if (!declarations) {
-      return []
+  if (results.length === 0 && !request.signal?.aborted) {
+    if (reachedCap) {
+      const declarations = await searchDeclarations()
+      if (!declarations) {
+        return []
+      }
+      results = await findInFiles(declarations.files)
+    } else if (!javaImport && mentions.files.length > MAX_CANDIDATE_FILES) {
+      // The file cap can hide declarations already visible in the search snippets.
+      const declaration = new RegExp(declarationSearch.query)
+      results = await findInFiles(
+        mentions.files.filter((file) =>
+          file.matches.some((match) => declaration.test(match.lineContent))
+        )
+      )
     }
-    results = await findInFiles(declarations.files)
   }
 
   if (request.signal?.aborted) {
@@ -443,6 +454,7 @@ export async function resolveSymbolDefinitions(
 /** `import b.B;` names one type, so a same-named type of another package is not a match. */
 async function findImportedJavaTypes(
   request: ResolveDefinitionRequest,
+  javaImport: NonNullable<ReturnType<typeof findJavaTypeImport>>,
   mentions: SearchFileResult[],
   reachedCap: boolean,
   searchDeclarations: () => Promise<SearchResult | null>,
@@ -451,10 +463,6 @@ async function findImportedJavaTypes(
     canDeclare: (fileText: string) => boolean
   ) => Promise<SymbolDefinitionTarget[]>
 ): Promise<SymbolDefinitionTarget[]> {
-  const javaImport = findJavaTypeImport(request)
-  if (!javaImport) {
-    return []
-  }
   const findImported = (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> =>
     findInFiles(
       files.filter((file) =>
