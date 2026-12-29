@@ -1,8 +1,4 @@
 import { useCallback, useMemo } from 'react'
-import type {
-  AgentSessionRewindCheckpointAvailability,
-  AgentSessionRewindResult
-} from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   structuredAgentSessionHostKey,
@@ -39,7 +35,7 @@ export function useStructuredAgentSessionRewind(
   const supportsFileRewind = useStructuredAgentSessionHostRewindsFiles(target)
   const checkCheckpoint = useCallback(
     (itemId: string, signal?: AbortSignal) =>
-      callStructuredAgentSession<AgentSessionRewindCheckpointAvailability>(
+      callStructuredAgentSession(
         target,
         'agentSession.rewindCheckpoint',
         { sessionId, itemId },
@@ -63,7 +59,7 @@ export function useStructuredAgentSessionRewind(
       blocked,
       ...(supportsFileRewind ? { checkCheckpoint } : {}),
       send: ({ itemId, expectedEpoch, restoreFiles }) =>
-        write<AgentSessionRewindResult>('agentSession.rewind', 'agentSession.rewind', {
+        write('agentSession.rewind', 'agentSession.rewind', {
           itemId,
           expectedEpoch,
           ...(supportsFileRewind && restoreFiles !== undefined ? { restoreFiles } : {})

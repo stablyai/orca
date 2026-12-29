@@ -203,6 +203,7 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
     ...(payload.agentLaunchRoute ? { agentLaunchRoute: payload.agentLaunchRoute } : {}),
     ...(payload.requestedSurface ? { requestedSurface: payload.requestedSurface } : {}),
     ...(payload.launchInputs ? { launchInputs: payload.launchInputs } : {}),
+    ...(payload.terminalCommand ? { startup: { command: payload.terminalCommand } } : {}),
     ...(payload.issueCommand ? { issueCommand: payload.issueCommand } : {}),
     pendingFirstAgentMessageRename: false,
     note: '',

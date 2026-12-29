@@ -11,7 +11,8 @@ export function writeTerminalPastePtyInput(
   transport: TerminalPastePtyWriter | undefined,
   data: string,
   inputKind: TerminalInputKind,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  sameTerminalOnly = false
 ): boolean | Promise<boolean> {
   if (!transport) {
     return false
@@ -21,7 +22,7 @@ export function writeTerminalPastePtyInput(
   }
   // sendInput only queues writes; await sendInputAccepted so paste chunking respects PTY backpressure.
   const accepted = signal
-    ? transport.sendInputAccepted?.(data, inputKind, { signal })
+    ? transport.sendInputAccepted?.(data, inputKind, { signal, sameTerminalOnly })
     : transport.sendInputAccepted?.(data, inputKind)
   return accepted ?? transport.sendInput(data, inputKind)
 }

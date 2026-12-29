@@ -4,12 +4,15 @@ import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-
 /** Committed or pasted text, typed by the host that runs the workspace's simulator. */
 export async function typeEmulatorText(
   worktreeId: string,
+  /** The pane's device: a CLI can move the workspace's active one while the pane still shows this one. */
+  deviceId: string | undefined,
   text: string,
   paste = false
 ): Promise<unknown> {
   return callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.type', {
     ...(paste ? { paste: true } : {}),
     text,
+    device: deviceId,
     worktree: worktreeId
   })
 }
@@ -26,10 +29,8 @@ export async function syncSimulatorKeyboardLayout(
   if (target.kind !== 'local') {
     return { physicalKeys: false, printableAsText: true }
   }
-  const result = await callRuntimeRpc<{ physicalKeys: boolean }>(
-    target,
-    'emulator.syncKeyboardLayout',
-    { worktree: worktreeId }
-  )
+  const result = await callRuntimeRpc(target, 'emulator.syncKeyboardLayout', {
+    worktree: worktreeId
+  })
   return { physicalKeys: result.physicalKeys === true, printableAsText: false }
 }
