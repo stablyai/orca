@@ -165,6 +165,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             comments: details.comments ?? [],
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],
+            ...(details.headSha ? { headSha: details.headSha } : {}),
             pipelineJobs: details.pipelineJobs ?? []
           })
           const checksSummary = buildGitLabCheckSummary(
@@ -219,7 +220,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       }
 
       if (actionItem.provider === 'jira') {
-        const { issue, comments } = await fetchJiraIssueDetail(client, {
+        const { issue, comments, commentsLoaded } = await fetchJiraIssueDetail(client, {
           key: actionItem.source.key,
           siteId: actionItem.source.siteId
         })
@@ -228,6 +229,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             provider: 'jira',
             description: issue.description ?? '',
             comments,
+            commentsLoaded,
             labels: issue.labels ?? [],
             assignee: issue.assignee?.displayName,
             projectName: issue.project.name || issue.project.key,
@@ -284,6 +286,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           provider: 'linear',
           description: issue.description ?? '',
           comments,
+          ...(accepted.accepted ? {} : { commentsLoaded: false }),
           labels: issue.labels ?? [],
           assignee: issue.assignee?.displayName,
           project: issue.project,

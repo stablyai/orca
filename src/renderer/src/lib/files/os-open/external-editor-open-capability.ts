@@ -29,7 +29,10 @@ export function getExternalEditorOpenCapability(context: {
   if (runtimeEnvironmentId) {
     // Why: a WSL host's files open from Windows; main sends VS Code and Cursor `--remote wsl+`.
     if (getWindowsPathAccess(toRuntimeExecutionHostId(runtimeEnvironmentId))) {
-      return { allowed: true, remote: false, wsl: true }
+      // A WSL host's own SSH target is another machine; its path is not the distro's.
+      return context.connectionId?.trim()
+        ? { allowed: false, reason: 'remote-runtime' }
+        : { allowed: true, remote: false, wsl: true }
     }
     const sshHost = context.runtimeSshHost
     if (sshHost?.environmentId !== runtimeEnvironmentId) {

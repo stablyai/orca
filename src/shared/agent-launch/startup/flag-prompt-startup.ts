@@ -2,6 +2,7 @@ import type { AgentStartupPlan } from './tui-agent-startup'
 import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { AGENT_PROMPT_FLAGS } from '../catalog/agent-prompt-flags'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import {
   quoteStartupArg,
@@ -36,7 +37,7 @@ export function buildFlagPromptStartupPlan(args: {
     ? openCodeRun.messageSeparatorIndex !== null
       ? ` ${args.quotedPrompt}`
       : ` ${quoteStartupArg('--', args.shell)} ${args.quotedPrompt}`
-    : ` --prompt ${args.quotedPrompt}`
+    : ` ${AGENT_PROMPT_FLAGS['flag-prompt']} ${args.quotedPrompt}`
   return {
     agent: args.agent,
     launchCommand: `${args.launchCommand}${promptSuffix}`,

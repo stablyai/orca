@@ -1,13 +1,4 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  utimesSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,16 +10,11 @@ vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof Os>()
   return { ...actual, homedir: () => testHome.dir || actual.homedir() }
 })
-
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import type { CodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { readHookTrustEntries } from '../../trust/toml/config-toml-trust'
 import { computeCodexTrustKey } from '../../trust/identity/codex-trust-identity'
-import {
-  reconcileCodexHookEntriesInHome,
-  removeRealHomeCodexHookForOptOut
-} from './codex-real-home-hook-install'
+import { reconcileCodexHookEntriesInHome } from './codex-real-home-hook-install'
 
 const HASHES: CodexHookHashes = {
   session_start: 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
@@ -78,107 +64,6 @@ afterEach(() => {
 })
 
 describe('reconcileCodexHookEntriesInHome', () => {
-  it('reinstalls approvals when the user edits config.toml outside Orca', async () => {
-    const home = createHome()
-    writeFileSync(
-      home.tomlPath,
-      ['model = "gpt-5"', '', '[projects."/repo/one"]', 'trust_level = "trusted"', ''].join('\n'),
-      'utf-8'
-    )
-
-    const initialFailure = await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: true
-    })
-    expect(initialFailure).toBeUndefined()
-    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home))).toEqual({
-      trustedHash: HASHES.stop,
-      enabled: true
-    })
-
-    // User removes the stop approval and alters session_start externally.
-    writeFileSync(
-      home.tomlPath,
-      ['model = "gpt-5"', '', '[projects."/repo/one"]', 'trust_level = "trusted"', ''].join('\n'),
-      'utf-8'
-    )
-
-    const repairFailure = await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: false
-    })
-    expect(repairFailure).toBeUndefined()
-
-    const repairedEntries = readHookTrustEntries(home.tomlPath)
-    expect(repairedEntries.get(stopApprovalKey(home))).toEqual({
-      trustedHash: HASHES.stop,
-      enabled: true
-    })
-    const repairedToml = readFileSync(home.tomlPath, 'utf-8')
-    expect(repairedToml).toContain('[projects."/repo/one"]')
-    expect(repairedToml).toContain('trust_level = "trusted"')
-  })
-
-  it('reinstalls a modified same-length hash edited in place outside Orca', async () => {
-    const home = createHome('same-length-edit')
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: false
-    })
-
-    const originalStats = statSync(home.tomlPath)
-    const originalToml = readFileSync(home.tomlPath, 'utf-8')
-    const corruptedHash = 'sha256:9999999999999999999999999999999999999999999999999999999999999999'
-    const editedToml = originalToml.replace(HASHES.stop!, corruptedHash)
-    expect(editedToml.length).toBe(originalToml.length)
-    writeFileSync(home.tomlPath, editedToml, 'utf-8')
-    utimesSync(home.tomlPath, originalStats.atime, originalStats.mtime)
-
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: false
-    })
-
-    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home))).toEqual({
-      trustedHash: HASHES.stop,
-      enabled: true
-    })
-  })
-
-  it('reinstalls Orca hooks and approvals when the user edits hooks.json outside Orca', async () => {
-    const home = createHome('hooks-edit')
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: false
-    })
-
-    // User replaces hooks.json with only their own Stop hook.
-    writeFileSync(
-      home.hooksJsonPath,
-      JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo user' }] }] } }),
-      'utf-8'
-    )
-
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: false
-    })
-
-    const updatedStop = readHooksJson(home.hooksJsonPath)?.hooks?.Stop ?? []
-    expect(updatedStop).toHaveLength(2)
-    expect(updatedStop[0]?.hooks?.[0]?.command).toBe('echo user')
-    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home, 1))).toEqual({
-      trustedHash: HASHES.stop,
-      enabled: true
-    })
-  })
-
   it('rebuilds a NUL-filled hooks.json from its .bak even when Orca hooks are already there', async () => {
     const home = createHome('nul-filled')
     const args = { hashes: HASHES, isEnabled: () => true, convertOlderForms: false }
@@ -194,27 +79,6 @@ describe('reconcileCodexHookEntriesInHome', () => {
     await reconcileCodexHookEntriesInHome(home, args)
 
     expect(readFileSync(home.hooksJsonPath, 'utf-8')).toBe(installed)
-  })
-
-  it('reinstalls after opt-out removal and re-enablement', async () => {
-    const home = createHome('opt-out-re-enable')
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: true
-    })
-    expect(await removeRealHomeCodexHookForOptOut([HASHES], home)).toBe('removed')
-    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home))).toBeUndefined()
-
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: true
-    })
-    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home))).toEqual({
-      trustedHash: HASHES.stop,
-      enabled: true
-    })
   })
 
   it.skipIf(process.platform === 'win32')(

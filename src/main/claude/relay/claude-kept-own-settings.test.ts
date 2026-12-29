@@ -5,6 +5,8 @@ import { claudeStructuredPermissionOptions } from '../structured/launch/claude-s
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import {
   CLAUDE_RELAY_KEEP,
+  claudeKeptLaunchOutgrown,
+  claudeLaunchToolsKey,
   claudeRelayKeepFor,
   feedClaudeKeptModeLines
 } from './claude-relay-kept-mode'
@@ -76,5 +78,32 @@ describe('a kept Claude agent and "your Claude settings"', () => {
         }
       }
     }
+  })
+})
+
+describe("a kept Claude agent an earlier build let read every chat's attachments (#53896)", () => {
+  it('is replaced only once idle with its replay acked, and its replacement stays', async () => {
+    const toolsKey = await claudeLaunchToolsKey(undefined)
+    let acked = false
+    const outgrown = (launchNote: string | undefined) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields
+      const child = {
+        attachResult: { launchNote },
+        replayAcked: () => acked,
+        settle: async () => {
+          acked = true
+        }
+      } as unknown as RelayedProviderChild
+      return claudeKeptLaunchOutgrown(child, {})
+    }
+
+    const earlier = await outgrown(`own-settings tools=${toolsKey} task-stops`)
+    expect(await earlier(false, async () => true)).toBe(false)
+    expect(acked).toBe(false)
+    expect(await earlier(false, async () => false)).toBe(true)
+    expect(acked).toBe(true)
+
+    const replacement = await outgrown(claudeRelayKeepFor([], toolsKey, true).note)
+    expect(await replacement(false, async () => false)).toBeUndefined()
   })
 })

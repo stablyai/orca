@@ -14,13 +14,14 @@ import { ConnectorOutboxSender } from './connector-outbox'
 import { ConnectorEventRequests } from './connector-event-requests'
 import { ConnectorClientSnapshots, type ConnectorClientHello } from './connector-snapshot-trace'
 import { ConnectorWakePolls } from './connector-wake-polls'
+import { CONNECTOR_CLOUD_BOT_SHARES_FEATURE } from '#shared/connector-cloud-features'
 
 // The cloud forgets a machine's running workers once it has been silent 15 minutes (its last-seen is
 // a minute coarse); back from a silence near that, a fresh hello's snapshot restates them.
 const HELLO_AFTER_SILENCE_MS = 10 * 60_000
+// How long a press of Share waits for the cloud to have it, before it goes without an email.
+const SHARES_HELD_WAIT_MS = 5_000
 const REVIEW_FEATURE: contract.ConnectorCloudFeature = 'review'
-
-export type { ConnectorPollClientOptions } from './connector-machine'
 
 export class ConnectorPollClient {
   readonly seam: ExternalConversationSeam
@@ -42,6 +43,8 @@ export class ConnectorPollClient {
   // Whether it listed the bots; one sent before the cloud said it takes pages leaves them out.
   private botsSaid = false
   private hadHello = false
+  // The shares that hello listed, and those of them the cloud holds.
+  private shares = { listed: new Set<string>(), held: new Set<string>() }
   // Hellos go one at a time, so a late answer never replaces a newer revision.
   private saying: Promise<ConnectorFailure | null> = Promise.resolve(null)
   private readonly pollBackoff = new pollControl.ConnectorPollBackoff()
@@ -66,7 +69,7 @@ export class ConnectorPollClient {
     this.seam = options.seam
     this.transport = options.transport
     this.random = options.random ?? Math.random
-    this.host = options.machine.conversationHost()
+    this.host = { ...options.machine.conversationHost(), account: options.events.account }
     this.wake = new ConnectorWakePolls(options, this.random, this.stopped.signal)
     this.deliveries = new ConnectorDeliveryAcks({
       seam: this.seam,
@@ -120,7 +123,11 @@ export class ConnectorPollClient {
    */
   sayChanged(): void {
     // Checked once the hello in flight lands: a change during the first one is not left to the next cycle.
-    const say = () => (this.helloRev === null ? null : this.helloIfOwed())
+    const say = async () => {
+      // A refused poll keeps its hello, but the cloud's Retry-After holds for a new one too.
+      await this.pollBackoff.waitFloor(this.stopped.signal)
+      return this.helloRev === null ? null : this.helloIfOwed()
+    }
     this.saying = this.saying.then(say, say)
     // Waiting out a 409's spread or suspended rehello: the next cycle says it now.
     this.respread.cut()
@@ -160,6 +167,32 @@ export class ConnectorPollClient {
       this.stopped.signal,
       10_000
     )
+  }
+
+  /** Which of these shares the cloud holds, once it took a hello listing them; none when that takes too long.
+   *  One it didn't hold last time is asked for again, now rather than after a retry's wait. */
+  async sharesHeld(shareIds: readonly string[]): Promise<string[]> {
+    if (this.helloRev === null) {
+      // Cut off since: another computer may have taken this one's place, so only a new hello tells.
+      this.shares = { listed: new Set(), held: new Set() }
+    }
+    const { listed, held } = this.shares
+    const missing = shareIds.filter((id) => !held.has(id))
+    if (missing.length > 0) {
+      // Only what was listed and not held needs the same hello again; anything new changes it anyway.
+      if (missing.filter((id) => listed.delete(id)).length > 0) {
+        this.helloSaid = ''
+      }
+      this.pollBackoff.cut()
+      this.sayChanged()
+    }
+    await this.pollBackoff.waitForegroundUntil(
+      () => shareIds.every((id) => this.shares.listed.has(id)),
+      () => this.saying,
+      this.stopped.signal,
+      SHARES_HELD_WAIT_MS
+    )
+    return this.stopped.signal.aborted ? [] : shareIds.filter((id) => this.shares.held.has(id))
   }
 
   /** Resolves after the current hello and all work settle, or once stopped. */
@@ -288,6 +321,7 @@ export class ConnectorPollClient {
     await this.eventRequests.waitForRetry()
     this.pollBackoff.clearForegroundHello()
     const { machine, events } = this.options
+    await machine.sharesSaved?.()
     const said = connectorHelloSaid(machine, this.features)
     const saidJson = JSON.stringify(said)
     if (this.helloRev !== null && saidJson === this.helloSaid && !events.needsSnapshot) {
@@ -310,6 +344,11 @@ export class ConnectorPollClient {
     }
     this.helloSaid = saidJson
     this.botsSaid = said.bots !== null
+    const listed = said.bots?.flatMap((bot) => bot.sharedWith?.map((share) => share.shareId) ?? [])
+    // An older cloud that knows shares doesn't say: taking the hello stands for all it listed.
+    const knowsShares = answer.features?.includes(CONNECTOR_CLOUD_BOT_SHARES_FEATURE)
+    const held = answer.sharesHeld ?? (knowsShares ? listed : [])
+    this.shares = { listed: new Set(listed), held: new Set(held) }
     this.hadHello = true
     this.features = new Set(answer.features)
     const current = this.helloRev !== null

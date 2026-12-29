@@ -6,7 +6,11 @@ import {
   withUnsavedTexts
 } from '../../../shared/workspace-session/repeated-editor-files'
 import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  PersistedOpenFile,
+  WorkspaceSessionState
+} from '../../../shared/workspace-session/workspace-session-state-types'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 
 function mergeDirtyEditorFiles(
   base: NonNullable<WorkspaceSessionState['openFilesByWorktree']>,
@@ -21,6 +25,10 @@ function mergeDirtyEditorFiles(
     Object.entries(base).map(([wsKey, files]) => [wsKey, files.map((file) => ({ ...file }))])
   )
   for (const [wsKey, files] of entries) {
+    // A server's floating tabs are never shown here, so windows recover the text at start.
+    const recovery: Partial<PersistedOpenFile> = isFloatingWorkspaceId(wsKey)
+      ? { fromProjectMove: true, workspaceMissing: true }
+      : {}
     for (const file of files) {
       if (file.dirtyDraftContent === undefined) {
         continue
@@ -31,11 +39,16 @@ function mergeDirtyEditorFiles(
         // The overlay's draft replaces the tab's own, which is an older save of it.
         const tab = omitStoredFields(bucket[idx]!, ['dirtyDraftContent', 'lastKnownDiskSignature'])
         bucket[idx] = withUnsavedTexts(
-          { ...tab, runtimeEnvironmentId: environmentId },
+          {
+            ...tab,
+            runtimeEnvironmentId: environmentId,
+            ...(file.fromProjectMove ? { fromProjectMove: true } : {}),
+            ...recovery
+          },
           unsavedDraftFiles([file])
         )
       } else {
-        bucket.push({ ...file, runtimeEnvironmentId: environmentId })
+        bucket.push({ ...file, runtimeEnvironmentId: environmentId, ...recovery })
       }
     }
   }

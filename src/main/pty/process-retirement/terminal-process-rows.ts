@@ -2,18 +2,18 @@
 
 import { runProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
-import { loadLibprocAddon } from '../../../shared/process-observation/darwin/libproc-addon'
-import { hasNativeReadSlot } from '../../../shared/process-observation/darwin/libproc-native-reads'
-import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
+import { loadLibprocAddon } from '#shared/process-observation/darwin/libproc-addon'
+import { hasNativeReadSlot } from '#shared/process-observation/darwin/libproc-native-reads'
+import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
 import {
   inProcessSliceMs,
   runPsInProcess
-} from '../../../shared/process-observation/darwin/libproc-process-table'
+} from '#shared/process-observation/darwin/libproc-process-table'
 import {
   parseShellForegroundRows,
   type ProcessTableRow
-} from '../../../shared/process-observation/tables/process-table-snapshot'
-import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
+} from '#shared/process-observation/tables/process-table-snapshot'
+import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
 
 const PS_TIMEOUT_MS = 3_000
 const PS_MAX_OUTPUT_BYTES = 256 * 1024

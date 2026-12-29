@@ -2,7 +2,7 @@ import { basename, isAbsolute, relative, sep } from 'node:path'
 import {
   buildParcelWatcherIgnoreOptions,
   type ParcelWatcherIgnoreOptions
-} from '../../ipc/filesystem/watchers/filesystem-watcher-ignore'
+} from '../../filesystem/watcher-process/filesystem-watcher-ignore'
 import { DEV_FOLDER_SKIPPED_DIRECTORIES } from '../artifacts/plugin-content-hash'
 
 // Why these: the dev tree hash and plugin serving never read them, so their churn is not an edit.

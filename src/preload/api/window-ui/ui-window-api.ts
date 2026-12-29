@@ -1,3 +1,4 @@
+import type { AgentShortcutContext } from '#shared/keybindings/keybinding-feature-gates'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
@@ -78,6 +79,7 @@ export type UiWindowApi = {
   markPlainTextContextMenuTarget: () => void
   setTerminalInputFocused: (focused: boolean) => void
   setFloatingFocus: (state: { panelFocused: boolean; terminalFocused: boolean }) => void
+  setAgentShortcutContext: (context: AgentShortcutContext | null) => void
   setShortcutRecorderFocused: (focused: boolean) => void
   setSandboxedFrameFocused: (focused: boolean) => void
   onRichMarkdownContextCommand: (

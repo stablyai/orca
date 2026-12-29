@@ -1,6 +1,7 @@
 const VSCODE_LAUNCHER_NAMES = new Set(['code', 'code-insiders', 'code - insiders'])
 const CURSOR_LAUNCHER_NAMES = new Set(['cursor', 'grok-build'])
 const WINDOWS_ABSOLUTE_PATH = /^(?:[a-z]:[\\/]|\\\\)/i
+const HOME_RELATIVE_PATH = /^~[\\/]/
 const CURSOR_MAC_BUNDLE_CODE_CLI =
   /\/(?:Cursor|Grok Build)\.app\/Contents\/Resources\/app\/bin\/code$/i
 const ZED_MAC_BUNDLE_CLI = /\/Zed[^/]*\.app\/Contents\/MacOS\/cli$/
@@ -54,6 +55,9 @@ export function isRemoteSshEditorCommand(command: string | undefined): boolean {
     return getRemoteSshEditorKind(unquoted) !== null
   }
 
-  const isAbsolutePath = unquoted.startsWith('/') || WINDOWS_ABSOLUTE_PATH.test(unquoted)
-  return isAbsolutePath && getRemoteSshEditorKind(unquoted) !== null
+  const isPathLike =
+    unquoted.startsWith('/') ||
+    WINDOWS_ABSOLUTE_PATH.test(unquoted) ||
+    HOME_RELATIVE_PATH.test(unquoted)
+  return isPathLike && getRemoteSshEditorKind(unquoted) !== null
 }

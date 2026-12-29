@@ -1,4 +1,4 @@
-import type { BotRowLine } from '../../../../src/shared/bots/bot-row-line'
+import type { BotRowLine } from '../../../../src/shared/bots/sidebar/bot-row-line'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
@@ -78,6 +78,7 @@ function sameBotRowLine(a: BotRowLine | null, b: BotRowLine | null): boolean {
       return (
         b.kind === 'activity' &&
         a.text === b.text &&
+        a.isMessage === b.isMessage &&
         a.at === b.at &&
         a.paneKey === b.paneKey &&
         a.place?.source === b.place?.source &&

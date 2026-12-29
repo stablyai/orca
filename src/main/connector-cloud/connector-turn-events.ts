@@ -50,7 +50,7 @@ const EVENTS_BUDGET_BYTES = CONNECTOR_CLIENT_LIMITS.maxRequestBytes - 1024
 type TurnEnded = Extract<ConnectorEvent, { kind: 'turn-ended' }>
 
 /** The reply outbox's journal, the kill switch's /replies post, and a cold start's wake. */
-export type ConnectorTurnEventsReplies = Pick<ConnectorReplyClient, 'post' | 'hostName'> & {
+type ConnectorTurnEventsReplies = Pick<ConnectorReplyClient, 'post' | 'hostName'> & {
   journal: () => ConnectorReplyJournal | null
   /** Whether anything is owed changed, e.g. a cold start's filled rows. */
   onOwed: () => void
@@ -69,8 +69,6 @@ const isTurnEnded = (event: ConnectorEvent): event is TurnEnded => event.kind ==
 // Reply events are the journal's rows in transit: never trimmed, never stored here.
 const isLive = (event: ConnectorEvent): boolean =>
   event.kind !== 'turn-ended' && event.kind !== 'snapshot' && event.kind !== 'reply'
-
-export { capUtf8 } from './connector-snapshot'
 
 /** As many leading events as fit in one request, and at least one. */
 function eventsHeadSize(events: readonly ConnectorEvent[]): number {

@@ -8,7 +8,7 @@ const appStateListeners = new Set<() => void>()
 let currentAppState: AppStateStatus | null = null
 let appStateSubscription: ReturnType<typeof AppState.addEventListener> | null = null
 
-function subscribeToAppState(listener: () => void): () => void {
+export function subscribeToAppState(listener: () => void): () => void {
   appStateListeners.add(listener)
   if (!appStateSubscription) {
     currentAppState = currentAppStateStatus()

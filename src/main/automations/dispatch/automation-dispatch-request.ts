@@ -23,11 +23,7 @@ import type {
 } from '../ownership/run-target-resolution'
 import type { AutomationBotRunTarget } from '../bot-run-target'
 import { withAutomationRerunContext } from '../automation-rerun'
-import {
-  canDispatchTo,
-  describeScheduledRefusal,
-  describeStoppedWslDistroRefusal
-} from './dispatch-refusal'
+import { canDispatchTo, describeScheduledRefusal, describeWslRefusal } from './dispatch-refusal'
 import { describeExistingWorkspaceIndexLockRefusal } from './existing-workspace-index-lock'
 import {
   automationRunFailure,
@@ -39,13 +35,11 @@ import {
 } from '../ownership/orcad-fenced-automation'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
 
-export { AutomationDispatchCancelledError }
-
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
 type DispatchContext = Pick<
   AutomationLaunchContext,
-  'runPrecheck' | 'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
+  'runPrecheck' | 'finishPrecheck' | 'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
 > & {
   store: Store
   runs: CancellableRunWriter
@@ -151,9 +145,8 @@ export async function requestAutomationDispatch(
   if (refusal || !target.ok) {
     return refuse(refusal ?? automationRunFailure('noDispatchHost'))
   }
-  // The distro may have stopped since the tick decided; a manual run may start it.
-  const stopped =
-    run.trigger === 'scheduled' ? await describeStoppedWslDistroRefusal(ctx.store, target) : null
+  // The distro may have stopped since the tick decided.
+  const stopped = await describeWslRefusal(ctx.store, automation, run.trigger, target)
   if (stopped) {
     return refuse(stopped)
   }

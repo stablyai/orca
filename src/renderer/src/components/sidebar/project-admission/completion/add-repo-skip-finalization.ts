@@ -1,7 +1,7 @@
 import {
   revealRepoInProjectFilter,
   type ProjectFilterRevealState
-} from '../../worktree-list/controls/project-filter-reveal'
+} from '@/lib/workspace/sidebar-visibility/project-filter-reveal'
 
 export type AddRepoSkipFinalizationState = ProjectFilterRevealState & {
   activeRepoId: string | null

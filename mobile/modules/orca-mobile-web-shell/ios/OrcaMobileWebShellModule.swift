@@ -77,8 +77,8 @@ public class OrcaMobileWebShellModule: Module {
       presentImageShareSheet(url: url, from: presenter)
     }.runOnQueue(.main)
 
-    AsyncFunction("saveImageToPhotos") { (url: URL, _: String, promise: Promise) in
-      saveImageToPhotoLibrary(url: url, promise: promise)
+    AsyncFunction("saveImageToPhotos") { (url: URL, mime: String, promise: Promise) in
+      saveImageToPhotoLibrary(url: url, mime: mime, promise: promise)
     }
 
     View(OrcaMobileWebShellView.self) {

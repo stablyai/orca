@@ -5,7 +5,7 @@ import {
 import { wslStopWindowKey } from '../../wsl/discovery/wsl-distro-stop-window'
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import {
   acquireSkillInstallLock,
   reclaimDeadSkillInstallLocks,

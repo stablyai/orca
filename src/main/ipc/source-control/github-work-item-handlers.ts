@@ -21,7 +21,7 @@ import {
   getGitHubRepoConnectionId,
   readGitHubRepoUnlessWslStopped,
   type GitHubRepoScopedArgs
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
 // A sidebar card's issue retry is a background read too, so the refusal can't promise one.
@@ -37,6 +37,7 @@ export function registerGitHubWorkItemHandlers(
       args: {
         repoPath: string
         repoId?: string | null
+        repoOwnerExecutionHostId?: string
         sourceContext?: TaskSourceContext | null
         number: number
         ownerRepo?: GitHubOwnerRepo
@@ -161,6 +162,8 @@ export function registerGitHubWorkItemHandlers(
         number: number
         type: 'issue' | 'pr'
         preview?: boolean
+        speculative?: boolean
+        omitMergeSettings?: boolean
         /** A submit, pasted link or Refresh may start a stopped WSL distro. */
         wakeWslDistro?: boolean
       }
@@ -174,7 +177,11 @@ export function registerGitHubWorkItemHandlers(
           args.type,
           getGitHubRepoConnectionId(repo),
           getGitHubLocalGitOptionArgs(store, repo)[0],
-          { preview: args.preview === true }
+          {
+            preview: args.preview === true,
+            speculative: args.speculative === true,
+            omitMergeSettings: args.omitMergeSettings === true
+          }
         )
       return readGitHubRepoUnlessWslStopped(store, repo, read, {
         wake: args.wakeWslDistro === true

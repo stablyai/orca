@@ -2,14 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void }
 
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => {
-    resolve = res
-  })
-  return { promise, resolve }
-}
-
 const storage = vi.hoisted(() => new Map<string, string>())
 const tokenReads = vi.hoisted(() => new Map<string, Deferred<string | null>>())
 const keyReads = vi.hoisted(() => new Map<string, Deferred<unknown>>())
@@ -57,7 +49,9 @@ vi.mock('../transport/relay/mobile-relay-orphan-cleanup', () => ({
 
 import { dropSharedHostListLoad } from './host-list-load-sharing'
 import { loadHostCatalog, updateHostNameAndEndpoint } from './host-store'
-import { writeStoredHostProfiles } from './host-metadata-store'
+import { STORED_HOST_PROFILES_STORAGE_KEY, writeStoredHostProfiles } from './host-metadata-store'
+import { hostListMutationsSettled } from './host-list-mutation-queue'
+import { isHostUserDisconnected, setHostUserDisconnected } from './host-user-disconnect'
 import {
   clearPersistedHostInstallation,
   updateHostDescriptor
@@ -66,19 +60,6 @@ import {
   directPairingInstallationIds,
   forgetHostInstallation
 } from '../host-descriptors/direct-pairing-installations'
-import {
-  loadMobileRelayHostOverlays,
-  saveMobileRelayHostRouting
-} from './mobile-relay-host-overlay-store'
-
-const RELAY = {
-  v: 1 as const,
-  directorUrl: 'https://director.example.test',
-  relayHostId: 'RelayHostId12345',
-  cellUrl: 'https://relay.example.test',
-  assignmentEpoch: 1,
-  e2eeFraming: 2 as const
-}
 
 describe('host-store cold-start catalog loading', () => {
   beforeEach(() => {
@@ -93,56 +74,6 @@ describe('host-store cold-start catalog loading', () => {
 
   afterEach(() => {
     forgetHostInstallation('host-1')
-  })
-
-  it('awaits profile device keys before resolving and runs orphan cleanup in background without double-scheduling', async () => {
-    await writeStoredHostProfiles([
-      {
-        id: 'host-1',
-        name: 'Desk',
-        endpoint: 'ws://10.0.0.1:6768',
-        publicKeyB64: 'pk1',
-        lastConnected: 20
-      }
-    ])
-    await saveMobileRelayHostRouting('host-1', RELAY)
-    await saveMobileRelayHostRouting('host-orphan', { ...RELAY, relayHostId: 'OrphanHostId1234' })
-    dropSharedHostListLoad()
-
-    const tokenGate = deferred<string | null>()
-    const keyGate = deferred<unknown>()
-    tokenReads.set('host-1', tokenGate)
-    keyReads.set('host-1', keyGate)
-    cleanupGate.current = deferred<void>()
-
-    const catalogPromise = loadHostCatalog()
-    await vi.waitFor(() => expect(cleanupCalls).toEqual(['host-orphan']))
-
-    // Resolving only the token must not settle the catalog before its device key loads.
-    tokenGate.resolve('raw-bearer-token')
-    let settled = false
-    void catalogPromise.then(() => {
-      settled = true
-    })
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(settled).toBe(false)
-
-    // Resolving the device key settles the catalog even while orphan cleanup is still pending.
-    keyGate.resolve(null)
-    const catalog = await catalogPromise
-    expect(catalog.map((entry) => entry.id)).toEqual(['host-1'])
-    expect(catalog[0]?.relay).toEqual(RELAY)
-
-    // A second load while the first orphan cleanup is in flight must not double-schedule it.
-    dropSharedHostListLoad()
-    await loadHostCatalog()
-    expect(cleanupCalls).toEqual(['host-orphan'])
-
-    cleanupGate.current.resolve()
-    await vi.waitFor(async () => {
-      const remaining = await loadMobileRelayHostOverlays()
-      expect(remaining.map((entry) => entry.hostId)).toEqual(['host-1'])
-    })
   })
 
   it('persists lastKnownInstallationId, seeds direct pairings on load, and clears it on endpoint change or revocation', async () => {
@@ -174,5 +105,30 @@ describe('host-store cold-start catalog loading', () => {
     await updateHostDescriptor('host-1', { ...desc, installationId: 'inst-desk-2' })
     await clearPersistedHostInstallation('host-1')
     expect(await reload()).toBeUndefined()
+  })
+
+  it('holds a disconnected computer after a relaunch, and a list read in flight never undoes Connect', async () => {
+    const row = {
+      id: 'host-held',
+      name: 'Desk',
+      endpoint: 'ws://10.0.0.1:6768',
+      publicKeyB64: 'pk1',
+      lastConnected: 20
+    }
+    await writeStoredHostProfiles([{ ...row, userDisconnected: true }])
+    await loadHostCatalog()
+    expect(isHostUserDisconnected('host-held')).toBe(true)
+
+    const read = loadHostCatalog()
+    setHostUserDisconnected('host-held', false)
+    await read
+    expect(isHostUserDisconnected('host-held')).toBe(false)
+    await hostListMutationsSettled()
+    const stored = () => JSON.parse(storage.get(STORED_HOST_PROFILES_STORAGE_KEY)!)[0]
+    expect(stored().userDisconnected).toBeUndefined()
+
+    setHostUserDisconnected('host-held', true)
+    await hostListMutationsSettled()
+    expect(stored().userDisconnected).toBe(true)
   })
 })

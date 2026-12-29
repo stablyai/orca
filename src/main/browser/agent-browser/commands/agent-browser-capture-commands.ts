@@ -77,7 +77,7 @@ export class AgentBrowserCaptureCommands {
         const wc = this.executor.requireTargetWebContents(target)
         try {
           return await captureFullPageScreenshot(wc, format === 'jpeg' ? 'jpeg' : 'png', () =>
-            this.executor.browserManager.holdPaintForScreenshot(target.webContentsId)
+            this.executor.browserManager.paintHolds.holdPaintForScreenshot(target.webContentsId)
           )
         } catch (error) {
           throw new BrowserError('browser_error', (error as Error).message)
@@ -94,7 +94,7 @@ export class AgentBrowserCaptureCommands {
   ): Promise<BrowserEvalResult> {
     // Capture the host's scope before the queue can run this command elsewhere.
     const bound = captureRemoteCliBrowserWorkBound()
-    return this.executor.enqueueTargetedCommand(
+    return this.executor.enqueueTargetedCommand<BrowserEvalResult>(
       worktreeId,
       browserPageId,
       async (_sessionName, target) => {
@@ -133,14 +133,17 @@ export class AgentBrowserCaptureCommands {
               `Browser page ${target.browserPageId} changed while evaluating; retry the command`
             )
           }
+          const origin = redactKagiSessionToken(wc.getURL())
+          const { value } = result
+          if (value === undefined) {
+            return { result: result.description ?? '', origin }
+          }
+          // Keep the desktop text contract and send even large results only once.
           return {
             result:
-              result.value !== undefined
-                ? typeof result.value === 'object' && result.value !== null
-                  ? JSON.stringify(result.value)
-                  : String(result.value)
-                : (result.description ?? ''),
-            origin: redactKagiSessionToken(wc.getURL())
+              typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value),
+            origin,
+            resultEncoding: typeof value === 'string' ? 'string' : 'json'
           }
         } catch (error) {
           if (error instanceof BrowserError) {

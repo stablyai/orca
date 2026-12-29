@@ -1,5 +1,6 @@
 // Resolve tab conversations through Session History so both surfaces share switch eligibility.
 
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
@@ -24,9 +25,9 @@ import {
 import { agentForksConversations } from '../../../../../shared/agent-launch/startup/agent-resume-argv'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { workerDispatchHidesChatResume } from './cli-chat-resume-worker-guard'
-import { resolveAiVaultTargetWorkspacePath } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-target'
-import type { AiVaultSessionListRequest } from '../../right-sidebar/ai-vault/scanning/ai-vault-session-list-request'
+import { workerDispatchHidesChatResume } from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
+import { resolveAiVaultTargetWorkspacePath } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
+import type { AiVaultSessionListRequest } from '@/lib/agent-session/history/ai-vault-session-list-request'
 import { resolveAiVaultPanelSessionListRequest } from '../../right-sidebar/ai-vault/scanning/ai-vault-panel-session-list-request'
 import { resolveAiVaultHostScopeDefaults } from '../../right-sidebar/ai-vault/scope/ai-vault-host-scope'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
@@ -66,7 +67,12 @@ export function resolvePaneResumeInNewChatOffer(
   pane: { worktreeId: string; paneKey: string }
 ): PaneResumeInNewChatOffer {
   const conversation = resolvePaneLastAgentConversation(state, pane, adoptsCliConversations)
-  if (!conversation || workerDispatchHidesChatResume(state, conversation)) {
+  if (
+    !conversation ||
+    // The row lookup behind this offer has no floating folder.
+    isFloatingWorkspaceId(conversation.worktreeId) ||
+    workerDispatchHidesChatResume(state, conversation)
+  ) {
     return null
   }
   const hostScope = resolveAiVaultHostScopeDefaults(

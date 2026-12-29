@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 type DiagnosticsRpcResult = { ok: true; value: { json: string } } | { ok: false; error: string }
 
@@ -20,12 +20,9 @@ export async function copyConnectorDiagnostics(
     toast.error(messages.exportFailed)
     return false
   }
-  try {
-    await window.api.ui.writeClipboardText(json)
-    toast.success(messages.copied)
-    return true
-  } catch (error: unknown) {
-    toast.error(messages.copyFailed, { description: describeClipboardWriteFailure(error) })
-    return false
-  }
+  return copyClipboardText({
+    text: json,
+    failureMessage: messages.copyFailed,
+    successMessage: messages.copied
+  })
 }

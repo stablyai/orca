@@ -1,7 +1,7 @@
 import type {
   MobileTerminalCreateOptions,
   OwnedMobileTerminalCreateOptions
-} from './mobile-terminal-create'
+} from './mobile-terminal-create-options'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type {
