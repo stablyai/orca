@@ -38,7 +38,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
     share: 'not-shared',
     callers: {
       phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'callerNavigation' }
+      teammate: { class: 'scoped', hostWindow: 'callerNavigation', member: true }
     },
     params: RevealParams,
     handler: async (
