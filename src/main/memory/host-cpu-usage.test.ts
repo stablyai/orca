@@ -1,6 +1,12 @@
 import os from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { computeHostCpuUsagePercent, sampleHostCpuUsage } from './host-cpu-usage'
+import {
+  computeHostCpuUsagePercent,
+  sampleDiagnosticsCpuUsage,
+  sampleHostCpuUsage
+} from './host-cpu-usage'
+
+const ROOT = '/sys/fs/cgroup'
 
 function cpu(user: number, idle: number, other: Partial<os.CpuInfo['times']> = {}): os.CpuInfo {
   return { model: 'CPU', speed: 0, times: { user, idle, nice: 0, sys: 0, irq: 0, ...other } }
@@ -54,4 +60,150 @@ it('returns unknown for missing, stationary, reset, overflowing or resized count
   expect(await sample([cpu(10, 10)], [cpu(Number.POSITIVE_INFINITY, 20)])).toBeNull()
   expect(await sample([cpu(0, 0)], [cpu(Number.MAX_SAFE_INTEGER, 1)])).toBeNull()
   expect(await sample([cpu(10, 10)], [cpu(20, 20), cpu(20, 20)])).toBeNull()
+})
+
+it('returns null instead of throwing when os.cpus fails', async () => {
+  vi.spyOn(os, 'cpus').mockImplementation(() => {
+    throw new Error('cpus unavailable')
+  })
+  await expect(sampleHostCpuUsage()).resolves.toBeNull()
+  vi.restoreAllMocks()
+  // The shared diagnostics sampler contains the same failure.
+  vi.spyOn(os, 'cpus').mockImplementation(() => {
+    throw new Error('cpus unavailable')
+  })
+  const result = sampleDiagnosticsCpuUsage(undefined, {
+    platform: 'darwin',
+    readFile: async () => {
+      throw new Error('missing')
+    },
+    exists: async () => false
+  })
+  await vi.runAllTimersAsync()
+  await expect(result).resolves.toEqual({ hostCpuUsagePercent: null })
+})
+
+it('returns null without touching os.cpus or container I/O when already aborted', async () => {
+  const cpus = vi.spyOn(os, 'cpus')
+  let reads = 0
+  const controller = new AbortController()
+  controller.abort()
+  await expect(sampleHostCpuUsage(controller.signal)).resolves.toBeNull()
+  const result = await sampleDiagnosticsCpuUsage(controller.signal, {
+    platform: 'linux',
+    readFile: async () => {
+      reads += 1
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+    },
+    exists: async () => false
+  })
+  expect(result).toEqual({ hostCpuUsagePercent: null })
+  expect(cpus).not.toHaveBeenCalled()
+  expect(reads).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('drops the result when the signal aborts while the container finish is awaiting', async () => {
+  const controller = new AbortController()
+  const MOUNT = `10 1 0:26 / ${ROOT} rw - cgroup2 cgroup2 rw\n`
+  const files: Record<string, string> = {
+    '/proc/1/environ': 'container=docker\0',
+    '/proc/1/cgroup': '0::/\n',
+    '/proc/self/mountinfo': MOUNT,
+    '/proc/1/ns/cgroup': 'cgroup:[4026532213]\n',
+    '/proc/self/ns/cgroup': 'cgroup:[4026532213]\n',
+    [`${ROOT}/cgroup.controllers`]: 'cpu memory\n',
+    [`${ROOT}/cpu.stat`]: 'usage_usec 0\n',
+    [`${ROOT}/cpu.max`]: '200000 100000\n',
+    [`${ROOT}/cpuset.cpus.effective`]: '0-1\n'
+  }
+  let statReads = 0
+  const pending = sampleDiagnosticsCpuUsage(controller.signal, {
+    platform: 'linux',
+    readFile: async (filePath: string) => {
+      if (filePath.endsWith('cpu.stat')) {
+        statReads += 1
+        if (statReads === 2) {
+          // Abort while finish() is inside its final counter read.
+          controller.abort()
+        }
+      }
+      const content = files[filePath]
+      if (content === undefined) {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+      }
+      return content
+    },
+    readLink: async (linkPath: string) => {
+      const target = files[linkPath]
+      if (target === undefined) {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+      }
+      return target.trim()
+    },
+    exists: async () => false,
+    nowNs: () => (statReads === 0 ? 0n : 1_000_000_000n)
+  })
+  await vi.runAllTimersAsync()
+  await expect(pending).resolves.toEqual({ hostCpuUsagePercent: null })
+  expect(statReads).toBe(2)
+})
+
+it('returns null as soon as the signal aborts a hanging container read', async () => {
+  const controller = new AbortController()
+  // A read that never settles: only an abort-aware race can make the sample return.
+  const hanging = new Promise<string>(() => {})
+  const pending = sampleDiagnosticsCpuUsage(controller.signal, {
+    platform: 'linux',
+    readFile: () => hanging,
+    readLink: () => hanging,
+    exists: async () => false
+  })
+  // Let beginContainerCpuSample reach its first hanging read, then abort.
+  await Promise.resolve()
+  await Promise.resolve()
+  controller.abort()
+  const result = await pending
+  expect(result).toEqual({ hostCpuUsagePercent: null })
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('does not surface an unhandled rejection when an abandoned read later fails', async () => {
+  const controller = new AbortController()
+  const unhandled: unknown[] = []
+  const onUnhandled = (reason: unknown): void => {
+    unhandled.push(reason)
+  }
+  process.on('unhandledRejection', onUnhandled)
+  try {
+    let rejectRead: (error: Error) => void = () => {}
+    const failing = new Promise<string>((_, reject) => {
+      rejectRead = reject
+    })
+    const pending = sampleDiagnosticsCpuUsage(controller.signal, {
+      platform: 'linux',
+      readFile: () => failing,
+      readLink: () => failing,
+      exists: async () => false
+    })
+    await Promise.resolve()
+    controller.abort()
+    await expect(pending).resolves.toEqual({ hostCpuUsagePercent: null })
+    // The abandoned read failing afterwards must be swallowed, not raised globally.
+    rejectRead(Object.assign(new Error('late EACCES'), { code: 'EACCES' }))
+    // Flush microtasks and one timer tick so any unhandled rejection would be reported.
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(unhandled).toEqual([])
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
+  }
+})
+
+it('resolves null immediately when the shared window is aborted', async () => {
+  const controller = new AbortController()
+  const pending = sampleHostCpuUsage(controller.signal)
+  controller.abort()
+  await expect(pending).resolves.toBeNull()
+  expect(vi.getTimerCount()).toBe(0)
 })
