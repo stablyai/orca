@@ -134,8 +134,12 @@ export function claimCombinedDiffView(
       const inherited = view && {
         ...view,
         sections: view.sections.map<DiffSection>((section) =>
-          stale.has(section) && hasUnsavedEdit(section)
-            ? { ...section, baselineStale: true }
+          stale.has(section)
+            ? {
+                ...section,
+                ...(hasUnsavedEdit(section) ? { baselineStale: true } : {}),
+                ...(section.diffResult ? { unreadSinceReopen: true } : {})
+              }
             : section
         ),
         loadedIndices: view.loadedIndices.filter((index) => !stale.has(view.sections[index]))
