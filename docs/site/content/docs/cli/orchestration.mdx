@@ -102,8 +102,14 @@ orca orchestration worker-start --task <taskId> --retry-of <dispatchId> --agent 
 Before retrying a write, check `worker-show --dispatch <dispatchId> --json`. For a local, supervised Claude chat,
 `result.toolCalls` lists the tool name (`tool_name`) and last recorded `status` for this attempt. A call can be
 `completed`, `failed`, `running` or explicitly `interrupted`. A last observation of `running` does not mean the
-worker is still alive. If the turn ended without a matching tool result or recorded interruption, the call
-is left out and coverage is partial. The journal cannot establish whether an external write took effect.
+worker is still alive. If a turn ended without a tool result or recorded interruption, the call is left out
+and coverage is partial.
+
+For background commands and agents, Claude can acknowledge the launch before the work finishes.
+The parent call shows the last recorded state of the linked task, which can still be `running` after
+the turn ends. When the journal identifies a launch but can't verify the outcome, the call is left out
+and coverage is partial. Older journals may have recorded only the initial reply for a command that
+moved to the background after a timeout. Check the destination before repeating a write.
 Claude's journal records when Orca first observed an entry. It has no tool start or finish times, so
 `started_at` and `finished_at` are omitted.
 
@@ -112,8 +118,8 @@ Claude's journal records when Orca first observed an entry. It has no tool start
 when the journal cannot be read or verified. Terminals, adopted dispatches, paired servers' cached status
 and Look Around sessions get `unavailable` with no list or counts. On the worker's host, a paired
 coordinator can check status across Runs but only sees tool outcomes for the Run it coordinates.
-Inspection includes up to 200 entries from the current chat, excluding subagents. Older servers may
-omit both fields.
+Inspection includes up to 200 entries from the current chat. It excludes calls made inside subagents.
+Older servers may omit both fields.
 
 When a worker stops at a permission prompt, the escalation names the prompt. Only a person can allow it, so carry on with other work until its closing message arrives; if it is holding up the task, deny it with a reason and the worker carries on another way:
 

@@ -6,6 +6,9 @@ import {
   agentSessionRecordFixture
 } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { backgroundTaskJournalBody } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { claudeToolBody } from '../../../../../claude/structured/journal/claude-structured-item-translation'
+import { subagentJournalBody } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   decodeWorkerOutputCursor,
@@ -124,6 +127,74 @@ it('reports a gap when a turn ends without a tool result or history clips the to
   expect(await read()).toMatchObject({
     toolCallSummary: { coverage: 'partial', running: 1 },
     toolCalls: [{ tool_name: 'Write', status: 'running' }]
+  })
+})
+
+it('does not mistake a background launch receipt for a successful write on retry', async () => {
+  const turnScope = { kind: 'turn', turnItemId: 'i2' } as const
+  const launch = (index: number, id: string, name = 'Bash', background = true) => ({
+    ...journalMessage(index),
+    turnScope,
+    body: claudeToolBody({
+      tool: { id, name, input: { run_in_background: background } },
+      result: { toolUseId: id, output: 'ok', failed: false }
+    })
+  })
+  const command = (index: number, id: string, state: 'blocked' | 'unverifiable' | 'done') => ({
+    ...journalMessage(index),
+    turnScope,
+    body: backgroundTaskJournalBody({
+      type: 'background-task',
+      taskId: `task-${id}`,
+      kind: 'command',
+      parentToolUseId: id,
+      label: 'private',
+      state
+    })
+  })
+  const items: AgentJournalRenderItem[] = [
+    taskMessage(),
+    {
+      ...journalMessage(2),
+      body: { kind: 'turn', turnId: 'a', state: 'completed', userItemId: 'i1' }
+    },
+    launch(3, 'tests'),
+    launch(4, 'wait', 'Bash', false),
+    launch(5, 'write'),
+    launch(6, 'review', 'Agent'),
+    command(7, 'tests', 'blocked'),
+    {
+      ...journalMessage(8),
+      turnScope,
+      body: subagentJournalBody({
+        type: 'subagent',
+        id: 'child',
+        run: 'review',
+        groupId: 'i2',
+        label: 'private',
+        background: true,
+        state: 'working'
+      })
+    }
+  ]
+  const read = (write?: 'unverifiable' | 'done') => {
+    installJournalHost({ items: write ? [...items, command(9, 'write', write)] : items })
+    return readStructuredToolCalls(SESSION_ID, TASK, false)
+  }
+  const tests = { tool_name: 'Bash', status: 'failed' }
+  const wait = { tool_name: 'Bash', status: 'completed' }
+  const review = { tool_name: 'Agent', status: 'running' }
+  expect(await read()).toMatchObject({
+    toolCallSummary: { coverage: 'partial', completed: 1, failed: 1, running: 1 },
+    toolCalls: [tests, wait, review]
+  })
+  expect(await read('unverifiable')).toMatchObject({
+    toolCallSummary: { coverage: 'partial' },
+    toolCalls: [tests, wait, review]
+  })
+  expect(await read('done')).toMatchObject({
+    toolCallSummary: { coverage: 'complete', completed: 2, failed: 1, running: 1 },
+    toolCalls: [tests, wait, { tool_name: 'Bash', status: 'completed' }, review]
   })
 })
 

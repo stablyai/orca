@@ -7,9 +7,17 @@ import {
 } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type {
   AgentJournalRenderItem,
+  AgentJournalToolCallItem,
   AgentJournalTurnLifecycleState
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { normalizeBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { normalizeSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import type {
+  NativeChatBackgroundTaskBlock,
+  NativeChatSubagentBlock
+} from '#shared/native-chat/native-chat-types'
+import { asPlainRecord } from '#shared/validation/plain-record'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { parseWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import { readJournalTurnOpenerRows } from '../../../../../../native-chat/agent-session-journal/items/journal-turn-opener-rows'
@@ -111,6 +119,95 @@ function dispatchTurns(
   return { turns, inputs }
 }
 
+type LinkedWork = NativeChatBackgroundTaskBlock | NativeChatSubagentBlock
+
+// A task is revised at its original position, which may be before the launch receipt.
+function indexLinkedWork(items: readonly AgentJournalRenderItem[]) {
+  type ByTurn = Map<string | undefined, LinkedWork | null>
+  const rows = new Map<string, ByTurn>()
+  for (const item of items) {
+    const { body, turnScope } = item
+    if (body.kind !== 'message' || body.role !== 'system' || !isRootAgentJournalItem(item)) {
+      continue
+    }
+    for (const block of body.blocks) {
+      if (block.type !== 'background-task' && block.type !== 'subagent') {
+        continue
+      }
+      if (
+        block.type === 'subagent' &&
+        (block.parentId !== undefined || (item.shortened && block.run?.endsWith('…')))
+      ) {
+        continue
+      }
+      const id = block.type === 'background-task' ? block.parentToolUseId : block.run
+      if (id?.trim()) {
+        const turnId = turnScope?.kind === 'turn' ? turnScope.turnItemId : undefined
+        const byTurn = rows.get(id) ?? new Map<string | undefined, LinkedWork | null>()
+        byTurn.set(turnId, byTurn.has(turnId) ? null : block)
+        rows.set(id, byTurn)
+      }
+    }
+  }
+  return (turnId: string, callId?: string) => {
+    const byTurn = callId ? rows.get(callId) : undefined
+    // A conflicting or turnless link cannot prove the outcome of this call.
+    return byTurn ? (byTurn.get(turnId) ?? null) : undefined
+  }
+}
+
+const BACKGROUND_TOOLS = new Set(['Bash', 'PowerShell', 'Agent', 'Task', 'Workflow'])
+
+const TASK_OUTCOMES = {
+  working: 'running',
+  waiting: 'running',
+  monitoring: 'running',
+  blocked: 'failed',
+  done: 'completed',
+  idle: 'interrupted',
+  unverifiable: undefined
+} satisfies Record<
+  NativeChatBackgroundTaskBlock['state'],
+  AgentJournalToolCallLifecycle | undefined
+>
+
+const AGENT_OUTCOMES = {
+  working: 'running',
+  completed: 'completed',
+  failed: 'failed',
+  stopped: 'interrupted',
+  idle: undefined,
+  unverifiable: undefined
+} satisfies Record<NativeChatSubagentBlock['state'], AgentJournalToolCallLifecycle | undefined>
+
+// Claude acknowledges a background launch before the work finishes.
+function completedCallStatus(
+  call: AgentJournalToolCallItem,
+  work: LinkedWork | null | undefined
+): AgentJournalToolCallLifecycle | undefined {
+  if (work === null) {
+    return undefined
+  }
+  const agent = call.name === 'Agent' || call.name === 'Task'
+  if (work?.type === 'background-task') {
+    if (agent && work.kind === 'command') {
+      return undefined
+    }
+    return TASK_OUTCOMES[normalizeBackgroundTaskState(work.state)]
+  }
+  const input = asPlainRecord(call.input)
+  const canLaunch = BACKGROUND_TOOLS.has(call.name)
+  const requested = canLaunch && input?.run_in_background === true
+  if (!work?.background && !call.backgroundLaunch && !requested) {
+    // A bounded input can have lost the launch flag. Clipping only the output is harmless.
+    return canLaunch && (!input || input.truncated === true) ? undefined : 'completed'
+  }
+  if (!work || (!agent && canLaunch) || work.outcomeBasis === 'stop-acknowledged') {
+    return undefined
+  }
+  return AGENT_OUTCOMES[normalizeSubagentState(work.state)]
+}
+
 function hasJournalGap(body: AgentJournalRenderItem['body']) {
   if (body.kind === 'message') {
     return body.blocks.some((block) => block.type === 'tool-call' || block.type === 'tool-result')
@@ -138,6 +235,7 @@ export async function readStructuredToolCalls(
   const items = page.items.slice(-STRUCTURED_JOURNAL_PAGE_LIMIT)
   const { openerIds } = await readJournalTurnOpenerRows(await host.journalReads(sessionId), items)
   const { turns, inputs } = dispatchTurns(items, openerIds, attempt)
+  const linkedWork = indexLinkedWork(items)
   const toolCalls: ToolCall[] = []
   const counts = { completed: 0, failed: 0, running: 0, interrupted: 0 }
   let gap = false
@@ -158,11 +256,12 @@ export async function readStructuredToolCalls(
       gap ||= hasJournalGap(call)
       continue
     }
-    const turnState =
-      item.turnScope?.kind === 'turn' ? turns.get(item.turnScope.turnItemId) : undefined
+    const turnId = item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
+    const turnState = turnId && turns.get(turnId)
     const status = agentJournalToolCallLifecycle(call)
     if (
       !isRootAgentJournalItem(item) ||
+      !turnId ||
       !turnState ||
       // Claude can settle a turn without writing the tool's result.
       (status === 'running' && turnState !== 'running') ||
@@ -181,8 +280,14 @@ export async function readStructuredToolCalls(
       gap = true
       continue
     }
-    counts[status]++
-    toolCalls.push({ tool_name: call.name, status })
+    const outcome =
+      status === 'completed' ? completedCallStatus(call, linkedWork(turnId, call.callId)) : status
+    if (!outcome) {
+      gap = true
+      continue
+    }
+    counts[outcome]++
+    toolCalls.push({ tool_name: call.name, status: outcome })
   }
   const reason =
     page.hasOlder || items.length !== page.items.length || continued
