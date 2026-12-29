@@ -155,7 +155,7 @@ function MobileMarkdownContent({
     onOpenFile !== undefined,
     streaming
   )
-  const text = content?.trim() ?? ''
+  const text = content ?? ''
   const { root, directives, cards } = useMobileMarkdownTree(
     text,
     renderVisual !== undefined,
@@ -173,7 +173,7 @@ function MobileMarkdownContent({
   const fade = useMobileMarkdownWordFade(root, growing, fadeWords)
   const anchors = useMobileMarkdownHeadingAnchors(root, scrollView, initialAnchor)
   const renderRemoteImage = useMemo(() => remoteImageRender(imageUrls), [imageUrls])
-  if (!text) {
+  if (!text.trim()) {
     return fallback ? (
       <MarkdownText selectable={rangeSelectable} style={styles.paragraph}>
         {fallback}
