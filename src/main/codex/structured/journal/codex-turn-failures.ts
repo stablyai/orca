@@ -6,6 +6,7 @@ import {
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   readCodexErrorInfo,
+  readCodexErrorMessage,
   readCodexTurnId,
   readCodexTurnStatus
 } from '../../app-server/codex-structured-thread-facts'
@@ -55,6 +56,17 @@ function failureText(payload: unknown): string | undefined {
 /** OpenAI's wordings: "The 'gpt-6' model is not supported…", "The model `gpt-6` does not exist…". */
 const REJECTED_MODEL =
   /(['"`])(?<named>[\w.:/-]{1,128})\1 model is not supported\b|\bmodel (['"`])(?<missing>[\w.:/-]{1,128})\3 does not exist\b/i
+
+// Codex can wrap a refusal in a disconnect and send the final frame as "other".
+const WRAPPED_SAFETY_REFUSAL =
+  /^stream disconnected before completion: [\w.:/-]{1,128} refused this request \(safety filter: (?:cyber_policy|bio_policy)(?: \u2014 |\))/
+
+function isWrappedSafetyRefusal(payload: unknown, code?: string): boolean {
+  return (
+    (code === 'other' || code === 'responseStreamDisconnected') &&
+    WRAPPED_SAFETY_REFUSAL.test(readCodexErrorMessage(payload) ?? '')
+  )
+}
 
 function rejectedModel(payload: unknown): string | undefined {
   const message = readRecord(readRecord(payload).error).message
@@ -189,12 +201,13 @@ export class CodexTurnFailures {
 
   private failure(payload: unknown, threadId: string, failureAt: number | undefined) {
     let info = readCodexErrorInfo(payload)
+    const reportedOther = info?.error === 'other'
     const key = scopeKey(threadId, readCodexTurnId(payload))
     const previous = key ? this.evidence.get(key) : undefined
     const text = failureText(payload)
     if (
       readRecord(payload).willRetry === false &&
-      info?.error === 'other' &&
+      reportedOther &&
       previous?.phase === 'retry' &&
       text !== undefined &&
       previous.text === digest(text)
@@ -215,6 +228,9 @@ export class CodexTurnFailures {
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
     const detail = providerDiagnostic(text ?? '', 'log')
+    if (reportedOther && isWrappedSafetyRefusal(payload, info?.error)) {
+      return agentSessionFailureFact('providerSafetyStopped', { detail })
+    }
     switch (info?.error ?? 'other') {
       case 'modelNotFound': {
         const model = rejectedModel(payload) ?? this.deps.model?.(threadId) ?? ''
