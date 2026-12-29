@@ -170,11 +170,6 @@ export const linearIssueSchema = linearIssueRowSchema.nullable()
 // Nullish comments mean no comments at the consumer, not a failed issue read.
 export const linearIssueCommentsSchema = detailCommentListSchema.nullish()
 
-// Drop malformed label elements so the picker cannot render undefined chips.
-export const githubRepoLabelsSchema = salvagingArray(z.string())
-
-export const githubAssignableUsersSchema = assignableUserListSchema
-
 // Picker identity/name/type are read unguarded; color has a row fallback.
 export const linearTeamStatesSchema = salvagingArray(
   z.looseObject({

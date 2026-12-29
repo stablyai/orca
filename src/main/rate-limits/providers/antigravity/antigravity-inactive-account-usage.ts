@@ -235,6 +235,7 @@ export async function fetchInactiveAntigravityAccountUsage(
 
     const privateEnv = buildInactiveAntigravityProbeEnv(runner.env, privateHome)
     const usageArgs = antigravityUsageArgsForVersion(runner.verifiedVersion)
+    const startedAt = now()
     const result = await runner.run(usageArgs, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
       env: privateEnv,
       cwd: privateHome
@@ -261,7 +262,7 @@ export async function fetchInactiveAntigravityAccountUsage(
       return { kind: 'error', refreshedCredentials }
     }
 
-    const projected = projectAntigravityUsageLimits(reading, now())
+    const projected = projectAntigravityUsageLimits(reading, startedAt)
     return {
       kind: 'ok',
       limits: {

@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, type BrowserWindow } from 'electron'
 import { clampEditorFontZoomLevel } from '../../../shared/editor/editor-font-zoom'
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
 import { resolveNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -14,7 +14,7 @@ import type {
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import { openAppWindow } from '../app-window-factory'
-import { appWindowByKey, appWindowOfKind, focusedFullWindow } from '../app-window-registry'
+import { appWindowByKey, focusedFullWindow } from '../app-window-registry'
 import { resolveMainWindowZoomLevel } from '../secondary-window-zoom'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import {
@@ -31,20 +31,6 @@ import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-qui
 import { watchBrowserWindowReadiness } from '../../browser/guest-lifecycle/browser-main-window-readiness'
 import { mainProcessState } from '../../startup/main-process-state'
 import { closingWindowQuitsApp } from '../../startup/quit/window-all-closed-quit-policy'
-
-function countOtherOpenBrowserWindows(window: BrowserWindow): number | null {
-  if (typeof BrowserWindow?.getAllWindows !== 'function') {
-    return null
-  }
-  const activityWindow = appWindowOfKind('activity')
-  let count = 0
-  for (const candidate of BrowserWindow.getAllWindows()) {
-    if (candidate !== window && candidate !== activityWindow && !candidate.isDestroyed()) {
-      count += 1
-    }
-  }
-  return count
-}
 
 export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly kind: SecondaryAppWindowKind
@@ -159,15 +145,13 @@ export function createSecondaryFullWindowOpener(deps: {
         quitClose.handleQuitClose(event)
         return
       }
-      const otherOpenWindowCount = countOtherOpenBrowserWindows(window)
       if (
         !closingInFlight.has(windowKey) &&
-        otherOpenWindowCount !== null &&
         closingWindowQuitsApp({
           platform: process.platform,
           isServeMode: mainProcessState.isServeMode,
           hasOpenedMainWindow: mainProcessState.hasOpenedMainWindow,
-          otherOpenWindowCount
+          closingWindow: window
         })
       ) {
         // Defer quit past this close event so before-quit freezes window-list.json while the pop-out is still open.
