@@ -37034,7 +37034,7 @@
     "snooze": {
       "until": "スヌーズ期限",
       "time": "時刻",
-      "pickLater": "後で時刻を選択",
+      "pickLater": "現在より後の時刻を選択",
       "untilTime": "{{time}} までスヌーズ",
       "action": "スレッドをスヌーズ",
       "menu": "スヌーズ",
@@ -37046,7 +37046,7 @@
       "inMinutes": "{{minutes}} 分後",
       "inHours": "{{hours}} 時間後",
       "inDays": "{{days}} 日後",
-      "wake": "スレッドを再開",
+      "wake": "スヌーズを解除",
       "woke": "再開済み",
       "section": "スヌーズ済み",
       "wokeFrom": "スヌーズから再開",
