@@ -30,6 +30,7 @@ for mode, want in SERVERS.items():
                 missing[arm] += not got
                 c['froze'] += i in dead or (m['seenGap'] > 1000 if got else arm != BASE)
                 c['blank'] += bool(got and m.get('seenBlank'))
+                c['pictures asked'] += (m or {}).get('asked', 0); c['pictures pushed'] += (m or {}).get('pushed', 0)
             for b in n['bad']:
                 if b.get('later'):
                     print('  LASTING', os.path.basename(p), os.path.basename(d), json.dumps(b)[:600])
@@ -39,6 +40,7 @@ for mode, want in SERVERS.items():
                 for q, w in zip(n['lines'], n['pos']):
                     for k, v in zip(('floods with repeats', 'floods with missing lines', 'floods with changed lines'), (q[1] + w[6] + w[13], q[2] + w[7], q[3])):
                         c[k] += v > 0
+                    c['floods with a jump after output that the app threw away'] += w[8] > 0
                     c['floods with odd lines at the end'] += sum(q[1:4]) > 0
                 for x in n.get('found', []):
                     print('  SELF-TEST', os.path.basename(p), os.path.basename(d), json.dumps(x)[:500])
@@ -93,7 +95,20 @@ for a in OTHERS:
         lost = sum(total[s, a, 'floods with missing lines'] for s in SERVERS)
         good.append(lost == 0)
         print('pass ' if lost == 0 else 'MISS ', a, 'floods with missing lines', lost)
+        for k in ('floods with changed lines', 'floods with a jump after output that the app threw away'):
+            here, there = (sum(total[s, x, k] for s in SERVERS) for x in (a, BASE))
+            good.append(here == 0)
+            print('pass ' if here == 0 else 'MISS ', a, k, here, 'against', there)
     if MIXED:
         print(a, 'NOT WORSE' if all(good) else 'WORSE' if any(clear) else 'NOT ANSWERED')
     else:
         print('ALL HOLD (look at every lasting one above)' if all(good) else 'MISSED')
+if TRIAL and KIND == 'drop':
+    # pairs-rule-together.txt, TRIAL: all servers together, since a trial has two jobs for each.
+    m, lo, hi = ends([st.mean(j['new']['ms']) / st.mean(j['old']['ms']) - 1 for j in every])
+    froze = {a: sum(total[s, a, 'froze'] for s in SERVERS) for a in floods}
+    n = floods['new'] + floods['old']
+    chance = sum(math.comb(floods['new'], k) * math.comb(floods['old'], froze['new'] + froze['old'] - k) for k in range(froze['new'], froze['new'] + froze['old'] + 1)) / math.comb(n, froze['new'] + froze['old'])
+    print(f"TRIAL output time, {len(every)} jobs: {m:+.1%} ({lo:+.1%} to {hi:+.1%}):", 'pass' if hi <= 0.05 else 'MISS')
+    print(f"TRIAL freezes: {froze['new']} against {froze['old']}:", 'pass' if froze['new'] <= froze['old'] else f'MORE, chance alone gives as many in {chance:.1%}')
+    for a in floods: print(f"TRIAL {a}: in 100 floods {100 * sum(total[s, a, 'pictures asked'] for s in SERVERS) / floods[a]:.1f} pictures asked, {100 * sum(total[s, a, 'pictures pushed'] for s in SERVERS) / floods[a]:.1f} pushed")

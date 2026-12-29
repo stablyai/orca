@@ -1,4 +1,4 @@
-PROPOSAL, NOT APPROVED, NOTHING STARTED. One counted run of everything together: the server of #89021 and the app of #91471.
+APPROVED by the coordinator with this size and these limits; the counted run starts only after a clean trial, see TRIAL. One counted run of everything together: the server of #89021 and the app of #91471.
 Written after the runs of pairs-rule-drop.txt were judged. All that is read, how it is read, the proof for each spot, VOID and the self-test are as at the end of that rule.
 
 BUILDS. main = the main that is merged into both PRs just before the build; both = that main with #89021 and #91471. "slow" servers as before: output 40 ms late. 324 = v1.4.324.
@@ -21,5 +21,27 @@ LIMITS, the same as before.
   main     at least 20 floods with repeats in part 1, or no verdict.
 Shown without a limit: pictures that the app asked for in 100 floods, main and both, since #91471 may ask up to three times in a row.
 
-KNOWN BEFORE THE RUN. One way to lose lines is left in the app: the server refuses a picture while more than 512 KB waits. If it happens in the run, it is a miss.
-A short trial of every server and pair comes first. It is not counted. Each part is judged once, when all its jobs have ended.
+CHANGED BEFORE ANY BUILD (no limit moved). The case that the first text named as left open, a refused picture while more than 512 KB waits, is closed in #91471: the app keeps the output and asks again.
+Also closed there: more than three pictures in a row, a shell that ends during the wait, held output drawn into a picture that is still being painted.
+Before the builds, random floods on the app's real code: 0 with lost lines in at least 5,000, with main on the same 5,000 beside it; a quarter each plain, scrolled up, shell ends during the wait, busy server.
+
+ONE LIMIT ADDED, before any build: both: 0 floods with a jump after output that the app itself threw away, in part 1, part 2 and the trial. The rule before this one gave these jumps a line of their own without a limit.
+They are lines that the user does not see during the flood. In the judged part 2 that line held 1,036 of 5,760 floods with main and 996 with the server of #89021 (part 1: 81 of 1,080 and 29 of 540), so "17 and 8
+floods with missing lines" left them out. #91471 now keeps the output there too (the queue behind a picture that the server pushed). For main, newapp and oldapp the line is shown, without a limit.
+Limit 0 for changed lines in part 2 is now also checked by the judge; it was in the rule, but only shown.
+
+TRIAL. Written before any build of it exists. It is not counted, but the counted run starts only if it is clean.
+  Natural: 6 jobs, 2 for each server, main and both, 4 sessions of 60 floods a job: 720 floods a build. python3 -I pairs.py drop <dir> --trial
+  Forced:  3 jobs, 1 for each server, the six sessions of part 1 with 9 floods each. python3 -I together.py <dir> --trial
+  CLEAN means all of these:
+    output time in the natural floods at most 5% more than main (upper end, one-sided 95%, over the 6 jobs together; the existing limit);
+    freezes over 1 s in the natural floods not more than main's. If there are more, but chance alone gives as many in at least 5% of cases, the same 6 jobs run once again and both halves together
+    decide: more than main is then not clean. No third time;
+    0 floods with missing or changed lines or such a jump with both, in either part, and every other limit of "both" and "oldapp" that has no interval
+    ("at least 20 floods with repeats on main" is for the counted run);
+    every session complete, with the proof of its pair.
+  Shown: pictures asked and pushed in 100 floods, main and both, in both parts, and the output time in the forced part.
+  Not clean: the counted run does not start.
+At most 16 jobs at once.
+Judges: together.py for part 1 (made from forced.py), pairs.py drop for part 2.
+Each part is judged once, when all its jobs have ended.
