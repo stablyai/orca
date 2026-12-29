@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import { formatAgentToolPreview } from '../../../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
@@ -42,8 +43,10 @@ export function useBotRowDetails(
   const down = useBotHostDown(bot.hostId)
   const offline = down !== null
   const description = useBotSoulDescription({ bot, folderPath: home.folderPath }, skipHostReads)
+  const showCurrentWork = useAppStoreKey('botSidebarView', (view) => view.showCurrentWork === true)
   const activity = useBotRowLine(bot, home, undefined, {
     ...options,
+    showCurrentWork,
     skipIdleTicks: true
   })
   return { workspaceId, hostLabel, down, offline, description, ...activity }

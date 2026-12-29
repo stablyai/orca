@@ -17,7 +17,8 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import { useAppStoreFields, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -26,6 +27,7 @@ import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces
 import { formatWaitTime } from '../../automations/bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../../../native-chat/NativeChatConnectorAskerTag'
 import {
+  currentBotWorkLine,
   selectBotRowLine,
   type BotRowLine,
   type BotRowPlace,
@@ -60,6 +62,7 @@ import { useBotUsageLimitStops } from '../../core/use-bot-usage-limit-stops'
 
 const NO_LINKS: NonNullable<FolderWorkspace['externalConversations']> = []
 const NO_ENTRIES: AgentStatusEntry[] = []
+const NO_WORKER_TITLES: string[] = []
 
 /** What the bot row's second line says, if anything. `needsYou`, where the caller reads the bot's
  *  Needs you count, is the count the line falls back to. */
@@ -70,6 +73,7 @@ export function useBotRowLine(
   options?: {
     readonly skipHostReads?: boolean
     readonly skipIdleTicks?: boolean
+    readonly showCurrentWork?: boolean
     readonly asks?: number
   }
 ): {
@@ -215,7 +219,29 @@ export function useBotRowLine(
     itemsNeedingYou: listedItems ?? undefined,
     now
   }
-  const line = selectBotRowLine(input, t)
+  const currentWork = options?.showCurrentWork && !skipHostReads && !bot.paused
+  const workerTitles = useAppStoreKeyWhen(
+    Boolean(currentWork && workers.working),
+    'agentStatusByPaneKey',
+    useShallow((statuses) =>
+      statusWorkers.flatMap((worker) => {
+        const status = workerStatuses.get(worker.id)
+        if (status !== 'working' && status !== 'monitoring') {
+          return []
+        }
+        const active = statuses.projection
+          .entries(worker.id, statuses)
+          .filter((entry) => entry.state === 'working' && !others.hasPane(entry.paneKey))
+        return active.length
+          ? active.map((entry) => getAgentRowPrimaryText(entry) || worker.displayName)
+          : [worker.displayName]
+      })
+    ),
+    NO_WORKER_TITLES
+  )
+  const preview = selectBotRowLine(input, t)
+  const line =
+    currentWork && !pairedServerAsk ? currentBotWorkLine(input, workerTitles, preview, t) : preview
   // What the line says where a badge already counts who needs the owner.
   const quietLine =
     line?.kind === 'needYouElsewhere'

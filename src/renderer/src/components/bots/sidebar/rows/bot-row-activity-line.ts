@@ -1,5 +1,7 @@
 // A bot row's second line on the desktop: the shared pick (`selectBotRowLine`) read from the window's
 // agent rows, as a workspace's agent row says them.
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import { newestBotActivity } from '#shared/bots/sidebar/bot-row-activity'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -40,6 +42,39 @@ function desktopRows(t: Translate): BotRowLineReader<DashboardAgentRow> {
       ),
     message: (row) => row.entry.lastAssistantMessage,
     at: (row) => getCompactAgentTimestamp(row)
+  }
+}
+
+export function currentBotWorkLine(
+  input: BotRowLineInput,
+  workerTitles: readonly string[],
+  preview: BotRowLine | null,
+  t: Translate
+): BotRowLine {
+  const running = input.rows.filter(
+    (row) => row.rowSource !== 'subagent' && row.state === 'working'
+  )
+  const active = newestBotActivity(running, (row) => row.entry.updatedAt)
+  const count = running.length + workerTitles.length
+  if (!count) {
+    if (preview?.kind === 'reading') {
+      return preview
+    }
+    return { kind: 'activity', text: t('bots.options.workIdle', 'Idle'), at: null, place: null }
+  }
+  const task = active
+    ? getAgentRowPrimaryText(active.entry) || desktopRows(t).status(active, input.now)
+    : workerTitles[0]
+  const title = task || t('bots.options.workRunning', 'Working')
+  return {
+    kind: 'activity',
+    text:
+      count === 1
+        ? title
+        : t('bots.options.workMore', '{{title}} · +{{more}} more', { title, more: count - 1 }),
+    paneKey: active?.paneKey,
+    at: null,
+    place: null
   }
 }
 
