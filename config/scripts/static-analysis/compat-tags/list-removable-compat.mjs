@@ -54,7 +54,7 @@ function capabilitiesIn(root, release, capabilities) {
   return capabilities.filter((_, index) => found.has(quoted[index]))
 }
 
-/** The first release of the oldest protocol that both the desktop and phones still accept from a host. */
+/** The release from which the oldest protocol still in use is accepted by the desktop app, Orca Web and the CLI. */
 function oldestAcceptedHost(root, constants, phoneConstants) {
   const protocol = Math.min(
     constants.MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
@@ -66,7 +66,7 @@ function oldestAcceptedHost(root, constants, phoneConstants) {
     )
   )
   if (!shipped.has(protocol)) {
-    throw new Error(`Add "Protocol ${protocol} shipped in <release>." to ${PROTOCOL}.`)
+    throw new Error(`Add "Protocol ${protocol} is accepted from <release>." to ${PROTOCOL}.`)
   }
   return { protocol, release: shipped.get(protocol) }
 }
