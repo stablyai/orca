@@ -37,31 +37,19 @@ function showClaudeThemeSyncOffer(): void {
     action: {
       label: translate('terminal.claudeThemeSyncOffer.accept', 'Match theme'),
       onClick: () => {
-        // Why confirm only after the write: a failed save must not claim the sync is on.
-        updateSettingsOrThrow({ claudeCodeThemeSync: true }).then(
-          () =>
-            toast.success(
-              translate('terminal.claudeThemeSyncOffer.accepted', 'Claude Code theme sync is on'),
-              {
-                description: translate(
-                  'terminal.claudeThemeSyncOffer.acceptedDescription',
-                  'New Claude Code sessions on this computer use your Orca theme.'
-                )
-              }
+        updateSettingsOrThrow({ claudeCodeThemeSync: true }).catch(() =>
+          toast.error(
+            translate(
+              'terminal.claudeThemeSyncOffer.failed',
+              'Could not turn on Claude Code theme sync'
             ),
-          () =>
-            toast.error(
-              translate(
-                'terminal.claudeThemeSyncOffer.failed',
-                'Could not turn on Claude Code theme sync'
-              ),
-              {
-                description: translate(
-                  'terminal.claudeThemeSyncOffer.failedDescription',
-                  'Turn it on in Settings.'
-                )
-              }
-            )
+            {
+              description: translate(
+                'terminal.claudeThemeSyncOffer.failedDescription',
+                'Turn it on in Settings.'
+              )
+            }
+          )
         )
       }
     },
