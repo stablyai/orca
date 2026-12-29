@@ -3881,7 +3881,8 @@
       "chooseSetupScript": "Выберите, нужно ли запускать скрипт настройки.",
       "projectUnavailableOnHost": "Проект этого элемента недоступен на этом хосте.",
       "searchFailed": "Ошибка поиска",
-      "selectedAgentDisabled": "Выбранный агент отключён. Выберите включённого агента перед созданием."
+      "selectedAgentDisabled": "Выбранный агент отключён. Выберите включённого агента перед созданием.",
+      "jiraLinkFailed": "Не удалось загрузить эту ссылку Jira. Очистите поле и вставьте её снова."
     },
     "projectTargets": {
       "hostsConfigured": "Настроено хостов: {{count}}"
@@ -6770,7 +6771,9 @@
       "create": "Создать",
       "fileInRow": "Где создать",
       "connectLinear": "Подключить Linear",
-      "source": "Создать в"
+      "source": "Создать в",
+      "linearTeamsFailed": "Не удалось загрузить команды Linear.",
+      "linearTeamsEmpty": "Команды Linear не найдены. Проверьте подключение к Linear на компьютере."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Пустой терминал"
