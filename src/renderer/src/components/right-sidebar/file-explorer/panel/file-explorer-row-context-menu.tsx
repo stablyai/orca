@@ -278,7 +278,8 @@ function FileExplorerRowActions({
       )}
       <OpenInContextSubmenu
         path={node.path}
-        isDirectory={node.isDirectory || undefined}
+        // Unfollowed folder links list as isDirectory: false, isSymlink: true, so leave their kind unset.
+        isDirectory={node.isDirectory ? true : node.isSymlink ? undefined : false}
         workspaceId={activeWorktreeId}
         owner={revealOwner}
       />

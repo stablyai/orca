@@ -1,6 +1,15 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import {
+  isRelayedWslMachineUnverified,
+  relayedWslHostOf
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import {
+  type ComposerHostPairing,
+  readComposerHostPairing
+} from '@/lib/workspace/creation/composer-host-pairing'
 import { toast } from 'sonner'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
@@ -48,10 +57,18 @@ export function createThreadOwnerChangeCheck(hostId: ExecutionHostId) {
   const host = parseRoutableExecutionHostId(hostId)
   const profile = useAppStore.getState().activeOrcaProfileId
   const registration = () =>
-    host?.kind === 'runtime' ? getRuntimeEnvironmentRegistration(host.environmentId) : undefined
+    host?.kind === 'runtime'
+      ? getRuntimeEnvironmentRegistration(pairingEnvironmentId(host.environmentId))
+      : undefined
   const owner = registration()
+  const relay = relayedWslHostOf(hostId)
   return () =>
-    !host || owner !== registration() || useAppStore.getState().activeOrcaProfileId !== profile
+    !host ||
+    owner !== registration() ||
+    (relay !== null && isRelayedWslMachineUnverified(relay.pairedEnvironmentId)) ||
+    (relay?.installationId !== undefined &&
+      relayedWslHostOf(hostId)?.installationId !== relay.installationId) ||
+    useAppStore.getState().activeOrcaProfileId !== profile
 }
 
 type ThreadLaunchOptions = {
@@ -63,6 +80,7 @@ type ThreadLaunchOptions = {
   quickTab?: 'terminal' | 'browser' | 'file'
   /** Where a thread without a project starts; absent follows the workspace in front. */
   projectlessHostId?: ExecutionHostId
+  projectlessPairing?: ComposerHostPairing
   launch?: Pick<
     LaunchAgentInNewTabArgs,
     | 'prompt'
@@ -119,6 +137,21 @@ export async function startThread(
         'threads.host',
         'Threads without a project are unavailable on this host. Start in an open workspace instead.'
       )
+    )
+  }
+  // A background retry may start after the machine chosen on the page has been replaced.
+  const pairing = readComposerHostPairing(
+    host.id,
+    destination ? undefined : options.projectlessPairing
+  )
+  if (!pairing.matches) {
+    throw new Error(
+      pairing.pending
+        ? translate('threads.hostPending', 'Wait for Orca to verify this host, then try again.')
+        : translate(
+            'startPage.hostChanged',
+            'This host changed. Choose a host again before sending.'
+          )
     )
   }
   const stale = createThreadOwnerChangeCheck(host.id)

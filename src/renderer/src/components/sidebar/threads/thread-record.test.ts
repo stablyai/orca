@@ -1,4 +1,5 @@
-import { rollbackReplacement } from './thread-history-writer'
+import { movedRecordLookup, sentRecords } from './thread-keys'
+import { restoreCompletion, rollbackReplacement, sameChoice } from './thread-history-writer'
 import { providerForSameTurn } from './thread-provider'
 import { expect, it } from 'vitest'
 import {
@@ -6,8 +7,6 @@ import {
   launchForPane,
   mergeThread,
   migrateThreadKeys,
-  movedRecordLookup,
-  sentRecords,
   tabRecord,
   transferTabChoice,
   type SavedThread
@@ -26,6 +25,26 @@ const session: SavedThread = {
   turn: 100,
   done: false
 }
+
+it('rolls back a failed snooze across background work without undoing a newer message', () => {
+  const before = { ...session, sentAt: 90 }
+  const choice = { ...before, snoozedUntil: 900, snoozeChangedAt: 220, completionAt: 220 }
+  const working = { ...session, turn: 300, at: 300 }
+  const latest = mergeThread(working, choice, undefined, 310, false)
+  expect(latest).toMatchObject({ snoozedUntil: 900, sentAt: 90 })
+  expect(sameChoice(latest, choice, before)).toBe(true)
+  expect(restoreCompletion(latest, before)).toMatchObject({
+    turn: 300,
+    reopenedAt: 310,
+    snoozedUntil: undefined
+  })
+  const messaged = mergeThread({ ...working, sentAt: 320 }, latest, undefined, 330, false)
+  expect(messaged.snoozedUntil).toBeUndefined()
+  expect(sameChoice(messaged, choice, before)).toBe(false)
+  const pending = { ...choice, key: 'provisional' }
+  expect(mergeThread(working, working, pending, 340, false).snoozedUntil).toBe(900)
+  expect(mergeThread(working, messaged, pending, 340, false).snoozedUntil).toBeUndefined()
+})
 
 it('keeps a same-turn Done choice when the provider ID arrives before the pane closes', () => {
   const pending = {
@@ -53,7 +72,14 @@ it('keeps a same-turn Done choice when the provider ID arrives before the pane c
     title: 'Updated question',
     at: 250
   })
-  expect(mergeThread(session, session, pending, 400, false).done).toBe(true)
+  const snoozed = { ...session, completionAt: 220, snoozeChangedAt: 220, snoozedUntil: 900 }
+  const earlierDone = { ...pending, completionAt: 210 }
+  expect(mergeThread(session, snoozed, earlierDone, 400, false).snoozedUntil).toBe(900)
+  const merged = mergeThread(session, snoozed, pending, 400, false)
+  expect(merged.done).toBe(true)
+  expect(merged.snoozedUntil).toBeUndefined()
+  const restored = { ...pending, done: false, reopenedAt: 400, completionAt: 400 }
+  expect(mergeThread(session, snoozed, restored, 450, false).snoozedUntil).toBeUndefined()
   expect(mergeThread({ ...session, turn: 500 }, session, pending, 500, false).done).toBe(false)
 })
 

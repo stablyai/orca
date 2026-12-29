@@ -45,6 +45,8 @@ import { WslMoveOrchestratorSidecar } from './orchestration/wsl-move-orchestrato
 import { pruneWslMoveOrchestratorRecords } from './orchestration/wsl-move-orchestrator-prune'
 import { recheckWslMovedDistros } from './orchestration/wsl-move-orchestrator-r38-recheck'
 import { WslMoveProjectOpenedThrottle } from './orchestration/wsl-move-project-opened-throttle'
+import { WslMoveOneAtATime } from './orchestration/wsl-move-one-at-a-time'
+import { WslMoveEveryDistroCheck } from './orchestration/wsl-move-every-distro-check'
 
 type Take = (record: WslMoveOrchestratorRecord) => WslMoveOrchestratorRecord
 
@@ -57,6 +59,8 @@ export class WslMoveOrchestrator {
   private readonly projectOpened = new WslMoveProjectOpenedThrottle()
   /** A wake that arrived while the distro was busy, run once the current step ends. */
   private readonly queued = new WslMoveOrchestratorQueuedWakes()
+  private readonly turns: WslMoveOneAtATime
+  private readonly everyDistro: WslMoveEveryDistroCheck
   private readonly toldOverADay = new Set<string>()
   private readonly inFlight = new Set<Promise<void>>()
   private disposed = false
@@ -64,6 +68,21 @@ export class WslMoveOrchestrator {
   constructor(private readonly ports: WslMoveOrchestratorPorts) {
     this.sidecar = new WslMoveOrchestratorSidecar(ports)
     this.timers = new WslMoveOrchestratorTimers(ports, (distro) => this.trigger(distro, 'timer'))
+    this.turns = new WslMoveOneAtATime(ports.schedule)
+    this.everyDistro = new WslMoveEveryDistroCheck(
+      ports,
+      () => {
+        this.retryLoad()
+        this.holdListedDistros()
+        return this.choicesLoaded
+      },
+      // A step under way already checks its distro.
+      async (distro) => {
+        if (!this.busy.has(wslMoveJournalKey(distro))) {
+          await this.trigger(distro, 'launch-check')
+        }
+      }
+    )
     this.adopt()
     this.holdListedDistros()
     void this.prune().catch((error: unknown) =>
@@ -120,6 +139,9 @@ export class WslMoveOrchestrator {
     }
     if (this.busy.has(key)) {
       this.queued.add(key, { distro, trigger, newHost })
+      if (trigger === 'user') {
+        this.turns.giveUp(key)
+      }
       return
     }
     if (
@@ -127,6 +149,10 @@ export class WslMoveOrchestrator {
       !this.projectOpened.take(key, trigger, this.ports.now())
     ) {
       return
+    }
+    if (trigger === 'launch-check') {
+      // Always runs; counted, so the window restoring the same project does not repeat it.
+      this.projectOpened.take(key, 'project-restored', this.ports.now())
     }
     await this.run(key, { distro, trigger, newHost })
   }
@@ -284,10 +310,19 @@ export class WslMoveOrchestrator {
     this.timers.resume(this.records, this.disposed)
   }
 
+  /** Once at launch, and when automatic moves come on: not only the open project's distro. */
+  async checkEveryDistro(): Promise<void> {
+    if (!this.disposed) {
+      await this.everyDistro.run()
+    }
+  }
+
   dispose(): void {
     this.disposed = true
     this.sidecar.cancelRetryNow()
     this.timers.cancelAll()
+    this.everyDistro.stop()
+    this.turns.giveUpAll()
   }
 
   private recordFor(key: string, distro: string): WslMoveOrchestratorRecord {
@@ -307,12 +342,17 @@ export class WslMoveOrchestrator {
 
   private step(key: string, wake: WslMoveOrchestratorWake): Promise<void> {
     const { distro, trigger, newHost } = wake
+    // Also a wake that resumes the move they asked for.
+    if (trigger === 'user' || this.recordFor(key, distro).userAsked) {
+      this.turns.takeAtOnce(key)
+    }
     // A step that waited for the user to step away checks again on its own timer (see away.ts).
     return runWslMoveOrchestratorStep(
       {
         ports: this.queued.withoutOwnConnects(this.ports),
         record: this.recordFor(key, distro),
         newHost,
+        ownTurn: () => this.turns.take(key),
         awayRecheck: trigger === 'timer' && this.timers.takeAwayRecheck(key),
         changedUnder: (seen) => this.changedUnder(key, seen),
         current: () => this.records.get(key),
@@ -321,7 +361,9 @@ export class WslMoveOrchestrator {
       },
       distro,
       trigger
-    ).then((end) => this.timers.afterStep(key, this.recordFor(key, distro), end, this.disposed))
+    )
+      .finally(() => this.turns.release(key))
+      .then((end) => this.timers.afterStep(key, this.recordFor(key, distro), end, this.disposed))
   }
 
   /** The user's own move from a project's menu ended: a parked choice no longer hides the replaced-distro check. */
