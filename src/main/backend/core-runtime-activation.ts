@@ -1,3 +1,4 @@
+import { isHostShuttingDown } from '../host/host-shutdown-state'
 import { startRestoredStatusSweep } from '../startup/pty-startup/desktop-terminal-restore'
 import type { CodexRuntimeHomeService } from '../codex-accounts/runtime-home-service'
 import { stopQuitService } from '../startup/quit/quit-service-stop'
@@ -367,7 +368,13 @@ export async function activateBackendRuntime(
     getLocalPtyProvider,
     host.windowRestoresTerminals,
     isDesktop
-      ? () => void startup.localPtyReady.then(() => startRestoredStatusSweep(runtime, profileStore))
+      ? () => {
+          void startup.localPtyReady.then(() => {
+            if (!isHostShuttingDown()) {
+              startRestoredStatusSweep(runtime, profileStore)
+            }
+          })
+        }
       : undefined
   )
 

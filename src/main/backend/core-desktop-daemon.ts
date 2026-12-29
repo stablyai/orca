@@ -1,3 +1,5 @@
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../daemon/launch/local-pty-startup-timeout'
 import { inspectRecordedRetainedCodexPanes } from '../codex/configuration/homes/codex-retained-pane-inspection'
 import {
   disconnectDaemon,
@@ -64,15 +66,12 @@ export function prepareDesktopDaemon(
   const services = startFirstWindowStartupServices({
     startDaemonPtyProvider: (signal) => timed('daemon', () => launch(signal)),
     startAgentHookServer: () => hooks.promise,
-    onDaemonError: reportDaemonError,
+    // An early adoption can fail before the profile installs the telemetry client.
+    onDaemonError: (error) => void profile.promise.then(() => reportDaemonError(error)),
     onAgentHookServerError: (error) =>
       console.error('[agent-hooks] Failed to start local hook server:', error)
   })
-  // A replacement core rebuilds terminal authority itself. Keep its startup watchdog alive during the bounded wait.
-  const progress = setInterval(() => onProgress?.('terminal-startup'), 15_000)
-  void services.localPtyReady.then(() => clearInterval(progress))
   registerCleanup(async () => {
-    clearInterval(progress)
     profile.resolve(null)
     hooks.resolve()
     await disconnectDaemon()
@@ -86,7 +85,17 @@ export function prepareDesktopDaemon(
     },
     async beforeRestore() {
       if (elevatedTerminalRestart || !host.windowRestoresTerminals) {
-        await timed('daemon-wait', () => services.localPtyProviderReady)
+        await timed('daemon-wait', async () => {
+          // Only a restoring core or elevation waits past the 12s window gate. Its watchdog allows 30s of silence.
+          const ready = services.localPtyProviderReady
+          for (const stage of ['daemon-still-starting', 'daemon-final-wait']) {
+            if ((await withTimeoutResult(ready, LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS / 3)).ok) {
+              return
+            }
+            onProgress?.(stage)
+          }
+          await ready
+        })
       }
       if (elevatedTerminalRestart && getDaemonProvider()) {
         const { signal, confirm } = elevatedTerminalRestart

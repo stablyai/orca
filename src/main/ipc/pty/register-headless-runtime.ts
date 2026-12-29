@@ -1,3 +1,4 @@
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import type { FirstWindowStartupServicesResult } from '../../startup/pty-startup/first-window-startup-services'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
@@ -67,7 +68,7 @@ export function registerHeadlessPtyRuntime(
     return hydrateLocalPtyRegistryAtBoot(store)
   }
   const hydrated = desktop.localPtyProviderReady.then(() =>
-    hydrateDesktopPtyRegistry(store, runtime)
+    isHostShuttingDown() ? undefined : hydrateDesktopPtyRegistry(store, runtime)
   )
   return windowRestoresTerminals ? Promise.race([hydrated, desktop.firstWindowReady]) : hydrated
 }
