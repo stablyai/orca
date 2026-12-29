@@ -28,12 +28,7 @@ export async function captureWslCheckpoint(
   const cleanHead = await resolveCleanHead(target)
   if (cleanHead !== null) {
     return {
-      commitOid: await captureHeadCheckpoint(
-        target,
-        checkpointRef,
-        cleanHead.head,
-        cleanHead.lfsFilters
-      ),
+      commitOid: await captureHeadCheckpoint(target, checkpointRef, cleanHead),
       gitCommonDir
     }
   }
@@ -108,7 +103,7 @@ export async function captureWslCheckpoint(
         )
       }
     }
-    await stageCheckpointFilesLfsSafe({
+    const unopenedFolders = await stageCheckpointFilesLfsSafe({
       target,
       topLevel,
       longPaths: [],
@@ -134,7 +129,7 @@ export async function captureWslCheckpoint(
     const commitOid = (
       await runCheckpointGit(target, commitArgs, {
         env,
-        stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters)}\n`,
+        stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters, unopenedFolders)}\n`,
         terminationBarrier: true
       })
     ).stdout.trim()
