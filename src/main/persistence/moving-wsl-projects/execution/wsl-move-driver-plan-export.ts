@@ -129,20 +129,14 @@ function isWholeMoveFailure(error: unknown): boolean {
 }
 
 /** Checked before the pause: no terminal is put to sleep only to find the move too large. */
-function assertFitsOncePaused(
-  { manifest }: WslMoveManifestExport,
-  agentTextBytes: WslMoveDriverDeps['agentTextBytes']
-): void {
-  assertWslMoveManifestFits(manifest, wslMovePauseGrowthBytes(manifest, agentTextBytes))
+function assertFitsOncePaused({ manifest }: WslMoveManifestExport): void {
+  assertWslMoveManifestFits(manifest, wslMovePauseGrowthBytes(manifest))
 }
 
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 export async function exportPlannedWslMove(
-  deps: Pick<
-    WslMoveDriverDeps,
-    'exportManifest' | 'crossProjectRows' | 'readCatalog' | 'agentTextBytes'
-  >,
+  deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'crossProjectRows' | 'readCatalog'>,
   args: {
     plan: WslMovePlan
     driveWorkspaces: WslMoveDriveWorkspaces
@@ -176,7 +170,7 @@ export async function exportPlannedWslMove(
   try {
     const whole = check(args.plan)
     if ('exported' in whole) {
-      assertFitsOncePaused(whole.exported, deps.agentTextBytes)
+      assertFitsOncePaused(whole.exported)
       return { plan: args.plan, exported: whole.exported }
     }
     const picked = Boolean(request.repoIds || request.folderWorkspaceIds)
@@ -205,7 +199,7 @@ export async function exportPlannedWslMove(
       // Blocked since the preview: the user is shown it staying before anything moves.
       return refusal('wsl_move_scope_changed')
     }
-    assertFitsOncePaused(exported, deps.agentTextBytes)
+    assertFitsOncePaused(exported)
     return { plan, exported }
   } catch (error) {
     if (error instanceof WholeWslMoveBlockedError) {

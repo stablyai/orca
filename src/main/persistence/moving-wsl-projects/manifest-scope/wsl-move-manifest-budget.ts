@@ -22,7 +22,7 @@ const WSL_MOVE_MANIFEST_MARGIN_BYTES = 16 * 1024
 export const WSL_MOVE_MANIFEST_REQUEST_BUDGET_BYTES =
   ORCAD_MIGRATION_REQUEST_PARAMS_BUDGET_BYTES - WSL_MOVE_MANIFEST_MARGIN_BYTES
 
-// The sleep fields the pause saves on each agent's record.
+// The pause saves the last prompt (up to 200 characters) and sleep fields on each agent's record.
 const PAUSE_GROWTH_PER_AGENT_BYTES = 1024
 // A few agents that have no record yet, and the window's own last save.
 const PAUSE_GROWTH_BASE_BYTES = 8 * 1024
@@ -42,22 +42,12 @@ export function wslMoveManifestRequestBytes(manifest: OrcadMigrationManifest): n
   return Buffer.byteLength(JSON.stringify({ manifest }), 'utf8')
 }
 
-/**
- * What the pause can add to a manifest exported before it. A finished agent's record holds no text
- * until Sleep saves its last prompt and answer, so `agentTextBytes` says how much its pane has.
- */
-export function wslMovePauseGrowthBytes(
-  manifest: OrcadMigrationManifest,
-  agentTextBytes: (paneKey: string) => number = () => 0
-): number {
+/** What the pause can add to a manifest exported before it. */
+export function wslMovePauseGrowthBytes(manifest: OrcadMigrationManifest): number {
   const records =
     manifest.payload.dormantState?.workspaceSession?.sleepingAgentSessionsByPaneKey ?? {}
-  return Object.entries(records)
-    .filter(([, record]) => !isPaneSleepRecord(record))
-    .reduce(
-      (bytes, [paneKey]) => bytes + PAUSE_GROWTH_PER_AGENT_BYTES + agentTextBytes(paneKey),
-      PAUSE_GROWTH_BASE_BYTES
-    )
+  const awake = Object.values(records).filter((record) => !isPaneSleepRecord(record)).length
+  return PAUSE_GROWTH_BASE_BYTES + awake * PAUSE_GROWTH_PER_AGENT_BYTES
 }
 
 /** Throws the user-facing refusal before a move is recorded, so nothing is fenced. */
