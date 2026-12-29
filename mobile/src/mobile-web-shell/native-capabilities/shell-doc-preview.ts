@@ -25,6 +25,59 @@ export function availableNativeGrants(grants: readonly string[]): readonly strin
     : grants.filter((grant) => grant !== BRIDGE_DOC_PREVIEW_VERB)
 }
 
+type DocPreviewEntrySnapshot = {
+  grantId: string
+  path: string
+  response: MobileDocPreviewResponse
+}
+
+function serveEntrySnapshot(
+  entry: DocPreviewEntrySnapshot | null,
+  request: MobileDocPreviewRequest
+): MobileDocPreviewResponse | null {
+  if (
+    entry?.grantId !== request.grantId ||
+    entry.path !== request.relativePath ||
+    entry.response.status !== 200
+  ) {
+    return null
+  }
+  const bytes = Buffer.from(entry.response.contentBase64, 'base64')
+  if (bytes.length !== entry.response.byteCount) {
+    return null
+  }
+  if (!request.range) {
+    return request.method === 'HEAD'
+      ? {
+          status: 200,
+          contentType: entry.response.contentType,
+          byteCount: bytes.length,
+          contentBase64: ''
+        }
+      : entry.response
+  }
+  const range = resolveDocPreviewRange(request.range, bytes.length)
+  if (!range) {
+    return {
+      status: 416,
+      contentType: entry.response.contentType,
+      byteCount: 0,
+      contentBase64: '',
+      contentRange: `bytes */${bytes.length}`
+    }
+  }
+  return {
+    status: 206,
+    contentType: entry.response.contentType,
+    byteCount: range.end - range.start + 1,
+    contentBase64:
+      request.method === 'HEAD'
+        ? ''
+        : bytes.subarray(range.start, range.end + 1).toString('base64'),
+    contentRange: `bytes ${range.start}-${range.end}/${bytes.length}`
+  }
+}
+
 export function createShellDocPreview(
   view: Pick<OrcaMobileWebShellViewHandle, 'openDocPreview' | 'closeDocPreview' | 'replyDocPreview'>
 ) {
@@ -40,7 +93,7 @@ export function createShellDocPreview(
     unsubscribe: (() => void)[]
     entryPath?: string
   } | null = null
-  let entry: { grantId: string; path: string; response: MobileDocPreviewResponse } | null = null
+  let entry: DocPreviewEntrySnapshot | null = null
 
   const close = async (grantId: string) => {
     if (active?.grantId === grantId) {
@@ -61,51 +114,6 @@ export function createShellDocPreview(
   const revoke = () => {
     if (active) {
       void close(active.grantId)
-    }
-  }
-  const serveEntrySnapshot = (
-    request: MobileDocPreviewRequest
-  ): MobileDocPreviewResponse | null => {
-    if (
-      entry?.grantId !== request.grantId ||
-      entry.path !== request.relativePath ||
-      entry.response.status !== 200
-    ) {
-      return null
-    }
-    const bytes = Buffer.from(entry.response.contentBase64, 'base64')
-    if (bytes.length !== entry.response.byteCount) {
-      return null
-    }
-    if (!request.range) {
-      return request.method === 'HEAD'
-        ? {
-            status: 200,
-            contentType: entry.response.contentType,
-            byteCount: bytes.length,
-            contentBase64: ''
-          }
-        : entry.response
-    }
-    const range = resolveDocPreviewRange(request.range, bytes.length)
-    if (!range) {
-      return {
-        status: 416,
-        contentType: entry.response.contentType,
-        byteCount: 0,
-        contentBase64: '',
-        contentRange: `bytes */${bytes.length}`
-      }
-    }
-    return {
-      status: 206,
-      contentType: entry.response.contentType,
-      byteCount: range.end - range.start + 1,
-      contentBase64:
-        request.method === 'HEAD'
-          ? ''
-          : bytes.subarray(range.start, range.end + 1).toString('base64'),
-      contentRange: `bytes ${range.start}-${range.end}/${bytes.length}`
     }
   }
   const isCurrentGrant = (grantId: string, client: RpcClient | null) => {
@@ -228,7 +236,7 @@ export function createShellDocPreview(
       try {
         const response: MobileDocPreviewResponse | null =
           request.relativePath === active?.entryPath
-            ? serveEntrySnapshot(request)
+            ? serveEntrySnapshot(entry, request)
             : await read(request, client, controller.signal)
         if (!controller.signal.aborted && isCurrentGrant(request.grantId, client)) {
           await view.replyDocPreview(
