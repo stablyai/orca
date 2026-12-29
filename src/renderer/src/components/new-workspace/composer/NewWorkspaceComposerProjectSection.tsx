@@ -1,3 +1,4 @@
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import React, { useMemo } from 'react'
 import { FolderPlus, LoaderCircle, PlugZap } from 'lucide-react'
 import type { AddRemoteHostMode } from '@/components/sidebar/host-admission/ssh/AddRemoteHostDialog'
@@ -47,6 +48,8 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   | 'onManageHosts'
 > & {
   disabled?: boolean
+  /** The start page's chips: its messages go under all of them, and × leaves the project. */
+  startPage?: Pick<StartPageComposerProps, 'noProject'>
   projectDescriptionId: string
   onAddProject: () => void
   onAddProjectEntryRequest?: (request: AddRepoDialogEntryRequest) => void
@@ -67,8 +70,10 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   selectedProjectName: string
 }
 
+// oxlint-disable-next-line complexity -- each branch shows one optional row of the same form.
 export function NewWorkspaceComposerProjectSection({
   disabled = false,
+  startPage,
   projectOptions = EMPTY_PROJECT_OPTIONS,
   selectedProjectId = null,
   onProjectChange,
@@ -137,6 +142,7 @@ export function NewWorkspaceComposerProjectSection({
         : undefined,
     [defaultAddProjectHostId, handleOpenRemoteHostDialog, onAddProjectEntryRequest]
   )
+  const noProject = startPage?.noProject
   const selectedProjectOptionId = getSelectedNewWorkspaceProjectOptionId(
     projectOptions,
     selectedProjectId,
@@ -221,9 +227,17 @@ export function NewWorkspaceComposerProjectSection({
             ) : (
               <ProjectCombobox
                 options={projectOptions}
-                value={selectedProjectOptionId}
+                value={noProject?.selected ? null : selectedProjectOptionId}
                 onValueChange={onProjectChange}
                 onValueSelected={focusNameInput}
+                onClear={
+                  noProject
+                    ? () => {
+                        noProject.onSelect()
+                        focusNameInput()
+                      }
+                    : undefined
+                }
                 onAddProject={comboboxAddProjectMenu ? undefined : onAddProject}
                 onManageProjects={() => {
                   onManageProjects(
@@ -233,8 +247,10 @@ export function NewWorkspaceComposerProjectSection({
                   )
                 }}
                 addProjectMenu={comboboxAddProjectMenu}
+                searchIn={startPage ? 'menu' : 'field'}
                 placeholder={
                   projectPlaceholder ??
+                  (noProject ? t('startPage.projectOrFolder', 'Project or folder') : undefined) ??
                   t('auto.components.NewWorkspaceComposerCard.dccd26d4e4', 'Choose project')
                 }
                 triggerClassName="h-9 w-full border-input text-sm focus:border-ring focus:ring-[3px] focus:ring-ring/50"
@@ -242,11 +258,11 @@ export function NewWorkspaceComposerProjectSection({
                 describedBy={projectDescriptionId}
               />
             )}
-            {projectError ? (
+            {!startPage && projectError ? (
               <p id={projectDescriptionId} className="wrap-anywhere text-[11px] text-destructive">
                 {projectError}
               </p>
-            ) : projectOptions.length === 0 ? (
+            ) : !startPage && projectOptions.length === 0 ? (
               <p id={projectDescriptionId} className="text-[11px] text-muted-foreground">
                 {emptyProjectMessage ??
                   t(
@@ -264,6 +280,11 @@ export function NewWorkspaceComposerProjectSection({
             </label>
             <WorkspaceRunTargetCombobox
               hostOptions={projectHostSetupOptions ?? []}
+              heading={
+                startPage
+                  ? t('auto.components.NewWorkspaceComposerCard.runOn', 'Run on')
+                  : undefined
+              }
               hostValue={selectedProjectHostSetupId ?? null}
               hostExecutionHostId={selectedRepoExecutionHostId}
               onHostChange={handleProjectHostSetupChange}
@@ -279,7 +300,7 @@ export function NewWorkspaceComposerProjectSection({
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
             />
-            {ephemeralVmRecipeError ? (
+            {!startPage && ephemeralVmRecipeError ? (
               <p className="whitespace-pre-line text-[11px] text-destructive">
                 {ephemeralVmRecipeError}
               </p>
@@ -287,10 +308,10 @@ export function NewWorkspaceComposerProjectSection({
           </div>
         ) : null}
       </div>
-      {!shouldShowRunTargetPicker && ephemeralVmRecipeError ? (
+      {!startPage && !shouldShowRunTargetPicker && ephemeralVmRecipeError ? (
         <p className="whitespace-pre-line text-2xs text-destructive">{ephemeralVmRecipeError}</p>
       ) : null}
-      {selectedRepoRequiresConnection && selectedRepoConnectionId ? (
+      {!startPage && selectedRepoRequiresConnection && selectedRepoConnectionId ? (
         <div
           role="status"
           aria-live="polite"

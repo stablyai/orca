@@ -5,6 +5,7 @@ import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { getComposerWorkspaceSetupLabels } from '../new-workspace/setup/workspace-setup-composer-copy'
 import { formatElapsedTime } from './worktree-creation-clock'
 import type { WorktreeSetupStep, WorktreeSetupStepId } from './worktree-setup-steps'
 
@@ -50,6 +51,7 @@ export function WorktreeSetupSteps({
   errorHelp,
   onRetry,
   onRepair,
+  onSkipSetup,
   onDismiss
 }: {
   steps: readonly WorktreeSetupStep[]
@@ -60,6 +62,8 @@ export function WorktreeSetupSteps({
   onRetry: () => void
   /** Set when the host refused this computer: Re-pair takes Retry's place. */
   onRepair?: () => void
+  /** Set when the host refused for a missing Run/Skip. */
+  onSkipSetup?: () => void
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -109,6 +113,11 @@ export function WorktreeSetupSteps({
             <p className="break-words text-xs text-muted-foreground">{errorHelp}</p>
           ) : null}
           <div className="flex items-center gap-1.5">
+            {onSkipSetup ? (
+              <Button type="button" variant="outline" size="xs" onClick={onSkipSetup}>
+                {getComposerWorkspaceSetupLabels(t).kinds.setup.skipButtonLabel}
+              </Button>
+            ) : null}
             {onRepair ? (
               <Button type="button" variant="outline" size="xs" onClick={onRepair}>
                 <Link2 />

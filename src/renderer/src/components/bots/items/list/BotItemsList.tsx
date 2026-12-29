@@ -1,6 +1,6 @@
 // A bot's items in groups: Needs you (led by Orca's asks) and In progress open; Planned, Snoozed, Stale
-// and Closed folded. Each shows five rows, then Show N more. Checked rows get the floating pill; Stale's header
-// cancels them all. Asks have no checkbox, so selection and ranges never reach them.
+// and Closed folded. Each shows five rows, then Show N more or, open, Show fewer. Checked rows get the
+// floating pill; Stale's header cancels them all. Asks have no checkbox, so selection and ranges never reach them.
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -26,7 +26,6 @@ import { BotPanelSectionHeader } from '../../panel/BotPanelSection'
 import { useBotPanelFold, type BotPanelFoldId } from '@/lib/bots/panel/use-bot-panel-fold'
 import { BotNeedsYouSection, type BotNeedsYouAsks } from '../../needs-you/BotNeedsYouSection'
 import { botNeedsYouCount } from '../../../../../../shared/bots/needs-you/bot-now'
-import { NEEDS_YOU_CAP } from '../../../../../../shared/bots/needs-you/needs-you-fold'
 import { shownRowCount } from '../../../../../../shared/list-overflow'
 import { BotItemRow, type BotItemRowAction } from './BotItemRow'
 import { useBotItemStatusNotes } from '../status/BotItemStatusNoteDialog'
@@ -54,6 +53,8 @@ type BotItemsListProps = {
   /** The bot whose items these are, or a group's members. */
   bot: Bot | BotItemsListMembers
   groups: BotItemGroups
+  /** Tells this list from the owner's others (another person's, a group's Everywhere). */
+  listKey?: string
   /** One bot's seen mark; a group's list reads its members'. */
   seenEventId: string
   /** Closed items on the host, past what is loaded; Show more reads them. */
@@ -122,15 +123,18 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     return () => viewport.attach(null, null)
   }, [viewport, panelScroller])
 
+  // What each group lists, so a range takes no item behind a fold or Show more.
+  const shownByGroup = useRef(new Map<BotItemGroupId, readonly BotItem[]>())
   const select = useLatestHandler((item: BotItem, on: boolean, range: boolean): void => {
+    const shown = BOT_ITEM_GROUP_IDS.flatMap((id) => shownByGroup.current.get(id) ?? [])
+    const from = anchor ? shown.findIndex((entry) => entry.uid === anchor) : -1
+    const to = shown.findIndex((entry) => entry.uid === item.uid)
+    const uids =
+      range && from !== -1 && to !== -1
+        ? shown.slice(Math.min(from, to), Math.max(from, to) + 1).map((entry) => entry.uid)
+        : [item.uid]
     setSelected((current) => {
       const next = new Set(current)
-      const from = anchor ? ordered.findIndex((entry) => entry.uid === anchor) : -1
-      const to = ordered.findIndex((entry) => entry.uid === item.uid)
-      const uids =
-        range && from >= 0
-          ? ordered.slice(Math.min(from, to), Math.max(from, to) + 1).map((entry) => entry.uid)
-          : [item.uid]
       uids.forEach((uid) => (on ? next.add(uid) : next.delete(uid)))
       return next
     })
@@ -192,6 +196,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           snoozing={snoozing}
           viewport={viewport}
           listRef={listRef}
+          shownByGroup={shownByGroup}
           enterTargetUid={enterTargetUid}
           onCancelAll={id === 'stale' ? () => move(groups.stale, 'canceled', staleReason) : null}
           staleReason={staleReason}
@@ -223,6 +228,7 @@ function BotItemGroup({
   allClear,
   owner,
   groups,
+  listKey,
   closedTotal,
   onMoreClosed,
   now,
@@ -238,12 +244,14 @@ function BotItemGroup({
   focusFallback,
   viewport,
   listRef,
+  shownByGroup,
   searchMatches = null,
   enterTargetUid = null
 }: BotItemsListProps & {
   id: BotItemGroupId
   viewport: BotItemsViewport
   listRef: React.RefObject<HTMLDivElement | null>
+  shownByGroup: React.RefObject<Map<BotItemGroupId, readonly BotItem[]>>
   owner: ListOwner
   selected: ReadonlySet<string>
   onSelect: (item: BotItem, on: boolean, range: boolean) => void
@@ -268,26 +276,25 @@ function BotItemGroup({
     focusUid ? items.findIndex((item) => item.uid === focusUid) : -1
   )
   const total = !searching && closed ? Math.max(closedTotal, items.length) : items.length
+  // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
+  const activeAsks = searching ? NO_ASKS : asks
+  const count = needsYou ? botNeedsYouCount(activeAsks.needs.length, items.length) : total
+  const askRows = needsYou ? activeAsks.needs.length + activeAsks.stoppedForSignIn.length : 0
+  const revealTo = focusIndex < 0 ? 0 : askRows + focusIndex + 1
   const {
     listed: pagedCount,
+    expanded,
     moreReady,
     showMore,
-    resetPreview
+    setExpanded
   } = useBotItemGroupPaging({
-    initialShown: Math.max(BOT_ITEM_GROUP_ROWS, focusIndex + 1),
+    initialShown: Math.max(BOT_ITEM_GROUP_ROWS, revealTo),
     loaded: items.length,
     total,
     onReadMore: !searching && closed ? onMoreClosed : null,
-    folded: closed && !savedOpen
+    folded: (closed && !savedOpen) || (useNeedsYouSection && (!open || count === 0)),
+    memoryKey: `${listKey ?? owner.foldKey}:${id}`
   })
-  // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
-  const activeAsks = searching ? NO_ASKS : asks
-  const [needsYouExpanded, setNeedsYouExpanded] = useState(
-    () =>
-      needsYou &&
-      focusIndex >= 0 &&
-      activeAsks.needs.length + activeAsks.stoppedForSignIn.length + focusIndex >= NEEDS_YOU_CAP
-  )
   // A group whose row count changes (folding, Show more, rows coming or going while open, appearing or
   // emptying) moves the groups below, even with the list's height unchanged (rows aging from one group
   // into another): they measure again before it's painted. A folded group's count changes nothing;
@@ -303,6 +310,13 @@ function BotItemGroup({
       open && !useNeedsYouSection ? (listed === items.length ? items : items.slice(0, listed)) : [],
     [open, useNeedsYouSection, items, listed]
   )
+  useLayoutEffect(() => {
+    if (!useNeedsYouSection) {
+      shownByGroup.current.set(id, open ? shownItems : [])
+    } else if (!open) {
+      shownByGroup.current.set(id, [])
+    }
+  }, [useNeedsYouSection, shownByGroup, id, open, shownItems])
   const section = useRef<HTMLElement | null>(null)
   useEmptySearchGroupFocus(section, listRef, searching, present)
   const unfold = useLatestHandler(() => setOpen(true))
@@ -315,10 +329,6 @@ function BotItemGroup({
     unfold
   })
   const [confirming, setConfirming] = useState(false)
-  const count = needsYou ? botNeedsYouCount(activeAsks.needs.length, items.length) : total
-  if (useNeedsYouSection && needsYouExpanded && !backItem && (!open || count === 0)) {
-    setNeedsYouExpanded(false)
-  }
   // A group's Needs you also says what its bots need elsewhere, which its count leaves out.
   if (count === 0) {
     return null
@@ -398,8 +408,9 @@ function BotItemGroup({
             renderItem={row}
             revealUid={focusUid}
             offline={offline}
-            expansion={{ open: needsYouExpanded, onOpenChange: setNeedsYouExpanded }}
+            expansion={{ open: expanded, onOpenChange: setExpanded }}
             focusFallback={focusFallback}
+            onShownItems={(shown) => shownByGroup.current.set(id, open ? shown : [])}
           />
         </div>
       ) : open ? (
@@ -423,7 +434,7 @@ function BotItemGroup({
               moreReady={moreReady}
               onMore={showMore}
               onFewer={
-                closed && listed > shownRowCount(total, BOT_ITEM_GROUP_ROWS) ? resetPreview : null
+                listed > shownRowCount(total, BOT_ITEM_GROUP_ROWS) ? () => setExpanded(false) : null
               }
             />
           ) : null}

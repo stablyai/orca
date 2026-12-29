@@ -107,7 +107,9 @@ export const larkPeopleRead = connectorRead(
         })
       )
       .optional(),
-    complete: z.boolean().optional()
+    complete: z.boolean().optional(),
+    findsColleagues: z.boolean().optional().catch(undefined),
+    searchFailed: z.literal(true).optional().catch(undefined)
   })
 )
 // Only what the phone lists it by; the rest is the computer's to show.

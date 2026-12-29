@@ -1,3 +1,4 @@
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { agentStartCeilingText } from './deliver-worker-dispatch-preamble'
 import { readWorkerStartScreen } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
@@ -23,7 +24,7 @@ export async function continueWorkerStartInBackground(
     effects: WorkerEffect[]
     warning?: string
   }
-): Promise<unknown> {
+): Promise<WorkerStartReceipt> {
   const { dispatchId, terminalHandle, blockedReason } = args
   const awaited = awaitWorkerAgentInBackground(args)
   // A structured worker has no screen of its own; the Setup it waits on does.

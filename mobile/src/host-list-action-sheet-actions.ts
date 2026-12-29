@@ -36,6 +36,8 @@ export function getHostListActionSheetActions(args: {
           ? t('hostScreen.hostListActionSheetActions.reconnect', 'Reconnect')
           : t('hostScreen.hostListActionSheetActions.connect', 'Connect'),
       icon: RefreshCw,
+      // One from the sign-in may have to be paired anew, on a page of its own.
+      closeBeforePress: host.openedBy !== undefined,
       onPress: () => {
         args.onDismiss()
         args.onReconnect(host.id)

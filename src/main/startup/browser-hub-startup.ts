@@ -70,7 +70,7 @@ export function attachRuntimeBrowserHost(runtime: OrcaRuntimeService): void {
   whenBrowserHubLoaded((hub) => {
     const { browserManager, browserSessionRegistry } = hub
     browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
-      runtime.notifyMobileSessionTabsChanged(worktreeId)
+      runtime.parts.tabs.notifyMobileSessionTabsChanged(worktreeId)
     })
     // Main writes the rows of what it owns, so a window page's live fields reach them from here.
     browserManager.setWindowPageRowChangedListener((worktreeId) =>

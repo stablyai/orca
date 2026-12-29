@@ -1,5 +1,4 @@
 import type { RuntimeClient } from '../runtime/client'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '#shared/worktree/id'
 import { WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 
@@ -16,7 +15,7 @@ export async function folderSetupUnsupportedWarning(
   if (!setupRequested || !worktreeId?.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)) {
     return null
   }
-  const status = await client.call<RuntimeStatus>('status.get').catch(() => null)
+  const status = await client.call('status.get').catch(() => null)
   return status && !status.result.capabilities?.includes(WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY)
     ? FOLDER_SETUP_UNSUPPORTED_WARNING
     : null

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -208,10 +207,12 @@ function readPreferredProfileDirectories(profileSection: Record<string, unknown>
 }
 
 // Local State maps profile directories to display names and recency hints.
-export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiumProfiles {
+export async function discoverChromiumProfiles(
+  browserRoot: string
+): Promise<DiscoveredChromiumProfiles> {
   try {
     const localStatePath = join(browserRoot, 'Local State')
-    const raw = readFileSync(localStatePath, 'utf-8')
+    const raw = await readFile(localStatePath, 'utf-8')
     const localState: unknown = JSON.parse(raw)
     const profileSection =
       isPlainRecord(localState) && isPlainRecord(localState.profile) ? localState.profile : null

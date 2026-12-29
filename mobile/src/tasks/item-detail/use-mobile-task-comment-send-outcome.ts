@@ -26,7 +26,7 @@ function itemIdentity(item: ActionableTaskItem | null): string | null {
   return item && taskItemIdentity(item)
 }
 
-function sameCommentText(a: string, b: string): boolean {
+export function sameCommentText(a: string, b: string): boolean {
   return a.replace(/\r\n/g, '\n').trim() === b.replace(/\r\n/g, '\n').trim()
 }
 

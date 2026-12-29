@@ -152,7 +152,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
                 ? t('home.start.title', 'Start')
                 : t('home.bottomBar.newWorkspace', 'New workspace'),
               onPress: hasBots ? () => setStartOpen(true) : () => props.onNewWorkspace?.(),
-              // White with the field's rim, not the filled accent, so the bar reads as one set.
+              // Keep the plus button visually paired with the search field.
               plain: true
             }
           : undefined

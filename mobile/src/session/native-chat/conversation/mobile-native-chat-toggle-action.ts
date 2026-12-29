@@ -1,11 +1,49 @@
 import { MessageSquare, SquareTerminal } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
 import type { Translate } from '../../../i18n/mobile-i18n'
+import { currentMobileTerminalAgentStatus } from '../../tabs/mobile-terminal-tab-agent'
 import { resolveMobileNativeChat, type MobileNativeChatTab } from './mobile-native-chat-eligibility'
 
 type ToggleTab = MobileNativeChatTab & {
   id: string
   terminal: string | null
+}
+
+function togglePresentation(isChat: boolean, t: Translate) {
+  return {
+    label: isChat
+      ? t('session.nativeChatToggleAction.switchToTerminalView', 'Switch to terminal')
+      : t('session.nativeChatToggleAction.switchToChatView', 'Switch to chat'),
+    icon: isChat ? SquareTerminal : MessageSquare
+  }
+}
+
+export function mobileAgentViewSwitch(args: {
+  tab: ToggleTab
+  terminalHandle: string | null
+  isChat: boolean
+  nativeChatTranscriptIsLocalReadable: boolean
+  t: Translate
+}) {
+  const { tab, terminalHandle, isChat } = args
+  if (!terminalHandle || tab.terminal !== terminalHandle) {
+    return null
+  }
+  const chat = resolveMobileNativeChat(tab, args.nativeChatTranscriptIsLocalReadable)
+  if (!chat || !['claude', 'opencode', 'opencode2'].includes(chat.agent)) {
+    return null
+  }
+  // A remembered session may outlive the program in this pane. Always let a reader go back.
+  if (
+    !isChat &&
+    (!chat.sessionLive ||
+      !chat.sessionId ||
+      !chat.agentConfirmed ||
+      !currentMobileTerminalAgentStatus(tab))
+  ) {
+    return null
+  }
+  return { ...togglePresentation(isChat, args.t), chat }
 }
 
 export function getMobileNativeChatToggleActions(args: {
@@ -27,10 +65,7 @@ export function getMobileNativeChatToggleActions(args: {
   return [
     {
       id: 'toggleChatView',
-      label: isChat
-        ? args.t('session.nativeChatToggleAction.switchToTerminalView', 'Switch to terminal')
-        : args.t('session.nativeChatToggleAction.switchToChatView', 'Switch to chat'),
-      icon: isChat ? SquareTerminal : MessageSquare,
+      ...togglePresentation(isChat, args.t),
       onPress: () => {
         onToggle(tab.id)
       }

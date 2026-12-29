@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   withGitHubRepoExecution,
   ghRepoExecOptions,
@@ -38,13 +39,21 @@ export function pickPushRemoteUrl(args: {
   return cloneUrl
 }
 
+// isSafeGitRemoteName allows 100 characters; ensureUniqueRemoteName can append `-99`.
+const MAX_REMOTE_NAME_LENGTH = 97
+
 export function sanitizeRemoteName(owner: string, repo: string): string {
   const slug = `${owner}-${repo}`
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^[.-]+|[.-]+$/g, '')
-  return slug ? `pr-${slug}` : 'pr-head'
+  const name = slug ? `pr-${slug}` : 'pr-head'
+  if (name.length <= MAX_REMOTE_NAME_LENGTH) {
+    return name
+  }
+  const hash = createHash('sha256').update(`${owner}/${repo}`.toLowerCase()).digest('hex')
+  return `${name.slice(0, MAX_REMOTE_NAME_LENGTH - 13)}-${hash.slice(0, 12)}`
 }
 
 /** Keep maintainer permissions outside the persisted GitPushTarget shape. */
