@@ -36,6 +36,8 @@ export function appendPendingMultiplexOutput(
   const trimmed = trimPendingOutputToBudget(stream.pendingOutput, stream.pendingOutputBytes)
   stream.pendingOutputBytes = trimmed.bytes
   stream.pendingOutputOverflowed ||= trimmed.overflowed
+  // One block over the whole budget leaves nothing behind for a later discard to read its position from.
+  stream.droppedThroughSeq = trimmed.omitted.at(-1)?.meta?.seq ?? stream.droppedThroughSeq
 }
 
 export function getOutputAfterSnapshotSeq(
@@ -233,7 +235,7 @@ export function appendAckPendingOutput(
 export function trimPendingOutputToBudget(
   pendingOutput: TerminalOutputChunk[],
   pendingOutputBytes: number
-): { bytes: number; overflowed: boolean } {
+): { bytes: number; overflowed: boolean; omitted: TerminalOutputChunk[] } {
   return trimHeadToBudget(
     pendingOutput,
     pendingOutputBytes,

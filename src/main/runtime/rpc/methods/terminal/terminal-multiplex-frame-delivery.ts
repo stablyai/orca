@@ -12,6 +12,7 @@ import {
   settleDeliveredYieldedQueries,
   settleReplayedYieldedQuery
 } from './terminal-multiplex-yielded-queries'
+import { takeOutputAfterRecoveryImage } from './terminal-multiplex-recovery-image'
 import {
   isMultiplexStreamAttached,
   type TerminalMultiplexConnection
@@ -147,7 +148,7 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
   }
   state.queueOrSendOutput = (
     stream: TerminalMultiplexStream,
-    chunk: TerminalOutputFrameChunk
+    arrived: TerminalOutputFrameChunk
   ): void => {
     if (!isMultiplexStreamAttached(state, stream)) {
       return
@@ -156,16 +157,23 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
       notePausedOutputDropped(state, stream)
       return
     }
+    const chunk = takeOutputAfterRecoveryImage(state, stream, arrived)
+    if (!chunk) {
+      return
+    }
     if (
       stream.ackPendingOutputOverflowed ||
       stream.ackPendingOutput.length > 0 ||
       !state.canSendAckGatedOutput(stream, chunk.bytes.byteLength)
     ) {
       stream.ackOutputWaited = true
-      markYieldedQueriesDiscardedInFrames(
+      const dropped = appendAckPendingOutput(
         stream,
-        appendAckPendingOutput(stream, chunk, ackPendingOutputBudgetBytes(state, stream))
+        chunk,
+        ackPendingOutputBudgetBytes(state, stream)
       )
+      stream.droppedThroughSeq = dropped.findLast(({ seq }) => seq)?.seq ?? stream.droppedThroughSeq
+      markYieldedQueriesDiscardedInFrames(stream, dropped)
       return
     }
     state.sendAckGatedOutput(stream, chunk)
