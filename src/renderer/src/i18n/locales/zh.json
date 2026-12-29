@@ -28317,7 +28317,6 @@
     "pathInstructions": "从仓库中选择文件夹，或输入任意相对于仓库根目录的路径",
     "retryLoad": "重试加载预设",
     "fullCheckout": "完整检出",
-    "checkoutPreset": "检出预设",
     "search": "查找预设…",
     "noMatches": "没有匹配的预设",
     "allFiles": "仓库中的所有文件",
@@ -28338,7 +28337,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} 未切换到新账户",
-      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本"
+      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本",
+      "descriptionUnnamed": "它的输入框中可能还有未发送的文本"
     },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中应用账户选择",
@@ -28765,6 +28765,10 @@
       "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
       "keepOld": "保留旧账户",
+      "heldProgram": "{{program}} 正在 {{workspace}} 的终端中运行。未停止任何内容。",
+      "heldShell": "{{workspace}} 的终端中仍在运行其他程序或 Shell。未停止任何内容。",
+      "heldTitleMany": "{{count}} 个终端未重启",
+      "heldMany": "其中仍在运行其他程序或 Shell。未停止任何内容。",
       "cancel": "取消",
       "restarting": "正在重启…",
       "restartAllCount": "全部重启 ({{count}})",
@@ -29033,6 +29037,7 @@
       "runFailed": "无法启动设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
       "checkFailed": "设置脚本未运行：Orca 无法检查 {{repo}} 的设置脚本",
+      "unreadable": "{{repo}} 的 orca.yaml 设置脚本未运行：文件有误或无法读取",
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "reviewAction": "审查设置脚本",
       "branchDiffersTitle": "此工作区的分支包含不同的设置命令",
