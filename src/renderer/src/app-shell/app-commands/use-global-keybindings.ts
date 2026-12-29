@@ -9,6 +9,16 @@ import {
   findPluginCommandForKeybinding,
   globalShortcutTargetYields
 } from '@/lib/plugins/commands/plugin-command-keybindings'
+import { KeybindingSequenceMatcher } from '#shared/keybindings/sequence-matcher'
+import {
+  cancelPendingKeybindingSequence,
+  registerSequenceActionRunner,
+  setPendingKeybindingSequence
+} from '@/lib/keyboard/keybinding-sequence-state'
+import {
+  createGlobalSequenceActionRunner,
+  createGlobalSequenceKeyDownHandler
+} from './global-sequence-dispatch'
 import { useAgentShortcutContext } from './use-agent-shortcut-context'
 import {
   isFloatingWorkspaceKeyTarget,
@@ -18,7 +28,7 @@ import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/ter
 import { selectedExplorerFolderIncludeGlob } from '@/components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getUnavailableKeybindingActionIds,
   maskUnavailableKeybindingOverrides
@@ -55,6 +65,24 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isAgentTerminalPreviewTarget } from '@/components/dashboard/terminal-preview/agent-terminal-preview-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+
+// Navigation from the CLI can replace the focused file without blurring the window.
+function watchSequenceOwner(): () => void {
+  return subscribeAppStoreKeys(
+    [
+      'activeWorkspaceKey',
+      'activeWorktreeId',
+      'activeView',
+      'activeTabType',
+      'activeTabId',
+      'activeBrowserTabId',
+      'activeFileId',
+      'floatingWorkspacePanelOpen',
+      'keybindings'
+    ],
+    cancelPendingKeybindingSequence
+  )
+}
 
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */
 export function useGlobalKeybindings(args: {
@@ -100,6 +128,7 @@ export function useGlobalKeybindings(args: {
 
   useEffect(() => {
     const doubleTapReader = createKeyboardDoubleTapReader()
+    const sequenceMatcher = new KeybindingSequenceMatcher()
     const canSkipPlainKeystroke = createBareOrShiftOnlyKeybindingMatcher(shortcutPlatform)
     const notifyTerminalCapture = (
       actionId: KeybindingActionId,
@@ -143,6 +172,17 @@ export function useGlobalKeybindings(args: {
         ).get(actionId) ?? (() => false)
       )()
     )
+
+    const unregisterGlobalSequenceRunner = registerSequenceActionRunner(
+      'global',
+      createGlobalSequenceActionRunner(readShortcutState)
+    )
+    const onSequenceKeyDown = createGlobalSequenceKeyDownHandler({
+      sequenceMatcher,
+      shortcutPlatform,
+      readShortcutState
+    })
+    const stopWatchingSequenceOwner = watchSequenceOwner()
 
     const dispatchShortcutInput = (input: ShortcutDispatchInput): void => {
       const state = readShortcutState(input.target)
@@ -318,17 +358,29 @@ export function useGlobalKeybindings(args: {
       dispatchShortcutInput(shortcutDispatchInputFromKeyDown(e))
     }
 
-    // Blur must disarm an unfinished gesture.
-    const onBlur = (): void => doubleTapReader.reset()
+    // Blur must disarm an unfinished gesture or pending key sequence.
+    const onBlur = (): void => {
+      doubleTapReader.reset()
+      if (sequenceMatcher.reset()) {
+        setPendingKeybindingSequence(null)
+      }
+    }
 
     if (routeSecondaryWindowShortcut) {
       addAppKeyListener('keydown', onSecondaryWindowKeyDown, { first: true })
     }
+    addAppKeyListener('keydown', onSequenceKeyDown, { first: true })
     addAppKeyListener('keydown', onKeyDown)
     addAppKeyListener('keyup', doubleTapReader.readKeyUp)
     window.addEventListener('blur', onBlur)
     return () => {
+      stopWatchingSequenceOwner()
       unregisterAppCommandDispatcher()
+      unregisterGlobalSequenceRunner()
+      if (sequenceMatcher.reset()) {
+        setPendingKeybindingSequence(null)
+      }
+      removeAppKeyListener('keydown', onSequenceKeyDown)
       removeAppKeyListener('keydown', onSecondaryWindowKeyDown)
       removeAppKeyListener('keydown', onKeyDown)
       removeAppKeyListener('keyup', doubleTapReader.readKeyUp)

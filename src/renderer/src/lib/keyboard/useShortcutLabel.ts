@@ -1,5 +1,9 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { formatKeybinding, formatKeybindingList } from '../../../../shared/keybindings/formatting'
+import {
+  formatKeybinding,
+  formatKeybindingChords,
+  formatKeybindingList
+} from '../../../../shared/keybindings/formatting'
 import { getEffectiveKeybindingsForAction } from '../../../../shared/keybindings/effective'
 import { isDoubleTapBinding } from '../../../../shared/keybindings/normalization'
 import type { KeybindingActionId, KeybindingOverrides } from '../../../../shared/keybindings/types'
@@ -8,6 +12,7 @@ import { localizeUnassignedDisplay } from '@/i18n/unassigned-label'
 
 export type ShortcutKeyComboDetails = {
   keys: string[]
+  chords?: string[][]
   doubleTap: boolean
 }
 
@@ -115,10 +120,14 @@ export function formatShortcutKeyComboDetails(
   const platform = getShortcutPlatform()
   // Shared across callers; treat this array as read-only.
   return memoizeShortcut('combo', actionId, platform, overrides, () =>
-    getEffectiveKeybindingsForAction(actionId, platform, overrides).map((binding) => ({
-      keys: formatKeybinding(binding, platform),
-      doubleTap: isDoubleTapBinding(binding)
-    }))
+    getEffectiveKeybindingsForAction(actionId, platform, overrides).map((binding) => {
+      const chords = formatKeybindingChords(binding, platform)
+      return {
+        keys: formatKeybinding(binding, platform),
+        ...(chords.length > 1 ? { chords } : {}),
+        doubleTap: isDoubleTapBinding(binding)
+      }
+    })
   )
 }
 

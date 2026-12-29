@@ -44,6 +44,7 @@ import {
   type FloatingWorkspacePanelState
 } from './components/floating-terminal/workspace/use-floating-workspace-panel'
 import { useGlobalKeybindings } from '@/app-shell/app-commands/use-global-keybindings'
+import { KeybindingSequenceHint } from './components/keybindings/KeybindingSequenceHint'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'
@@ -240,6 +241,7 @@ function App(): React.JSX.Element {
           <RunningTerminalCloseDialog />
           {/* Mount last: key owners run in registration order, and the global handler must follow them. */}
           <AppGlobalKeybindings layout={layout} floatingWorkspace={floatingWorkspace} />
+          <KeybindingSequenceHint />
         </>
       )}
       {/* Electron drag hit-testing follows DOM order, ignoring z-index; render Linux controls last to keep them clickable. */}

@@ -95,6 +95,18 @@ const FIRST_PRESS_ACTION_BINDINGS: readonly ActionBinding[] = [
   ['terminal.splitDown', { type: 'splitActivePane', direction: 'horizontal' }]
 ]
 
+// Switching input sources requires a native OS chord.
+const sequenceActions = new Map([...HELD_ACTION_BINDINGS, ...FIRST_PRESS_ACTION_BINDINGS])
+sequenceActions.delete('terminal.switchInputSource')
+
+export function terminalSequenceAction(
+  actionId: KeybindingActionId,
+  surface: 'xterm' | 'chat'
+): TerminalShortcutAction | undefined {
+  const action = sequenceActions.get(actionId)
+  return surface === 'chat' && action?.type !== 'focusPane' ? undefined : action
+}
+
 /** Resolve platform-aware Orca shortcuts and byte fallbacks before xterm encoding. */
 export function resolveTerminalShortcutAction(
   event: TerminalShortcutEvent,

@@ -8,6 +8,11 @@ export const KEYBINDING_REASON_COPY = {
   modifierRequired: 'Include at least one modifier key.',
   digitKeyRequired: 'Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.',
   modifierOnly: 'Press a key, not only a modifier.',
+  sequenceEscapeReserved: 'Escape cancels a key sequence and cannot be used as a follow-up key.',
+  sequenceTooLong: 'Key sequences can have at most 6 steps.',
+  sequenceUnsupported: 'This action requires a single shortcut chord.',
+  selfPrefixConflict:
+    'A shortcut cannot also be the prefix of another sequence for the same action.',
   invalidBindingValue: 'Use a string, string array, null, or false.',
   stringArrayRequired: 'Use a string array.',
   fileNotObject: 'Keybindings file must contain a JSON object.'

@@ -21,6 +21,8 @@ export function ShortcutRowsList({
   onAppendBinding,
   onCancelRecording,
   onCapture,
+  onCaptureSequence,
+  onReportError,
   onClearError,
   onRemoveBindingAt,
   onResetAction,
@@ -38,6 +40,8 @@ export function ShortcutRowsList({
   onAppendBinding: (actionId: KeybindingActionId) => void
   onCancelRecording: () => void
   onCapture: (actionId: KeybindingActionId, input: KeybindingInput) => void
+  onCaptureSequence?: (actionId: KeybindingActionId, binding: string) => Promise<boolean> | void
+  onReportError?: (actionId: KeybindingActionId, message: string) => void
   onClearError: (actionId: KeybindingActionId) => void
   onRemoveBindingAt: (actionId: KeybindingActionId, index: number) => void
   onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => void
@@ -85,6 +89,8 @@ export function ShortcutRowsList({
               onAppendBinding={onAppendBinding}
               onCancelRecording={onCancelRecording}
               onCapture={onCapture}
+              onCaptureSequence={onCaptureSequence}
+              onReportError={onReportError}
               onClearError={onClearError}
               onRemoveBindingAt={onRemoveBindingAt}
               onResetAction={onResetAction}

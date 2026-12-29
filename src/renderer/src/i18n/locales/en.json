@@ -1952,7 +1952,11 @@
         "modifierOnly": "Press a key, not only a modifier.",
         "invalidBindingValue": "Use a string, string array, null, or false.",
         "stringArrayRequired": "Use a string array.",
-        "fileNotObject": "Keybindings file must contain a JSON object."
+        "fileNotObject": "Keybindings file must contain a JSON object.",
+        "sequenceEscapeReserved": "Escape cancels a key sequence and cannot be used as a follow-up key.",
+        "sequenceTooLong": "Key sequences can have at most 6 steps.",
+        "selfPrefixConflict": "A shortcut cannot also be the prefix of another sequence for the same action.",
+        "sequenceUnsupported": "This action requires a single shortcut chord."
       },
       "diagnostics": {
         "sectionNotObject": "{{section}} must be an object.",
@@ -1977,7 +1981,10 @@
         "tabs": "Tabs",
         "terminalPanes": "Terminal Panes",
         "bots": "Bots"
-      }
+      },
+      "undoRecordedChord": "Remove last key",
+      "saveRecordedShortcut": "Save shortcut",
+      "recordingSequenceExtraHint": "Press more keys to chain a sequence, then Tab to Save or click Save."
     },
     "mcp": {
       "inspectFailed": "Unable to inspect {{directory}}.",
@@ -30518,6 +30525,13 @@
     "searchKeyword": {
       "worktreePaletteFormerTitle": "Switch worktree",
       "quickCommandsMenuFormerTitle": "Toggle Quick Commands menu"
+    },
+    "sequence": {
+      "waitingNextKey": "Waiting for next key…",
+      "escCancel": "Esc to cancel",
+      "prefixGroup": "+{{count}} shortcuts ({{preview}})",
+      "terminalPassthrough": "Press the prefix again to send it to the terminal.",
+      "moreCount": "+{{count}} more"
     }
   },
   "gpuFallback": {

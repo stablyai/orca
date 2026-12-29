@@ -24,6 +24,8 @@ function KeyCap({
 
 type ShortcutKeyComboProps = {
   keys: string[]
+  /** When present with 2+ chords, renders a multi-key sequence with space between chords. */
+  chords?: readonly (readonly string[])[]
   className?: string
   separatorClassName?: string
   // Override cap colors when chips sit on a non-default surface (e.g. a filled primary card).
@@ -39,6 +41,7 @@ type ShortcutKeyComboProps = {
 
 export function ShortcutKeyCombo({
   keys,
+  chords,
   className,
   separatorClassName,
   keyCapClassName,
@@ -51,6 +54,59 @@ export function ShortcutKeyCombo({
   const isMac = navigator.userAgent.includes('Mac')
   const invertedSurface = useInvertedSurface()
   const filled = onFill ?? invertedSurface
+
+  const renderChordKeys = (chordKeys: readonly string[], keyPrefix: string): React.JSX.Element => {
+    const seen = new Map<string, number>()
+    const keyed = chordKeys.map((key) => {
+      const count = (seen.get(key) ?? 0) + 1
+      seen.set(key, count)
+      return { key, id: `${keyPrefix}:${key}#${count}` }
+    })
+    return (
+      <span className="inline-flex items-center gap-1">
+        {keyed.map((entry, position) => (
+          <React.Fragment key={entry.id}>
+            <KeyCap
+              label={renderKey ? renderKey(entry.key) : entry.key}
+              className={cn(
+                size === 'compact' && 'min-w-0 px-1 py-0 text-2xs shadow-none',
+                filled && 'border-0 bg-current/15 text-current shadow-none',
+                keyCapClassName
+              )}
+            />
+            {/* Mac uses adjacent glyphs; Windows/Linux use +. Double taps use a space. */}
+            {!isMac && !doubleTap && position < keyed.length - 1 ? (
+              <span
+                className={
+                  separatorClassName ??
+                  cn('mx-0.5 text-xs', filled ? 'text-current/70' : 'text-muted-foreground')
+                }
+              >
+                +
+              </span>
+            ) : null}
+          </React.Fragment>
+        ))}
+      </span>
+    )
+  }
+
+  if (chords && chords.length > 1) {
+    const seenChords = new Map<string, number>()
+    const keyedChords = chords.map((chordKeys) => {
+      const label = chordKeys.join('+')
+      const count = (seenChords.get(label) ?? 0) + 1
+      seenChords.set(label, count)
+      return { chordKeys, id: `${label}#${count}` }
+    })
+    return (
+      <span className={cn('inline-flex items-center gap-2', className)}>
+        {keyedChords.map(({ chordKeys, id }) => (
+          <React.Fragment key={id}>{renderChordKeys(chordKeys, id)}</React.Fragment>
+        ))}
+      </span>
+    )
+  }
 
   return (
     <span

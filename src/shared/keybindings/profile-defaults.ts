@@ -8,7 +8,11 @@ import {
 } from './definitions'
 import { getDefaultBindings, getEffectiveKeybindingsForAction } from './effective'
 import { keybindingFileDiagnostic } from './keybinding-diagnostic-copy'
-import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching-key'
+import {
+  conflictIdentitiesOverlap,
+  getKeybindingConflictIdentity,
+  keybindingConflictIdentities
+} from './matching-key'
 import type {
   KeybindingActionId,
   KeybindingConflict,
@@ -83,7 +87,10 @@ export function resolveKeybindingOverrides(
           continue
         }
         const retained = bindings.filter(
-          (binding) => !keybindingConflictIdentities(actionId, binding, platform).includes(identity)
+          (binding) =>
+            !keybindingConflictIdentities(actionId, binding, platform).some((candidate) =>
+              conflictIdentitiesOverlap(candidate, identity)
+            )
         )
         if (retained.length !== bindings.length) {
           // Keep an empty mask: falling back to a swapped default can introduce another conflict.
@@ -125,8 +132,9 @@ function usesChord(
   chord: string,
   platform: NodeJS.Platform
 ): boolean {
-  return keybindingConflictIdentities(actionId, binding, platform).includes(
-    getKeybindingConflictIdentity(chord, platform)
+  const target = getKeybindingConflictIdentity(chord, platform)
+  return keybindingConflictIdentities(actionId, binding, platform).some((candidate) =>
+    conflictIdentitiesOverlap(candidate, target)
   )
 }
 

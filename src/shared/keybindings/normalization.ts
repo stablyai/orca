@@ -1,35 +1,80 @@
 import type {
   KeybindingActionId,
   KeybindingValidationResult,
-  NormalizeKeybindingOptions
+  NormalizeKeybindingOptions,
+  ParsedKeybinding
 } from './types'
 import { DEFINITIONS_BY_ID, DIGIT_INDEX_KEY_PATTERN, isDigitIndexActionId } from './definitions'
 import {
   accentedLetterKeyToken,
   canonicalizeParsedKeybinding,
+  canonicalizeParsedKeybindingSequence,
   endsWithPlusKey,
   isSafeBareKey,
-  parseKeybinding
+  parseKeybinding,
+  parseKeybindingSequence
 } from './parser'
+import { keybindingSequenceConflictIdentities } from './matching-key'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
+import { supportsKeybindingSequence } from './sequence-actions'
 
-export function normalizeKeybindingWithOptions(
-  binding: string,
-  options: NormalizeKeybindingOptions = {}
-): KeybindingValidationResult {
-  const parsed = parseKeybinding(binding)
-  if (!parsed) {
-    return keybindingValidationFailure('invalidFormat')
+export const MAX_KEYBINDING_SEQUENCE_LENGTH = 6
+
+function hasSelfPrefixConflict(bindings: readonly string[], platform?: NodeJS.Platform): boolean {
+  if (bindings.length < 2) {
+    return false
   }
+  const sequences = bindings.map((binding) =>
+    platform
+      ? (keybindingSequenceConflictIdentities(binding, platform) ?? binding.split(' '))
+      : binding.split(' ')
+  )
+  for (let i = 0; i < sequences.length; i++) {
+    const left = sequences[i]!
+    for (let j = i + 1; j < sequences.length; j++) {
+      const right = sequences[j]!
+      if (left.length === right.length) {
+        continue
+      }
+      const shorter = left.length < right.length ? left : right
+      const longer = left.length < right.length ? right : left
+      if (shorter.every((chord, idx) => longer[idx] === chord)) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function validateSingleChord(
+  parsed: ParsedKeybinding,
+  options: NormalizeKeybindingOptions,
+  isSequenceContinuation: boolean
+): KeybindingValidationResult {
   if (parsed.mod && (parsed.meta || parsed.control)) {
     return keybindingValidationFailure('mixedModifiers')
   }
   if (parsed.doubleTapModifier) {
-    return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
+    return isSequenceContinuation
+      ? keybindingValidationFailure('invalidFormat')
+      : { ok: true, value: canonicalizeParsedKeybinding(parsed) }
   }
   // Such chords type text (macOS Option, AltGr), so matching never fires them.
   if (parsed.alt && (parsed.mod || parsed.control) && accentedLetterKeyToken(parsed.key)) {
     return keybindingValidationFailure('invalidFormat')
+  }
+  if (isSequenceContinuation) {
+    if (
+      parsed.key === 'Escape' &&
+      !parsed.mod &&
+      !parsed.meta &&
+      !parsed.control &&
+      !parsed.alt &&
+      !parsed.shift
+    ) {
+      return keybindingValidationFailure('sequenceEscapeReserved')
+    }
+    return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
   }
   const isShiftInsert = parsed.shift && parsed.key === 'Insert'
   const isBareAllowed = options.allowBareKeybindings === true && isSafeBareKey(parsed)
@@ -54,6 +99,30 @@ export function normalizeKeybindingWithOptions(
   return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
 }
 
+export function normalizeKeybindingWithOptions(
+  binding: string,
+  options: NormalizeKeybindingOptions = {}
+): KeybindingValidationResult {
+  const sequence = parseKeybindingSequence(binding)
+  if (!sequence || sequence.length === 0) {
+    return keybindingValidationFailure('invalidFormat')
+  }
+  if (sequence.length > MAX_KEYBINDING_SEQUENCE_LENGTH) {
+    return keybindingValidationFailure('sequenceTooLong')
+  }
+  for (let index = 0; index < sequence.length; index++) {
+    const chord = sequence[index]!
+    if (sequence.length > 1 && chord.doubleTapModifier) {
+      return keybindingValidationFailure('invalidFormat')
+    }
+    const result = validateSingleChord(chord, options, index > 0)
+    if (!result.ok) {
+      return result
+    }
+  }
+  return { ok: true, value: canonicalizeParsedKeybindingSequence(sequence) }
+}
+
 export function normalizeKeybinding(binding: string): KeybindingValidationResult {
   return normalizeKeybindingWithOptions(binding)
 }
@@ -62,18 +131,18 @@ export function isDoubleTapBinding(binding: string): boolean {
   return Boolean(parseKeybinding(binding)?.doubleTapModifier)
 }
 
-// `,` is both the list separator and the Comma key: `Mod+,` splits into `Mod+` and a blank piece, so rejoin them.
+// A comma after a modifier completes the chord, even when more steps follow.
 function splitKeybindingList(input: string): string[] {
   const pieces: string[] = []
   for (const piece of input.split(',')) {
     const previous = pieces.at(-1)
     if (
       previous !== undefined &&
-      piece.trim() === '' &&
       previous.trimEnd().endsWith('+') &&
-      !endsWithPlusKey(previous)
+      !endsWithPlusKey(previous) &&
+      (piece.trim() === '' || (/^\s/.test(piece) && !parseKeybindingSequence(previous)))
     ) {
-      pieces[pieces.length - 1] = `${previous},`
+      pieces[pieces.length - 1] = `${previous},${piece}`
       continue
     }
     pieces.push(piece)
@@ -99,6 +168,9 @@ export function normalizeKeybindingListWithOptions(
       normalized.push(result.value)
     }
   }
+  if (hasSelfPrefixConflict(normalized, options.platform)) {
+    return keybindingValidationFailure('selfPrefixConflict')
+  }
   return normalized
 }
 
@@ -117,6 +189,9 @@ export function normalizeKeybindingArrayWithOptions(
         normalized.push(normalizedBinding)
       }
     }
+  }
+  if (hasSelfPrefixConflict(normalized, options.platform)) {
+    return keybindingValidationFailure('selfPrefixConflict')
   }
   return normalized
 }
@@ -151,12 +226,17 @@ export function canonicalizeDigitIndexBinding(binding: string): KeybindingValida
   }
 }
 
-export function finalizeDigitIndexBindings(
+function finalizeActionBindings(
   actionId: KeybindingActionId,
   result: KeybindingValidationResult | string[]
 ): KeybindingValidationResult | string[] {
-  if (!isDigitIndexActionId(actionId) || !Array.isArray(result)) {
+  if (!Array.isArray(result)) {
     return result
+  }
+  if (!isDigitIndexActionId(actionId)) {
+    return !supportsKeybindingSequence(actionId) && result.some((binding) => binding.includes(' '))
+      ? keybindingValidationFailure('sequenceUnsupported')
+      : result
   }
   const canonical: string[] = []
   for (const binding of result) {
@@ -173,20 +253,22 @@ export function finalizeDigitIndexBindings(
 
 export function normalizeKeybindingListForAction(
   actionId: KeybindingActionId,
-  input: string
+  input: string,
+  platform?: NodeJS.Platform
 ): KeybindingValidationResult | string[] {
-  return finalizeDigitIndexBindings(
+  return finalizeActionBindings(
     actionId,
-    normalizeKeybindingListWithOptions(input, normalizeOptionsForAction(actionId))
+    normalizeKeybindingListWithOptions(input, { ...normalizeOptionsForAction(actionId), platform })
   )
 }
 
 export function normalizeKeybindingArrayForAction(
   actionId: KeybindingActionId,
-  input: readonly string[]
+  input: readonly string[],
+  platform?: NodeJS.Platform
 ): KeybindingValidationResult | string[] {
-  return finalizeDigitIndexBindings(
+  return finalizeActionBindings(
     actionId,
-    normalizeKeybindingArrayWithOptions(input, normalizeOptionsForAction(actionId))
+    normalizeKeybindingArrayWithOptions(input, { ...normalizeOptionsForAction(actionId), platform })
   )
 }

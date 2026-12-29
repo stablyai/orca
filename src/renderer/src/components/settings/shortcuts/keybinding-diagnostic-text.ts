@@ -23,6 +23,26 @@ const REASON_COPY: Record<KeybindingReasonCode, () => string> = {
     translate('settings.shortcuts.validation.digitKeyRequired', REASON_EN.digitKeyRequired),
   modifierOnly: () =>
     translate('settings.shortcuts.validation.modifierOnly', REASON_EN.modifierOnly),
+  sequenceEscapeReserved: () =>
+    translate(
+      'settings.shortcuts.validation.sequenceEscapeReserved',
+      'Escape cancels a key sequence and cannot be used as a follow-up key.'
+    ),
+  sequenceTooLong: () =>
+    translate(
+      'settings.shortcuts.validation.sequenceTooLong',
+      'Key sequences can have at most 6 steps.'
+    ),
+  sequenceUnsupported: () =>
+    translate(
+      'settings.shortcuts.validation.sequenceUnsupported',
+      'This action requires a single shortcut chord.'
+    ),
+  selfPrefixConflict: () =>
+    translate(
+      'settings.shortcuts.validation.selfPrefixConflict',
+      'A shortcut cannot also be the prefix of another sequence for the same action.'
+    ),
   invalidBindingValue: () =>
     translate('settings.shortcuts.validation.invalidBindingValue', REASON_EN.invalidBindingValue),
   stringArrayRequired: () =>

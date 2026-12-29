@@ -16,7 +16,6 @@ import {
   resolveKeybindingOverrides,
   resolveStoredKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
-import { normalizeKeybindingArrayForAction } from '../../../../../shared/keybindings/normalization'
 import type {
   KeybindingActionId,
   KeybindingFileDiagnostic,
@@ -26,6 +25,7 @@ import type {
 } from '../../../../../shared/keybindings/types'
 import {
   normalizeStoredWebOverrides,
+  normalizeWebKeybindingArray,
   normalizeWebPlatformOverrides,
   removeConflictingWebOverrides
 } from './web-keybinding-normalization'
@@ -99,6 +99,7 @@ export function getWebKeybindingPlatform(): KeybindingPlatform {
 export function readWebKeybindingDocument(): WebKeybindingDocument {
   const document = readJson(KEYBINDINGS_STORAGE_KEY, createEmptyWebKeybindingDocument())
   return {
+    ...document,
     version: 1,
     keybindings: isPlainRecord(document.keybindings)
       ? (document.keybindings as KeybindingOverrides)
@@ -125,14 +126,16 @@ function readConflictIgnoredActionIds(
   ]
 }
 
-export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
+export function getWebKeybindingSnapshot(
+  document = readWebKeybindingDocument()
+): KeybindingFileSnapshot {
   const platform = getWebKeybindingPlatform()
   const diagnostics: KeybindingFileDiagnostic[] = []
-  const document = readWebKeybindingDocument()
   const commonOverrides = normalizeStoredWebOverrides(
     document.keybindings,
     'keybindings',
-    diagnostics
+    diagnostics,
+    platform
   )
   const platformOverrides = normalizeWebPlatformOverrides(document.platforms, diagnostics)
   const settings = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
@@ -179,11 +182,12 @@ export function writeWebKeybindingAction(
     throw new Error(`Unknown keybinding action "${String(actionId)}".`)
   }
   const platform = getWebKeybindingPlatform()
-  const currentSnapshot = getWebKeybindingSnapshot()
+  const document = readWebKeybindingDocument()
+  const currentSnapshot = getWebKeybindingSnapshot(document)
   const normalizedBindings =
     bindings === null
       ? getKeybindingResetBindings(actionId, platform, currentSnapshot.commonOverrides)
-      : normalizeKeybindingArrayForAction(actionId, bindings)
+      : normalizeWebKeybindingArray(actionId, bindings, platform)
   if (normalizedBindings !== null && !Array.isArray(normalizedBindings)) {
     throw new Error(normalizedBindings.ok ? 'Unable to parse shortcut.' : normalizedBindings.error)
   }
@@ -224,7 +228,7 @@ export function writeWebKeybindingAction(
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, platform))
   }
 
-  const activePlatform: KeybindingOverrides = { ...currentSnapshot.platformOverrides[platform] }
+  const activePlatform = { ...document.platforms[platform] }
   if (normalizedBindings === null) {
     delete activePlatform[actionId]
   } else {
@@ -232,15 +236,8 @@ export function writeWebKeybindingAction(
   }
 
   writeJson(KEYBINDINGS_STORAGE_KEY, {
-    version: 1,
-    keybindings: currentSnapshot.commonOverrides,
-    platforms: {
-      ...currentSnapshot.platformOverrides,
-      darwin: currentSnapshot.platformOverrides.darwin ?? {},
-      linux: currentSnapshot.platformOverrides.linux ?? {},
-      win32: currentSnapshot.platformOverrides.win32 ?? {},
-      [platform]: activePlatform
-    }
+    ...document,
+    platforms: { ...document.platforms, [platform]: activePlatform }
   } satisfies WebKeybindingDocument)
 
   const snapshot = getWebKeybindingSnapshot()

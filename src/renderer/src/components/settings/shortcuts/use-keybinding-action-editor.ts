@@ -40,6 +40,7 @@ import {
 import { appendBinding, replaceBindingAt } from './shortcut-binding-list-mutations'
 import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { validateTerminalPasteBindings } from '@/lib/keyboard/terminal-paste-shortcuts'
 
 const isMac = navigator.userAgent.includes('Mac')
 const SHORTCUT_EDITOR_PLATFORM: KeybindingPlatform = isMac
@@ -121,7 +122,10 @@ export function useKeybindingActionEditor() {
     actionId: KeybindingActionId,
     normalized: string[]
   ): Promise<boolean> => {
-    const normalizedResult = normalizeKeybindingListForAction(actionId, normalized.join(', '))
+    const normalizedResult = validateTerminalPasteBindings(
+      actionId,
+      normalizeKeybindingListForAction(actionId, normalized.join(', '), platform)
+    )
     if (!Array.isArray(normalizedResult)) {
       setErrors((prev) => ({
         ...prev,
@@ -232,6 +236,20 @@ export function useKeybindingActionEditor() {
     return (await saveBindings(actionId, next)) && mountedRef.current
   }
 
+  /** Saves a recorded single-chord or multi-key sequence binding string into `bindingIndex`. */
+  const captureBindingString = async (
+    actionId: KeybindingActionId,
+    bindingString: string,
+    bindingIndex: number | null
+  ): Promise<boolean> => {
+    const current = effectiveBindingsForAction(actionId)
+    const next =
+      bindingIndex === null || bindingIndex >= current.length
+        ? appendBinding(current, bindingString)
+        : replaceBindingAt(current, bindingIndex, bindingString)
+    return (await saveBindings(actionId, next)) && mountedRef.current
+  }
+
   const clearError = (actionId: KeybindingActionId): void => {
     setErrors((prev) => ({ ...prev, [actionId]: undefined }))
   }
@@ -249,6 +267,7 @@ export function useKeybindingActionEditor() {
     mountedRef,
     effectiveBindingsForAction,
     saveBindings,
-    captureBinding
+    captureBinding,
+    captureBindingString
   }
 }

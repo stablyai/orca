@@ -138,6 +138,7 @@ function FloatingEmptyStateShortcut({
   return (
     <ShortcutKeyCombo
       keys={shortcut.keys}
+      chords={shortcut.chords}
       doubleTap={shortcut.doubleTap}
       className="self-center justify-self-end opacity-90 [&>span]:text-foreground"
       separatorClassName="mx-0 text-[9px] text-foreground"

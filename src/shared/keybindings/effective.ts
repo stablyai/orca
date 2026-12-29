@@ -12,7 +12,7 @@ import {
   getLegacySearchBindings,
   isDigitIndexActionId
 } from './definitions'
-import { keybindingConflictIdentities } from './matching-key'
+import { conflictIdentitiesOverlap, keybindingConflictIdentities } from './matching-key'
 import {
   normalizeKeybindingWithOptions,
   normalizeOptionsForAction,
@@ -124,8 +124,9 @@ function bindingIdentitiesOverlap(
   b: string,
   platform: NodeJS.Platform
 ): boolean {
-  return keybindingConflictIdentities(left.id, a, platform).some((identity) =>
-    keybindingConflictIdentities(right.id, b, platform).includes(identity)
+  const rightIdentities = keybindingConflictIdentities(right.id, b, platform)
+  return keybindingConflictIdentities(left.id, a, platform).some((leftIdentity) =>
+    rightIdentities.some((rightIdentity) => conflictIdentitiesOverlap(leftIdentity, rightIdentity))
   )
 }
 

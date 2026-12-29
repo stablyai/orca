@@ -4,7 +4,7 @@ import {
   getKeybindingPlatform,
   isDigitIndexActionId
 } from './definitions-support'
-import { hasModifier, parseKeybinding } from './parser'
+import { hasModifier, parseKeybinding, parseKeybindingSequence } from './parser'
 import {
   accentedLetterFromInput,
   canFallBackToPhysicalCode,
@@ -238,9 +238,25 @@ export function keybindingConflictIdentityForParsed(
   return `${modifiers.meta ? 'Meta' : ''}+${modifiers.control ? 'Control' : ''}+${modifiers.alt ? 'Alt' : ''}+${modifiers.shift && !isShiftAgnosticKeyToken(key) ? 'Shift' : ''}+${key}`
 }
 
+export function keybindingSequenceConflictIdentities(
+  binding: string,
+  platform: NodeJS.Platform
+): readonly string[] | null {
+  const sequence = parseKeybindingSequence(binding)
+  if (!sequence || sequence.length === 0) {
+    return null
+  }
+  return sequence.map((chord) => keybindingConflictIdentityForParsed(chord, platform))
+}
+
 export function getKeybindingConflictIdentity(binding: string, platform: NodeJS.Platform): string {
-  const parsed = parseKeybinding(binding)
-  return parsed ? keybindingConflictIdentityForParsed(parsed, platform) : binding
+  const identities = keybindingSequenceConflictIdentities(binding, platform)
+  return identities ? identities.join(' ') : binding
+}
+
+/** True when two conflict identities are equal or one is a strict chord-sequence prefix of the other. */
+export function conflictIdentitiesOverlap(left: string, right: string): boolean {
+  return left === right || left.startsWith(`${right} `) || right.startsWith(`${left} `)
 }
 
 const DIGIT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const

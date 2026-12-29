@@ -17,6 +17,7 @@ export function PluginsSectionDescription({ text }: { text: string }): React.JSX
           )}{' '}
           <ShortcutKeyCombo
             keys={shortcut.keys}
+            chords={shortcut.chords}
             doubleTap={shortcut.doubleTap}
             className="whitespace-nowrap align-middle"
           />

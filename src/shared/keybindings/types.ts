@@ -232,9 +232,12 @@ export type ParsedKeybinding = {
   doubleTapModifier?: ModifierToken
 }
 
+export type ParsedKeybindingSequence = readonly ParsedKeybinding[]
+
 export type NormalizeKeybindingOptions = {
   allowBareKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
+  platform?: NodeJS.Platform
 }
 
 export type KeybindingValidationResult =

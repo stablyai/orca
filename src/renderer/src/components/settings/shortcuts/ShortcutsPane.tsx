@@ -49,7 +49,8 @@ export function ShortcutsPane(): React.JSX.Element {
     mountedRef,
     effectiveBindingsForAction,
     saveBindings,
-    captureBinding: captureBindingAt
+    captureBinding: captureBindingAt,
+    captureBindingString: captureBindingStringAt
   } = useKeybindingActionEditor()
   const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] =
     useAppStoreWithHostStatuses((state, statuses) => {
@@ -65,6 +66,7 @@ export function ShortcutsPane(): React.JSX.Element {
   )
   const [recordingActionId, setRecordingActionId] = useState<KeybindingActionId | null>(null)
   const [recordingBindingIndex, setRecordingBindingIndex] = useState<number | null>(null)
+  const recordingSession = useRef(0)
   const [disableMemory, setDisableMemory] = useState<Partial<Record<KeybindingActionId, string[]>>>(
     {}
   )
@@ -118,12 +120,23 @@ export function ShortcutsPane(): React.JSX.Element {
 
   const captureBinding = async (
     actionId: KeybindingActionId,
-    input: KeybindingInput
-  ): Promise<void> => {
-    if (await captureBindingAt(actionId, input, recordingBindingIndex)) {
-      setRecordingActionId(null)
-      setRecordingBindingIndex(null)
+    input: KeybindingInput | string
+  ): Promise<boolean> => {
+    const session = recordingSession.current
+    const saved =
+      typeof input === 'string'
+        ? await captureBindingStringAt(actionId, input, recordingBindingIndex)
+        : await captureBindingAt(actionId, input, recordingBindingIndex)
+    if (!saved || session !== recordingSession.current) {
+      return false
     }
+    setRecordingActionId(null)
+    setRecordingBindingIndex(null)
+    return true
+  }
+
+  const reportError = (actionId: KeybindingActionId, message: string): void => {
+    setErrors((prev) => ({ ...prev, [actionId]: message }))
   }
 
   const removeBinding = async (actionId: KeybindingActionId, index: number): Promise<void> => {
@@ -236,22 +249,27 @@ export function ShortcutsPane(): React.JSX.Element {
             recordingActionId={recordingActionId}
             recordingBindingIndex={recordingBindingIndex}
             onStartRecordingAt={(actionId, index) => {
+              recordingSession.current++
               setRecordingActionId(actionId)
               setRecordingBindingIndex(index)
               // Click-away keeps a row's error; drop every stale one once any new recording starts.
               setErrors({})
             }}
             onAppendBinding={(actionId) => {
+              recordingSession.current++
               const current = effectiveBindingsForAction(actionId)
               setRecordingActionId(actionId)
               setRecordingBindingIndex(current.length)
               setErrors({})
             }}
             onCancelRecording={() => {
+              recordingSession.current++
               setRecordingActionId(null)
               setRecordingBindingIndex(null)
             }}
             onCapture={(actionId, input) => void captureBinding(actionId, input)}
+            onCaptureSequence={captureBinding}
+            onReportError={reportError}
             onClearError={clearError}
             onRemoveBindingAt={(actionId, index) => {
               // Adjust pending capture after removal shifts slots, or clear it if its row was removed.

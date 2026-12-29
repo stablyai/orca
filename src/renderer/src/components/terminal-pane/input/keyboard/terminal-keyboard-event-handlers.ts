@@ -1,5 +1,5 @@
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import type { KeybindingPlatform } from '../../../../../../shared/keybindings/types'
+import type { KeybindingActionId, KeybindingPlatform } from '#shared/keybindings/types'
 import type { KeyboardHandlersDeps } from './terminal-keyboard-dependencies'
 import type { createTerminalKeyboardRuntime } from './terminal-keyboard-runtime'
 import { normalizeSelectedTextForFileSearch } from '@/lib/files/search/file-search-selection'
@@ -19,6 +19,10 @@ import {
   runTerminalSearchNavigation
 } from './terminal-keyboard-shortcut-matching'
 import { dispatchTerminalShortcutAction } from './terminal-keyboard-action-dispatch'
+import { terminalSequenceAction } from './terminal-shortcut-policy'
+import type { SequenceActionRegistration } from '@/lib/keyboard/keybinding-sequence-state'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { selectEmptyFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { getLayoutCharacterForCode } from '@/lib/keyboard-layout/layout-base-character'
 import { createTerminalKeyboardReleaseHandlers } from './terminal-keyboard-release-handlers'
 import { synchronizeTerminalKeyboardPane } from './terminal-keyboard-pane-resolution'
@@ -49,28 +53,12 @@ type EventContext = KeyboardHandlersDeps & {
 
 export function createTerminalKeyboardEventHandlers(context: EventContext) {
   const {
-    tabId,
-    worktreeId,
     isWindows,
     shortcutPlatform,
     keyboardScopeRef,
     managerRef,
-    paneTransportsRef,
-    paneCwdRef,
-    fallbackCwd,
-    expandedPaneIdRef,
-    setExpandedPane,
-    restoreExpandedLayout,
-    refreshPaneSizes,
-    persistLayoutSnapshot,
-    toggleExpandPane,
-    setSearchOpen,
     focusSearchInput,
     onSearchSelectedText,
-    onRequestClosePane,
-    onClearPaneScrollback,
-    onSetTitle,
-    onClearPaneTitle,
     searchOpenRef,
     searchStateRef,
     paneKittyKeyboardModesRef,
@@ -86,9 +74,40 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     deferredNewlineSender,
     deferredChordSender,
     modifiedEnterChordOwner,
-    observedEnterKeydownTimeStamps,
-    getKeyboardSplitTelemetrySource
+    observedEnterKeydownTimeStamps
   } = context
+
+  const dispatchContext = {
+    ...context,
+    armNativeOnlyShortcut: (event: KeyboardEvent) => nativeOnlyShortcutTracker.armKeyDown(event)
+  }
+  const sequenceActionForTarget = (actionId: KeybindingActionId, target: EventTarget | null) => {
+    if (!(target instanceof HTMLElement) || !keyboardScopeRef.current?.contains(target)) {
+      return undefined
+    }
+    if (isInsideNativeChatCover(target)) {
+      return terminalSequenceAction(actionId, 'chat')
+    }
+    return target.closest('.xterm, .xterm-helper-textarea')
+      ? terminalSequenceAction(actionId, 'xterm')
+      : undefined
+  }
+  const sequenceRunner: SequenceActionRegistration = {
+    canRun: (actionId, { target }) =>
+      sequenceActionForTarget(actionId, target) !== undefined &&
+      !isModalBackdropShown() &&
+      (actionId !== 'tab.close' ||
+        !selectEmptyFloatingWorkspacePanelVisible(useAppStore.getState())),
+    run: (actionId, { target }, event) => {
+      const manager = managerRef.current
+      const action = sequenceActionForTarget(actionId, target)
+      if (!manager || !action || !synchronizeTerminalKeyboardPane(manager, target)) {
+        return false
+      }
+      dispatchTerminalShortcutAction(action, event, manager, dispatchContext)
+      return true
+    }
+  }
 
   const onKeyDown = (e: KeyboardEvent): void => {
     // Replace only this key’s stale state; rollover must preserve held native chords awaiting Kitty keyup.
@@ -292,35 +311,14 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       return
     }
 
-    dispatchTerminalShortcutAction(action, e, manager, {
-      tabId,
-      worktreeId,
-      fallbackCwd,
-      expandedPaneIdRef,
-      setExpandedPane,
-      restoreExpandedLayout,
-      refreshPaneSizes,
-      persistLayoutSnapshot,
-      toggleExpandPane,
-      setSearchOpen,
-      focusSearchInput,
-      searchOpenRef,
-      onRequestClosePane,
-      onClearPaneScrollback,
-      onSetTitle,
-      onClearPaneTitle,
-      paneTransportsRef,
-      paneCwdRef,
-      managerRef,
-      getKeyboardSplitTelemetrySource,
-      armNativeOnlyShortcut: (event) => nativeOnlyShortcutTracker.armKeyDown(event)
-    })
+    dispatchTerminalShortcutAction(action, e, manager, dispatchContext)
   }
 
   const { onKeyUp, onNativeOnlyShortcutCompanion, onNativeOnlyBeforeInput, onNativeOnlyBlur } =
     createTerminalKeyboardReleaseHandlers(context)
 
   return {
+    sequenceRunner,
     onKeyDown,
     onKeyUp,
     onNativeOnlyShortcutCompanion,

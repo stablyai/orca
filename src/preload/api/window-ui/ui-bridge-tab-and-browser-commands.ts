@@ -5,8 +5,10 @@ import type { CloseActiveTabPayload } from './ui-command-event-api'
 import type {
   BrowserHistoryNavigateCommand,
   BrowserPageCommandTarget,
-  BrowserPageTabShortcut
-} from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
+  BrowserPageTabShortcut,
+  GuestShortcutSequenceUpdate
+} from '#shared/browser/guest-lifecycle/browser-page-command-target'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
 import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import { browserFindSubscriptions } from '../../renderer/renderer-runtime'
@@ -66,6 +68,13 @@ export const uiTabAndBrowserCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent, input: BrowserPageTabShortcut) =>
       callback(input)
     return subscribeToIpc('ui:browserPageTabShortcut', listener)
+  },
+  onGuestShortcutSequence: (callback: (update: GuestShortcutSequenceUpdate) => void) =>
+    subscribeToIpc('ui:guestShortcutSequence', (_event, update: GuestShortcutSequenceUpdate) =>
+      callback(update)
+    ),
+  finishGuestShortcutSequence: (token: number, actionId?: KeybindingActionId): void => {
+    ipcRenderer.send('ui:finishGuestShortcutSequence', token, actionId)
   },
   onToggleProjectsCollapse: (callback: () => void): (() => void) => {
     const listener = () => callback()

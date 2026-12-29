@@ -79,13 +79,14 @@ export function serializeJsonDocument(document: JsonObject): string {
 
 function normalizeBindingValue(
   actionId: KeybindingActionId,
-  value: unknown
+  value: unknown,
+  platform?: NodeJS.Platform
 ): { ok: true; value: string[] } | Extract<KeybindingValidationResult, { ok: false }> {
   if (value === null || value === false) {
     return { ok: true, value: [] }
   }
   if (typeof value === 'string') {
-    const normalized = normalizeKeybindingListForAction(actionId, value)
+    const normalized = normalizeKeybindingListForAction(actionId, value, platform)
     return Array.isArray(normalized)
       ? { ok: true, value: normalized }
       : normalized.ok
@@ -96,7 +97,7 @@ function normalizeBindingValue(
     if (!value.every((item) => typeof item === 'string')) {
       return keybindingValidationFailure('invalidBindingValue')
     }
-    const normalized = normalizeKeybindingArrayForAction(actionId, value)
+    const normalized = normalizeKeybindingArrayForAction(actionId, value, platform)
     return Array.isArray(normalized)
       ? { ok: true, value: normalized }
       : normalized.ok
@@ -108,7 +109,8 @@ function normalizeBindingValue(
 
 export function normalizeWriteBindingValue(
   actionId: KeybindingActionId,
-  value: unknown
+  value: unknown,
+  platform?: NodeJS.Platform
 ): string[] | null {
   if (value === null) {
     return null
@@ -116,7 +118,7 @@ export function normalizeWriteBindingValue(
   if (!Array.isArray(value) || !value.every((binding) => typeof binding === 'string')) {
     throw new Error('Use a string array or null.')
   }
-  const normalized = normalizeKeybindingArrayForAction(actionId, value)
+  const normalized = normalizeKeybindingArrayForAction(actionId, value, platform)
   if (!Array.isArray(normalized)) {
     throw new Error(normalized.ok ? 'Unable to parse shortcut.' : normalized.error)
   }
@@ -127,7 +129,7 @@ export function parseBindingSection(
   value: unknown,
   section: string,
   diagnostics: KeybindingFileDiagnostic[],
-  options: { skipRootKeys?: boolean } = {}
+  options: { skipRootKeys?: boolean; platform?: NodeJS.Platform } = {}
 ): KeybindingOverrides {
   if (value === undefined) {
     return {}
@@ -152,7 +154,7 @@ export function parseBindingSection(
       )
       continue
     }
-    const normalized = normalizeBindingValue(actionId, rawBinding)
+    const normalized = normalizeBindingValue(actionId, rawBinding, options.platform)
     if (!normalized.ok) {
       diagnostics.push(
         keybindingFileDiagnostic(
@@ -199,7 +201,8 @@ export function parsePlatformOverrides(
     result[platform as KeybindingPlatform] = parseBindingSection(
       value,
       `platforms.${platform}`,
-      diagnostics
+      diagnostics,
+      { platform: platform as KeybindingPlatform }
     )
   }
   return result

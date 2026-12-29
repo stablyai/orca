@@ -1,25 +1,8 @@
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-
 import {
   logicalKeyTokenFromInput,
   physicalCodeKeyTokenFromInput,
   shouldUseNonLatinShortcutPhysicalFallback
 } from '../../../../../shared/keybindings/input'
-
-// Insecure web origins lack navigator.clipboard; preserve the native paste gesture as their only clipboard path.
-export function shouldUseClipboardEventPaste(args: {
-  isWebClient: boolean
-  clipboardReadTextAvailable: boolean
-}): boolean {
-  return args.isWebClient && !args.clipboardReadTextAvailable
-}
-
-export function isClipboardEventPasteRequired(): boolean {
-  return shouldUseClipboardEventPaste({
-    isWebClient: isWebClientLocation(),
-    clipboardReadTextAvailable: typeof navigator.clipboard?.readText === 'function'
-  })
-}
 
 export function getClipboardEventText(event: ClipboardEvent): string {
   return event.clipboardData?.getData('text/plain') ?? ''

@@ -12,7 +12,7 @@ import {
   normalizeKeybindingWithOptions,
   normalizeOptionsForAction
 } from './normalization'
-import { hasModifier } from './parser'
+import { accentedLetterKeyToken, hasModifier } from './parser'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
 
 export * from './input-key-identities'
@@ -101,4 +101,53 @@ export function keybindingFromInputForAction(
     return result
   }
   return canonicalizeDigitIndexBinding(result.value)
+}
+
+/** Captures a follow-up chord inside a multi-key sequence (bare and Shift-only keys are allowed). */
+export function keybindingContinuationFromInput(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): KeybindingValidationResult {
+  if (input.doubleTapModifier || isWindowsAltCodeDigit(input, platform)) {
+    return keybindingValidationFailure('invalidFormat')
+  }
+  const meta = hasModifier(input, 'meta')
+  const control = hasModifier(input, 'control')
+  const alt = hasModifier(input, 'alt')
+  const shift = hasModifier(input, 'shift')
+  // Bare or Shift-only accented letters (e.g. é) are valid sequence continuations; keep Option/AltGr excluded.
+  const key =
+    keyTokenFromInput(input, platform) ??
+    (!meta && !control && !alt ? accentedLetterKeyToken(input.key ?? '') : null)
+  if (!key) {
+    return keybindingValidationFailure('modifierOnly')
+  }
+  const isMac = getKeybindingPlatform(platform) === 'darwin'
+  const parts: string[] = []
+  if (meta && control) {
+    parts.push('Cmd', 'Ctrl')
+  } else if (isMac ? meta : control) {
+    parts.push('Mod')
+  } else if (meta) {
+    parts.push('Cmd')
+  } else if (control) {
+    parts.push('Ctrl')
+  }
+  if (alt) {
+    parts.push('Alt')
+  }
+  if (shift) {
+    parts.push('Shift')
+  }
+  parts.push(key)
+  // Validate as a continuation chord (step 2 after a dummy prefix) so bare keys and Esc reservation match file normalization.
+  const validated = normalizeKeybindingWithOptions(`Mod+K ${parts.join('+')}`)
+  if (!validated.ok) {
+    return validated
+  }
+  const spaceIndex = validated.value.indexOf(' ')
+  return {
+    ok: true,
+    value: spaceIndex === -1 ? validated.value : validated.value.slice(spaceIndex + 1)
+  }
 }
