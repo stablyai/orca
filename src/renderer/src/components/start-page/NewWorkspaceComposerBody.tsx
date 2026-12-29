@@ -1,6 +1,7 @@
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import { StartPageComposer } from './StartPageComposer'
 import { useNoProjectChoice } from './use-no-project-choice'
+import { useStartPageHostUpdate } from './use-start-page-host-update'
 import { useStartPage, type StartPageTaskSource } from './use-start-page'
 import {
   asksForNewWorkspace,
@@ -56,6 +57,21 @@ type ComposerBodyProps = {
   onDraftChange?: (draft: StartPageDraft) => void
   /** Told whether a create still runs, which has to finish before the form can go. */
   onBusyChange?: (busy: boolean) => void
+  /** Told whether closing the dialog would lose something the user entered. */
+  onUnsavedDraftChange?: (hasUnsavedDraft: boolean) => void
+}
+
+function isGenericStartPage(data: ComposerModalData): boolean {
+  return !(
+    data.lockProject ||
+    data.initialRepoId ||
+    data.initialProjectGroupId ||
+    data.initialWorkspaceTarget ||
+    data.taskSourceContext ||
+    data.resumed ||
+    data.directSetup ||
+    (asksForNewWorkspace(data) && !data.reopenAnyDraft)
+  )
 }
 
 function useComposerLaunch(
@@ -65,6 +81,7 @@ function useComposerLaunch(
     taskBox,
     onDraftChange,
     onBusyChange,
+    onUnsavedDraftChange,
     onClose,
     isSubmissionCancelled,
     isInFront
@@ -83,19 +100,12 @@ function useComposerLaunch(
     selectAddedProjectRepo,
     selectAddedProjectGroup
   } = composer
-  const [openedInProject] = useState(() =>
-    Boolean(
-      modalData.initialRepoId ||
-      modalData.initialProjectGroupId ||
-      modalData.initialWorkspaceTarget ||
-      useAppStore.getState().activeWorktreeId
-    )
-  )
+  const generic = isGenericStartPage(modalData)
   const noProject = useNoProjectChoice({
     enabled: renderPage !== undefined && !modalData.lockProject,
-    inProject: openedInProject && cardProps.projectOptions.length > 0,
-    startsWorkspace: asksForNewWorkspace(modalData),
-    resumed: modalData.resumed?.projectless
+    defaultToChat: generic && composer.projectChips?.ranked.length === 0,
+    initialChoice:
+      modalData.resumed?.projectless ?? (generic && modalData.startInChat ? true : undefined)
   })
   const agent = useComposerQuickAgent(
     cardProps,
@@ -111,6 +121,17 @@ function useComposerLaunch(
     readPickerInputs,
     launchSelection
   } = agent
+  const hostUpdate = useStartPageHostUpdate({
+    enabled: renderPage !== undefined,
+    hostId: noProject.selected
+      ? noProject.hostId
+      : cardProps.selectedEphemeralVmRecipeId
+        ? null
+        : cardProps.selectedRepoExecutionHostId,
+    agent: quickAgent,
+    wantsChat: launchSelection.wantsChat === true,
+    hostCapabilities: agent.observation.hostCapabilities
+  })
   const { resumed } = modalData
   const typed = hasComposerModalUnsavedDraft(
     cardProps,
@@ -126,12 +147,13 @@ function useComposerLaunch(
     composer,
     taskBox,
     noProject,
+    hostUpdate,
     agent: quickAgent,
     readAgentPick,
     choice: launchSelection.choice,
     readPickerInputs,
-    // A stopped create is worth finding again under the name it came with.
-    changed: typed || composer.hasStoppedForSetup,
+    // A linked item or a stopped create is worth finding again under the name it came with.
+    changed: typed || cardProps.smartNameSelection !== null || composer.hasStoppedForSetup,
     onDraftChange,
     onClose,
     isCancelled: isSubmissionCancelled,
@@ -153,7 +175,8 @@ function useComposerLaunch(
   const addingProject = addProject.addProjectOpen || folder !== null
   const createDisabled =
     (startsThread ? page.startDisabled : formDisabled) ||
-    (!page.talksToContact && !launchSelection.ready) ||
+    (!page.talksToContact &&
+      (!launchSelection.ready || hostUpdate?.need === 'start' || hostUpdate?.running === true)) ||
     addingProject
 
   const createNow = useCallback(async (): Promise<void> => {
@@ -217,6 +240,9 @@ function useComposerLaunch(
   )
   const busy = cardProps.creating || page.handingOver || submission.waiting
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
+  // After "Create more" the form is empty, though it differs from what the dialog opened with.
+  const losesDraft = typed && hasComposerModalUnsavedDraft(cardProps, {}, pickerDraft)
+  useEffect(() => onUnsavedDraftChange?.(losesDraft), [losesDraft, onUnsavedDraftChange])
   return { agent, typed, page, submission, addProject, addingProject, folder, setFolder }
 }
 
@@ -226,6 +252,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const t = useTranslate()
   const [preparingWorkspace, setPreparingWorkspace] = useState(!taskBox)
   const composer = useComposerState({
+    preferRecentProject: renderPage !== undefined && isGenericStartPage(modalData),
     preparingWorkspace,
     initialName: modalData.prefilledName ?? '',
     initialNote:
@@ -304,7 +331,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   })
 
   // The start page stays mounted behind Settings, so nothing typed there is lost.
-  const hasUnsavedDraft = !renderPage && typed
+  const hasUnsavedDraft = !renderPage && (typed || cardProps.smartNameSelection !== null)
   const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
   const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft)
   const composerExecutionHostId =
@@ -352,7 +379,17 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
-        startPage={page.composerProps && { ...page.composerProps, Composer: StartPageComposer }}
+        startPage={
+          page.composerProps && {
+            ...page.composerProps,
+            projectChips: composer.projectChips,
+            quickOpen: page.composerProps.quickOpen && {
+              ...page.composerProps.quickOpen,
+              disabled: addingProject || submission.waiting
+            },
+            Composer: StartPageComposer
+          }
+        }
         onRepoChange={replacePendingAdd(cardProps.onRepoChange)}
         onProjectChange={replacePendingAdd(
           renderPage ? page.onProjectChange : cardProps.onProjectChange

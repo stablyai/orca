@@ -102,12 +102,25 @@ export function useBotPreviewFacts(
 }
 
 type BotPreviewFact = ReturnType<typeof useBotPreviewFacts>[number]
+type BotPreviewFaceRing = 'attention' | 'working' | null
+
+function botPreviewFaceRing(fact: BotPreviewFact): BotPreviewFaceRing {
+  if (botPreviewSignal(fact) === 'attention') {
+    return 'attention'
+  }
+  // A down host's status is its last known one, so it must not spin.
+  return !fact.hostDown && (fact.status === 'working' || fact.status === 'monitoring')
+    ? 'working'
+    : null
+}
+
 function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
+  const ring = botPreviewFaceRing(fact)
   const status = fact.hostDown
     ? botHostDownText(t, fact.hostDown)
-    : botPreviewSignal(fact) === 'attention'
+    : ring === 'attention'
       ? t('sidebar.cardSlot.needsYou', 'Needs you')
-      : fact.status === 'working' || fact.status === 'monitoring'
+      : ring === 'working'
         ? t('sidebar.cardSlot.working', 'Working')
         : fact.paused
           ? t('bots.row.paused', 'Paused')
@@ -121,15 +134,15 @@ function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
 
 function botPreviewFaceClassName(
   fact: BotPreviewFact,
-  signal: BotPreviewSignal,
+  ring: BotPreviewFaceRing,
   isCurrent: boolean
 ): string {
   return cn(
     FACE_CLASS_NAME,
     fact.hostDown ? 'opacity-60' : null,
-    signal === 'attention' || signal === 'working'
+    ring === 'attention' || ring === 'working'
       ? cn(
-          signal === 'attention' ? ATTENTION_RING_CLASS_NAME : RING_GAP_CLASS_NAME,
+          ring === 'attention' ? ATTENTION_RING_CLASS_NAME : RING_GAP_CLASS_NAME,
           isCurrent
             ? 'after:[--gap:var(--color-sidebar-foreground)]'
             : 'after:[--gap:var(--color-worktree-sidebar)]'
@@ -287,7 +300,8 @@ export function BotCollapsedPreview({
         >
           <span className="relative block h-full" style={{ width: totalWidth }}>
             {renderedIndexes.map((index) => {
-              const { fact, key, signal } = ordered[index]!
+              const { fact, key } = ordered[index]!
+              const ring = botPreviewFaceRing(fact)
               const isCurrent = index === currentIndex
               const cardOpen = key === openCardKey && openMenuKey === null
               return (
@@ -316,7 +330,7 @@ export function BotCollapsedPreview({
                           type="button"
                           aria-label={botPreviewLabel(fact, t)}
                           aria-current={isCurrent || undefined}
-                          className={botPreviewFaceClassName(fact, signal, isCurrent)}
+                          className={botPreviewFaceClassName(fact, ring, isCurrent)}
                           style={{ left: botPreviewFaceStart(index) }}
                           onFocus={(event) => {
                             const keyboard = event.currentTarget.matches(':focus-visible')
@@ -330,7 +344,7 @@ export function BotCollapsedPreview({
                           onContextMenu={() => setOpenCardKey(null)}
                         >
                           <BotAvatar bot={fact.bot} className="size-5 rounded-full text-2xs" />
-                          {signal === 'working' ? <BotPreviewWorkingRing /> : null}
+                          {ring === 'working' ? <BotPreviewWorkingRing /> : null}
                         </button>
                       </ContextMenuTrigger>
                     }

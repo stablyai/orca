@@ -15,7 +15,7 @@ export type BotNewChatLaunch = {
 }
 
 /** Starts side chats from a workspace's + menu, whether picked from the list or the search. */
-export function useBotNewChatLaunch(
+export function botNewChatLaunch(
   bot: Bot,
   workspaceId?: string,
   groupId?: string
