@@ -24,7 +24,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: TerminalRunCodeBlock,
     handler: async (params, { runtime }) => {
-      const store = runtime.requireStore()
+      const store = runtime.parts.host.requireStore()
       // Read only: a refused run must not prepare a push target; createTerminal below does that for an accepted one.
       const workspace = await runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope(
         params.worktree,
@@ -107,7 +107,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
       if (finished) {
         return finished
       }
-      const ptyId = runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId
+      const ptyId = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)?.ptyId
       return ptyId
         ? runtime.parts.output.codeBlockRuns.stateOn(params.mark, ptyId)
         : { started: false }
