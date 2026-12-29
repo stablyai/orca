@@ -94,7 +94,7 @@ export function createCreateWorktree(
                 get().repos.find((repo) => repoMatchesHostIdentity(repo, repoId, creationHostId))
               )?.hookSettings
             )
-          : { warnings: [] as string[] }
+          : { warnings: [] }
       const pickedHookSettings = pickCurrentHookSettings()
       const clientHookSettings = pickedHookSettings.hookSettings
       let hookWarningsShown = false
