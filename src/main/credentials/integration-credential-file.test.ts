@@ -7,6 +7,10 @@ import {
   setSecretStore,
   type SecretStore
 } from '../../shared/secure-storage/secret-store'
+import {
+  isIntegrationCredentialDecryptionError,
+  linearCredentialErrorMessage
+} from '#shared/secure-storage/integration-credential-errors'
 import { DesktopBackendSecretStore } from '../backend/desktop-backend-secret-store'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
@@ -152,5 +156,45 @@ describe('integration-credential-file async secret sealing', () => {
     await expect(readStoredCredentialToken('Jira', sealed)).rejects.toBeInstanceOf(
       CredentialDecryptionError
     )
+  })
+
+  it('qualifies the message only for the other copy’s file format', async () => {
+    const desktopStore: SecretStore = {
+      ...syncStore,
+      isHeadlessServer: undefined,
+      decryptString: () => {
+        throw new Error('decrypt failed')
+      }
+    }
+    const plaintextStore = createOrcadSecretStore(() => {})
+    await plaintextStore.prepare({
+      keyDir: dir,
+      env: { ORCA_HEADLESS_SECRET_STORE: 'plaintext' },
+      machineIdentity: () => null
+    })
+    const headlessFile = syncStore.encryptString('lin_api_secret')
+    const desktopFile = Buffer.from('v11\0sealed')
+    // Released clients match this sentence, so it must never change.
+    const legacy =
+      'Could not decrypt saved Linear credential. Approve Keychain access or reconnect Linear.'
+    const qualified = `${legacy} If another copy of Orca saved it, Keychain approval will not help. Reconnecting may cause that copy to lose access.`
+    for (const [store, raw, text] of [
+      [desktopStore, headlessFile, qualified],
+      [syncStore, desktopFile, qualified],
+      [desktopStore, desktopFile, legacy],
+      [syncStore, headlessFile.subarray(0, -1), legacy],
+      [plaintextStore, headlessFile, legacy]
+    ] as const) {
+      setSecretStore(store)
+      await expect(readStoredCredentialToken('Linear', raw)).rejects.toHaveProperty('message', text)
+    }
+    setSecretStore(syncStore)
+    expect(await readStoredCredentialToken('Linear', Buffer.from('v10-token'))).toBe('v10-token')
+
+    const display =
+      'Unable to read saved Linear login. Another copy of Orca may have saved it. Reconnect Linear; that copy may lose access.'
+    expect(linearCredentialErrorMessage(`Error: ${qualified} at /private/path`)).toBe(display)
+    expect(linearCredentialErrorMessage(display)).toBe(display)
+    expect(isIntegrationCredentialDecryptionError(display)).toBe(true)
   })
 })

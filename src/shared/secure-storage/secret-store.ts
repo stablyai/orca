@@ -25,6 +25,8 @@ export type SecretStore = {
   decryptString(cipher: Buffer): string
   /** Unseals off the caller's thread where the host can; absent stores unseal through decryptString. */
   decryptStringAsync?(cipher: Buffer, format?: SecretStoreFormat): Promise<string>
+  /** Which app this is, whether or not it can seal right now. */
+  isHeadlessServer?: true
   /** Report weak/no protection separately from capability: marking weak backends unavailable would skip decryption
    * and hide existing credentials. Null means protected; a message describes the gap. */
   describeProtectionGap(): string | null
@@ -38,6 +40,13 @@ export type SecretStore = {
 
 /** Files shared by both desktop runtime owners use the original Electron safeStorage format. */
 export type SecretStoreFormat = 'electron-sync'
+
+/** Starts every file the headless server seals; the NUL separates them from legacy plaintext. */
+export const ORCAD_SEAL_HEADER = Buffer.from([0x00, 0x4f, 0x48, 0x01])
+
+export function hasOrcadSealHeader(raw: Buffer): boolean {
+  return raw.subarray(0, ORCAD_SEAL_HEADER.length).equals(ORCAD_SEAL_HEADER)
+}
 
 /** Keep the installed store through vi.resetModules; a module-local slot would disappear from re-imported graphs. */
 const SLOT = Symbol.for('orca.host.secretStore')

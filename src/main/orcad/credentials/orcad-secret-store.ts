@@ -29,6 +29,7 @@ export function createOrcadSecretStore(
     )
   }
   return {
+    isHeadlessServer: true,
     isEncryptionAvailable: () => state.kind !== 'plaintext',
     encryptString: (plainText) => sealOrcadSecret(readyKey(), plainText),
     decryptString: (cipher) => openOrcadSecret(readyKey(), cipher),

@@ -1,9 +1,10 @@
 import { chmod, stat } from 'node:fs/promises'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { getSecretStore, hasOrcadSealHeader } from '../../shared/secure-storage/secret-store'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
 import {
   credentialDecryptionMessage,
+  OTHER_COPY_QUALIFIER,
   type IntegrationCredentialService
 } from '../../shared/secure-storage/integration-credential-errors'
 
@@ -80,8 +81,8 @@ export async function restrictCredentialFileToOwner(path: string): Promise<void>
 }
 
 export class CredentialDecryptionError extends Error {
-  constructor(service: IntegrationCredentialService) {
-    super(credentialDecryptionMessage(service))
+  constructor(service: IntegrationCredentialService, otherCopyFormat = false) {
+    super(credentialDecryptionMessage(service) + (otherCopyFormat ? OTHER_COPY_QUALIFIER : ''))
     this.name = 'CredentialDecryptionError'
   }
 }
@@ -121,9 +122,16 @@ function readPlaintextLegacyCredential(
   const plaintext = decodeUtf8(raw)
   // Legacy plaintext is printable UTF-8; reject ciphertext masquerading as an auth-header value.
   if (plaintext === null || hasControlCharacter(plaintext)) {
-    throw new CredentialDecryptionError(service)
+    throw new CredentialDecryptionError(service, hasOtherCopyFormat(raw))
   }
   return usableToken(plaintext)
+}
+
+/** A prefix shows only the file format (desktop or headless server), not who saved it. */
+function hasOtherCopyFormat(raw: Buffer): boolean {
+  return getSecretStore().isHeadlessServer
+    ? /^v1[01]/.test(raw.toString('latin1', 0, 3))
+    : hasOrcadSealHeader(raw)
 }
 
 function usableToken(token: string): string | null {
