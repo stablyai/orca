@@ -1,3 +1,4 @@
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   findCatalogModel,
@@ -7,6 +8,7 @@ import type { AgentSessionOptionCatalog } from '#shared/agent-session/options/ca
 import { unpickedFastModeIsOff } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import {
+  NATIVE_CHAT_SESSION_OPTION_COPY,
   nativeChatModelPillLabel,
   nativeChatOptionValuesLabel,
   type NativeChatSessionOptionSay
@@ -17,7 +19,7 @@ type Options = Readonly<Record<string, string>>
 
 /** Without a listed model a chat draws no controls, yet it starts with the level and Fast chosen for it. */
 function chosenWithoutControls(
-  { effort, fastMode }: Options,
+  { effort, fastMode, ultracode }: Options,
   catalog: AgentSessionOptionCatalog | null | undefined,
   say: NativeChatSessionOptionSay
 ): SessionOptionDescriptor[] {
@@ -38,6 +40,15 @@ function chosenWithoutControls(
         currentValue: effort,
         choices: [listed ?? { value: effort, label: effort }]
       }
+    })
+  }
+  if (ultracode === 'true') {
+    drawn.push({
+      ...base,
+      id: 'ultracode',
+      label: NATIVE_CHAT_SESSION_OPTION_COPY.ultracode,
+      category: 'mode',
+      kind: { type: 'boolean', currentValue: true }
     })
   }
   if (fastMode === 'true') {
@@ -90,7 +101,7 @@ export function startPageModelPill({
   /** In place of the snapshot's own name for the model. */
   modelName?: string
   say: NativeChatSessionOptionSay
-}): { model: string; options: string } {
+}): NonNullable<StartPageComposerProps['modelPill']> {
   const model = snapshot.find(({ category }) => category === 'model')
   const named = model?.kind.currentValue !== undefined
   const drawn = snapshot.map((option) =>
@@ -109,6 +120,8 @@ export function startPageModelPill({
           )
         ]
   return {
+    chatModel: model,
+    effort: options.find(({ id }) => id === 'effort'),
     model: modelName ?? (model ? nativeChatModelPillLabel(model, say, agentLabel) : agentLabel),
     options: nativeChatOptionValuesLabel(
       sortNativeChatSessionOptions(options).filter(({ id }) => id !== 'interactionMode'),

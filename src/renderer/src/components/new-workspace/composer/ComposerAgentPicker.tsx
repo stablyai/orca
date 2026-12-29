@@ -9,7 +9,10 @@ import {
   type AgentPickerChoice
 } from '@/components/agent/agent-picker-search-rows'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import { useAgentPickerDraftScope } from '@/components/agent/agent-launch-picker-drafts'
+import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
 import { useTranslate } from '@/i18n/use-translate'
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 const loading = { state: 'loading', placeholderCount: 2 } as const
@@ -33,6 +36,7 @@ export function ComposerAgentPicker({
   onPicked,
   disabled,
   modelPill,
+  stepEffortRef,
   contacts = NO_CONTACTS,
   contact,
   inline = false
@@ -55,13 +59,17 @@ export function ComposerAgentPicker({
     onPicked?: () => void
     /** The model and options a new chat starts with, in place of the agent's name. */
     disabled?: boolean
-    modelPill?: { model: string; options: string }
+    modelPill?: StartPageComposerProps['modelPill']
     /** Bots and groups listed under the agents. */
     contacts?: readonly AgentPickerChoice[]
     /** The picked one, shown in place of the agent. */
     contact?: { name: string; picture: React.ReactNode }
-  } & Pick<ComponentProps<typeof AgentLaunchPicker>, 'inline'>): React.JSX.Element {
+  } & Pick<
+    ComponentProps<typeof AgentLaunchPicker>,
+    'inline' | 'stepEffortRef'
+  >): React.JSX.Element {
   const t = useTranslate()
+  const draftScope = useAgentPickerDraftScope(agentSurfaceRows?.contextKey)
   const pendingAgents = React.useMemo(
     () =>
       listedAgentIds({
@@ -128,10 +136,15 @@ export function ComposerAgentPicker({
   const pick = useLatestHandler<
     Parameters<ComponentProps<typeof AgentLaunchPicker>['onPick']>,
     void
-  >((agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry))
+  >((agent, picked, entry) => {
+    const draft =
+      inline === 'chip' && picked && entry ? withShownTerminalEffort(entry, picked) : picked
+    onQuickAgentChange(agent, draft?.surface, draft, entry)
+  })
   const create = useLatestHandler(onCreate)
   const picker = (
     <AgentLaunchPicker
+      draftScope={draftScope}
       disabled={disabled}
       inline={inline}
       modelPicker={inline === 'chip'}
@@ -139,6 +152,9 @@ export function ComposerAgentPicker({
       seedSource={inline === 'chip' ? 'chat' : 'configured'}
       triggerLabel={contact?.name ?? modelPill?.model}
       triggerDetail={contact ? undefined : modelPill?.options}
+      effort={modelPill?.effort}
+      chatModel={modelPill?.chatModel}
+      stepEffortRef={stepEffortRef}
       model={agentSurfaceRows?.model ?? loading}
       agent={quickAgent}
       value={agentPickerDraft}

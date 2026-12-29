@@ -3,6 +3,7 @@ import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
 import { saveBotProtection } from './bot-protection'
+import { BotShareRoles } from '../team-share/bot-share-roles'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -79,6 +80,8 @@ export type BotControllerDependencies = {
   botsRoot: () => string
   /** App-owned folder for the bots' drawn Slack icons, outside their homes. */
   slackIconsRoot: () => string
+  /** Where shares come from and their roles (bot-share-roles.ts). */
+  shareRolesFile: () => string
   filesystem: BotHomeFilesystem
   /** The Orca account signed in now, recorded on the links a bot gets. */
   accountUserId?: () => string | null
@@ -101,9 +104,16 @@ export class BotController {
 
   /** Fires when a teammate Home's title changes (bot-share-name-changes.ts). */
   readonly shareNames = new BotShareNameChanges()
+  /** What each person a bot is shared with may do with it. */
+  readonly shareRoles: BotShareRoles
 
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
+    this.shareRoles = new BotShareRoles({
+      file: deps.shareRolesFile,
+      bots: () => this.list(),
+      changed: () => deps.notifyBotsWritten(false)
+    })
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(
       {
@@ -412,6 +422,7 @@ export class BotController {
     return {
       deps: this.deps,
       deleting: this.deleting,
+      shareRoles: this.shareRoles,
       serialize: (work, botId) => this.serialize(work, botId),
       forgetCached: (botId) => {
         this.specialties.delete(botId)

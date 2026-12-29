@@ -5,6 +5,10 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { useAppStore } from '@/store/index'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
@@ -33,6 +37,15 @@ import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
+
+export function pressedEffortStep(event: KeyboardEvent): 1 | -1 | null {
+  const platform = getShortcutPlatform()
+  const { keybindings } = useAppStore.getState()
+  if (keybindingMatchesAction('chat.increaseEffort', event, platform, keybindings)) {
+    return 1
+  }
+  return keybindingMatchesAction('chat.decreaseEffort', event, platform, keybindings) ? -1 : null
+}
 
 function ComposerAttachmentRow({
   children,
@@ -189,7 +202,7 @@ export function NativeChatComposerField({
     !goalMode?.active &&
     placeholderHint == null &&
     suggestion == null
-  const stepEffort = useRef<((direction: 1 | -1) => boolean) | null>(null)
+  const stepEffort = useRef<StepEffort | null>(null)
   const hangulChord = useMacHangulSendChord()
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
@@ -197,19 +210,16 @@ export function NativeChatComposerField({
       event.preventDefault()
       return
     }
+    const effortStep = pressedEffortStep(event.nativeEvent)
     if (
-      event.shiftKey &&
-      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
-      !event.altKey &&
-      !event.ctrlKey &&
-      !event.metaKey &&
+      effortStep !== null &&
       !event.defaultPrevented &&
       !disabled &&
       !event.nativeEvent.isComposing &&
       event.keyCode !== 229 &&
       !imeEnterGesture.isComposing() &&
       autocomplete.mode === 'none' &&
-      stepEffort.current?.(event.key === 'ArrowUp' ? 1 : -1)
+      (launchPrompt?.toolbar?.stepEffortRef ?? stepEffort).current?.(effortStep)
     ) {
       event.preventDefault()
       event.stopPropagation()

@@ -77,6 +77,42 @@ type Committed = {
 
 const scrollLimit = (s: MobileNativeChatScrollNode): number => s.clientHeight - s.scrollHeight
 
+// Rounded scroll dimensions can be a pixel off. Check the inner scroll view only at that edge.
+function atScrollLimit(s: MobileNativeChatScrollNode, top: number, limit: number): boolean {
+  if (top === limit) {
+    return true
+  }
+  if (Math.abs(top - limit) > 1) {
+    return false
+  }
+  const content = s.querySelector(':scope > *')
+  return (
+    content !== null &&
+    Math.abs(s.getBoundingClientRect().top - content.getBoundingClientRect().top) < 1
+  )
+}
+
+// A new scroll sample must not discard the fraction left by a whole-pixel layout correction.
+function carryFractionalDrift(
+  previous: MobileNativeChatReadingUnit[] | null,
+  sampled: MobileNativeChatReadingUnit[],
+  moved: number
+): void {
+  const first = sampled[0]
+  if (!first || !previous || scrollWritesStopMomentum()) {
+    return
+  }
+  const before = previous.find(
+    (unit) => unit.key === first.key && unit.member === first.member && unit.placed === first.placed
+  )
+  const drift = before ? first.top - before.top + moved : 0
+  if (drift !== 0 && Math.abs(drift) < 1) {
+    for (const unit of sampled) {
+      unit.top -= drift
+    }
+  }
+}
+
 /** Keeps the reader's place through list changes, and per chat, so returning to a chat puts it back. */
 export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollNode>(args: {
   latest: RefObject<Committed>
@@ -105,7 +141,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
 
   // Keep one reading anchor so whole-pixel corrections cannot accumulate rounding drift.
   const notePlace = useCallback(
-    (s: S) => {
+    (s: S, readerFrom?: number) => {
       const { rowKeys, layoutKey, keys, indexOf, first, n, last = n, heights } = latest.current
       if (placedScope.current !== rowKeys.scope) {
         return
@@ -118,8 +154,14 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       }
       const view = s.getBoundingClientRect()
       const rowBox = getRowBox()
-      place.current = mobileNativeChatReadingPlace(s, rowKeys, rowBox, view)
-      notedTop.current = s.scrollTop
+      const diagram = place.current?.[0]?.diagram
+      const sampled = mobileNativeChatReadingPlace(s, rowKeys, rowBox, view, diagram)
+      const top = s.scrollTop
+      if (readerFrom !== undefined) {
+        carryFractionalDrift(place.current, sampled, top - readerFrom)
+      }
+      place.current = sampled
+      notedTop.current = top
       notedLimit.current = scrollLimit(s)
       placedLayout.current = layoutKey
       // A return draws a bounded window around the place, not every row drawn while scrolling.
@@ -204,19 +246,22 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
         return false
       }
       const limit = scrollLimit(s)
-      const correctResize = limit !== notedLimit.current && !scrollWritesStopMomentum()
-      if (!regrouped && !resting() && !force && !correctResize) {
+      // The scroll limit rounds to whole pixels. A line can move even when that limit stays the same.
+      if (!regrouped && !resting() && !force && scrollWritesStopMomentum()) {
         // A prepend alone must not pick a new anchor. A layout write can absorb the last scroll event.
         if (heldAt === 0 || Math.abs(s.scrollTop - notedTop.current) >= 0.5) {
           notePlace(s)
         }
         return false
       }
-      // A layout can beat the scroll event. Preserve the reader's move, excluding a shorter list's clamp.
+      // A shorter range only clamps a reader who lands at its new limit.
       const top = s.scrollTop
-      const pendingScroll = top - Math.max(limit, notedTop.current)
+      const clamped =
+        limit > notedLimit.current && notedTop.current < limit && atScrollLimit(s, top, limit)
+      const pendingScroll = clamped ? 0 : top - notedTop.current
       const reachedTail = pendingScroll > 0 && top >= -1
-      const overscrolled = top < limit - 0.5 || notedTop.current < notedLimit.current - 0.5
+      const overscrolled =
+        (!clamped && top < limit - 0.5) || notedTop.current < notedLimit.current - 0.5
       const drift =
         overscrolled || reachedTail
           ? undefined
@@ -229,10 +274,12 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       if (Math.abs(layoutShift) >= 0.5) {
         write(s, top + layoutShift, top)
       }
+      // Keep subpixel input pending until a scroll sample adopts it.
+      const readerFrom = s.scrollTop - pendingScroll
       if (regrouped || Math.abs(pendingScroll) >= 0.5) {
-        notePlace(s)
+        notePlace(s, regrouped ? undefined : readerFrom)
       } else {
-        notedTop.current = s.scrollTop
+        notedTop.current = readerFrom
         notedLimit.current = limit
       }
       return false
@@ -246,7 +293,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       if (place.current?.length && scrollLimit(s) !== notedLimit.current) {
         keepPlace(s)
       } else {
-        notePlace(s)
+        notePlace(s, notedTop.current)
       }
     },
     [keepPlace, notePlace]

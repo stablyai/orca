@@ -3,6 +3,10 @@ import type { WorktreeAtRiskLocalFiles } from '../../../../src/shared/worktree/r
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
+import {
+  isFolderWorkspaceInstanceId,
+  splitWorktreeIdForFilesystem
+} from '../../../../src/shared/worktree/id'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import {
   gitStatusSummaryQuery,
@@ -64,6 +68,21 @@ export type WorkspaceDeleteLoss =
   | { kind: 'unchecked' }
   | { kind: 'known'; changeCount: number; ignoredFiles: AtRiskLocalFiles | null }
 
+export function isFolderWorkspaceRemoval(row: Worktree): boolean {
+  // Task Folders share the instance suffix but check out members under a separate root, and a recipe
+  // environment is destroyed with its workspace.
+  return (
+    folderIdOfSelector(row.worktreeId) !== undefined ||
+    (row.workspaceKind === 'git' &&
+      row.isMainWorktree === false &&
+      row.recipeEnvironment === undefined &&
+      row.branch === '' &&
+      isFolderWorkspaceInstanceId(row.worktreeId) &&
+      Boolean(row.path) &&
+      splitWorktreeIdForFilesystem(row.worktreeId)?.worktreePath === row.path)
+  )
+}
+
 /** What desktop's delete dialog warns about, read on the row's own host: uncommitted changes and
  *  ignored files only this worktree holds. Folder rows and primary checkouts lose no files. */
 export function useWorkspaceDeleteLoss(args: {
@@ -71,10 +90,10 @@ export function useWorkspaceDeleteLoss(args: {
   /** The client that reaches the row's host, or null when it can't be reached. */
   rowClient: RpcClient | null
   routeHost: ExecutionHostId | undefined
-  row: Pick<Worktree, 'worktreeId' | 'isMainWorktree'>
+  row: Worktree
 }): WorkspaceDeleteLoss {
   const { hostId, rowClient, routeHost, row } = args
-  const enabled = folderIdOfSelector(row.worktreeId) === undefined && row.isMainWorktree !== true
+  const enabled = !isFolderWorkspaceRemoval(row) && row.isMainWorktree !== true
   const host = { hostId, client: enabled ? rowClient : null }
   const target = { exec: routeHost ?? LOCAL_EXECUTION_HOST_ID, worktree: row.worktreeId }
   const status = useHostQuery(

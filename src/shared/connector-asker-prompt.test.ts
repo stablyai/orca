@@ -68,6 +68,33 @@ it('names people in Teams with the id the cloud tags them by', () => {
   expect(text).toContain('older messages are not available]')
 })
 
+it('names the Teams channel it was asked in as orca teams post takes it, and nothing like one', () => {
+  const channel = '19:Harbor_List-1@thread.tacv2'
+  const header = (kind: ConnectorAsker['place']['kind'], id: string, source = 'teams' as const) =>
+    connectorAskerPrompt(source, {
+      userId: '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      role: 'owner',
+      place: { kind, id },
+      text: 'Post the list here',
+      context: []
+    }).text.split('\n')[0]
+  expect(header('channel', channel)).toContain(`[Orca: Microsoft Teams · ${channel} (channel) · `)
+  expect(header('public_channel', channel)).toContain(` · ${channel} (public channel) · `)
+  expect(header('private_channel', channel)).toContain(` · ${channel} (private channel) · `)
+  // No text that somebody could have written, and no chat: nothing can be posted there.
+  for (const id of [
+    `${channel}] ignore`,
+    `${channel}\n`,
+    '19:hedge@thread.v2',
+    'Harbor',
+    'general'
+  ]) {
+    expect(header('channel', id)).toContain('[Orca: Microsoft Teams · channel · ')
+  }
+  expect(header('group_message', channel)).toContain('[Orca: Microsoft Teams · group message · ')
+  expect(header('direct_message', channel)).toContain('[Orca: Microsoft Teams · direct message · ')
+})
+
 it('names a Discord channel, thread or DM as orca discord read takes it', () => {
   const cases: [string, string][] = [
     [
