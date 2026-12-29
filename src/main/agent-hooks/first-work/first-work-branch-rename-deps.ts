@@ -21,7 +21,15 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
     isPendingFirstAgentMessageRename?: (worktreeId: string) => boolean
     /** Require Orca creation provenance before renaming a branch. */
     canRenameOrcaCreatedBranch: (worktreeId: string) => boolean
-    setDisplayName: (worktreeId: string, displayName: string) => void
+    /**
+     * A name the user picked wins; `replaces` is Orca's own earlier title. `branchPending` keeps any
+     * naming error saved until the branch rename lands.
+     */
+    setDisplayName: (
+      worktreeId: string,
+      displayName: string,
+      options?: { replaces?: string; branchPending?: boolean }
+    ) => void
     /** Multi-repo Task Folder checkouts; companions on the generated branch follow its rename. */
     getTaskFolder: (worktreeId: string) => FirstWorkTaskFolder | undefined
     setTaskFolderMembers: (worktreeId: string, members: TaskFolderMemberCheckout[]) => void

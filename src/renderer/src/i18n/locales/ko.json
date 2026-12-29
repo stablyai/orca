@@ -2421,6 +2421,16 @@
           "projects": "프로젝트",
           "archive": "보관"
         }
+      },
+      "newAgentLoader": {
+        "title": "새 에이전트 로더",
+        "description": "에이전트가 작업하는 동안 회전하는 고리 대신 움직이는 점을 표시합니다.",
+        "kw": {
+          "loader": "로더",
+          "spinner": "스피너",
+          "animation": "애니메이션",
+          "working": "작업 중"
+        }
       }
     },
     "recoverServer": {
@@ -4245,7 +4255,6 @@
         "9b11cd233f": "MR !{{value0}}을(를) 닫았습니다.",
         "60c13320c4": "인라인 댓글이 추가되었습니다.",
         "ffdd9a78e1": "인라인 댓글에 필요한 MR diff 참조를 사용할 수 없습니다.",
-        "00d0d25825": "파일, 줄, 댓글이 필요합니다.",
         "ceaf7c30c7": "이 GitLab 사용자의 리뷰어 ID를 사용할 수 없습니다.",
         "f7cb495a12": "{{value0}}을(를) 다시 시도했습니다.",
         "98718490e4": "MR 제목이 필요합니다.",
@@ -6117,38 +6126,10 @@
             "unreachable": "이 터미널은 이전 버전의 Orca로 호스트에서 계속 실행 중입니다. 다시 연결하는 중…"
           },
           "linkOpenHints": {
-            "fileMac": "⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 기본 앱에서 열기",
-            "fileMacActions": "클릭하여 작업 보기, ⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 기본 앱에서 열기",
-            "fileOther": "Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 기본 앱에서 열기",
-            "fileOtherActions": "클릭하여 작업 보기, Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 기본 앱에서 열기",
-            "handleMac": "⌘+클릭으로 터미널 전환",
-            "handleMacActions": "클릭하여 작업 보기 또는 ⌘+클릭으로 터미널 전환",
-            "handleOther": "Ctrl+클릭으로 터미널 전환",
-            "handleOtherActions": "클릭하여 작업 보기 또는 Ctrl+클릭으로 터미널 전환",
-            "orcaFileMac": "⌘+클릭으로 Orca에서 열기",
-            "orcaFileMacActions": "클릭하여 작업 보기 또는 ⌘+클릭으로 Orca에서 열기",
-            "orcaFileOther": "Ctrl+클릭으로 Orca에서 열기",
-            "orcaFileOtherActions": "클릭하여 작업 보기 또는 Ctrl+클릭으로 Orca에서 열기",
-            "urlInvertOrcaMac": "⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 Orca에서 열기",
-            "urlInvertOrcaMacActions": "클릭하여 작업 보기, ⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 Orca에서 열기",
-            "urlInvertOrcaOther": "Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 Orca에서 열기",
-            "urlInvertOrcaOtherActions": "클릭하여 작업 보기, Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 Orca에서 열기",
             "urlOrcaOnlyMac": "⇧⌘+클릭으로 Orca에서 열기",
             "urlOrcaOnlyOther": "Shift+Ctrl+클릭으로 Orca에서 열기",
-            "urlSystemMac": "⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 시스템 브라우저에서 열기",
-            "urlSystemMacActions": "클릭하여 작업 보기, ⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 시스템 브라우저에서 열기",
             "urlSystemOnlyMac": "⇧⌘+클릭으로 시스템 브라우저에서 열기",
-            "urlSystemOnlyOther": "Shift+Ctrl+클릭으로 시스템 브라우저에서 열기",
-            "urlSystemOther": "Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 시스템 브라우저에서 열기",
-            "urlSystemOtherActions": "클릭하여 작업 보기, Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 시스템 브라우저에서 열기",
-            "worktreeFinderMac": "⌘+클릭으로 워크스페이스 전환, 또는 ⇧⌘+클릭으로 Finder에서 열기",
-            "worktreeFinderMacActions": "클릭하여 작업 보기, ⌘+클릭으로 워크스페이스 전환, 또는 ⇧⌘+클릭으로 Finder에서 열기",
-            "worktreeFolderOther": "Ctrl+클릭으로 워크스페이스 전환, 또는 Shift+Ctrl+클릭으로 폴더 열기",
-            "worktreeFolderOtherActions": "클릭하여 작업 보기, Ctrl+클릭으로 워크스페이스 전환, 또는 Shift+Ctrl+클릭으로 폴더 열기",
-            "worktreeMac": "⌘+클릭으로 워크스페이스 전환",
-            "worktreeMacActions": "클릭하여 작업 보기 또는 ⌘+클릭으로 워크스페이스 전환",
-            "worktreeOther": "Ctrl+클릭으로 워크스페이스 전환",
-            "worktreeOtherActions": "클릭하여 작업 보기 또는 Ctrl+클릭으로 워크스페이스 전환"
+            "urlSystemOnlyOther": "Shift+Ctrl+클릭으로 시스템 브라우저에서 열기"
           },
           "pasteErrors": {
             "imagePasteFailed": "이미지 붙여넣기 실패: {{detail}}",
@@ -23204,13 +23185,11 @@
         "percentLabel": "컨텍스트 {{percent}}% 사용",
         "title": "컨텍스트",
         "estimated": "마지막 응답 기준 추정치입니다.",
-        "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다.",
+        "onDemand": "필요 시 로드, 사용량에서 제외",
         "categories": {
           "systemPrompt": "시스템 프롬프트",
           "systemTools": "시스템 도구",
-          "deferredSystemTools": "시스템 도구(필요 시 로드)",
           "mcpTools": "MCP 도구",
-          "deferredMcpTools": "MCP 도구(필요 시 로드)",
           "mcpInstructions": "MCP 지침",
           "customAgents": "사용자 지정 에이전트",
           "memoryFiles": "메모리 파일",
@@ -23599,7 +23578,9 @@
         "toggleBaselineUnknown": "현재 값을 알 수 없습니다. 대신 전환 동작을 사용하세요.",
         "afterStartOnly": "이 옵션은 세션이 시작된 후에만 사용할 수 있습니다.",
         "valueRequired": "이 옵션에는 값이 필요합니다.",
-        "toggleValueKnown": "이 옵션의 값이 확인되어 있습니다. 대신 켜짐 또는 꺼짐을 선택하세요."
+        "toggleValueKnown": "이 옵션의 값이 확인되어 있습니다. 대신 켜짐 또는 꺼짐을 선택하세요.",
+        "unsentTerminalText": "터미널에 보내지 않은 텍스트가 있으며 이 작업으로 지워집니다. 텍스트를 보내거나 지운 후 추론 수준을 변경하세요.",
+        "unreadableTerminalInput": "여기에서 추론 수준을 변경하면 터미널의 보내지 않은 텍스트가 지워질 수 있습니다. 터미널에서 변경하세요."
       },
       "composerErrors": {
         "goalObjectiveMissing": "/goal 뒤에 목표를 설명하세요.",
@@ -24192,6 +24173,7 @@
       },
       "workerDock": {
         "commandOutputPending": "아직 출력이 없습니다.",
+        "commandUnavailable": "명령을 표시할 수 없음",
         "notNow": "나중에",
         "retry": "다시 시도",
         "dismiss": "닫기",
@@ -24266,6 +24248,10 @@
         "otherChats": "다른 채팅",
         "untitledChat": "제목 없는 채팅",
         "copyCommand": "명령 복사",
+        "copyFailed": "복사하지 못함",
+        "loadingCommand": "명령 불러오는 중",
+        "output": "출력",
+        "preview": "미리보기",
         "subagentResultUnavailable": "서브에이전트 결과를 사용할 수 없음",
         "subagentsRegion": "서브에이전트",
         "workersAndSubagentsRegion": "워커 및 서브에이전트",
@@ -25326,7 +25312,8 @@
         "localOnlyNotice": "호환성 설정은 이 컴퓨터에만 적용됩니다. {{host}}은(는) 자체 설정을 유지합니다."
       },
       "repositoryHooks": {
-        "availableEnvVars": "사용 가능한 환경 변수"
+        "availableEnvVars": "사용 가능한 환경 변수",
+        "saveFailed": "{{name}}의 훅 설정이 저장되지 않았을 수 있습니다. 설정을 확인한 후 다시 시도하세요."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "승인",
@@ -27374,7 +27361,23 @@
       "filter": "필터",
       "doneThreads": "완료로 표시된 스레드",
       "plainTerminals": "일반 터미널",
-      "closedThreads": "닫힌 스레드"
+      "closedThreads": "닫힌 스레드",
+      "intro": {
+        "title": "어디서든 시작하고 스레드에서 이어보세요",
+        "body": "작업을 입력하고 실행할 위치를 선택하세요. 새 스레드 보기에는 모든 워크스페이스의 채팅이 나열됩니다.",
+        "task": "결제 버그 수정",
+        "workspace": "checkout-fix",
+        "otherTask": "장바구니 수 표시",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "새 기능: 스레드 보기",
+        "threadsBody": "모든 채팅을 한 목록에.",
+        "seeThreads": "스레드 보기",
+        "backTitle": "언제든지 다시 전환할 수 있습니다",
+        "settingPath": "설정 › 실험 기능 › 통합 사이드바",
+        "close": "닫기",
+        "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요.",
+        "laterTitle": "언제든지 사용해 볼 수 있습니다"
+      }
     }
   },
   "editor": {
@@ -29529,6 +29532,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "로컬 에이전트 CLI 업데이트가 끝나기를 기다리는 중"
+    },
     "releaseNotReady": {
       "title": "아직 업데이트 없음"
     },
@@ -30585,7 +30591,6 @@
     "contactGroup": "봇 그룹",
     "contactBot": "봇",
     "reasoning": "추론",
-    "openInTerminal": "터미널에서 열기",
     "commandNotRunnable": "명령을 실행할 수 없음",
     "otherAgents": "기타 에이전트",
     "terminalIgnoresModel": "{{agent}}은(는) 터미널에서 자체 모델을 사용합니다. 선택한 모델은 채팅에 적용됩니다.",
@@ -30607,7 +30612,8 @@
       "title": "이 프로젝트를 이동하기 전에",
       "inProjects": "{{names}}에서",
       "skipOne": "{{name}} 건너뛰기",
-      "skipMany": "프로젝트 {{n}}개 건너뛰기"
+      "skipMany": "프로젝트 {{n}}개 건너뛰기",
+      "usableUntilRestart": "Orca를 다시 시작할 때까지 이 프로젝트를 사용할 수 있습니다. 이 작업이 끝나면 이동을 다시 선택하세요."
     },
     "repair": {
       "action": "복구",
@@ -37016,6 +37022,14 @@
     "stopUnconfirmed": "에이전트가 중지되었는지 확인할 수 없습니다. 스레드 삭제를 다시 시도하세요.",
     "closeError": "스레드를 닫을 수 없습니다.",
     "deleteError": "스레드를 삭제할 수 없습니다.",
+    "deleteMenu": "스레드 삭제",
+    "deleteCountMenu": "스레드 {{count}}개 삭제",
+    "deleteCount": "스레드 {{count}}개 삭제",
+    "deleteCountTitle": "스레드 {{count}}개를 삭제할까요?",
+    "deleteWorkspace": "모든 탭을 닫고 실행 중인 작업을 중지하며 보내지 않은 메시지를 삭제합니다. 저장된 세션은 유지됩니다.",
+    "filesKept": "여기에서 만든 파일은 유지됩니다.",
+    "showFiles": "파일 보기",
+    "filesStayOnHost": "{{hosts}}의 파일은 유지됩니다.",
     "doneError": "스레드 상태를 저장할 수 없습니다.",
     "closed": "닫힘",
     "open": "열림",
@@ -37034,6 +37048,7 @@
     "openElsewhere": "이 워크스페이스는 다른 창에서 열려 있습니다. 그 창에서 스레드를 시작하세요.",
     "loading": "설정을 모두 불러온 후 다시 시도하세요.",
     "host": "이 호스트에서는 프로젝트 없는 스레드를 사용할 수 없습니다. 열려 있는 워크스페이스에서 시작하세요.",
+    "hostPending": "Orca가 이 호스트를 확인할 때까지 기다린 후 다시 시도하세요.",
     "homeError": "프로젝트 없는 스레드를 시작할 수 없습니다.",
     "noAgent": "스레드를 시작하려면 설정에서 사용 가능한 기본 에이전트를 선택하세요.",
     "moved": "워크스페이스 호스트가 변경되었습니다. 다시 시도하세요.",
@@ -37269,10 +37284,12 @@
     "taskPlaceholderFiles": "작업 설명, 파일은 @",
     "baseBranchLookupFailedHelp": "다시 시도하거나 옵션에서 시작할 다른 브랜치를 선택하세요.",
     "missingBaseBranchHelp": "초기 커밋을 생성하거나(예: main) 옵션에서 시작할 다른 브랜치를 선택한 뒤 다시 시도하세요.",
+    "moreProjects": "+{{count}}개 더",
     "projectOrFolder": "프로젝트 또는 폴더",
     "clearProject": "프로젝트 없이 작업",
     "startFrom": "시작 기준",
     "whereSearch": "워크스페이스 검색",
+    "recentPlaces": "최근",
     "namedPlace": "{{place}} “{{name}}”",
     "findSource": "이슈, PR 및 브랜치 검색",
     "findGroupSource": "이슈 및 PR 검색",
@@ -37312,6 +37329,56 @@
     "noMatchesHelp": "더 적은 단어로 시도하거나 링크를 붙여넣으세요.",
     "showClosedIssues": "닫힌 이슈 표시",
     "showClosedPullRequests": "병합됨 및 닫힘 표시",
-    "noTypedSources": "아직 이슈나 PR 없음"
+    "noTypedSources": "아직 이슈나 PR 없음",
+    "hostNeedsProject": "프로젝트가 필요합니다",
+    "hostChanged": "이 호스트가 변경되었습니다. 보내기 전에 호스트를 다시 선택하세요.",
+    "chooseDraftHost": "보내기 전에 이 초안의 호스트를 선택하세요.",
+    "hostUnavailable": "이 호스트를 사용할 수 없습니다. 다른 호스트를 선택하세요.",
+    "hostUpdate": {
+      "updateAndSend": "업데이트하고 보내기",
+      "updateAndStart": "업데이트하고 시작",
+      "retry": "업데이트 다시 시도",
+      "gettingReady": "준비 중",
+      "restarting": "다시 시작하는 중",
+      "updating": "업데이트 중",
+      "updatingProgress": "업데이트 중 {{percent}}%",
+      "stepDownload": "{{host}}에서 {{url}} 열기",
+      "stepInstall": "이전 버전 위에 Orca 설치",
+      "stepOpen": "Orca 다시 열기",
+      "hostRestarting": "{{host}}의 Orca를 다시 시작하는 중",
+      "hostUpdating": "{{host}}의 Orca를 업데이트하는 중",
+      "checking": "{{host}}의 업데이트를 확인하는 중…",
+      "checkFailed": "{{host}}의 업데이트를 확인하지 못했습니다",
+      "failed": "{{host}}의 Orca를 업데이트하지 못했습니다",
+      "chat": "{{host}}의 터미널에서 열립니다",
+      "tooOld": "{{host}}의 Orca 버전이 너무 오래되었습니다",
+      "dontSend": "보내지 않기",
+      "sendsAfter": "{{host}}이(가) 다시 연결되면 보냅니다. 이 화면을 열어 두세요",
+      "review": "업데이트…",
+      "firstDisconnects_other": "{{host}}의 터미널 {{count}}개의 연결이 끊길 수 있습니다",
+      "first": "{{host}}의 Orca를 먼저 업데이트합니다",
+      "updateForChat": "업데이트하고 채팅 사용",
+      "update": "업데이트",
+      "byHand": "직접 업데이트",
+      "details": "세부 정보",
+      "showSteps": "단계 보기",
+      "title": "{{host}}의 Orca 업데이트",
+      "disconnects_other": "업데이트하는 동안 Orca가 다시 시작되어 열린 터미널 {{count}}개의 연결이 잠시 끊길 수 있습니다.",
+      "updateAnyway": "그래도 업데이트",
+      "copyFailed": "단계를 복사하지 못했습니다.",
+      "copied": "복사됨",
+      "copySteps": "단계 복사",
+      "notSent": "{{host}}의 Orca를 업데이트했지만 작업은 전송되지 않았습니다. 작업 아래의 선택 항목을 확인한 후 보내세요."
+    },
+    "alwaysStartNew": "항상 새 워크스페이스에서 시작할까요?",
+    "alwaysStartLast": "항상 마지막 워크스페이스에서 시작할까요?"
+  },
+  "tabMove": {
+    "busy": "이 탭은 아직 시작 중입니다. 잠시 후 다시 시도하세요.",
+    "stays": "이 탭은 해당 워크스페이스에 속해 있어 옮길 수 없습니다.",
+    "unsaved": "다른 창으로 옮기기 전에 이 파일을 저장하세요.",
+    "alreadyOpen": "이 파일은 해당 워크스페이스에 이미 열려 있습니다.",
+    "failed": "탭을 해당 워크스페이스로 옮기지 못했습니다.",
+    "otherHost": "탭은 같은 호스트의 워크스페이스 간에만 옮길 수 있습니다."
   }
 }
