@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState, type JSX } from 'react'
 import {
   DictationPillElapsed,
   DictationPillFinishButton,
-  DictationPillWaveform,
+  DictationPillStatus,
   DictationPillWords
 } from '@/components/dictation/DictationIndicator'
+import { DictationGrapes } from '@/components/dictation/DictationGrapes'
 import { DictationPillCloseButton } from '@/components/dictation/DictationPillFailure'
 import { DictationPillShell } from '@/components/dictation/DictationPillShell'
 import { NativeChatWorkingStatus } from '@/components/native-chat/conversation/turns/NativeChatWorkingStatus'
@@ -28,13 +29,7 @@ const DEMO_WORKED_SECONDS = 52
 const noop = (): void => {}
 
 /** The app's own listening pill, laid out in flow and driven by the demo clock. */
-function DemoDictationPill({
-  frame,
-  finished
-}: {
-  frame: DictationDemoFrame
-  finished: boolean
-}): JSX.Element {
+function DemoDictationPill({ frame }: { frame: DictationDemoFrame }): JSX.Element {
   const t = useTranslate()
   return (
     <DictationPillShell anchor={null} inline testId="feature-tip-dictation-pill">
@@ -42,10 +37,14 @@ function DemoDictationPill({
         label={t('auto.components.dictation.DictationIndicator.cancel', 'Cancel')}
         onClick={noop}
       />
-      <DictationPillWaveform level={frame.level} active paused={finished} fills={!frame.heard} />
+      <DictationGrapes level={frame.level} active />
       {frame.heard ? (
         <DictationPillWords committed={frame.heard} tentative="" speechPending={false} />
-      ) : null}
+      ) : (
+        <DictationPillStatus
+          label={t('auto.components.dictation.DictationIndicator.listening', 'Listening…')}
+        />
+      )}
       <DictationPillElapsed seconds={frame.seconds} />
       <DictationPillFinishButton
         label={t('auto.components.dictation.DictationIndicator.finish', 'Finish')}
@@ -107,7 +106,7 @@ export function VoiceDictationFeatureTipVisual(): JSX.Element {
                 className="h-0 shrink-0 px-4 transition-[height] ease-out data-[on=true]:h-[2.625rem]"
                 style={{ transitionDuration: `${DICTATION_DEMO_SLOT_GROW_MS}ms` }}
               >
-                {frame.pill ? <DemoDictationPill frame={frame} finished={finished} /> : null}
+                {frame.pill ? <DemoDictationPill frame={frame} /> : null}
               </div>
               <FeatureTipChatComposer
                 send={frame.draft ? 'ready' : 'empty'}
