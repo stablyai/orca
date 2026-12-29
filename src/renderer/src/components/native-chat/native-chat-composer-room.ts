@@ -1,5 +1,4 @@
 import { matchMentionTrigger } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
-import type { RefObject } from 'react'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
 import { useConversationMentions } from './composer/pickers/use-conversation-mentions'
 import { pickConversationMention } from './conversation-reference-insertion'
@@ -9,6 +8,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  type RefObject,
   type ContextType,
   type Dispatch,
   type KeyboardEvent,
@@ -72,6 +72,7 @@ export function useNativeChatMentionNameMatches(
 
 /** `@` names workspace files, or in a room its members (the owner's bots above the files in any other
  *  chat), in the file menu's shape so keys are shared; a bot's row opens its chats one level down. */
+// oxlint-disable-next-line max-lines-per-function -- mention resolution keeps file, room and conversation picker state in one hook.
 export function useNativeChatComposerMentions(
   ownRoom: NativeChatComposerRoom | undefined,
   draft: string,

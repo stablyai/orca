@@ -25,22 +25,33 @@ type Cursor = {
 }
 
 function parseCursor(value: unknown): Cursor {
-  if (value === null || typeof value !== 'object') {
+  if (!isRecord(value)) {
     throw new Error('Invalid conversation cursor. Read the conversation again without --cursor.')
   }
-  const cursor = value as Record<string, unknown>
   if (
-    typeof cursor.id !== 'string' ||
-    typeof cursor.version !== 'string' ||
-    typeof cursor.query !== 'string' ||
-    !Number.isInteger(cursor.message) ||
-    (cursor.message as number) < 0 ||
-    !Number.isInteger(cursor.offset) ||
-    (cursor.offset as number) < 0
+    typeof value.id !== 'string' ||
+    typeof value.version !== 'string' ||
+    typeof value.query !== 'string' ||
+    !isNonNegativeInteger(value.message) ||
+    !isNonNegativeInteger(value.offset)
   ) {
     throw new Error('Invalid conversation cursor. Read the conversation again without --cursor.')
   }
-  return cursor as Cursor
+  return {
+    id: value.id,
+    version: value.version,
+    query: value.query,
+    message: value.message,
+    offset: value.offset
+  }
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object'
 }
 
 export function collectConversationReferencePage(

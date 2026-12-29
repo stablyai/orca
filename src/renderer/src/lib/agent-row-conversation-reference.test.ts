@@ -21,11 +21,7 @@ function terminalTabFixture(id: string, worktreeId: string): TerminalTab {
   }
 }
 
-function agentSessionTabFixture(
-  id: string,
-  worktreeId: string,
-  overrides: Record<string, unknown> = {}
-): Tab {
+function agentSessionTabFixture(id: string, worktreeId: string, overrides: Partial<Tab> = {}): Tab {
   return {
     id,
     entityId: id,
@@ -38,7 +34,7 @@ function agentSessionTabFixture(
     sortOrder: 0,
     createdAt: 0,
     ...overrides
-  } as Tab
+  }
 }
 
 const original = useAppStore.getState()
