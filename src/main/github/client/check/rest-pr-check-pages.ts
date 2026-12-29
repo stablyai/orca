@@ -34,6 +34,8 @@ const commitStatusSchema = lazyZodSchema(() =>
 const workflowRunSchema = lazyZodSchema(() =>
   z.object({
     id: z.number(),
+    workflow_id: z.number().nullish(),
+    event: z.string().nullish(),
     check_suite_id: z.number().nullish(),
     status: z.string().nullable(),
     conclusion: z.string().nullable()
@@ -144,7 +146,12 @@ async function readActionsJobsAsCheckRuns(
   pageLimit?: number
 ): Promise<z.infer<typeof checkRunSchema>[]> {
   const runs = await readHeadWorkflowRuns(repository, headSha, options, noCache, pageLimit)
-  const checkRuns: z.infer<typeof checkRunSchema>[] = []
+  const entries: {
+    key: string | null
+    checkRunId: number
+    workflowRunId: number
+    checkRun: z.infer<typeof checkRunSchema>
+  }[] = []
   for (const run of runs) {
     const jobs = await readPages(
       repository,
@@ -156,14 +163,33 @@ async function readActionsJobsAsCheckRuns(
       pageLimit
     )
     for (const job of jobs) {
-      checkRuns.push({
-        ...job,
-        details_url: job.html_url,
-        check_suite: run.check_suite_id ? { id: run.check_suite_id } : null
+      entries.push({
+        // Match withoutSupersededCheckRuns: keep the newest run of each (workflow, event, job).
+        key:
+          typeof job.id === 'number' && typeof run.workflow_id === 'number'
+            ? JSON.stringify([run.workflow_id, run.event ?? '', job.name ?? ''])
+            : null,
+        checkRunId: job.id ?? -1,
+        workflowRunId: run.id,
+        checkRun: {
+          ...job,
+          details_url: job.html_url,
+          check_suite: run.check_suite_id ? { id: run.check_suite_id } : null
+        }
       })
     }
   }
-  return checkRuns
+  const newest = new Map<string, { checkRunId: number; workflowRunId: number }>()
+  for (const entry of entries) {
+    if (entry.key !== null && entry.checkRunId > (newest.get(entry.key)?.checkRunId ?? -1)) {
+      newest.set(entry.key, { checkRunId: entry.checkRunId, workflowRunId: entry.workflowRunId })
+    }
+  }
+  return entries
+    .filter(
+      (entry) => entry.key === null || newest.get(entry.key)?.workflowRunId === entry.workflowRunId
+    )
+    .map((entry) => entry.checkRun)
 }
 
 export async function readRestPRCheckRuns(
