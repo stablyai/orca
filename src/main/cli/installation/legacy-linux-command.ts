@@ -1,5 +1,5 @@
 import { basename, dirname, join, resolve } from 'node:path'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import type { CliAppImage } from '../appimage/cli-appimage'
 import { isPathInsideOrEqual } from '../command-paths/cli-install-path-format'
 import {

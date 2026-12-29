@@ -3,7 +3,7 @@ import type { useNativeChatComposerPaste } from './use-native-chat-composer-past
 import type { UseNativeChatComposerPasteArgs } from './native-chat-composer-paste-options'
 import { ownerAcceptsClipboardImage } from './native-chat-clipboard-image-save'
 import { settleNativeChatImageOnlyPending } from '../attachments/chips/use-native-chat-image-only-pending'
-import type { NativeChatGeneratedImageBytes } from '../composer/native-chat-composer-types'
+import type { NativeChatGeneratedImageBytes } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import {
   nativeChatLocalAttachmentUnsupportedNotice,
   nativeChatWorktreeNotReadyNotice

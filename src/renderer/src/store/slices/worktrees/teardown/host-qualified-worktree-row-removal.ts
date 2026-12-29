@@ -192,8 +192,14 @@ export function prepareHostScopedRemovalCompletion(
   const survivor =
     resolveSameIdSurvivingHostId(get(), worktreeId, requiredExecutionHostId, ignoreScan) ??
     fallbackSurvivingHostId
-  return (
+  const kept =
     survivor !== null &&
     dropConfirmedHostRow(set, worktreeId, requiredExecutionHostId, survivor, ignoreScan, pending)
-  )
+  // Keeping a twin skips ordinary renderer teardown, including Space's scan cleanup.
+  if (kept) {
+    get().removeWorkspaceSpaceWorktrees?.([
+      { id: worktreeId, executionHostId: requiredExecutionHostId }
+    ])
+  }
+  return kept
 }

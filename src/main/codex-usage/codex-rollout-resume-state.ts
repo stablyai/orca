@@ -29,6 +29,7 @@ export async function buildCodexRolloutResumeState(
         currentCwd: context.currentCwd,
         currentModel: context.currentModel,
         currentTurnId: context.currentTurnId,
+        currentServiceTier: context.currentServiceTier,
         previousTotals: context.previousTotals
       }
 }

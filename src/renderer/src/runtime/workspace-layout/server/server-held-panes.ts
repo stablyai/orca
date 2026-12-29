@@ -1,6 +1,5 @@
 // Show server frame status=held in the existing newer-build banner. Reopen asks server main; desktop starts nothing and subsequent cleared/bound frames show recovery.
 
-import type { NewerDaemonReopenResult } from '../../../../../shared/terminal/daemon/newer-daemon-hold'
 import {
   isTerminalLeafId,
   makePaneKey
@@ -55,7 +54,7 @@ export function showServerLayoutHeldPanes(
     environmentId,
     held.map(({ paneKey }) => paneKey),
     () =>
-      callRuntimeRpc<NewerDaemonReopenResult>(
+      callRuntimeRpc(
         { kind: 'environment', environmentId },
         'layout.reopenHeldPanes',
         { panes },

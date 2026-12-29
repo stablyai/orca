@@ -65,7 +65,9 @@ export function useSharedAgentChat(args: {
   const hostSupport = useMemo(
     () => ({
       ...structuredAgentSessionHostSupport(args.capabilities ?? []),
-      sendsWithoutFence: true
+      sendsWithoutFence: true,
+      // The host's alerts are its owner's; a teammate's read leaves them.
+      phoneAttentionAck: false
     }),
     [args.capabilities]
   )

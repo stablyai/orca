@@ -30,6 +30,13 @@ export class SqlJournalReopenMarks {
     }
   }
 
+  /** Protect admitted cards even when reading the boundary for a durable mark fails. */
+  retainRestart(cursor: AgentJournalCursor): void {
+    if (this.restart?.epoch !== cursor.epoch || this.restart.sequence <= cursor.sequence) {
+      this.set('restart', { epoch: cursor.epoch, sequence: cursor.sequence + 1 })
+    }
+  }
+
   /** Open recovery's restart floor. */
   adopt(floor: AgentJournalCursor | null): void {
     this.restart = null

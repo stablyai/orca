@@ -1,0 +1,12 @@
+{
+  "electronVersion": "45.8.2",
+  "tag": "v45.8.2-stably.3",
+  "sha256": {
+    "electron-v45.8.2-darwin-arm64.zip": "1e79c0b5d174741f58602289884dde4ed49355dbf2044c4479b28399b2113b75",
+    "electron-v45.8.2-darwin-x64.zip": "b4d8e3dca1664474fcd1742d73d3664951507c84953e89af1a42b78a39ba28b8",
+    "electron-v45.8.2-linux-arm64.zip": "9ca3b8fbec58c055fc03a7ba6ae652d586f0ab431be33653b9fde5ec204a2c1b",
+    "electron-v45.8.2-linux-x64.zip": "4f96b7b24ea00ef3ed05d9b74c8816ed27167ff934001e83713d4351e07ed934",
+    "electron-v45.8.2-win32-arm64.zip": "a7306a080f3f781aeadf60ae8eccaf5502a3f89b0d6d13cf87e0542949aac58b",
+    "electron-v45.8.2-win32-x64.zip": "29ef0c72d04efb4f0155ff4de43a81b746ce952f4eed0dc173f40d491e53dda9"
+  }
+}

@@ -7,7 +7,7 @@ import {
 } from '../../remote-host/ssh-remote-platform'
 import type { RemoteHostPlatform } from '../../remote-host/ssh-remote-platform'
 import { redactRelayInstallMarkerTokens } from '../../../managed-server/install/remote-install-marker'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type SftpNamespacePathMapping = {
   homeRelativeNamespaceRoot: string

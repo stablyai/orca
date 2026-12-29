@@ -25,10 +25,16 @@ import { listRegisteredWorktreeCatalog } from './worktree-catalog-scan-availabil
 type LocalRepoWorktreeListOptions = {
   wslDistro?: string
   signal?: AbortSignal
+  /** Background callers only; see `GitWorktreeExecOptions`. */
+  keepDistrosStopped?: boolean
 }
 
 function hasLocalRepoWorktreeListOptions(options: LocalRepoWorktreeListOptions | undefined) {
-  return options?.wslDistro !== undefined || options?.signal !== undefined
+  return (
+    options?.wslDistro !== undefined ||
+    options?.signal !== undefined ||
+    options?.keepDistrosStopped === true
+  )
 }
 
 export function createFolderWorktree(repo: Repo): GitWorktreeInfo {

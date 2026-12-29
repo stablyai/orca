@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { rmSync, mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { composeWorktreeId } from '#shared/worktree/id'
 import '../../../shared/worktree/identity'
 import {
   composeWorktreeHostIdentity,
   hostWorktreeTarget
 } from '../../../shared/worktree/host-qualified-identity'
+import { git } from '../../git/worktrees/catalog/core-worktree-repo.test-fixture'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -17,6 +19,7 @@ import {
   writeDataFile
 } from '../../persistence/persistence-test-harness'
 import { removeWorktreeMetaRow } from '../../persistence/host-qualified-worktree-meta'
+import { recreateArchivedCheckout } from '../../runtime/workspaces/archive/workspace-archive-checkout'
 
 describe('host-qualified worktree metadata', () => {
   const worktreeId = 'repo-1::/workspace/feature'
@@ -51,6 +54,34 @@ describe('host-qualified worktree metadata', () => {
     expect(reloaded.getWorktreeMetaForHost(worktreeId, 'ssh:build-box')?.displayName).toBe(
       'Remote feature'
     )
+  })
+
+  it('resumes an archive restore after reopening the store only in the original directory', async () => {
+    const root = realpathSync(testState.dir)
+    const repo = makeRepo({ path: join(root, 'repo') })
+    git(root, ['init', '-q', '-b', 'main', repo.path])
+    git(repo.path, ['commit', '--allow-empty', '-qm', 'initial'])
+    git(repo.path, ['branch', 'topic'])
+
+    const path = join(root, 'topic')
+    const id = composeWorktreeId(repo.id, path)
+    const store = createStore()
+    store.addRepo(repo)
+    store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), {
+      isArchived: true,
+      archivedCheckout: { branch: 'topic', archivedAt: 1, restoreGuard: 'vacant' }
+    })
+    const restore = (profile: Store) => recreateArchivedCheckout(profile, repo, id, path, 'topic')
+    await restore(store)
+    const restarted = createStore()
+    await restore(restarted)
+
+    // Keep the same clean Git checkout and marker so only the directory identity changes.
+    const original = join(root, 'original')
+    renameSync(path, original)
+    mkdirSync(path)
+    renameSync(join(original, '.git'), join(path, '.git'))
+    await expect(restore(restarted)).rejects.toThrow(/could not verify the checkout/)
   })
 
   it('removes only the selected host metadata when locators collide', () => {

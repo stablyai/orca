@@ -21,7 +21,7 @@ import { getAutomationSourceDisplay } from './automation-source-display'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { AutomationPromptDisclosure } from './AutomationPromptDisclosure'
-import { automationRunErrorText } from '../runs/automation-run-error-copy'
+import { automationRunErrorText, automationRunSkipReason } from '../runs/automation-run-error-copy'
 import {
   automationAgentLabel,
   botRunsInChatLabel,
@@ -35,6 +35,8 @@ import type { AutomationHostRecoveryAction } from '../hosts/automation-host-stat
 
 type AutomationDetailProps = {
   automation: Automation | null
+  /** The paused bot stopping it. */
+  pausedBot?: string
   runs: AutomationRun[]
   projectName: string
   workspaceName: string
@@ -125,6 +127,7 @@ function DetailNotice({ children }: { children: React.ReactNode }): React.JSX.El
 
 export function AutomationDetail({
   automation,
+  pausedBot,
   runs,
   projectName,
   workspaceName,
@@ -177,9 +180,11 @@ export function AutomationDetail({
   const latestRun = indexLatestAutomationRuns(runs).get(automation.id)
   const latestRunError =
     latestRun?.status === 'dispatch_failed' ? automationRunErrorText(latestRun, agentLabel) : null
+  const latestRunSkipReason = latestRun ? automationRunSkipReason(latestRun, agentLabel) : null
 
   const whenLabel = automationCadenceLabel(automation, t, intlLocale)
-  const statusLabel = !automation.enabled
+  const on = automation.enabled && !pausedBot
+  const statusLabel = !on
     ? t('auto.components.automations.enablement.paused', 'Paused')
     : needsMigration
       ? t('auto.components.automations.AutomationDetail.needsMigration', 'Needs migration')
@@ -317,8 +322,8 @@ export function AutomationDetail({
           <AutomationsPageTitle back={back} title={automation.name}>
             {automation.name}
           </AutomationsPageTitle>
-          <Badge variant={automation.enabled ? 'secondary' : 'outline'} className="shrink-0">
-            {automation.enabled && !needsMigration ? (
+          <Badge variant={on ? 'secondary' : 'outline'} className="shrink-0">
+            {on && !needsMigration ? (
               <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />
             ) : null}
             {statusLabel}
@@ -377,12 +382,24 @@ export function AutomationDetail({
         />
       ) : null}
 
+      {latestRunSkipReason ? (
+        <DetailNotice>
+          <span className="min-w-0 wrap-anywhere">
+            <span className="font-medium text-foreground">
+              {t('auto.components.automations.AutomationDetail.a7c312430d', 'Last run')}
+            </span>{' '}
+            {latestRunSkipReason}
+          </span>
+        </DetailNotice>
+      ) : null}
+
       <AutomationDetailHealth
         automation={automation}
         runs={runs}
         runsUnavailable={Boolean(runsNotice)}
         latestRun={latestRun}
         now={now}
+        pausedBot={pausedBot}
         onOpenRun={onOpenRun}
       />
 

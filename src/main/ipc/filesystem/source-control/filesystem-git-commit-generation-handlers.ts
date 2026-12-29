@@ -13,9 +13,9 @@ import {
 import type { GenerateCommitMessageResult } from '../../../text-generation/source-control-text-generation-types'
 import { getCommitMessageModelDiscoveryHostKey } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
 import { getStagedCommitContext } from '../../../git/source-control/mutations/staged-commit-context'
-import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../../providers/ssh-host-not-served-error'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { withLinkedIssueDraftContext } from '../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import { resolveSourceControlAiLinkedIssue } from '../../source-control/source-control-ai-linked-issue'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
@@ -75,7 +75,7 @@ export function registerFilesystemGitCommitGenerationHandlers(
         }
       }
       if (args.connectionId) {
-        return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
+        return { success: false, error: sshHostNotServedMessage(args.connectionId) }
       }
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(

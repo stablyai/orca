@@ -79,6 +79,16 @@ export function isWslMappedDriveLastKnownAbsent(path: string): boolean {
   return letter !== null && lastKnown.get(letter)?.absent === true
 }
 
+/** Windows never said where the path's letter leads. Nowhere, or outside WSL, is an answer. */
+export function isWslMappedDriveUnanswered(path: string): boolean {
+  const letter = wslMappedDriveLetterForCheck(path)
+  if (letter === null) {
+    return false
+  }
+  const known = lastKnown.get(letter)
+  return !known || (known.share === null && known.lookup === 'failed')
+}
+
 /** Drive letters subject to WSL mapping checks; the system drive is always local. */
 export function wslMappedDriveLetterForCheck(path: string): string | null {
   const letter = /^([A-Za-z]):(?:[\\/]|$)/.exec(path)?.[1]?.toUpperCase() ?? null

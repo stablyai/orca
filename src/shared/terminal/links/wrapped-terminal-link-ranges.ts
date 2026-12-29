@@ -1,7 +1,9 @@
+import { detectQuotedSpacedPathRanges } from './terminal-spaced-path-candidates'
 import {
   canStartHardWrappedPath,
   getHardWrappedPathPrefix,
   getHardWrappedPathSuffix,
+  hardWrappedFragmentText,
   isClosedPathWrapper,
   isFileListing,
   isHardWrappedPathContinuation,
@@ -25,10 +27,13 @@ export type WrappedLogicalLine = {
   text: string
   rows: WrappedLogicalRow[]
   fingerprint: string
+  // xterm treats a multiline range as covering the blank tail of its first row.
+  linkRangeRow?: number
 }
 
 const MAX_SOFT_WRAPPED_LINK_ROWS = 200
 const MAX_SOFT_WRAPPED_LINK_CHARS = 20_000
+const PATH_OPEN_QUOTE_PATTERN = /["'“‘]/
 
 function translateLineWithCells(
   line: TerminalLinkBufferLine
@@ -119,7 +124,7 @@ function getWrappedRowsFingerprint(rows: WrappedLogicalRow[]): string {
     .join('\n')
 }
 
-function toWrappedLogicalLine(rows: WrappedLogicalRow[], text: string): WrappedLogicalLine {
+export function toWrappedLogicalLine(rows: WrappedLogicalRow[], text: string): WrappedLogicalLine {
   return { text, rows: [...rows], fingerprint: getWrappedRowsFingerprint(rows) }
 }
 
@@ -186,6 +191,49 @@ export function buildWrappedLogicalLine(
   return toWrappedLogicalLine(rows, text)
 }
 
+function hasQuoteAndOnePrintedTrailingSpace(
+  line: TerminalLinkBufferLine | undefined,
+  row: HardWrappedPathFragmentRow
+): boolean {
+  const spaceColumn = row.columns[row.text.length]
+  return (
+    PATH_OPEN_QUOTE_PATTERN.test(row.text) &&
+    line?.getCell?.(spaceColumn)?.getChars?.() === ' ' &&
+    line.getCell(spaceColumn + 1)?.getChars?.() !== ' '
+  )
+}
+
+/** The first two rows joined by the space printed at the break, when a quoted path spans it. */
+function joinQuotedPathAtPrintedSpace(
+  sourceRows: { row: HardWrappedPathFragmentRow; y: number }[]
+): WrappedLogicalLine | null {
+  const [start, next] = sourceRows
+  if (!next || next.row.isWrapped) {
+    return null
+  }
+  const firstText = `${start.row.text} `
+  const text = firstText + next.row.text
+  const spansBreak = detectQuotedSpacedPathRanges(text).some(
+    ({ startIndex, endIndex }) => startIndex < start.row.text.length && endIndex > firstText.length
+  )
+  if (!spansBreak) {
+    return null
+  }
+  const spaceColumn = start.row.columns[start.row.text.length]
+  const first = {
+    ...start.row,
+    text: firstText,
+    columns: [...start.row.columns, spaceColumn + 1]
+  }
+  return toWrappedLogicalLine(
+    [
+      toWrappedLogicalRow(first, start.y, 0),
+      toWrappedLogicalRow(next.row, next.y, firstText.length)
+    ],
+    text
+  )
+}
+
 export function buildHardWrappedPathLogicalLineCandidates(
   buffer: TerminalLinkBuffer,
   bufferLineNumber: number,
@@ -208,28 +256,35 @@ export function buildHardWrappedPathLogicalLineCandidates(
     }
     const canStartWholeRow = canStartHardWrappedPath(start.text)
     const startSuffix = getHardWrappedPathSuffix(start)
-    const canStartBoundary = Boolean(
-      startSuffix &&
-      (canStartHardWrappedPath(startSuffix.text) ||
-        isIncompleteHardWrappedPathStart(startSuffix.text))
-    )
+    const canStartSpacedPath =
+      startY >= currentY - 1 && hasQuoteAndOnePrintedTrailingSpace(startLine, start)
     // Why: hover calls this for every terminal row; reject non-path starts
     // before translating their possible continuation rows.
-    if (!canStartWholeRow && !canStartBoundary) {
+    if (!canStartWholeRow && !startSuffix && !canStartSpacedPath) {
       continue
     }
 
-    const sourceRows: { row: HardWrappedPathFragmentRow; y: number }[] = [{ row: start, y: startY }]
-    for (let rowY = startY + 1; rowY < startY + maxRows && !isFileListing(sourceRows); rowY++) {
+    const sourceRows = [{ row: start, y: startY, fragmentText: start.text }]
+    const rowLimit = canStartWholeRow || startSuffix ? maxRows : Math.min(maxRows, 2)
+    let previous = start.text
+    for (let rowY = startY + 1; rowY < startY + rowLimit && !isFileListing(sourceRows); rowY++) {
       const line = buffer.getLine(rowY)
       const row = line ? trimHardWrappedPathRow(line) : null
       if (!row) {
         break
       }
-      sourceRows.push({ row, y: rowY })
-      if (!isHardWrappedPathContinuation(row.text)) {
+      const fragmentText = hardWrappedFragmentText(previous, row.text)
+      previous = row.text
+      sourceRows.push({ row, y: rowY, fragmentText })
+      if (!isHardWrappedPathContinuation(fragmentText)) {
         break
       }
+    }
+
+    const spacedPath = canStartSpacedPath && joinQuotedPathAtPrintedSpace(sourceRows)
+    // Keep the existing join too, since TUIs can print padding after a path fragment.
+    if (spacedPath) {
+      candidates.push({ ...spacedPath, linkRangeRow: bufferLineNumber })
     }
 
     let lastWholeCandidateText: string | null = null
@@ -237,7 +292,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
       let text = ''
       const rows: WrappedLogicalRow[] = []
       for (const sourceRow of sourceRows) {
-        if (sourceRow.y > startY && !isHardWrappedPathFragment(sourceRow.row.text)) {
+        if (sourceRow.y > startY && !isHardWrappedPathFragment(sourceRow.fragmentText)) {
           break
         }
         rows.push(toWrappedLogicalRow(sourceRow.row, sourceRow.y, text.length))
@@ -252,7 +307,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
       }
     }
 
-    if (!startSuffix || !canStartBoundary) {
+    if (!startSuffix) {
       continue
     }
     let boundaryText = startSuffix.text
@@ -260,7 +315,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
     let reachedMixedContinuation = false
     for (let rowIndex = 1; rowIndex < sourceRows.length; rowIndex++) {
       const sourceRow = sourceRows[rowIndex]
-      if (isHardWrappedPathContinuation(sourceRow.row.text)) {
+      if (isHardWrappedPathContinuation(sourceRow.fragmentText)) {
         boundaryRows.push(toWrappedLogicalRow(sourceRow.row, sourceRow.y, boundaryText.length))
         boundaryText += sourceRow.row.text
         if (isClosedPathWrapper(boundaryText)) {
@@ -270,7 +325,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
       }
 
       reachedMixedContinuation = true
-      const finalPrefix = getHardWrappedPathPrefix(sourceRow.row)
+      const finalPrefix = getHardWrappedPathPrefix(sourceRow.row, sourceRow.fragmentText)
       if (finalPrefix && finalPrefix.text.length < sourceRow.row.text.length) {
         const canClosePath = canStartHardWrappedPath(boundaryText + finalPrefix.text)
         // Why: `#` ends a wrapped path's rows (`on.tsx#anchor`), but a closing `#L10` is still the path's line.
@@ -305,17 +360,17 @@ export function buildHardWrappedPathLogicalLineCandidates(
 }
 
 function mapLogicalIndexToBufferPosition(
-  logicalLine: WrappedLogicalLine,
+  rows: WrappedLogicalRow[],
   index: number,
   bias: 'start' | 'end'
 ): { x: number; y: number } | null {
-  for (let rowIndex = 0; rowIndex < logicalLine.rows.length; rowIndex++) {
-    const row = logicalLine.rows[rowIndex]
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+    const row = rows[rowIndex]
     const rowStart = row.startIndex
     const rowEnd = rowStart + row.text.length
     const isTarget =
       bias === 'start'
-        ? index < rowEnd || (index === rowEnd && rowIndex === logicalLine.rows.length - 1)
+        ? index < rowEnd || (index === rowEnd && rowIndex === rows.length - 1)
         : index <= rowEnd && (index > rowStart || rowIndex === 0)
 
     if (!isTarget) {
@@ -335,8 +390,22 @@ export function rangeForParsedFileLink(
   startIndex: number,
   endIndex: number
 ): TerminalLinkBufferRange | null {
-  const start = mapLogicalIndexToBufferPosition(logicalLine, startIndex, 'start')
-  const end = mapLogicalIndexToBufferPosition(logicalLine, endIndex, 'end')
+  let { rows } = logicalLine
+  // A caller that already supplied one row has selected its own range.
+  if (logicalLine.linkRangeRow !== undefined && rows.length > 1) {
+    const row = rows.find(({ y }) => y + 1 === logicalLine.linkRangeRow)
+    if (!row) {
+      return null
+    }
+    startIndex = Math.max(startIndex, row.startIndex)
+    endIndex = Math.min(endIndex, row.startIndex + row.text.length)
+    if (startIndex >= endIndex) {
+      return null
+    }
+    rows = [row]
+  }
+  const start = mapLogicalIndexToBufferPosition(rows, startIndex, 'start')
+  const end = mapLogicalIndexToBufferPosition(rows, endIndex, 'end')
   if (!start || !end) {
     return null
   }

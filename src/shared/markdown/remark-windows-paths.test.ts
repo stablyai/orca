@@ -25,6 +25,15 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
     'ci.yml',
     ' runs'
   ])
+  expect(drawn('[a](C:\\one two three four five six\\.orca\\a.png)')).toEqual([
+    'C:\\one two three four five six\\.orca\\a.png',
+    'a'
+  ])
+  expect(drawn('[tests](C:\\My Projects\\__tests__\\widget.test.ts:12)')).toEqual([
+    'C:\\My Projects\\__tests__\\widget.test.ts:12',
+    'tests'
+  ])
+  expect(drawn('Use C:\\tmp with snake\\_case')).toEqual(['Use C:\\tmp with snake_case'])
   expect(drawn('See C:\\Users\\Ann Lee\\.codex\\__tests__\\a.ts and ~\\.ssh.')).toEqual([
     'See C:\\Users\\Ann Lee\\.codex\\__tests__\\a.ts and ~\\.ssh.'
   ])
@@ -46,4 +55,8 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
   expect(drawn('Keep *.log in C:\\logs\\* now')).toEqual(['Keep *.log in C:\\logs\\* now'])
   expect(drawn('Run del C:\\temp\\*.* now')).toEqual(['Run del C:\\temp\\*.* now'])
   expect(drawn('**C:\\Users\\dana\\**')).toEqual(['C:\\Users\\dana\\'])
+  expect(drawn('Open %ProgramFiles(x86)%\\_Tools\\bin now')).toEqual([
+    'Open %ProgramFiles(x86)%\\_Tools\\bin now'
+  ])
+  expect(drawn('%COMMONPROGRAMFILES(X86)%\\.cache')).toEqual(['%COMMONPROGRAMFILES(X86)%\\.cache'])
 })

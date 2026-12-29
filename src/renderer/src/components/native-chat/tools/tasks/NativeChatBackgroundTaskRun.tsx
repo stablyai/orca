@@ -14,7 +14,7 @@ import {
   nativeChatLooksLikeCommand,
   nativeChatTidyCommand
 } from '../../../../../../shared/native-chat/tools/native-chat-tidy-command'
-import { sayBackgroundTaskTranslated } from './background-task-words-text'
+import { sayBackgroundTaskTranslated } from '@/lib/agent-status/presentation/background-task-words-text'
 
 /** Mounted only while open, so collapsed rows never lay out captured output. */
 function CommandOutputPanel({

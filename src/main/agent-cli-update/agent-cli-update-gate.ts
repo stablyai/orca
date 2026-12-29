@@ -25,6 +25,10 @@ function gateFor(agent: AgentCliUpdateAgent): Gate {
   return gate
 }
 
+export function openCode(agent: string) {
+  return agent === 'opencode' || agent === 'opencode2'
+}
+
 /** Runs `check`; while an update of `agent` is running or waiting, its last finished check answers. */
 export async function checkThroughGate(
   agent: AgentCliUpdateAgent,
@@ -51,8 +55,12 @@ export async function updateThroughGate(
   update: () => Promise<AgentCliUpdateRunResult>
 ): Promise<AgentCliUpdateRunResult> {
   const gate = gateFor(agent)
-  const running = Promise.allSettled(gate.checks).then(update)
-  gate.update = running
+  const family = openCode(agent) ? [gateFor('opencode'), gateFor('opencode2')] : [gate]
+  const waits = family.flatMap((g) => (g.update ? [...g.checks, g.update] : [...g.checks]))
+  const running = Promise.allSettled(waits).then(update)
+  for (const member of family) {
+    member.update = running
+  }
   try {
     const result = await running
     if (result.ok) {
@@ -61,8 +69,13 @@ export async function updateThroughGate(
     }
     return result
   } finally {
-    if (gate.update === running) {
-      gate.update = null
+    for (const member of family) {
+      if (member.update === running) {
+        member.update = null
+        if (openCode(agent)) {
+          member.lastRead = null
+        }
+      }
     }
   }
 }

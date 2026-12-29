@@ -67,6 +67,8 @@ export function directoryTranscriptImport(directories: {
     workspaceCwd: string
     strictErrors?: boolean
   }) => Promise<string | null>
+  /** Narrows admission to paths laid out this way inside the store. */
+  admitsRelativePath?: (relativePath: string) => boolean
   handleNamesTranscript?: true
 }): StructuredAgentTranscriptImport {
   return {
@@ -77,8 +79,12 @@ export function directoryTranscriptImport(directories: {
             directories.conversationStore({ accountHomePath: accountHome.path, launchEnv })
           )
         : null,
-    admitTranscriptPath: async ({ store, transcriptPath }) =>
-      (await admitTranscriptPath(store, transcriptPath))?.path ?? null,
+    admitTranscriptPath: async ({ store, transcriptPath }) => {
+      const admitted = await admitTranscriptPath(store, transcriptPath)
+      return admitted && (directories.admitsRelativePath?.(admitted.relativePath) ?? true)
+        ? admitted.path
+        : null
+    },
     ...(directories.handleNamesTranscript ? { handleNamesTranscript: true } : {}),
     accountHomeCandidates: ({ settings, selectedAccountHome }) =>
       isLegacyAgentSessionAccountHome(selectedAccountHome)

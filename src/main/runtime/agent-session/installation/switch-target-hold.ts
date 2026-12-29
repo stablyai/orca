@@ -1,3 +1,5 @@
+import { automaticHostPick } from '../../../providers/accounts/host-account-mutation-queue'
+import { usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
@@ -33,16 +35,14 @@ export function switchTargetHold(
     | undefined
   let cached:
     | {
-        service: ReturnType<typeof rateLimits>
+        service: NonNullable<ReturnType<typeof rateLimits>>
         revision: number
         observations: ReturnType<RateLimitService['cachedAccountUsage']>
       }
     | undefined
-  let authById: Map<string, { lastAuthenticatedAt: number }> | undefined
+  let authById: Map<string, { lastAuthenticatedAt: number; signedOutAt?: number }> | undefined
   let previousRoster: unknown
-  type CM = codec.CooldownMap
   type Grp = string | dE.AccountQuotaDemand | undefined
-  let eff: { raw?: CM; fb?: CM; obs?: unknown; cd?: CM; at: number; nextReset: number } | undefined
   const observations = (service: ReturnType<typeof rateLimits>) => {
     if (service && provider !== 'antigravity') {
       const revision = service.cachedUsageRevision()
@@ -52,9 +52,29 @@ export function switchTargetHold(
     }
     return service ? cached?.observations : undefined
   }
+  const managedReading = (
+    selected: string | null,
+    service: ReturnType<typeof rateLimits>,
+    s: ReturnType<typeof settings>
+  ) => {
+    const obs = observations(service)
+    const reading = obs
+      ? getObservedAccountUsage(obs, { accountId: selected, runtime: 'host', wslDistro: null })
+      : null
+    const roster = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
+    if (previousRoster !== roster) {
+      authById = new Map()
+      for (const account of roster ?? []) {
+        authById.set(account.id, account)
+      }
+      previousRoster = roster
+    }
+    const auth = selected ? authById?.get(selected) : undefined
+    return { auth, reading }
+  }
   const hold = (account: string | null | undefined, group: Grp, now: number) => {
     const [service, s] = [rateLimits(), settings()]
-    const [raw, fb] = [s.accountCooldowns?.[provider], s.accountFallbackCooldowns?.[provider]]
+    const raw = s.accountCooldowns?.[provider]
     const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
     const demand =
       typeof group === 'object' ? group : dE.deriveAccountQuotaDemand({ provider, ...dIn(group) })
@@ -89,43 +109,38 @@ export function switchTargetHold(
       return evalHold(account, agy.reading)
     }
     const selected = account === undefined ? (launchAccount?.() ?? null) : account
-    const obs = observations(service)
-    const reading = obs
-      ? getObservedAccountUsage(obs, { accountId: selected, runtime: 'host', wslDistro: null })
-      : null
-    if (
-      !eff ||
-      eff.raw !== raw ||
-      eff.fb !== fb ||
-      eff.obs !== obs ||
-      now < eff.at ||
-      now >= eff.nextReset
-    ) {
-      let nextReset = Infinity
-      const trackReset = (r: ProviderRateLimits, until: number) => {
-        for (const window of [r.session, r.weekly, r.fableWeekly, r.monthly]) {
-          const at = window?.resetsAt
-          if (at != null && at > now && at < until) {
-            nextReset = Math.min(nextReset, at)
-          }
-        }
-      }
-      const cd = obs ? effectiveProviderCooldowns(s, provider, obs, now, trackReset) : raw
-      eff = { raw, fb, obs, cd, at: now, nextReset }
-    }
-    const roster = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
-    if (previousRoster !== roster) {
-      authById = new Map<string, { lastAuthenticatedAt: number }>()
-      for (const account of roster ?? []) {
-        authById.set(account.id, account)
-      }
-      previousRoster = roster
-    }
-    const auth = selected ? authById?.get(selected) : undefined
-    return evalHold(selected, reading, eff.cd, auth)
+    const { auth, reading } = managedReading(selected, service, s)
+    return evalHold(
+      selected,
+      reading,
+      effectiveProviderCooldowns(s, provider, service, now, cached),
+      auth
+    )
   }
   readers.set(hold, observations)
-  return hold
+  const liveAccount = (id: string | null | undefined, model: string | undefined, now: number) => {
+    const s = settings()
+    if (provider === 'antigravity' || !s.automaticAccountSwitching) {
+      return
+    }
+    const selected = automaticHostPick(provider, s)
+    if (!selected || selected === id) {
+      return
+    }
+    if (!id) {
+      return 'unknown' as const
+    }
+    const { auth, reading } = managedReading(id, rateLimits(), s)
+    const out = Math.max(
+      auth?.signedOutAt ?? -Infinity,
+      (reading && usageSignedOutAt(reading)) ?? -Infinity
+    )
+    if (auth && out < auth.lastAuthenticatedAt) {
+      return hold(id, model, now) !== undefined ? ('spent' as const) : ('healthy' as const)
+    }
+    return 'unknown' as const
+  }
+  return Object.assign(hold, { liveAccount })
 }
 
 export async function selectedAccountRoom(

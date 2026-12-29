@@ -23,6 +23,10 @@ import {
   installTerminalSelectionFitGuard,
   type TerminalSelectionFitGuard
 } from '../../viewport/terminal-selection-fit-guard'
+import {
+  createSessionStaleMouseTrackingGuard,
+  type StaleMouseTrackingSession
+} from './session-stale-mouse-tracking-guard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { InterruptInputIntent } from '../agent-identity/interrupt-input-intent'
 import type { PaneSessionBase } from '../pane-session-field-groups'
@@ -43,6 +47,7 @@ export type PtyInputForward = {
 type PtyInputForwardSession = PaneSessionBase &
   PtyInputForward &
   InterruptInputIntent &
+  StaleMouseTrackingSession &
   Pick<
     ConnectPanePtySession,
     | 'interruptedLine'
@@ -52,17 +57,18 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'captureAgentPreReadyInput'
     | 'noteTerminalInputForPty'
     | 'predictiveEcho'
-    | 'claimViewportForUserActivity'
+    | 'viewportClaim'
     | 'cancelSuspendedShellCommandInference'
     | 'markAcceptedTerminalInputSent'
     | 'observeAcceptedShellCommandInput'
     | 'observeTitleOnlyInterrupt'
     | 'requestRecoveryForUndeliverableInput'
-    | 'scheduleForegroundGridDriftCheck'
+    | 'gridDriftProbe'
   >
 
 export function installPtyInputForward(session: PtyInputForwardSession): void {
   session.interruptedLine = createInterruptedLineGuard()
+  const staleMouseTrackingGuard = createSessionStaleMouseTrackingGuard(session)
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {
       noteTerminalWebglAtlasTyping()
@@ -97,6 +103,9 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
     if (currentPtyId && isPtyLocked(currentPtyId)) {
       session.clearPendingTerminalInputIntent()
       return
+    }
+    if (wasUserInput) {
+      staleMouseTrackingGuard.observeUserInput(isXtermMouseReport(data))
     }
     if (
       session.isNativeWindowsConpty &&
@@ -142,7 +151,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
         session.interruptStatusBaselineSequence += 1
       }
       const capturedBaselineSequence = session.interruptStatusBaselineSequence
-      session.claimViewportForUserActivity(data)
+      session.viewportClaim.claimForUserActivity(data)
       if (acknowledgedIntent === 'ctrl-c') {
         // Async acknowledgments must not delay fresh inference after cancelling an oversized line.
         session.cancelSuspendedShellCommandInference()
@@ -180,7 +189,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
     }
     if (intent) {
       session.predictiveEcho?.onBoundaryInput()
-      session.claimViewportForUserActivity(data)
+      session.viewportClaim.claimForUserActivity(data)
       if (session.transport.sendInput(data, inputKind)) {
         if (wasUserInput) {
           recordAdmittedTerminalUserInput()
@@ -194,7 +203,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       session.clearPendingTerminalInputIntent()
       return
     }
-    session.claimViewportForUserActivity(data)
+    session.viewportClaim.claimForUserActivity(data)
     const sent = session.predictiveEcho?.isRemote()
       ? session.predictiveEcho.runForwardedInput(() => session.transport.sendInput(data, inputKind))
       : session.transport.sendInput(data, inputKind)
@@ -236,6 +245,6 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
     getCurrentTransport: () => session.deps.paneTransportsRef.current.get(session.pane.id)
   })
   session.terminalSelectionFitGuard = installTerminalSelectionFitGuard(session.pane.terminal, () =>
-    session.scheduleForegroundGridDriftCheck(true)
+    session.gridDriftProbe.schedule(true)
   )
 }

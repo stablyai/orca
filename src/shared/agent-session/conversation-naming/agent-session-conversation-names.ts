@@ -128,7 +128,7 @@ function forEachChangedNamingNote(
       return
     }
     const previous = getPrevious(read.sessionId)
-    // A chat's agent never changes; an older host's note just omits it.
+    // Keep the last reported agent when an older note omits it.
     const note =
       read.agent === undefined && previous?.agent ? { ...read, agent: previous.agent } : read
     if (!sameNamingNote(previous, note)) {

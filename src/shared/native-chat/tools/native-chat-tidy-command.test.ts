@@ -10,4 +10,16 @@ describe('nativeChatTidyCommand', () => {
   ])('reads a backtick substitution as part of the assigned value: %s', (command, shown) => {
     expect(nativeChatTidyCommand(command)).toBe(shown)
   })
+
+  it.each([
+    ['NODE_ENV=production \\\n  pnpm build', 'pnpm build'],
+    ['export NODE_ENV=production \\\r\n  pnpm build', 'pnpm build']
+  ])('reads past an assignment continued onto the next line: %j', (command, shown) => {
+    expect(nativeChatTidyCommand(command)).toBe(shown)
+  })
+
+  it('drops a literal directory after an assignment but keeps a substitution', () => {
+    const command = `NODE_ENV=test && cd '/tmp/$(pwd)' && cd "$(pwd)" && pnpm test`
+    expect(nativeChatTidyCommand(command)).toBe('cd "$(pwd)" && pnpm test')
+  })
 })

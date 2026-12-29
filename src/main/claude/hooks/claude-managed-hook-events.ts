@@ -3,6 +3,7 @@ import type {
   HookDefinition
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import {
+  claudeHasPermissionGuardSkip,
   claudeKnowsHookEvent,
   claudeKnowsStatusLine,
   claudeRunsAsyncPromptHook,
@@ -114,10 +115,16 @@ export type ClaudeManagedHookPlan = {
 }
 
 export function getClaudeManagedHookPlan(
-  claudeVersion: string | null | undefined
+  claudeVersion: string | null | undefined,
+  /** The POSIX script asks for async in its reply; settings.json omits `async`, which Grok reports as an error. */
+  promptAsyncByReply = false,
+  /** This host uses the variable that any PermissionRequest hook disables. */
+  skipsPermissionGuard = false
 ): ClaudeManagedHookPlan {
+  const dropsApprovalHook = skipsPermissionGuard && claudeHasPermissionGuardSkip(claudeVersion)
   const install = CLAUDE_MANAGED_EVENTS.filter(
     (event) =>
+      !(dropsApprovalHook && event.eventName === 'PermissionRequest') &&
       claudeKnowsHookEvent(claudeVersion, event.eventName) &&
       (!('installFrom' in event) || claudeVersionReaches(claudeVersion, event.installFrom))
   )
@@ -131,8 +138,12 @@ export function getClaudeManagedHookPlan(
     retire,
     statusLine: claudeKnowsStatusLine(claudeVersion) ? 'install' : 'retire',
     // Claude holds the model request for a blocking prompt hook; an unknown version keeps any installed async choice.
-    ...(versionKnown
-      ? { asyncByEvent: { UserPromptSubmit: claudeRunsAsyncPromptHook(claudeVersion) } }
+    ...(versionKnown || promptAsyncByReply
+      ? {
+          asyncByEvent: {
+            UserPromptSubmit: !promptAsyncByReply && claudeRunsAsyncPromptHook(claudeVersion)
+          }
+        }
       : {})
   }
 }

@@ -61,6 +61,7 @@ export function deferCoveredDomRows(terminal: Terminal): (() => void) | undefine
     return
   }
   const refresh = service.refreshRows
+  let hiddenRows: WeakRef<HTMLElement> | undefined
   let first = Infinity
   let last = -1
   const defer = (start: number, end: number): void => {
@@ -73,6 +74,11 @@ export function deferCoveredDomRows(terminal: Terminal): (() => void) | undefine
       return
     }
     delete current.renderRows
+    // Synchronized frames need up-to-date rows, but layout can wait until chat closes.
+    if (beforeSync && current._rowContainer && !current._rowContainer.hidden) {
+      hiddenRows = new WeakRef(current._rowContainer)
+      current._rowContainer.hidden = true
+    }
     if (first <= last) {
       try {
         // Earlier edits in this same write are still pending in the parser's dirty range.
@@ -99,6 +105,10 @@ export function deferCoveredDomRows(terminal: Terminal): (() => void) | undefine
   }
   return () => {
     sync.dispose()
+    const rows = hiddenRows?.deref()
+    if (rows) {
+      rows.hidden = false
+    }
     resume()
   }
 }

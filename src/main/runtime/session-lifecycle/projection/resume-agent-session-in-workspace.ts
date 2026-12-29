@@ -12,7 +12,7 @@ import {
   getConnectionExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { OrcaRuntimeWithMobileTerminals as MobileTerminals } from '../../terminal/launch/mobile-terminals-runtime'
+import type { MobileTerminals } from '../../terminal/launch/mobile-terminals-contract'
 import { deterministicAgentSessionUuid } from '../../terminal/launch/runtime-agent-launch-resolution'
 import { isUnclaimedRunningSleepRecord } from './sleep-record-pane-claim'
 import type { AgentSessionResumeClaims, ResumedAgentSession } from './agent-session-resume-claims'

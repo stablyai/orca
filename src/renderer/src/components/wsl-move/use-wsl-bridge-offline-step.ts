@@ -1,0 +1,99 @@
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useWslHostsAcceptNewWork } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { useWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
+import { wslBridgeOfflineNextStep, type WslBridgeOfflineNextStep } from './wsl-bridge-offline'
+import type { WslBridgeOfflineProject } from './OfflineWslProject'
+import { useWslMoveDialogStore } from './wsl-move-dialog-store'
+import { wslMoveOfflineStatus } from './wsl-move-offline-status'
+import {
+  useWslMoveOrchestratorStatus,
+  wslMoveOrchestratorDistroKey,
+  wslMoveOrchestratorRecordFor
+} from './wsl-move-orchestrator-status'
+
+export type WslBridgeOfflineStepState = {
+  step: WslBridgeOfflineNextStep
+  /** The project's own words for that step. */
+  why: string
+  /** What the distro's move is waiting on, or why it failed. */
+  moveStatus: string | null
+}
+
+/** The one source of an offline project's next step: header and card marks, strip and workspace menu. */
+export function useWslBridgeOfflineStep(
+  project: Pick<WslBridgeOfflineProject, 'distro' | 'cannotMove' | 'drive' | 'why'>
+): WslBridgeOfflineStepState {
+  const t = useTranslate()
+  const { distro, cannotMove, drive } = project
+  const key = wslMoveOrchestratorDistroKey(distro)
+  const registry = useWslBridgeDistroRegistry((s) => s.registry)
+  const registryChecked = useWslBridgeDistroRegistry((s) => s.checked)
+  const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
+  const acceptsNewWork = useWslHostsAcceptNewWork()
+  const removalPending = useAppStoreKey('wslHostStatuses', (statuses) =>
+    Object.values(statuses).some(
+      (status) =>
+        status.removalPending === true && wslMoveOrchestratorDistroKey(status.distro) === key
+    )
+  )
+  const record = useWslMoveOrchestratorStatus((s) =>
+    wslMoveOrchestratorRecordFor(s.records, distro)
+  )
+  const dialogRuns = useWslMoveDialogStore(
+    ({ dialog }) =>
+      dialog.stage === 'running' && wslMoveOrchestratorDistroKey(dialog.distro) === key
+  )
+  const next = wslBridgeOfflineNextStep({
+    distro,
+    drive: !!drive,
+    registry,
+    registryChecked,
+    settingOn,
+    acceptsNewWork,
+    cannotMove,
+    removalPending,
+    moving: dialogRuns || record?.state.kind === 'moving'
+  })
+  const step = next === 'drivePath' && !drive?.drivePath ? 'noDrivePath' : next
+  return {
+    step,
+    why: wslBridgeOfflineWhy(step, project, t),
+    moveStatus: step === 'move' ? wslMoveOfflineStatus(record, t) : null
+  }
+}
+
+function wslBridgeOfflineWhy(
+  step: WslBridgeOfflineNextStep,
+  { distro, why }: Pick<WslBridgeOfflineProject, 'distro' | 'why'>,
+  t: ReturnType<typeof useTranslate>
+): string {
+  switch (step) {
+    case 'checking':
+      return t(
+        'wslMove.offline.noLongerOpens',
+        'Orca no longer opens WSL projects from Windows. Your files stay where they are.'
+      )
+    case 'moving':
+      return t(
+        'wslMove.refusal.alreadyRunning',
+        'A move into {{distro}} is already running. Wait for it to finish, then try again.',
+        { distro }
+      )
+    case 'finishRemoval':
+      return t(
+        'wslMove.offline.finishRemoval',
+        'Orca couldn’t finish removing the {{distro}} host. Remove it again in WSL hosts settings, then move this project.',
+        { distro }
+      )
+    case 'move':
+    case 'cannotMove':
+    case 'convert':
+    case 'drivePath':
+    case 'noDrivePath':
+    case 'restart':
+    case 'none':
+      return why(step)
+  }
+}

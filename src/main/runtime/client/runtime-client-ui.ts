@@ -1,3 +1,4 @@
+import { isAbsoluteBrowserUrl } from '#shared/browser/client-hosting/browser-expected-url'
 import { clientOnboardingUI } from './client-onboarding-ui'
 import {
   getCommittedStoreTrustedOrcaHooks,
@@ -18,6 +19,17 @@ export type RuntimeClientUiHost = {
 /** The saved UI state clients read and change, including which orca.yaml hooks a person trusts. */
 export class RuntimeClientUi {
   constructor(private readonly host: RuntimeClientUiHost) {}
+
+  readBrowserHomePage(): string | undefined {
+    const url = this.host.getStore()?.parts.preferences?.getBrowserDefaultUrl()
+    // A phone can open saved web addresses only. Never turn malformed settings into searches.
+    return typeof url === 'string' &&
+      isAbsoluteBrowserUrl(url) &&
+      /^https?:\/\/[^/\\?#]/i.test(url) &&
+      !/[\s\\]/.test(url)
+      ? url
+      : undefined
+  }
 
   read(): PersistedUIState {
     const store = this.host.getStore()

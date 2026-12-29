@@ -8,13 +8,15 @@ import {
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import { taskRepoClient, taskRepoServer } from '../repositories/task-repo-host-routing'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
-import type { WorkspaceSshStateModel } from './use-mobile-tasks-workspace-ssh-state'
+import type { WorkspaceCreationModel } from './use-workspace-creation'
+import type { WorkspaceSshActions } from './use-mobile-tasks-workspace-ssh-state'
 import { connectionHostStatus } from '../../query/host-status-query'
 import { readAgentLaunchSupport } from '../../session/agent-launch/agent-launch-request'
 import { seedMobileCreatedChatDraft } from '../../session/native-chat/composer/drafts/mobile-created-chat-draft'
 import { uncertainCreateMessage } from '../../new-workspace/creation/runtime/new-workspace-create-copy'
 import { readNewWorktreeRuntimeCapabilities } from '../../new-workspace/creation/worktree-create-capability'
 import { createWorktreeWithNameRetry } from '../../new-workspace/creation/worktree-create-retry'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   isWorkspaceAgentEnabled,
   pickWorkspaceAgent
@@ -37,10 +39,13 @@ import {
   type ComposerHostedBase
 } from '../../new-workspace/source-selection/composer-source-base-resolve'
 
-export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateModel) {
+export function useMobileTasksWorkspaceCreateActions(
+  model: WorkspaceCreationModel & WorkspaceSshActions
+) {
   const {
     client,
     ensureWorkspaceSshReady,
+    form,
     getWorkspaceTargetRepo,
     hostCapabilities,
     hostId,
@@ -54,18 +59,16 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
     setOrcaYamlTrustPrompt,
     setRuntimeTaskSettings,
     setSetupPrompt,
-    setWorkspaceAgent,
-    setWorkspaceAgentOverridden,
-    setWorkspaceCreateDraft,
+    setWorkspaceRepoPickerItem,
     taskStateHydrated,
     tasksSupported,
     trustedOrcaHooks,
-    workspaceDetectedAgentIds,
-    workspaceLastAutoName
+    updateForm,
+    workspaceDetectedAgentIds
   } = model
   const createWorkspace = useCallback(
     async (
-      request: TaskWorkspaceCreateRequest,
+      asked: TaskWorkspaceCreateRequest,
       approved?: { setup?: CreateSetupApproval; hostedStartPoint?: ComposerHostedBase }
     ): Promise<void> => {
       const {
@@ -78,7 +81,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         baseBranchOverride,
         branchNameOverride,
         sparseCheckoutOverride
-      } = request
+      } = asked
       if (!client || !tasksSupported || !taskStateHydrated) {
         return
       }
@@ -88,7 +91,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         const targetRepo = getWorkspaceTargetRepo(item, repoIdOverride)
         if (!targetRepo) {
           throw new Error(
-            item.provider === 'linear'
+            item.provider === 'linear' && !repoIdOverride
               ? translate(
                   'tasks.workspaceCreateDrawer.addRepository',
                   'Add a Git repository before creating a Linear workspace.'
@@ -96,6 +99,8 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
               : translate('tasks.workspaceCreateDrawer.repositoryNotFound', 'Repository not found.')
           )
         }
+        // A setup question can outlive the repo list, so its answer goes to the repo it named or nowhere.
+        const request = { ...asked, repoIdOverride: targetRepo.id }
         await ensureWorkspaceSshReady(targetRepo)
         const readSetup = () => resolveCreateSetupDecision(targetRepo, setupOverride)
         const setupRead = readSetup()
@@ -126,8 +131,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           agentOverride !== 'blank' &&
           !isWorkspaceAgentEnabled(agentOverride, latestRuntimeTaskSettings.disabledTuiAgents)
         ) {
-          setWorkspaceAgent(selectedAgent)
-          setWorkspaceAgentOverridden(false)
+          updateForm({ agent: selectedAgent, agentOverridden: false })
           throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
         }
         // A dropped connection fails both reads; the retry waits for the reconnect.
@@ -145,7 +149,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         const setupDecision = setupResolution.decision
         const trimmedWorkspaceName = workspaceNameOverride?.trim() ?? ''
         const nameIsAutoManaged =
-          !trimmedWorkspaceName || trimmedWorkspaceName === workspaceLastAutoName
+          !trimmedWorkspaceName || trimmedWorkspaceName === form.lastAutoName
         let hostedStartPoint = approved?.hostedStartPoint
         if (
           !hostedStartPoint &&
@@ -167,7 +171,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         }
         const params = buildTaskWorkspaceCreateParams({
           item,
-          targetRepoId: targetRepo.id,
+          targetRepo,
           setupDecision,
           agent: selectedAgent,
           workspaceName: workspaceNameOverride,
@@ -239,6 +243,9 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           ...(params.branchNameOverride ? { maxAttempts: 1 } : {}),
           ...(agentLaunch ? { agentLaunch } : {}),
           buildParams: (name) => ({ ...params, name })
+        }).catch((error: unknown) => {
+          // A lost reply may still have created it, as a refused resend may have.
+          throw isRpcDeliveryUnknown(error) ? new Error(uncertainCreateMessage(false)) : error
         })
         if ('error' in created) {
           throw new Error(created.replayed ? uncertainCreateMessage(false) : created.error)
@@ -253,7 +260,9 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         }
         triggerSuccess()
         setActionItem(null)
-        setWorkspaceCreateDraft(null)
+        // This list is drawn above every screen, so it would cover the new session.
+        setWorkspaceRepoPickerItem(null)
+        updateForm({ target: null })
         setSetupPrompt(null)
         const open = (notice?: CreatedWorkspaceWarning) => {
           // Use the shared route builder so special characters in host ids are encoded for bridge validation.
@@ -310,10 +319,8 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
       tasksSupported,
       trustedOrcaHooks,
       workspaceDetectedAgentIds,
-      workspaceLastAutoName
+      form.lastAutoName
     ]
   )
-  return { ...model, createWorkspace }
+  return { createWorkspace }
 }
-
-export type WorkspaceCreateActionsModel = ReturnType<typeof useMobileTasksWorkspaceCreateActions>

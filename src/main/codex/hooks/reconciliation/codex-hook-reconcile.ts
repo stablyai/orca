@@ -2,6 +2,7 @@ import { isAgentHookInstallFailure } from '../../../../shared/agent-hook-listene
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { reportAgentHookFailure } from '../../../agent-hooks/installation/agent-hook-failure-sink'
+import { placeWindowsHookPostProgram } from '../../../agent-hooks/installation/scripts/windows-hook-post-program'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   CODEX_HOOK_LAUNCH_WAIT_MS,
@@ -160,7 +161,20 @@ function scheduleAccountRepair(): void {
   if (home.kind === 'managed' && current.prepareManagedHome) {
     prepareManagedRequested = false
     managedRepair = managedRepair
-      .then(async () => failureIn(home, await current.prepareManagedHome?.(home.path)))
+      .then(async () => {
+        const status = await current.prepareManagedHome?.(home.path)
+        if (process.platform === 'win32' && status?.state === 'installed' && current.isEnabled()) {
+          const placeIfFound = (answer: CodexHookAnswer | null): void => {
+            if (answer?.kind === 'hashes' && current.isEnabled()) {
+              void placeWindowsHookPostProgram(() => current.isEnabled())
+            }
+          }
+          void findCodexAnswer(false, placeIfFound)
+            .then(placeIfFound)
+            .catch(() => {})
+        }
+        return failureIn(home, status)
+      })
       .catch((error: unknown) => {
         console.warn('[codex-hook-reconcile] Codex account repair failed:', error)
         return failureIn(home, errorStatus('codex', error))
@@ -221,18 +235,29 @@ async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Pro
   })
   if (status && isAgentHookInstallFailure(status) && current.isEnabled()) {
     reportAgentHookFailure('setup', 'codex', status)
+  } else if (answer?.kind === 'hashes' && current.isEnabled() && status?.state !== 'error') {
+    void placeWindowsHookPostProgram(() => current.isEnabled())
   }
   return status
 }
 
-async function findCodexAnswer(realHomeLaunch: boolean): Promise<CodexHookAnswer | null> {
+async function findCodexAnswer(
+  realHomeLaunch: boolean,
+  onSlowLookup?: (answer: CodexHookAnswer) => void
+): Promise<CodexHookAnswer | null> {
   // Every native spawn runs this; resolve once (#35565).
   const codexPath = await resolveAppCodexPath()
   const lookup = resolveCodexHookAnswer(codexPath)
   const live = await withTimeout<CodexHookAnswer | null>(lookup, ANSWER_WAIT_MS, null)
   if (!live) {
     // Replace stopgap approvals once Codex's answer arrives.
-    void lookup.then(() => reconcileCodexHooks({ realHomeLaunch }))
+    void lookup.then((answer) => {
+      if (onSlowLookup) {
+        onSlowLookup(answer)
+      } else {
+        void reconcileCodexHooks({ realHomeLaunch })
+      }
+    })
   }
   // Reuse Codex's saved answer so a slow startup probe does not disturb existing hooks.
   return live && live.kind !== 'pending' ? live : readKnownCodexHookAnswerAsync(codexPath)

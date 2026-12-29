@@ -102,7 +102,12 @@ export function resumeAiVaultSessionHere(args: {
   let replace: (intent: ChatOpenIntent) => Promise<void>
   if (structured) {
     if (structured.workspaceId !== here.workspaceId) {
-      return false
+      // Another workspace's chat can't take this one's place; it opens where it lives.
+      return activateAiVaultStructuredSession(session).then((opened) => {
+        if (opened) {
+          here.dismiss()
+        }
+      })
     }
     replace = (intent) => {
       intent.stop()

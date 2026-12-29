@@ -100,7 +100,7 @@ function App(): React.JSX.Element {
       isManagedAuthBlocked(orcaProfileAuthStatus) ||
       (window.api.orcaProfiles?.initialManagedDevice === true && orcaProfileAuthStatus === null)
   )
-  const nativeControls = useWindowControlsOverlay()
+  const nativeControls = useWindowControlsOverlay(layout.isFullScreen)
   // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
   const tilingControls = tilingWindowMode && !nativeControls.active
   const windowControlsWidth = nativeControls.active

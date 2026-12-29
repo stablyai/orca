@@ -1,5 +1,5 @@
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import type { GhExecOptions } from '../github-exec-scope'
 import {
   createGhLogicalLifetime,

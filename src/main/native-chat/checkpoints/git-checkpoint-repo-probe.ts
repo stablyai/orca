@@ -7,6 +7,7 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
+import { readWslRepositoryPaths } from './git-checkpoint-wsl-paths'
 export { readCaptureConfig } from './git-checkpoint-capture-config'
 
 /** Resolve the repository root containing .git for a local directory without spawning Git. */
@@ -85,14 +86,7 @@ export async function resolveCheckpointGitCommonDir(
   if (!wslDistro) {
     return resolveLocalGitCommonDir(target.cwd)
   }
-  const result = await runCheckpointGit(target, ['rev-parse', '--git-common-dir'], {
-    allowNonZeroExit: true
-  })
-  const raw = result.exitCode === 0 ? result.stdout.replace(/\r?\n$/, '') : ''
-  if (!raw) {
-    return null
-  }
-  return raw.startsWith('/') ? raw : path.posix.resolve(target.cwd, raw)
+  return (await readWslRepositoryPaths(target)).gitCommonDir
 }
 
 /** Resolve the index file path for a local repo or linked worktree without spawning Git. */
@@ -270,7 +264,8 @@ export async function hasFlaggedIndexEntries(target: CheckpointGitTarget): Promi
     ...(wslDistro ? { wslDistro } : {}),
     ...(target.signal ? { signal: target.signal } : {}),
     ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
-    admissionTier: 'interactive',
+    admissionTier: target.admissionTier ?? 'interactive',
+    terminationBarrier: target.terminationBarrier,
     onStdout: (chunk) => {
       let start = 0
       while (start < chunk.length && !flagged) {

@@ -1,4 +1,4 @@
-import { WSL_CODEX_CONFIG_SYNC_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
+import { WSL_CODEX_CONFIG_SYNC_HELPER_FILENAME } from '#shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
 import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
 import {
   assertWslUncPathRunning,
@@ -7,7 +7,7 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { CodexHistoryPassQueue } from '../../history/shared-store/codex-history-pass-queue'
 import { reportCodexConfigSyncOutcome } from './config-sync-stall'
-import type { CodexConfigSyncStatus } from '../../../../shared/agent-accounts/codex/codex-config-sync-types'
+import type { CodexConfigSyncStatus } from '#shared/agent-accounts/codex/codex-config-sync-types'
 import {
   CODEX_CONFIG_SYNC_WSL_PROTOCOL,
   type CodexConfigSyncWslHomeResult,
@@ -111,7 +111,9 @@ async function runPass({
         String(CODEX_CONFIG_SYNC_WSL_PROTOCOL)
       ],
       timeoutMs: HELPER_TIMEOUT_MS,
-      requireRunning: forLaunch ? undefined : () => assertWslUncPathRunning('', distro)
+      requireRunning: forLaunch
+        ? undefined
+        : () => assertWslUncPathRunning('', distro, { fresh: true })
     })
   } catch (error) {
     if (!(error instanceof WslDistroStoppedError || error instanceof WslDistroUnverifiableError)) {

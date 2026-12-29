@@ -1,3 +1,4 @@
+import { readProviderDetachedJobs, type ProviderDetachedJobs } from './provider-detached-jobs'
 import {
   awaitProviderChildSpawn,
   directOwnerUnreaped,
@@ -103,6 +104,8 @@ export type ManagedProviderProcess = {
   stderrTail(): string
   /** Stops stderr capture after retirement while leaving an inherited pipe open and draining. */
   detachStderr?: () => void
+  /** Jobs the agent's tools left running on their own, which a close would end. */
+  detachedJobs?: () => Promise<ProviderDetachedJobs>
   onExit(listener: (exit: ProviderProcessExit) => void): void
   terminateTree(): Promise<ProviderProcessTeardownVerdict>
   /** A close joining one already in flight shares that close's grace. */
@@ -151,10 +154,7 @@ export function spawnManagedProviderProcess(
   const exitProof = new RetryableProcessExitProof(options.acceptClose ?? acceptProviderWriterClose)
   let stderrDetached = false
   const stderr = new ProviderStderrTail(child, options)
-  let resolveExit = (): void => {}
-  const exitPromise = new Promise<void>((resolve) => {
-    resolveExit = resolve
-  })
+  const { promise: exitPromise, resolve: resolveExit } = Promise.withResolvers<void>()
   // Once the process exits or its pipes close, its pid can name another process.
   let releaseAgentMemory: (() => void) | null = null
   let agentMemoryRetired = false
@@ -318,6 +318,7 @@ export function spawnManagedProviderProcess(
     },
     stderrTail: () => stderr.read(),
     detachStderr,
+    detachedJobs: () => readProviderDetachedJobs(child.pid, spec.program),
     get lastCloseResult() {
       return lastCloseResult
     },

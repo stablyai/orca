@@ -32,13 +32,15 @@ describe('importPairedServerItem', () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-paired-server-ask-import-'))
     db = new OrchestrationDb(join(dir, 'computer.db'))
     const runtime = new OrcaRuntimeService(null)
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue("Alice's Mac")
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue("Alice's Mac")
     vi.spyOn(runtime.bots, 'list').mockReturnValue([])
-    const callServer = vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockResolvedValue({
-      acknowledgments: [],
-      gone: []
-    })
-    runtime.setOrchestrationDb(db)
+    const callServer = vi
+      .spyOn(runtime.parts.orchestration, 'callOrchestrationWorkerServer')
+      .mockResolvedValue({
+        acknowledgments: [],
+        gone: []
+      })
+    runtime.parts.crew.setOrchestrationDb(db)
 
     const workerDispatchId = 'ctx_112233445566'
     db.relayQueue.enqueueFederationRelay({
@@ -88,7 +90,7 @@ describe('importPairedServerItem', () => {
     const computer = new OrchestrationDb(join(dir, 'computer.db'))
     db = computer
     const runtime = new OrcaRuntimeService(null)
-    runtime.setOrchestrationDb(computer)
+    runtime.parts.crew.setOrchestrationDb(computer)
     const home = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
     const closed = createOrcaSessionId(() => '33333333-3333-4333-8333-333333333333')
     const others = [botChat('Docs', closed).record]

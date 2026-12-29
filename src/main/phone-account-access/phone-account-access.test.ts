@@ -11,12 +11,12 @@ import {
   ComputerRegisterRequestSchema,
   ComputerRegisterSchema
 } from '../../../cloud/packages/connector-contract/src/computer-messages'
-import { openComputerCode } from '../../shared/bots/sharing/bot-team-share-seal'
-import { createDefaultLocalOrcaProfile } from '../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_PHONE_SIGN_IN_FLAG } from '../../shared/orca-profiles/orca-cloud-capabilities'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
-import { decodePairingOffer } from '../../shared/remote-runtime/pairing/pairing'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { openComputerCode } from '#shared/bots/sharing/bot-team-share-seal'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import { ORCA_CLOUD_PHONE_SIGN_IN_FLAG } from '#shared/orca-profiles/orca-cloud-capabilities'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import { decodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import { FakeConnectorCloud } from '../connector-cloud/fake-connector-cloud.test-fixture'
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'

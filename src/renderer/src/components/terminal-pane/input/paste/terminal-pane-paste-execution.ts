@@ -138,6 +138,7 @@ export function createTerminalPanePasteExecution(
     source: Extract<TerminalPasteSource, 'keyboard' | 'paste-event'>,
     {
       readClipboardContent = window.api.ui.readClipboardPasteContent,
+      eventImage,
       eventCopiedFilePaths,
       eventCarriedFiles = false,
       isUnreadWindowsClipboardFallback = false
@@ -145,6 +146,8 @@ export function createTerminalPanePasteExecution(
       readClipboardContent?: (
         options: ReadClipboardPasteContentOptions
       ) => Promise<ClipboardPasteContent>
+      /** Web only: the picture in the paste event, for pages that can't read the clipboard. */
+      eventImage?: Blob | null
       eventCopiedFilePaths?: string[]
       eventCarriedFiles?: boolean
       isUnreadWindowsClipboardFallback?: boolean
@@ -159,7 +162,8 @@ export function createTerminalPanePasteExecution(
     const activeElementAtDispatch = document.activeElement
     void pasteTerminalClipboard({
       readClipboardContent,
-      saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
+      saveClipboardImageAsTempFile: (args) =>
+        window.api.ui.saveClipboardImageAsTempFile(eventImage ? { ...args, eventImage } : args),
       copiedFiles: createPaneClipboardCopiedFiles(pane),
       eventCopiedFilePaths,
       connectionId,
