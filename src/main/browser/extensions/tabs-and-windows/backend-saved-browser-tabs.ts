@@ -20,10 +20,9 @@ export function forgetSavedBrowserTabConsumer(session: Electron.Session, id: str
 }
 
 export function createBackendSavedBrowserTabs(core: {
-  watchSavedBrowserTabs(generation: number | null): Promise<void>
+  watchSavedBrowserTabs(watching: boolean): Promise<void>
 }): SavedBrowserTabsSource & { connectionChanged(connected: boolean): void; dispose(): void } {
   let connected = false
-  let generation = 0
   let ready: Promise<void> | undefined
   let listener: WorkspaceSessionWriteListener | undefined
   let hosts = new Map<string, SavedBrowserTabs['hosts'][number]>()
@@ -34,8 +33,7 @@ export function createBackendSavedBrowserTabs(core: {
     if (!connected || Boolean(ready) === watching) {
       return
     }
-    generation++
-    const request = core.watchSavedBrowserTabs(watching ? generation : null).catch(() => {
+    const request = core.watchSavedBrowserTabs(watching).catch(() => {
       console.warn('[browser-extensions] Could not sync saved tabs')
     })
     ready = watching ? request : undefined
@@ -58,7 +56,7 @@ export function createBackendSavedBrowserTabs(core: {
   }
 
   accept = (snapshot) => {
-    if (!connected || snapshot.generation !== generation || !sessions.size) {
+    if (!connected || !sessions.size) {
       return
     }
     hosts = new Map(snapshot.hosts.map((host) => [host.hostId, host]))

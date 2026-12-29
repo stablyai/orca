@@ -177,9 +177,9 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       if (req.call === 'watchSavedBrowserTabs') {
         stopWatching?.()
         stopWatching =
-          req.generation === null || !deps.notifyHost
+          !req.watching || !deps.notifyHost
             ? undefined
-            : watchSavedBrowserTabs(store, req.generation, deps.notifyHost)
+            : watchSavedBrowserTabs(store, deps.notifyHost)
         return true
       }
       if (req.call === 'getBrowserStartupState') {

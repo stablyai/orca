@@ -1,17 +1,39 @@
 import type { SavedBrowserTabs } from '#shared/backend/backend-saved-browser-tabs'
 import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
-import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../persistence/loading-store/store'
 
 export function watchSavedBrowserTabs(
   store: Store,
-  generation: number,
   notify: (snapshot: SavedBrowserTabs) => Promise<void>
 ): () => void {
   let previous: SavedBrowserTabs['hosts'] | undefined
+  function readMaps(hostId: ExecutionHostId) {
+    const { browserTabsByWorktree, browserPagesByWorkspace } = store.getWorkspaceSession(hostId)
+    return { hostId, browserTabsByWorktree, browserPagesByWorkspace }
+  }
+  let maps: ReturnType<typeof readMaps>[] = []
   function publish(written: string | null): void {
-    const hosts = store.getWorkspaceSessionHostIds().map((hostId) => {
-      const { browserTabsByWorktree, browserPagesByWorkspace } = store.getWorkspaceSession(hostId)
+    const hostIds = store.getWorkspaceSessionHostIds()
+    if (
+      previous &&
+      maps.length === hostIds.length &&
+      maps.every((last, index) => {
+        const session = store.getWorkspaceSession(last.hostId)
+        return (
+          last.hostId === hostIds[index] &&
+          last.browserTabsByWorktree === session.browserTabsByWorktree &&
+          last.browserPagesByWorkspace === session.browserPagesByWorkspace
+        )
+      })
+    ) {
+      return
+    }
+    maps = hostIds.map(readMaps)
+    const hosts = maps.map(({ hostId, browserTabsByWorktree, browserPagesByWorkspace }) => {
       return {
         hostId,
         tabs: Object.values(browserTabsByWorktree ?? {}).flatMap((group) =>
@@ -42,7 +64,6 @@ export function watchSavedBrowserTabs(
     previous = hosts
     void notify({
       op: 'savedBrowserTabs',
-      generation,
       written: normalizeExecutionHostId(written),
       hosts
     })

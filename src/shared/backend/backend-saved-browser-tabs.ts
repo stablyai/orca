@@ -5,7 +5,6 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 export const savedBrowserTabsSchema = lazyZodSchema(() =>
   z.object({
     op: z.literal('savedBrowserTabs'),
-    generation: z.number(),
     written: normalizedExecutionHostIdSchema.nullable(),
     hosts: z.array(
       z.object({
