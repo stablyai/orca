@@ -12,6 +12,7 @@ import { applyLinuxProcessCpu } from './linux-process-cpu-collector'
 import { getLocalDaemonPid } from './local-daemon-pid'
 import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
+import { collectSystemPtys } from './system-pty-usage'
 import { readElectronAppMetrics } from './electron-app-metrics'
 import { enumerateHostProcesses } from './host-process-index'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
@@ -87,9 +88,10 @@ function addUsage(target: RowTotals, usage: UsageValues): void {
 async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
-  const [processIndex, host] = await Promise.all([
+  const [processIndex, host, systemPtys] = await Promise.all([
     enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
-    collectHostMemory()
+    collectHostMemory(),
+    collectSystemPtys()
   ])
   // Orca itself is always running, so an empty process table means the ps/CIM sweep failed.
   if (processIndex.byPid.size === 0) {
@@ -124,8 +126,10 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   }))
   // Claimed last, so a process the owner's terminals or agents also reach stays theirs.
   const teammates = new TeammateUsage(hasPrivateMemory)
-  const teammateTrees = claimPtyProcessTrees(processIndex, registered.teammates, claimed)
-  for (const { pty, rows } of teammateTrees.filter(measured)) {
+  const teammateTrees = claimPtyProcessTrees(processIndex, registered.teammates, claimed).filter(
+    measured
+  )
+  for (const { pty, rows } of teammateTrees) {
     teammates.addTerminal(pty, sumRows(rows))
   }
 
@@ -266,6 +270,9 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     app: { ...appBuckets, history: readAppMemoryHistory() },
     worktrees,
     unattributedTerminalCount: countPtysWithoutPid(),
+    ...(systemPtys
+      ? { systemPtys: { ...systemPtys, tracked: ptyTrees.length + teammateTrees.length } }
+      : {}),
     ...(asPaired ? {} : { agentProcesses }),
     ...(teammateRows ? { teammates: teammateRows } : {}),
     ...(hasBrowserProcesses ? { browserProcesses } : {}),

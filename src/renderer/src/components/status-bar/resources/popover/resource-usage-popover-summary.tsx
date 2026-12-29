@@ -12,6 +12,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import type { MemorySnapshot } from '#shared/diagnostics/process-stats-types'
 import type { DaemonActionsApi } from '../../../shared/useDaemonActions'
 import { formatMemoryCompact } from './resource-usage-metrics'
 import type { ResourceOwnerSplit } from './resource-owner-split'
@@ -247,6 +248,44 @@ function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: numbe
   }
 }
 
+function renderSystemPtys(
+  { used, limit, tracked }: NonNullable<MemorySnapshot['systemPtys']>,
+  t: Translate
+): React.JSX.Element {
+  const free = Math.max(0, limit - used)
+  const critical = free <= limit * 0.05
+  const low = free <= limit * 0.1
+  return (
+    <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+      <span
+        role="status"
+        className={cn(
+          'inline-flex min-w-0 items-center gap-1 font-medium wrap-anywhere',
+          critical ? 'text-destructive' : low ? 'text-status-warning-text' : 'text-foreground'
+        )}
+      >
+        {low && <AlertTriangle aria-hidden="true" className="size-3 shrink-0" />}
+        {critical
+          ? t('resourceManager.systemPtysCritical', 'System PTYs critical')
+          : low
+            ? t('resourceManager.systemPtysLow', 'Low on system PTYs')
+            : t('resourceManager.systemPtys', 'System PTYs')}
+      </span>
+      <span className="ml-auto min-w-0 text-right wrap-anywhere text-muted-foreground">
+        {t(
+          'resourceManager.systemPtyCounts',
+          '{{free}} of {{limit}} unused · Orca tracks {{tracked}}',
+          {
+            free,
+            limit,
+            tracked
+          }
+        )}
+      </span>
+    </div>
+  )
+}
+
 const UNKNOWN_SPLIT: ResourceOwnerSplit = {
   orca: { memory: 0 },
   agents: { memory: 0 },
@@ -257,6 +296,7 @@ export function renderResourceUsageSummary(
   {
     ownerSplit,
     hostTotalMemory,
+    systemPtys,
     commitBadgeLabel,
     commitToneClass,
     agentsUnknown = false,
@@ -265,6 +305,7 @@ export function renderResourceUsageSummary(
     /** Null when the shown server can't be sampled: same layout, every value unknown. */
     ownerSplit: ResourceOwnerSplit | null
     hostTotalMemory?: number
+    systemPtys?: MemorySnapshot['systemPtys']
     commitBadgeLabel: string | null
     commitToneClass: string | null
     /** The server predates sending agents, so its Agents value is unknown, not zero. */
@@ -353,6 +394,7 @@ export function renderResourceUsageSummary(
           />
         ))}
       </div>
+      {systemPtys && renderSystemPtys(systemPtys, t)}
       {commitBadgeLabel !== null && commitToneClass && (
         <div className="mt-1.5 text-2xs text-muted-foreground">
           <span className={cn('min-w-0 wrap-anywhere', commitToneClass)}>

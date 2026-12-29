@@ -42,6 +42,18 @@ function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+function parseSystemPtys(value: unknown): MemorySnapshot['systemPtys'] {
+  if (!isPlainRecord(value)) {
+    return undefined
+  }
+  const { used, limit, tracked } = value
+  const count = (n: unknown): n is number =>
+    typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
+  return count(used) && count(limit) && limit > 0 && count(tracked)
+    ? { used, limit, tracked }
+    : undefined
+}
+
 function parseUsage(value: unknown): UsageValues | null {
   const cpu = isPlainRecord(value) ? finiteNumber(value.cpu) : null
   const memory = isPlainRecord(value) ? finiteNumber(value.memory) : null
@@ -74,6 +86,7 @@ export function parseRuntimeHostSnapshot(value: unknown): MemorySnapshot | null 
     return null
   }
   const unattributed = finiteNumber(value.unattributedTerminalCount) ?? 0
+  const systemPtys = parseSystemPtys(value.systemPtys)
   const agentProcesses = parseUsage(value.agentProcesses)
   const browserProcesses = parseUsage(value.browserProcesses)
   const totalPrivateMemory = finiteNumber(value.totalPrivateMemory)
@@ -90,6 +103,7 @@ export function parseRuntimeHostSnapshot(value: unknown): MemorySnapshot | null 
     totalMemory: finiteNumber(value.totalMemory) ?? 0,
     collectedAt: finiteNumber(value.collectedAt) ?? 0,
     ...(unattributed > 0 ? { unattributedTerminalCount: Math.floor(unattributed) } : {}),
+    ...(systemPtys ? { systemPtys } : {}),
     ...(agentProcesses ? { agentProcesses } : {}),
     ...(browserProcesses ? { browserProcesses } : {}),
     ...(value.processCommitMetric === 'private-bytes' && totalPrivateMemory !== null
