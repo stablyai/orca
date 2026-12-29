@@ -1,5 +1,5 @@
 import type { NativeChatBlock } from '../../native-chat-types'
-import type { NativeChatTurnFoldRow } from './native-chat-turn-fold'
+import type { NativeChatTurnFoldRow } from './native-chat-turn-fold-row'
 
 /** The words of a reply that is one plain text and nothing else. */
 export function plainReplyText(blocks: readonly NativeChatBlock[]): string | undefined {
