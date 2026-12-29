@@ -3674,6 +3674,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "已就绪",
+      "unconfirmed": "无法确认工作区是否已创建"
+    },
     "loadingDrawer": {
       "downloadProgress": "正在下载… {{progress}}",
       "downloading": "正在下载",
@@ -3682,6 +3686,7 @@
     "createdSetupReview": {
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
+      "changedAfterClose": "设置脚本未运行：此工作区的 orca.yaml 与你批准的版本不同",
       "runFailed": "无法启动设置脚本"
     },
     "groupProjects_one": "分组 · {{count}} 个项目",
@@ -3699,9 +3704,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
-    },
-    "hostPicker": {
-      "startOn": "启动位置"
     },
     "launcher": {
       "draftLoadFailed": "无法加载草稿",
@@ -3731,6 +3733,8 @@
       "gitlab": "GitLab 议题和 MR",
       "branches": "分支",
       "attachmentHostChanged": "这些文件在另一台电脑上。请切回原来的电脑，或移除附件后重新添加。",
+      "filesStayed": "文件仍在 {{name}} 上。",
+      "machine": "电脑：{{name}}",
       "agent": "智能体和模型：{{name}}",
       "setupAsk": "运行设置脚本？",
       "setupRun": "运行",
@@ -3749,7 +3753,12 @@
       "threadNeedsNewerOrca": "在现有工作区中启动智能体需要更新的版本。",
       "botGone": "该 bot 已不可用。请选择由谁来完成。",
       "mayHaveOpened": "它可能已经打开。重试前请先检查该工作区。",
-      "start": "开始"
+      "start": "开始",
+      "noProject": "没有项目",
+      "noProjectNeedsNewerOrca": "不选项目直接开始需要更新的版本。",
+      "noProjectNeedsUpdate": "请更新 Orca",
+      "startWithoutProject": "不选项目直接开始",
+      "updateForNoProject": "请更新那台电脑上的 Orca，才能不选项目直接开始。"
     }
   },
   "notifications": {
@@ -4507,7 +4516,7 @@
       "showSidebar": "显示侧边栏",
       "terminalTitle": "终端",
       "terminalLayout": "终端布局",
-      "sourceControl": "源代码管理",
+      "sourceControl": "源代码控制",
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
       "items": "事项"
@@ -5707,7 +5716,7 @@
     },
     "loaders": {
       "loadFailed": "无法加载源代码控制",
-      "needsNewerOrca": "源代码管理需要较新的版本"
+      "needsNewerOrca": "源代码控制需要较新的版本"
     },
     "modals": {
       "discardButton": "放弃",
@@ -5976,7 +5985,7 @@
       "baseNewer_one": "有 1 个较新的提交",
       "baseNewer_other": "有 {{count}} 个较新的提交",
       "updateBranch": "更新分支",
-      "back": "返回源代码管理",
+      "back": "返回源代码控制",
       "title": "提交记录",
       "loadMoreFailed": "重试加载提交",
       "notPushed": "未推送 {{count}}",
@@ -8881,6 +8890,7 @@
       "hostOffline": "{{bot}} 的电脑已离线",
       "errors": {
         "notFound": "此 Webhook 已被删除",
+        "goneOrNotShared": "此 Webhook 已被删除或未共享给你",
         "unavailable": "Webhook 暂时不可用"
       },
       "calls": {
