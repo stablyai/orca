@@ -6724,7 +6724,8 @@
       "closeIssueTitle": "Issue を閉じる",
       "closeIssueConfirm": "Issue #{{number}} を閉じますか？",
       "reopenIssueTitle": "Issue を再オープン",
-      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？"
+      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？",
+      "detailsNotLoaded": "詳細はまだ読み込まれていません。"
     },
     "repositories": {
       "count_one": "{{count}} 件のリポジトリ",
@@ -6945,6 +6946,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} は一時停止中です",
     "mobile": {
       "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。コンピュータで {{distro}} ホストに移動するか、Orca から削除してください。{{distro}} が WSL 1 の場合は、先にコンピュータで変換してください: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。コンピュータで Windows ドライブのパスから開くか、Orca から削除してください。",
@@ -8731,6 +8733,7 @@
       "controlBriefIfAddedOnHost": "追加した人は誰でも {{computer}} 上であなたとして操作できます。",
       "yourComputer": "お使いのコンピュータ",
       "reachDiscord": "{{name}} として Discord に投稿",
+      "reachTeams": "{{name}} として Microsoft Teams に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿",
       "titleManyGroups": "{{count}} 個のグループに {{name}} へのアクセスを許可しますか？",

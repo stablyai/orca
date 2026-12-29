@@ -3572,6 +3572,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Spinners and pulses keep moving without waking the whole window for each frame. This uses less CPU and battery while agents work. Restart to apply.",
+        "killSwitched": "Paused by Orca for all users because of a known problem.",
+        "paused": "Paused for this version after graphics crashes. Turn it off and on again to retry.",
+        "active": "Active in this session.",
+        "restartBanner": "Restart Orca to apply the change.",
+        "restartNow": "Restart now",
+        "title": "Native animations",
+        "description": "Uses less CPU and battery for spinners and other loading animations.",
+        "kw": {
+          "spinner": "spinner",
+          "animation": "animation",
+          "battery": "battery",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "Unified sidebar",
         "description": "Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Replaces the Threads section. Thread history stays on this computer.",
@@ -5966,6 +5982,7 @@
         "d3d0998b7d": "New GitHub issue",
         "6244a02f46": "Open in Linear",
         "606a85c774": "Open",
+        "openAction": "Open",
         "592a55611b": "Try selecting more teams or refreshing; team filters apply to the current fetched issue set.",
         "618107fab3": "No fetched issues match the selected teams",
         "903c7af49f": "No Linear issues found",
@@ -30522,6 +30539,11 @@
       "title": "Restart Orca in Safe Graphics Mode?",
       "message": "Orca's graphics process has crashed repeatedly.",
       "detail": "Safe graphics mode disables hardware acceleration and WebGL for this Orca version. Terminals and 3D content may render more slowly. Keep Running leaves graphics settings unchanged."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Restart",
+      "title": "Restart Orca Without Native Animations?",
+      "detail": "Native animations are experimental and may be the cause. They stay off from the next start until Orca is updated or you turn them on again in Settings."
     }
   },
   "localBuild": {
@@ -31034,6 +31056,7 @@
     "countMore": "{{count}} more"
   },
   "automations": {
+    "botPaused": "{{bot}} is paused",
     "externalManagers": {
       "onThisComputer": "{{providerLabel}} on this computer",
       "cliNotOnPath": "{{providerLabel}} jobs were found, but the {{provider}} CLI is not on PATH."
@@ -32226,7 +32249,8 @@
       "addAnotherServer": "Add another server",
       "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
       "lark": "Chat with the bot from Feishu or Lark groups and direct messages.",
-      "title": "Connectors"
+      "title": "Connectors",
+      "teams": "Chat with the assistant from Microsoft Teams channels, threads, and direct messages."
     },
     "files": {
       "tab": "Files"
@@ -32619,6 +32643,7 @@
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
+      "reachTeams": "Post in Microsoft Teams as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
       "reachLark": "Post in Feishu / Lark as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
@@ -35860,6 +35885,7 @@
         "signedInAt": "signed in at {{company}}",
         "title": "Connect Microsoft Teams",
         "details": "Details",
+        "stoppedHelp": "Use your work account. If Microsoft still stops you, send your admin this message.",
         "nothingNew": "Nothing new from Teams yet."
       },
       "problem": {
@@ -35868,13 +35894,65 @@
         "notTheMakerUnnamed": "Someone else at your company began setting {{name}} up.",
         "notTheMakerNext": "Microsoft lets only that person finish. Ask them, or sign in with the account you began with.",
         "anotherAccount": "Use another account",
-        "signIn": "The Microsoft sign-in didn’t finish."
+        "signIn": "The Microsoft sign-in didn’t finish.",
+        "blocked": "{{name}} was blocked or removed in Teams at {{company}}.",
+        "blockedUnnamed": "{{name}} was blocked or removed in Teams.",
+        "blockedNext": "Only your Teams admin can allow it again.",
+        "blockedMessage": "Please allow the assistant {{name}} again in the Teams admin center, under Manage apps.",
+        "broken": "{{name}}’s identity at {{company}} is gone or no longer trusts Orca.",
+        "brokenUnnamed": "{{name}}’s identity at Microsoft is gone or no longer trusts Orca.",
+        "brokenNext": "Someone changed it in Microsoft Entra. Set {{name}} up again to fix it.",
+        "setUpAgain": "Set up again",
+        "failed": "Microsoft didn’t answer while {{name}} was made.",
+        "failedNext": "Nothing is lost. Try again to go on from there. If it keeps failing, disconnect and set {{name}} up again."
       },
       "prepare": {
         "seen": "This is how people see it in Teams.",
         "check": "Check the name and picture first. Changing them later needs your Teams admin again."
       },
+      "done": {
+        "title": "{{name}} is in Teams",
+        "at": "at {{company}}",
+        "tryIt": "Mention @{{name}} in any channel it is in",
+        "example": "@{{name}} summarize this thread",
+        "direct": "In a direct message you don’t need to mention it.",
+        "open": "Open Teams",
+        "finish": "Done"
+      },
+      "admin": {
+        "comeBack": "You can close this window and come back here once they have.",
+        "message": "Message for your admin",
+        "copy": "Copy message"
+      },
+      "consent": {
+        "ask": "A Microsoft admin at {{company}} has to allow Orca once, for everyone there.",
+        "askUnnamed": "A Microsoft admin of your company has to allow Orca once, for everyone there.",
+        "message": "Orca is an app for AI assistants. I’d like mine, {{name}}, in our Teams.\nPlease allow Orca once for our company: {{link}}\nOrca can then set up assistants for approval, but not read messages."
+      },
+      "allowed": {
+        "signIn": "Orca is allowed at {{company}}. Sign in once more to make {{name}}.",
+        "signInUnnamed": "Your company allows Orca. Sign in once more to make {{name}}."
+      },
+      "making": "Making {{name}} in Teams…",
+      "review": {
+        "waiting": "Waiting for your Teams admin…",
+        "message": "Please publish the assistant {{name}} for Microsoft Teams: {{link}}\nIf our company blocks new apps, please also make it available to people.\nIt reads messages only in teams and chats it is added to."
+      },
+      "upload": {
+        "send": "{{company}} doesn’t take apps from people directly. Send this file to your Teams admin, who uploads it under Manage apps.",
+        "sendUnnamed": "Your company doesn’t take apps from people directly. Send this file to your Teams admin, who uploads it under Manage apps.",
+        "message": "Please upload the attached app, the assistant {{name}}, in the Teams admin center under Manage apps.\nThen publish it, so that people can add it.\nIt reads messages only in teams and chats it is added to."
+      },
+      "published": {
+        "add": "{{name}} is published. Add it to a team, or write to it directly.",
+        "cantAdd": "Can’t find it, or can’t add it? Your Teams admin has to make {{name}} available to people, and in some companies only a team’s owner may add apps."
+      },
+      "openInTeams": "Open in Teams",
       "unknown": "Orca can’t check {{name}} in Teams.",
+      "file": {
+        "failed": "The file couldn’t be saved. Try again.",
+        "save": "Save file"
+      },
       "errors": {
         "off": "Microsoft Teams isn’t available for this Orca account.",
         "rateLimited": "Too many tries. Wait a minute, then try again.",
@@ -35883,6 +35961,43 @@
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
         "unknownBot": "Orca Cloud doesn’t know this assistant. Try again in a minute.",
         "otherHost": "This assistant belongs to another computer. Connect it there."
+      },
+      "connection": {
+        "addCompanyShort": "Add company",
+        "addCompany": "Add to another company",
+        "openSetup": "Open setup",
+        "stopped": "{{name}} can’t answer in Teams right now.",
+        "connected": "connected",
+        "connectedByYou": "connected by you",
+        "waitingAdmin": "An admin of the company has to act before {{name}} can answer in Teams."
+      },
+      "disconnect": {
+        "title": "Disconnect {{name}} from {{company}}?",
+        "unfinished": "This ends the setup of {{name}} in Teams.",
+        "note": "{{name}} stops answering in Teams at once. It stays in your company’s list of Teams apps until an admin removes it there.",
+        "confirm": "Disconnect",
+        "from": "Disconnect from {{company}}…",
+        "menu": "Disconnect…"
+      },
+      "howToAsk": "Mention <code>@{{name}}</code> in a channel it is in, or send it a direct message.",
+      "left": {
+        "title": "{{name}} is disconnected",
+        "from": "from {{company}}",
+        "entries": "It no longer answers. Two entries are left that only an admin of {{company}} can delete.",
+        "entriesUnnamed": "It no longer answers. Two entries are left that only an admin of your company can delete.",
+        "message": "The assistant {{name}} is no longer in use in Microsoft Teams.\nPlease delete it in the Teams admin center, under Manage apps, and its identity in Microsoft Entra: {{link}}"
+      },
+      "status": {
+        "attention": "Needs attention",
+        "waitingAdmin": "Waiting for admin",
+        "making": "Setting up"
+      },
+      "whoCanAsk": {
+        "place": "{{name}}’s teams",
+        "noMatchDetail": "Only people in a team you share with {{name}} can be added. Anyone else gets a private note to ask you.",
+        "outsiders": "Everyone else at {{company}} gets a private note to ask you.",
+        "outsidersUnnamed": "Everyone else at your company gets a private note to ask you.",
+        "notYet": "Finish setup first to pick the people who can ask {{name}} in Teams."
       }
     }
   },
