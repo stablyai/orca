@@ -21,7 +21,7 @@ type BrowserUseCookieImportStepProps = {
   sourceLabel: string | null
   /** Opens this profile's import in Session & cookies, the one place that imports. */
   onImport: (profileId: string) => void
-  onConfigureMoreBrowsers?: () => void
+  onManage: () => void
 }
 
 export function BrowserUseCookieImportStep({
@@ -32,7 +32,7 @@ export function BrowserUseCookieImportStep({
   prepareImport,
   sourceLabel,
   onImport,
-  onConfigureMoreBrowsers
+  onManage
 }: BrowserUseCookieImportStepProps): React.JSX.Element | null {
   const t = useTranslate()
   const cookieImportBlocked = useOrcaTeamFeatureBlocked(
@@ -115,15 +115,13 @@ export function BrowserUseCookieImportStep({
               )}
             </p>
           ) : null}
-          {onConfigureMoreBrowsers ? (
-            <button
-              type="button"
-              onClick={onConfigureMoreBrowsers}
-              className="text-2xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-            >
-              {t('settings.browserUse.manageInSessionCookies', 'Manage in Session & cookies')}
-            </button>
-          ) : null}
+          <button
+            type="button"
+            onClick={onManage}
+            className="text-2xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          >
+            {t('settings.browserUse.manageInSessionCookies', 'Manage in Session & cookies')}
+          </button>
         </div>
         {/* A finished step only points to the profile, which can import again and refresh. */}
         {cookiesImported ? null : (

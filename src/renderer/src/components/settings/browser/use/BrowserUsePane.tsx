@@ -37,8 +37,8 @@ import { appStoreActions } from '@/store/actions'
 type BrowserUseSetupProps = {
   /** The host the pane's host picker shows; the skill is checked and installed there. */
   hostId: ExecutionHostId
-  onImportCookies: (profileId: string) => void
-  onConfigureMoreBrowsers?: () => void
+  /** Goes to a profile under Session & cookies, and opens its import when asked. */
+  onShowProfile: (profileId: string | null, openImport: boolean) => void
   onOpenComputerUse?: () => void
 }
 
@@ -60,8 +60,7 @@ export function BrowserUseSetup(props: BrowserUseSetupProps): React.JSX.Element 
 
 function BrowserUseSetupContent({
   hostId,
-  onImportCookies,
-  onConfigureMoreBrowsers,
+  onShowProfile,
   onOpenComputerUse
 }: BrowserUseSetupProps): React.JSX.Element {
   const t = useTranslate()
@@ -105,10 +104,19 @@ function BrowserUseSetupContent({
       ? `${target.managedOwnerKind}:${target.managedOwnerId}`
       : `profile:${target.profileId}`
   }`
-  const prepareImport = useCallback(
-    () => ensureBrowserUseImportProfile(useAppStore.getState, useAppStore.subscribe, hostId),
-    [hostId]
-  )
+  const prepareImport = useCallback(async () => {
+    const profileId = await ensureBrowserUseImportProfile(
+      useAppStore.getState,
+      useAppStore.subscribe,
+      hostId
+    )
+    // An SSH host's list learns of a profile made just now only when it is read again.
+    const listed = useAppStore.getState().browserSessionProfiles.some((p) => p.id === profileId)
+    if (profileId && !listed) {
+      await fetchBrowserSessionProfiles(hostId).catch(() => undefined)
+    }
+    return profileId
+  }, [hostId, fetchBrowserSessionProfiles])
 
   const {
     installed: skillDetected,
@@ -240,8 +248,8 @@ function BrowserUseSetupContent({
           prepareImport={prepareImport}
           isImporting={isImporting}
           sourceLabel={sourceLabel}
-          onImport={onImportCookies}
-          onConfigureMoreBrowsers={onConfigureMoreBrowsers}
+          onImport={(profileId) => onShowProfile(profileId, true)}
+          onManage={() => onShowProfile(target.profileId, false)}
         />
       ) : null}
 

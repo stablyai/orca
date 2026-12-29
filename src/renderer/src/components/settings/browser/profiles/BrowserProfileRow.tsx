@@ -98,6 +98,7 @@ export function BrowserProfileRow({
   return (
     <div
       role="button"
+      data-browser-profile-id={profile.id}
       aria-pressed={isActive}
       tabIndex={0}
       onClick={onSelect}

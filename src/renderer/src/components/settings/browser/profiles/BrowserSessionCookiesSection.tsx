@@ -19,7 +19,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
-import { BrowserDataImportDialog } from '../../../browser-pane/import/BrowserDataImportDialog'
+import { BrowserDataImportDialog } from '@/components/browser-pane/import/BrowserDataImportDialog'
 import { useIsCookieRefreshActive } from '../../../browser-pane/assemble-chrome/profile-routing/use-browser-cookie-refresh'
 
 type BrowserSessionCookiesSectionProps = {

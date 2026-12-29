@@ -233,7 +233,7 @@ export function BrowserPane({
     }
   }
 
-  const scrollToSessionCookies = (importProfileId?: string): void => {
+  const showSessionCookies = (profileId: string | null, openImport: boolean): void => {
     cancelBrowserSessionCookieScrollFrames(sessionCookieScrollFrameIdsRef)
     useAppStore.getState().setSettingsSearchQuery('')
     requestSessionCookieScrollFrame(() => {
@@ -243,8 +243,18 @@ export function BrowserPane({
           return
         }
         el.scrollIntoView({ behavior: motionSafeScrollBehavior(), block: 'start' })
-        if (importProfileId !== undefined) {
-          openCookieImport(importProfileId)
+        if (profileId === null) {
+          return
+        }
+        // Many profiles scroll in a list of their own, which the page's scroll does not reach.
+        const row = el.querySelector<HTMLElement>(
+          `[data-browser-profile-id="${CSS.escape(profileId)}"]`
+        )
+        if (row?.parentElement) {
+          row.parentElement.scrollTop = row.offsetTop - row.parentElement.offsetTop
+        }
+        if (openImport) {
+          openCookieImport(profileId)
         }
       })
     })
@@ -264,8 +274,7 @@ export function BrowserPane({
         <SettingsGroup>
           <BrowserUseSetup
             hostId={selectedBrowserSessionHostId}
-            onImportCookies={scrollToSessionCookies}
-            onConfigureMoreBrowsers={() => scrollToSessionCookies()}
+            onShowProfile={showSessionCookies}
             onOpenComputerUse={onOpenComputerUse}
           />
         </SettingsGroup>
