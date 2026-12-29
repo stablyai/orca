@@ -24,6 +24,7 @@ import {
 } from '../../../pty/host-env/saved-resume-admission'
 import { cancelRegistration, failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
+import { matchEarlyAttachOutput } from './early-attach-output'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { attachViewWithoutOwner } from '../pane/attach-only-view'
@@ -285,6 +286,11 @@ export async function executePtySpawn(
         translatedSnapshotSeq !== null
           ? translatedSnapshotSeq + providerSnapshotLead(ctx.result.providerSequence)
           : undefined)
+      ctx.earlyOutput = matchEarlyAttachOutput(ctx.result, {
+        beforeSpawn: sequenceBeforeProviderSpawn,
+        beforeMatch: runtimeSequenceBeforeReconcile,
+        matched: translatedSnapshotSeq ?? undefined
+      })
     }
     ensureWslHookRelayForReattach(ctx.result)
     const spawnedWslDistro =
