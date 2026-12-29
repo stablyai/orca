@@ -1,0 +1,10 @@
+PACKAGED PROOF FOR #93883, second commit: the retries end once the card shows the error. Written before the builds of that commit and before any run of its cases.
+THE FIRST PROOF (rule-card.txt, commit e6e5ac08, run 52631579318) met all its cases on x64 and arm64. It is no proof for the new commit, which gives up after 3 failed starts in a row when the files will not be installed again on that connection.
+BUILD: commit 20a30672816a55a6673d937e71f2480157235296, version 1.4.328-hourly.202612291801. JOBS: 2, Node server, x64 and arm64.
+SAME as rule-card.txt: cases 1 to 5 and 7, the reading, "after 5, 7 and 8", VOID. Changed:
+ 6. Second loss on the same connection. Within 60 s the card is shown as broken and stays so without any change for 2 minutes. No reinstall. NEW: from 5 s after the card first shows it, for 2 minutes, not one command comes over SSH; before that at
+    least one must have been written down, else VOID. The bytes received in those 2 minutes are reported.
+ 8. Lost again on that connection: shown as broken within 60 s. The folder is put back from a copy; for 20 s no server starts, because the app has stopped trying. Then the server is started with the same program, arguments, environment and port,
+    as another desktop could leave it. Without a click the card says Connected without the message within 5 minutes.
+NOT COVERED: another desktop that starts the server on another port. The card then keeps the error until Connect is pressed.
+A failed case blocks. Judged once.
