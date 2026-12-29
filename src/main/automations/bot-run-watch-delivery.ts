@@ -66,8 +66,8 @@ export async function watchAndDeliverBotRun({
       target: {
         runsIn,
         resultsTo,
-        ...(automation.bot?.reportChatId ? { reportChatId: automation.bot.reportChatId } : {}),
-        letBotReact: automation.bot?.letBotReact === true,
+        ...(run.reportChatId ? { reportChatId: run.reportChatId } : {}),
+        letBotReact: !run.reportChatId && automation.bot?.letBotReact === true,
         ...(threadPost ? { threadPost } : {})
       },
       sessionId: send.sessionId,

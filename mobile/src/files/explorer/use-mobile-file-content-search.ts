@@ -5,6 +5,7 @@ import {
   fileContentSearchRead,
   type FileContentSearchAnswer
 } from './file-content-search-operations'
+import { continuesFileSearch, fileSearchCaseFold } from './file-search-rows'
 
 const SEARCH_DEBOUNCE_MS = 300
 // One letter matches nearly every line; the name search still answers it.
@@ -134,7 +135,7 @@ export function useMobileFileContentSearch(args: {
     result &&
     result.request.client === client &&
     result.request.scope === scope &&
-    query.startsWith(result.query)
+    continuesFileSearch(query, result.query)
       ? result
       : null
   const shown = useMemo(() => (held ? narrowedResult(held, query) : null), [held, query])
@@ -149,9 +150,10 @@ function narrowedResult(result: FileContentSearchResult, query: string): FileCon
   if (result.query === query) {
     return result
   }
-  const needle = query.toLowerCase()
+  const fold = fileSearchCaseFold(query)
+  const needle = fold(query)
   const files = result.files.flatMap((file) => {
-    const matches = file.matches.filter((match) => match.lineContent.toLowerCase().includes(needle))
+    const matches = file.matches.filter((match) => fold(match.lineContent).includes(needle))
     return matches.length > 0 ? [{ ...file, matches }] : []
   })
   return { ...result, files }

@@ -138,6 +138,17 @@ function botRunResultNote(
   return target.reportChatId && outcome === 'finished' ? note : makeAutomationResultNote(note)
 }
 
+export async function resolveReportChat(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  id: string,
+  home: BotHomeOf
+) {
+  const chat = await botChatTakingMail(runtime, bot, id)
+  const destinationHome = recordedAutomationHome(runtime, bot, { chat: { sessionId: id } })
+  return chat && destinationHome && sameBotHome(destinationHome, home) ? chat : null
+}
+
 export function runtimeNoteToChat(
   runtime: OrcaRuntimeService,
   chats: ReturnType<typeof runtimeBotChats>
@@ -145,11 +156,8 @@ export function runtimeNoteToChat(
   return async (bot, home, note, reportChatId) => {
     let sessionId: string
     if (reportChatId) {
-      const chat = await botChatTakingMail(runtime, bot, reportChatId)
-      const destinationHome = recordedAutomationHome(runtime, bot, {
-        chat: { sessionId: reportChatId }
-      })
-      if (!chat || !destinationHome || !sameBotHome(destinationHome, home)) {
+      const chat = await resolveReportChat(runtime, bot, reportChatId, home)
+      if (!chat) {
         throw new Error('Report chat unavailable')
       }
       sessionId = chat.sessionId
@@ -187,7 +195,7 @@ export function runtimeReplyInThread(
     }
     const cloud = cloudConversation(conversation)
     return cloud
-      ? (runtime
+      ? (runtime.parts.bots
           .getConnectorCloud()
           ?.reply({ replyId, conversation: cloud, turnId: Date.now(), text, turnFor }) ?? null)
       : null

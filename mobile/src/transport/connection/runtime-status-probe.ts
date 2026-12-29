@@ -41,9 +41,9 @@ export function recordRuntimeStatusProbe(
   observed.set(client, { epoch: hostConnectionEpoch(client), status })
 }
 
-// Cutover/timeouts may reject status.get without a connection-state edge; retry until one answer lands.
-const CUTOVER_RETRY_DELAY_MS = 250
-const FAILURE_RETRY_BASE_DELAY_MS = 1_000
+// Cutover/timeouts may reject status.get without a connection-state edge; retry promptly since cutover already authenticated the replacement.
+const CUTOVER_RETRY_DELAY_MS = 25
+const FAILURE_RETRY_BASE_DELAY_MS = 300
 const FAILURE_RETRY_MAX_DELAY_MS = 15_000
 
 // Deliver unreadable answers as null without retry; refusals/rejections retry and notify onAttemptFailed after scheduling.

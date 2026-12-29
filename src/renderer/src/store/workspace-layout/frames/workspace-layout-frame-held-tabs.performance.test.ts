@@ -146,6 +146,8 @@ function buildScenario(workspaceCount: number) {
     localOnlyScrollbackByTabId: {},
     openFiles: [],
     browserPagesByWorkspace: {},
+    browserAnnotationsByPageId: {},
+    browserAnnotationMarkerIdsByPageId: {},
     remoteBrowserPageHandlesByPageId: {}
   }
 

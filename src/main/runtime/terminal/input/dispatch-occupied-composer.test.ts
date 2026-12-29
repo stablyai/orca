@@ -139,7 +139,7 @@ it('refuses a CLI prompt over a draft a person typed, not over one the CLI typed
       params: { terminal: handle, client: { id: 'orca-cli', type: 'desktop' }, ...params }
     })
   try {
-    runtime.terminalRunFacts.recordInput('pty-claude', 'driving', '/hel')
+    runtime.parts.records.terminalRunFacts.recordInput('pty-claude', 'driving', '/hel')
     await expect(
       cliSend({ text: 'Build is green.', enter: true, agentPrompt: true })
     ).resolves.toMatchObject({

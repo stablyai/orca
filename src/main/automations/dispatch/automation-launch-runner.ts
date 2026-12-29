@@ -265,7 +265,11 @@ function openedAgent(target: AutomationLaunch | undefined): boolean {
 }
 
 function launchRunTargetOf(launch: AutomationLaunch) {
-  return { ...launchPlaceOf(launch), chatSessionId: launch.chatSessionId ?? null }
+  return {
+    ...launchPlaceOf(launch),
+    chatSessionId: launch.chatSessionId ?? null,
+    ...(launch.reportChatId !== undefined ? { reportChatId: launch.reportChatId } : {})
+  }
 }
 
 function launchPlaceOf(launch: AutomationLaunch) {

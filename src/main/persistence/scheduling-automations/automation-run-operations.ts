@@ -13,7 +13,8 @@ import {
   type AutomationRun,
   type AutomationRunStarter,
   type AutomationRunTrigger,
-  type ReadonlyAutomationRun
+  type ReadonlyAutomationRun,
+  type SentAutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
@@ -180,7 +181,7 @@ export function createAutomationRun(
         }
       : {}),
     ...(startedBy ? { startedBy } : {})
-  }
+  } satisfies SentAutomationRun
   const prev = operations.state.automationRuns
   const next = pruneAutomationRuns([...(prev ?? []), run])
   operations.state.automationRuns = next
@@ -242,6 +243,7 @@ export function updateAutomationRun(
     ...current,
     status: result.status,
     sessionKind: result.sessionKind ?? current.sessionKind,
+    ...(result.reportChatId !== undefined ? { reportChatId: result.reportChatId } : {}),
     chatSessionId: Object.hasOwn(result, 'chatSessionId')
       ? (result.chatSessionId ?? null)
       : current.chatSessionId,

@@ -71,19 +71,24 @@ export function withGroupRoomChats(
   runtime: OrcaRuntimeService,
   homeChat: BotChatLookup
 ): BotChatLookup {
-  return async (bot, id) =>
-    botGroupRoomChat(runtimeBotGroups(runtime), bot, id) ?? homeChat(bot, id)
+  return async (bot, id, reportFor) =>
+    reportFor
+      ? homeChat(bot, id, reportFor)
+      : (botGroupRoomChat(runtimeBotGroups(runtime), bot, id) ?? homeChat(bot, id))
 }
 
 /** Cached snapshot of local bot groups for ownership checks without opening SQLite or querying when Bots is off. */
 export function listLocalBotGroupsForOwnership(
   runtime: OrcaRuntimeService
 ): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
-  if (!runtime.bots.enabled()) {
+  if (!runtime.parts.bots.records.enabled()) {
     return []
   }
   try {
-    if (!botGroupRuntimes.has(runtime) && !runtime.getExistingOrchestrationDb?.()) {
+    if (
+      !botGroupRuntimes.has(runtime) &&
+      !runtime.parts.orchestration.getExistingOrchestrationDb()
+    ) {
       return []
     }
     return runtimeBotGroups(runtime).ownershipGroupRefs()
@@ -174,17 +179,18 @@ export class BotGroupRuntime {
 
   constructor(
     readonly runtime: OrcaRuntimeService,
-    readonly db = runtime.getOrchestrationDb()
+    readonly db = runtime.parts.orchestration.getOrchestrationDb()
   ) {
     this.store = new BotGroupStore(db)
   }
 
-  readonly ownsDatabase = () => !this.db.isClosed && this.runtime.getOrchestrationDb() === this.db
+  readonly ownsDatabase = () =>
+    !this.db.isClosed && this.runtime.parts.orchestration.getOrchestrationDb() === this.db
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
     this.ownershipGroupRefsCache = null
-    this.runtime.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
+    this.runtime.parts.bots.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
   }
 
   ownershipGroupRefs(): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
@@ -213,7 +219,7 @@ export class BotGroupRuntime {
       members.find((member) => member.sessionId === sessionId)?.botId ??
       (group.replyMode.kind === 'bot' ? group.replyMode.botId : undefined) ??
       members[0]?.botId
-    const bot = this.runtime.bots.list().find((entry) => entry.id === botId)
+    const bot = this.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
     return bot ? { botId: bot.id, folderWorkspaceId: bot.folderWorkspaceId } : undefined
   }
 
@@ -283,7 +289,7 @@ export class BotGroupRuntime {
     stopBotGroup(this, groupId, botId, threadId)
   /** Replay the reserved operation id so a crash after admission never duplicates the turn. */
   resumePending(isCurrent: () => boolean): void {
-    if (!isCurrent() || !this.runtime.bots.enabled()) {
+    if (!isCurrent() || !this.runtime.parts.bots.records.enabled()) {
       return
     }
     for (const { message, turn } of this.store.pending()) {

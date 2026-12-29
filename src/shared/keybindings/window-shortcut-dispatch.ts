@@ -39,13 +39,13 @@ export function resolveWindowShortcutDispatch(
 
   // Hold and Auto need renderer keyup; consume only single-keydown toggles.
   if (action.type === 'dictationKeyDown') {
-    // No model still dispatches: the renderer's startDictation shows the setup toast.
-    if (!context.voice?.enabled || textInputOwnsComposition(input)) {
+    if (textInputOwnsComposition(input)) {
       return 'pass'
     }
     const dictationMode = dictationShortcutMode(context.voice)
     // A double tap has no release to hold, so Auto toggles on it.
     const toggles =
+      !context.voice?.enabled ||
       dictationMode === 'toggle' ||
       (dictationMode === 'auto' && input.doubleTapModifier !== undefined)
     if (!toggles) {
@@ -55,7 +55,9 @@ export function resolveWindowShortcutDispatch(
   }
 
   if (
-    (action.type === 'toggleQuickCommandsMenu' || action.type === 'toggleQuickOpen') &&
+    (action.type === 'toggleQuickCommandsMenu' ||
+      action.type === 'toggleQuickOpen' ||
+      action.type === 'openNewWorkspace') &&
     isAutoRepeat
   ) {
     return 'consume'

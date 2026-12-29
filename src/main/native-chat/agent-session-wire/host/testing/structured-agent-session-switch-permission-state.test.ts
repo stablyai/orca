@@ -203,7 +203,7 @@ it.each([
 )
 
 it('re-applies the saved mode at ready when open switched away and the user switched back before ready', async () => {
-  let running: AgentChatPermissionChoice = 'auto'
+  let running: AgentChatPermissionChoice = 'ask'
   const applied: AgentChatPermissionChoice[] = []
   const rig = await createQueuedMessageTestRig({
     agent: 'claude',
@@ -418,7 +418,7 @@ it('holds a send instead of replacing the process while independent background w
 it('re-checks running background work right before replacing the process during input continuation', async () => {
   let childMode: AgentChatPermissionChoice = 'auto'
   let bgRunning = false
-  let injectedRace = false
+  let replacementRequested = false
   let liveViews: AgentChildWorkView[] = []
   let rigRef: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
   const rig = await createQueuedMessageTestRig({
@@ -445,10 +445,9 @@ it('re-checks running background work right before replacing the process during 
       holdsDispatch: () => bgRunning,
       dispatch: async (input) => {
         if (
-          !injectedRace &&
+          !replacementRequested &&
           input.body.blocks.some((b) => b.type === 'text' && b.text === 'Race send')
         ) {
-          injectedRace = true
           // Mode changes to Ask AND background work opens after prepare() already passed.
           await rigRef!.store.replaceSessionOptions({
             sessionId: SESSION,
@@ -491,6 +490,7 @@ it('re-checks running background work right before replacing the process during 
             if (admitted.kind === 'acquire') {
               const { StructuredAgentSessionInputNotAdmitted } =
                 await import('../../delivery/structured-agent-session-input-admission')
+              replacementRequested = true
               throw new StructuredAgentSessionInputNotAdmitted(undefined, admitted.reason)
             }
           }
@@ -514,7 +514,7 @@ it('re-checks running background work right before replacing the process during 
 
     const raced = rig.send('Race send')
     expect(await raced.result).toMatchObject({ ok: true })
-    await eventually(() => expect(injectedRace).toBe(true))
+    await eventually(() => expect(replacementRequested).toBe(true))
     await rig.host.serialize(SESSION, async () => {})
 
     // Re-check before replacement spared the running child and held the send.

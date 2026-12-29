@@ -109,6 +109,9 @@ export function* sqlJournalStatusItems(
             selection.before.ordinal
           )
         }
+        if (selection.direction !== undefined) {
+          ascending = selection.direction === 'asc'
+        }
       }
       single = selection.kind === 'prompt'
       break

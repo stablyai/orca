@@ -67,7 +67,7 @@ type FileExplorerVirtualRowsProps = NodeActions & {
   onDragTargetChange: (dir: string | null) => void
   onDragSourceChange: (path: string | null) => void
   onDragExpandDir: (dirPath: string) => void
-  onNativeDragTargetChange: (dir: string | null) => void
+  onNativeDragTargetChange: React.Dispatch<React.SetStateAction<string | null>>
   onNativeDragExpandDir: (dirPath: string) => void
   dropTargetDir: string | null
   dragSourcePath: string | null

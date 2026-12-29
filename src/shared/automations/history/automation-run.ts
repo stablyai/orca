@@ -163,12 +163,15 @@ export type AutomationRun = {
   /** 'chat' for a structured-session run (a bot or a chat-surface automation), whose id is chatSessionId. */
   sessionKind: 'terminal' | 'chat'
   chatSessionId: string | null
+  /** Destination fixed at dispatch. Null means no named report, absent means a legacy run. */
+  reportChatId?: string | null
   terminalSessionId: string | null
-  /** Retain the executed pane/PTY because terminal tabs may later point elsewhere. */
-  terminalPaneKey: string | null
-  terminalPtyId: string | null
+  /** Retain the executed pane/PTY because terminal tabs may later point elsewhere. Hosts before v1.4.100 omit both. */
+  terminalPaneKey?: string | null
+  terminalPtyId?: string | null
   outputSnapshot: AutomationRunOutputSnapshot | null
-  precheckResult: AutomationPrecheckResult | null
+  /** Hosts before v1.4.36 omit it. */
+  precheckResult?: AutomationPrecheckResult | null
   usage: AutomationRunUsage | null
   error: string | null
   /** Localizes `error`; old records omit it and clients show `error` as stored. */
@@ -215,6 +218,10 @@ export type AutomationRun = {
   waiting?: AutomationRunWaiting
 }
 
+/** What this version stores and sends, with the fields older hosts omit. */
+export type SentAutomationRun = AutomationRun &
+  Required<Pick<AutomationRun, 'precheckResult' | 'terminalPaneKey' | 'terminalPtyId'>>
+
 export type AutomationRunSetupSkippedReason = 'setup-changed'
 
 type DeepReadonly<T> = T extends readonly (infer U)[]
@@ -243,6 +250,7 @@ export type AutomationDispatchResult = Pick<
   cancel?: true
   sessionKind?: 'terminal' | 'chat'
   chatSessionId?: string | null
+  reportChatId?: string | null
   status: AutomationRunStatus
   workspaceId?: string | null
   workspaceDisplayName?: string | null

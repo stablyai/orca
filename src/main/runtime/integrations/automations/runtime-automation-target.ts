@@ -241,7 +241,11 @@ export function requireCreatableAutomationBot(
 }
 
 /** One of a bot's chats that takes mail, by its id from `orca bot chats`; null when it is gone. */
-export type BotChatLookup = (bot: Bot, id: string) => Promise<{ title: string | null } | null>
+export type BotChatLookup = (
+  bot: Bot,
+  id: string,
+  reportFor?: AutomationBotTarget
+) => Promise<{ title: string | null } | null>
 
 export function botChatGone(botName: string, id: string): string {
   return `${botName} has no chat chat:${id} that takes mail, so pick one that \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(botName)}\` lists.`
@@ -259,7 +263,7 @@ export async function withCheckedBotChat(
     if (target.runsIn !== 'new' || target.resultsTo !== 'chat' || target.letBotReact) {
       throw new Error('A report chat requires a new run and passive chat delivery.')
     }
-    if (!bot || !(await lookup(bot, target.reportChatId))) {
+    if (!bot || !(await lookup(bot, target.reportChatId, target))) {
       throw new Error(botChatGone(bot?.name ?? 'This bot', target.reportChatId))
     }
   }

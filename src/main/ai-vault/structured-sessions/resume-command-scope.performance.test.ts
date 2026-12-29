@@ -98,10 +98,10 @@ function installHostForRuntime(
     deps: {
       resolveWorkspacePath: (workspaceId: string) => {
         onResolveWorkspace?.(workspaceId)
-        return runtime.resolveRuntimeWorkspacePath(workspaceId)
+        return runtime.parts.catalog.resolveRuntimeWorkspacePath(workspaceId)
       },
       createWorkspacePathResolver: () => {
-        const resolve = runtime.createRuntimeWorkspacePathResolver()
+        const resolve = runtime.parts.catalog.createRuntimeWorkspacePathResolver()
         return (workspaceId: string) => {
           onResolveWorkspace?.(workspaceId)
           return resolve(workspaceId)
@@ -190,7 +190,7 @@ describe('claude continue resume-command-scope performance contract', () => {
         expect(scanLocalRepoWorktreesForResolution).toHaveBeenCalledTimes(0)
 
         // Warm catalog with indexed getRepoRegistrations: zero full repo-list reads; 1 shared lookup wrapper.
-        await runtime.readAgentWorkspaceSet('nonexistent-bot')
+        await runtime.parts.catalog.readAgentWorkspaceSet('nonexistent-bot')
         getReposCalls = 0
         rowLookupSpy.mockClear()
         execLookupSpy.mockClear()

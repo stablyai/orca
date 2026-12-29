@@ -38,6 +38,8 @@ export type AutomationListRow = {
   hostLabel: string
   /** What the owning authority reported; null means unknown, never zero. */
   usageSummary: AutomationUsageSummary | null
+  /** The name of the paused bot stopping it; see `withPausedBots`. */
+  pausedBot?: string
 }
 
 const ROW_KEY_NAMESPACE = 'row'
