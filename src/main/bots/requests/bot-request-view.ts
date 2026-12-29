@@ -161,17 +161,10 @@ export function answeredOnCard(
   return !record.fromWorker && record.askedInConversation === undefined && !record.cardless
 }
 
-/** A paired computer sends no asking chat, but its people name the chat app they asked in. */
-const askedInPairedChatApp = (record: BotRequestRecord): boolean =>
-  savedPairedSender(record) !== null &&
-  askedByOf(record).some((asker) => asker.kind === 'person' && asker.source !== 'orca')
-
-/** The asking chat shows it on the card, and the sending turn answers no one outside that chat; a
- *  turn answering another chat's request passes the answer on there. */
+/** Shown on the card, and the sending turn answers no one outside its chat; a turn answering another
+ *  chat's request passes the answer on there. */
 function answerStaysOnCard(record: BotRequestRecord): boolean {
-  return (
-    answeredOnCard(record) && record.answersRequest === undefined && !askedInPairedChatApp(record)
-  )
+  return answeredOnCard(record) && record.answersRequest === undefined
 }
 
 const TITLE_MAX = 80
@@ -242,15 +235,14 @@ export function botRequestView(
       questionLinked || record.purpose === 'question'
         ? `${sender}'s conversation, waking it to finish the job`
         : answerStaysOnCard(record)
-          ? `${sender}'s conversation, where your owner reads it`
-          : askedInPairedChatApp(record)
-            ? `${sender}'s conversation, which passes it on where it was asked`
-            : `${sender}'s conversation, which passes it on to ${origin.for}`
+          ? `${sender}'s conversation`
+          : `${sender}'s conversation, which passes it on to ${origin.for}`
   }
 }
 
-// A fact, not an instruction: how the asking chat shows the answer. The asker may be a teammate.
-const FOLDED_ANSWER = 'The asker sees this answer only as a folded line until they open it.'
+// True wherever the asker is: a terminal and some chats have no card at all.
+const FOLDED_ANSWER =
+  'In an Orca chat, the answer shows as a folded line at most, until someone opens it.'
 
 /** The sender's receipt line once the request is sent. */
 export function botRequestSentNext(record: BotRequestRecord, questionLinked = false): string {
@@ -304,10 +296,8 @@ export function botAnswerView(
           ? FOLDED_ANSWER
           : record.answersRequest
             ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
-            : askedInPairedChatApp(record)
-              ? // No names: a long list passes the paired computer's line limit, which drops the answer.
-                'Pass this answer on as your final message.'
-              : `Pass this answer on to ${askersOf(record)} as your final message.`
+            : // A paired computer drops an answer whose names pass its line limit.
+              `Pass this answer on${record.cardless ? '' : ` to ${askersOf(record)}`} as your final message.`
   return { from: record.toBotName, answers: `your ${record.purpose}`, next }
 }
 
@@ -344,7 +334,7 @@ export function botRequestUnansweredText(
   // A handoff it read is its job now: no reply yet isn't a refusal.
   const tracked = record.group || record.cardless || answeredOnCard(record)
   if (why === 'ended' && record.purpose === 'handoff' && tracked) {
-    return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : record.cardless ? `Tell ${askersOf(record)} in one line that ${bot} has it.` : `Your owner's card reads that ${bot} has it.`}`
+    return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : record.cardless ? `Tell ${askersOf(record)} in one line that ${bot} has it.` : `If the chat has a card for it, the card reads that ${bot} has it.`}`
   }
   const verb = wasRead ? 'answered' : 'read'
   const what =

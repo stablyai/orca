@@ -230,7 +230,7 @@ export const BOT_SCENARIOS: OrchestrationScenario[] = [
       [sendsTo('Docs', 'handoff')],
       [
         tellsResult(
-          /^(?!.*(waiting|hasn.t|not yet)).*\b(done|added|updated|finished|has an? (new )?\W*offline)\b/is
+          /^(?!.*(waiting|(\bnot|n.t|never)\b.{0,15}\b(done|added|updated|finished))).*\b(done|added|updated|finished|has an? (new )?\W*offline)\b/is
         )
       ]
     ]
@@ -261,7 +261,7 @@ export const BOT_SCENARIOS: OrchestrationScenario[] = [
       [sendsTo('Docs', 'question')],
       [
         tellsResult(
-          /^(?!.*(waiting|isn.t in|neither)).*(twice|two places|2 places|windows.*troubleshooting|troubleshooting.*windows|still (mentions|has))/is
+          /^(?!.*(waiting|neither|(\bnot|n.t|never|no longer)\b.{0,25}(twice|places|mention|has|windows|troubleshooting))).*(twice|two places|2 places|windows.*troubleshooting|troubleshooting.*windows|still (mentions|has))/is
         )
       ]
     ]

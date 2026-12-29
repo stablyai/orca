@@ -513,6 +513,7 @@ describe('a handoff many people in a chat app on a paired computer asked for', (
         fromBotId: null,
         fromBotName: 'Ranger',
         fromPairedComputer: 'Studio',
+        cardless: true,
         toBotId: 'bot-docs',
         toBotName: 'Docs',
         depth: 1,
