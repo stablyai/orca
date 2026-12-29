@@ -1,53 +1,29 @@
 {
-  "note": "main with the smaller programs: 1.4.326 and 1.4.327 to the 22:01 hourly, Linux and Windows",
+  "note": "the same on the arm64 Mac, at most two at once",
   "jobs": [
     {
-      "os": "ubuntu-24.04",
-      "rounds": "6601 6602 6603 6604 6605",
+      "os": "macos-15",
+      "rounds": "6801 6802 6803 6804 6805",
       "kinds": "upgrade up327",
-      "control": "6601 6603"
+      "control": "6801 6803"
     },
     {
-      "os": "ubuntu-24.04",
-      "rounds": "6606 6607 6608 6609 6610",
+      "os": "macos-15",
+      "rounds": "6806 6807 6808 6809 6810",
       "kinds": "upgrade up327",
-      "control": "6606"
+      "control": "6806"
     },
     {
-      "os": "ubuntu-24.04",
-      "rounds": "6611 6612 6613 6614 6615",
+      "os": "macos-15",
+      "rounds": "6811 6812 6813 6814 6815",
       "kinds": "upgrade up327",
-      "control": "6611"
+      "control": "6811"
     },
     {
-      "os": "ubuntu-24.04",
-      "rounds": "6616 6617 6618 6619 6620",
+      "os": "macos-15",
+      "rounds": "6816 6817 6818 6819 6820",
       "kinds": "upgrade up327",
-      "control": "6616"
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "6701 6702 6703 6704 6705",
-      "kinds": "upgrade up327",
-      "control": "6701 6703"
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "6706 6707 6708 6709 6710",
-      "kinds": "upgrade up327",
-      "control": "6706"
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "6711 6712 6713 6714 6715",
-      "kinds": "upgrade up327",
-      "control": "6711"
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "6716 6717 6718 6719 6720",
-      "kinds": "upgrade up327",
-      "control": "6716"
+      "control": "6816"
     }
   ]
 }
