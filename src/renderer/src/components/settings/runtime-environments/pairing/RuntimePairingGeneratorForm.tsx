@@ -29,6 +29,7 @@ type RuntimePairingGeneratorFormProps = {
   generatedAddress: string | null
   generatedReach: RuntimePairingReach | null
   grantRemoved: boolean
+  linkUsedUp: boolean
   linkExpiry: RuntimePairingLinkExpiry
   onIntentChange: (intent: RuntimePairingIntent) => void
   onSelectedAddressChange: (address: string) => void
@@ -51,6 +52,7 @@ export function RuntimePairingGeneratorForm({
   generatedAddress,
   generatedReach,
   grantRemoved,
+  linkUsedUp,
   linkExpiry,
   onIntentChange,
   onSelectedAddressChange,
@@ -66,7 +68,8 @@ export function RuntimePairingGeneratorForm({
   // Why: while the chosen interface is disconnected, its alert already says what to do.
   const staleGeneratedLink =
     generatedAddress !== null && !generatedIsCurrent && !grantRemoved && !disconnectedInterface
-  const showLink = generatedIsCurrent && !grantRemoved && linkExpiry?.kind !== 'expired'
+  const showLink =
+    generatedIsCurrent && !grantRemoved && !linkUsedUp && linkExpiry?.kind !== 'expired'
   const customAddressResult =
     intent === 'custom' ? parseServerShareAddress(selectedAddress) : { ok: true as const }
   const customAddressInvalid = selectedAddress !== '' && !customAddressResult.ok
@@ -177,6 +180,15 @@ export function RuntimePairingGeneratorForm({
           copied={copiedTarget === 'pairing'}
           onCopy={() => onCopy('pairing', runtimePairingUrl)}
         />
+      ) : null}
+
+      {generatedIsCurrent && linkUsedUp ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'auto.components.settings.RuntimePairingUrlGenerator.linkUsedUp',
+            'This link has been used. Create a new one for another device.'
+          )}
+        </p>
       ) : null}
 
       {generatedIsCurrent &&
