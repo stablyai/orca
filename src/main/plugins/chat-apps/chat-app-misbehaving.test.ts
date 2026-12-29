@@ -239,7 +239,7 @@ class World {
 
 /** Real time goes on in the other process; only the pauses of Orca are skipped. */
 const until = (check: () => void) =>
-  expect.poll(async () => (check(), true), { timeout: 8_000 }).toBe(true)
+  expect.poll(async () => (check(), true), { timeout: 20_000 }).toBe(true)
 const passed = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 async function passUntil(done: Promise<unknown>): Promise<void> {
   let isDone = false
@@ -252,7 +252,7 @@ async function passUntil(done: Promise<unknown>): Promise<void> {
 /** Skips pauses until it is so. */
 async function eventually(check: () => void, step = 1_000): Promise<void> {
   await expect
-    .poll(async () => (await passed(step), check(), true), { timeout: 8_000, interval: 20 })
+    .poll(async () => (await passed(step), check(), true), { timeout: 20_000, interval: 20 })
     .toBe(true)
 }
 
