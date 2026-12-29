@@ -45,6 +45,8 @@ export {
 
 /** An operation fenced to an Orca account that is no longer active. */
 export const CONNECT_ACCOUNT_CHANGED = 'account_changed'
+/** A later sign-in took the place of this one: the cloud keeps one per account, whatever its source. */
+export const CONNECT_REPLACED = 'sign_in_replaced'
 
 export const CONNECTOR_FEATURES = [
   'answer',
