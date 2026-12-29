@@ -99,6 +99,15 @@ describe('planWindowsGpuPreference', () => {
     expect(atStartup(PERF, matching.ownership).action).toEqual({ kind: 'none' })
   })
 
+  it('remembers a choice made in Windows while another profile on Automatic starts', () => {
+    const owned = { previous: null, written: POWER }
+    const auto = planWindowsGpuPreference('auto', PERF, owned, 'startup')
+    expect(auto.action).toEqual({ kind: 'none' })
+    expect(planWindowsGpuPreference('low-power', PERF, auto.ownership, 'startup').action).toEqual({
+      kind: 'none'
+    })
+  })
+
   it('still writes at startup for an exe with no entry yet, and retries an interrupted write', () => {
     const written = {
       action: { kind: 'set', data: PERF },

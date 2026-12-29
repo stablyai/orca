@@ -1,5 +1,7 @@
 import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
+import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
+import { queueDestinationProfileGpuPreference } from '../../startup/gpu-preference/profile-gpu-preference-sync'
 import { drainGpuPreferenceRegistrySync } from '../../startup/gpu-preference/windows-gpu-preference-sync-queue'
 import type {
   CreateLocalOrcaProfileArgs,
@@ -125,12 +127,16 @@ function createCloudLinkedProfileArgsFromUnknown(args: unknown): CreateCloudLink
 }
 
 async function runBeforeProfileRelaunch(
-  options: RegisterOrcaProfileHandlersOptions
+  options: RegisterOrcaProfileHandlersOptions,
+  destinationProfileId?: string
 ): Promise<void> {
   try {
     // The active profile or its writer already changed before this hook.
     options.onRelaunchCommitted?.()
     // The relaunched profile must not race the registry write that picks its GPU.
+    if (destinationProfileId !== undefined) {
+      queueDestinationProfileGpuPreference(destinationProfileId, getCanonicalUserDataPath())
+    }
     await drainGpuPreferenceRegistrySync()
     await options.onBeforeRelaunch?.()
   } catch (error) {
@@ -183,7 +189,7 @@ export function registerOrcaProfileActionHandlers(
       // Flush the source profile before switching the startup index; keep its writer alive through relaunch cleanup.
       await flushActiveProfileBeforeRelaunch(store)
       setActiveOrcaProfile(profileId)
-      await runBeforeProfileRelaunch(options)
+      await runBeforeProfileRelaunch(options, profileId)
 
       return {
         status: scheduleProfileRelaunch('profile-switch', event.sender, 'profile-switched')
@@ -214,7 +220,7 @@ export function registerOrcaProfileActionHandlers(
           }
         )
         if (result.status === 'transferred') {
-          await runBeforeProfileRelaunch(options)
+          await runBeforeProfileRelaunch(options, args.targetProfileId)
           let appExit: OrcaProfileAppExit
           try {
             setActiveOrcaProfile(args.targetProfileId)

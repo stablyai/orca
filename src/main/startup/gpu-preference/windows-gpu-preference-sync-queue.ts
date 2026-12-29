@@ -32,7 +32,16 @@ export function waitForGpuPreferenceRegistrySync(timeoutMs: number): Promise<voi
 // A relaunch must not race the registry write that picks its GPU, nor hang on reg.exe.
 export const GPU_REGISTRY_SYNC_DRAIN_MS = 3_000
 
-/** Every path that relaunches or replaces Orca waits here, so the next process starts on the chosen GPU. */
+let drain: { sync: Promise<void>; deadline: number } | null = null
+
+/**
+ * Every path that relaunches or replaces Orca waits here, so the next process starts on the chosen
+ * GPU. One relaunch drains several times; all waits for the same sync share one deadline.
+ */
 export function drainGpuPreferenceRegistrySync(): Promise<void> {
-  return waitForGpuPreferenceRegistrySync(GPU_REGISTRY_SYNC_DRAIN_MS)
+  const now = performance.now()
+  if (drain?.sync !== tail) {
+    drain = { sync: tail, deadline: now + GPU_REGISTRY_SYNC_DRAIN_MS }
+  }
+  return waitForGpuPreferenceRegistrySync(Math.max(0, drain.deadline - now))
 }

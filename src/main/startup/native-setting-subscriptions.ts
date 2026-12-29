@@ -1,4 +1,3 @@
-import { app } from 'electron'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import type { MainThreadHangWatchdogHandle } from '../hang-watchdog/main-thread-hang-watchdog'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
@@ -9,9 +8,8 @@ import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cl
 import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
 import { writeGpuPreferenceMarker } from './gpu-preference/gpu-preference-marker'
 import { normalizeGpuPreference } from '#shared/settings/gpu-preference'
-import { mainProcessState } from './main-process-state'
 import type { WindowsGpuPreferenceTrigger } from './gpu-preference/windows-gpu-preference-plan'
-import { enqueueGpuPreferenceRegistrySync } from './gpu-preference/windows-gpu-preference-sync-queue'
+import { queueGpuPreferenceRegistrySync } from './gpu-preference/profile-gpu-preference-sync'
 
 function syncBrowserExtensionSupport(nativeSettings: NativeSettingsProjection): void {
   // Extension sessions attach to the hub's browser profiles.
@@ -35,26 +33,7 @@ function applyGpuPreferenceSetting(
 ): void {
   const preference = normalizeGpuPreference(value)
   writeGpuPreferenceMarker(options.canonicalUserDataPath, preference, options.profileId)
-  // A safe-graphics launch is recovering from GPU crashes; do not reinforce the choice that may cause them.
-  // Dev runs share electron.exe with every Electron app, so only a packaged exe gets a registry value.
-  if (
-    process.platform === 'win32' &&
-    app.isPackaged &&
-    !mainProcessState.gpuFallbackActiveThisLaunch
-  ) {
-    // Queued including the lazy import, so a restart can wait for the whole sync.
-    void enqueueGpuPreferenceRegistrySync(() =>
-      import('./gpu-preference/windows-gpu-preference-registry').then(
-        ({ syncWindowsGpuPreferenceRegistry }) =>
-          syncWindowsGpuPreferenceRegistry({
-            preference,
-            trigger,
-            exePath: process.execPath,
-            userDataPath: options.canonicalUserDataPath
-          })
-      )
-    )
-  }
+  queueGpuPreferenceRegistrySync(preference, trigger, options.canonicalUserDataPath)
 }
 
 /** Main's native effects of settings changes: the pre-ready HTTP/1 and GPU markers, extensions and menu-bar icon. */

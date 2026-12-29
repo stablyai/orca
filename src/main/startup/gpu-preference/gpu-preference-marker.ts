@@ -1,4 +1,5 @@
 import { readFileSync, rmSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
 import { bestEffortFsyncDirectorySync } from '#shared/secure-storage/secure-file'
@@ -86,6 +87,18 @@ function readGpuPreferenceMarkerEntries(userDataPath: string): Map<string, GpuPr
     return parseGpuPreferenceMarkerEntries(readFileSync(markerPath(userDataPath), 'utf-8'))
   } catch {
     return new Map()
+  }
+}
+
+/** The choice recorded for a profile that is not running; null when there is none to read. */
+export async function readProfileGpuPreference(
+  userDataPath: string,
+  profileId: string
+): Promise<GpuPreference | null> {
+  try {
+    return parseGpuPreferenceMarker(await readFile(markerPath(userDataPath), 'utf-8'), profileId)
+  } catch {
+    return null
   }
 }
 

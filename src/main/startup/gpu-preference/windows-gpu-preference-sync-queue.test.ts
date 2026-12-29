@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   drainGpuPreferenceRegistrySync,
+  GPU_REGISTRY_SYNC_DRAIN_MS,
   enqueueGpuPreferenceRegistrySync,
   waitForGpuPreferenceRegistrySync
 } from './windows-gpu-preference-sync-queue'
@@ -50,6 +51,29 @@ describe('windows gpu preference sync queue', () => {
     pending.resolve()
     await drained
     expect(written).toBe(true)
+  })
+
+  it('shares one deadline between every drain of the same hung sync', async () => {
+    vi.useFakeTimers()
+    const hung = deferred()
+    try {
+      void enqueueGpuPreferenceRegistrySync(() => hung.promise)
+      let drains = 0
+      const relaunch = (async () => {
+        for (; drains < 4; drains += 1) {
+          await drainGpuPreferenceRegistrySync()
+        }
+      })()
+      await vi.advanceTimersByTimeAsync(GPU_REGISTRY_SYNC_DRAIN_MS - 1)
+      expect(drains).toBe(0)
+      await vi.advanceTimersByTimeAsync(10)
+      expect(drains).toBe(4)
+      await relaunch
+    } finally {
+      vi.useRealTimers()
+      hung.resolve()
+      await waitForGpuPreferenceRegistrySync(5_000)
+    }
   })
 
   it('stops waiting for a hung sync after the timeout', async () => {

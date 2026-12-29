@@ -122,7 +122,11 @@ export function planWindowsGpuPreference(
     }
   }
   if (!stillOurs) {
-    return { action: { kind: 'none' }, ownership: null }
+    // Another profile may hold a choice, so a startup on Automatic keeps the user's own one known.
+    return {
+      action: { kind: 'none' },
+      ownership: trigger === 'startup' && owned !== null ? userOwnership(current) : null
+    }
   }
   // Restores the original GpuPreference (or its absence) and keeps flags Windows owns.
   const previousFlag = readGpuPreferenceFlag(owned.previous)
