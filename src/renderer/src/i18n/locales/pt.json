@@ -13894,7 +13894,6 @@
             "panel": {
               "content": {
                 "755be805f6": "Nenhum comentário",
-                "751f7c6e5c": "Mostrando os primeiros 100 comentários por origem",
                 "94557d68e2": "Comentários",
                 "3fff651d32": "Adicionar um comentário de PR",
                 "ea9fd5ed6a": "Iniciar conversa...",
@@ -13909,7 +13908,6 @@
                 "d3923d18fe": "Ir para o comentário",
                 "1abb17aac9": "Mais",
                 "74c6885b8a": "Mais ações de comentário",
-                "cbcc4ab3db": "Mostrando as primeiras 100 verificações",
                 "0dca6bfab5": "Abrir detalhes da verificação",
                 "991f50c7e4": "Nenhuma verificação configurada",
                 "checksUnresolvedStripHint": "Estas verificações terminaram sem um veredito de aprovação ou falha.",
@@ -28554,6 +28552,9 @@
           "threads": "Lista simples de agentes",
           "workspaces": "Agentes agrupados por worktree do git",
           "example": "Exemplo",
+          "exampleRedirectTask": "Corrigir o loop de redirecionamento",
+          "exampleTestsTask": "Adicionar testes de login",
+          "exampleThemeTask": "Atualizar as cores do tema",
           "done": "Concluir"
         }
       }
@@ -38115,6 +38116,9 @@
     "unsaved": "Salve este arquivo antes de movê-lo para outra janela.",
     "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
     "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
-    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host."
+    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host.",
+    "menuItem": "Mover para Espaço de Trabalho…",
+    "title": "Mover Aba para Espaço de Trabalho",
+    "description": "Escolha um espaço de trabalho do mesmo host."
   }
 }
