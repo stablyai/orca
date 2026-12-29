@@ -19,6 +19,7 @@ import {
   target
 } from '../../../native-chat/agent-session-journal/writing/journal-sql-message.test-fixture'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { savedTurnTiming } from '../threads/codex-kept-turn-seeding'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 
 it('keeps a reply whose item id a provider reuses in a later turn as its own row', () => {
@@ -55,8 +56,7 @@ it('keeps a reply whose item id a provider reuses in a later turn as its own row
   expect(bodyJson('codex:t:turn-b:1')).toContain('second answer')
 })
 
-function textTurnRecorder() {
-  const rows = new Map<string, string>()
+function turnRecorder(rows = new Map<string, string>()) {
   const tombstones: string[] = []
   const translator = createCodexJournalTranslator({
     primaryThreadId: () => 't',
@@ -77,6 +77,11 @@ function textTurnRecorder() {
       method,
       params: { threadId: 't', turnId: 'turn-1', ...params }
     })
+  return { rows, tombstones, translator, send }
+}
+
+function textTurnRecorder() {
+  const { rows, tombstones, translator, send } = turnRecorder()
   const message = (method: string, id: string, text = '', extra: Record<string, unknown> = {}) =>
     send(method, { item: { type: 'agentMessage', id, text, ...extra } })
   const delta = (itemId: string, text: string) =>
@@ -90,6 +95,37 @@ function textTurnRecorder() {
   }
   return { rows, tombstones, translator, send, message, delta, completeTurn }
 }
+
+it('preserves a refused opener across reattach without failing a refused steer', async () => {
+  const { send, rows, translator } = turnRecorder()
+  const run = { eventName: 'userPromptSubmit', status: 'blocked' }
+  const end = (turnId: string) => ({ turnId, turn: { id: turnId, status: 'completed' } })
+  send('turn/started', { turn: { id: 'turn-1' } })
+  send('item/completed', { item: { type: 'userMessage', id: 'user-1', content: [] } })
+  send('hook/completed', { run })
+  send('turn/completed', end('turn-1'))
+  send('turn/started', { turnId: 'turn-2', turn: { id: 'turn-2' } })
+  send('hook/completed', { turnId: 'turn-2', run })
+  translator.dispose()
+
+  const saved = savedTurnTiming(
+    { itemBody: async (key) => JSON.parse(rows.get(key) ?? 'null') },
+    's',
+    't'
+  )
+  const replay = turnRecorder(rows)
+  replay.translator.seedKeptTurns('t', [
+    { id: 'turn-2', running: false, ...(await saved('turn-2', true)) }
+  ])
+  replay.send('turn/completed', end('turn-2'))
+  const turns = [...rows.values()]
+    .map((row) => JSON.parse(row))
+    .filter((body) => body.kind === 'turn')
+  expect(turns).toMatchObject([
+    { turnId: 'turn-1', outcome: 'success' },
+    { turnId: 'turn-2', outcome: 'failure' }
+  ])
+})
 
 it('discards explicit-retry drafts once the next attempt streams, reusing their ordinal', () => {
   const retry = {

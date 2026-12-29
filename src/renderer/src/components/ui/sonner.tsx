@@ -80,7 +80,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
   return (
     <div
       ref={wrapperRef}
-      data-toasts-raised={raised ? '' : undefined}
+      data-toasts-raised={raised ?? undefined}
       onPointerDownCapture={(event) => {
         if (
           event.target instanceof Element &&

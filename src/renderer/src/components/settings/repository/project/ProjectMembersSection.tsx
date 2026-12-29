@@ -283,10 +283,8 @@ export function ProjectMembersSection({
           {members.map((member) => {
             const linkedRepo = member.repoId ? repoById.get(member.repoId) : undefined
             const displayPath = member.sourcePath ?? linkedRepo?.path
-            const remoteCanonicalKey =
-              member.gitRemoteIdentity?.canonicalKey ??
-              linkedRepo?.gitRemoteIdentity?.canonicalKey ??
-              undefined
+            const remoteIdentity =
+              member.gitRemoteIdentity ?? linkedRepo?.gitRemoteIdentity ?? undefined
             const isAnchor = member.repoId === repo.id
 
             return (
@@ -294,7 +292,7 @@ export function ProjectMembersSection({
                 key={member.id}
                 member={member}
                 displayPath={displayPath}
-                remoteCanonicalKey={remoteCanonicalKey}
+                remoteIdentity={remoteIdentity}
                 isAnchor={isAnchor}
                 cannotRemove={isAnchor || members.length <= 1}
                 saving={saving}
@@ -313,7 +311,7 @@ export function ProjectMembersSection({
                         }
                       : entry
                   )
-                  void persistMembers(nextMembers)
+                  return persistMembers(nextMembers)
                 }}
               />
             )

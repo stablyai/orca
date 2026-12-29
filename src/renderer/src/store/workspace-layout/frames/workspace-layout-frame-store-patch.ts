@@ -70,6 +70,8 @@ export type LayoutFrameStoreState = Pick<
   | 'terminalLayoutsByTabId'
   | 'openFiles'
   | 'browserPagesByWorkspace'
+  | 'browserAnnotationsByPageId'
+  | 'browserAnnotationMarkerIdsByPageId'
   | 'remoteBrowserPageHandlesByPageId'
 > &
   RuntimeEnvironmentCatalogState &
