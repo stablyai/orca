@@ -23,6 +23,12 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { Worktree } from '#shared/worktree/types'
+import {
+  folderWorkspaceRepoId,
+  getFolderWorkspaceWorktree,
+  getFolderWorkspaceWorktreeHostId
+} from '#shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { NativeChatForkHostInput } from './native-chat-fork-window-choices'
 
 /** This computer and every paired host, with what each advertises while it is connected. */
@@ -99,6 +105,20 @@ function worktreeKeysOnHost(
       )
     })
     .map(rowKey)
+    .concat(
+      // Folder workspaces live apart from worktreesByRepo and need no git repo.
+      (state.folderWorkspaces ?? []).flatMap((folder) => {
+        const row = {
+          id: folderWorkspaceKey(folder.id),
+          hostId: getFolderWorkspaceWorktreeHostId(folder),
+          repoId: folderWorkspaceRepoId(folder.projectGroupId)
+        }
+        return row.hostId === hostId &&
+          !(row.hostId === source.hostId && row.id === source.worktreeId)
+          ? [rowKey(row)]
+          : []
+      })
+    )
     .join('\n')
 }
 
@@ -109,15 +129,18 @@ export function useNativeChatForkHostWorktrees(
   sourceWorktreeId: string
 ): Worktree[] {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
+  const folderWorkspaces = useAppStoreKey('folderWorkspaces')
   // Hostless rows fall back to focus-dependent ownership, so track every owner input.
   const keys = useAppStoreFields(workspaceOwnerKeys, (state) =>
     worktreeKeysOnHost(state, hostId, { hostId: sourceHostId, worktreeId: sourceWorktreeId })
   )
   return useMemo(() => {
     const wanted = new Set(keys.split('\n'))
-    return Object.values(worktreesByRepo)
-      .flat()
+    return [
+      ...Object.values(worktreesByRepo).flat(),
+      ...folderWorkspaces.map((folder) => getFolderWorkspaceWorktree(folder))
+    ]
       .filter((worktree) => wanted.has(rowKey(worktree)))
       .sort((left, right) => left.displayName.localeCompare(right.displayName))
-  }, [keys, worktreesByRepo])
+  }, [keys, worktreesByRepo, folderWorkspaces])
 }

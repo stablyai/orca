@@ -3,6 +3,7 @@ import type { StructuredAgentSessionForkSource } from '../../../../src/shared/ag
 import { relayChatForkTranscript } from '../../../../src/shared/native-chat/fork-transfer/chat-fork-transcript-relay'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
+import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
 import { createMobileStructuredAgentSession } from '../native-chat/agent-session/mobile-structured-agent-session-launch'
 import { sessionTabCreateTerminal } from '../tabs/mobile-session-tab-write-operations'
 import { chatForkRelayCallFor } from './chat-fork-transfer-operations'
@@ -121,6 +122,10 @@ async function createForkTerminal(
     sessionTabCreateTerminal.interpret(response)
     return { kind: 'opened' }
   } catch (error) {
+    // An unreadable success may still have created the terminal; a retry would mint a second fork.
+    if (error instanceof RpcIncompatibleReplyError) {
+      return { kind: 'unconfirmed' }
+    }
     return { kind: 'failed', message: error instanceof Error ? error.message : '' }
   }
 }

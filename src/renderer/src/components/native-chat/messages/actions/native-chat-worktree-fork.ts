@@ -11,6 +11,7 @@ import {
   forkDisplayName,
   forkWorkspaceName
 } from '@/lib/workspace/creation/fork-worktree'
+import { slugifyForWorkspaceName } from '#shared/workspace/naming/workspace-name'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { NativeChatForkRowAction } from './use-native-chat-fork'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -88,12 +89,15 @@ export function nativeChatWorktreeForkPlan(
     ])
   )
   const base = forkWorkspaceName(sourceTitle)
+  // Shortened so the suffix survives the confirm path's re-slugify, which cuts at 48 characters.
+  const numbered = (n: number): string =>
+    n === 1 ? base : slugifyForWorkspaceName(`${base.slice(0, 48 - `-${n}`.length)}-${n}`)
   let index = 1
-  while (taken.has(index === 1 ? base : `${base}-${index}`)) {
+  while (taken.has(numbered(index))) {
     index += 1
   }
   return {
-    name: index === 1 ? base : `${base}-${index}`,
+    name: numbered(index),
     displayName:
       index === 1
         ? forkDisplayName(sourceTitle)

@@ -195,7 +195,13 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
       repo: `id:${repoId}`,
       setupDecision: 'inherit',
       name,
-      displayName: attempt === 0 ? `Fork of ${sourceName}` : `Fork ${attempt + 1} of ${sourceName}`,
+      displayName:
+        attempt === 0
+          ? translate('chat.fork.worktree.displayName', 'Fork of {{name}}', { name: sourceName })
+          : translate('chat.fork.worktree.displayNameNumbered', 'Fork {{number}} of {{name}}', {
+              number: attempt + 1,
+              name: sourceName
+            }),
       displayNameKind: 'user' as const,
       createdWithAgent: input.agent,
       ...(base === 'current' && branch ? { baseBranch: branch } : {})

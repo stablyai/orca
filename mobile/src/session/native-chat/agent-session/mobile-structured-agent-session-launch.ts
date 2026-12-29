@@ -42,6 +42,7 @@ import { sleep } from '../../../../../src/shared/timers/sleep'
 type StructuredCreateSupport = Partial<StructuredAgentCreateSupportReply>
 
 const SELECTOR_NOT_RESOLVABLE_CODE = 'selector_not_found'
+const CREATE_SUPPORT_TIMEOUT_MS = 15_000
 const CREATE_SUPPORT_RETRY_DELAYS_MS: readonly number[] = [50, 150, 300]
 
 export type MobileStructuredAgentLaunchResult =
@@ -102,11 +103,12 @@ async function createSupportRefusal(
   let supportResponse
   for (let attempt = 0; ; attempt += 1) {
     try {
-      supportResponse = await structuredAgentSupportProbe.request(client, {
-        worktree,
-        agent,
-        ...(resumeFrom ? { resumeFrom } : {})
-      })
+      // Bounded across reconnects: a probe that never answers takes the unanswered path.
+      supportResponse = await structuredAgentSupportProbe.request(
+        client,
+        { worktree, agent, ...(resumeFrom ? { resumeFrom } : {}) },
+        { timeoutMs: CREATE_SUPPORT_TIMEOUT_MS, budgetSpansConnect: true }
+      )
     } catch (error) {
       const retryDelayMs = CREATE_SUPPORT_RETRY_DELAYS_MS[attempt]
       if (!hasRuntimeRpcErrorCode(error, SELECTOR_NOT_RESOLVABLE_CODE)) {
