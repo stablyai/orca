@@ -182,8 +182,9 @@ export function createCreateWorktree(
             target,
             options?.hookTrustContext
           )
-          if (options?.setupNotChecked) {
-            warnSetupNotChecked(get(), repoId, creationHostId)
+          // After a mismatch the host did read a script, and the review above offers it.
+          if (options?.setupNotChecked && !result.setupTrustMismatch) {
+            warnSetupNotChecked(get(), repoId, creationHostId, options.setupNotChecked)
           }
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
           return { ...result, worktree: adoptedWorktree }
