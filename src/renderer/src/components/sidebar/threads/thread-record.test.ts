@@ -1,3 +1,5 @@
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { closedThread } from './closed-thread'
 import { projectOpenThreads } from './open-thread-records'
 import { noClosedChoices } from './snooze/closed-choices'
 import { movedRecordLookup, sentRecords } from './thread-keys'
@@ -11,8 +13,7 @@ import {
   migrateThreadKeys,
   tabRecord,
   transferTabChoice,
-  type SavedThread,
-  type SidebarThread
+  type SavedThread
 } from './thread-record'
 
 const session: SavedThread = {
@@ -256,7 +257,12 @@ it('settles a deleted chat when its last activity follows it to another workspac
   const chat = { ...session, chat: 'c', pane: 'chat:c', provider: null }
   const deleted = { ...chat, key: '["local","w","chat","c"]', deleted: true, title: '' }
   const row = { ...chat, key: '["local","b","chat","c"]', workspace: 'b' }
-  const thread = { paneKey: row.pane, tab: { id: 'tab' } } as SidebarThread
+  const worktree = makeWorktree({ id: row.workspace, repoId: 'repo' })
+  const thread = {
+    ...closedThread(row, worktree, { repos: [] }),
+    paneKey: row.pane,
+    saved: undefined
+  }
   const project = (migrated: ReturnType<typeof migrateThreadKeys>) =>
     projectOpenThreads(
       {
