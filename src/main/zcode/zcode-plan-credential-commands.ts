@@ -14,6 +14,7 @@ import {
 import { hasZcodeCliPlanCredentials } from '../rate-limits/providers/zcode/zcode-usage-credentials'
 import { refreshAfterCredentialChange } from '../rate-limits/service/credential-change-rate-limit-refresh'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
+import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import type { ZcodePlanCredentialsStatus } from '../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 
 type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateZcodeCredentialState'>
@@ -43,6 +44,8 @@ export async function assertZcodePlanApiKeyOpensHere(): Promise<void> {
 }
 
 function refreshAfterChange(rateLimits: UsageRefresher | null, action: 'save' | 'clear'): void {
+  agentModelCatalogStore.expireAgent('zcode')
+  agentModelCatalogStore.clearAgentUnavailable('zcode', 'notSignedIn')
   refreshAfterCredentialChange(
     rateLimits,
     (service) => service.invalidateZcodeCredentialState(),
