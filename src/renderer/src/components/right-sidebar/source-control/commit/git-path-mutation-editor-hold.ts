@@ -32,6 +32,7 @@ export type GitPathMutationEditorScope = {
 export type StageEditorScope = Omit<GitPathMutationEditorScope, 'repoTarget'> & {
   runtimeEnvironmentId: string | null
   hostId: string | null
+  gitHostId: string
 }
 
 /**
@@ -67,7 +68,17 @@ export async function saveEditorsBeforeStage(
   const gitHostId = getConnectionExecutionHostId(scope.connectionId)
   const hostId =
     resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state).hostId ?? gitHostId
-  const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId }
+  const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId, gitHostId }
+  await saveOwnEditors(stageScope, savedPaths)
+  await saveEditorsInOtherWindows(stageScope, savedPaths)
+}
+
+/** Saves this window's unsaved edits of these files, in tabs and in combined diffs. */
+export async function saveOwnEditors(
+  { worktreeId, worktreePath, runtimeEnvironmentId, hostId, gitHostId }: StageEditorScope,
+  savedPaths: readonly string[]
+): Promise<void> {
+  const state = useAppStore.getState()
   for (const [saveSections, diff] of shownCombinedDiffSaves) {
     const owner = resolveEditorModelOwner(diff, state)
     if (
@@ -78,16 +89,6 @@ export async function saveEditorsBeforeStage(
       await saveSections(new Set(savedPaths))
     }
   }
-  await saveOwnEditors(stageScope, savedPaths)
-  await saveEditorsInOtherWindows(stageScope, savedPaths)
-}
-
-/** Saves this window's unsaved edits of these files. */
-export async function saveOwnEditors(
-  { worktreeId, worktreePath, runtimeEnvironmentId, hostId }: StageEditorScope,
-  savedPaths: readonly string[]
-): Promise<void> {
-  const state = useAppStore.getState()
   // A deleted or renamed-away file keeps its draft in the tab, so the deletion is what gets staged.
   const dirtyFiles = state.openFiles.filter(
     (file) =>
