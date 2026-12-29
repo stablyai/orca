@@ -3,14 +3,20 @@ import type { SavedBrowserTabsSource } from './browser-extension-discarded-tabs'
 import type { WorkspaceSessionWriteListener } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 
 let accept: ((snapshot: SavedBrowserTabs) => void) | undefined
-let beginLoad: ((session: Electron.Session) => { ready: Promise<void>; finish(): void }) | undefined
+type ExtensionWatch = (session: Electron.Session, id: string) => Promise<void> | undefined
+let beginLoad: ExtensionWatch | undefined
+let endLoad: ((session: Electron.Session, id: string) => void) | undefined
 
 export function acceptSavedBrowserTabs(snapshot: SavedBrowserTabs): void {
   accept?.(snapshot)
 }
 
-export function beginSavedBrowserTabLoad(session: Electron.Session) {
-  return beginLoad?.(session)
+export function beginSavedBrowserTabLoad(session: Electron.Session, id: string) {
+  return beginLoad?.(session, id)
+}
+
+export function forgetSavedBrowserTabConsumer(session: Electron.Session, id: string): void {
+  endLoad?.(session, id)
 }
 
 export function createBackendSavedBrowserTabs(core: {
@@ -21,7 +27,7 @@ export function createBackendSavedBrowserTabs(core: {
   let ready: Promise<void> | undefined
   let listener: WorkspaceSessionWriteListener | undefined
   let hosts = new Map<string, SavedBrowserTabs['hosts'][number]>()
-  const sessions = new Map<Electron.Session, number>()
+  const sessions = new Map<Electron.Session, Set<string>>()
 
   function sync(): void {
     const watching = sessions.size > 0
@@ -35,36 +41,19 @@ export function createBackendSavedBrowserTabs(core: {
     ready = watching ? request : undefined
   }
 
-  function release(session: Electron.Session): void {
-    if (sessions.get(session) || session.extensions.getAllExtensions().length) {
-      return
-    }
-    session.extensions.off('extension-unloaded', unloaded)
-    sessions.delete(session)
+  beginLoad = (session, id) => {
+    const ids = sessions.get(session) ?? new Set<string>()
+    ids.add(id)
+    sessions.set(session, ids)
     sync()
+    return ready
   }
 
-  function unloaded(): void {
-    for (const session of sessions.keys()) {
-      release(session)
-    }
-  }
-
-  beginLoad = (session) => {
-    if (!sessions.has(session)) {
-      session.extensions.on('extension-unloaded', unloaded)
-    }
-    sessions.set(session, (sessions.get(session) ?? 0) + 1)
-    sync()
-    return {
-      ready: ready ?? Promise.resolve(),
-      finish() {
-        if (!sessions.has(session)) {
-          return
-        }
-        sessions.set(session, (sessions.get(session) ?? 1) - 1)
-        release(session)
-      }
+  endLoad = (session, id) => {
+    const ids = sessions.get(session)
+    if (ids?.delete(id) && ids.size === 0) {
+      sessions.delete(session)
+      sync()
     }
   }
 
@@ -96,9 +85,7 @@ export function createBackendSavedBrowserTabs(core: {
       sync()
     },
     dispose() {
-      for (const session of sessions.keys()) {
-        session.extensions.off('extension-unloaded', unloaded)
-      }
+      endLoad = undefined
       sessions.clear()
       accept = undefined
       beginLoad = undefined
