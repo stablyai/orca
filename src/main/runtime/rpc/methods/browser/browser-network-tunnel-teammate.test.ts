@@ -1,12 +1,12 @@
 // A teammate's own pages send their network through the host, on their own page-host lease only.
 import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest'
 import type { BrowserNetworkExecutionRouteResolver } from '../../../../browser/network/execution-routes/browser-network-execution-route-contract'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
+import '#shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY
-} from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { getBrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry-instance'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
+import { BrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { BrowserNetworkTunnelOutboundMemoryBudgetRegistry } from '../../../../browser/network/tunnels/browser-network-tunnel-outbound-memory-budget'
 import { RpcDispatcher } from '../../dispatcher'
@@ -19,11 +19,16 @@ let dispatcher: RpcDispatcher
 
 beforeEach(() => {
   vi.stubEnv('ORCA_TEST_PAIRED_DEVICE_AS_TEAMMATE', '1')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tunnel method and lease registry read only these accessors.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tunnel method reads only these members.
   hostRuntime = {
-    getRuntimeId: () => 'runtime-a',
-    getStartedAt: () => 1,
-    registerSubscriptionCleanup: () => {}
+    parts: {
+      events: { subscriptions: { register: () => {} } },
+      host: {
+        getRuntimeId: () => 'runtime-a',
+        getStartedAt: () => 1
+      },
+      browser: { hostLeases: new BrowserHostLeaseRegistry({ authorityRuntimeId: 'runtime-a' }) }
+    }
   } as unknown as OrcaRuntimeService
   // Past admission and the lease check, the route lookup is where a tunnel starts.
   resolveExecutionRoute = vi.fn<BrowserNetworkExecutionRouteResolver>(async () => {
@@ -43,7 +48,7 @@ afterEach(() => {
 })
 
 const lease = (browserHostClientId: string, pairedDeviceId: string) =>
-  getBrowserHostLeaseRegistry(hostRuntime).attach({
+  hostRuntime.parts.browser.hostLeases.attach({
     browserHostClientId,
     connectionId: `${pairedDeviceId}-control`,
     pairedDeviceId,

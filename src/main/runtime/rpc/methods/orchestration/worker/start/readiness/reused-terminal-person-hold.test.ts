@@ -15,6 +15,7 @@ import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
+import { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { settleRestartCutStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { observeUnconfirmedWorkerStart } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-worker-start'
 import { handOverWhenReady } from './placed-worker-readiness'
@@ -78,10 +79,10 @@ async function followUp(
   }
   await paint(WORKING)
   // Both load their module on first use, which no fake clock waits for.
-  await runtime
+  await runtime.parts.input
     .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle', timeoutMs: 1 })
     .catch(() => {})
-  await runtime.isTerminalRunningAgent(TERMINAL_HANDLE)
+  await runtime.parts.agents.isTerminalRunningAgent(TERMINAL_HANDLE)
   await paint(screen)
   vi.useFakeTimers()
   const postHook = (state: AgentStatusIpcPayload['state']) => {
@@ -100,7 +101,7 @@ async function followUp(
     postHook(hookState)
   }
   const reusedProcess = reusesTerminal
-    ? runtime.getTerminalPromptRequestBinding(TERMINAL_HANDLE)
+    ? runtime.parts.input.getTerminalPromptRequestBinding(TERMINAL_HANDLE)
     : undefined
   const run = db.runs.createRun({
     objective: 'follow up',
@@ -114,7 +115,7 @@ async function followUp(
       maxDepth: 3,
       taskId: task.id,
       startOptions: external ? { terminal: TERMINAL_HANDLE } : {},
-      runtimeEpoch: runtime.getRuntimeId()
+      runtimeEpoch: runtime.parts.host.getRuntimeId()
     })
     const stage = {
       dispatchId: dispatch.id,
@@ -234,14 +235,10 @@ async function followUp(
       db.workerDispatches.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
     /** Orca restarts here: the next runtime settles the start and tells its coordinator. */
     restart: () => {
-      const next = { getRuntimeId: () => 'next-runtime', notifyMessageArrived: () => {} }
-      settleRestartCutStart(db, dispatch.id, next)
-      observeUnconfirmedWorkerStart(
-        db,
-        dispatch.id,
-        { surface: 'terminal' },
-        { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
-      )
+      const { id } = dispatch
+      settleRestartCutStart(db, id, new OrcaRuntimeService(), { notifyMessageArrived() {} })
+      const host = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+      observeUnconfirmedWorkerStart(db, id, { surface: 'terminal' }, host)
     },
     mail: () => db.db.prepare('SELECT subject, body FROM messages ORDER BY sequence').all()
   }
@@ -317,13 +314,13 @@ it('never types into or takes a process that replaced the one it was waiting on'
     incarnationId: 'replacement-incarnation',
     agentLaunchAuthority: { launchToken: 'replacement', launchAgent: 'omp' }
   })
-  worker.runtime.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
+  worker.runtime.parts.records.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
   await worker.runtime.parts.graph.syncWindowGraph(1, {
     tabs: [{ tabId, worktreeId: WORKTREE_ID, title: 'omp', activeLeafId: leafId, layout: null }],
     leaves: [{ tabId, worktreeId: WORKTREE_ID, leafId, paneRuntimeId: 1, ptyId }],
     mountedLeaves: [{ tabId, leafId, paneRuntimeId: 1 }]
   })
-  expect(worker.runtime.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
+  expect(worker.runtime.parts.records.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
   worker.runtime.parts.ingestion.onPtyData(ptyId, WORKING, 1)
   await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
   expect(worker.write).not.toHaveBeenCalled()
@@ -343,7 +340,7 @@ it('counts an agent that left its question for the shell as gone', async () => {
       'agent-interactive-prompt'
     )
   expect(await read()).toBe('agent-interactive-prompt')
-  vi.spyOn(worker.runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+  vi.spyOn(worker.runtime.parts.agents, 'readLaunchedAgentForeground').mockResolvedValue('shell')
   expect(await read()).toBeNull()
 })
 
@@ -569,10 +566,12 @@ it('tells the coordinator once when a restart cuts a follow-up as its brief is t
 
 it('fails a follow-up a restart cuts before its brief is typed, and says so once', async () => {
   const worker = await followUp(WORKING)
-  vi.spyOn(worker.runtime, 'sendTerminalAgentPrompt').mockImplementationOnce(async () => {
-    worker.restart()
-    throw new Error('request_aborted')
-  })
+  vi.spyOn(worker.runtime.parts.input, 'sendTerminalAgentPrompt').mockImplementationOnce(
+    async () => {
+      worker.restart()
+      throw new Error('request_aborted')
+    }
+  )
   await vi.advanceTimersByTimeAsync(30_000)
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.state()).toBe('failed')

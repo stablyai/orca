@@ -1,5 +1,8 @@
 import { performance } from 'node:perf_hooks'
-import type { BunAotRolloutEnrollment } from '#shared/runtime/bun-aot-rollout-policy'
+import type {
+  BunAotRolloutEnrollment,
+  BunAotStagedHelper
+} from '#shared/runtime/bun-aot-rollout-policy'
 import type { BunAotHelperSwitchState } from '#shared/telemetry/schemas/telemetry-bun-aot-event-schemas'
 import { isHostQuitPending, isHostShuttingDown } from '../host/host-shutdown-state'
 import { readProcessRssMb } from './bun-aot-helper-memory'
@@ -48,7 +51,10 @@ let activeEnrollment: BunAotRolloutEnrollment | undefined
 let fallbackObserver: BunAotFallbackObserver | null = null
 let readyObserver: BunAotReadyObserver | null = null
 const stagedRoles = new Map<BunAotHealthRole, BunAotStagedRoleHealth>()
-const helperSwitches = new Map<BunAotHealthRole, BunAotHelperSwitchState>()
+const helperSwitches = new Map<
+  BunAotHealthRole,
+  { name: BunAotStagedHelper; state: BunAotHelperSwitchState }
+>()
 const reported = new Set<string>()
 const failureEventCounts = new Map<string, number>()
 const trackedStartupChildren = new WeakMap<
@@ -76,9 +82,10 @@ export function setBunAotStagedRoleHealth(
 /** What a helper's own rollout switch said the last time a launch asked it. */
 export function setBunAotHelperSwitch(
   role: BunAotHealthRole,
+  name: BunAotStagedHelper,
   state: BunAotHelperSwitchState
 ): void {
-  helperSwitches.set(role, state)
+  helperSwitches.set(role, { name, state })
 }
 
 function enrollmentForRole(role: BunAotHealthRole): BunAotRolloutEnrollment | undefined {
@@ -216,7 +223,9 @@ export function startBunAotHelperHealthProbe(
         (rssMb) => {
           const accepted = sink.track({
             ...helper,
-            ...(helperSwitch ? { helper_switch: helperSwitch } : {}),
+            ...(helperSwitch
+              ? { helper_switch: helperSwitch.state, helper_switch_name: helperSwitch.name }
+              : {}),
             ready_ms: readyMs,
             ...(rssMb === undefined ? {} : { rss_mb: rssMb })
           })
@@ -317,7 +326,25 @@ export function recordBunAotFallback(
   trackDiagnosticFailure('electron_node', childRole, reason, enrollment, details)
 }
 
+/** Stops the app version that started the terminal daemon from using Bun for it. */
+export type BunDaemonFailureHandler = (
+  reason: 'crashed' | 'hung',
+  launchedBy: string | undefined
+) => Promise<{ saved: boolean; isThisVersion: boolean }>
+
+let bunDaemonFailureHandler: BunDaemonFailureHandler | null = null
+
+export function setBunDaemonFailureHandler(handler: BunDaemonFailureHandler | null): void {
+  bunDaemonFailureHandler = handler
+}
+
+/** Null where the daemon has no switch of its own, such as in `orca serve` and on servers. */
+export function getBunDaemonFailureHandler(): BunDaemonFailureHandler | null {
+  return bunDaemonFailureHandler
+}
+
 export function resetBunAotRuntimeHealthForTests(): void {
+  bunDaemonFailureHandler = null
   reported.clear()
   failureEventCounts.clear()
   stagedRoles.clear()
