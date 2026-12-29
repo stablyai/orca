@@ -1,3 +1,6 @@
+import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
+import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
+import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
 import { useState } from 'react'
 import { Server } from 'lucide-react'
 import { toast } from 'sonner'
@@ -36,6 +39,9 @@ export function BotMigrationMenu({
   const confirm = useConfirmationDialog()
   const [targets, setTargets] = useState<Target[] | null>(null)
   const [error, setError] = useState<string>()
+  const rows = useBoundedHostRows(
+    (targets ?? []).map((target) => ({ ...target, id: target.environmentId, label: target.name }))
+  )
   const Sub = kind === 'context' ? ContextMenuSub : DropdownMenuSub
   const Trigger = kind === 'context' ? ContextMenuSubTrigger : DropdownMenuSubTrigger
   const Content = kind === 'context' ? ContextMenuSubContent : DropdownMenuSubContent
@@ -85,6 +91,7 @@ export function BotMigrationMenu({
         if (!open) {
           return
         }
+        rows.setQuery('')
         setError(undefined)
         setTargets(null)
         void callBotRpc(bot, 'bots.migration.targets').then(setTargets, (reason) =>
@@ -97,8 +104,11 @@ export function BotMigrationMenu({
         {t('bots.move.menu', 'Move to Remote Server…')}
       </Trigger>
       <Content>
+        {rows.searchable ? (
+          <HostListSearchField value={rows.query} onChange={rows.setQuery} inMenu />
+        ) : null}
         {targets?.length ? (
-          targets.map((target) => (
+          rows.shown.map((target) => (
             <Item key={target.environmentId} onSelect={() => void move(target)}>
               {target.name}
             </Item>
@@ -111,6 +121,7 @@ export function BotMigrationMenu({
                 : t('bots.move.find', 'Finding servers…'))}
           </Item>
         )}
+        <HostListOverflowNote hiddenCount={rows.hiddenCount} />
       </Content>
     </Sub>
   )

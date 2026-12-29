@@ -1,26 +1,35 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { MigrationReceipt } from '#shared/rpc-contract/bot-migration'
 import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 
-export type Receipt = { botId: string; name: string; chats: string[] }
-export type Transfer = {
-  id: string
-  side: 'out' | 'in'
-  subject: string
-  peer: string
-  botId: string
-  chats: string[]
-  whole: boolean
-  paused: boolean
-  automations?: string[]
-  status: 'preparing' | 'sending' | 'complete' | 'aborted'
-  digest?: string
-  raw?: string
-  receipt?: Receipt
-  context?: Record<string, string>
-}
+export type Receipt = MigrationReceipt
+const transferSchema = lazyZodSchema(() =>
+  z
+    .object({
+      id: z.uuid(),
+      side: z.enum(['in', 'out']),
+      subject: z.string(),
+      peer: z.string(),
+      botId: z.string(),
+      chats: z.array(z.string()),
+      whole: z.boolean(),
+      paused: z.boolean(),
+      automations: z.array(z.string()).optional(),
+      status: z.enum(['preparing', 'sending', 'complete', 'aborted']),
+      digest: z.string().optional(),
+      raw: z.string().optional(),
+      receipt: MigrationReceipt.optional(),
+      context: z.record(z.string(), z.string()).optional()
+    })
+    .strict()
+)
+const stateSchema = lazyZodSchema(() => z.record(z.uuid(), transferSchema))
+export type Transfer = z.infer<typeof transferSchema>
 type State = Record<string, Transfer>
 let saved: Promise<State> | undefined
 let tail = Promise.resolve()
@@ -31,7 +40,7 @@ function path() {
 
 function load() {
   return (saved ??= readFile(path(), 'utf8').then(
-    (raw) => JSON.parse(raw) as State,
+    (raw) => stateSchema.parse(JSON.parse(raw)),
     (error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') {
         throw error

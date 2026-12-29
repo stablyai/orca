@@ -59,7 +59,7 @@ export function historyNote(
       return body.automation.name
     case 'tool-added':
       return body.tool.name
-    default:
-      return `[Orca: ${body.kind}]`
+    case 'automation-run-not-started':
+      return `Automation did not start: ${body.run.automation.name}`
   }
 }

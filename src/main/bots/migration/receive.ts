@@ -1,4 +1,5 @@
-import { deleteOrcaChat } from '../../native-chat/chat-deletion/orca-chat-delete'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { forgetUnstartedImport } from '../../native-chat/chat-deletion/orca-chat-delete'
 import { createHash, randomUUID } from 'node:crypto'
 import { readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -13,18 +14,15 @@ import { saveTransfer, serializedMigration, type Transfer, type Receipt } from '
 
 async function rollback(runtime: OrcaRuntimeService, transfer: Transfer) {
   const records = runtime.parts.bots.records
+  const bot = records.list().find((entry) => entry.id === transfer.botId)
+  if (!bot) {
+    return
+  }
   const host = await requireStructuredHost(runtime)
   for (const sessionId of transfer.chats) {
-    if (host.deps.store.getConversation(sessionId)) {
-      const result = await deleteOrcaChat(runtime, sessionId)
-      if (result.outcome === 'refused' && result.reason !== 'not-found') {
-        throw new Error('Could not roll back the imported chat. Retry migration.')
-      }
-    }
+    await forgetUnstartedImport(host, sessionId, folderWorkspaceKey(bot.folderWorkspaceId))
   }
-  if (records.list().some((b) => b.id === transfer.botId)) {
-    await records.delete({ botId: transfer.botId, deleteFolder: true })
-  }
+  await records.delete({ botId: bot.id, deleteFolder: true })
 }
 
 export function receive(

@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { SettableBotAvatar } from '#shared/rpc-contract/bot-avatar-params'
 import { BotAvatarColorSchema } from '#shared/bots/avatars/bot-avatar-color'
 import { historyBlock, historyNote } from './history-text'
@@ -13,30 +14,39 @@ export function portableText(value: string): string {
   return redactBotText(value).text.replace(localPath, '[local path]')
 }
 
-const text = z
-  .string()
-  .max(2_000_000)
-  .refine((value) => !value.includes('\0') && portableText(value) === value)
-const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)
-const label = text.refine(
-  (value) => value.length > 0 && value.length <= 256 && !/[\r\n]/.test(value)
+const text = lazyZodSchema(() =>
+  z
+    .string()
+    .max(2_000_000)
+    .refine((value) => !value.includes('\0') && portableText(value) === value)
 )
-const message = z
-  .object({
-    role: z.enum(NATIVE_CHAT_ROLES),
-    observedAt: z.number().int().nonnegative(),
-    blocks: z.array(text).max(1024)
-  })
-  .strict()
 
-const chat = z
-  .object({
-    id,
-    title: text,
-    summary: text,
-    messages: z.array(message).max(50000)
-  })
-  .strict()
+const id = lazyZodSchema(() => z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/))
+
+const label = lazyZodSchema(() =>
+  text.refine((value) => value.length > 0 && value.length <= 256 && !/[\r\n]/.test(value))
+)
+
+const message = lazyZodSchema(() =>
+  z
+    .object({
+      role: z.enum(NATIVE_CHAT_ROLES),
+      observedAt: z.number().int().nonnegative(),
+      blocks: z.array(text).max(1024)
+    })
+    .strict()
+)
+
+const chat = lazyZodSchema(() =>
+  z
+    .object({
+      id,
+      title: text,
+      summary: text,
+      messages: z.array(message).max(50000)
+    })
+    .strict()
+)
 
 export function portableMessages(
   items: readonly AgentJournalRenderItem[]
@@ -87,28 +97,30 @@ export function portableFile(path: string): boolean {
   )
 }
 
-const bundle = z
-  .object({
-    version: z.literal(1),
-    transferId: z.string().uuid(),
-    source: id,
-    target: id,
-    scope: z.enum(['bot', 'chat']),
-    bot: z
-      .object({
-        id,
-        name: label,
-        purpose: text,
-        agent: id,
-        model: label.optional(),
-        avatar: SettableBotAvatar.optional(),
-        avatarColor: BotAvatarColorSchema.optional()
-      })
-      .strict(),
-    files: z.array(z.object({ path: z.string().refine(portableFile), text }).strict()).max(2048),
-    chats: z.array(chat).max(512)
-  })
-  .strict()
+const bundle = lazyZodSchema(() =>
+  z
+    .object({
+      version: z.literal(1),
+      transferId: z.string().uuid(),
+      source: id,
+      target: id,
+      scope: z.enum(['bot', 'chat']),
+      bot: z
+        .object({
+          id,
+          name: label,
+          purpose: text,
+          agent: id,
+          model: label.optional(),
+          avatar: SettableBotAvatar.optional(),
+          avatarColor: BotAvatarColorSchema.optional()
+        })
+        .strict(),
+      files: z.array(z.object({ path: z.string().refine(portableFile), text }).strict()).max(2048),
+      chats: z.array(chat).max(512)
+    })
+    .strict()
+)
 
 export type MigrationBundle = z.infer<typeof bundle>
 
