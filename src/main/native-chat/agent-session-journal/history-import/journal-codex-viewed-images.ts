@@ -1,7 +1,9 @@
+import { dirname } from 'node:path'
 import { readRecord, readString } from '../../../codex/app-server/codex-item-field-readers'
 import {
   viewedImageCopyName,
-  viewedImageFile
+  viewedImageFile,
+  viewedImageScope
 } from '../../../codex/structured/items/codex-viewed-image-source'
 import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import { assertRasterImagePreviewWithinLimits } from '#shared/file-preview/raster-image-preview-limits'
@@ -91,10 +93,12 @@ function createDirectViewedImageRecovery(save: SaveViewedImages) {
 }
 
 // Only completed views matched to their own exec group or direct view_image call and result.
-export function createCodexViewedImageRecovery() {
+export function createCodexViewedImageRecovery(sessionId: string) {
   let remaining = LOCAL_PREVIEWABLE_BINARY_MAX_BYTES
   let pending: { call: string; turn: string; ids: string[] } | undefined
-  const direct = createDirectViewedImageRecovery(save)
+  const direct = createDirectViewedImageRecovery((ids, output, findImage) =>
+    save(ids, output, findImage, true)
+  )
   return (
     record: Record<string, unknown> | null,
     findImage: (id: string) => NativeChatImageRefBlock | undefined
@@ -155,7 +159,8 @@ export function createCodexViewedImageRecovery() {
   function save(
     ids: readonly string[],
     output: unknown,
-    findImage: (id: string) => NativeChatImageRefBlock | undefined
+    findImage: (id: string) => NativeChatImageRefBlock | undefined,
+    temporaryOnly = false
   ) {
     if (!ids.length || !Array.isArray(output)) {
       return
@@ -169,6 +174,10 @@ export function createCodexViewedImageRecovery() {
       const block = findImage(key)
       const path = block?.path && viewedImageFile(block.path)
       if (!block || !path) {
+        return
+      }
+      // A project file keeps its own path, so it still opens and matches Codex history.
+      if (temporaryOnly && !viewedImageScope(dirname(store.rootDir), sessionId, path)) {
         return
       }
       const picture = readPicture(images[index]?.image_url)
