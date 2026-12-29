@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -14,6 +14,7 @@ import type {
 } from '../../../../../shared/skills/installation/skill-bundle-install-contract'
 import type { SkillInstallDestination } from '../../../../../shared/skills/installation/skill-install-contract'
 import { SkillBundleInstallOutcome } from './SkillBundleInstallOutcome'
+import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
 import { SkillBundleInstallReview } from './SkillBundleInstallReview'
 import { useSkillInstallHostBlock } from './use-skill-install-host-block'
 import { SkillInstallTargetFields } from './SkillInstallTargetFields'
@@ -52,9 +53,12 @@ function sameSelection(preview: SkillBundleInstallPreview, selected: ReadonlySet
 export function SkillBundleInstallFlow(props: {
   shareId: string
   version: BundleVersion
+  hasManualLink: boolean
   onClose(): void
   onBusyChange(busy: boolean): void
+  onDirtyChange(dirty: boolean): void
 }): React.JSX.Element {
+  const { onDirtyChange } = props
   const t = useTranslate()
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatus = useRuntimeStatusByEnvironmentId()
@@ -87,7 +91,24 @@ export function SkillBundleInstallFlow(props: {
     environmentId,
     wslDistro: executionTarget?.distro ?? null
   })
-  const providers = providerChoice ?? defaultSelectedSkillProviders(detectedAgents)
+  const defaultProviders = defaultSelectedSkillProviders(detectedAgents)
+  const providers = providerChoice ?? defaultProviders
+  const hasUnsavedDraft =
+    !result &&
+    (props.hasManualLink ||
+      selectedSkillIds.size !== allSkillIds.length ||
+      replaceSkillIds.size > 0 ||
+      environmentId !== 'local' ||
+      scope !== 'global' ||
+      executionTarget !== null ||
+      (providerChoice !== null &&
+        (providerChoice.size !== defaultProviders.size ||
+          [...providerChoice].some((id) => !defaultProviders.has(id)))))
+
+  useEffect(() => {
+    onDirtyChange(hasUnsavedDraft)
+    return () => onDirtyChange(false)
+  }, [hasUnsavedDraft, onDirtyChange])
   const riskSummary = useMemo(
     () => summarizeSkillInstallRisk(checklistItemsFromVersion(props.version), selectedSkillIds),
     [props.version, selectedSkillIds]
@@ -160,6 +181,11 @@ export function SkillBundleInstallFlow(props: {
         checked = operation.value
         setDestinationPreview(checked)
         if (checked.skills.some((skill) => CONFLICT_STATES.has(skill.currentState))) {
+          setReplaceSkillIds(new Set())
+          if (result) {
+            setSelectedSkillIds(new Set(requestedIds))
+            setResult(null)
+          }
           return
         }
       }
@@ -312,6 +338,9 @@ export function SkillBundleInstallFlow(props: {
           />
         </SkillBundleInstallReview>
       )}
+      {hostBlock && retryIds.size ? (
+        <SkillInstallHostBlockNotice block={hostBlock} busy={busy} onLeave={props.onClose} />
+      ) : null}
       {error ? (
         <p className="text-xs text-destructive wrap-anywhere" role="alert">
           {error}

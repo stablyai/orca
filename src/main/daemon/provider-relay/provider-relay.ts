@@ -39,6 +39,8 @@ export class ProviderRelay {
   closeRequested = false
   waitForLogin = true
   private stoppingClaude = false
+  /** A client asked for a close, even one that found the agent already ended. */
+  clientClosed = false
   private disposed = false
   private readonly stdoutPipe: ProviderRelayStdoutPipe
   private exitAnnounced = false
@@ -215,6 +217,10 @@ export class ProviderRelay {
     return detached
   }
 
+  captureBeforeDelete(): Promise<void> | undefined {
+    return this.options.tree?.capture()
+  }
+
   write(chunk: string): void {
     if (this.stoppingClaude) {
       throw new Error('Claude is closing')
@@ -265,6 +271,7 @@ export class ProviderRelay {
       this.disposed ||
       this.attachment === null ||
       (this.exitAnnounced && this.exitSentTo === this.attachment)
+    this.spool.beginCloseDrain()
     return this.stdoutPipe.drainForClose(ready, waitMs)
   }
 

@@ -24,6 +24,7 @@ import {
   getRemoteBrowserFrameCursor,
   getRemoteBrowserFrameStyle
 } from './remote-browser-frame-style'
+import { useAnswersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { RemoteBrowserLinkStatusBubble } from './remote-browser-link-status-bubble'
 import BrowserFind from '../assemble-chrome/find/BrowserFind'
 import type { RemoteBrowserPageFind } from './use-remote-browser-page-find'
@@ -37,10 +38,14 @@ import {
 } from '@/lib/browser/navigation/remote-browser-initial-open'
 import {
   canReconnectRemoteBrowserStream,
+  remoteBrowserStreamNotice,
   type RemoteBrowserStreamStatus
 } from './remote-browser-stream-status'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
+import type {
+  RemoteBrowserPaneNotice,
+  RemoteBrowserRuntimeTarget
+} from './remote-browser-page-input-model'
 import type { RemoteBrowserKeyboardProxyHandlers } from './remote-browser-page-input-params'
 import { useWorkspaceDocPageFileDrop } from '../navigate/browser-page-workspace-file-drop'
 import {
@@ -50,6 +55,13 @@ import {
 import { useBrowserAgentCursor } from '../agent-cursor/use-browser-agent-cursor'
 import { RemoteBrowserPageDriverOverlay } from './remote-browser-page-driver-overlay'
 import type { RemoteBrowserPageDriver } from './use-remote-browser-stream-viewer-state'
+
+function visibleBrowserError(
+  pane: RemoteBrowserPaneNotice | null,
+  stream: string | null
+): string | null {
+  return pane?.kind === 'direct' ? pane.text : (stream ?? pane?.text ?? null)
+}
 
 export function RemoteBrowserPageViewport({
   remoteViewportRef,
@@ -68,7 +80,7 @@ export function RemoteBrowserPageViewport({
   markupActive,
   onMarkupPortalContainerChange,
   browserTab,
-  remoteError,
+  paneNotice,
   streamStatus,
   certificateFailure,
   remotePageHandle,
@@ -109,7 +121,7 @@ export function RemoteBrowserPageViewport({
   markupActive: boolean
   onMarkupPortalContainerChange: (container: HTMLDivElement | null) => void
   browserTab: BrowserPageState
-  remoteError: string | null
+  paneNotice: RemoteBrowserPaneNotice | null
   streamStatus: RemoteBrowserStreamStatus
   certificateFailure: BrowserCertificateFailure | null
   remotePageHandle: RemoteBrowserPageHandle | null
@@ -132,6 +144,13 @@ export function RemoteBrowserPageViewport({
   annotateOverlays: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const teammateDevice = useAnswersAsTeammateDevice(
+    remotePageHandle?.environmentId ?? activeRuntimeEnvironmentId
+  )
+  const remoteError = visibleBrowserError(
+    paneNotice,
+    remoteBrowserStreamNotice(streamStatus, teammateDevice)
+  )
   // Why: runtimes predating browser.certificate-trust.v1 can't honor a proceed request, so hide "Proceed Anyway" until support is advertised.
   const remoteCertificateTrustSupported = useRuntimeEnvironmentCapability(
     certificateFailure?.challengeId ? remotePageHandle?.environmentId : null,
@@ -224,7 +243,6 @@ export function RemoteBrowserPageViewport({
             onPointerDown={handleRemotePointerDown}
             onPointerMove={handleRemotePointerMove}
             onPointerLeave={handleRemotePointerMove}
-            onPointerCancel={handleRemotePointerMove}
             onPointerUp={handleRemotePointerUp}
             onContextMenu={handleRemoteContextMenu}
             // Keyboard focus belongs to the proxy, so a Tab or a focus call on the frame lands there.
@@ -263,12 +281,14 @@ export function RemoteBrowserPageViewport({
                 ? t('auto.components.browser.pane.BrowserPane.b313a7275b', 'Opening remote browser')
                 : t('auto.components.browser.pane.BrowserPane.572046436a', 'Remote browser')}
             </div>
-            <div className="text-xs leading-5 text-muted-foreground">
-              {t(
-                'auto.components.browser.pane.BrowserPane.bbe8f15e83',
-                'This pane is rendered from the active runtime server.'
-              )}
-            </div>
+            {!teammateDevice && (
+              <div className="text-xs leading-5 text-muted-foreground">
+                {t(
+                  'auto.components.browser.pane.BrowserPane.bbe8f15e83',
+                  'This pane is rendered from the active runtime server.'
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -344,8 +364,10 @@ export function RemoteBrowserPageViewport({
         >
           <span>{remoteError}</span>
           {/* Client-placed pages refuse server screencasts; only a new server-placed page can render here.
-              A relayed WSL host's page streams from its paired machine, and the host can't place one itself. */}
+              A relayed WSL host's page streams from its paired machine, and the host can't place one itself.
+              A teammate's page never opens on the host. */}
           {remotePageHandle?.placement?.kind === 'client' &&
+          !teammateDevice &&
           !parseRelayedWslHostEnvironmentId(remotePageHandle.environmentId) ? (
             <ReopenBrowserPageOnServerButton
               browserPageId={browserTab.id}

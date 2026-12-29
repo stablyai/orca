@@ -268,7 +268,12 @@ export function useEditorPanelFileContentLoader({
             ? { ...readArgs, terminalArtifactGrantId: servedGrantId }
             : readArgs
           : null
-        const loaded = byteSource ? { ...result, byteSource } : result
+        const loaded = {
+          ...result,
+          ...(byteSource ? { byteSource } : {}),
+          // Why: a read for no tab stamps no save baseline, so a tab opened on this text must read again.
+          ...(liveTab ? {} : { isStale: true })
+        }
         if (liveTab?.language === 'markdown') {
           // Why: a rich view hands typing over late; the disk text would replace it there.
           flushClosingEditorBuffers(state, [id])

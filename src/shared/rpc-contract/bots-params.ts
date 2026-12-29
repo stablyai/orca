@@ -2,7 +2,7 @@ import { botTidyUp, patchTidyUp } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
-  BOT_AGENTS,
+  BotAgentSchema,
   botMemberSource,
   botSlackApps,
   withoutBotMember,
@@ -162,7 +162,7 @@ export const BotRoster = lazyZodSchema(() =>
  *  the host was away open the same one; the owner's starts ignore it. */
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
-    agent: z.enum(BOT_AGENTS).optional(),
+    agent: BotAgentSchema.optional(),
     newChatId: z.string().min(1).max(128).optional()
   })
 )
@@ -185,7 +185,6 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   Pick<
     Bot,
     | 'acceptedOffers'
-    | 'codeWorkTip'
     | 'handedPairedWorkspaces'
     | 'itemsSeen'
     | 'itemsCleared'
@@ -259,9 +258,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    codeWork,
+    questions,
     ...rest
   } = updates
-  const next: Bot = { ...bot, ...rest }
+  const next: Bot = {
+    ...bot,
+    ...rest,
+    ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
+    ...(questions !== undefined ? { questions: questions ?? undefined } : {})
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {

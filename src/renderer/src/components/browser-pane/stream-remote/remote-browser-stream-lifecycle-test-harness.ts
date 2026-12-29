@@ -50,6 +50,7 @@ export function createHarness(
   let viewportGate: Gate | null = null
   let tabShowGate: Gate | null = null
   let subscribeGate: Gate | null = null
+  let dialogAnswerGate: Gate | null = null
   let persistentSubscribeError: unknown = null
   const subscribeErrorQueue: unknown[] = []
   let subscribeAttempts = 0
@@ -78,6 +79,14 @@ export function createHarness(
         throw rpcError('browser_tab_not_found', 'Browser page was not found')
       }
       return { tab: { url: 'https://example.test/', title: 'Example' } }
+    }
+    if (
+      (method === 'browser.dialogAccept' || method === 'browser.dialogDismiss') &&
+      dialogAnswerGate
+    ) {
+      const gate = dialogAnswerGate
+      dialogAnswerGate = null
+      await gate.wait
     }
     if (method === 'browser.tabCreate') {
       return { browserPageId: 'page-1' }
@@ -236,7 +245,7 @@ export function createHarness(
       return subscribeAttempts
     },
     get errorLog(): (string | null)[] {
-      return statusLog.map(remoteBrowserStreamNotice)
+      return statusLog.map((status) => remoteBrowserStreamNotice(status))
     },
     get busyLog(): boolean[] {
       return statusLog.map(isRemoteBrowserStreamBusy)
@@ -283,6 +292,11 @@ export function createHarness(
     holdNextTabShow: (): Gate => {
       const gate = createGate()
       tabShowGate = gate
+      return gate
+    },
+    holdNextDialogAnswer: (): Gate => {
+      const gate = createGate()
+      dialogAnswerGate = gate
       return gate
     },
     holdNextSubscribe: (): Gate => {
