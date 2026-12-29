@@ -155,7 +155,7 @@ function findStaticChunkPath(
   return [start.fileName, targetFileName]
 }
 
-function describeImport(
+export function describeImport(
   root: OutputChunk,
   target: OutputChunk,
   byFileName: Map<string, OutputChunk>,
