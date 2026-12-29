@@ -13,6 +13,7 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import {
+  botPreviewFaceSignal,
   botPreviewFacts,
   botPreviewSignal,
   rankBotsForPreview,
@@ -287,7 +288,10 @@ export function BotCollapsedPreview({
         >
           <span className="relative block h-full" style={{ width: totalWidth }}>
             {renderedIndexes.map((index) => {
-              const { fact, key, signal } = ordered[index]!
+              const { fact, key } = ordered[index]!
+              // Paint from the face signal, not the ranking signal: unread
+              // outranks working for ordering but must not hide the ring.
+              const signal = botPreviewFaceSignal(fact)
               const isCurrent = index === currentIndex
               const cardOpen = key === openCardKey && openMenuKey === null
               return (

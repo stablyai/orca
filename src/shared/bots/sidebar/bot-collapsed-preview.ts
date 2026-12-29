@@ -19,6 +19,23 @@ export function botPreviewSignal(bot: BotPreviewFacts): BotPreviewSignal {
   return bot.status === 'working' || bot.status === 'monitoring' ? 'working' : null
 }
 
+/**
+ * The signal a collapsed face paints. Unlike botPreviewSignal (which ranks
+ * unread above working for ordering), a working bot keeps its working ring
+ * when its home chat is also unread: the collapsed strip has no unread
+ * indicator, so letting unread win would make a working bot look idle.
+ * Attention still takes precedence over working.
+ */
+export function botPreviewFaceSignal(bot: BotPreviewFacts): BotPreviewSignal {
+  if (bot.attention || botStatusNeedsAttention(bot.status)) {
+    return 'attention'
+  }
+  if (bot.status === 'working' || bot.status === 'monitoring') {
+    return 'working'
+  }
+  return bot.unread ? 'unread' : null
+}
+
 const PRIORITY = { attention: 0, unread: 1, working: 2 }
 
 /** Lower ranks first: Needs you, unread, working, then quiet; the folded faces and Agent Activity share it. */
