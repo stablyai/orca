@@ -279,13 +279,16 @@ export class BotItemsHost {
     }
     this.mailAgain = true
     this.mailing ??= (async () => {
-      while (this.mailAgain) {
-        this.mailAgain = false
-        await sendOwedBotItemMailOnce(store, this.deps.sendMail, warn)
+      try {
+        while (this.mailAgain) {
+          this.mailAgain = false
+          await sendOwedBotItemMailOnce(store, this.deps.sendMail, warn)
+        }
+      } finally {
+        // Clear before yielding so another caller can't join a pass that already finished.
+        this.mailing = null
       }
-    })().finally(() => {
-      this.mailing = null
-    })
+    })()
     return this.mailing
   }
 

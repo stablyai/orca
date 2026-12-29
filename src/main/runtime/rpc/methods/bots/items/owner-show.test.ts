@@ -99,6 +99,20 @@ async function callOwnerShow(
   return await method.handler(params, context as unknown as RpcContext)
 }
 
+it('delivers an owner comment written as the last empty mail pass finishes', async () => {
+  const store = openStore()
+  const { uid } = seedItem(store, 0)
+  const host = makeHost(store)
+  const items = host.store(false)
+  const pass = host.sendOwedMail()
+
+  const item = await items.get(uid)
+  await items.ownerComment(item!.uid, 'Go ahead', { kind: 'owner' })
+  expect(store.owedMail(0).mails).toHaveLength(1)
+  await Promise.all([pass, host.sendOwedMail()])
+  expect(store.owedMail(0).mails).toEqual([])
+})
+
 describe('bots.items.owner.show', () => {
   it('reads unanswered mail from the injected database even with a configured file', async () => {
     const db = new OrchestrationDb(':memory:')
