@@ -18,7 +18,7 @@ export const AUTOMATION_PROMPT_CACHE_STATS_METHOD = defineMethod({
   handler: async (_params, { runtime }): Promise<PromptCacheBreakdown> => {
     const runs = runtime.listAutomationRuns()
     const automations = automationPromptCacheSummaries(runtime.listAutomations(), runs)
-    const bots = new Map(runtime.bots.list().map((bot) => [bot.id, bot.name]))
+    const bots = new Map(runtime.parts.bots.records.list().map((bot) => [bot.id, bot.name]))
     return {
       rows: automationPromptCacheBreakdownRows(automations),
       items: automationPromptCacheItems(automations, (botId) => bots.get(botId) ?? null),
