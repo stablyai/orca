@@ -53,39 +53,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     reattach: result.isReattach ?? false
   })
   const settings = deps.getSettings?.()
-  const account = state.isDaemonHostSpawn
-    ? codexAccountOfSpawn({
-        spawn: state.spawnOptions,
-        preparedCodexHomePath: state.selectedCodexHomePath,
-        preparedAccount: state.codexLaunchAccount,
-        target: state.codexSelectionTarget
-      })
-    : null
-  recordCodexPaneAccountForSpawn({
-    ptyId: result.id,
-    isDaemonHostSpawn: state.isDaemonHostSpawn,
-    isReattach: result.isReattach === true,
-    account
-  })
-  const launch = state.codexResumeLaunch
-  const home = launch?.codexResumeHome
-  const session = launch?.providerSession
-  if (
-    !result.isReattach &&
-    !input.resumeArgvDropped &&
-    home?.transcriptPath &&
-    session?.transcriptPath === home.transcriptPath
-  ) {
-    // Local providers receive a direct home override. The daemon gets the final environment.
-    const confirmed =
-      codexHomePathsEqual(state.selectedCodexHomePath, home.codexHomePath) &&
-      (!state.isDaemonHostSpawn ||
-        (account && account.homeRoute === state.codexLaunchAccount?.homeRoute))
-    args.resumeProviderSession = confirmed ? session : { ...session, transcriptPath: undefined }
-    if (input.response.resumeProviderSession) {
-      input.response.resumeProviderSession = args.resumeProviderSession
-    }
-  }
+  const account = publishCodexLaunch(input)
   publishSpawnAccount(
     state,
     input.paneKey,
@@ -232,6 +200,45 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(input.paneKey)
   }
   return { kind: 'committed', result: input.response }
+}
+
+function publishCodexLaunch(input: PtySpawnCommitInput) {
+  const { state } = input
+  const { result, args } = state
+  const account = state.isDaemonHostSpawn
+    ? codexAccountOfSpawn({
+        spawn: state.spawnOptions,
+        preparedCodexHomePath: state.selectedCodexHomePath,
+        preparedAccount: state.codexLaunchAccount,
+        target: state.codexSelectionTarget
+      })
+    : null
+  recordCodexPaneAccountForSpawn({
+    ptyId: result.id,
+    isDaemonHostSpawn: state.isDaemonHostSpawn,
+    isReattach: result.isReattach === true,
+    account
+  })
+  const launch = state.codexResumeLaunch
+  const home = launch?.codexResumeHome
+  const session = launch?.providerSession
+  if (
+    !result.isReattach &&
+    !input.resumeArgvDropped &&
+    home?.transcriptPath &&
+    session?.transcriptPath === home.transcriptPath
+  ) {
+    // Local providers receive a direct home override. The daemon gets the final environment.
+    const confirmed =
+      codexHomePathsEqual(state.selectedCodexHomePath, home.codexHomePath) &&
+      (!state.isDaemonHostSpawn ||
+        (account && account.homeRoute === state.codexLaunchAccount?.homeRoute))
+    args.resumeProviderSession = confirmed ? session : { ...session, transcriptPath: undefined }
+    if (input.response.resumeProviderSession) {
+      input.response.resumeProviderSession = args.resumeProviderSession
+    }
+  }
+  return account
 }
 
 function markRendererScopedHiddenAtCommit(state: PtySpawnCommitState): void {
