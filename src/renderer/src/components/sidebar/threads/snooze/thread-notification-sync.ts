@@ -113,9 +113,9 @@ function queue(
     return
   }
   // A wake ends a snooze under the snooze's own revision, so only its own time says when it was chosen.
-  // One saved by an earlier version has no such time, and must not look newer than it is.
-  const saved = change.environment !== undefined
-  const chosenAt = change.chosenAt ?? (record || saved ? revision : Date.now())
+  // Records and wakes saved by earlier versions may not say; those never overrule the host.
+  const known = !!record || change.environment !== undefined
+  const chosenAt = change.chosenAt ?? (known ? record?.snoozeChangedAt : Date.now())
   const prior = pending.get(key)
   // A late save must not replace a queued wake before the host can enforce its revision.
   if (
@@ -203,6 +203,7 @@ function queue(
       typeof reply.revision === 'number' &&
       typeof reply.ageMs === 'number' &&
       until > Date.now() &&
+      chosenAt !== undefined &&
       Date.now() - chosenAt < reply.ageMs
     ) {
       raisedRevisions.set(key, { from: revision, to: reply.revision + 1 })

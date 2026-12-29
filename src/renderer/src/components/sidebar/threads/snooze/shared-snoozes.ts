@@ -36,10 +36,10 @@ export function shareSnoozes(
   // A tab in another window has left this one, so its thread is closed here.
   visitSnoozes(closed, add)
   try {
+    // First, so a failed write leaves other windows alerting rather than quiet for an ended snooze.
+    window.localStorage.removeItem(storageKey(profile))
     if (rows.length) {
       window.localStorage.setItem(storageKey(profile), JSON.stringify(rows))
-    } else {
-      window.localStorage.removeItem(storageKey(profile))
     }
   } catch {
     // Without storage, other windows alert as if nothing were snoozed.
