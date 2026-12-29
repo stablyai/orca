@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store/index'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
 import { localizedCreateException } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
@@ -67,6 +67,10 @@ export function useChecksPanelCreateReview(
   } = composer
   const { pushBeforeCreatePullRequest } = branchActions
   const handlePullRequestCreated = useChecksPanelCreatedReview(groups)
+  const panelShowsWorktree = useLatestHandler(
+    (worktreeId: string | null) =>
+      panel.mountedRef.current && panel.isPanelVisible && activeWorktreeId === worktreeId
+  )
 
   const createPullRequest = useCallback(
     async (stacked = false, generated?: PullRequestGenerationFields): Promise<void> => {
@@ -163,7 +167,6 @@ export function useChecksPanelCreateReview(
         // Read before linking changes the panel context key.
         const panelShowsReview = panel.mountedRef.current && isCurrentCreateRequest()
         if (result.ok) {
-          const foregroundWorktreeId = useAppStore.getState().activeWorktreeId
           const foreground = createdReviewIsForeground(activeWorktreeId, panelShowsReview)
           await handlePullRequestCreated(
             { provider: hostedReviewCreateProvider, number: result.number, url: result.url },
@@ -175,8 +178,7 @@ export function useChecksPanelCreateReview(
             createdReviewIsForeground(
               activeWorktreeId,
               panelShowsReview &&
-                panel.mountedRef.current &&
-                useAppStore.getState().activeWorktreeId === foregroundWorktreeId &&
+                panelShowsWorktree(activeWorktreeId) &&
                 (hostedReviewCreateProvider !== 'gitlab' ||
                   matchesCreatedGitLabReview(
                     panelContextKey,
@@ -272,6 +274,7 @@ export function useChecksPanelCreateReview(
       hostedReviewCreateProvider,
       hostedReviewCreation?.blockedReason,
       panel.mountedRef,
+      panelShowsWorktree,
       panelContextKey,
       prBase,
       prImageUploadPendingRef,
