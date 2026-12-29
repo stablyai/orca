@@ -32,6 +32,16 @@ const enter = async () => { const k = await q.win(); await k.press('Enter', 13);
 const boxes = () => js(`return [...document.querySelectorAll('[role=alert]')].filter(e=>e.offsetParent&&/Terminal exited/.test(e.innerText)).length`)
 const press = (n) => q.click(`const e=[...document.querySelectorAll('[role=alert]')].filter(e=>e.offsetParent&&/Terminal exited/.test(e.innerText)).flatMap(e=>[...e.querySelectorAll('button')]).find(b=>b.innerText.trim()===A.n);if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`, { n })
 const paneCount = () => js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).length`), noBox = async (ms) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(700)) if (await boxes() === 0) return true; return false }
+async function wslAgain({ P, T, open }) {
+  const [t, p] = P.find(([, , k]) => k === 'wsl'); let W = T.find((x) => x.kind === 'wsl')
+  for (const [how, stop] of [['distro running', false], ['distro stopped', true]]) {
+    if (stop) { const a = await open(t, p, 'wsl'), mark = 'OLDTWO' + Date.now().toString(36); await line('echo ' + mark); await sleep(12000); W = { ...a, t, p, kind: 'wsl', mark } } else { await openIt(p); await js(`g().setActiveTab?.(A.id);await zz(3000);return 1`, { id: W.id }); await sleep(8000) }
+    const r = end(W.shell, 0x40010004); log(r); if (!/ended True code 0x40010004/i.test(r)) throw new Error('SETUP: the shell was not ended with that code'); if (stop) { log('stop ' + q.wsl('--terminate', D)); await sleep(2000); if (q.running().split(',').includes(D)) throw new Error('SETUP: the distro did not stop') }
+    for (let i = 0; i < 80 && !(await boxes()); i++) await sleep(700); if (!(await boxes())) throw new Error('SETUP: no box'); const from = new Date(Date.now() - 500).toISOString(); log('Restart ' + await press('Restart')); await sleep(15000); await q.shot(`again-${stop ? 'stopped' : 'running'}`)
+    if (stop) { const c = await q.click(`const b=[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&b.innerText.trim()==='Start'&&/is stopped/.test(b.parentElement?.innerText+(b.parentElement?.parentElement?.innerText??'')));if(!b)return null;const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`); log(`distro runs after Restart: ${q.running().split(',').includes(D)}; Start ${c}`); await sleep(20000); await q.shot('again-started') }
+    const s = (await buffer()) ?? await text(); verdict(`WSL tab, ${how}: ${stop ? 'Restart, then Start' : 'Restart'} gives a working shell`, await answers().catch(String) === true, (await text()).slice(-300)); verdict(`WSL tab, ${how}: the old text is there`, s.includes(W.mark), s.slice(-500)); const l = shells(from).filter((y) => y.name === 'wsl.exe'), n = await tabs(p); verdict(`WSL tab, ${how}: one new shell, same tab`, l.length === 1 && n.filter(([i]) => i === W.id).length === 1, { shells: l, tabs: n })
+  }
+}
 async function cancelled({ P, T, open }) {
   await sleep(12000); const of = (k) => T.find((x) => x.kind === k), W = of('wsl'), S = of('powershell'), kindOf = (l, k) => l.filter((y) => k === 'wsl' ? y.name === 'wsl.exe' : /^(powershell|pwsh)\.exe$/.test(y.name))
   const kill = (x, t) => { const r = end(x, 0x40010004); log(`${t}: ${r}`); if (!/ended True code 0x40010004/i.test(r)) throw new Error('SETUP: the shell was not ended with that code') }
@@ -63,6 +73,7 @@ async function one(messages = false) {
     const b = await open(`${t}, kill`, p, kind); const e1 = end(b.shell, 1); log(e1); if (!/ended True code 0x1$/.test(e1)) throw new Error('SETUP: the shell was not ended with code 1: ' + e1); const g2 = await gone(p, b.id); verdict(`3 ${t}: a kill with code 1 closes it`, g2 !== null, { ms: g2, screen: g2 === null ? (await text()).slice(-300) : null }); await q.shot(`kill-${kind}`)
   }
   const T = []; for (const [t, p, kind] of P) { const a = await open(t, p, kind), mark = `OLDLINE${kind}${w}`; await line(`echo ${mark}`); await line(kind === 'wsl' ? 'while :; do date +tick-%s; sleep 5; done' : 'while($true){"tick-"+(Get-Date -UFormat %s);sleep 5}'); await sleep(8000); const s = await text(); log(`${t} on screen ${J(s.slice(-500))}`); if (!s.includes(mark)) throw new Error('SETUP: no old line in ' + t); T.push({ t, p, kind, mark, ...a }) }
+  if (messages === 'wsl again') return wslAgain({ P, T, open })
   if (messages === 'cancelled') return cancelled({ w, WIN, U, P, T, open })
   await sleep(12000); const before = {}; for (const x of T) before[x.t] = await tabs(x.p); log('tabs before ' + J(before)); await q.shot('before')
   for (const x of T) { const r = end(x.shell, 0x40010004); log(`${x.t}: ${r}`); if (!/ended True code 0x40010004/i.test(r)) throw new Error('SETUP: the shell was not ended with that code') }
