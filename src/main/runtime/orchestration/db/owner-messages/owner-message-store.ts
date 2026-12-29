@@ -139,23 +139,25 @@ export class OwnerMessageStore extends OrchestrationStore {
   listOpen(maxBytes: number): { messages: OwnerMessage[]; omitted: number } {
     const messages: OwnerMessage[] = []
     let bytes = 0
-    let omitted = 0
+    let open = 0
     const rows = this.db
       .prepare(
-        `SELECT ${COLUMNS} FROM owner_messages WHERE closed_at IS NULL ORDER BY created_at, rowid`
+        `SELECT ${COLUMNS},
+           (SELECT COUNT(*) FROM owner_messages WHERE closed_at IS NULL) AS open_count
+         FROM owner_messages WHERE closed_at IS NULL ORDER BY created_at, rowid`
       )
       .iterate()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COLUMNS names every column of OwnerMessageRow.
-    for (const row of rows as Iterable<OwnerMessageRow>) {
+    for (const row of rows as Iterable<OwnerMessageRow & { open_count: number }>) {
+      open = Number(row.open_count)
       const message = toMessage(row)
       bytes += Buffer.byteLength(JSON.stringify(message))
-      if (omitted > 0 || bytes > maxBytes) {
-        omitted += 1
-      } else {
-        messages.push(message)
+      if (bytes > maxBytes) {
+        break
       }
+      messages.push(message)
     }
-    return { messages, omitted }
+    return { messages, omitted: open - messages.length }
   }
 
   listOpenOf(author: OwnerMessageAuthor, kind: OwnerMessageKind): OwnerMessage[] {
