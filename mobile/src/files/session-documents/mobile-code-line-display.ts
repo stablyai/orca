@@ -33,7 +33,10 @@ export function mobileCodeLinePrefixBudget(
   while (index < charCap) {
     const code = text.codePointAt(index) ?? 0
     const step = code > 0xffff && index + 2 <= limit ? 2 : 1
-    const glyphColumns = terminalDisplayWidth(text.slice(index, index + step))
+    const glyphColumns =
+      code !== 9 && code >= 0x20 && code < 0x7f
+        ? 1
+        : terminalDisplayWidth(text.slice(index, index + step))
     const nextColumns =
       code === 9
         ? (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS
