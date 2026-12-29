@@ -259,7 +259,6 @@ declare module 'orca/chat' {
   // `max` people reply with the number or the words, also to allow, deny or stop. A plugin may play
   // buttons, for example with reactions: then `Press.id` is the id of the reaction. The same press may
   // come again, also after a restart.
-  // This part may change: no app that wants its answer within seconds has used it yet.
 
   export interface Limits {
     buttons?: ButtonLimits
