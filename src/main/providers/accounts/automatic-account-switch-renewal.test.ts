@@ -568,6 +568,38 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
   }
 })
 
+it.each([
+  ['resumes on a saved account with room', {}, 22, 1],
+  ['waits while that account is paused', { pausedAccounts: { codex: ['b'] } }, 22, 0],
+  ['waits while its usage is unknown', {}, undefined, 0],
+  ['waits with automatic switching off', { automaticAccountSwitching: false }, 22, 0]
+])('after a restart lost a manual pick, a stopped chat %s', async (_, patch, used, sends) => {
+  const t = await start('codex', ['a', 'b'], 'a', {})
+  t.enable()
+  await t.stop(SESSION, UNTIL, NOW, true)
+  t.updateSettings({
+    activeCodexManagedAccountId: 'b',
+    activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} },
+    automaticAccountSwitchFloors: { codex: NOW + 500 },
+    ...patch
+  })
+  await t.sweep()
+  t.setClock(NOW + 150_000)
+  if (used !== undefined) {
+    t.readLive(used, UNTIL)
+  }
+  // A chat still busy after its turn is skipped, which would hide the check under test.
+  await eventually(() => expect(t.host.usageLimitContinue['deps'].agentBusy?.(SESSION)).toBe(false))
+  await eventually(async () => {
+    await t.sweep()
+    expect(t.sends()).toBe(sends)
+  })
+  await t.sweep()
+  expect(t.sends()).toBe(sends)
+  expect(t.record().launchedAccount?.accountId).toBe(sends ? 'b' : 'a')
+  expect(t.active()).toBe('b')
+})
+
 it.each(['codex', 'claude'] as const)(
   'excludes a refused early %s retry on its own account from repeat switches',
   async (provider) => {

@@ -45,7 +45,8 @@ export function isNativeChatRecallActive(
 export function nativeChatSentPrompts(source: NativeChatRecallSource): NativeChatSentPrompt[] {
   const prompts: NativeChatSentPrompt[] = []
   const push = (id: string, text: string): void => {
-    const prompt = text.trim()
+    // A removed image marker can leave blank lines above the text.
+    const prompt = text.trimEnd().replace(/^(?:[ \t]*\r?\n)+/, '')
     if (prompt === '') {
       return
     }
