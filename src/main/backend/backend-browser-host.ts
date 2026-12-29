@@ -54,13 +54,12 @@ export async function readBrowserHostSnapshot(
     const { id, repoId, hostId } = value
     snapshot.workspace = { selector, lookup, value: { id, repoId, hostId } }
   }
-  if (
-    command === 'browserTabCreate' ||
-    (!selector &&
-      !needsList &&
-      page &&
-      (currentPageAutomationCommand()?.page === page || livePages?.has(page)))
-  ) {
+  if (!selector && !needsList && page && currentPageAutomationCommand()?.page === page) {
+    // Empty, not absent: main must fail at once when the page is gone, never wake or wait for it.
+    snapshot.tabs = []
+    return snapshot
+  }
+  if (command === 'browserTabCreate' || (!selector && !needsList && page && livePages?.has(page))) {
     return snapshot
   }
   const bar = host.readBrowserTabBar?.(value?.id) ?? []
