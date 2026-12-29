@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { botProjectBindingRows, toggleBotProjectBinding } from './bot-project-binding-model'
+import {
+  botProjectBindingIsStandalone,
+  botProjectBindingRows,
+  toggleBotProjectBinding
+} from './bot-project-binding-model'
 
 const projects = [{ id: 'a' }]
 
@@ -11,6 +15,8 @@ describe('bot project binding model', () => {
       ['project', 'a']
     ])
     expect(rows[0]).toBeDefined()
+    expect(botProjectBindingIsStandalone(['missing'])).toBe(false)
+    expect(botProjectBindingIsStandalone([])).toBe(true)
   })
 
   it('replaces the single binding on hosts without multi-Project support', () => {

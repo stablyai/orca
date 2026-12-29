@@ -124,7 +124,11 @@ describe('bots.update Project binding authorization', () => {
   })
 
   it('lets the owner’s own terminal change the Project binding', async () => {
-    const current = makeTestBot({ id: 'bot-1', projectId: 'proj-a' })
+    const current = makeTestBot({
+      id: 'bot-1',
+      projectId: 'proj-a',
+      projectSecretGrants: ['DEPLOY_KEY']
+    })
     const update = vi.fn(async (_id: string, fn: (bot: typeof current) => object | null) => {
       const updates = fn(current)
       return updates ? { ...current, ...updates, updatedAt: 2 } : current

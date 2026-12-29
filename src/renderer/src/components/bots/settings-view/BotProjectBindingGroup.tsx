@@ -26,6 +26,7 @@ import { Switch } from '@/components/ui/switch'
 import { BotProjectMark } from '../workspaces/BotProjectPicker'
 import { SettingsInsetRow } from './BotSettingsRows'
 import {
+  botProjectBindingIsStandalone,
   botProjectBindingRows,
   botProjectDeclaredSecrets,
   toggleBotProjectBinding
@@ -49,6 +50,7 @@ export function BotProjectBindingGroup({
   const [pendingIds, setPendingIds] = useState<string[] | null>(null)
   const pendingSeq = useRef(0)
   const boundIds = pendingIds ?? botProjectIds(bot)
+  const standalone = botProjectBindingIsStandalone(boundIds)
   const boundKey = boundIds.join('\0')
   const boundRows = botProjectBindingRows(boundIds, projects)
   const boundProjects = boundRows.flatMap((row) => (row.kind === 'project' ? [row.project] : []))
@@ -111,11 +113,7 @@ export function BotProjectBindingGroup({
       <SettingsInsetRow
         icon={<FolderKanban />}
         title={t('bots.settingsView.project', 'Project')}
-        detail={
-          boundProjects.length === 0
-            ? t('bots.settingsView.standaloneBot', 'None (standalone)')
-            : undefined
-        }
+        detail={standalone ? t('bots.settingsView.standaloneBot', 'None (standalone)') : undefined}
         wrapEnd="select"
         end={
           <Popover open={open} onOpenChange={setOpen}>
@@ -123,7 +121,7 @@ export function BotProjectBindingGroup({
               <Button variant="outline" size="xs">
                 <Plus className="size-3.5" />
                 <span>
-                  {boundProjects.length === 0
+                  {standalone
                     ? t('bots.new.linkProject', 'Link to a project')
                     : t('bots.new.addProject', 'Add project…')}
                 </span>
@@ -155,9 +153,7 @@ export function BotProjectBindingGroup({
                       <span className="flex-1 truncate text-muted-foreground">
                         {t('bots.new.projectStandalone', 'None (standalone)')}
                       </span>
-                      {boundIds.length === 0 ? (
-                        <Check className="size-3.5 text-foreground" />
-                      ) : null}
+                      {standalone ? <Check className="size-3.5 text-foreground" /> : null}
                     </CommandItem>
                     {availableProjects.map((project) => {
                       const selected = boundIds.includes(project.id)

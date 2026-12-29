@@ -5,6 +5,11 @@ export type BotProjectBindingRow<Project> =
   | { kind: 'project'; id: string; project: Project }
   | { kind: 'missing'; id: string }
 
+/** True only when no Project binding exists; an unresolved bound id still counts as bound. */
+export function botProjectBindingIsStandalone(boundIds: readonly string[]): boolean {
+  return boundIds.length === 0
+}
+
 /** Bound Project rows in saved order, keeping unresolved ids so they can be removed on their own. */
 export function botProjectBindingRows<Project extends { id: string }>(
   boundIds: readonly string[],
