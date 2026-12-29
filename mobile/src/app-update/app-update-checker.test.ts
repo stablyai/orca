@@ -22,6 +22,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
     ],
     multiSet: async () => {},
     setItem: async () => {},
+    removeItem: async () => {},
     getItem: async () => null
   }
 }))
@@ -290,8 +291,10 @@ describe('createAppUpdateChecker', () => {
     const stop = checker.start()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(checker.getSnapshot().available).toBeNull()
+    expect(checker.getSnapshot().lastCheckedAt).toBeNull()
     expect(undismissedAppUpdate(checker.getSnapshot())).toBeNull()
-    expect(saveCheck).toHaveBeenCalledWith(9_000, null)
+    expect(saveCheck).toHaveBeenCalledWith(null, null)
+    expect(stored.lastCheckedAt).toBeNull()
     expect(stored.latest).toBeNull()
 
     expect(await checker.checkNow()).toBe('failed')
@@ -360,7 +363,8 @@ describe('createAppUpdateChecker', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(checker.getSnapshot().available).toBeNull()
     expect(undismissedAppUpdate(checker.getSnapshot())).toBeNull()
-    expect(saveCheck).toHaveBeenCalledWith(9_000, null)
+    expect(saveCheck).toHaveBeenNthCalledWith(1, null, null)
+    expect(saveCheck).toHaveBeenNthCalledWith(2, 10_000, null)
     expect(stored.latest).toBeNull()
     stop()
   })

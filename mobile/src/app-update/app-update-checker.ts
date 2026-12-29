@@ -136,7 +136,7 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
         deps.source !== null &&
         stored.latest !== null &&
         !sourceAcceptsUpdate(deps.source, stored.latest)
-      prefs = incompatibleLatest ? { ...stored, latest: null } : stored
+      prefs = incompatibleLatest ? { ...stored, lastCheckedAt: null, latest: null } : stored
       // A stored check time ahead of the clock (clock since corrected) or a release cached by a
       // different channel means this channel should check promptly.
       const now = deps.now()
@@ -147,7 +147,7 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
       loadedDone = true
       publish()
       if (incompatibleLatest) {
-        return deps.saveCheck(checkedAt, null).catch(() => {})
+        return deps.saveCheck(null, null).catch(() => {})
       }
       return undefined
     })

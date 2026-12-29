@@ -62,7 +62,10 @@ export async function loadAppUpdatePreferences(): Promise<AppUpdatePreferences> 
 export async function saveAppUpdateCheck(checkedAt: number | null, latest: KnownAppUpdate | null) {
   const latestValue = latest ? JSON.stringify(latest) : ''
   if (checkedAt === null) {
-    await AsyncStorage.setItem(LATEST_KEY, latestValue)
+    await Promise.all([
+      AsyncStorage.removeItem(LAST_CHECKED_AT_KEY),
+      AsyncStorage.setItem(LATEST_KEY, latestValue)
+    ])
     return
   }
   await AsyncStorage.multiSet([

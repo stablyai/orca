@@ -58,12 +58,17 @@ export function AppUpdateCard(props: {
   useEffect(() => {
     reduced.value = reduceMotion
   }, [reduced, reduceMotion])
+  const onHeightChangeRef = useRef(onHeightChange)
+  useEffect(() => {
+    onHeightChangeRef.current = onHeightChange
+  }, [onHeightChange])
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
       cancelAnimation(translateX)
+      onHeightChangeRef.current?.(0)
     }
   }, [translateX])
 
@@ -216,6 +221,14 @@ export function AppUpdateCard(props: {
                 <Text style={styles.updateLabel}>{t('home.appUpdateCard.update', 'Update')}</Text>
               </View>
             </Pressable>
+            {Platform.OS === 'web' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={dismissLabel}
+                style={styles.webDismissButton}
+                onPress={commitDismiss}
+              />
+            ) : null}
           </Animated.View>
         </GestureDetector>
       </MotionView>
@@ -268,5 +281,14 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     borderRadius: radii.control,
     backgroundColor: colors.translucentFill
   },
-  updateLabel: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' }
+  updateLabel: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
+  webDismissButton: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    opacity: 0
+  }
 }))
