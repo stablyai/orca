@@ -351,7 +351,3 @@ function assertCommitted(
     throw new Error('relay pairing recovery install was not authoritatively committed')
   }
 }
-
-export function resetMobileRelayPairingRecoveryForTests(): void {
-  recoveryPromise = null
-}

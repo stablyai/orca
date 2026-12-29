@@ -14,4 +14,6 @@ export type BrowserGuestMetadata = {
   errorPage: boolean
   loadError: BrowserLoadError | null
   hasCertificateFailure: boolean
+  /** The last in-page change kept its session entry, as replaceState does on scroll or while typing. */
+  replacedEntry?: boolean
 }
