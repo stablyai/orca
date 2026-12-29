@@ -51,6 +51,8 @@ type PendingLookup = {
   targetRef: WindowWorkspaceRef
   directions: (1 | -1)[]
   released: boolean
+  /** The pick passed an end of the local list, so other windows' tabs can change it. */
+  wrapped: boolean
   fallbackItem?: RecentTabSwitcherItem
 }
 
@@ -165,6 +167,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         otherWindowTabs,
         targetRef?.hostId
       )
+      let wrapped = false
       const selectedKey = current?.items[current.selectedIndex]?.key ?? null
       if (model) {
         const currentIndex =
@@ -176,6 +179,10 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
           currentIndex,
           direction
         )
+        wrapped = selectedIndex !== currentIndex + direction
+        if (pendingRef.current && wrapped) {
+          pendingRef.current.wrapped = true
+        }
         setSwitcherState({
           items: model.items,
           selectedIndex,
@@ -201,7 +208,8 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
           targetWorktreeId,
           targetRef,
           directions: [direction],
-          released: false
+          released: false,
+          wrapped
         }
         void window.api.ownership
           .listOtherWindowTabs()
@@ -284,11 +292,12 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
 
   const commit = useCallback((): void => {
     const current = switcherRef.current
-    if (pendingRef.current) {
-      if (!pendingRef.current.released) {
-        pendingRef.current.released = true
+    const pending = pendingRef.current
+    if (pending && (pending.wrapped || !current)) {
+      if (!pending.released) {
+        pending.released = true
         if (current) {
-          pendingRef.current.fallbackItem = current.items[current.selectedIndex]
+          pending.fallbackItem = current.items[current.selectedIndex]
           setSwitcherState(null)
         }
       }
@@ -296,6 +305,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
     }
     if (current) {
       openGenerationRef.current += 1
+      pendingRef.current = null
       setSwitcherState(null)
       const selected = current.items[current.selectedIndex]
       if (selected) {
