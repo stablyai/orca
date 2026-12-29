@@ -1,4 +1,3 @@
-import { TerminalHandleStaleError, TerminalNotWritableError } from '../terminal-write-error'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { assertAgentPromptRequestActive, waitForAgentPromptPromise } from './agent-prompt-signals'
 import type {
@@ -22,7 +21,7 @@ export class AgentPromptWritability {
 
   assertGeneration(ptyId: string, expected: number): void {
     if (this.host.getLifecycleGeneration(ptyId) !== expected) {
-      throw new TerminalHandleStaleError('terminal_handle_stale')
+      throw new Error('terminal_handle_stale')
     }
   }
 
@@ -35,7 +34,7 @@ export class AgentPromptWritability {
       current.ptyId !== expected.ptyId ||
       current.processIncarnation !== expected.processIncarnation
     ) {
-      throw new TerminalHandleStaleError('terminal_handle_stale')
+      throw new Error('terminal_handle_stale')
     }
   }
 
@@ -54,11 +53,11 @@ export class AgentPromptWritability {
       this.assertGeneration(ptyId, generation)
       this.host.assertHandleTargetsPty(handle, ptyId)
       if (incarnationId != null && this.host.getPty(ptyId)?.incarnationId !== incarnationId) {
-        throw new TerminalHandleStaleError('terminal_handle_stale')
+        throw new Error('terminal_handle_stale')
       }
       this.assertExpectedBinding(handle, options.expectedBinding)
       if (this.host.isStopRequested(ptyId)) {
-        throw new TerminalNotWritableError('terminal_not_writable')
+        throw new Error('terminal_not_writable')
       }
     }
     const beforeWrite = async (signal: AbortSignal): Promise<void> => {

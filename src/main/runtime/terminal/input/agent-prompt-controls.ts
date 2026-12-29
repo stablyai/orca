@@ -1,4 +1,3 @@
-import { TerminalNotWritableError } from '../terminal-write-error'
 import type { ReadTerminalWaitPermissionInputs } from '../wait/terminal-wait-permission-inputs'
 import type { TerminalInputHolds } from '../wait/terminal-input-holds'
 import { AgentPromptActivities } from './agent-prompt-activities'
@@ -119,7 +118,7 @@ export function createAgentPromptControls(
     const live = records.getLivePtyForHandle(handle)
     const ptyId = live?.pty.ptyId ?? records.getLiveLeafForHandle(handle).leaf.ptyId
     if (!ptyId) {
-      throw new TerminalNotWritableError('terminal_not_writable')
+      throw new Error('terminal_not_writable')
     }
     const generation = getLifecycleGeneration(ptyId)
     const incarnationId = live?.pty.incarnationId ?? getPty(ptyId)?.incarnationId

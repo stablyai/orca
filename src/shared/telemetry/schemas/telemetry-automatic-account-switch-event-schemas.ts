@@ -195,6 +195,9 @@ const terminalHolds = {
     'new_input',
     'submit_withheld',
     'send_permission',
+    'send_permission_title',
+    'send_permission_hook',
+    'send_permission_screen',
     'send_plugin_denied',
     'send_not_writable',
     'send_after_enter',
@@ -206,9 +209,6 @@ export type TerminalHoldReason = (typeof terminalHoldReasons)[number]
 export function isTerminalHoldReason(value?: string): value is TerminalHoldReason {
   return terminalHoldReasons.some((reason) => value === reason)
 }
-const permissionSources = ['title_or_lifecycle', 'hook', 'screen'] as const
-export type PermissionSource = (typeof permissionSources)[number]
-export type TerminalHoldReporter = (reason: TerminalHoldReason, source?: PermissionSource) => void
 export type TerminalMoveOutcome =
   | { outcome: 'unmoved'; reason: TerminalHoldReason; reasonText?: string }
   | { outcome: 'moved'; continued: false; reason: TerminalHoldReason }
@@ -228,12 +228,10 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
           ...terminalHoldReasons
         ])
         .optional(),
-      permission_source: z.enum(permissionSources).optional(),
       result: automaticAccountSwitchContinuedResultSchema,
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()
-    .refine(({ permission_source, reason }) => !permission_source || reason === 'send_permission')
     .refine(({ surface, result, reason }) => {
       if (surface === 'chat') {
         return !reason || reason === 'person_or_newer_work' || reason === 'continue_failed'

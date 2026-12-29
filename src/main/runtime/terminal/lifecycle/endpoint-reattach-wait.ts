@@ -1,4 +1,3 @@
-import { TerminalHandleStaleError } from '../terminal-write-error'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { MainDaemonAttachments } from './main-daemon-attachments'
 import type { PtyLifecycleGenerations } from './pty-lifecycle-generations'
@@ -35,7 +34,7 @@ export class EndpointReattachWait {
     }
     // Input held for one process must not reach a process that replaced it under the same id.
     if (this.generations.of(ptyId) !== generation) {
-      throw new TerminalHandleStaleError('terminal_handle_stale')
+      throw new Error('terminal_handle_stale')
     }
   }
 

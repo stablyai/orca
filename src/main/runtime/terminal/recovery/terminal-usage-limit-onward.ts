@@ -1,6 +1,5 @@
 import {
   isTerminalHoldReason,
-  type PermissionSource,
   type TerminalHoldReason,
   type TerminalMoveOutcome
 } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
@@ -251,7 +250,7 @@ export async function moveLimitedTerminalPane(args: {
   deadline: number
   isCurrent?: () => boolean
   canContinue?: () => boolean
-}): Promise<TerminalMoveOutcome & { permissionSource?: PermissionSource }> {
+}): Promise<TerminalMoveOutcome> {
   const { adapter, pane, account, limit, mover, deps, deadline, isCurrent } = args
   const terminal = adapter.terminal!
   const target = terminal.hostAccount()
@@ -260,7 +259,7 @@ export async function moveLimitedTerminalPane(args: {
   if (target === account || isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)) {
     return { outcome: 'unmoved', reason: 'target_unavailable' }
   }
-  let hold: { reason: TerminalHoldReason; permissionSource?: PermissionSource } | undefined
+  let hold: TerminalHoldReason | undefined
   let recovered: 'foreground_retry_recovered' | undefined
   let finish: ((accepted: boolean) => void) | undefined | null
   const moveResult = await mover.movePane(adapter.provider, terminal, pane, {
@@ -271,8 +270,8 @@ export async function moveLimitedTerminalPane(args: {
     },
     target,
     worker: args.worker,
-    onHold: (reason, permissionSource) => {
-      hold ??= { reason, permissionSource }
+    onHold: (reason) => {
+      hold ??= reason
     },
     onRecovered: () => {
       recovered = 'foreground_retry_recovered'
@@ -291,9 +290,9 @@ export async function moveLimitedTerminalPane(args: {
     const key = moveResult.reason
     const reason = isTerminalHoldReason(key)
       ? key === 'create_failed' && hold
-        ? hold.reason
+        ? hold
         : key
-      : (hold?.reason ?? restartHolds[key])
+      : (hold ?? restartHolds[key])
     return {
       outcome: 'unmoved',
       reason,
@@ -324,10 +323,11 @@ export async function moveLimitedTerminalPane(args: {
   if (continued) {
     return { outcome: 'moved', continued: true, reason: recovered }
   }
-  if (accepted?.ok && hold) {
-    return { outcome: 'moved', continued: false, ...hold }
-  }
-  const reason = accepted && !accepted.ok ? 'followup_timeout' : 'send_failed'
+  const reason = !accepted
+    ? 'send_failed'
+    : !accepted.ok
+      ? 'followup_timeout'
+      : (hold ?? 'send_failed')
   return { outcome: 'moved', continued: false, reason }
 }
 

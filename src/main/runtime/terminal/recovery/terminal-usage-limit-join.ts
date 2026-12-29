@@ -280,10 +280,9 @@ export async function continueLimitedTerminal(
       hop,
       outcome.outcome === 'moved' && outcome.continued,
       outcome.reason,
-      deps.now() - turnEndedAt,
-      outcome.permissionSource
+      deps.now() - turnEndedAt
     )
   }
-  const { reason: _telemetry, permissionSource: _source, ...result } = outcome
+  const { reason: _telemetry, ...result } = outcome
   return result
 }

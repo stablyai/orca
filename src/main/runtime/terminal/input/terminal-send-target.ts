@@ -1,4 +1,3 @@
-import { TerminalNotWritableError } from '../terminal-write-error'
 import type { TerminalRecords } from '../records/terminal-records-contract'
 
 export type TerminalSendTarget = {
@@ -23,13 +22,13 @@ export function resolveTerminalSendTarget(
   const live = records.getLivePtyForHandle(handle)
   if (live) {
     if (!live.pty.connected) {
-      throw new TerminalNotWritableError('terminal_not_writable')
+      throw new Error('terminal_not_writable')
     }
     return { ptyId: live.pty.ptyId, paneOnly: false }
   }
   const { leaf } = records.getLiveLeafForHandle(handle)
   if (!leaf.writable || !leaf.ptyId) {
-    throw new TerminalNotWritableError('terminal_not_writable')
+    throw new Error('terminal_not_writable')
   }
   return { ptyId: leaf.ptyId, paneOnly: true }
 }

@@ -1,14 +1,10 @@
-import type { TerminalHoldReporter } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 /** Deliver text the startup command cannot carry: stdin prompts, long/multiline text and reused terminals.
  * Reuse worker readiness and sendTerminalAgentPrompt for serialized, generation-fenced bracketed paste and per-agent Enter timing across local, WSL and SSH. */
 
-import { PluginHookDeniedError } from '../../../../plugins/hooks/plugin-hook-dispatch'
-import {
-  AgentPromptBlockedError,
-  TerminalHandleStaleError,
-  TerminalNotWritableError
-} from '../../../terminal/terminal-write-error'
 import { randomUUID } from 'node:crypto'
+import { PluginHookDeniedError } from '../../../../plugins/hooks/plugin-hook-dispatch'
+import { AgentPromptBlockedError } from '../../../terminal/input/agent-prompt-permission-hold'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
@@ -114,7 +110,7 @@ export async function writePrePastePrefix(args: {
 /** Report whether text reached the pane without failing an already-running launch.
  * A stalled post-write verification still means delivered; reporting not-delivered invites a duplicate turn. */
 export async function deliverTerminalAgentLaunchPrompt(args: {
-  onHold?: TerminalHoldReporter
+  onHold?: (reason: TerminalHoldReason) => void
   runtime: TerminalPromptRuntime
   handle: string
   agent: TuiAgent
@@ -242,16 +238,25 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     if (!ready) {
       args.onHold?.('launch_unready')
     } else if (args.onHold) {
+      const code = error instanceof Error ? error.message : undefined
       if (submitted) {
         args.onHold('send_after_enter')
-      } else if (error instanceof AgentPromptBlockedError) {
-        args.onHold('send_permission', error.source)
       } else if (error instanceof PluginHookDeniedError) {
         args.onHold('send_plugin_denied')
-      } else if (error instanceof TerminalHandleStaleError) {
+      } else if (code === 'agent_prompt_blocked') {
+        const source = error instanceof AgentPromptBlockedError && error.source
+        args.onHold(source ? `send_permission_${source}` : 'send_permission')
+      } else if (code === 'terminal_handle_stale') {
         args.onHold('launch_binding')
+      } else if (
+        code === 'terminal_not_writable' ||
+        code === 'terminal_not_found' ||
+        code === 'terminal_gone' ||
+        code === 'terminal_exited'
+      ) {
+        args.onHold('send_not_writable')
       } else {
-        args.onHold(error instanceof TerminalNotWritableError ? 'send_not_writable' : 'send_failed')
+        args.onHold('send_failed')
       }
     }
     console.warn(

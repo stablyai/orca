@@ -1,4 +1,4 @@
-import type { TerminalHoldReporter } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
@@ -39,7 +39,7 @@ export type WorktreeStartupReadinessHost = {
 }
 
 export type StartupFollowupPromptOptions = {
-  onHold?: TerminalHoldReporter
+  onHold?: (reason: TerminalHoldReason) => void
   signal?: AbortSignal
   assertContinuation?: () => void
   manualContinuation?: { unconfirmed: () => void }

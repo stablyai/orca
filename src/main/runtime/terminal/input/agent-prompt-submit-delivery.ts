@@ -1,4 +1,3 @@
-import { TerminalNotWritableError } from '../terminal-write-error'
 import {
   AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS,
   getAgentPromptSubmitDelayMs,
@@ -124,7 +123,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
         }
         renderGate = args.rearmRenderGate()
         if (!args.writePaste()) {
-          throw new TerminalNotWritableError('terminal_not_writable')
+          throw new Error('terminal_not_writable')
         }
         pasteAttempt += 1
         pasteWrites += 1
@@ -135,9 +134,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
       }
     }
     if (!args.writeSubmit()) {
-      throw args.suffixFailureError != null
-        ? new Error(args.suffixFailureError)
-        : new TerminalNotWritableError('terminal_not_writable')
+      throw new Error(args.suffixFailureError ?? 'terminal_not_writable')
     }
     const enteredAt = Date.now()
     args.onSubmitWritten?.()

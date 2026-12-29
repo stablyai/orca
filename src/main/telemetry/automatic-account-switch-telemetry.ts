@@ -3,7 +3,6 @@
 
 import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
 import type {
-  PermissionSource,
   TerminalMoveOutcome,
   AutomaticAccountSwitchAttemptProps,
   AutomaticAccountSwitchContinuedReason,
@@ -192,7 +191,6 @@ export function trackAutomaticAccountSwitchContinued(args: {
   onwardCause?: AutomaticAccountSwitchAttemptProps['onward_cause']
   result: AutomaticAccountSwitchContinuedResult
   reason?: AutomaticAccountSwitchContinuedReason
-  permissionSource?: PermissionSource
   recoverMs?: number
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
@@ -208,7 +206,6 @@ export function trackAutomaticAccountSwitchContinued(args: {
       ...(args.onwardCause && { onward_cause: args.onwardCause }),
       result: args.result,
       ...(args.reason && { reason: args.reason }),
-      ...(args.permissionSource && { permission_source: args.permissionSource }),
       ...(needsRecover
         ? { recover_ms_bucket: bucketAutomaticSwitchRecoverMs(args.recoverMs ?? 0) }
         : {})
@@ -223,15 +220,13 @@ export function trackTerminalSwitchContinued(
   hop: number,
   continued: boolean,
   reason: TerminalMoveOutcome['reason'],
-  recoverMs: number,
-  permissionSource?: PermissionSource
+  recoverMs: number
 ): void {
   trackAutomaticAccountSwitchContinued({
     provider,
     surface: 'terminal',
     hop,
     result: continued ? 'turn_started' : 'not_continued',
-    permissionSource,
     ...(reason && { reason }),
     ...(continued ? { recoverMs } : {})
   })

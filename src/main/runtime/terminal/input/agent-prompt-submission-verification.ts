@@ -1,4 +1,3 @@
-import { AgentPromptBlockedError, TerminalHandleStaleError } from '../terminal-write-error'
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type {
@@ -16,7 +15,7 @@ export const AGENT_PROMPT_STALLED_ERROR = 'agent_prompt_stalled'
 
 export type AgentPromptActivity = Readonly<{
   generation: number
-  permissionSource?: AgentPromptBlockedError['source']
+  permissionSource?: 'title' | 'hook' | 'screen'
   permissionSequence: number
   workingSequence: number
   /** Hook turn start, pinned across same-state pings and available without a window/title. */
@@ -257,13 +256,13 @@ function assertSamePromptGeneration(
   current: AgentPromptActivity
 ): void {
   if (current.generation !== baseline.generation) {
-    throw new TerminalHandleStaleError('terminal_handle_stale')
+    throw new Error('terminal_handle_stale')
   }
 }
 
 function assertPromptNotBlocked(baseline: AgentPromptActivity, current: AgentPromptActivity): void {
   if (current.status === 'permission' || current.permissionSequence > baseline.permissionSequence) {
-    throw new AgentPromptBlockedError(current.permissionSource)
+    throw new Error('agent_prompt_blocked')
   }
 }
 

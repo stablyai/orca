@@ -1,4 +1,3 @@
-import { AgentPromptBlockedError } from '../terminal-write-error'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
 
 /** Opt-in permission holds re-read the writer's predicate until clear, exit or abort; the writer owns binding validity. */
@@ -11,6 +10,12 @@ export class AgentPromptPermissionReturnedError extends Error {
   constructor() {
     super('agent_prompt_blocked')
     this.name = 'AgentPromptPermissionReturnedError'
+  }
+}
+
+export class AgentPromptBlockedError extends Error {
+  constructor(readonly source: AgentPromptActivity['permissionSource']) {
+    super('agent_prompt_blocked')
   }
 }
 

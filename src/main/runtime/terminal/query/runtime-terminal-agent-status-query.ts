@@ -1,4 +1,3 @@
-import { TerminalHandleStaleError, TerminalNotWritableError } from '../terminal-write-error'
 import {
   detectAgentStatusFromTitle,
   isQuarterCircleSpinnerOnlyAgentTitle
@@ -178,16 +177,16 @@ export class RuntimeTerminalAgentStatusQuery {
     const pty = this.deps.getLivePty(handle)
     if (pty) {
       if (!pty.pty.connected) {
-        throw new TerminalNotWritableError('terminal_gone')
+        throw new Error('terminal_gone')
       }
       return pty.pty.ptyId
     }
     const { leaf } = this.deps.getLiveLeaf(handle)
     if (getTerminalState(leaf) !== 'running') {
-      throw new TerminalNotWritableError('terminal_exited')
+      throw new Error('terminal_exited')
     }
     if (!leaf.ptyId) {
-      throw new TerminalNotWritableError('terminal_gone')
+      throw new Error('terminal_gone')
     }
     return leaf.ptyId
   }
@@ -197,7 +196,7 @@ export class RuntimeTerminalAgentStatusQuery {
       return
     }
     // Delayed process evidence belongs to the original PTY; retain stale-handle refusal semantics.
-    throw new TerminalHandleStaleError('terminal_handle_stale')
+    throw new Error('terminal_handle_stale')
   }
 
   /** `displayClear` projects the snapshot as display shows it; evidence callers omit it. */
@@ -232,7 +231,7 @@ export class RuntimeTerminalAgentStatusQuery {
     const live = this.deps.getLivePty(handle)
     if (live) {
       if (!live.pty.connected || live.pty.ptyId !== expectedPtyId) {
-        throw new TerminalNotWritableError('terminal_not_writable')
+        throw new Error('terminal_not_writable')
       }
       const pty = { pty: getPtyDisplayRecord(live.pty, displayClear) }
       const primaryLeaf = this.deps.getPrimaryLeaf(live.pty.ptyId)
@@ -264,13 +263,13 @@ export class RuntimeTerminalAgentStatusQuery {
 
     const leaf = getLeafDisplayRecord(this.deps.getLiveLeaf(handle).leaf, displayClear)
     if (getTerminalState(leaf) !== 'running') {
-      throw new TerminalNotWritableError('terminal_exited')
+      throw new Error('terminal_exited')
     }
     if (!leaf.ptyId) {
-      throw new TerminalNotWritableError('terminal_gone')
+      throw new Error('terminal_gone')
     }
     if (leaf.ptyId !== expectedPtyId) {
-      throw new TerminalNotWritableError('terminal_not_writable')
+      throw new Error('terminal_not_writable')
     }
     const title = getLatestAgentCandidateTitleInfo(
       { title: leaf.paneTitle, updatedAt: leaf.paneTitleUpdatedAt },
