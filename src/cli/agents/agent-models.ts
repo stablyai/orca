@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { z } from 'zod'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
@@ -14,7 +15,6 @@ import {
 } from '#shared/execution-host/execution-host'
 import { readOrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
-import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { errorMessage } from '#shared/errors/error-message'
 import { getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -34,6 +34,8 @@ const CatalogHostStatus = z.object({
   runtimeId: z.string(),
   capabilities: z.array(z.string()).optional()
 })
+
+type CatalogMethod = 'agentSession.modelCatalog' | 'preflight.agentModels'
 
 async function modelWorkspace({ flags, client, cwd }: HandlerContext) {
   let selector: string | undefined
@@ -65,7 +67,7 @@ async function modelWorkspace({ flags, client, cwd }: HandlerContext) {
   if (!selector) {
     return undefined
   }
-  const response = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+  const response = await client.call('worktree.show', {
     worktree: selector,
     matchFolderWorkspaces: true
   })
@@ -82,7 +84,10 @@ async function modelWorkspace({ flags, client, cwd }: HandlerContext) {
   return response
 }
 
-async function modelCatalogRequest(ctx: HandlerContext, agent: TuiAgent) {
+async function modelCatalogRequest(
+  ctx: HandlerContext,
+  agent: TuiAgent
+): Promise<{ method: CatalogMethod; params: Record<string, unknown>; runtimeId: string }> {
   const workspace = await modelWorkspace(ctx)
   if (workspace) {
     const { worktree } = workspace.result
@@ -137,13 +142,13 @@ function listedCatalog(agent: string, catalog: AgentSessionModelCatalogResult) {
 
 async function readModelCatalogResponse(
   client: HandlerContext['client'],
-  method: string,
+  method: CatalogMethod,
   params: Record<string, unknown>,
   runtimeId: string
 ) {
   const deadline = Date.now() + AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS
   const callOnce = (timeoutMs: number) =>
-    client.call<AgentSessionModelCatalogResult>(method, params, {
+    client.call<RpcResultByMethod[CatalogMethod]>(method, params, {
       timeoutMs,
       requestSelection: {
         paramsForStatus: (raw) => {

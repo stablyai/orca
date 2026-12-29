@@ -6,8 +6,6 @@ import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
-type ChatRenameResult = { name: string | null; applied: boolean }
-
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
   'chat rename': async ({ flags, client, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
@@ -27,7 +25,7 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
     const reference = normalizeAgentReference(rawSessionId)
     const sessionId = parseOrcaSessionAddress(reference) ?? reference
     const result = await client
-      .call<ChatRenameResult>('agentSession.rename', { sessionId, name })
+      .call('agentSession.rename', { sessionId, name })
       .catch((error: unknown) => {
         throw explainRenameRefusal(error, sessionId)
       })

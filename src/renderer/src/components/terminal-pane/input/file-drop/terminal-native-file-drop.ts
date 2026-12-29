@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../../../shared/file-access/wsl-paths'
+import { holdTerminalPaneMount } from '../../layout/split/terminal-pane-split-request-routing'
 import { openWorktreeScopedToast } from '@/lib/worktree-scoped-toast'
 import { reportTerminalDropUploadSkipsAndFailures } from './terminal-drop-upload-report'
 import { describeDropWorkspaceIfInactive } from './terminal-drop-workspace-label'
@@ -13,13 +14,23 @@ import { toLocalWslDropPath } from './terminal-drop-local-wsl'
 import type { LocalWslDropTarget } from './terminal-drop-local-wsl'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 
-export async function deliverNativeTerminalFileDrop(
-  args: NativeDropFlowArgs & {
-    owner: ReturnType<typeof captureTerminalDropTransportOwner>
-    worktreeId: string
-    localWslDrop: LocalWslDropTarget | null
+type NativeDropDeliveryArgs = NativeDropFlowArgs & {
+  owner: ReturnType<typeof captureTerminalDropTransportOwner>
+  worktreeId: string
+  localWslDrop: LocalWslDropTarget | null
+}
+
+export async function deliverNativeTerminalFileDrop(args: NativeDropDeliveryArgs): Promise<void> {
+  // Parking the hidden pane mid-upload would drop the transport its paths are for.
+  const releaseMount = holdTerminalPaneMount(args.tabId, args.worktreeId)
+  try {
+    await deliverToMountedPane(args)
+  } finally {
+    releaseMount()
   }
-): Promise<void> {
+}
+
+async function deliverToMountedPane(args: NativeDropDeliveryArgs): Promise<void> {
   const {
     manager,
     paneTransports,

@@ -23,6 +23,9 @@ export function isMathDelimiterSpace(char: string | undefined): boolean {
   return char === undefined || /^[ \t\r\n]$/.test(char)
 }
 
+/** Chinese, Japanese and Korean text, with its marks, quotes and dashes: no space parts it from a `$`. */
+const CJK_TEXT = /[\u2010-\u2027\u2E80-\uD7FF\uF900-\uFFEF]/
+
 /** A `$` before whitespace, or a price suffix after a digit (`100$,`), does not open math. Opening
  *  brackets, `_` and a TeX command's `\` after the digit still start math (`2$(x)$`, `3$\pi$`). */
 export function rejectsSingleDollarOpen(
@@ -33,8 +36,7 @@ export function rejectsSingleDollarOpen(
     isMathDelimiterSpace(next) ||
     (next !== undefined &&
       isDigit(previous?.charCodeAt(0) ?? -1) &&
-      /\p{P}/u.test(next) &&
-      !'([{_\\'.includes(next))
+      (CJK_TEXT.test(next) || (/\p{P}/u.test(next) && !'([{_\\'.includes(next))))
   )
 }
 
@@ -118,7 +120,7 @@ const isDigit = (code: number): boolean => code >= 48 && code <= 57
 const isAsciiLetter = (code: number): boolean => (code | 32) >= 97 && (code | 32) <= 122
 
 /** Shell variables, prices and route params (`users.$id`, `routes/$slug`, `($locale)`) stay literal:
- *  math rarely ends in `./(` right before a name, so a closer there is a path. */
+ *  math rarely ends in `./(` or CJK text right before a name, so that `$` belongs to the name. */
 export function rejectsSingleDollarClose(
   previous: string | undefined,
   next: string | undefined
@@ -127,7 +129,9 @@ export function rejectsSingleDollarClose(
   return (
     isMathDelimiterSpace(previous) ||
     isDigit(code) ||
-    (previous !== undefined && './('.includes(previous) && (isAsciiLetter(code) || next === '_'))
+    (previous !== undefined &&
+      ('./('.includes(previous) || CJK_TEXT.test(previous)) &&
+      (isAsciiLetter(code) || next === '_' || next === '{'))
   )
 }
 

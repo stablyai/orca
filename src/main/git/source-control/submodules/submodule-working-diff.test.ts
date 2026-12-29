@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getDiff } from '../diffs/file-diff'
@@ -88,6 +88,48 @@ it('shows actual child edits and deletions after the submodule HEAD moves', asyn
     'new.txt': ['', 'new local file\n'],
     'deleted.txt': ['delete baseline\n', '']
   })
+})
+
+it('keeps the rename source when a conflict replaces the submodule range row', async () => {
+  await git(child, ['mv', 'range.txt', 'moved.txt'])
+  await commit(child, 'rename')
+  await git(child, ['checkout', '-qb', 'incoming'])
+  await writeFile(join(child, 'moved.txt'), 'incoming\n')
+  await git(child, ['add', 'moved.txt'])
+  await commit(child, 'incoming')
+  await git(child, ['checkout', '-q', '-'])
+  await writeFile(join(child, 'moved.txt'), 'range A\nours\n')
+  await git(child, ['add', 'moved.txt'])
+  await commit(child, 'ours')
+  await expect(
+    git(child, [
+      '-c',
+      'user.name=Submodule Fixture',
+      '-c',
+      'user.email=fixture@example.invalid',
+      'merge',
+      '--no-commit',
+      'incoming'
+    ])
+  ).rejects.toMatchObject({ code: 1 })
+
+  await writeFile(join(child, 'moved.txt'), 'partial resolution\n')
+  const status = await getSubmoduleStatus(parent, 'vendor', { includeLineStats: false })
+  expect(status.entries).toMatchObject([
+    {
+      path: 'moved.txt',
+      oldPath: 'range.txt',
+      area: 'unstaged',
+      conflictKind: 'both_modified',
+      conflictStatus: 'unresolved'
+    }
+  ])
+  const [entry] = status.entries
+  expect(
+    await getDiff(parent, `vendor/${entry.path}`, false, false, {
+      oldPath: `vendor/${entry.oldPath}`
+    })
+  ).toMatchObject({ originalContent: 'range A\n', modifiedContent: 'partial resolution\n' })
 })
 
 it('shows the checked-out commit, not a deletion, for a changed file outside the sparse checkout', async () => {
@@ -224,3 +266,20 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     })
   }
 )
+
+it('reports an unreadable commit range apart from the complete working rows', async () => {
+  const missingCommit = '1'.repeat(40)
+  await git(parent, ['update-index', '--cacheinfo', `160000,${missingCommit},vendor`])
+  await writeFile(join(child, 'working.txt'), 'working local edit\n')
+  const edited = await getSubmoduleStatus(parent, 'vendor', { includeLineStats: false })
+  expect(edited.entries.map((entry) => entry.path)).toEqual(['working.txt'])
+  expect(edited.submoduleRangeReadError).toContain(missingCommit)
+
+  await git(child, ['checkout', '-q', '--', 'working.txt'])
+  const reverted = await getSubmoduleStatus(parent, 'vendor', { includeLineStats: false })
+  expect(reverted.entries).toEqual([])
+  expect(reverted.readError).toBeUndefined()
+  expect(reverted.submoduleRangeReadError).toContain(missingCommit)
+  const staged = await getSubmoduleStatus(parent, 'vendor', { staged: true })
+  expect(staged.readError).toContain(missingCommit)
+})

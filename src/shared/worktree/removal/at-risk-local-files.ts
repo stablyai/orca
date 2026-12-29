@@ -8,6 +8,8 @@ export type WorktreeAtRiskLocalFiles = {
   paths?: string[]
   /** False when a time or size cap or a failure cut the check short, so more files may be at risk. */
   complete: boolean
+  /** Tracked edits are among them or could not be ruled out: uncommitted work, not ignored files. */
+  trackedEdits?: true
   /** The checkout's orca.yaml names an Archive script its removal won't run; absent on older hosts. */
   archiveHookOnlyInCheckout?: true
 }

@@ -1,11 +1,13 @@
+import type { OpenAiSpeechKeyStatus } from '#shared/rpc-contract/speech/speech-rpc-results'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { OPENAI_SPEECH_KEY_MAX_LENGTH } from '../../shared/rpc-contract/speech/speech-params'
 import { readApiKeyFromStdin } from '../arguments/stdin-api-key'
-
-type OpenAiSpeechKeyStatus = { configured: boolean; protection: string | null }
 
 function formatKeyStatus(status: OpenAiSpeechKeyStatus): string {
   if (!status.configured) {
@@ -29,15 +31,22 @@ export function readOpenAiKeyFromStdin(
   )
 }
 
+type OpenAiKeyMethod = Extract<TypedReplyMethod, `speech.openAiKey.${string}`>
+
+export async function callOpenAiKeyMethod<Method extends OpenAiKeyMethod>(
+  client: Pick<HandlerContext['client'], 'call'>,
+  method: Method,
+  ...rest: ParamsThen<RpcSendParams<Method>>
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
 export async function callOpenAiKeyMethod(
   client: Pick<HandlerContext['client'], 'call'>,
   method: string,
   params?: { apiKey: string }
-): Promise<RuntimeRpcSuccess<OpenAiSpeechKeyStatus>> {
+): Promise<RuntimeRpcSuccess<unknown>> {
   try {
     return params === undefined
-      ? await client.call<OpenAiSpeechKeyStatus>(method)
-      : await client.call<OpenAiSpeechKeyStatus>(method, params)
+      ? await client.call<unknown>(method)
+      : await client.call<unknown>(method, params)
   } catch (error) {
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
       throw new RuntimeClientError(

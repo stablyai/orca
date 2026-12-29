@@ -7,7 +7,9 @@ import type {
   RunApprovedWorktreeSetupArgs,
   RunApprovedWorktreeSetupResult
 } from '../../../../shared/worktree/create-types'
+import type { RuntimeWindowPart } from '../../../runtime/window-ownership/runtime-window-part'
 import type { WorkspaceCreationsPart } from '../../../runtime/workspaces/creation/workspace-creations-part'
+import type { WorkspaceLookupsPart } from '../../../runtime/workspaces/catalog/workspace-lookups-part'
 import { runApprovedCreatedWorktreeSetup } from '../../../runtime/workspaces/creation/created-worktree-approved-setup'
 import {
   addWorktreeCreatePhaseAttributes,
@@ -53,7 +55,12 @@ type WorktreeCreateHost = {
 }
 
 export async function finalizeCreatedWorktreeOwnership(
-  runtime: Pick<WorktreeIpcContext['runtime'], 'resolveWorkspaceIdentity' | 'windowOwnership'>,
+  runtime: {
+    parts: {
+      catalog: Pick<WorkspaceLookupsPart, 'resolveWorkspaceIdentity'>
+      window: Pick<RuntimeWindowPart, 'windowOwnership'>
+    }
+  },
   workspaceCreation: Pick<WorkspaceCreationsPart, 'noteWorkspaceCreated'>,
   host: Pick<WorktreeCreateHost, 'resolveSenderWindow' | 'ownerOf' | 'sendToSenderWindow'>,
   sender: Electron.WebContents,
@@ -64,14 +71,14 @@ export async function finalizeCreatedWorktreeOwnership(
   await workspaceCreation.noteWorkspaceCreated(
     worktree.hostId === hostId ? worktree : { ...worktree, hostId }
   )
-  runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
-  const createdWorkspace = runtime.resolveWorkspaceIdentity(worktree.id, hostId)
+  runtime.parts.window.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
+  const createdWorkspace = runtime.parts.catalog.resolveWorkspaceIdentity(worktree.id, hostId)
   const senderWindow = host.resolveSenderWindow(sender)
   const creatorWindowKey = senderWindow?.windowKey ?? MAIN_WINDOW_KEY
   const isSecondarySidebar = senderWindow?.kind === 'workspace' || senderWindow?.kind === 'bot'
   if (isSecondarySidebar && host.ownerOf(createdWorkspace) !== creatorWindowKey) {
     try {
-      await runtime.windowOwnership.claim(
+      await runtime.parts.window.windowOwnership.claim(
         {
           kind: 'workspace',
           hostId,
@@ -132,7 +139,7 @@ export function registerWorktreeCreateHandlers(
             fromExistingBranch: typeof args.baseBranch === 'string' && args.baseBranch.length > 0,
             isFolder: isFolderRepo(repo)
           })
-          const creation = runtime.workspaceLifecycle?.openCreate({
+          const creation = runtime.parts.workspaces.workspaceLifecycle?.openCreate({
             creationId: args.creationId,
             repoId: repo.id,
             keyOf: (worktreeId) => workspaceLifecycleKey(getRepoExecutionHostId(repo), worktreeId)

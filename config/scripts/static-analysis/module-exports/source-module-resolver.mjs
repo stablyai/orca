@@ -42,13 +42,30 @@ export function createSourceModuleResolver(files, manifests) {
       return target
     }
     const extension = path.posix.extname(target)
-    const stem = target.slice(0, target.length - extension.length)
-    const candidates = [
-      ...(TYPESCRIPT_SPELLINGS[extension] ?? []).map((ext) => stem + ext),
-      ...EXTENSIONS.map((ext) => target + ext),
-      ...EXTENSIONS.map((ext) => `${target}/index${ext}`)
-    ]
-    return candidates.find((candidate) => files.has(candidate)) ?? null
+    const spellings = TYPESCRIPT_SPELLINGS[extension]
+    if (spellings) {
+      const stem = target.slice(0, -extension.length)
+      for (const ext of spellings) {
+        if (files.has(stem + ext)) {
+          return stem + ext
+        }
+      }
+    }
+    for (const base of [target, `${target}/index`]) {
+      for (const ext of EXTENSIONS) {
+        if (files.has(base + ext)) {
+          return base + ext
+        }
+      }
+    }
+    return null
+  }
+  const resolved = new Map()
+  const resolveFile = (target) => {
+    if (!resolved.has(target)) {
+      resolved.set(target, asFile(target))
+    }
+    return resolved.get(target)
   }
   const asPackageFile = (specifier) => {
     const [scope, name, ...rest] = specifier.split('/')
@@ -60,17 +77,17 @@ export function createSourceModuleResolver(files, manifests) {
     const entry = found.exports?.[subpath]
     const declared = typeof entry === 'string' ? entry : (entry?.['orca-source'] ?? entry?.default)
     const target = declared ?? (subpath === '.' ? (found.main ?? 'index.js') : subpath)
-    return asFile(path.posix.join(found.directory, target.replace(/^(?:\.\/)?dist\//, 'src/')))
+    return resolveFile(path.posix.join(found.directory, target.replace(/^(?:\.\/)?dist\//, 'src/')))
   }
   return (importer, request) => {
     const specifier = request.replace(/\?.*$/, '')
     if (specifier.startsWith('.')) {
-      return asFile(path.posix.join(path.posix.dirname(importer), specifier))
+      return resolveFile(path.posix.join(path.posix.dirname(importer), specifier))
     }
     const alias = ALIAS.exec(specifier)
     if (alias) {
-      return asFile(`${aliasBase(importer, alias[1])}/${alias[2]}`)
+      return resolveFile(`${aliasBase(importer, alias[1])}/${alias[2]}`)
     }
-    return specifier.startsWith('@') ? asPackageFile(specifier) : asFile(specifier)
+    return specifier.startsWith('@') ? asPackageFile(specifier) : resolveFile(specifier)
   }
 }

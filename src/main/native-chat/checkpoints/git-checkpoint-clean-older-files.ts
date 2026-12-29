@@ -16,7 +16,7 @@ const HASH_MAX_BYTES = 512 * 1024 * 1024
 
 /**
  * Returns those of the untracked `files` that existed before the checkpoint without being in it, and
- * those whose age is unknown because the host cannot open their name.
+ * those whose age is unknown because the host cannot open their name or the checkpoint has no time.
  * A folder the checkpoint does not know that holds one is the user's, so its other older files count
  * too, even with the content of a checkpoint file. Only if the restore wrote that file back is its
  * older copy taken for the file itself, moved here by the agent.
@@ -25,8 +25,18 @@ export type FindOlderFiles = (files: readonly string[]) => Promise<Set<string>>
 
 type StatedFile = { baseDir: string; relPath: string; hostPath: string; stats: Stats }
 
-function existedBefore(stats: Stats, capturedAtMs: number, wslDistro: string | undefined): boolean {
-  if (!(stats.isFile() || stats.isSymbolicLink()) || stats.mtimeMs >= capturedAtMs) {
+function mayHaveExistedBefore(
+  stats: Stats,
+  capturedAtMs: number | null,
+  wslDistro: string | undefined
+): boolean {
+  if (!(stats.isFile() || stats.isSymbolicLink())) {
+    return false
+  }
+  if (capturedAtMs === null) {
+    return true
+  }
+  if (stats.mtimeMs >= capturedAtMs) {
     return false
   }
   if (stats.ctimeMs < capturedAtMs) {
@@ -67,8 +77,8 @@ export function createOlderFilesFinder(input: {
   allCtxs: readonly SeededRestoreContext[]
   /** Prepended to the given files to make them relative to the top level. */
   pathPrefix: string
-  /** When the checkpoint was taken; without it no file counts as older. */
-  capturedAtMs: number | undefined
+  /** When the checkpoint was taken; null when unknown, so any file may be older. */
+  capturedAtMs: number | null | undefined
   /** Config that makes Git write files the way the restore does. */
   gitArgs: readonly string[]
 }): FindOlderFiles | undefined {
@@ -240,7 +250,7 @@ export function createOlderFilesFinder(input: {
         unknown.map((file) => `${pathPrefix}${file}`),
         (relPath) => found.add(relPath.slice(pathPrefix.length))
       )
-    ).filter(({ stats }) => existedBefore(stats, capturedAtMs, wslDistro))
+    ).filter(({ stats }) => mayHaveExistedBefore(stats, capturedAtMs, wslDistro))
     const { copies, moved } = await findCheckpointCopies(older)
     const copiesOfUnmoved: string[] = []
     await forEachFile(older, (entry) => {

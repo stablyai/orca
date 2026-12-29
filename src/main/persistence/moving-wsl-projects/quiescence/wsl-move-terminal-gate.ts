@@ -1,11 +1,11 @@
 // Never end work automatically; missing daemon evidence blocks rather than guessing a pane is restorable.
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import {
   MAX_ORCAD_MIGRATION_SCROLLBACK_SNAPSHOTS,
   MAX_ORCAD_MIGRATION_SCROLLBACK_TOTAL_BYTES
-} from '../../../../shared/orcad-migration/orcad-migration-scrollback'
-import type { WslMoveBlockingChat } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT } from '../../../../shared/terminal/replay/terminal-scrollback-limits'
+} from '#shared/orcad-migration/orcad-migration-scrollback'
+import type { WslMoveBlockingChat } from '#shared/wsl-move/wsl-move-driver-types'
+import { TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT } from '#shared/terminal/replay/terminal-scrollback-limits'
 import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
 export type WslMovePaneFacts = {

@@ -71,7 +71,7 @@ export async function preflightCleanAndSeedLiveLfs(input: {
   }
 }
 
-/** Discover exact non-LFS untracked paths and atomically move them into `backup` (never deleting unbacked saves). */
+/** Discover exact non-LFS untracked paths and atomically move them into `backup` (never deleting unbacked saves). Returns whether Git should look again. */
 export async function cleanByAtomicMove(input: {
   target: CheckpointGitTarget
   longPaths: readonly string[]
@@ -95,7 +95,7 @@ export async function cleanByAtomicMove(input: {
   if (attrPaths.length > 0) {
     await input.syncLiveAttributes?.(attrPaths)
   }
-  let movedAny = false
+  let lookAgain = false
   for (const candidate of targets) {
     // Per file: the search took a while, and a sibling worktree can hold the same names.
     await input.assertFolderHolds?.()
@@ -107,11 +107,12 @@ export async function cleanByAtomicMove(input: {
     if (outcome === 'changed' && !keptFolderTargets.has(candidate)) {
       throw new Error(`Untracked file was modified after rewind started: ${candidate}`)
     }
-    if (outcome === 'moved') {
-      movedAny = true
+    // Windows can call a file missing that Git still lists, as behind a Linux symlink.
+    if (outcome === 'moved' || outcome === 'missing') {
+      lookAgain = true
     }
   }
-  return movedAny
+  return lookAgain
 }
 
 /** Clean untracked non-LFS paths when restoring without a rollback backup. */
@@ -180,12 +181,12 @@ export async function runRestoreCleanPasses(input: {
 }): Promise<void> {
   await input.recreateWorkspace()
   if (input.backup) {
-    let moved = await cleanByAtomicMove({ ...input, backup: input.backup })
-    for (let pass = 1; pass < 4 && moved; pass++) {
+    let lookAgain = await cleanByAtomicMove({ ...input, backup: input.backup })
+    for (let pass = 1; pass < 4 && lookAgain; pass++) {
       await input.recreateWorkspace()
-      moved = await cleanByAtomicMove({ ...input, backup: input.backup })
+      lookAgain = await cleanByAtomicMove({ ...input, backup: input.backup })
     }
-    if (moved) {
+    if (lookAgain) {
       await input.recreateWorkspace()
       const remaining = await discoverCleanTargetsPreservingLfs({
         ...input,

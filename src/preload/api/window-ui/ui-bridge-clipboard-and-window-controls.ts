@@ -5,6 +5,11 @@ import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agen
 import { ipcRenderer, webFrame } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
+  clipboardWriteRevision,
+  notePreloadClipboardWrite,
+  trackClipboardWrite
+} from '../clipboard-write-revision'
+import {
   richMarkdownContextMenuCommandChannel,
   richMarkdownContextMenuTargetChannel,
   plainTextContextMenuTargetChannel,
@@ -12,7 +17,7 @@ import {
   type RichMarkdownContextMenuTableTarget
 } from '../../../shared/editor/markdown/rich-markdown-context-menu'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
-import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { TerminalSurfaceCloseNotice } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
 import type {
@@ -26,13 +31,6 @@ import type {
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import type { PreloadApi } from '../../api-types'
-
-let clipboardRevision = 0
-
-function trackClipboardWrite<T>(write: Promise<T>): Promise<T> {
-  clipboardRevision++
-  return write
-}
 
 export const uiClipboardAndWindowControlsApi = {
   onOpenDiffFromMobile: (
@@ -60,8 +58,8 @@ export const uiClipboardAndWindowControlsApi = {
     ) => callback(data)
     return subscribeToIpc('ui:openDiffFromMobile', listener)
   },
-  onCloseTerminal: (callback: (target: TerminalSurfaceCloseTarget) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, target: TerminalSurfaceCloseTarget) =>
+  onCloseTerminal: (callback: (target: TerminalSurfaceCloseNotice) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, target: TerminalSurfaceCloseNotice) =>
       callback(target)
     return subscribeToIpc('ui:closeTerminal', listener)
   },
@@ -146,7 +144,7 @@ export const uiClipboardAndWindowControlsApi = {
   },
   readClipboardImageThumbnail: (): Promise<ClipboardImageThumbnail | null> =>
     ipcRenderer.invoke('clipboard:readImageThumbnail'),
-  clipboardWriteRevision: () => clipboardRevision,
+  clipboardWriteRevision,
   writeClipboardText: (text: string): Promise<void> =>
     trackClipboardWrite(ipcRenderer.invoke('clipboard:writeText', text)),
   /** For a secret: cleared from the clipboard after a minute if it's still there. */
@@ -165,7 +163,7 @@ export const uiClipboardAndWindowControlsApi = {
   },
   performNativeSelectionAction: async (action: AppMenuSelectionAction): Promise<boolean> => {
     if (action === 'copy') {
-      clipboardRevision++
+      notePreloadClipboardWrite()
     }
     try {
       return (await ipcRenderer.invoke('ui:performNativeSelectionAction', action)) === true

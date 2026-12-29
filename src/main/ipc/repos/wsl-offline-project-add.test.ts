@@ -28,10 +28,10 @@ const DISTRO_FOLDER = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
 })
-afterEach(() => {
+afterEach(async () => {
   Object.defineProperty(process, 'platform', platform)
   resetWslBridgeOfflineForTests()
-  closeTestStores()
+  await closeTestStores()
 })
 
 it('saves a distro folder only while the bridge is online, and still finds it afterwards', async () => {

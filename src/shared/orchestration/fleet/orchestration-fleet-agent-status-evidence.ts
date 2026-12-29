@@ -59,6 +59,8 @@ export type FleetAgentStatusEvidence = {
   /** Replay restamps delivery past transient-clear watermarks: use it for order, never staleness. */
   deliveredAt: number
   activity: FleetAgentActivity
+  /** When this read's host last found the process behind a stale finished turn still running. */
+  processConfirmedAt?: number
 }
 
 /** Explicit unidentifiable workers prevent missing handles from matching every row. */

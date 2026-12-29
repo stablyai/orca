@@ -1,6 +1,6 @@
 // A paired computer's terminals stop retrying once access is gone; its other calls stay retryable.
 import { expect, it, vi } from 'vitest'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import type { DelegatedPhoneGrantCache } from './delegated-phone-grant-cache'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { RelayLink } from './mobile-desktop-relay-link'
@@ -8,12 +8,12 @@ import { relayRefusalCode } from './relayed-access-refusal'
 import { openRelayedPhoneSocket } from './relayed-phone-socket'
 import { RuntimeClientHostWatch } from './runtime-client-host-watch'
 
-vi.mock('../../../shared/remote-runtime/remote-runtime-passthrough-socket', () => ({
+vi.mock('#shared/remote-runtime/remote-runtime-passthrough-socket', () => ({
   openRemoteRuntimePassthroughSocket: async () => {
     throw new RemoteRuntimeClientError('unauthorized', 'revoked')
   }
 }))
-vi.mock('../../../shared/remote-runtime/pairing/paired-runtime-connection', () => ({
+vi.mock('#shared/remote-runtime/pairing/paired-runtime-connection', () => ({
   pairedRuntimeConnectionFromOffer: () => ({})
 }))
 

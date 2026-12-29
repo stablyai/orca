@@ -31,7 +31,9 @@ export type AgentModelCatalogServiceDeps = AgentModelCatalogWorkspaceDeps & {
 }
 
 export type AgentModelCatalogSource = (() => boolean) & {
-  bind?: (record: AgentSessionRecord) => void
+  startupSpawned?: () => void
+  startupDefault?: Promise<(fingerprint: string) => boolean>
+  bind?: (record: AgentSessionRecord, passiveRelayRebind?: boolean) => void
   release?: () => void
 }
 
@@ -54,7 +56,8 @@ export type AgentModelCatalogService = {
   recordLiveListing: (
     sessionId: string,
     listing: AgentModelCatalogLiveListing,
-    source?: () => boolean
+    source?: () => boolean,
+    launch?: AgentModelCatalogSource
   ) => void
   /** Lists, in the background, every agent the user has used here (a saved catalog or a chat)
    *  whose catalog for the account a new chat would pin is missing or old, so a picker never meets
@@ -87,7 +90,8 @@ export type AgentModelCatalogReadParams = {
   savedOnly?: boolean
   /** A user's Refresh: the catalog this read resolves to lists again first. */
   relist?: true
-  verifiedOnly?: boolean
+  /** Launch defaults require a verified listing even for agents with session-owned catalogs. */
+  verifiedOnly?: boolean | 'launch'
   legacy?: boolean
   /** Old options readers need account-default presentation, never launch or admission proof. */
   legacyOptionsDisplay?: true

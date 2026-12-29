@@ -4,11 +4,11 @@ import {
   type WindowOwnershipPayload,
   type WindowOwnershipSnapshot,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type {
   OtherWindowTabOverview,
   WindowBoundsRect
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
@@ -71,7 +71,7 @@ export function createInProcessDesktopWindowOwnershipCore(
   deps: InProcessDesktopWindowOwnershipCoreDeps
 ): DesktopWindowOwnershipCore {
   const { runtime, movePtyToOwnerKey } = deps
-  const ownership = runtime.windowOwnership
+  const ownership = runtime.parts.window.windowOwnership
   return {
     ownerOf: (ws) => ownership.ownerOf(ws),
     ownerOfTab: (ws, tabId) => ownership.groups.ownerOfTab(ws, tabId),

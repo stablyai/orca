@@ -54,7 +54,6 @@
 4 src/renderer/src/components/browser-pane/assemble-chrome/address-bar/BrowserAddressBar.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/browser-chrome-toolbar.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/browser-toolbar-menu-dropdown.tsx
-1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/use-browser-chrome-tool-fold.ts
 1 src/renderer/src/components/browser-pane/devtools-dock/BrowserDevToolsDock.tsx
 1 src/renderer/src/components/browser-pane/host-guest/use-browser-page-webview-lifecycle.ts
 2 src/renderer/src/components/browser-pane/passwords/BrowserPasswordFillDropdown.tsx
@@ -208,7 +207,6 @@
 1 src/renderer/src/components/native-chat/viewport/virtualization/use-native-chat-transcript-window.ts
 1 src/renderer/src/components/network/CustomAddressDialog.tsx
 1 src/renderer/src/components/new-workspace/branch-selection/ComposerParentWorktreePicker.tsx
-1 src/renderer/src/components/new-workspace/composer/NewWorkspaceComposerModal.tsx
 2 src/renderer/src/components/new-workspace/name-field/use-smart-workspace-name-field-actions.ts
 1 src/renderer/src/components/new-workspace/name-field/use-smart-workspace-name-field-controller.ts
 3 src/renderer/src/components/new-workspace/project-location/SetProjectLocationDialog.tsx
@@ -499,13 +497,9 @@
 2 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-search.ts
 2 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-url.ts
 1 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-quick-actions.ts
-1 src/renderer/src/hooks/composer-state/async-composer-state.ts
 1 src/renderer/src/hooks/composer-state/linked-work-items/github-submit-resolution.ts
 1 src/renderer/src/hooks/composer-state/submission/folder-submit-orchestration.ts
 1 src/renderer/src/hooks/composer-state/submission/quick-submit-action.ts
-1 src/renderer/src/hooks/composer-state/workspace-identity/workspace-identity-state.ts
-1 src/renderer/src/hooks/composer-state/workspace-setup/provider-runtime-sync.ts
-1 src/renderer/src/hooks/composer-state/workspace-target/host-runtime-effects.ts
 6 src/renderer/src/hooks/skills/discovery/useInstalledAgentSkills.ts
 4 src/renderer/src/hooks/skills/freshness/useSkillFreshness.ts
 1 src/renderer/src/hooks/skills/installation/use-bundled-skill-install.ts

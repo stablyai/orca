@@ -27,6 +27,7 @@ import {
   featureInteractionUsageBucketReachedSchema,
   repoAddedSchema,
   starNagOutcomeEventSchema,
+  usageMachineSwitchOutcomeSchema,
   workspaceCreatedSchema
 } from './schemas/telemetry-app-event-schemas'
 import {
@@ -40,6 +41,7 @@ import {
   daemonPtyCwdDenialCaptureSchema,
   daemonPtyCwdVerdictSchema,
   daemonStartFailedSchema,
+  macDaemonStartSchema,
   mainThreadHangDetectedSchema,
   profileStateAuthoritySelectedSchema,
   remoteOutboundBudgetCloseSchema,
@@ -52,6 +54,7 @@ import {
   codexSharedServerProblemSchema,
   rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
+import { animationOffloadEventSchemas } from './schemas/telemetry-animation-offload-event-schemas'
 import {
   bunAotRuntimeHealthSchema,
   bunAotRuntimeLifecycleSchema
@@ -130,7 +133,6 @@ import {
   meaningfulActivityDaySchema
 } from './schemas/telemetry-protected-milestone-schemas'
 import { sshRemoteRuntimeResolvedSchema } from './schemas/telemetry-ssh-runtime-event-schemas'
-import { guestHelperRuntimeSchema } from './schemas/telemetry-guest-helper-schema'
 import { wslHookInstallSchema } from './schemas/telemetry-wsl-hook-install-schema'
 import { wslUsageSnapshotSchema } from './schemas/telemetry-wsl-usage-event-schemas'
 import {
@@ -155,6 +157,7 @@ export const eventSchemas = {
   agent_dashboard_opened: agentDashboardOpenedSchema,
   ...appEventSchemas,
   activity_bar_position_changed: activityBarPositionChangedSchema,
+  usage_machine_switch_outcome: usageMachineSwitchOutcomeSchema,
   app_starred_orca: appStarredOrcaSchema,
   star_nag_outcome: starNagOutcomeEventSchema,
   feature_interaction_usage_bucket_reached: featureInteractionUsageBucketReachedSchema,
@@ -186,9 +189,11 @@ export const eventSchemas = {
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
   bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
   bun_aot_runtime_health: bunAotRuntimeHealthSchema,
+  ...animationOffloadEventSchemas,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,
+  mac_daemon_start: macDaemonStartSchema,
   daemon_async_io_health: daemonAsyncIoHealthSchema,
   daemon_pty_cwd_denied: daemonPtyCwdVerdictSchema,
   daemon_pty_cwd_readable: daemonPtyCwdVerdictSchema,
@@ -283,7 +288,6 @@ export const eventSchemas = {
   wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_hook_install: wslHookInstallSchema,
-  guest_helper_runtime: guestHelperRuntimeSchema,
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,

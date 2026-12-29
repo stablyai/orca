@@ -1,11 +1,15 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { sourcesAtBase } from '../../git/pr-diff-base/changed-sources.mjs'
+import {
+  readChangedSources,
+  resolveComparisonBase
+} from '../../git/pr-diff-base/changed-sources.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import {
   isProductTypeScriptPath,
-  readTrackedSources
+  trackedSourceEntries
 } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { commentSpans } from '../ratchet-baseline/strip-comments.mjs'
 import { isTestOnlySourcePath } from './test-only-source-path.mjs'
 
 // Two folders that import each other cannot be read, tested or moved apart.
@@ -32,23 +36,80 @@ function isCheckedSource(file) {
   )
 }
 
-/** `{ 'bots -> git': ['src/main/bots/x.ts imports ../git/y', ...] }` for each folder of a tree that imports another. */
-function collectFolderImports(sources, { folder }) {
-  const imports = new Map()
-  for (const [file, text] of sources) {
-    const from = folder.exec(file)?.[1]
-    if (!from) {
-      continue
-    }
-    for (const [, , specifier] of text.matchAll(IMPORT)) {
-      const to = folder.exec(`${sourceImportPath(file, specifier) ?? ''}/index`)?.[1]
-      if (to && to !== from) {
-        const edge = `${from} -> ${to}`
-        imports.set(edge, [...(imports.get(edge) ?? []), `${file} imports ${specifier}`])
+/** Never false inside a comment, but may be true outside one: a glob or URL in a string looks the same. */
+function mayBeInComment(text, index) {
+  const lineStart = text.lastIndexOf('\n', index) + 1
+  const blockStart = text.lastIndexOf('/*', index)
+  return (
+    text.slice(lineStart, index).includes('//') ||
+    (blockStart !== -1 && !text.slice(blockStart + 2, index).includes('*/'))
+  )
+}
+
+/** What a file imports from other folders of its tree, as `{ edge, specifier, index }`. */
+function findFolderImports(file, text, { folder }) {
+  const from = folder.exec(file)?.[1]
+  if (!from) {
+    return []
+  }
+  const imports = [...text.matchAll(IMPORT)].flatMap(({ index, 2: specifier }) => {
+    const to = folder.exec(`${sourceImportPath(file, specifier) ?? ''}/index`)?.[1]
+    return to && to !== from ? [{ edge: `${from} -> ${to}`, specifier, index }] : []
+  })
+  // Only a parse tells for sure, and parsing every file would make this check several times slower.
+  if (!imports.some(({ index }) => mayBeInComment(text, index))) {
+    return imports
+  }
+  const comments = commentSpans(text, file)
+  return imports.filter(
+    ({ index }) => !comments.some(({ start, end }) => start <= index && index < end)
+  )
+}
+
+function appendImport(imports, edge, line) {
+  const lines = imports.get(edge)
+  if (lines) {
+    lines.push(line)
+  } else {
+    imports.set(edge, [line])
+  }
+}
+
+/** Unchanged files contribute the same import lines to both sides of the comparison. */
+function collectFolderImports(root) {
+  const trees = TREES.map((tree) => ({ tree, imports: new Map(), baseImports: new Map() }))
+  const current = []
+  const record = (file, text, atBase) => {
+    const { tree, imports, baseImports } = trees.find(({ tree }) => tree.folder.test(file))
+    for (const { edge, specifier } of findFolderImports(file, text, tree)) {
+      // Joining copies the regex capture so it cannot keep the entire source alive.
+      const line = [file, ' imports ', specifier].join('')
+      if (atBase) {
+        appendImport(baseImports, edge, line)
+      } else {
+        appendImport(imports, edge, line)
+        current.push({ file, baseImports, edge, line })
       }
     }
   }
-  return imports
+  const roots = TREES.map(({ root }) => root)
+  for (const [file, text] of trackedSourceEntries(root, roots, isCheckedSource)) {
+    record(file, text, false)
+  }
+  // Read the diff after the scan so it includes edits made while reading the files.
+  const changes = readChangedSources(root, resolveComparisonBase(root), isCheckedSource)
+  const changed = new Set(changes.map(({ file }) => file))
+  for (const { file, baseImports, edge, line } of current) {
+    if (!changed.has(file)) {
+      appendImport(baseImports, edge, line)
+    }
+  }
+  for (const { basePath, baseSource } of changes) {
+    if (basePath) {
+      record(basePath, baseSource, true)
+    }
+  }
+  return trees
 }
 
 function mutualFolderPairs(imports, { root }) {
@@ -79,9 +140,7 @@ function describePair(pair, imports, baseImports) {
 }
 
 /** Prints the outcome for one tree; false when this change raised its number of pairs. */
-function checkTree(tree, sources, baseSources) {
-  const imports = collectFolderImports(sources, tree)
-  const baseImports = collectFolderImports(baseSources, tree)
+function checkTree({ tree, imports, baseImports }) {
   const pairs = mutualFolderPairs(imports, tree)
   const basePairs = new Set(mutualFolderPairs(baseImports, tree))
   if (pairs.length <= basePairs.size) {
@@ -101,13 +160,7 @@ function checkTree(tree, sources, baseSources) {
 }
 
 export function main(root = process.cwd()) {
-  const sources = readTrackedSources(
-    root,
-    TREES.map((tree) => tree.root),
-    isCheckedSource
-  )
-  const baseSources = sourcesAtBase(root, sources, isCheckedSource)
-  const results = TREES.map((tree) => checkTree(tree, sources, baseSources))
+  const results = collectFolderImports(root).map(checkTree)
   if (results.every(Boolean)) {
     return 0
   }

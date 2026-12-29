@@ -15,6 +15,7 @@ import {
   type WebRuntimeClientError
 } from './web-runtime-client-error'
 import type { WebRuntimeAuthPlan } from '../security/web-runtime-credential-source'
+import { onWebPageResume } from './web-page-resume'
 import { WebRuntimeConnectionTimers } from './web-runtime-connection-timers'
 import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { withWebClientUpgradeMarker } from '../../../../../shared/remote-runtime/pairing/web-origin-security'
@@ -31,6 +32,7 @@ import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runti
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15_000]
+const RESUME_RECONNECT_JITTER_MS = 250
 
 export class WebRuntimeConnectionTransport {
   ws: WebSocket | null = null
@@ -42,6 +44,7 @@ export class WebRuntimeConnectionTransport {
   private requestCounter = 0
   private reconnectAttempt = 0
   private intentionallyClosed = false
+  private stopResumeWatch: (() => void) | null = null
   private readonly timers = new WebRuntimeConnectionTimers()
   private readonly subscriptionRegistry: WebRuntimeSubscriptionRegistry
   readonly requestRegistry: WebRuntimeRequestRegistry
@@ -80,6 +83,8 @@ export class WebRuntimeConnectionTransport {
       isDocumentVisible: clock.isDocumentVisible,
       isConnected: () => this.state === 'connected',
       getSocket: () => this.ws,
+      hasPendingRequests: () =>
+        this.requestRegistry.pending.size > 0 || this.subscriptionRegistry.hasUnansweredRequest(),
       sendProbe: () =>
         this.sendEncrypted({
           id: `web-heartbeat-${this.nextId()}`,
@@ -289,7 +294,25 @@ export class WebRuntimeConnectionTransport {
       RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)]
     )
     this.reconnectAttempt += 1
-    this.timers.arm('reconnect', delay, () => this.openConnection())
+    this.armReconnect(delay)
+    this.stopResumeWatch = onWebPageResume(() => {
+      this.clearResumeWatch()
+      this.reconnectAttempt = 0
+      // Every subscription has its own socket, so a shared resume must not redial them all at once.
+      this.armReconnect(Math.random() * RESUME_RECONNECT_JITTER_MS)
+    })
+  }
+
+  private armReconnect(delayMs: number): void {
+    this.timers.arm('reconnect', delayMs, () => {
+      this.clearResumeWatch()
+      this.openConnection()
+    })
+  }
+
+  private clearResumeWatch(): void {
+    this.stopResumeWatch?.()
+    this.stopResumeWatch = null
   }
 
   nextId(): string {
@@ -299,6 +322,7 @@ export class WebRuntimeConnectionTransport {
 
   private clearTimers(): void {
     this.timers.clearAll()
+    this.clearResumeWatch()
     this.heartbeat.clear()
   }
 }

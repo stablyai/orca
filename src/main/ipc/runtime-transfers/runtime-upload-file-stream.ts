@@ -1,6 +1,7 @@
 import { constants, type Stats } from 'node:fs'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { lstat, open, realpath } from '../../filesystem/asar-transparent-fs'
+import { wslFileDistro, wslReader } from '../../wsl/filesystem/wsl-unc-read-limit'
 import type {
   RuntimeUploadFileStreamRequest,
   StagedRuntimeUploadFileIdentity
@@ -32,7 +33,7 @@ export type RuntimeUploadFileStreamArgs = RuntimeUploadFileStreamRequest & {
   onProgress?: (progress: { sentBytes: number; totalBytes: number }) => void
 }
 
-/** Stream with one slice in memory rather than buffering and encoding the whole file. */
+/** Keep source reads bounded and encode one wire slice at a time. */
 export async function streamExternalFileToRuntime(
   args: RuntimeUploadFileStreamArgs
 ): Promise<{ byteLength: number }> {
@@ -77,7 +78,8 @@ export async function streamExternalFileSlices(
 
   // The hidden upload destination is not a user-chosen path; name the source in errors.
   const displayPath = args.entryRelativePath || basename(args.sourceRootPath)
-  const lstatResult = await lstat(sourcePath)
+  const readSource = wslReader(sourcePath, args.signal)
+  const lstatResult = await readSource(() => lstat(sourcePath))
   if (lstatResult.isSymbolicLink()) {
     throw new Error(`Symlink not allowed in '${displayPath}'`)
   }
@@ -85,7 +87,7 @@ export async function streamExternalFileSlices(
     throw new Error(`Unsupported file type in '${displayPath}'`)
   }
   if (args.entryRelativePath) {
-    await assertEntryInsideRoot(args.sourceRootPath, sourcePath, displayPath)
+    await readSource(() => assertEntryInsideRoot(args.sourceRootPath, sourcePath, displayPath))
   }
   // Before the identity check, so a cancelled upload of an edited file reads as cancelled.
   throwIfCancelled(args.cancelSignal)
@@ -93,9 +95,12 @@ export async function streamExternalFileSlices(
 
   args.signal?.throwIfAborted()
 
-  const handle = await open(sourcePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+  const handle = await readSource(
+    () => open(sourcePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)),
+    'open'
+  )
   try {
-    const openedStat = await handle.stat()
+    const openedStat = await readSource(() => handle.stat())
     if (!openedStat.isFile()) {
       throw new Error(`Unsupported file type in '${displayPath}'`)
     }
@@ -120,9 +125,13 @@ export async function streamExternalFileSlices(
       args.onProgress?.({ sentBytes: 0, totalBytes: 0 })
     } else {
       const sliceBytes = args.frames?.byteLength ?? RUNTIME_UPLOAD_SLICE_BYTES
+      // Amortize the WSL round trip without changing the wire frames or their reuse window.
+      const slices = wslFileDistro(sourcePath) ? 3 : 1
+      const readBytes = sliceBytes * slices
+      const window = 1 + Math.ceil(((args.frames?.window ?? 1) - 1) / slices)
       const buffers = Array.from(
-        { length: Math.min(args.frames?.window ?? 1, Math.ceil(totalBytes / sliceBytes)) },
-        () => Buffer.allocUnsafe(Math.min(sliceBytes, totalBytes))
+        { length: Math.min(window, Math.ceil(totalBytes / readBytes)) },
+        () => Buffer.allocUnsafe(Math.min(readBytes, totalBytes))
       )
       let offset = 0
       for (let index = 0; offset < totalBytes; index += 1) {
@@ -132,17 +141,22 @@ export async function streamExternalFileSlices(
         const length = Math.min(buffer.byteLength, totalBytes - offset)
         let read = 0
         do {
-          const { bytesRead } = await handle.read(buffer, read, length - read, offset + read)
+          const { bytesRead } = await readSource(() =>
+            handle.read(buffer, read, length - read, offset + read)
+          )
           if (bytesRead === 0) {
             throw new Error(`File truncated during upload: '${displayPath}'`)
           }
           read += bytesRead
         } while (args.frames && read < length)
-        await args.writeSlice(
-          buffer.subarray(0, read),
-          offset,
-          offset === 0 ? createMode : undefined
-        )
+        for (let start = 0; start < read; start += sliceBytes) {
+          args.signal?.throwIfAborted()
+          await args.writeSlice(
+            buffer.subarray(start, Math.min(read, start + sliceBytes)),
+            offset + start,
+            offset + start === 0 ? createMode : undefined
+          )
+        }
         offset += read
         // Why: reported after the chunk is acknowledged, so the bar tracks bytes the
         // runtime actually has rather than bytes handed to the socket.
@@ -150,7 +164,7 @@ export async function streamExternalFileSlices(
       }
     }
     // Recheck before commit, including empty-file round trips; mtime catches same-size in-place edits.
-    const afterReadStat = await handle.stat()
+    const afterReadStat = await readSource(() => handle.stat())
     if (afterReadStat.mtimeMs !== openedStat.mtimeMs || !isSameFile(afterReadStat, openedStat)) {
       throw new Error(`File changed during upload: '${displayPath}'`)
     }
@@ -158,7 +172,7 @@ export async function streamExternalFileSlices(
     throwIfCancelled(args.cancelSignal)
     return { byteLength: totalBytes }
   } finally {
-    await handle.close()
+    await readSource(() => handle.close(), 'close')
   }
 }
 

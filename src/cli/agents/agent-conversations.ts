@@ -1,3 +1,7 @@
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams, RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
@@ -22,7 +26,6 @@ import {
   type AgentShowResult
 } from '#shared/agent-conversations/agent-conversation-contracts'
 import { AGENT_STATUS_STATES } from '#shared/agent-status/contracts/agent-status-types'
-import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import {
   AGENT_SESSION_UNATTACHED_REFUSAL_CODE,
@@ -41,22 +44,21 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
     const selector = await getOptionalWorktreeSelector(flags, 'worktree', cwd, client)
     const worktreeId = selector
       ? (
-          await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+          await client.call('worktree.show', {
             worktree: selector,
             matchFolderWorkspaces: true
           })
         ).result.worktree.id
       : undefined
-    const result = await callAgentMethod<WithAnnotatedHostScope<AgentListResult>>(
-      client,
-      'agent.list',
-      { ...(worktreeId ? { worktreeId } : {}), ...(state ? { state } : {}) }
-    )
+    const result = await callAgentMethod(client, 'agent.list', {
+      ...(worktreeId ? { worktreeId } : {}),
+      ...(state ? { state } : {})
+    })
     await annotateOmittedHostScope(result.result, client.environmentSelector)
     printResult(result, json, formatAgentList)
   },
   'agent show': async ({ flags, client, json }) => {
-    const result = await callAgentMethod<AgentShowResult>(client, 'agent.show', {
+    const result = await callAgentMethod(client, 'agent.show', {
       id: normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
     })
     printResult(result, json, formatAgentShow)
@@ -69,7 +71,7 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
         `--limit can be at most ${AGENT_READ_MAX_LIMIT}.`
       )
     }
-    const result = await callAgentMethod<AgentReadResult>(client, 'agent.read', {
+    const result = await callAgentMethod(client, 'agent.read', {
       id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
       ...(limit !== undefined ? { limit } : {})
     })
@@ -77,8 +79,19 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   }
 }
 
-async function callAgentMethod<TResult>(client: RuntimeClient, method: string, params: unknown) {
-  return client.call<TResult>(method, params).catch((error: unknown) => {
+async function callAgentMethod<Method extends TypedReplyMethod>(
+  client: RuntimeClient,
+  method: Method,
+  params: Method extends 'agent.list'
+    ? RpcSendParamsExcept<'agent.list', 'state'>
+    : RpcSendParams<Method>
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
+async function callAgentMethod(
+  client: RuntimeClient,
+  method: string,
+  params: unknown
+): Promise<RuntimeRpcSuccess<unknown>> {
+  return client.call<unknown>(method, params).catch((error: unknown) => {
     if (!(error instanceof RuntimeClientError)) {
       throw error
     }
