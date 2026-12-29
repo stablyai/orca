@@ -75,6 +75,7 @@ export function BotItemPane({
               onShown={slots.onShown}
               onLoading={slots.onLoading}
               onGone={walk.markGone}
+              onReturnAfterAnswer={walk.returnAfterAnswer ? onBack : undefined}
               onColdRestoreOutcome={onColdRestoreOutcome}
             />
           </BotItemSnoozeScope>

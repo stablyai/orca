@@ -261,13 +261,13 @@ function BotActivityTab({
     items.landed,
     walk.uid === null && !hasPendingBotItemOpenRequest(bot)
   )
-  const openItem = useItemChatFollow(openUid, (uid) => {
+  const openItem = useItemChatFollow(openUid, (uid, returnAfterAnswer) => {
     setReturnTo(null)
-    walk.open(uid)
+    walk.open(uid, undefined, returnAfterAnswer)
   })
   const openListed = (item: BotItem): void => {
     const needs = list.groups.needs_you.some((each) => each.uid === item.uid)
-    openItem(item.uid, needs ? beginItemChatFollow(bot, item.uid) : undefined)
+    openItem(item.uid, needs ? beginItemChatFollow(bot, item.uid) : undefined, needs)
   }
   const showList = (): void => {
     setReturnTo(null)

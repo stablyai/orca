@@ -53,8 +53,8 @@ export type ItemChatFollow = {
 
 export function useItemChatFollow(
   openUid: string | null,
-  showItem: (uid: string) => void
-): (uid: string, follow?: ItemChatFollow) => void {
+  showItem: (uid: string, returnAfterAnswer?: boolean) => void
+): (uid: string, follow?: ItemChatFollow, returnAfterAnswer?: boolean) => void {
   const following = useRef<{ uid: string; follow: ItemChatFollow } | null>(null)
   useLayoutEffect(() => {
     const current = following.current
@@ -64,10 +64,10 @@ export function useItemChatFollow(
     }
   }, [openUid])
   useEffect(() => () => following.current?.follow.cancel(), [])
-  return (uid, follow) => {
+  return (uid, follow, returnAfterAnswer) => {
     following.current?.follow.cancel()
     following.current = follow ? { uid, follow } : null
-    showItem(uid)
+    showItem(uid, returnAfterAnswer)
     follow?.show()
   }
 }
