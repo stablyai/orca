@@ -17,48 +17,15 @@ import {
   AGENT_LAUNCH_SETTINGS_CAPABILITY,
   AGENT_LAUNCH_CHOICES_CAPABILITY
 } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
+import {
+  announceHostAgentLaunchSettings,
+  subscribeHostAgentLaunchSettings,
+  type AgentLaunchSettingsOwner
+} from '@/lib/host-agent-launch-settings-changes'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 
-export type AgentLaunchSettingsOwner = {
-  environmentId: string
-  pairingRevision?: number
-  runtimeId?: string
-}
-
-type SettingsListener = (
-  owner: AgentLaunchSettingsOwner,
-  mutation?: AgentLaunchSettingsMutation
-) => void
-const settingsListeners = new Set<SettingsListener>()
-
-export function subscribeHostAgentLaunchSettings(listener: SettingsListener): () => void {
-  settingsListeners.add(listener)
-  return () => {
-    settingsListeners.delete(listener)
-  }
-}
-
-const LAUNCH_SETTING_KEYS = new Set<string>([
-  'defaultTuiAgent',
-  'disabledTuiAgents',
-  'agentCmdOverrides',
-  'agentLaunchChoices',
-  'agentDefaultArgs',
-  'agentDefaultEnv',
-  'agentPermissionDefault',
-  'agentPermissionOverrides'
-] satisfies (keyof AgentLaunchSettingsSource)[])
-
-/** The host reported changed settings, from any client. */
-export function announceHostSettingsChanged(
-  owner: AgentLaunchSettingsOwner,
-  keys: readonly string[]
-): void {
-  if (keys.some((key) => LAUNCH_SETTING_KEYS.has(key))) {
-    settingsListeners.forEach((listener) => listener(owner))
-  }
-}
+export { subscribeHostAgentLaunchSettings, type AgentLaunchSettingsOwner }
 
 type InFlightLaunchSettingsRead = {
   environmentId: string
@@ -304,7 +271,7 @@ export async function mutateHostAgentLaunchSettings(
         inFlightLaunchSettingsReads.delete(key)
       }
     }
-    settingsListeners.forEach((listener) => listener(owner, mutation))
+    announceHostAgentLaunchSettings(owner, mutation)
   }
   return result.settings
 }

@@ -1,6 +1,7 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useChatSettingsOwnPermissions } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { toast } from 'sonner'
@@ -96,10 +97,12 @@ function LocalAgentLaunchSettings({
   const notify = useAgentPermissionOverrideNotice()
   // Orca Web's launch settings are those of the host that serves it.
   const onServingHost = isPairedWebClientWindow()
-  const hostPlatform = useAppStateValueWithHostStatuses((state, statuses) =>
-    onServingHost
-      ? lastVerifiedRuntimeStatus(statuses.get(state.runtimeEnvironments[0]?.id))?.hostPlatform
-      : undefined
+  const servingHostId = useAppStoreKey('runtimeEnvironments', (environments) =>
+    onServingHost ? environments[0]?.id : undefined
+  )
+  const hostPlatform = useRuntimeHostStatusSelector(
+    servingHostId,
+    (entry) => lastVerifiedRuntimeStatus(entry)?.hostPlatform
   )
   const chatOwnSupported = useChatSettingsOwnPermissions()
   const tail = useRef<Promise<void> | null>(null)

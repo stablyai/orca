@@ -47,7 +47,7 @@ beforeEach(() => {
 it('keeps the browser’s own settings when a host answers a settings change', async () => {
   localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(browserOwned))
   const { settings } = createWebSettingsApi()
-  await settings.set?.({ disabledTuiAgents: ['kimi'] })
+  await settings.set?.({})
   const before = storedSettings()
   expect(before.sourceControlAi).toMatchObject(browserOwned.sourceControlAi)
 

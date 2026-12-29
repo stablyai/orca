@@ -1,4 +1,4 @@
-import { announceHostSettingsChanged } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
+import { announceHostSettingsChanged } from '@/lib/host-agent-launch-settings-changes'
 import type {
   RuntimeClientEvent,
   RuntimeClientEventStreamMessage
