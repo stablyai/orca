@@ -739,13 +739,26 @@ it('recovers lost move answers, including when the destination moved on and was 
   const middle = await store(b)
   expect(await middle.moveChat({ action: 'cancel', identity })).toBe('arrived')
   expect((await store(a)).getRecord(sessionId)).toBeNull()
+  const through = middle.requireWritableRecord(targetSessionId).movedFrom?.through
+  expect(through?.sequence).toBe(2)
   const next = await packChat(await database(b), targetSessionId, targetInstallationId)
   expect(await middle.moveChat({ ...lock, identity: onward, label: 'C', proof: next.proof })).toBe(
     'locked'
   )
+  const idle = {
+    sessionId: targetSessionId,
+    location: record.location,
+    idleBefore: Number.MAX_SAFE_INTEGER
+  }
+  expect(await middle.forgetIdleChat(idle, async () => true)).toBe(false)
   await install(b, c, onward, next)
   expect(await middle.moveChat({ action: 'finish', identity: onward })).toBe('moved')
   expect(middle.listWorkspaceSessions(record.location).hasUnreadable).toBe(false)
+  expect(
+    middle.listRecords('deletion').find((r) => r.sessionId === targetSessionId)?.movedFrom?.through
+  ).toEqual(through)
+  expect(await middle.forgetIdleChat({ ...idle, idleBefore: 0 }, async () => true)).toBe(false)
+  expect(middle.getRecord(targetSessionId)).toBeNull()
   expect(
     await middle.forgetChat({
       chatId: targetSessionId,

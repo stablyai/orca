@@ -94,6 +94,20 @@ function projectAgentSessionConversations(
     )
 }
 
+// A pending move can restore this workspace's chat, but has no process to stop.
+export function workspaceChatStatus(
+  state: AgentSessionStoreState,
+  id: string,
+  operation: 'sleep' | 'retain'
+) {
+  const row = state.unreadableRecords.get(id)
+  if (!row) {
+    return 'present'
+  }
+  const move = readSavedMove(id, row.raw)?.move
+  return move && (move.state === 'moved' || operation === 'sleep') ? 'absent' : 'unreadable'
+}
+
 /** Readable chats of exactly this workspace, and whether one this build cannot validate is also there. */
 export function listAgentSessionWorkspaceSessions(
   state: AgentSessionStoreState,
@@ -108,10 +122,7 @@ export function listAgentSessionWorkspaceSessions(
       state.records.has(sessionId) ? [sessionId] : []
     ),
     hasUnreadable: inWorkspace.some(
-      ({ sessionId }) =>
-        !state.records.has(sessionId) &&
-        readSavedMove(sessionId, state.unreadableRecords.get(sessionId)?.raw)?.move.state !==
-          'moved'
+      ({ sessionId }) => workspaceChatStatus(state, sessionId, 'retain') === 'unreadable'
     )
   }
 }

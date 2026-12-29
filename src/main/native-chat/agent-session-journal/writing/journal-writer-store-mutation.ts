@@ -123,14 +123,7 @@ export function resolveJournalWriterStoreMutation(
     }
     loadAgentSessionStoreRecordRow(state, id, String(row.record_json), false)
   }
-  if (mutation.kind === 'command' && mutation.command.kind === 'forget-idle') {
-    // Read only: a surviving /clear continuation keeps the chat it came from.
-    const successor = clearSuccessor(state.records.get(mutation.command.sessionId))
-    if (successor !== null) {
-      loadRecord(successor)
-    }
-  }
-  loadChatDeletionRecords(state, mutation, loadRecord)
+  const deleting = loadChatDeletionRecords(state, mutation, loadRecord)
   if (identity.pruneAt !== undefined) {
     touched.operations.remove.push(...pruneJournalWriterOperations(db, identity.pruneAt))
   }
@@ -223,7 +216,7 @@ export function resolveJournalWriterStoreMutation(
                 )
               : undefined
         })
-  if (mutation.kind === 'command' && mutation.command.kind === 'forget-chat' && !value) {
+  if (deleting && !value) {
     // A refused delete must never publish the temporarily decoded moved records as writable.
     for (const id of state.unreadableRecords.keys()) {
       state.records.delete(id)
@@ -307,17 +300,25 @@ function loadChatDeletionRecords(
   mutation: AgentSessionStoreMutation,
   loadRecord: (id: string) => void
 ) {
-  if (mutation.kind === 'command' && mutation.command.kind === 'forget-chat') {
-    for (const sessionId of mutation.command.sessionIds) {
-      const held = state.unreadableRecords.get(sessionId)
-      const moved = held && movedRecord(sessionId, held.raw)
-      if (moved) {
-        state.records.set(sessionId, moved)
-      }
-      const successor = clearSuccessor(state.records.get(sessionId))
-      if (successor !== null && !mutation.command.sessionIds.includes(successor)) {
-        loadRecord(successor)
-      }
+  if (mutation.kind !== 'command') {
+    return false
+  }
+  const command = mutation.command
+  if (command.kind !== 'forget-chat' && command.kind !== 'forget-idle') {
+    return false
+  }
+  const ids = command.kind === 'forget-chat' ? command.sessionIds : [command.sessionId]
+  for (const sessionId of ids) {
+    const held = state.unreadableRecords.get(sessionId)
+    const moved = held && movedRecord(sessionId, held.raw)
+    if (moved) {
+      state.records.set(sessionId, moved)
+    }
+    // A surviving /clear continuation keeps the chat it came from.
+    const successor = clearSuccessor(state.records.get(sessionId))
+    if (successor !== null && !ids.includes(successor)) {
+      loadRecord(successor)
     }
   }
+  return true
 }

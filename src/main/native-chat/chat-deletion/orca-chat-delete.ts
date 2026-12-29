@@ -54,8 +54,7 @@ function chatLineage(
   sessionId: string
 ): { root: string; records: AgentSessionRecord[] } | null {
   const { store } = host.deps
-  const moved = store.movedChats()
-  if (!store.getRecord(sessionId) && !moved.some((r) => r.sessionId === sessionId)) {
+  if (!store.getRecord(sessionId) && store.chatMove(sessionId)?.state !== 'moved') {
     return null
   }
   const resolve = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
@@ -63,10 +62,7 @@ function chatLineage(
   const root = rootOf(sessionId)
   return {
     root,
-    records: store
-      .listRecords()
-      .concat(moved)
-      .filter((record) => rootOf(record.sessionId) === root)
+    records: store.listRecords('deletion').filter((record) => rootOf(record.sessionId) === root)
   }
 }
 

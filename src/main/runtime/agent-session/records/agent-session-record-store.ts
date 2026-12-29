@@ -25,6 +25,7 @@ import {
   selectWritableAgentSessionRecord,
   listAgentSessionConversations,
   listAgentSessionWorkspaceSessions,
+  workspaceChatStatus,
   requireWritableAgentSessionRecord,
   heldAgentSessionIds,
   type LoadedAgentSessionStoreState,
@@ -150,7 +151,9 @@ export class AgentSessionRecordStore {
   )
   moveChat = (move: ChatMoveCommand) => this.transactions.command({ kind: 'chat-move', move })
   chatMove = (id: string) => readSavedMove(id, this.state.unreadableRecords.get(id)?.raw)?.move
-  movedChats = () =>
+  workspaceChatStatus = (id: string, operation: 'sleep' | 'retain') =>
+    workspaceChatStatus(this.state, id, operation)
+  private movedChats = () =>
     [...this.state.unreadableRecords].flatMap(([id, row]) => movedRecord(id, row.raw) ?? [])
   getRecord = (sessionId: string): AgentSessionRecord | null =>
     this.titles.one(this.state.records.get(sessionId) ?? null)
@@ -181,7 +184,12 @@ export class AgentSessionRecordStore {
   requireWritableRecord = (sessionId: string) =>
     requireWritableAgentSessionRecord(this.state, sessionId)
 
-  listRecords = (): AgentSessionRecord[] => this.titles.all([...this.state.records.values()])
+  listRecords = (scope?: 'deletion'): AgentSessionRecord[] => {
+    const records = this.titles.all([...this.state.records.values()])
+    return scope === 'deletion' && this.state.unreadableRecords.size
+      ? records.concat(this.movedChats())
+      : records
+  }
 
   /** Include unreadable records in presence queries. */
   listHeldSessionIds = (): string[] => heldAgentSessionIds(this.state)
