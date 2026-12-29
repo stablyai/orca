@@ -1,4 +1,5 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
+import { usePromptRewrite } from './use-prompt-rewrite'
 import { removeComposerAttachment } from './native-chat-attachment-removal'
 import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
@@ -147,6 +148,13 @@ export function NativeChatComposerField({
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
+  const rewrite = usePromptRewrite(
+    textareaRef,
+    draftScopeKey,
+    draft,
+    disabled || isDictating || !!launchPrompt || !!editSession || sendPending || !!goalMode?.active,
+    imeEnterGesture.isComposing
+  )
   const dropHint = useNativeChatFileDropHint(draftScopeKey)
   const optionCount =
     autocomplete.mode === 'slash'
@@ -227,6 +235,7 @@ export function NativeChatComposerField({
     }
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
+      !rewrite.handleKey(event) &&
       !acceptNativeChatPromptSuggestion(
         event,
         placeholderSuggestion,
@@ -253,6 +262,7 @@ export function NativeChatComposerField({
     notifyNativeChatComposerState()
   })
   const editorCompositionStart = useLatestHandler(() => {
+    rewrite.cancel()
     if (imeEnterGesture.isComposing()) {
       imeEnterGesture.setComposing(false)
       // Settle the interrupted composition before the new one takes browser ownership.
@@ -343,18 +353,8 @@ export function NativeChatComposerField({
             onHoverMention={onHoverMentionOption}
           />
           <NativeChatComposerNotices
-            notices={notices.map((notice) =>
-              // A dismissed row takes its focused × with it; the message box gets focus back.
-              notice.onDismiss
-                ? {
-                    ...notice,
-                    onDismiss: () => {
-                      notice.onDismiss?.()
-                      textareaRef.current?.focus()
-                    }
-                  }
-                : notice
-            )}
+            notices={notices}
+            afterDismiss={focusComposer}
             className="mb-1.5"
           />
           {joinedCard}
@@ -489,6 +489,8 @@ export function NativeChatComposerField({
               </div>
               <div className={oneRow ? 'shrink-0' : 'flex flex-wrap items-center gap-2 pt-0.5'}>
                 <NativeChatComposerActions
+                  rewriteMode={rewrite.mode}
+                  onRewrite={rewrite.activate}
                   editSession={editSession}
                   attachDisabled={attachDisabled}
                   dictationDisabled={dictationDisabled}

@@ -27,7 +27,8 @@ import {
   pastePromptContent,
   promptText,
   promptTextOffset,
-  promptTextPosition
+  promptTextPosition,
+  promptRangeIsPlainText
 } from './native-chat-prompt-document'
 import {
   IMAGE_REFERENCE_NODE,
@@ -147,6 +148,12 @@ export function createNativeChatPromptInput({
     editor.view.updateState(EditorState.create({ doc, selection, plugins }))
   }
   const input: NativeChatComposerInput = {
+    capturePlainTextRange: (from, to) => {
+      const { doc } = editor.state
+      return promptRangeIsPlainText(doc, from, to)
+        ? () => !isNativeChatComposerEditorDisposed(editor) && editor.state.doc === doc
+        : null
+    },
     positionFileDrop: (event, cursor) => {
       const view = mountedEditorView(editor)
       return view ? positionPromptFileDrop(view, event, cursor) : undefined

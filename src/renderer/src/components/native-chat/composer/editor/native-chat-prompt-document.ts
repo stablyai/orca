@@ -200,6 +200,19 @@ export function promptLeafText(node: ProseMirrorNode): string {
 export const { promptText, promptTextOffset, promptTextPosition, promptTextPositions } =
   createPromptTextMapping(promptLeafText)
 
+export function promptRangeIsPlainText(doc: ProseMirrorNode, from: number, to: number): boolean {
+  let plain = true
+  doc.nodesBetween(
+    promptTextPosition(doc, from, 'before'),
+    promptTextPosition(doc, to, 'after'),
+    (node) => {
+      if (node.isInline && !node.isText && node.type.name !== 'hardBreak') {
+        plain = false
+      }
+    }
+  )
+  return plain
+}
 /** Puts prompt content in place of the selection as a paste, which undoes on its own. */
 export function pastePromptContent(view: EditorView, content: ProseMirrorNode): void {
   const tr = view.state.tr.replaceSelection(new Slice(content.content, 1, 1))

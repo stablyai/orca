@@ -25,7 +25,6 @@ export function registerLazyNativeChatHandlers(
     }
     mod.registerNativeChatHandleChannels(ipc)
   })
-
   const onSubscribe = (
     event: Parameters<typeof NativeChatIpc.handleNativeChatSubscribeEvent>[0],
     args: NativeChatIpc.NativeChatSubscribeArgs

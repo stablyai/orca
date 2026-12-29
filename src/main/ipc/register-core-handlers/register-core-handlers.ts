@@ -32,6 +32,7 @@ import {
   taskFolderRootsFromStore
 } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
+import { registerLazyPromptRewriteHandlers } from '../lazy-prompt-rewrite-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
 import { registerLazyBrowserHubHandlers } from '../browser/lazy-browser-hub-ipc'
@@ -278,6 +279,7 @@ export async function registerCoreHandlers(
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
     registerLazyNativeChatHandlers(ipcMain)
+    registerLazyPromptRewriteHandlers(ipcMain, store, commitMessageAgentEnv)
     registerLazyNativeChatFrameCaptureHandler()
     registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
       localChatAttachmentStore: async () => {
