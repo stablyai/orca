@@ -18,6 +18,7 @@ import {
   ConnectorRefNotFoundError,
   type ConnectorRefResolver
 } from '../../connector-cloud/connector-ref-resolution'
+import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
 import type { ChannelLookup } from '../../automations/bot-automation-place-refs'
 import {
   getLocalChatActions,
@@ -197,12 +198,14 @@ export async function postToLocalResultPlace(
   bot: Bot,
   place: ChannelResult,
   post: { postId: string; text: string; sessionId: string },
-  cloudFeatures: ReadonlySet<string> | null
+  /** What Orca Cloud takes, once it has said so: null when it doesn't, undefined when signed out. */
+  cloudTakes: () => Promise<ReadonlySet<string> | null | undefined>
 ): Promise<{ error?: string } | null> {
   const app = resultPlaceApp(place)
   if (!isLocalChatAppSource(app)) {
     // An older cloud would take the words and not know the app.
-    const error = cloudFeatures && notTakenByCloud(app, cloudFeatures)
+    const features = CHAT_APPS[app].resultsFeature ? await cloudTakes() : undefined
+    const error = features === null ? COPY.cloudOff : features && notTakenByCloud(app, features)
     return error ? { error } : null
   }
   const conversation = localGroupConversation(bot, place.ref ?? place.channel)

@@ -553,10 +553,13 @@ describe('orca telegram actions via connector.act', () => {
     }
     const post = { postId: 'run-1', text: 'Report', sessionId: 's-1' }
     const place = { channel: ref, ref }
-    const saved = (features: ReadonlySet<string>) =>
-      postToLocalResultPlace(runtime, inDiscord, place, post, features)
+    const saved = (features: ReadonlySet<string> | null | undefined) =>
+      postToLocalResultPlace(runtime, inDiscord, place, post, async () => features)
     expect((await saved(new Set()))?.error).toContain(later)
     expect(await saved(new Set(['discord.post']))).toBeNull()
+    // Never sent to a cloud that has not said it takes it; signed out has words of its own.
+    expect((await saved(null))?.error).toContain("isn't connected")
+    expect(await saved(undefined)).toBeNull()
   })
 
   it('lets somebody who may only ask edit an automation only when they see the place it posts in', async () => {
