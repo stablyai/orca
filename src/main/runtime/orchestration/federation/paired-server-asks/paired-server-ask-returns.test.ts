@@ -73,8 +73,12 @@ describe('flushPairedServerReturns', () => {
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double carrying only the runtime methods flushPairedServerReturns calls.
     const runtime = {
-      getOrchestrationDb: () => db,
-      callOrchestrationWorkerServer
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          callOrchestrationWorkerServer
+        }
+      }
     } as unknown as OrcaRuntimeService
 
     const asks: PairedServerAsks = {

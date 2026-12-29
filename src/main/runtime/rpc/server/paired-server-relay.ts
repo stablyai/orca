@@ -16,6 +16,8 @@ import { OnDemandServerWorktreeRows } from '../../mobile-desktop-relay/on-demand
 import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
 import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
+import type { RuntimeWindowPart } from '../../window-ownership/runtime-window-part'
 import type { RuntimeWorkspacesPart } from '../../workspaces/runtime-workspaces-part'
 import type { RuntimeEventsPart } from '../../events/runtime-events-part'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
@@ -37,15 +39,12 @@ type PairedServerRelayHost = {
   sidebar: Pick<SidebarInputsPart, 'ownershipRows' | 'pairedServerRows'>
   workers: Pick<AgentWorkersPart, 'activeWorkspaceContext'>
   workspaces: Pick<RuntimeWorkspacesPart, 'describeRecipeWorkspaceEnvironments'>
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'getStatus'
-    | 'onClientEvent'
-    | 'peekStore'
-    | 'readMachineName'
-    | 'requireStore'
-    | 'windowOwnership'
-  >
+  window: Pick<RuntimeWindowPart, 'windowOwnership'>
+  runtime: Pick<OrcaRuntimeService, 'onClientEvent'> & {
+    parts: {
+      host: Pick<RuntimeHostPart, 'getStatus' | 'peekStore' | 'readMachineName' | 'requireStore'>
+    }
+  }
 }
 
 /** The servers this computer is paired to, reached by its own phones and paired clients through it. */
@@ -97,18 +96,22 @@ export class PairedServerRelay {
           // Share local stream allocator so relayed ids cannot collide on phone sockets.
           allocateStreamId: allocateTerminalSubscriptionStreamId,
           nativeChatDefault: (agent) => this.host.nativeChatDefault(agent),
-          sourceControlAiSettings: () => this.host.runtime.requireStore().getSettings(),
+          sourceControlAiSettings: () => this.host.runtime.parts.host.requireStore().getSettings(),
           phoneConnectionMode: (deviceId) =>
             this.host.identity.deviceRegistry?.getMobilePairingConnectionMode(deviceId) ===
             'local-only'
               ? 'local-only'
               : 'automatic',
           prepareBrowserHost: async (host) => {
-            if (this.host.runtime.getStatus().capabilities?.includes('browser.screencast.v1')) {
+            if (
+              this.host.runtime.parts.host
+                .getStatus()
+                .capabilities?.includes('browser.screencast.v1')
+            ) {
               const placement = await hosts.prepareBrowserHost?.(
                 host,
-                this.host.runtime.requireStore().getSettings().browserClientHostedRemoteEnabled !==
-                  false
+                this.host.runtime.parts.host.requireStore().getSettings()
+                  .browserClientHostedRemoteEnabled !== false
               )
               return placement?.kind === 'client' ? placement.browserHostClientId : null
             }
@@ -120,19 +123,19 @@ export class PairedServerRelay {
     this.detachServerRows?.()
     this.detachServerRows = hosts
       ? (pairedServerRows?.attach(hosts) ??
-        watchProjectWindowRows(this.host.runtime.windowOwnership, ownershipRows, hosts))
+        watchProjectWindowRows(this.host.window.windowOwnership, ownershipRows, hosts))
       : null
     this.catalog = hosts
       ? new MobileRelayHostCatalog({
           hosts,
           serverRows: pairedServerRows ?? new OnDemandServerWorktreeRows(hosts),
           hostLabelOverrides: () =>
-            getHostDisplayLabelOverrides(this.host.runtime.requireStore().getSettings()),
+            getHostDisplayLabelOverrides(this.host.runtime.parts.host.requireStore().getSettings()),
           getWorkspaceSession: this.host.savedSessionOf,
           recipeEnvironmentsFor: (hostId) =>
             this.host.workspaces.describeRecipeWorkspaceEnvironments(hostId),
           ...createRecipeVmRelayLookups(this.host.userDataPath, () =>
-            this.host.runtime.peekStore()?.getRepos()
+            this.host.runtime.parts.host.peekStore()?.getRepos()
           ),
           pendingVmCheckouts: () => pendingVmCheckouts.current()
         })
@@ -162,7 +165,7 @@ export class PairedServerRelay {
   private listPhones(): DelegatedPhone[] | null {
     return relayedPhoneRoster(
       this.host.identity.deviceRegistry,
-      this.host.runtime.readMachineName()
+      this.host.runtime.parts.host.readMachineName()
     )
   }
 
@@ -170,7 +173,7 @@ export class PairedServerRelay {
   private listDevicesFor(environmentId: string): DelegatedPhone[] | null {
     const phones = this.listPhones()
     const devices = this.host.identity.deviceRegistry?.listDevices() ?? []
-    const name = this.host.runtime.readMachineName()
+    const name = this.host.runtime.parts.host.readMachineName()
     return phones && [...phones, ...this.runtimeClients.listFor(environmentId, devices, name)]
   }
 }

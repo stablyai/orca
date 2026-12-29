@@ -1,3 +1,5 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeClient } from '../runtime/client'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
@@ -106,18 +108,18 @@ export function crossKindNextSteps(
   return steps
 }
 
-/** Older hosts expose summaries through listTargets; propagate errors other than method_not_found. */
-export async function fetchSshTargetSummaries<T extends { id: string }>(
+/** Older hosts expose summaries through listTargets; propagate any other error. */
+export async function fetchSshTargetSummaries(
   client: RuntimeClient
-): Promise<{ targets: T[]; legacy: boolean }> {
+): Promise<RpcResultByMethod['ssh.listTargetSummaries'] & { legacy: boolean }> {
   try {
-    const result = await client.call<{ targets: T[] }>('ssh.listTargetSummaries')
+    const result = await client.call('ssh.listTargetSummaries')
     return { targets: result.result.targets, legacy: false }
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'method_not_found')) {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_153)) {
       throw error
     }
-    const legacy = await client.call<{ targets: T[] }>('ssh.listTargets')
+    const legacy = await client.call('ssh.listTargets')
     return { targets: legacy.result.targets, legacy: true }
   }
 }
@@ -125,7 +127,7 @@ export async function fetchSshTargetSummaries<T extends { id: string }>(
 // Best-effort discovery avoids replacing selector errors with SSH enumeration failures.
 async function readSshTargetSummaries(client: RuntimeClient) {
   try {
-    return await fetchSshTargetSummaries<SshTargetSummary>(client)
+    return await fetchSshTargetSummaries(client)
   } catch {
     return { targets: [], legacy: false }
   }
@@ -143,12 +145,7 @@ async function enrichLegacySshTargetStates(
   return Promise.all(
     targets.map(async (target) => {
       try {
-        const response = await client.call<{
-          state: {
-            status?: string
-            remotePlatform?: 'linux' | 'darwin' | 'win32'
-          } | null
-        }>('ssh.getState', { targetId: target.id })
+        const response = await client.call('ssh.getState', { targetId: target.id })
         const state = response.result.state
         return {
           ...target,
@@ -172,7 +169,7 @@ export async function resolveSshHostTargetId(
   bareName = false
 ): Promise<string> {
   // Strict listing: an unreachable host must not read as "no such target".
-  const { targets, legacy } = await fetchSshTargetSummaries<SshTargetSummary>(client)
+  const { targets, legacy } = await fetchSshTargetSummaries(client)
   const matched = findSshTargetByName(targets, targetId)
   if (matched) {
     return matched.id

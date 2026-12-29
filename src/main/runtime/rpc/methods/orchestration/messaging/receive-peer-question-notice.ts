@@ -35,7 +35,7 @@ export function receivePeerQuestionNotice(
   }
   const { caller, questionId } = notice
   const { runtime, recordMutationReceipt } = context
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const committed = db.messages.commitMessageMutation(() => {
     const question = db.questions.getQuestionRaw(questionId)
     const original = db.inbox.getQuestionAskedBy(questionId, notice.dispatchId)
@@ -46,7 +46,7 @@ export function receivePeerQuestionNotice(
       (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
       (question && question.status !== 'pending')
     ) {
-      const expired = { expired: true }
+      const expired = { expired: true as const }
       recordMutationReceipt?.(expired)
       return { receipt: expired, nudge: undefined }
     }
@@ -72,7 +72,7 @@ export function receivePeerQuestionNotice(
         )
         runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
         if (!takenByWaiter) {
-          armStrandedDispatchMailCheck(runtime, db, message.to_handle, message.id)
+          armStrandedDispatchMailCheck(runtime, message.to_handle, message.id)
         }
       }
     )

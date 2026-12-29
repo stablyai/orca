@@ -17,9 +17,17 @@ import { OptionChoiceSubmenu } from '../../worktree-list/controls/OptionChoiceSu
 import { GROUP_BY_OPTIONS } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { RowDisplayItems } from '../ThreadDisplayMenu'
 
+let pendingView = Promise.resolve()
+
 function saveView(patch: Partial<UnifiedSidebarView>): void {
-  const saved = useAppStore.getState().settings?.unifiedSidebarView
-  void appStoreActions.updateSettings({ unifiedSidebarView: { ...saved, ...patch } })
+  pendingView = pendingView
+    .then(async () => {
+      const saved = useAppStore.getState().settings?.unifiedSidebarView
+      await appStoreActions.updateSettings({ unifiedSidebarView: { ...saved, ...patch } })
+    })
+    .catch((error) => {
+      console.error(error)
+    })
 }
 
 function ViewCheckbox({
