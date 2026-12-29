@@ -23703,6 +23703,11 @@
       },
       "workerDock": {
         "commandOutputPending": "暂无输出。",
+        "commandUnavailable": "无法获取命令内容",
+        "copyFailed": "无法复制",
+        "loadingCommand": "正在加载命令",
+        "output": "输出",
+        "preview": "预览",
         "notNow": "暂不",
         "retry": "重试",
         "dismiss": "关闭",
@@ -29537,6 +29542,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "正在等待本地智能体 CLI 更新完成"
+    },
     "installOnQuit": {
       "title": "更新已准备就绪，可安装",
       "summary": "退出 Orca，安装完成后重新打开",
@@ -37325,6 +37333,42 @@
     "noMatchesHelp": "请尝试减少关键词，或粘贴链接。",
     "showClosedIssues": "显示已关闭的议题",
     "showClosedPullRequests": "显示已合并和已关闭",
-    "noTypedSources": "暂无议题或拉取请求"
+    "noTypedSources": "暂无议题或拉取请求",
+    "hostUpdate": {
+      "updateAndSend": "更新并发送",
+      "updateAndStart": "更新并开始",
+      "retry": "重试更新",
+      "gettingReady": "正在准备",
+      "restarting": "正在重启",
+      "updating": "正在更新",
+      "updatingProgress": "正在更新 {{percent}}%",
+      "stepDownload": "在 {{host}} 上打开 {{url}}",
+      "stepInstall": "安装 Orca，覆盖旧版本",
+      "stepOpen": "重新打开 Orca",
+      "hostRestarting": "正在重启 {{host}} 上的 Orca",
+      "hostUpdating": "正在更新 {{host}} 上的 Orca",
+      "checking": "正在检查 {{host}} 是否有更新…",
+      "checkFailed": "无法检查 {{host}} 是否有更新",
+      "failed": "无法更新 {{host}} 上的 Orca",
+      "chat": "将在 {{host}} 上的终端中打开",
+      "tooOld": "{{host}} 上的 Orca 版本过旧",
+      "dontSend": "不发送",
+      "sendsAfter": "请留在此页，{{host}} 恢复连接后会自动发送",
+      "review": "更新…",
+      "firstDisconnects_other": "{{host}} 上的 {{count}} 个终端可能会断开连接",
+      "first": "会先更新 {{host}} 上的 Orca",
+      "updateForChat": "更新以使用聊天",
+      "update": "更新",
+      "byHand": "手动更新",
+      "details": "详情",
+      "showSteps": "显示步骤",
+      "title": "更新 {{host}} 上的 Orca",
+      "disconnects_other": "该主机上的 Orca 会重启，已打开的 {{count}} 个终端可能会短暂断开连接",
+      "updateAnyway": "仍然更新",
+      "copyFailed": "无法复制步骤",
+      "copied": "已复制",
+      "copySteps": "复制步骤",
+      "notSent": "{{host}} 上的 Orca 已更新，但任务未发送，请检查任务输入框下方的选项后再发送"
+    }
   }
 }
