@@ -8,7 +8,7 @@ import {
   type ExecutionHostPushCoverage
 } from '../runtime/push/push-burst-slots'
 import { NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS } from '#shared/rpc-contract/notifications/notifications-params'
-import { listCapableSharedControlSockets } from './capable-shared-control-sockets'
+import { listCapableSharedControlSockets } from './desktop-presence-reporter'
 
 const PushCoverageResponseSchema = lazyZodSchema(() => {
   const digest = z.string().min(1).max(MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS)

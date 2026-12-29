@@ -17,8 +17,10 @@ import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { readDesktopAwayState, warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
-import { listCapableSharedControlSockets } from '../notifications/capable-shared-control-sockets'
-import { startDesktopPresenceReporter } from '../notifications/desktop-presence-reporter'
+import {
+  listCapableSharedControlSockets,
+  startDesktopPresenceReporter
+} from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { initTelemetry } from '../telemetry/client'
 import { installTelemetryReporters, registerCodexServerTelemetry } from './telemetry-reporters'

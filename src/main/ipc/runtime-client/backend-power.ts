@@ -7,11 +7,11 @@ import {
 } from '#shared/backend/backend-control-lane'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { BackendSupervisor } from '../../backend-desktop/backend-supervisor'
-import { readDesktopAwayState } from '../../notifications/desktop-away-state'
 import {
+  readDesktopAwayState,
   RECOVERY_WINDOW_MS,
   startDesktopPresenceSampling
-} from '../../notifications/desktop-presence-reporter'
+} from '../../notifications/desktop-away-state'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { createBackendBackgroundRunHold } from '../../power/backend-background-run-hold'
 import { holdDesktopForBackgroundRun } from '../../power/desktop-background-run-hold'
@@ -33,7 +33,7 @@ export function forwardSystemPowerSignalsToBackend(
 ): () => void {
   let connected = false
   let stopSampling: (() => void) | undefined
-  let lockedAt: number | undefined
+  let forcedAwayAt: number | undefined
   let last: unknown[] | undefined
   const notify = (channel: string, args: unknown[] = []): void => {
     if (!connected || isQuitting()) {
@@ -55,27 +55,29 @@ export function forwardSystemPowerSignalsToBackend(
     if (!connected || isQuitting()) {
       return
     }
-    const away = readDesktopAwayState(powerMonitor)
-    const recent = readDesktopAwayState(powerMonitor, RECOVERY_WINDOW_MS / 1000)
-    if (
-      lockedAt !== undefined &&
-      performance.now() - lockedAt >= RECOVERY_WINDOW_MS &&
-      recent === false
-    ) {
-      lockedAt = undefined
+    const away =
+      (forcedAwayAt !== undefined &&
+        (getSystemPowerState() === 'suspended' ||
+          performance.now() - forcedAwayAt < RECOVERY_WINDOW_MS)) ||
+      readDesktopAwayState(
+        powerMonitor,
+        forcedAwayAt === undefined ? undefined : RECOVERY_WINDOW_MS / 1000
+      )
+    if (away === false) {
+      forcedAwayAt = undefined
     }
-    const args = [away, recent, readsHot(), lockedAt !== undefined]
+    const args = [away, readsHot()]
     if (!last || args.some((value, i) => value !== last?.[i])) {
       last = args
       notify('system:presence', args)
     }
   }
-  const lock = (): void => {
-    lockedAt = performance.now()
+  const forceAway = (): void => {
+    forcedAwayAt = performance.now()
     sample()
   }
   const back = (): void => {
-    lockedAt = undefined
+    forcedAwayAt = undefined
     sample()
   }
   const unlock = (): void => {
@@ -84,11 +86,11 @@ export function forwardSystemPowerSignalsToBackend(
     focus()
   }
   const unsubscribe = subscribeSystemPowerLifecycle({
-    onSuspend: () => notify(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL),
-    onResume: () => {
-      back()
-      notify(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL)
-    }
+    onSuspend: () => {
+      forceAway()
+      notify(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL)
+    },
+    onResume: () => notify(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL)
   })
   const connectionChanged = (state: ReturnType<BackendSupervisor['getConnectionState']>): void => {
     connected = state.connected
@@ -112,7 +114,8 @@ export function forwardSystemPowerSignalsToBackend(
   )
   const stopConnection = backend.onConnectionStateChanged(connectionChanged)
   connectionChanged(backend.getConnectionState())
-  powerMonitor.on('lock-screen', lock)
+  powerMonitor.on('lock-screen', forceAway)
+  powerMonitor.on('resume', back)
   powerMonitor.on('unlock-screen', unlock)
   const focus = (): void => {
     // Focus overrides idle for PR refresh until the next sample.
@@ -124,7 +127,8 @@ export function forwardSystemPowerSignalsToBackend(
   return () => {
     stopSampling?.()
     app.off('browser-window-focus', focus)
-    powerMonitor.off('lock-screen', lock)
+    powerMonitor.off('lock-screen', forceAway)
+    powerMonitor.off('resume', back)
     powerMonitor.off('unlock-screen', unlock)
     unsubscribe()
     stopConnection()

@@ -5,8 +5,10 @@ import {
   BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL
 } from '#shared/backend/backend-control-lane'
 import { setPRRefreshDesktopState } from '../github/pull-requests/refresh/pr-refresh-ease'
-import { listCapableSharedControlSockets } from '../notifications/capable-shared-control-sockets'
-import { startDesktopPresenceReporter } from '../notifications/desktop-presence-reporter'
+import {
+  listCapableSharedControlSockets,
+  startDesktopPresenceReporter
+} from '../notifications/desktop-presence-reporter'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
 import { publishSystemResume, publishSystemSuspend } from '../power/system-power-lifecycle'
 import { recordWakeSignal } from '../power/wake-signal-clock'
@@ -22,47 +24,29 @@ export function installBackendPowerSignals({
 }): () => void {
   const holds = forwardBackgroundRuns(callHost)
   let away: boolean | undefined
-  let recent: boolean | undefined
   let hot = false
   const stop = startDesktopPresenceReporter({
     onSample: holds.sync,
-    readAway: (seconds) => (seconds === undefined ? away : recent),
+    readAway: () => away,
     listTargets: listCapableSharedControlSockets,
     subscribePowerEvents(handlers) {
-      let locked = false
-      const sample = (
-        _event: unknown,
-        idle: unknown,
-        fresh: unknown,
-        thermal: unknown,
-        lock: unknown
-      ): void => {
+      const sample = (_event: unknown, idle: unknown, thermal: unknown): void => {
         holds.connected()
         away = typeof idle === 'boolean' ? idle : undefined
-        recent = typeof fresh === 'boolean' ? fresh : undefined
         hot = thermal === true
         setPRRefreshDesktopState({ away: away === true, hot })
-        if (locked !== (lock === true)) {
-          locked = lock === true
-          if (locked) {
-            handlers.away()
-          } else {
-            handlers.back()
-          }
-        } else {
-          handlers.tick()
-        }
+        handlers.tick()
       }
       const suspend = (): void => {
         publishSystemSuspend()
-        handlers.away()
+        handlers.tick()
       }
       const resume = (): void => {
         if (process.platform === 'darwin') {
           recordWakeSignal('resume')
         }
         publishSystemResume()
-        handlers.back()
+        handlers.tick()
       }
       const focus = (): void => setPRRefreshDesktopState({ away: false, hot })
       const unlock = (): void => {
@@ -70,7 +54,6 @@ export function installBackendPowerSignals({
           recordWakeSignal('unlock-screen')
         }
         focus()
-        handlers.back()
       }
       registrar.on('system:presence', sample)
       registrar.on(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL, suspend)
