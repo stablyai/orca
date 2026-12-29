@@ -91,9 +91,9 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     recentChats: async (botId, sessionId) => {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
+      const includeChats = () => sources.bot(botId)?.includeRecentChats !== false
       const [chats, work] = await Promise.all([
-        // Out of scope (undefined), not an empty list (null), which would announce a clear.
-        botTurnScope(audience).ownerChats && sources.bot(botId)?.includeRecentChats !== false
+        botTurnScope(audience).ownerChats && includeChats()
           ? withTimeout(
               sources.recentChats(botId, sessionId, agent),
               BOT_WORK_NOTE_TIMEOUT_MS,
@@ -103,7 +103,8 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         activeWorkSlot(botId, audience, { agent, cliCommand: botSessionCliCommand(sessionId) })
       ])
       return {
-        chats,
+        // The owner may turn this off during either read. An empty list would announce a clear.
+        chats: chats !== undefined && includeChats() ? chats : undefined,
         work: work?.key === NOTHING_LIVE_KEY ? null : work,
         scope: botItemPeopleOfAudience(audience)?.toSorted()
       }

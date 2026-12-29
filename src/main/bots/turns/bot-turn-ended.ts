@@ -169,7 +169,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       import('../work/bot-active-work-read').then(({ readBotActiveWork }) =>
         readBotActiveWork(runtime, botId, scope, turn)
       ),
-    bot: (botId) => runtime.parts.bots.records.list().find((bot) => bot.id === botId) ?? null,
+    bot: (botId) => bots.byId(botId) ?? null,
     choices: (botId) => runtime.parts.bots.records.workChoices(bots.byId(botId) ?? null),
     routeIdleItems: (botId, sessionId, candidates) => {
       const bot = bots.byId(botId)
