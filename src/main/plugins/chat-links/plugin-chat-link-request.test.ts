@@ -62,6 +62,7 @@ function deps(answer: unknown): PluginChatLinkRequestDeps & { reveal: Mock<Revea
   return {
     findApprovedPlugin: () => plugin(),
     ensureWorker: async () => worker(answer),
+    grantedCapabilities: () => [],
     reveal: vi.fn<Reveal>(async () => null),
     log: () => () => {}
   }
@@ -98,6 +99,26 @@ describe('requestPluginChatLink', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(await Promise.race([outcome, 'still waiting'])).toBe('timeout')
     vi.useRealTimers()
+  })
+
+  it('gives the worker the workspace id only with the workspace:read grant', async () => {
+    for (const [granted, sent] of [
+      [['workspace:read'], 'ws'],
+      [[], null],
+      [null, null]
+    ] as const) {
+      const handle = worker(null)
+      await requestPluginChatLink(
+        { ...deps(null), ensureWorker: async () => handle, grantedCapabilities: () => granted },
+        KEY,
+        { ...OPEN, workspaceId: 'ws' }
+      )
+      expect(handle.requestChatLink).toHaveBeenCalledWith(
+        expect.objectContaining({ workspaceId: sent }),
+        expect.any(Number),
+        undefined
+      )
+    }
   })
 
   it('refuses an answer over the panel post size before parsing it', async () => {
