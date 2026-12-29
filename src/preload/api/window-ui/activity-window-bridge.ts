@@ -13,6 +13,7 @@ export const activityWindowApi: ActivityWindowApi = {
     subscribeToIpc('activityWindow:agentOpened', (_event, target: ActivityAgentTarget) =>
       callback(target)
     ),
+  consumePendingAgentOpen: () => ipcRenderer.invoke('activityWindow:consumePendingAgentOpen'),
   mirrorRequest: () => ipcRenderer.invoke('activityWindow:mirrorRequest'),
   publishMirror: (update) => ipcRenderer.invoke('activityWindow:publishMirror', update),
   onMirrorRequest: (callback) =>

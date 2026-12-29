@@ -29,6 +29,7 @@ export const WORKSPACE_SPACE_WINDOW_IPC_CHANNELS = [
 export const ACTIVITY_WINDOW_IPC_CHANNELS = [
   'activityWindow:open',
   'activityWindow:openAgent',
+  'activityWindow:consumePendingAgentOpen',
   'activityWindow:receiveMirror',
   'activityWindow:mirrorRequest',
   'activityWindow:publishMirror'

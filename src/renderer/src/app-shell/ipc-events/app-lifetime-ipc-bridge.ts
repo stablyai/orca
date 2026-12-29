@@ -7,6 +7,7 @@ import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pendin
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { installStageSavesForOtherWindows } from '@/components/right-sidebar/source-control/commit/save-editors-in-other-windows'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { ActivityAgentTarget } from '#shared/window-ownership/activity-agent-target'
 import { registerWorktreeActivationIpcBridge } from '@/app-shell/ipc-events/workspace-catalog/worktree-activation-ipc-bridge'
 import {
   isActivityWindow,
@@ -228,15 +229,22 @@ function installWorkspaceWindowIpcEvents(
   if (!isPairedWebClientWindow()) {
     unsubs.push(installSharedBotHomeCatalog(useAppStore), installSharedBotNewChatSwap())
   }
-  if (window.api.activityWindow) {
-    unsubs.push(
-      installActivityWindowPublisher(),
-      window.api.activityWindow.onAgentOpened((target) => {
-        void import('@/components/activity/thread-list/activity-agent-open')
-          .then(({ openActivityAgent }) => openActivityAgent(target))
-          .catch((error: unknown) => console.error('[activity] agent open failed', error))
+  const activityWindow = window.api.activityWindow
+  if (activityWindow) {
+    const openAgent = (target: ActivityAgentTarget): void => {
+      void import('@/components/activity/thread-list/activity-agent-open')
+        .then(({ openActivityAgent }) => openActivityAgent(target))
+        .catch((error: unknown) => console.error('[activity] agent open failed', error))
+    }
+    unsubs.push(installActivityWindowPublisher(), activityWindow.onAgentOpened(openAgent))
+    void activityWindow
+      .consumePendingAgentOpen()
+      .then((target) => {
+        if (target) {
+          openAgent(target)
+        }
       })
-    )
+      .catch((error: unknown) => console.error('[activity] pending agent open failed', error))
   }
   registerBackgroundWorktreeRemovalBridge(unsubs)
   if (wslHosts) {

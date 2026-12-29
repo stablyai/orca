@@ -42,7 +42,7 @@ export type BackendCoreIpcForwarder = {
 }
 
 const PORT_DISCONNECTED_MESSAGE = 'Orca disconnected. Try again after it reconnects.'
-const ACTIVITY_WINDOW_WORKTREE_READS: ReadonlySet<string> = new Set([
+const ACTIVITY_WINDOW_WORKTREE_CHANNELS: ReadonlySet<string> = new Set([
   'worktrees:listKnownLocal',
   'worktrees:listKnownForExecutionHost',
   'worktrees:listLineage',
@@ -56,7 +56,7 @@ const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
   if (channel.startsWith('worktrees:')) {
-    return ACTIVITY_WINDOW_WORKTREE_READS.has(channel) && senderIs(sender, 'activity')
+    return ACTIVITY_WINDOW_WORKTREE_CHANNELS.has(channel) && senderIs(sender, 'activity')
       ? undefined
       : worktreeSenderWindow(sender)
   }

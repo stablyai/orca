@@ -8,6 +8,7 @@ import type {
 export type ActivityWindowApi = {
   open: () => Promise<void>
   onAgentOpened: (callback: (target: ActivityAgentTarget) => void) => () => void
+  consumePendingAgentOpen: () => Promise<ActivityAgentTarget | null>
   mirrorRequest: () => Promise<ActivityMirrorRequest | null>
   publishMirror: (update: ActivityMirrorUpdate) => Promise<void>
   onMirrorRequest: (callback: (request: ActivityMirrorRequest) => void) => () => void
