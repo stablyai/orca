@@ -31348,6 +31348,7 @@
       "tooLargeRunHistory": "L’historique d’exécution des automatisations de ces projets est trop volumineux pour être déplacé en une seule étape ({{size}}, limite {{limit}}).",
       "tooLargeProjects_one": "L’état enregistré de ce projet est trop volumineux pour être déplacé en une seule étape ({{size}}, limite {{limit}}).",
       "tooLargeProjects_other": "L’état enregistré de ces {{count}} projets est trop volumineux pour être déplacé en une seule étape ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_many": "L’état enregistré de ces {{count}} projets est trop volumineux pour être déplacé en une seule étape ({{size}}, limite {{limit}}).",
       "tooLargeMostlyRunHistory": "La majeure partie correspond à l’historique d’exécution des automatisations.",
       "tooLargeRunHistoryStep": "Déplacez moins de projets à la fois ou supprimez les automatisations dont vous n’avez plus besoin : leur historique d’exécution sera supprimé avec elles.",
       "tooLargeDetailsStep": "La majeure partie correspond aux détails des espaces de travail, comme les notes et les commentaires de revue. Déplacez moins de projets à la fois ou supprimez d’abord les espaces de travail dont vous n’avez plus besoin.",
