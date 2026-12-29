@@ -152,11 +152,12 @@ it('does not swap a missing pinned build for the default release', async () => {
   await flushAsync()
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.400' })
   await failDownload(missingFile('1.4.400'))
+  await failDownload(missingFile('1.4.400'))
 
   updater.downloadUpdate()
   await flushAsync()
 
-  expect(downloadUrls).toEqual([releaseUrl('1.4.400'), releaseUrl('1.4.400')])
+  expect(downloadUrls).toEqual(Array(3).fill(releaseUrl('1.4.400')))
 })
 
 it('keeps retrying the offered download directly after a network error', async () => {

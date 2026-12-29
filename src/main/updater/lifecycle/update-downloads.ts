@@ -192,7 +192,7 @@ export class UpdateDownloads {
       return
     }
     // The offered release may have been withdrawn; check again instead of asking for it once more.
-    if (status.current.state === 'error' && feed.isRoutine && available.needsRecheckOnRetry) {
+    if (status.current.state === 'error' && available.needsRecheckOnRetry) {
       available.clear()
       this.updater.recheck(
         isPerfPrereleaseTag(version) ? { includePerfPrerelease: true } : undefined

@@ -126,11 +126,7 @@ export class UpdateStatusPublisher {
       })
     }
     const failurePhase = this.status.state === 'downloading' ? 'download' : undefined
-    if (
-      failurePhase === 'download' &&
-      this.updater.feed.isRoutine &&
-      isMissingReleaseArtifactFailure(message, sourceError)
-    ) {
+    if (failurePhase === 'download' && isMissingReleaseArtifactFailure(message, sourceError)) {
       this.updater.available.markMissingArtifact()
     }
     this.send({
