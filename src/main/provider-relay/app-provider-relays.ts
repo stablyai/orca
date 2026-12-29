@@ -92,7 +92,7 @@ import { relayedChild } from './provider-relay-launch-child'
 import { relayedManagedProcess } from './relayed-managed-process'
 import * as unattached from './provider-relay-unattached-spawns'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
-import { providerSpawnAbsence } from '../provider-process/provider-executable-missing'
+import { providerRelaySpawnAbsence } from './provider-relay-refusal'
 import * as frontPins from './provider-relay-front-pins'
 
 export type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
@@ -301,7 +301,10 @@ async function launchRelayed(
             [refusal.code, refusal.message].join(' ').trim()
           ),
           'refused' in spawned && spawned.refused === 'unavailable' ? spawned.noSpawn : undefined,
-          { ...refusal, absence: providerSpawnAbsence(refusal, launch.command, launch.cwd) }
+          {
+            ...refusal,
+            absence: await providerRelaySpawnAbsence(refusal, launch.command, launch.cwd)
+          }
         )
       }
       await relay.recordSpawn?.(spawned.relayId, spawned.pid)
