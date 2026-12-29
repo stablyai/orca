@@ -11,25 +11,37 @@ export function terminalLinkTooltipPlacement(tooltip: HTMLElement): ITerminalAdd
         return
       }
 
+      let lift = 0
+      const setLift = (next: number): void => {
+        // The observer below watches this style, so write only changes.
+        if (next === lift) {
+          return
+        }
+        lift = next
+        tooltip.style.bottom = next > 0 ? `${next}px` : ''
+        tooltip.toggleAttribute('data-above-cursor', next > 0)
+      }
+
       const update = (): void => {
         const buffer = terminal.buffer.active
         const row = buffer.baseY + buffer.cursorY - buffer.viewportY
         if (row < 0 || row >= terminal.rows) {
-          tooltip.removeAttribute('data-above-cursor')
+          setLift(0)
           return
         }
         const screenRect = screen.getBoundingClientRect()
         const rowHeight = screenRect.height / terminal.rows
         const rowBottom = screenRect.top + (row + 1) * rowHeight
+        const rowTop = rowBottom - rowHeight
         const paneBottom = pane.getBoundingClientRect().bottom
         const tooltipHeight = tooltip.getBoundingClientRect().height
-        tooltip.toggleAttribute(
-          'data-above-cursor',
+        const coversCursor =
           rowHeight > 0 &&
-            tooltipHeight > 0 &&
-            rowBottom - rowHeight < paneBottom &&
-            rowBottom > paneBottom - tooltipHeight
-        )
+          tooltipHeight > 0 &&
+          rowTop < paneBottom &&
+          rowBottom > paneBottom - tooltipHeight
+        const fitsAbove = rowTop - tooltipHeight >= screenRect.top
+        setLift(coversCursor && fitsAbove ? Math.ceil(paneBottom - rowTop) : 0)
       }
       // Every link provider shows the pane tooltip through its inline display property.
       visibility = new MutationObserver(() => {
