@@ -8,7 +8,7 @@ import {
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../../runtime/terminal/pty/pty-window-holder-bridge'
 import type { MainOwnershipReleaseResponse } from '../../runtime/window-ownership/window-ownership-ports'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 

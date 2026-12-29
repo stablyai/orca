@@ -111,6 +111,40 @@ describe('staging and discard preserve index authority', () => {
   })
 
   it.each(modes)(
+    'keeps a folder that replaces an untracked file during bulk=$bulk discard',
+    async (mode) => {
+      const report = path.join(repo, 'report')
+      const draft = path.join(report, 'draft.md')
+      await writeFile(path.join(repo, '.gitignore'), '*.local\n')
+      gitCommit(repo, 'initial')
+      await writeFile(report, 'old output')
+      concurrentStageHook.beforeRemove = async () => {
+        await rename(report, path.join(repo, 'previous'))
+        await mkdir(report)
+        await writeFile(draft, 'new draft')
+        await writeFile(path.join(report, 'notes.local'), 'ignored notes')
+      }
+
+      await mutate(mode, 'discard', ['report'])
+
+      expect(await readFile(draft, 'utf8')).toBe('new draft')
+      expect(await readFile(path.join(report, 'notes.local'), 'utf8')).toBe('ignored notes')
+    }
+  )
+
+  it('does not revert edits to a newly staged child through a stale file selection', async () => {
+    gitCommit(repo, 'initial')
+    const draft = path.join(repo, 'report', 'draft.md')
+    await mkdir(path.dirname(draft))
+    await writeFile(draft, 'staged')
+    await git(['add', 'report/draft.md'])
+    await writeFile(draft, 'later edit')
+
+    await expect(bulkDiscardChanges(repo, ['report'])).rejects.toThrow('is in the way')
+    expect(await readFile(draft, 'utf8')).toBe('later edit')
+  })
+
+  it.each(modes)(
     'keeps a staged deletion when discarding its intent-to-add re-creation on bulk=$bulk',
     async (mode) => {
       await writeFile(path.join(repo, 'file.txt'), 'committed\n')

@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import {
+  collectKeyLiterals,
+  visitLocalizationSources
+} from '../scripts/localization/catalog-validation/verify-localization-catalog-sources.mjs'
 import type { Plugin } from 'rolldown'
 
 // Main only localizes menus, dialogs and notifications; whole renderer catalogs cost ~1 MB per locale.
@@ -11,14 +14,6 @@ const PLURAL_SUFFIX_RE = /_(?:zero|one|two|few|many|other)$/
 
 type KeyEvidence = { literals: Set<string>; dynamicPrefixes: Set<string> }
 type Catalog = { [key: string]: string | Catalog }
-type CatalogScript = { collectSourceFiles: (root: string, dir: string) => Promise<string[]> }
-type ExtractionScript = {
-  collectKeyLiterals: (source: string, evidence: KeyEvidence) => KeyEvidence
-}
-
-function scriptUrl(name: string): string {
-  return pathToFileURL(resolve('config/scripts', name)).href
-}
 
 export function isMainLocaleCatalog(id: string): boolean {
   if (!id.endsWith('.json')) {
@@ -64,7 +59,6 @@ function stripPluralLiterals(evidence: KeyEvidence): KeyEvidence {
 /** Ships main only the catalog keys main-process source names; missing keys fall back to English. */
 export function createMainLocaleSubsetPlugin(): Plugin {
   let evidence: KeyEvidence | undefined
-  let collectKeyLiterals: ExtractionScript['collectKeyLiterals'] | undefined
 
   return {
     name: 'orca-main-locale-subset',
@@ -74,33 +68,26 @@ export function createMainLocaleSubsetPlugin(): Plugin {
         evidence = undefined
         return
       }
-      // Runtime URLs keep the CLI scripts (top-level await) out of the CommonJS config bundle.
-      const [catalogScript, extractionScript]: [CatalogScript, ExtractionScript] =
-        await Promise.all([
-          import(scriptUrl('localization/catalog-validation/verify-localization-catalog.mjs')),
-          import(scriptUrl('localization/source-extraction/verify-localization-extraction.mjs'))
-        ])
-      collectKeyLiterals = extractionScript.collectKeyLiterals
       const collected: KeyEvidence = { literals: new Set(), dynamicPrefixes: new Set() }
       for (const sourceRoot of KEY_SOURCE_ROOTS) {
-        for (const file of await catalogScript.collectSourceFiles(
-          process.cwd(),
-          resolve(sourceRoot)
-        )) {
-          collectKeyLiterals(await readFile(file, 'utf8'), collected)
-        }
+        await visitLocalizationSources(process.cwd(), resolve(sourceRoot), (_file, text) => {
+          collectKeyLiterals(text, collected)
+        })
       }
       evidence = stripPluralLiterals(collected)
     },
-    async load(id) {
-      if (!evidence || !isMainLocaleCatalog(id)) {
-        return null
+    load: {
+      filter: { id: /\.json$/ },
+      async handler(id) {
+        if (!evidence || !isMainLocaleCatalog(id)) {
+          return null
+        }
+        const catalog: Catalog = JSON.parse(await readFile(id, 'utf8'))
+        return JSON.stringify(pickNamedEntries(catalog, evidence))
       }
-      const catalog: Catalog = JSON.parse(await readFile(id, 'utf8'))
-      return JSON.stringify(pickNamedEntries(catalog, evidence))
     },
     async buildEnd(error) {
-      if (error || !evidence || !collectKeyLiterals) {
+      if (error || !evidence) {
         return
       }
       // Bundled modules outside the scanned roots must not name keys the subset dropped.

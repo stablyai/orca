@@ -1,3 +1,4 @@
+import { fileMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import type { AppStoreApi, EditorSaveQueue } from './editor-save-queue-contract'
 import {
   clearScheduledEditorAutoSave,
@@ -98,6 +99,11 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         return 'failed'
       }
       throw new Error('This file is still restoring its workspace owner. Try saving again.')
+    }
+
+    const memberReason = fileMemberReason(state, liveFile)
+    if (memberReason && trigger !== 'autosave') {
+      throw new Error(memberReason)
     }
 
     // Explicit saves bypass autosave suspension but remain guarded; only Overwrite grants conflict consent.

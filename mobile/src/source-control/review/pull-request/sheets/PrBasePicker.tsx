@@ -33,9 +33,11 @@ export function PrBasePicker({
     const trimmed = query.trim()
     if (!client || !trimmed) {
       setResults(null)
+      setFailed(false)
       return
     }
     let stale = false
+    setFailed(false)
     // Same debounce as desktop's base search.
     const timer = setTimeout(() => {
       void searchMobilePrBaseRefs(client, worktreeId, trimmed)
@@ -47,7 +49,7 @@ export function PrBasePicker({
         })
         .catch(() => {
           if (!stale) {
-            setResults([])
+            setResults(null)
             setFailed(true)
           }
         })

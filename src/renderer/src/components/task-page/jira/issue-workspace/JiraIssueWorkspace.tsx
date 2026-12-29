@@ -229,6 +229,7 @@ export default function JiraIssueWorkspace({
               transitionsLoading={transitionsLoading}
               transitionsError={transitionsError}
               reloadTransitions={() => void loadTransitions(displayed, requestIdRef.current)}
+              issueScope={requestKey}
               priorities={priorities}
               sourceContext={sourceContext}
               owner={owner}

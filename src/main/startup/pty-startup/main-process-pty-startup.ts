@@ -169,6 +169,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         // Headless serve has nobody to confirm the Restart that clears a hung daemon.
         preserveUnresponsiveWork: !state.isServeMode,
         manualRestart: options.manualRestart,
+        onDemand: lazy,
         restartOwner: options.restartOwner,
         shouldInstall: options.shouldInstall,
         shouldKillOnAbort: options.shouldKillOnAbort,

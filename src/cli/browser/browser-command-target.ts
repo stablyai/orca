@@ -66,9 +66,10 @@ async function getEnforceableExpectUrl(
 export async function getScopedBrowserWorktreeSelector(
   flags: Map<string, string | boolean>,
   cwd: string,
-  client: RuntimeClient
+  client: RuntimeClient,
+  options?: Parameters<typeof getBrowserWorktreeSelector>[3]
 ): Promise<string | undefined> {
-  const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
+  const worktree = await getBrowserWorktreeSelector(flags, cwd, client, options)
   if (worktree !== undefined) {
     return worktree
   }
