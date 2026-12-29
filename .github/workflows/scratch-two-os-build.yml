@@ -60,6 +60,7 @@ jobs:
       - run: pnpm build:release
         env: { ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev }
       - uses: ./.github/actions/build-bun-aot-runtime-asset
+        env: { ORCA_MAC_HOURLY: '1', ORCA_HOURLY_BUILD_VERSION: '${{ needs.plan.outputs.version }}' }
       - uses: actions/download-artifact@v8
         with: { name: os-template, path: .build/os-template }
       - name: Package
@@ -76,6 +77,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: app-mac-both, path: mac.tgz, compression-level: 0, if-no-files-found: error, retention-days: 14 }
   win:
+    if: false # built in run 52615877626
     needs: [plan, template]
     runs-on: windows-2022
     timeout-minutes: 120

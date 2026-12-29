@@ -18,7 +18,7 @@ jobs:
       - name: The app and the host
         run: |
           set -euo pipefail
-          mkdir -p ~/out ~/app ~/lab; gh run download "$(jq -r .buildRun lab/two/os-run.json)" -R "$GITHUB_REPOSITORY" -n app-mac-both -D ~/app; tar -C ~/app -xzf ~/app/mac.tgz
+          mkdir -p ~/out ~/app ~/lab; gh run download "$(jq -r .macRun lab/two/os-run.json)" -R "$GITHUB_REPOSITORY" -n app-mac-both -D ~/app; tar -C ~/app -xzf ~/app/mac.tgz
           brew install lima >/dev/null 2>&1; ssh-keygen -q -t ed25519 -N '' -f ~/lab/key; bash lab/two/host-mac.sh ~/lab/key.pub > ~/out/host.txt 2>&1 || { tail -40 ~/out/host.txt; exit 1; }
           echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts
           cd lab; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
@@ -44,7 +44,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $o = 'C:\lab'; New-Item -ItemType Directory -Force "$o\out", "$o\app" | Out-Null
-          gh run download (Get-Content lab/two/os-run.json | ConvertFrom-Json).buildRun -R $env:GITHUB_REPOSITORY -n app-win-both -D "$o\app"
+          gh run download (Get-Content lab/two/os-run.json | ConvertFrom-Json).winRun -R $env:GITHUB_REPOSITORY -n app-win-both -D "$o\app"
           if ($LASTEXITCODE -ne 0) { throw 'no build' }
           $e = Get-ChildItem "$o\app\*.exe" | Select-Object -First 1
           Start-Process $e.FullName -ArgumentList '/S' -Wait
