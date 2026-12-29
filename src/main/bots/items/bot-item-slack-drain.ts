@@ -6,6 +6,7 @@ import {
 } from '#shared/connector-cloud-features'
 import {
   cycleKey,
+  openTarget,
   reconcileUnlinkedOpenIntents,
   type BotItemSlackDrainDeps,
   type DrainPassCtx,
@@ -98,7 +99,9 @@ export class BotItemSlackDrain {
     if (card?.kind === 'card') {
       return true
     }
-    await store.retireSlackIntents({ uid, cycle: open.cycle }, 'moved_on', this.rt.now())
+    if ((await store.retireSlackIntents(openTarget(open), 'moved_on', this.rt.now())) === 0) {
+      return await this.judgeCard(uid)
+    }
     this.nudge()
     return false
   }

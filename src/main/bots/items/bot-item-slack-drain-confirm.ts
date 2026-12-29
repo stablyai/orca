@@ -87,6 +87,12 @@ export function setBounded<V>(map: Map<string, V>, key: string, value: V): void 
     map.delete(map.keys().next().value!)
   }
 }
+export const openTarget = (i: BotItemSlackIntentRecord) => ({
+  uid: i.itemUid,
+  cycle: i.cycle,
+  revision: i.revision
+})
+
 export async function noteOnce(
   rt: DrainRuntime,
   i: BotItemSlackIntentRecord,
@@ -220,7 +226,7 @@ export async function reconcileUnlinkedOpenIntents({
         continue
       }
       if (!rt.deps.bot(i.botId)) {
-        await store.retireSlackIntents({ uid: i.itemUid, cycle: i.cycle }, 'canceled', rt.now())
+        await store.retireSlackIntents(openTarget(i), 'canceled', rt.now())
         continue
       }
       const link = await rt.deps.linkOfChat(i.botId, i.rootChatId)
@@ -229,7 +235,7 @@ export async function reconcileUnlinkedOpenIntents({
         !rt.stale(epoch, signal) &&
         !botItemLinkMatchesOrigin(link, i)
       ) {
-        await store.retireSlackIntents({ uid: i.itemUid, cycle: i.cycle }, 'moved_on', rt.now())
+        await store.retireSlackIntents(openTarget(i), 'moved_on', rt.now())
       }
     }
     if (page.length < 200) {
