@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import { defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
@@ -25,15 +26,15 @@ const item = z
       shareUrl,
       title,
       updated: Date.parse(artifact.updatedAt) || 0,
-      searchText: [
-        title,
-        artifact.originalFileName,
-        artifact.slug,
-        // Keeping `text/` would make "text" match every artifact.
-        artifact.sourceContentType.replace(/^text\//, '')
-      ]
-        .join('\n')
-        .toLowerCase()
+      searchText: foldSearchText(
+        [
+          title,
+          artifact.originalFileName,
+          artifact.slug,
+          // Keeping `text/` would make "text" match every artifact.
+          artifact.sourceContentType.replace(/^text\//, '')
+        ].join('\n')
+      )
     }
   })
 

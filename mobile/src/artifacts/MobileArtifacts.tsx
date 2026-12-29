@@ -12,6 +12,7 @@ import {
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useNow } from '../hooks/use-now'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import type { HostProfile } from '../host-catalog/host-profile'
 import {
   includesComposedSearchText,
@@ -150,7 +151,7 @@ function ArtifactLibrary({
   const { today, weekStart } = artifactDayBoundaries(now)
   const groups = useMemo(() => {
     if (needle) {
-      const composed = toComposedSearchQuery(needle)
+      const composed = toComposedSearchQuery(foldSearchText(needle))
       const matches = items.filter((item) => includesComposedSearchText(item.searchText, composed))
       return matches.length
         ? [{ key: 'results', title: t('artifacts.results', 'Search results'), data: matches }]
