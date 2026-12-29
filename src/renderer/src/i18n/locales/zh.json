@@ -28317,7 +28317,6 @@
     "pathInstructions": "从仓库中选择文件夹，或输入任意相对于仓库根目录的路径",
     "retryLoad": "重试加载预设",
     "fullCheckout": "完整检出",
-    "checkoutPreset": "检出预设",
     "search": "查找预设…",
     "noMatches": "没有匹配的预设",
     "allFiles": "仓库中的所有文件",
