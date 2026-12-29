@@ -73,6 +73,26 @@ function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
   }
 }
 
+it('rejects a rounded new ID before writing the batch and accepts its exact string', async () => {
+  const rows = [
+    ['ID', 'Hours'],
+    ['old', '1']
+  ]
+  const api = sheetApi(rows, false)
+  const args = { ref: 'digit-keys-spreadsheet', key: 'ID' }
+  const values: Cell[][] = [
+    ['old', 2],
+    [Number('9007199254740993'), 7]
+  ]
+  await expect(upsertSheet(api, { ...args, values })).rejects.toThrow(/quoted string/)
+  await upsertSheet(api, { ...args, values: [['9007199254740993', 7]] })
+  expect(rows).toEqual([
+    ['ID', 'Hours'],
+    ['old', '1'],
+    ['9007199254740993', '7']
+  ])
+})
+
 it.each([
   '007',
   '1234567890123456789',
