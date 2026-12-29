@@ -36,13 +36,11 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
+import { FOLDER_PROJECT_STATUS_READ_ERROR } from '#shared/git/status/folder-project-status-read-error'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 import { withCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
-
-const FOLDER_PROJECT_STATUS_READ_ERROR =
-  'fatal: not a git repository (or any of the parent directories): .git'
 
 // Followers nobody is looking at: a stopped distro must stay stopped for them.
 async function resolveGatedGitTarget(

@@ -4,6 +4,7 @@ import type {
   NativeChatMessage,
   NativeChatSubagentEntry
 } from '../../../../../../shared/native-chat/native-chat-types'
+import { automationHookId } from '#shared/automation-event-triggers'
 import { nativeChatAutomationTurnKeys } from '../../../../../../shared/native-chat/transcript/turns/native-chat-automation-turns'
 import { nativeChatQuietAnswers } from '../../../../../../shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { isNativeChatOrcaCard } from '../../../../../../shared/native-chat/native-chat-orca-card'
@@ -278,6 +279,8 @@ export function buildNativeChatTranscript(
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
         !liveThoughts.has(message.id))
     if (drawsRow || status || turnDiff || openedPullRequests) {
+      const saved = input.botChat ? message.automationSaved?.automation : undefined
+      const webhookSetupCard = saved && !saved.once && automationHookId(saved) !== null
       const slot: NativeChatMessageSlot = {
         kind: 'message',
         message,
@@ -293,13 +296,21 @@ export function buildNativeChatTranscript(
         folded,
         drawsMessage: drawsRow,
         turnFolds: turnKey !== undefined && foldableTurnKeys.has(turnKey),
+        ...(webhookSetupCard && { webhookSetupCard }),
         ...(turnKey !== undefined && automationTurns.has(turnKey) && { inAutomationTurn: true }),
         ...(turnKey !== undefined && actingTurns.has(turnKey) && { inActingTurn: true }),
         turnDiff,
         openedPullRequests,
         estimatedHeight: nativeChatMessageSlotHeight(
           message,
-          { receipt, status: status ?? undefined, turnDiff, openedPullRequests, folded },
+          {
+            receipt,
+            status: status ?? undefined,
+            turnDiff,
+            openedPullRequests,
+            folded,
+            webhookSetupCard
+          },
           typography
         )
       }

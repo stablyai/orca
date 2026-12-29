@@ -74,12 +74,15 @@ export function readAccountList(
 /** A computer as Home lists it. `unopened`: on the account, and not one of the phone's hosts yet. */
 export type HomeComputer = HostCatalogEntry & { unopened?: ListedComputer }
 
-type Known = Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64'>
+type Known = Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64' | 'keptByAccount'>
 type Read = { list: AccountList | null }
 
 /** Not one that is known to be on the account, however it was paired, as it would stay listed. */
-export function canRemove({ openedBy, publicKeyB64 }: Known, { list }: Read): boolean {
-  return openedBy === undefined && !list?.keys.includes(publicKeyB64)
+export function canRemove(
+  { openedBy, publicKeyB64, keptByAccount }: Known,
+  { list }: Read
+): boolean {
+  return !keptByAccount && openedBy === undefined && !list?.keys.includes(publicKeyB64)
 }
 
 /**

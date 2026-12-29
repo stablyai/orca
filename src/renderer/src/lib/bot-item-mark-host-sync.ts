@@ -121,7 +121,7 @@ function flush(): void {
     const queueOf = () => pendingEntry(bot.hostId, bot.id)
     for (const call of botItemMarkCalls(bot.id, { marks, prune })) {
       sends.push(
-        callBotRpc<unknown>(bot, MARK_METHOD, call, { background: true })
+        callBotRpc(bot, MARK_METHOD, call, { background: true })
           .then((result) => {
             if (sentIn !== generation) {
               return true

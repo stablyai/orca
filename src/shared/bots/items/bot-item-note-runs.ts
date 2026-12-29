@@ -17,6 +17,10 @@ import {
 /** Item mail ids: only Orca's item code mints one, as no send, ask or reply takes a caller's message id. */
 export const BOT_ITEM_MAIL_ID_PREFIX = 'msg_item_'
 
+/** The id of the mail `bot item add --for` hands an item over with. */
+export const botItemHandoffMailId = (uid: string): string =>
+  `${BOT_ITEM_MAIL_ID_PREFIX}${uid.replaceAll('-', '')}`
+
 export function isBotItemMail(message: NativeChatMessage): boolean {
   return isBotItemMailSource(message.from)
 }

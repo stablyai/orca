@@ -6,6 +6,8 @@ const SPINNER_ANIMATION_NAME = 'agent-spinner-rotate'
 const PULSE_ANIMATION_NAME = 'agent-working-pulse'
 // The stale-review shimmer (text-shimmer.css); unanchored rows each repaint on their own frames.
 const SHIMMER_ANIMATION_NAME = 'tw-shimmer'
+// Replaces the shimmer while animation offload is active.
+const SHIMMER_FADE_ANIMATION_NAME = 'tw-shimmer-fade'
 // The worker chip's dot grid (main.css); every chip's wave lands on the same beat.
 const DOT_WAVE_ANIMATION_NAME = 'worker-dock-dot-wave'
 
@@ -13,6 +15,7 @@ const SHARED_CLOCK_ANIMATION_NAMES = new Set([
   SPINNER_ANIMATION_NAME,
   PULSE_ANIMATION_NAME,
   SHIMMER_ANIMATION_NAME,
+  SHIMMER_FADE_ANIMATION_NAME,
   DOT_WAVE_ANIMATION_NAME
 ])
 
@@ -91,7 +94,7 @@ function anchorToDocumentClock(event: React.AnimationEvent<HTMLElement>, name: s
   const doc = el.ownerDocument
   if (typeof doc.getAnimations === 'function') {
     // Shimmer also covers unhandled elements. Dot grids need their delayed cells in the same batch.
-    const group = grid || name === SHIMMER_ANIMATION_NAME
+    const group = grid || name === SHIMMER_ANIMATION_NAME || name === SHIMMER_FADE_ANIMATION_NAME
     scheduleDocumentAnchor(doc, name, group ? null : startedAnimation(event))
     return
   }
@@ -120,6 +123,7 @@ export function handlePulseAnimationStart(event: React.AnimationEvent<HTMLElemen
 
 export function handleShimmerAnimationStart(event: React.AnimationEvent<HTMLElement>): void {
   anchorToDocumentClock(event, SHIMMER_ANIMATION_NAME)
+  anchorToDocumentClock(event, SHIMMER_FADE_ANIMATION_NAME)
 }
 
 // The first cell anchors the whole grid before the delayed cells start.
