@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -10,7 +10,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { getBrowserProfileHostId } from '@/store/slices/browser/hosts/browser-host-state'
-import { Button } from '../../ui/button'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -70,7 +70,7 @@ export function RepositoryBrowserProfileSection({
   // A real listing always has Default; a cache holding only an adopted managed profile is not one.
   const loaded = Boolean(profiles?.some((profile) => profile.id === 'default'))
   const unavailable = profileHostId !== LOCAL_EXECUTION_HOST_ID && profiles !== undefined && !loaded
-  const [retrying, setRetrying] = useState(unavailable ? profiles : undefined)
+  const pending = useAppStoreEntry('pendingBrowserProfileLists', profileHostId) ?? false
   const retryFocus = useRef<string | null>(null)
   const profileSelect = useRef<HTMLButtonElement>(null)
   const scopeSetting = useAppStoreKey(
@@ -80,8 +80,6 @@ export function RepositoryBrowserProfileSection({
   // Why: the per-repo/workspace scopes apply only to pages on this desktop; a paired runtime uses its default.
   const scope = profileHostId === LOCAL_EXECUTION_HOST_ID ? scopeSetting : 'shared'
 
-  // Even a repeated failure writes a fresh array. A superseded request leaves it alone.
-  const pending = unavailable && retrying === profiles
   useLayoutEffect(() => {
     if (!unavailable && retryFocus.current === profileHostId) {
       profileSelect.current?.focus({ preventScroll: true })
@@ -89,16 +87,8 @@ export function RepositoryBrowserProfileSection({
     retryFocus.current = null
   }, [profileHostId, unavailable])
 
-  const loadProfiles = (): void => {
-    if (unavailable) {
-      setRetrying(profiles)
-    }
-    void appStoreActions.fetchBrowserSessionProfiles(profileHostId)
-  }
-  const autoLoad = useEffectEvent(loadProfiles)
-
   useEffect(() => {
-    const load = (): void => autoLoad()
+    const load = (): void => void appStoreActions.fetchBrowserSessionProfiles(profileHostId)
     load()
     const host = parseExecutionHostId(profileHostId)
     // A listing that failed while the paired host was away is read again once it is back.
@@ -207,7 +197,11 @@ export function RepositoryBrowserProfileSection({
             onBlur={() => {
               retryFocus.current = null
             }}
-            onClick={pending ? undefined : loadProfiles}
+            onClick={
+              pending
+                ? undefined
+                : () => void appStoreActions.fetchBrowserSessionProfiles(profileHostId)
+            }
           >
             {t('common.retry', 'Retry')}
           </Button>
