@@ -3,7 +3,7 @@ import type { VFile } from 'vfile'
 type MarkdownNode = {
   type: string
   value?: string
-  position?: { start: { offset?: number } }
+  position?: { start: { offset?: number }; end: { offset?: number } }
   children?: MarkdownNode[]
 }
 
@@ -44,13 +44,24 @@ function keepPathUnderscores(parent: MarkdownNode, source: string): void {
       return
     }
     // One text node, because file links and Find read each text node alone.
-    const before = children.at(-1)?.type === 'text' ? children.pop()?.value : undefined
-    children.push({ type: 'text', value: `${before ?? ''}${text}` })
+    const before = children.at(-1)?.type === 'text' ? children.pop() : undefined
+    const start = before ? before.position?.start : node.position?.start
+    children.push({
+      type: 'text',
+      value: `${before?.value ?? ''}${text}`,
+      position: start && node.position ? { start, end: node.position.end } : undefined
+    })
   })
   parent.children = children
 }
 
 /** Keeps `src/__tests__/x.ts` as typed, as the composer and the phone do. */
 export function remarkLiteralPathUnderscores(): (tree: MarkdownNode, file: VFile) => void {
-  return (tree, file) => keepPathUnderscores(tree, String(file))
+  return (tree, file) => {
+    // Markdown offsets exclude a leading byte order mark.
+    const source = String(file).replace(/^\uFEFF/, '')
+    if (source.includes('_')) {
+      keepPathUnderscores(tree, source)
+    }
+  }
 }

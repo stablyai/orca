@@ -71,7 +71,13 @@ function remarkNativeChatFileLinks(
   windowsHost: boolean,
   rootName: string | undefined
 ): () => (tree: Parameters<typeof linkNativeChatFilePaths>[0]) => void {
-  return () => (tree) => linkNativeChatFilePaths(tree, exists, windowsHost, rootName)
+  // Host Find sees the whole text run before desktop file checks split it into anchors.
+  return () => (tree) =>
+    linkNativeChatFilePaths(tree, exists, windowsHost, rootName, (children) => ({
+      type: 'nativeChatFileText',
+      data: { hName: 'span', hProperties: { dataNativeChatFileText: '' } },
+      children
+    }))
 }
 
 export function remarkGitHubReferences(
