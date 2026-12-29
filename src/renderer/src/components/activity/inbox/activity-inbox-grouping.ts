@@ -22,19 +22,19 @@ function groupOfSource(
   { at, path, sessionName }: ActivityInboxGroupSource,
   groupBy: Exclude<ActivityInboxGroupBy, 'none'>,
   names: ActivityInboxGroupNames
-): { key: string; label: string } {
+): { key: string; label: () => string } {
   if (groupBy === 'day') {
     const day = startOfLocalDay(at)
-    return { key: `day:${day}`, label: names.day(day) }
+    return { key: `day:${day}`, label: () => names.day(day) }
   }
   if (!path) {
-    return { key: 'none', label: names.noWorkspace }
+    return { key: 'none', label: () => names.noWorkspace }
   }
   const bySession = groupBy === 'session' && activitySourceKindOf(path[0]) !== 'bot'
   const key = activityChipKey(path, bySession ? 'session' : 'project')
   return {
     key,
-    label:
+    label: () =>
       (bySession && activitySourceKindOf(key) === 'session' && sessionName) || names.source(key)
   }
 }
@@ -45,5 +45,7 @@ export function groupActivityInboxRows<Row>(
   sourceOf: (row: Row) => ActivityInboxGroupSource,
   names: ActivityInboxGroupNames
 ): ActivityInboxGroup<Row>[] {
-  return collectActivityGroups(rows, (row) => groupOfSource(sourceOf(row), groupBy, names))
+  return collectActivityGroups(rows, (row) => groupOfSource(sourceOf(row), groupBy, names)).map(
+    ({ key, label, items }) => ({ key, label: label(), items })
+  )
 }

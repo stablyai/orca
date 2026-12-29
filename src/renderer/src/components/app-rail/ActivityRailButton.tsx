@@ -1,9 +1,12 @@
-import React, { Suspense, useId } from 'react'
+import React, { Suspense, useEffect, useId } from 'react'
 import { Bell } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
-import { useActivityInboxAttention } from '@/components/activity/inbox/use-activity-inbox-dot'
+import {
+  setActivityInboxLoudBotKeys,
+  useActivityInboxAttention
+} from '@/components/activity/inbox/use-activity-inbox-dot'
 import { preloadActivityInbox } from '@/components/sidebar/sidebar-activity-body'
 import {
   APP_RAIL_ICON_SIZE,
@@ -24,6 +27,15 @@ const ActivityInboxHiddenItemsCheck = lazyWithRetry(
   { reloadKey: 'activity-hidden-items-check', canRecover: () => false }
 )
 const renderNothing = (): null => null
+
+// Without the check every checked bot's news lights the dot: a stale dot, never a lost one.
+function CheckedBotsLoud({ botKeys }: { botKeys: string }): null {
+  useEffect(() => {
+    setActivityInboxLoudBotKeys(botKeys)
+    return () => setActivityInboxLoudBotKeys('')
+  }, [botKeys])
+  return null
+}
 
 /** Activity's rail button, right under Workspaces: a bell, with the unread dot when the inbox has something. */
 export function ActivityRailButton({
@@ -96,7 +108,7 @@ const ActivityRailDot = React.memo(function ActivityRailDot({
         <RecoverableRenderErrorBoundary
           boundaryId="activity-hidden-items-check"
           surface="sidebar"
-          fallback={renderNothing}
+          fallback={() => <CheckedBotsLoud botKeys={checkBotKeys} />}
         >
           <Suspense fallback={null}>
             <ActivityInboxHiddenItemsCheck botKeys={checkBotKeys} />

@@ -39,7 +39,7 @@ export function parseActivitySourceKey(key: string): ActivitySourceRef | null {
   return hostId && id ? { kind, id, hostId } : null
 }
 
-const ACTIVITY_HIDDEN_SOURCES_LIMIT = 500
+export const ACTIVITY_HIDDEN_SOURCES_LIMIT = 500
 
 export function normalizeActivityHiddenSources(value: unknown): string[] {
   if (!Array.isArray(value)) {

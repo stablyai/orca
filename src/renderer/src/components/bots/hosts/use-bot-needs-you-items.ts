@@ -125,9 +125,22 @@ export function isBotNeedsYouItemsReadCurrent(bot: BotRef, read: BotNeedsYouItem
   )
 }
 
-export function botNeedsYouItemsReadFailed(bot: BotRef): boolean {
-  const key = botRefKey(bot)
-  return needsYouItemsRead.state(key) === 'failed' || needsYouItemsRead.refreshFailed(key)
+/** The `botRefKey`s, keyed as in `bots`, whose latest Needs you read failed, joined by `\u0001`. */
+export function useFailedBotNeedsYouItemsReads(bots: ReadonlyMap<string, BotRef>): string {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const closes = [...bots.values()].map((bot) => needsYouItemsRead.subscribe(bot, listener))
+      return () => closes.forEach((close) => close())
+    },
+    [bots]
+  )
+  const read = (): string =>
+    [...bots.keys()]
+      .filter(
+        (key) => needsYouItemsRead.state(key) === 'failed' || needsYouItemsRead.refreshFailed(key)
+      )
+      .join('\u0001')
+  return useSyncExternalStore(subscribe, read, read)
 }
 
 export function currentBotNeedsYouItems(bot: BotRef): BotNeedsYouItemsRead | null {

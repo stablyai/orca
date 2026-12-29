@@ -89,7 +89,6 @@ export function activityRowWorkspace(
   )
 }
 
-/** The same for an agent's row. */
 export function isBotAgentRow(
   state: AppState,
   bots: readonly Bot[],

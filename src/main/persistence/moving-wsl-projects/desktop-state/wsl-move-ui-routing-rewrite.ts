@@ -6,6 +6,7 @@
  * run finds every copy present and changes nothing.
  */
 import {
+  ACTIVITY_HIDDEN_SOURCES_LIMIT,
   formatActivitySourceKey,
   normalizeActivityHiddenSources,
   parseActivitySourceKey
@@ -321,7 +322,7 @@ function addHostLineageGroups(
   return added.length > 0 ? [...groups, ...added] : null
 }
 
-/** No older build reads the hidden sources, so a moved source's key moves; a project group may stay here too. */
+/** No older build reads the hidden sources, so a moved key moves; a group, which may stay, keeps its own while there is room. */
 function moveHostHiddenSources(
   hidden: string[] | undefined,
   scope: WslMoveRewriteScope
@@ -329,6 +330,7 @@ function moveHostHiddenSources(
   if (!hidden) {
     return null
   }
+  let room = ACTIVITY_HIDDEN_SOURCES_LIMIT - hidden.length
   const moved = hidden.flatMap((key) => {
     const source = parseActivitySourceKey(key)
     if (!source || source.hostId !== LOCAL_EXECUTION_HOST_ID) {
@@ -351,7 +353,11 @@ function moveHostHiddenSources(
       kind === 'workspace' ? scope.worktreeId(id) : id,
       scope.destinationHostId
     )
-    return kind === 'group' ? [key, hostKey] : [hostKey]
+    if (kind === 'group' && room > 0) {
+      room -= 1
+      return [key, hostKey]
+    }
+    return [hostKey]
   })
   const next = normalizeActivityHiddenSources(moved)
   return next.length !== hidden.length || next.some((key, index) => key !== hidden[index])

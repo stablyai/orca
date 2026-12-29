@@ -3,7 +3,7 @@ import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
 
-// Any catalog change gives a new bot list; the same selected bots keep the map, so the prune doesn't rerun.
+// Any catalog change gives a new bot list; the same selected bots keep the map, so its readers' work doesn't rerun.
 function createSelectedBotsSelector() {
   let last = new Map<string, Bot>()
   return (allBots: readonly Bot[], botKeys: string): Map<string, Bot> => {

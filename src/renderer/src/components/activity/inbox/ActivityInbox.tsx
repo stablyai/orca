@@ -450,6 +450,14 @@ export default function ActivityInbox({
                   }
                 : undefined
             }
+            onShowHidden={
+              hasRows &&
+              !filtersApplied &&
+              sourceFilter.hidden.size > 0 &&
+              filteredEntries.length > 0
+                ? sourceFilter.showAll
+                : undefined
+            }
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
           />
         )}

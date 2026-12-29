@@ -3,26 +3,35 @@ import { CheckCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
-/** `onShowRead` when Unreads is hiding read rows, `onClearFilters` when status/search filters hide rows. */
+/**
+ * `onShowRead` when Unreads is hiding read rows, `onClearFilters` when status/search filters hide rows,
+ * `onShowHidden` when only hidden sources do.
+ */
 export function ActivityInboxEmpty({
   onShowRead,
-  onClearFilters
+  onClearFilters,
+  onShowHidden
 }: {
   onShowRead?: () => void
   onClearFilters?: () => void
+  onShowHidden?: () => void
 } = {}): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="flex flex-col items-center gap-1.5 px-6 py-10 text-center">
       <CheckCheck className="size-5 text-muted-foreground" aria-hidden />
       <span className="text-[13px] font-medium text-foreground">
-        {onClearFilters || onShowRead
+        {onClearFilters || onShowHidden || onShowRead
           ? t('activityInbox.noMatchingActivity', 'No matching activity')
           : t('activityInbox.caughtUp', 'You’re all caught up')}
       </span>
       {onClearFilters ? (
         <Button type="button" variant="link" size="inlineText" onClick={onClearFilters}>
           {t('activityInbox.clearFilters', 'Clear filters')}
+        </Button>
+      ) : onShowHidden ? (
+        <Button type="button" variant="link" size="inlineText" onClick={onShowHidden}>
+          {t('activityInbox.sources.showAll', 'Show all')}
         </Button>
       ) : onShowRead ? (
         <Button type="button" variant="link" size="inlineText" onClick={onShowRead}>

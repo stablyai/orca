@@ -7,7 +7,7 @@ import {
   subscribeBotItemsSeen
 } from '@/lib/bot-items-seen'
 import { recomputeOn } from '@/lib/recompute-on'
-import { botNeedsYouItemsReadFailed } from '@/components/bots/hosts/use-bot-needs-you-items'
+import { useFailedBotNeedsYouItemsReads } from '@/components/bots/hosts/use-bot-needs-you-items'
 import type { Bot } from '#shared/bot-types'
 import { ActivityInboxBotItemsReader } from './ActivityInboxBotRows'
 import { buildBotItemEntries, type BotItemsByBot } from './activity-inbox-bot-item-reads'
@@ -38,10 +38,12 @@ export default function ActivityInboxHiddenItemsCheck({
   const marks = useAppStoreKey('botItemActivityMarks')
   const hiddenKeys = useAppStoreKey('activityInboxHiddenSources')
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
+  const failedKeys = useFailedBotNeedsYouItemsReads(botsByKey)
   const loud = useMemo(
     () =>
       recomputeOn([seenVersion], () => {
         const hidden = new Set(hiddenKeys)
+        const failed = new Set(failedKeys.split('\u0001'))
         const shown = new Set<string>()
         const muted = new Set<string>()
         const unread = buildBotItemEntries(
@@ -56,14 +58,14 @@ export default function ActivityInboxHiddenItemsCheck({
         }
         return Array.from(botsByKey)
           .filter(
-            ([key, bot]) =>
-              botNeedsYouItemsReadFailed(bot) ||
+            ([key]) =>
+              failed.has(key) ||
               (itemsByBot.get(key)?.landed === true && (shown.has(key) || !muted.has(key)))
           )
           .map(([key]) => key)
           .join('\u0001')
       }),
-    [itemsByBot, botsByKey, marks, hiddenKeys, seenVersion]
+    [itemsByBot, botsByKey, marks, hiddenKeys, seenVersion, failedKeys]
   )
   useEffect(() => setActivityInboxLoudBotKeys(loud), [loud])
   useEffect(() => () => setActivityInboxLoudBotKeys(''), [])
