@@ -251,6 +251,19 @@ it('runs a removed person’s resumed automation, but none for somebody the team
   expect(homeOf('ana')).toEqual({ accountId: 'ana' })
 })
 
+it('keeps a Member’s turn from writing to, reading or clearing the owner’s agent messages', async () => {
+  const caller = { caller: LOCAL_CLI_RPC_CALLER }
+  const methods = ['ownerMessages.add', 'ownerMessages.list', 'ownerMessages.remove']
+  journals[RANGER_THREAD] = [message('m1', typed('lea'))]
+  for (const method of methods) {
+    expect(await memberTurnRefuses(runtime, method, {}, RANGER_THREAD, caller), method).toBe(true)
+  }
+  journals[RANGER_THREAD] = [message('m1', slack('U_DANA'))]
+  for (const method of methods) {
+    expect(await memberTurnRefuses(runtime, method, {}, RANGER_THREAD, caller), method).toBe(false)
+  }
+})
+
 it('reads nothing for a bot without a team', () => {
   vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
   const caller = { caller: LOCAL_CLI_RPC_CALLER }

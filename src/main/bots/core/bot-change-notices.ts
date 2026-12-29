@@ -66,6 +66,10 @@ export class BotChangeNotices {
     this.enqueue({ kinds: ['settings'] })
   }
 
+  ownerMessagesChanged(): void {
+    this.enqueue({ botIds: [], kinds: ['ownerMessages'] })
+  }
+
   private enqueue(scope: BotChangeScope): void {
     this.pending ??= pendingBotChanges()
     addBotChange(this.pending, scope)

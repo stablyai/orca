@@ -5,7 +5,8 @@
  *  - `chats`: its chat records; `status`: a phase of one of its panes; `workers`: its Dispatches or worktrees;
  *  - `automations`: its automations or their runs; `threads`: its conversation links; `lookAround`: its Up next;
  *  - `groups`: a group room; `access`: the host's access requests; `settings`: tools, sign-ins, connectors;
- *  - `items`: its items (what it is doing for its owner and needs from them). */
+ *  - `items`: its items (what it is doing for its owner and needs from them);
+ *  - `ownerMessages`: the host's agents' notes and questions to the owner, about no bot. */
 export const BOT_CHANGE_KINDS = [
   'bot',
   'chats',
@@ -17,7 +18,8 @@ export const BOT_CHANGE_KINDS = [
   'groups',
   'access',
   'settings',
-  'items'
+  'items',
+  'ownerMessages'
 ] as const
 
 export type BotChangeKind = (typeof BOT_CHANGE_KINDS)[number]

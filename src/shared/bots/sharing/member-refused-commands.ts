@@ -7,6 +7,7 @@ const BOT_WORK =
   /^bots\.(asks|chats\.(close|open)|connectors|items\.(add|cancel|comment|done|link|list|reassign|set|show)|work\.(forget|list))$/
 
 const ACCOUNTS_AND_SETTINGS = [
+  /^ownerMessages\./,
   // Reading which accounts there are is no change; Gmail, Calendar and Drive are work.
   /^accounts\.(?!(list|listData|antigravityList|subscribe|unsubscribe|\w+Status)$)/,
   /^(bitbucket|jira|linear)\.(connect|disconnect|select\w+)$/,
@@ -21,7 +22,8 @@ const ACCOUNTS_AND_SETTINGS = [
 export const isAutomationWrite = (method: string): boolean =>
   /^automation\.(cancelRun|create|delete|rerun|runNow|update)$/.test(method)
 
-/** Whether a method changes a bot, an automation, or this computer's accounts, settings or skills. */
+/** Whether a method changes a bot, an automation, or this computer's accounts, settings or skills,
+ *  or reaches the owner's agent messages. */
 export function memberMayNotRun(method: string): boolean {
   return /^(bots|webhooks)\./.test(method)
     ? !BOT_WORK.test(method)
