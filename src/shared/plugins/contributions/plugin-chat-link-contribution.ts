@@ -183,7 +183,8 @@ const patternSchema = lazyZodSchema(() =>
     .max(PLUGIN_CHAT_LINK_PATTERN_MAX_LENGTH)
     .superRefine((source, ctx) => {
       const problem = pluginChatLinkPatternProblem(source)
-      if (problem) {
+      // Why the length test: `.max` has already reported an over-long one.
+      if (problem && source.length <= PLUGIN_CHAT_LINK_PATTERN_MAX_LENGTH) {
         ctx.addIssue({ code: 'custom', message: `pattern ${problem}` })
       }
     })
