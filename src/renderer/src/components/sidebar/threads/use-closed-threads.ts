@@ -140,7 +140,7 @@ export function useClosedThreads(
     const candidates: { row: SavedThread; worktree: Worktree; deadline: number }[] = []
     const removed: string[] = []
     for (const row of rows.values()) {
-      if (row.deleted || visible.has(row.key)) {
+      if (row.deleted || visible.has(row.key) || (row.tabOnly && !row.pendingClose)) {
         continue
       }
       if (excluded.has(row.key)) {

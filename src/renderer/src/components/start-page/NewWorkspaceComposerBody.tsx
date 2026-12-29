@@ -1,6 +1,7 @@
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import { StartPageComposer } from './StartPageComposer'
 import { useNoProjectChoice } from './use-no-project-choice'
+import { useStartPageHostUpdate } from './use-start-page-host-update'
 import { useStartPage, type StartPageTaskSource } from './use-start-page'
 import {
   asksForNewWorkspace,
@@ -114,6 +115,17 @@ function useComposerLaunch(
     readPickerInputs,
     launchSelection
   } = agent
+  const hostUpdate = useStartPageHostUpdate({
+    enabled: renderPage !== undefined,
+    hostId: noProject.selected
+      ? noProject.hostId
+      : cardProps.selectedEphemeralVmRecipeId
+        ? null
+        : cardProps.selectedRepoExecutionHostId,
+    agent: quickAgent,
+    wantsChat: launchSelection.wantsChat === true,
+    hostCapabilities: agent.observation.hostCapabilities
+  })
   const { resumed } = modalData
   const typed = hasComposerModalUnsavedDraft(
     cardProps,
@@ -129,6 +141,7 @@ function useComposerLaunch(
     composer,
     taskBox,
     noProject,
+    hostUpdate,
     agent: quickAgent,
     readAgentPick,
     choice: launchSelection.choice,
@@ -156,7 +169,8 @@ function useComposerLaunch(
   const addingProject = addProject.addProjectOpen || folder !== null
   const createDisabled =
     (startsThread ? page.startDisabled : formDisabled) ||
-    (!page.talksToContact && !launchSelection.ready) ||
+    (!page.talksToContact &&
+      (!launchSelection.ready || hostUpdate?.need === 'start' || hostUpdate?.running === true)) ||
     addingProject
 
   const createNow = useCallback(async (): Promise<void> => {
@@ -358,7 +372,16 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
-        startPage={page.composerProps && { ...page.composerProps, Composer: StartPageComposer }}
+        startPage={
+          page.composerProps && {
+            ...page.composerProps,
+            quickOpen: page.composerProps.quickOpen && {
+              ...page.composerProps.quickOpen,
+              disabled: addingProject || submission.waiting
+            },
+            Composer: StartPageComposer
+          }
+        }
         onRepoChange={replacePendingAdd(cardProps.onRepoChange)}
         onProjectChange={replacePendingAdd(
           renderPage ? page.onProjectChange : cardProps.onProjectChange
