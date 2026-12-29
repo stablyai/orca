@@ -27,9 +27,9 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-async function conversation(name: string, ageDays: number): Promise<void> {
+async function conversation(name: string, ageDays: number, entrypoint = 'cli'): Promise<void> {
   const path = join(folder, `${name}.jsonl`)
-  await writeFile(path, '{}\n')
+  await writeFile(path, `${JSON.stringify({ type: 'user', entrypoint })}\n`)
   await utimes(path, new Date(NOW - ageDays * DAY), new Date(NOW - ageDays * DAY))
 }
 
@@ -122,4 +122,18 @@ it('keeps the newest conversation the newest while it is within two thirds of th
   expect(await ageOf('tab')).toBeGreaterThan(17)
   expect(await ageOf('bot-home')).toBeGreaterThan(await ageOf('tab'))
   expect(await ageOf('bot-home')).toBeLessThan(18)
+})
+
+it('keeps the conversation `claude --continue` opens ahead of open chats after weeks away', async () => {
+  await conversation('script', 5, 'sdk-cli')
+  await conversation('terminal', 21)
+  await conversation('older-terminal', 22)
+  await conversation('tab', 25)
+  await keepOpenClaudeConversations(chats({ visible: ['tab'], background: [] }), NOW)
+
+  expect(await ageOf('terminal')).toBe(15)
+  expect(await ageOf('tab')).toBeGreaterThan(15)
+  expect(await ageOf('tab')).toBeLessThan(16)
+  expect(await ageOf('script')).toBe(5)
+  expect(await ageOf('older-terminal')).toBe(22)
 })

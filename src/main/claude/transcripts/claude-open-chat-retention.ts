@@ -1,4 +1,4 @@
-import { lstat, lutimes, readdir, realpath } from 'node:fs/promises'
+import { lstat, lutimes, open, readdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
@@ -131,9 +131,23 @@ export async function keepOpenClaudeConversations(
   }
 }
 
-/** Dates the folder's old open conversations to half the period ago. They stay in order, and
- *  behind the newest file while that is within two thirds of the period, as `claude --continue`
- *  opens the newest. */
+/** Whether a program started the conversation (`claude -p`); `claude --continue` skips those. */
+async function startedByProgram(path: string): Promise<boolean> {
+  const file = await open(path).catch(() => null)
+  try {
+    const head = await file?.read(Buffer.alloc(64 * 1024), 0, 64 * 1024, 0)
+    const text = head?.buffer.toString('utf8', 0, head.bytesRead) ?? ''
+    return /"entrypoint":"([^"]*)"/.exec(text)?.[1]?.startsWith('sdk-') ?? false
+  } catch {
+    return false
+  } finally {
+    await file?.close()
+  }
+}
+
+/** Dates the folder's old open conversations to half the period ago, in order and behind the one
+ *  `claude --continue` opens: the newest a person started. That one moves along once it is old
+ *  too, as staying behind it would leave the open ones unprotected. */
 async function keepWithinPeriod(
   folder: string,
   conversations: ReadonlySet<string>,
@@ -154,15 +168,25 @@ async function keepWithinPeriod(
   if (due.length === 0) {
     return
   }
-  let newest = 0
+  const all: typeof due = []
   for (const name of names) {
-    if (name.endsWith('.jsonl')) {
-      newest = Math.max(newest, (await lstat(join(folder, name)).catch(() => null))?.mtimeMs ?? 0)
+    const path = join(folder, name)
+    const info = name.endsWith('.jsonl') ? await lstat(path).catch(() => null) : null
+    if (info?.isFile()) {
+      all.push({ path, mtimeMs: info.mtimeMs })
     }
   }
   let date = now - DEFAULT_CLEANUP_PERIOD_MS / 2
-  if (newest >= oldBefore) {
-    date = Math.min(date, newest - 1000)
+  for (const file of all.sort((a, b) => b.mtimeMs - a.mtimeMs)) {
+    if (await startedByProgram(file.path)) {
+      continue
+    }
+    if (file.mtimeMs >= oldBefore) {
+      date = Math.min(date, file.mtimeMs - 1000)
+    } else if (!due.some(({ path }) => path === file.path)) {
+      due.push(file)
+    }
+    break
   }
   for (const { path } of due.sort((a, b) => b.mtimeMs - a.mtimeMs)) {
     const info = await lstat(path).catch(() => null)
