@@ -4,6 +4,7 @@ import {
   externalChromiumCommandArguments,
   normalizeExternalChromiumCommandResult
 } from './external-chromium-command-arguments'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { resolvePassthroughFrameScopeEffect } from '../../../browser/agent-browser/observation/agent-browser-snapshot-dom-fallback'
 import {
   agentBrowserOfflineChange,
@@ -136,6 +137,11 @@ export async function runExternalChromiumCommandTrackingFrame(
       updateExternalChromiumChildFrameScope(scopedPages, agentPageId, command, result)
       updateHeldButtonsFromPassthroughExec(heldButtons, command, result)
       return await maskExternalChromiumExecSnapshotResult(session, method, command, result)
+    }
+    if (method === 'browserConsoleLog' && isPlainRecord(result)) {
+      const uncaught = await session.run(['errors']).catch(() => undefined)
+      const withErrors = { ...result, ...(isPlainRecord(uncaught) ? uncaught : {}) }
+      return normalizeExternalChromiumCommandResult(method, params, withErrors)
     }
     return normalizeExternalChromiumCommandResult(method, params, result)
   } catch (error) {

@@ -5,8 +5,9 @@ import type {
   BrowserNetworkLogResult
 } from '../runtime/runtime-browser-contracts'
 
-// Shapes agent-browser prints with `--json` for `console`, `network requests` (0.27 and 0.41) and `drag`.
+// Shapes agent-browser prints with `--json` for `console`, `errors`, `network requests` (0.27 and 0.41) and `drag`.
 export type AgentBrowserConsoleOutput = { messages: { type: string; text: string }[] }
+export type AgentBrowserErrorsOutput = { errors: { text: string }[] }
 export type AgentBrowserNetworkOutput = {
   requests: {
     url: string
@@ -31,10 +32,12 @@ function keepLast<T, U>(
 }
 
 export function toBrowserConsoleResult(
-  output: AgentBrowserConsoleOutput,
+  output: AgentBrowserConsoleOutput & Partial<AgentBrowserErrorsOutput>,
   limit: number | undefined
 ): BrowserConsoleResult {
-  return keepLast(output.messages, limit, (m): BrowserConsoleEntry => ({
+  // Neither list has times, so errors go last, where `limit` keeps them.
+  const uncaught = (output.errors ?? []).map(({ text }) => ({ type: 'error', text }))
+  return keepLast([...output.messages, ...uncaught], limit, (m): BrowserConsoleEntry => ({
     level: m.type,
     text: m.text
   }))
