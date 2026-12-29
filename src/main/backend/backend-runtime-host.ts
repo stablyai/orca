@@ -286,6 +286,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         )
         return startBackendSsh({
           installBridge: () => hostedBrowser.installBridge(runtime),
+          pages: documentLifecycle,
           placementHost,
           userDataPath: config.paths.userData,
           registerCleanup,
@@ -426,8 +427,9 @@ export async function startDesktopBackendRuntimeHost(args: {
     dispatcher,
     control
   })
+  const streams = { runtime, store, callHost, coreIpcHost }
   return {
-    terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store, callHost),
+    terminal: withServerStreams(terminalDirect, documentLifecycle, streams),
     async invokeControl(method, params, signal, binding) {
       if (method === HOSTED_BROWSER) {
         return hostedBrowser.invoke(params, signal, dispatcher)
