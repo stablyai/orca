@@ -230,13 +230,12 @@ export async function replaceInDoc(
       problems.push(spansBreak)
       continue
     }
-    const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
     const { count, found } = await preview.find(pair.old)
     const breaks = await preview.spansBreak(pair.old)
     if (breaks && (count === 0 || !args.all)) {
       problems.push(spansBreak)
     } else if (count === 0) {
-      problems.push(notInDoc)
+      problems.push(notInDoc(label, pair.old))
     } else if (count > 1 && !args.all) {
       problems.push(
         `${label} is in the doc ${count} times. Quote more of the text around it, or pass --all.`
@@ -300,7 +299,7 @@ export async function commentOnDoc(
   if (!only || found.length > 1) {
     throw new GoogleToolError(
       found.length === 0
-        ? `"${short(args.on)}" isn't in the doc. Copy it exactly from \`orca docs read\`.`
+        ? notInDoc(`"${short(args.on)}"`, args.on)
         : `"${short(args.on)}" is in the doc ${found.length} times. Quote more of the text around it.`
     )
   }
@@ -321,6 +320,10 @@ export async function commentOnDoc(
   }
   return written(api, doc, 'Commented on the quoted text')
 }
+
+// Quoted from `docs read`, which marks crossed-out text.
+const notInDoc = (label: string, quote: string) =>
+  `${label} isn't in the doc. Copy it exactly from \`orca docs read\`${quote.includes('~~') ? ', without the ~~ marks' : ''}.`
 
 const short = (text: string) => sliceAtCodeUnitLimit(text.replace(/\s+/g, ' '), 60)
 
