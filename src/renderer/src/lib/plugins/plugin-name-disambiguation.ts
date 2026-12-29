@@ -117,8 +117,12 @@ export function withDisambiguatedPluginNames<Entry extends NamedPluginEntry>(
     t
   )
   const rename = (entry: Entry): Entry => {
-    const name = names.get(entry.pluginKey) ?? entry.name
-    return name === entry.name ? entry : { ...entry, name, nameShowsPublisher: true }
+    const baseName = t ? pluginDisplayText(entry.name, entry.official, t) : entry.name
+    const name = names.get(entry.pluginKey) ?? baseName
+    if (name === entry.name) {
+      return entry
+    }
+    return name === baseName ? { ...entry, name } : { ...entry, name, nameShowsPublisher: true }
   }
   return { installed: lists.installed.map(rename), available: lists.available.map(rename) }
 }
