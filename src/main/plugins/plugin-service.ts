@@ -25,7 +25,7 @@ import {
 } from './runtime/plugin-service-host-call'
 import { LazyPluginPanelBridge } from './panels/lazy-plugin-panel-bridge'
 import { LazyPluginPanelController } from './panels/lazy-plugin-panel-controller'
-import { pluginNeedsStatusBarWorker } from './workers/worker-admission/plugin-resident-worker'
+import { pluginNeedsResidentWorker } from './workers/worker-admission/plugin-resident-worker'
 import { LazyPluginWorkerController } from './workers/lazy-plugin-worker-controller'
 import { PluginServiceHousekeeping } from './development/plugin-service-housekeeping'
 import {
@@ -326,8 +326,9 @@ export class PluginService {
   async restartPlugin(pluginKey: string): Promise<void> {
     await this.deactivatePlugin(pluginKey)
     const plugin = this.findApprovedPlugin(pluginKey)
-    if (plugin && pluginNeedsStatusBarWorker(plugin.manifest)) {
-      await this.workerController.ensure(plugin)
+    if (plugin && pluginNeedsResidentWorker(plugin.manifest)) {
+      // Why not awaited: a worker that never becomes ready would hold the restart; ensure records its error.
+      void this.workerController.ensure(plugin).catch(() => undefined)
     }
   }
 

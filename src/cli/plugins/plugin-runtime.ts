@@ -234,14 +234,7 @@ export const PLUGIN_RUNTIME_HANDLERS: Record<string, CommandHandler> = {
   },
   'plugin restart': async (ctx) => {
     const result = await callPlugins(ctx, 'plugins.restart', { pluginKey: requirePluginKey(ctx) })
-    const { pluginKey, plugin } = result
-    let message = plugin ? formatPluginRow(plugin) : `Requested a worker restart for ${pluginKey}.`
-    if (plugin?.status === 'running') {
-      message = `Restarted ${pluginKey}'s worker. It is running the current code.`
-    } else if (plugin?.status === 'idle') {
-      message = `Stopped ${pluginKey}'s worker. Its next command or event starts the current code.`
-    }
-    printPluginResult(ctx, result, message)
+    printPluginResult(ctx, result, `Stopped ${result.pluginKey}'s worker.`)
   },
   'plugin enable': (ctx) => setEnabled(ctx, true),
   'plugin disable': (ctx) => setEnabled(ctx, false),
