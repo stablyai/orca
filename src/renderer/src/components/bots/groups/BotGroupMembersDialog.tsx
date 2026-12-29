@@ -63,6 +63,53 @@ const NewBotDialog = lazy(() =>
   import('../create/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
 )
 
+function NewGroupBotButton({
+  hostId,
+  disabled,
+  onCreated
+}: {
+  hostId: BotGroup['hostId']
+  disabled: boolean
+  onCreated: (bot: Bot) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <Button
+        ref={trigger}
+        type="button"
+        size="xs"
+        variant="ghost"
+        className="ml-auto mr-2"
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      >
+        <Plus aria-hidden />
+        {t('bots.section.newBot', 'New bot')}
+      </Button>
+      {open && (
+        <Suspense fallback={null}>
+          <NewBotDialog
+            open
+            hosts={[hostId]}
+            offerHostId={hostId}
+            openHomeOnCreate={false}
+            returnFocusTo={trigger}
+            origin={t(
+              'bots.groups.newBotHint',
+              'Create the bot here, then save the member list to add it to the group.'
+            )}
+            onOpenChange={setOpen}
+            onCreated={onCreated}
+          />
+        </Suspense>
+      )}
+    </>
+  )
+}
+
 export function BotGroupMembersDialog({
   dismissRef,
   group,
@@ -102,8 +149,6 @@ export function BotGroupMembersDialog({
   const [popped, setPopped] = useState<string | null>(null)
   const purposes = useBotPurposes()
   const [saving, setSaving] = useState(false)
-  const [creatingBot, setCreatingBot] = useState(false)
-  const newBotButton = useRef<HTMLButtonElement>(null)
   const [error, setError] = useState<string | null>(null)
   const deleteGroup = useBotGroupDelete()
   const defaultKey =
@@ -308,18 +353,14 @@ export function BotGroupMembersDialog({
           >
             <Label id="bot-group-members">{t('bots.groups.members', 'Members')}</Label>
             {group && (
-              <Button
-                ref={newBotButton}
-                type="button"
-                size="xs"
-                variant="ghost"
-                className="ml-auto mr-2"
+              <NewGroupBotButton
+                hostId={group.hostId}
                 disabled={saving}
-                onClick={() => setCreatingBot(true)}
-              >
-                <Plus aria-hidden />
-                {t('bots.section.newBot', 'New bot')}
-              </Button>
+                onCreated={(bot) => {
+                  setQuery('')
+                  toggle(bot)
+                }}
+              />
             )}
             <span className="text-xs text-muted-foreground tabular-nums">
               {selected.length > 0
@@ -412,28 +453,6 @@ export function BotGroupMembersDialog({
           <div className="ml-auto flex max-w-full items-center gap-2">{actions}</div>
         )}
       </DialogFooter>
-      {group && creatingBot && (
-        <Suspense fallback={null}>
-          <NewBotDialog
-            open
-            hosts={[group.hostId]}
-            offerHostId={group.hostId}
-            openHomeOnCreate={false}
-            returnFocusTo={newBotButton}
-            origin={t(
-              'bots.groups.newBotHint',
-              'Create the bot here, then save the member list to add it to the group.'
-            )}
-            onOpenChange={(open, made) => {
-              setCreatingBot(open)
-              if (made) {
-                setQuery('')
-                toggle(made)
-              }
-            }}
-          />
-        </Suspense>
-      )}
     </>
   )
   if (dismissRef) {
