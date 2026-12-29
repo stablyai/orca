@@ -151,6 +151,10 @@ export function applyCodexParentTranscript(
   parentRecords: JsonRecord[] | undefined
 ): boolean {
   let changed = parentRecords === undefined && state.approvalsReviewer !== undefined
+  if (changed) {
+    // The next readable alias must recover the reviewer even if no lines were appended.
+    state.parent = { filePath: state.parent.filePath, offset: 0, carry: '' }
+  }
   reconcileCodexTranscriptTurn(state.rootTurn, parentRecords ?? [])
   reconcileCodexOpenQuestion(state.openQuestion, parentRecords ?? [])
   // A stale reviewer must never turn an unreadable rollout into a hidden prompt.

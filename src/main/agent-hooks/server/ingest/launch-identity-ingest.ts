@@ -71,6 +71,7 @@ export class LaunchIdentityIngest {
         const moved =
           event.launchedAt > 0 &&
           event.agentType === 'codex' &&
+          event.providerSession.transcriptPath !== undefined &&
           event.providerSession.transcriptPath !== previous.providerSession?.transcriptPath
         if (moved || relaunched) {
           const row = {

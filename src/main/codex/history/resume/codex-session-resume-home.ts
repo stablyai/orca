@@ -45,7 +45,7 @@ async function resolveExistingRolloutPath(
   return (await fileIsRegular(compressedPath)) ? compressedPath : null
 }
 
-async function resolveTrustedCodexSessionResume(args: {
+export async function resolveTrustedCodexSessionResume(args: {
   transcriptPath: string | undefined
   trustedCodexHomes: readonly string[]
   canonicalHomes?: () => readonly string[]
