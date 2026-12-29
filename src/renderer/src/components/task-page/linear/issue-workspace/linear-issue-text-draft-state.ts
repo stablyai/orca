@@ -31,11 +31,21 @@ const refusedAfterClose = new Map<
   Partial<Record<LinearIssueTextField, RefusedLinearIssueText>>
 >()
 
-type LinearIssueTextSave = { draftKey: string; field: LinearIssueTextField; text: string }
+type LinearIssueTextSave = {
+  draftKey: string
+  field: LinearIssueTextField
+  text: string
+  /** What Linear holds before this save: the outcome of the one before it, if that is still on its way. */
+  base: Promise<string>
+  /** What Linear holds after it: `text`, or the base when Linear refused it. */
+  stored: PromiseWithResolvers<string>
+}
 // Saves can settle out of order; only the last one started for a field may bring its text back.
 const latestSaves = new Map<string, LinearIssueTextSave>()
-const latestSaveKey = ({ draftKey, field }: Omit<LinearIssueTextSave, 'text'>): string =>
-  `${field}:${draftKey}`
+const latestSaveKey = ({
+  draftKey,
+  field
+}: Pick<LinearIssueTextSave, 'draftKey' | 'field'>): string => `${field}:${draftKey}`
 
 function getLinearIssueText(issue: LinearIssueTextDraftSource): LinearIssueText {
   return { title: issue.title, description: issue.description ?? '' }
@@ -82,13 +92,13 @@ export function resolveLinearIssueTextDraftState(
   return next
 }
 
-/** A confirmed save is what the next edit starts from, unless newer stored text has replaced it. */
+/** A confirmed save is what the next edit starts from, unless newer stored text has replaced its base. */
 export function confirmLinearIssueText(
   state: LinearIssueTextDraftState,
-  draftKey: string,
-  { field, text }: LinearIssueTextSave
+  { draftKey, field, text }: LinearIssueTextSave,
+  base: string
 ): LinearIssueTextDraftState {
-  return state.draftKey === draftKey && state[field] === text
+  return state.draftKey === draftKey && state.base[field] === base
     ? { ...state, base: { ...state.base, [field]: text } }
     : state
 }
@@ -113,11 +123,19 @@ export function restoreRefusedLinearIssueText(
 export function startLinearIssueTextSave(
   draftKey: string,
   field: LinearIssueTextField,
-  text: string
+  text: string,
+  base: string
 ): LinearIssueTextSave | null {
-  const save = { draftKey, field, text }
-  if (latestSaves.get(latestSaveKey(save))?.text === text) {
+  const previous = latestSaves.get(latestSaveKey({ draftKey, field }))
+  if (previous?.text === text) {
     return null
+  }
+  const save = {
+    draftKey,
+    field,
+    text,
+    base: previous?.stored.promise ?? Promise.resolve(base),
+    stored: Promise.withResolvers<string>()
   }
   latestSaves.set(latestSaveKey(save), save)
   delete refusedAfterClose.get(draftKey)?.[field]

@@ -2,7 +2,6 @@ import { taskProviderFailure } from '../../../shared/work-items/task-provider-fa
 import type { LinearClient } from '../requests/linear-sdk'
 import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { mergeDescriptionEdit } from '../../github/work-items/description-merge'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
@@ -193,26 +192,11 @@ async function mergeIntoCurrentDescription(
   return (await mergeDescriptionEdit(edit, data?.issue?.description ?? '')) ?? edit.body
 }
 
-type LinearIssueUpdateResult = { ok: true } | { ok: false; error: string }
-const descriptionSaves = new Map<string, Promise<void>>()
-
-/** A description is read and merged before it is written, so the next save of it waits its turn. */
-export function updateIssue(
+export async function updateIssue(
   id: string,
   updates: LinearIssueUpdate,
   workspaceId?: string | null
-): Promise<LinearIssueUpdateResult> {
-  const write = () => writeIssueUpdate(id, updates, workspaceId)
-  return updates.baseDescription === undefined
-    ? write()
-    : runKeyedSerializedOperation(descriptionSaves, id, write)
-}
-
-async function writeIssueUpdate(
-  id: string,
-  updates: LinearIssueUpdate,
-  workspaceId?: string | null
-): Promise<LinearIssueUpdateResult> {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     return taskProviderFailure('linear.notConnected', 'Not connected to Linear')

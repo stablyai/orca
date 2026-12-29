@@ -113,7 +113,7 @@ export function LinearIssueTextEditor({
     attempted && t('auto.components.LinearIssueTextEditor.1e08a1ec80', 'Title is required')
   )
   const descriptionDraft = resolvedDraftState.description
-  const baseDescription = resolvedDraftState.base.description
+  const { base } = resolvedDraftState
   const readDescriptionRef = useRef<(() => string) | null>(null)
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   const updateTitleDraft = useCallback(
@@ -156,25 +156,28 @@ export function LinearIssueTextEditor({
       }
 
       const { patch } = savePlan
-      const save = startLinearIssueTextSave(draftKey, field, text)
+      const save = startLinearIssueTextSave(draftKey, field, text, base[field])
       if (!save) {
         return
       }
       setSavingField(field)
       try {
-        const result = await writeLinearIssue(issue, patch, providerSettings, () =>
+        const result = await writeLinearIssue(issue, patch, providerSettings, async () =>
           linearUpdateIssue(
             providerSettings,
             issue.id,
-            field === 'description' ? { ...patch, baseDescription } : patch,
+            field === 'description' ? { ...patch, baseDescription: await save.base } : patch,
             issue.workspaceId
           )
         )
         if (!result.ok) {
           throw new Error(taskProviderErrorMessage(result))
         }
-        setDraftState((current) => confirmLinearIssueText(current, draftKey, save))
+        save.stored.resolve(text)
+        const typedOver = await save.base
+        setDraftState((current) => confirmLinearIssueText(current, save, typedOver))
       } catch (error) {
+        save.stored.resolve(save.base)
         if (isLatestLinearIssueTextSave(save)) {
           if (mountedRef.current && isShownDraft(draftKey)) {
             setDraftState((current) =>
@@ -201,7 +204,7 @@ export function LinearIssueTextEditor({
       }
     },
     [
-      baseDescription,
+      base,
       descriptionDraft,
       draftKey,
       isShownDraft,
