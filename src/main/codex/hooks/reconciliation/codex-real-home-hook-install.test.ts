@@ -64,6 +64,24 @@ afterEach(() => {
 })
 
 describe('reconcileCodexHookEntriesInHome', () => {
+  it('repairs a deleted platform script on a settled home without changing hooks or approvals', async () => {
+    const home = createHome()
+    const args = { hashes: HASHES, isEnabled: () => true, convertOlderForms: false }
+    const name = process.platform === 'win32' ? 'codex-hook.cmd' : 'codex-hook.sh'
+    const script = join(rootDir, '.orca', 'agent-hooks', name)
+    await reconcileCodexHookEntriesInHome(home, args)
+    const installed = readFileSync(script, 'utf8')
+    const hooks = readFileSync(home.hooksJsonPath, 'utf8')
+    const approvals = readFileSync(home.tomlPath, 'utf8')
+    rmSync(script)
+
+    await reconcileCodexHookEntriesInHome(home, args)
+
+    expect(readFileSync(script, 'utf8')).toBe(installed)
+    expect(readFileSync(home.hooksJsonPath, 'utf8')).toBe(hooks)
+    expect(readFileSync(home.tomlPath, 'utf8')).toBe(approvals)
+  })
+
   it('rebuilds a NUL-filled hooks.json from its .bak even when Orca hooks are already there', async () => {
     const home = createHome('nul-filled')
     const args = { hashes: HASHES, isEnabled: () => true, convertOlderForms: false }

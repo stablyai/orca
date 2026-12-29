@@ -95,13 +95,13 @@ export async function reconcileCodexHookEntriesInHome(
       invalidateSettledCodexHookHome(home.tomlPath)
       let verifiedWrite = false
       for (let pass = 0; pass < MAX_PASSES; pass += 1) {
-        if (!args.isEnabled()) {
-          return
-        }
         const passStamp =
           pass === 0
             ? beforeStamp
             : await readSettledCodexHookHomeStamp(home, args.hashes, material)
+        if (!args.isEnabled()) {
+          return
+        }
         try {
           const outcome = reconcilePass(home, args, options.pristineBackup, material)
           if (outcome === 'pruned') {
@@ -217,6 +217,10 @@ function reconcilePass(
   )
   const findStale = (states: ReadonlyMap<string, CodexHookTrustState>): string[] =>
     findStaleOrcaApprovals(states, events, sourcePaths, knownOrcaHashes, plan)
+  // A restored Codex home can have every approval but lack the script under ~/.orca.
+  if (plan.managedEntries.length > 0) {
+    writeManagedScript(material.scriptPath, material.script)
+  }
   // A crash-blanked hooks.json was rebuilt from its .bak, so it differs from the disk even when nothing changed.
   const changed = plan.changedLabels.size > 0 || isCrashBlankedFileContent(previousRaw)
   if (
@@ -227,7 +231,6 @@ function reconcilePass(
     return 'settled-unchanged'
   }
 
-  writeManagedScript(material.scriptPath, material.script)
   writeCodexHookApprovalsBeforeEntries(
     tomlPath,
     approvals,

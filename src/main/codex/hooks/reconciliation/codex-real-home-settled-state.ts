@@ -95,15 +95,16 @@ async function stampFileEntry(
 export async function readSettledCodexHookHomeStamp(
   home: CodexHookHome,
   hashes: CodexHookHashes | null,
-  material: Pick<CodexManagedHookInstallMaterial, 'command' | 'events'>
+  material: CodexManagedHookInstallMaterial
 ): Promise<string | null> {
-  const [hooksStamp, tomlStamp, memoStamp, ledgerStamp] = await Promise.all([
+  const stamps = await Promise.all([
     stampFileEntry(home.hooksJsonPath, true),
     stampFileEntry(home.tomlPath, true),
+    stampFileEntry(material.scriptPath, false),
     stampFileEntry(getCodexHookTrustMemoPath(), false),
     stampFileEntry(getCodexTrustGrantLedgerPath(), false)
   ])
-  if (hooksStamp === null || tomlStamp === null || memoStamp === null || ledgerStamp === null) {
+  if (stamps.includes(null)) {
     return null
   }
   return JSON.stringify([
@@ -115,10 +116,7 @@ export async function readSettledCodexHookHomeStamp(
     material.events,
     canonicalizeHashes(hashes),
     readAnsweredCodexHookHashes().map(canonicalizeHashes),
-    hooksStamp,
-    tomlStamp,
-    memoStamp,
-    ledgerStamp
+    ...stamps
   ])
 }
 
@@ -126,7 +124,7 @@ export async function readSettledCodexHookHomeStamp(
 export async function recordSettledCodexHookHomeIfUnchanged(
   home: CodexHookHome,
   args: { hashes: CodexHookHashes | null; convertOlderForms: boolean },
-  material: Pick<CodexManagedHookInstallMaterial, 'command' | 'events'>,
+  material: CodexManagedHookInstallMaterial,
   expectedStamp: string | null
 ): Promise<void> {
   if (expectedStamp === null) {
