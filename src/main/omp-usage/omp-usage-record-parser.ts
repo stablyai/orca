@@ -4,15 +4,20 @@ import {
 } from '../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
 import { ensureNumber } from '../usage/source-input/usage-record-coercion'
 import { extractString } from '../../shared/text/trimmed-string'
+import { isOmpWrittenRecord } from '../ai-vault/scanners/omp/session-scanner-omp-written-record'
 import type { OmpUsageParsedEvent } from './types'
 
 export type OmpUsageParseContext = {
   sessionId: string
   cwd: string | null
+  /** Starts false only where Pi writes too; an OMP-only record anywhere in the log settles it. */
+  isOmpLog: boolean
 }
 
 // Skip large tool payloads; only these entries carry usage or workspace context.
 const LINE_MARKERS = ['"usage"', '"type":"session"']
+// Fields isOmpWrittenRecord reads; needed only until a log is known to be OMP's.
+const UNSETTLED_LINE_MARKERS = [...LINE_MARKERS, '"title"', '"runtime"', '"model_change"']
 
 function tokenCount(value: unknown): number {
   return Math.max(0, ensureNumber(value))
@@ -98,7 +103,8 @@ export function parseOmpUsageLine(
   line: string,
   context: OmpUsageParseContext
 ): OmpUsageParsedEvent | null {
-  if (!LINE_MARKERS.some((marker) => line.includes(marker))) {
+  const markers = context.isOmpLog ? LINE_MARKERS : UNSETTLED_LINE_MARKERS
+  if (!markers.some((marker) => line.includes(marker))) {
     return null
   }
   let entry: JsonRecord | undefined
@@ -110,6 +116,7 @@ export function parseOmpUsageLine(
   if (!entry) {
     return null
   }
+  context.isOmpLog ||= isOmpWrittenRecord(entry)
   if (entry.type === 'session') {
     context.cwd = extractString(entry.cwd) ?? context.cwd
     return null

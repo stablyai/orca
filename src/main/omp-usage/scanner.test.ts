@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,6 +12,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-omp-usage-scan-')))
 })
 afterEach(() => {
+  vi.unstubAllEnvs()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -91,5 +92,42 @@ describe('scanOmpUsageFiles', () => {
     expect(sessions[PARENT_ID].estimatedCostUsd).toBeCloseTo(0.76)
     expect(sessions[FORK_ID]).toMatchObject({ eventCount: 2 })
     expect(sessions[FORK_ID].estimatedCostUsd).toBeCloseTo(1.02)
+  })
+
+  it("leaves Pi's own logs out of a folder both agents write to", async () => {
+    const piBucket = join(root, 'sessions', '--repo--')
+    const ompBucket = join(root, 'sessions', '-repo')
+    mkdirSync(piBucket, { recursive: true })
+    mkdirSync(ompBucket, { recursive: true })
+    const piModel = { type: 'model_change', provider: 'anthropic', modelId: 'claude-opus-5-5' }
+    const ompTurn = (timestamp: string): object => ({
+      ...assistantTurn(timestamp, 1),
+      runtime: { version: '19.8.16' }
+    })
+    const piTurn = assistantTurn('2026-12-18T10:00:00.000Z', 0.25)
+    writeTranscript(join(piBucket, '2026-12-18T10-00-00-000Z_pi.jsonl'), '/repo', [piModel, piTurn])
+    // OMP resumed this Pi log, so its first OMP-only record follows Pi's usage.
+    writeTranscript(join(piBucket, '2026-12-18T11-00-00-000Z_resumed.jsonl'), '/repo', [
+      piModel,
+      assistantTurn('2026-12-18T11:00:00.000Z', 0.25),
+      ompTurn('2026-12-18T11:01:00.000Z')
+    ])
+    // An OMP fork copies the Pi log's response, which is still Pi's.
+    writeTranscript(join(ompBucket, '2026-12-18T12-00-00-000Z_fork.jsonl'), '/repo', [
+      piModel,
+      piTurn,
+      ompTurn('2026-12-18T12:00:00.000Z')
+    ])
+    const eventCounts = async (): Promise<Record<string, number>> => {
+      const { sessions } = await scanOmpUsageFiles([], [], undefined, [join(root, 'sessions')])
+      return Object.fromEntries(sessions.map((s) => [s.sessionId.split('_')[1], s.eventCount]))
+    }
+
+    vi.stubEnv('PI_CODING_AGENT_DIR', root)
+    expect(await eventCounts()).toEqual({ resumed: 2, fork: 1 })
+
+    // Older OMP versions wrote logs with no OMP-only record; in OMP's own folder those still count.
+    vi.stubEnv('PI_CODING_AGENT_DIR', join(root, 'elsewhere'))
+    expect(await eventCounts()).toEqual({ pi: 1, resumed: 2, fork: 1 })
   })
 })

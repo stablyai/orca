@@ -1,10 +1,13 @@
 import { readdir } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, extname, join, resolve } from 'node:path'
 import { isFileMissing } from '../../shared/errors/errno-code'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import {
   ompProfileSessionsDirs,
   resolveOmpSessionsDir
 } from '../ai-vault/scanners/omp/omp-session-root'
+import { expandLeadingHomePath } from '../filesystem/home-path-expansion'
 
 const TRANSCRIPT_EXTENSION = '.jsonl'
 // Task transcripts nest in a stem-named dir beside their parent; bound malformed or cyclic trees.
@@ -16,6 +19,17 @@ export type OmpSessionLogRef = {
   path: string
   /** Roll subagent usage into its top-level session. */
   sessionId: string
+  /** Pi writes to this folder too, so a log without an OMP-only record is Pi's. */
+  sharedWithPi: boolean
+}
+
+/** Mirrors Pi's getSessionsDir(); OMP lands here under PI_CODING_AGENT_DIR or PI_CONFIG_DIR=.pi. */
+function piSessionsDir(): string {
+  const home = homedir()
+  const agentDir =
+    readEnvironmentVariable(process.env, 'PI_CODING_AGENT_DIR', process.platform) ||
+    join(home, '.pi', 'agent')
+  return join(resolve(expandLeadingHomePath(agentDir, home)), 'sessions')
 }
 
 async function listEntries(
@@ -56,7 +70,8 @@ async function collectSubagentLogs(
   const artifactDir = transcriptPath.slice(0, -TRANSCRIPT_EXTENSION.length)
   for (const name of (await listEntries(artifactDir)).transcripts) {
     const childPath = join(artifactDir, name)
-    logs.push({ path: childPath, sessionId })
+    // Pi never nests logs, and its scanner does not read this deep.
+    logs.push({ path: childPath, sessionId, sharedWithPi: false })
     await collectSubagentLogs(childPath, sessionId, depth + 1, logs)
   }
 }
@@ -71,6 +86,7 @@ export async function listOmpSessionLogFiles(
 ): Promise<OmpSessionLogRef[]> {
   const logs: OmpSessionLogRef[] = []
   const seen = new Set<string>()
+  const piDir = piSessionsDir()
   for (const [index, sessionsDir] of sessionsDirs.entries()) {
     // Only the primary root's failure is an error; profile roots are discovered opportunistically.
     const root = await listEntries(sessionsDir, { reportUnreadable: index === 0 })
@@ -83,7 +99,7 @@ export async function listOmpSessionLogFiles(
         }
         seen.add(path)
         const sessionId = sessionIdFromTranscript(path)
-        logs.push({ path, sessionId })
+        logs.push({ path, sessionId, sharedWithPi: sessionsDir === piDir })
         await collectSubagentLogs(path, sessionId, 1, logs)
       }
     }

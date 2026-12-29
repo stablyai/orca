@@ -66,10 +66,15 @@ async function statSessionLog(ref: OmpSessionLogRef): Promise<OmpSessionLogInfo 
 export async function parseOmpUsageFile(input: {
   info: OmpUsageProcessedFile
   sessionId: string
+  sharedWithPi: boolean
   resolveWorktree: UsageWorktreeResolver
   claimEventKey: (eventKey: string) => boolean
 }): Promise<OmpUsagePersistedFile> {
-  const context: OmpUsageParseContext = { sessionId: input.sessionId, cwd: null }
+  const context: OmpUsageParseContext = {
+    sessionId: input.sessionId,
+    cwd: null,
+    isOmpLog: !input.sharedWithPi
+  }
   const events: OmpUsageAttributedEvent[] = []
   const ownedEventKeys = new Set<string>()
   const occurrencesByContentKey = new Map<string, number>()
@@ -98,7 +103,8 @@ export async function parseOmpUsageFile(input: {
     path: input.info.path,
     mtimeMs: input.info.mtimeMs,
     size: input.info.size,
-    ...ompUsageAggregation.aggregate(events),
+    // A Pi log counts nothing but keeps its claims, so an OMP fork does not count Pi's responses.
+    ...ompUsageAggregation.aggregate(context.isOmpLog ? events : []),
     ownedEventKeys: [...ownedEventKeys],
     hasDeferredClaims
   }
@@ -184,6 +190,7 @@ export async function scanOmpUsageFiles(
         await parseOmpUsageFile({
           info: log,
           sessionId: log.sessionId,
+          sharedWithPi: log.sharedWithPi,
           resolveWorktree,
           claimEventKey: (eventKey) => {
             const owned = claim(eventKey)
