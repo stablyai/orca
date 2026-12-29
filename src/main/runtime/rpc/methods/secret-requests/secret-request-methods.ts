@@ -162,7 +162,9 @@ function requesterOf(
 ): { requester: string; askedFrom?: string } {
   const sessionId = ctx.pairedDeviceId === undefined ? params.callerSessionId : undefined
   const bot =
-    sessionId && ctx.runtime.bots.enabled() ? botOfSession(ctx.runtime.bots, sessionId) : null
+    sessionId && ctx.runtime.parts.bots.records.enabled()
+      ? botOfSession(ctx.runtime.parts.bots.records, sessionId)
+      : null
   const place = params.worktreeId
     ? ctx.runtime.parts.sessions.getWorkspaceLabel(params.worktreeId, LOCAL_EXECUTION_HOST_ID)
     : null
