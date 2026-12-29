@@ -150,14 +150,14 @@ export const WORKTREE_METHODS = [
           const repo = await runtime.showRepo(repoSelector)
           const automationProvenance =
             resolveAutomationWorkspaceProvenance({
-              authority: runtime,
+              authority: runtime.parts.commands.automations,
               repoSelector: params.repo,
               repo,
               request: params.automationProvenanceRequest,
               ignoreUnknownAutomation: true
             }) ??
             resolveClientAutomationWorkspaceProvenance({
-              authority: runtime,
+              authority: runtime.parts.commands.automations,
               provenance: params.clientAutomationProvenance
             })
           // Reserve provenance before create for recovery, but release failed reservations so retry is safe.
