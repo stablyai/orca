@@ -26,6 +26,8 @@ const downloadsEntries = new Set<DownloadsEntry>()
 const inFlightRuns = new Set<string>()
 let watchingDownloads = false
 let downloadsWatchToken = 0
+// A restarted wait goes on from the last file taken, so one that landed just after it still counts.
+let waitingSince = 0
 
 function extractProjectId(text: string): string | undefined {
   try {
@@ -62,12 +64,13 @@ function startSharedDownloadsWatch(): void {
   watchingDownloads = true
   const token = ++downloadsWatchToken
   void window.api.googleSetup
-    .watchDownloads()
+    .watchDownloads(waitingSince)
     .then((result) => {
       if (downloadsWatchToken !== token) {
         return
       }
       watchingDownloads = false
+      waitingSince = result.modifiedAt ?? waitingSince
       if (!result.ok && result.stopped) {
         if (uniqueRunEntries().length > 0) {
           startSharedDownloadsWatch()
@@ -119,6 +122,9 @@ function finishInFlightRun(runId: string): void {
 function subscribeDownloadsWatch(entry: DownloadsEntry): () => void {
   downloadsEntries.add(entry)
   if (!inFlightRuns.has(entry.runId)) {
+    if (!watchingDownloads) {
+      waitingSince = Date.now()
+    }
     startSharedDownloadsWatch()
   }
   return () => {

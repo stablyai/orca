@@ -1,6 +1,7 @@
 // Spots the Google app key landing in a folder (Downloads), for a key downloaded in the person's own
 // browser. Browsers write under a temporary name and rename when done, so the final
 // client_secret_*.json name appearing means the file is whole.
+import type { Stats } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -20,8 +21,8 @@ const POLL_MS = 1_000
 const CLOCK_SLACK_MS = 2_000
 
 export type GoogleSetupKeyFileResult =
-  | { ok: true; text: string; filePath: string; fileStamp: string }
-  | { ok: false; message: string; unwatchable?: true }
+  | { ok: true; text: string; filePath: string; fileStamp: string; modifiedAt?: number }
+  | { ok: false; message: string; unwatchable?: true; modifiedAt?: number }
 
 export function googleKeyFileStamp(info: {
   dev: number
@@ -65,13 +66,13 @@ async function readKeyFile(
     : null
 }
 
-/** Looks for key files that were not there at the call, until `signal` aborts or `onFile` returns true. */
+/** Looks for key files modified after `since`, oldest first, until `signal` aborts or `onFile` returns true. */
 export async function observeFolderForGoogleKeyFiles(
   folder: string,
   signal: AbortSignal,
-  onFile: (result: GoogleSetupKeyFileResult) => Promise<boolean>
+  onFile: (result: GoogleSetupKeyFileResult) => Promise<boolean>,
+  since = Date.now()
 ): Promise<void> {
-  const startedAt = Date.now()
   const deliver = (result: GoogleSetupKeyFileResult) => onFile(result).catch(() => false)
   const seen = new Set<string>()
   for (let isFirstLook = true; !signal.aborted; isFirstLook = false) {
@@ -85,17 +86,21 @@ export async function observeFolderForGoogleKeyFiles(
         return
       }
     }
+    const fresh: { file: string; info: Stats; stamp: string }[] = []
     for (const name of names.filter((entry) => GOOGLE_KEY_FILE_NAME.test(entry))) {
+      if (signal.aborted) {
+        return
+      }
       const file = join(folder, name)
       const info = await stat(file).catch(() => null)
       const stamp = info?.isFile() ? googleKeyFileStamp(info) : null
-      if (!info || !stamp || seen.has(stamp)) {
-        continue
+      if (info && stamp && info.mtimeMs > since && !seen.has(stamp)) {
+        fresh.push({ file, info, stamp })
       }
-      // macOS can hold the first look back until the person allows it, and the key can land meanwhile.
-      if (isFirstLook && info.mtimeMs < startedAt) {
-        seen.add(stamp)
-        continue
+    }
+    for (const { file, info, stamp } of fresh.sort((a, b) => a.info.mtimeMs - b.info.mtimeMs)) {
+      if (signal.aborted) {
+        return
       }
       const result = await readKeyFile(file, info.size, stamp)
       if (signal.aborted) {
@@ -103,7 +108,7 @@ export async function observeFolderForGoogleKeyFiles(
       }
       if (result) {
         seen.add(stamp)
-        if (await deliver(result)) {
+        if (await deliver({ ...result, modifiedAt: info.mtimeMs })) {
           return
         }
       }
@@ -115,7 +120,8 @@ export async function observeFolderForGoogleKeyFiles(
 /** Resolves with the first new key file's text, or why not; `signal` stops the watch. */
 export function watchFolderForGoogleKey(
   folder: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  since?: number
 ): Promise<GoogleSetupFileResult> {
   if (signal.aborted) {
     return Promise.resolve({ ok: false, message: stoppedWatchingMessage(), stopped: true })
@@ -132,10 +138,11 @@ export function watchFolderForGoogleKey(
     const onAbort = (): void =>
       settle({ ok: false, message: stoppedWatchingMessage(), stopped: true })
     signal.addEventListener('abort', onAbort, { once: true })
-    void observeFolderForGoogleKeyFiles(folder, signal, async (result) => {
-      settle(result.ok ? { ok: true, text: result.text } : result)
+    const onFile = async (result: GoogleSetupKeyFileResult): Promise<boolean> => {
+      settle(result.ok ? { ok: true, text: result.text, modifiedAt: result.modifiedAt } : result)
       return true
-    })
+    }
+    void observeFolderForGoogleKeyFiles(folder, signal, onFile, since)
   })
 }
 

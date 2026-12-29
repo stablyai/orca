@@ -78,7 +78,11 @@ async function saveAppFile(event: Electron.IpcMainInvokeEvent, raw: unknown): Pr
 const downloadWatches = new Map<number, () => void>()
 
 /** One Downloads watch per window; a new one replaces it, and it ends with the window. */
-function watchDownloads(event: Electron.IpcMainInvokeEvent): Promise<GoogleSetupFileResult> {
+function watchDownloads(
+  event: Electron.IpcMainInvokeEvent,
+  raw: unknown
+): Promise<GoogleSetupFileResult> {
+  const { since } = FindKeyArgs.parse({ since: raw })
   const id = event.sender.id
   downloadWatches.get(id)?.()
   const stop = new AbortController()
@@ -88,7 +92,7 @@ function watchDownloads(event: Electron.IpcMainInvokeEvent): Promise<GoogleSetup
   // Why: the renderer stops the watch from an effect cleanup, which never runs when its window closes, reloads or crashes.
   const lifetime = abortWhenRendererGone(event.sender)
   lifetime.signal.addEventListener('abort', cancel, { once: true })
-  return watchFolderForGoogleKey(downloadsFolder, stop.signal).finally(() => {
+  return watchFolderForGoogleKey(downloadsFolder, stop.signal, since).finally(() => {
     lifetime.dispose()
     if (downloadWatches.get(id) === cancel) {
       downloadWatches.delete(id)
@@ -106,7 +110,7 @@ export function registerGoogleSetupHandlers(ipc: IpcHandleRegistrar = ipcMain): 
   }
   ipc.handle('googleSetup:pickClientFile', (event) => pickClientFile(event))
   ipc.handle('googleSetup:saveAppFile', (event, raw: unknown) => saveAppFile(event, raw))
-  ipc.handle('googleSetup:watchDownloads', (event) => watchDownloads(event))
+  ipc.handle('googleSetup:watchDownloads', (event, raw: unknown) => watchDownloads(event, raw))
   ipc.handle('googleSetup:stopWatchingDownloads', (event) => {
     downloadWatches.get(event.sender.id)?.()
   })
