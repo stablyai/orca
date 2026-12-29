@@ -49,7 +49,7 @@ export function PrBasePicker({
         })
         .catch(() => {
           if (!stale) {
-            setResults([])
+            setResults(null)
             setFailed(true)
           }
         })
