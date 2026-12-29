@@ -652,6 +652,10 @@
     },
     "request": {
       "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs.",
+      "pairedServerWorkspaceCreate": "This workspace runs on a paired server. Use that server's browser tabs, or pass --on-this-device to open the page on this computer's network.",
+      "wslHostNotRunning": "This workspace's WSL host is not running. Open the workspace in Orca to start it.",
+      "notOnThisDevice": "This workspace cannot open a tab on this device. Leave out --on-this-device to use its own browser setting.",
+      "noWorkspaceForWslFolder": "Orca lists no workspace that contains {{folder}}. Pass --worktree to name one.",
       "floatingWorkspaceDisabled": "Floating Workspace is disabled on this desktop."
     },
     "newTab": {
@@ -2859,7 +2863,12 @@
       "signInFailedDetail": "Your browser opened it anyway. Sign in there to continue."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay is turned off by your team. Use LAN."
+      "teamDisabledRelay": "Orca Relay is turned off by your team. Use LAN.",
+      "viewsBanner": {
+        "title": "Threads are coming to mobile soon",
+        "body": "Workspaces and Bots work on mobile today. Threads arrives in the next app update.",
+        "eta": "ETA {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Computer Use is turned off by your team."
@@ -5441,7 +5450,6 @@
         "9b11cd233f": "Closed MR !{{value0}}",
         "60c13320c4": "Inline comment added",
         "ffdd9a78e1": "MR diff refs are unavailable for inline comments.",
-        "00d0d25825": "File, line, and comment are required.",
         "ceaf7c30c7": "Reviewer id is unavailable for this GitLab user.",
         "f7cb495a12": "Retried {{value0}}",
         "98718490e4": "MR title is required.",
@@ -29759,7 +29767,8 @@
       "title": "Before these projects can move",
       "inProjects": "In {{names}}",
       "skipOne": "Skip {{name}}",
-      "skipMany": "Skip {{n}} projects"
+      "skipMany": "Skip {{n}} projects",
+      "usableUntilRestart": "You can use these projects until Orca restarts. Once this work has ended, choose Move again."
     },
     "repair": {
       "action": "Repair",

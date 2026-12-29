@@ -207,11 +207,8 @@ export function closedBotGroupThreadsStorageKey(hostId: string, groupId: string)
 // Host-area pages may access any workspace or group here; encoded host ids contain no colon, preventing cross-host prefix matches.
 export function isHostWorkspaceStorageKey(key: string, hostId: string): boolean {
   const scope = `${encodeURIComponent(hostId)}:`
-  return (
-    isPageStorageKey(key) &&
-    HOST_SCOPED_KEY_PREFIXES.some(
-      (prefix) => key.startsWith(prefix + scope) && key.length > prefix.length + scope.length
-    )
+  return HOST_SCOPED_KEY_PREFIXES.some(
+    (prefix) => key.startsWith(prefix + scope) && key.length > prefix.length + scope.length
   )
 }
 
