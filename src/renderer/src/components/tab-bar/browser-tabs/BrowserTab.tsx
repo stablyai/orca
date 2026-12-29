@@ -37,6 +37,33 @@ const LazyBrowserTabContextMenu = lazyWithRetry(
   { reloadKey: 'browser-tab-context-menu' }
 )
 
+function BrowserTabAudioButton({
+  audioMuted,
+  label,
+  className,
+  onToggle
+}: {
+  audioMuted: boolean
+  label: string
+  className: string
+  onToggle: () => void
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className={className}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggle()
+      }}
+    >
+      {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
+    </button>
+  )
+}
+
 import { formatBrowserTabUrlLabel, getBrowserTabLabel } from './browser-tab-label'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { appStoreActions } from '@/store/actions'
@@ -183,18 +210,12 @@ export default function BrowserTab({
       {isIconOnly ? (
         <>
           {showAudioControl && (
-            <button
-              type="button"
-              aria-label={toggleAudioMutedLabel}
+            <BrowserTabAudioButton
+              audioMuted={audioMuted}
+              label={toggleAudioMutedLabel}
               className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation()
-                setBrowserTabAudioMuted(tab.id, !audioMuted)
-              }}
-            >
-              {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
-            </button>
+              onToggle={() => setBrowserTabAudioMuted(tab.id, !audioMuted)}
+            />
           )}
           {hasPendingPrompt && (
             <span
@@ -215,18 +236,12 @@ export default function BrowserTab({
               {tabLabel}
             </span>
             {showAudioControl && (
-              <button
-                type="button"
-                aria-label={toggleAudioMutedLabel}
+              <BrowserTabAudioButton
+                audioMuted={audioMuted}
+                label={toggleAudioMutedLabel}
                 className="absolute right-0 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setBrowserTabAudioMuted(tab.id, !audioMuted)
-                }}
-              >
-                {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
-              </button>
+                onToggle={() => setBrowserTabAudioMuted(tab.id, !audioMuted)}
+              />
             )}
           </span>
           {hasPendingPrompt && (

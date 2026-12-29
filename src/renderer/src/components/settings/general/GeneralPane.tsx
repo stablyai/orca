@@ -171,6 +171,77 @@ function GeneralPaneView({
   )
 }
 
+function GeneralTabsSettingsGroup({
+  settings,
+  tabsEntries,
+  updateSettings
+}: {
+  settings: GlobalSettings
+  tabsEntries: SettingsSearchEntry[]
+  updateSettings: (updates: Partial<GlobalSettings>) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <SettingsGroup title={t('settings.general.tabs.title', 'Tabs')}>
+      <RecentTabOrderControl
+        ctrlTabOrderMode={settings.ctrlTabOrderMode ?? 'mru'}
+        keywords={getTabOrderControlSearchKeywords(tabsEntries)}
+        updateSettings={updateSettings}
+      />
+      <SearchableSetting
+        title={t('settings.general.previewTabs.title', 'Preview tabs')}
+        description={t(
+          'settings.general.previewTabs.description',
+          'Single-click to reuse a preview tab until you edit or pin it.'
+        )}
+        keywords={getGeneralPreviewTabsSearchEntry().keywords}
+      >
+        <SettingsSwitchRow
+          label={t('settings.general.previewTabs.title', 'Preview tabs')}
+          description={t(
+            'settings.general.previewTabs.description',
+            'Single-click to reuse a preview tab until you edit or pin it.'
+          )}
+          checked={settings.editorPreviewTabsEnabled ?? true}
+          onChange={() =>
+            updateSettings({
+              editorPreviewTabsEnabled: !(settings.editorPreviewTabsEnabled ?? true)
+            })
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        title={t(
+          'settings.general.pinnedBrowserTabsIconOnly.title',
+          'Show pinned browser tabs as icons only'
+        )}
+        description={t(
+          'settings.general.pinnedBrowserTabsIconOnly.description',
+          'Shrink pinned browser tabs to their favicon so more tabs fit in the strip.'
+        )}
+        keywords={getGeneralPinnedBrowserTabsIconOnlySearchEntry().keywords}
+      >
+        <SettingsSwitchRow
+          label={t(
+            'settings.general.pinnedBrowserTabsIconOnly.title',
+            'Show pinned browser tabs as icons only'
+          )}
+          description={t(
+            'settings.general.pinnedBrowserTabsIconOnly.description',
+            'Shrink pinned browser tabs to their favicon so more tabs fit in the strip.'
+          )}
+          checked={settings.pinnedBrowserTabsIconOnly ?? false}
+          onChange={() =>
+            updateSettings({
+              pinnedBrowserTabsIconOnly: !(settings.pinnedBrowserTabsIconOnly ?? false)
+            })
+          }
+        />
+      </SearchableSetting>
+    </SettingsGroup>
+  )
+}
+
 function GeneralRootSettings({
   query,
   showNavigation,
@@ -284,63 +355,11 @@ function GeneralRootSettings({
         </SettingsGroup>
       ) : null}
       {matchesSettingsSearch(query, tabsEntries) ? (
-        <SettingsGroup title={t('settings.general.tabs.title', 'Tabs')}>
-          <RecentTabOrderControl
-            ctrlTabOrderMode={settings.ctrlTabOrderMode ?? 'mru'}
-            keywords={getTabOrderControlSearchKeywords(tabsEntries)}
-            updateSettings={updateSettings}
-          />
-          <SearchableSetting
-            title={t('settings.general.previewTabs.title', 'Preview tabs')}
-            description={t(
-              'settings.general.previewTabs.description',
-              'Single-click to reuse a preview tab until you edit or pin it.'
-            )}
-            keywords={getGeneralPreviewTabsSearchEntry().keywords}
-          >
-            <SettingsSwitchRow
-              label={t('settings.general.previewTabs.title', 'Preview tabs')}
-              description={t(
-                'settings.general.previewTabs.description',
-                'Single-click to reuse a preview tab until you edit or pin it.'
-              )}
-              checked={settings.editorPreviewTabsEnabled ?? true}
-              onChange={() =>
-                updateSettings({
-                  editorPreviewTabsEnabled: !(settings.editorPreviewTabsEnabled ?? true)
-                })
-              }
-            />
-          </SearchableSetting>
-          <SearchableSetting
-            title={t(
-              'settings.general.pinnedBrowserTabsIconOnly.title',
-              'Show pinned browser tabs as icons only'
-            )}
-            description={t(
-              'settings.general.pinnedBrowserTabsIconOnly.description',
-              'Shrink pinned browser tabs to their favicon so more tabs fit in the strip.'
-            )}
-            keywords={getGeneralPinnedBrowserTabsIconOnlySearchEntry().keywords}
-          >
-            <SettingsSwitchRow
-              label={t(
-                'settings.general.pinnedBrowserTabsIconOnly.title',
-                'Show pinned browser tabs as icons only'
-              )}
-              description={t(
-                'settings.general.pinnedBrowserTabsIconOnly.description',
-                'Shrink pinned browser tabs to their favicon so more tabs fit in the strip.'
-              )}
-              checked={settings.pinnedBrowserTabsIconOnly ?? false}
-              onChange={() =>
-                updateSettings({
-                  pinnedBrowserTabsIconOnly: !(settings.pinnedBrowserTabsIconOnly ?? false)
-                })
-              }
-            />
-          </SearchableSetting>
-        </SettingsGroup>
+        <GeneralTabsSettingsGroup
+          settings={settings}
+          tabsEntries={tabsEntries}
+          updateSettings={updateSettings}
+        />
       ) : null}
       {showNavigation || matchesSettingsSearch(query, autoSaveEntries) ? (
         <SettingsGroup
