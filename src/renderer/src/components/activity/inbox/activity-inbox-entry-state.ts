@@ -22,8 +22,15 @@ export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
   return hasReadState(entry) && !entry.read
 }
 
-export function needsActivityInboxAttention(entry: ActivityInboxEntry): boolean {
-  return !hasReadState(entry) || entry.todo === true || !entry.read
+/** The fields counting and Unreads read; placeholder rows in fixtures carry only these. */
+export type ActivityInboxCountedRow = Pick<ActivityInboxEntry, 'gone' | 'openedOnly'> & {
+  read?: boolean
+  todo?: true
+}
+
+/** Unreads lists it: a to-do, an unread row, or one with no read state (an access request, a message). */
+export function needsActivityInboxAttention(entry: ActivityInboxCountedRow): boolean {
+  return entry.todo === true || entry.read !== true
 }
 
 /** A live agent turn (a failed main agent with subagents still running) keeps its row until it settles. */
