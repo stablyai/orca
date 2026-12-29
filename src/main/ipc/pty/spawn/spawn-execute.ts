@@ -128,12 +128,15 @@ export async function executePtySpawn(
           args.worktreeId && physicalWorkspaceOf(args.worktreeId),
           args.connectionId
         )
-        assertExpectedCheckoutMeta(
-          ctx.deps.store,
-          checkoutTarget,
-          args.expectedCheckout,
-          args.resolvedWorkspace ?? null
-        )
+        const pinnedInstanceId =
+          args.expectedCheckout.recordedInstanceId ?? ctx.confirmedCheckoutInstanceId
+        if (!pinnedInstanceId) {
+          throw new Error('checkout_identity_changed')
+        }
+        assertExpectedCheckoutMeta(ctx.deps.store, checkoutTarget, {
+          ...args.expectedCheckout,
+          recordedInstanceId: pinnedInstanceId
+        })
       }
       facts.beforeProviderSpawn?.()
       ctx.applyTeamRules?.(ctx.spawnOptions)

@@ -66,6 +66,8 @@ export type PtySpawnOperationState = Pick<
   validateCodexResumeDispatch?: () => void
   /** Holds the session a moved Claude conversation continues in until this start settles. */
   movedResumeClaim?: AgentSessionResumeClaim
+  /** Durable checkout instanceId confirmed under the spawn lease for pre-spawn verification. */
+  confirmedCheckoutInstanceId?: string
   /** Dispatch passed its last check: from here a failed start may have run something. */
   providerReached?: true
   /** The provider may have started a process even when this start then fails. */

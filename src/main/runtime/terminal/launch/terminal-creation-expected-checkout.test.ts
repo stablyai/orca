@@ -445,4 +445,172 @@ describe('TerminalCreation late checkout identity enforcement (#89648)', () => {
     expect(facts.sessionId).toBeUndefined()
     expect(providerSpawn).toHaveBeenCalledTimes(1)
   })
+
+  it('refuses legacy createdAt-only swap after lease acquire despite stale resolvedWorkspace snapshot', async () => {
+    const worktreeId = 'repo-1::/synthetic/wt-legacy'
+    const hostId = 'ssh:ssh-synthetic-conn'
+    const origCreatedAt = Date.parse('2026-12-28T11:55:00.000Z')
+    const replacedCreatedAt = Date.parse('2026-12-28T12:00:03.000Z')
+    let instanceId: string | undefined = 'inst-legacy-orig'
+    let createdAt = origCreatedAt
+    const leases = new WorktreeTerminalLeases(() => {})
+    const admission = new ProjectTerminalSpawnAdmission(
+      () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store exposes repo ownership and read-only metadata lookup.
+        ({
+          getRepos: () => [{ id: 'repo-1', connectionId: 'ssh-synthetic-conn' }],
+          peekWorktreeMetaForHost: (id: string, targetHostId: string) =>
+            id === worktreeId && targetHostId === hostId
+              ? instanceId !== undefined
+                ? { instanceId }
+                : {}
+              : undefined
+        }) as never,
+      leases
+    )
+    const providerSpawn = vi.fn(async () => ({ id: 'pty-legacy-1', incarnationId: 'inc-legacy-1' }))
+    const makeLegacyAdapter = (staleCreatedAt: number) => {
+      const store = {
+        getRepos: () => [{ id: 'repo-1', connectionId: 'ssh-synthetic-conn' }],
+        peekWorktreeMetaForHost: (id: string, targetHostId: string) =>
+          id === worktreeId && targetHostId === hostId
+            ? instanceId !== undefined
+              ? { instanceId }
+              : {}
+            : undefined
+      }
+      const state = {
+        spawnOptions: { cwd: '/synthetic/wt-legacy' },
+        cwd: '/synthetic/wt-legacy',
+        provider: { spawn: vi.fn(async () => providerSpawn()) },
+        result: { id: '' },
+        releaseWorktreeSpawn: undefined,
+        preAdoptedStablePane: null,
+        stablePaneOwner: null,
+        stablePaneBindingPersisted: false,
+        pendingRegistrationPtyId: null,
+        pendingRegistrationClaim: undefined,
+        rejectedRegistrationCandidate: null,
+        provedSnapshotSeq: undefined,
+        preparedProvisionalExecutionContext: false,
+        paneSpawnReservationKey: null,
+        paneSpawnReservation: null,
+        finishTerminalInstall: () => {},
+        effectiveSessionAppId: undefined,
+        isDaemonHostSpawn: false,
+        expectedWslDistro: null,
+        isClaudeLaunch: false,
+        provisionalPtySize: undefined,
+        ownsNewIncarnation: false,
+        resumeAdmission: null,
+        codexHomeLaunchStartedAt: undefined,
+        codexHomeLaunchStartedSequence: undefined,
+        reattachedCodexHomeRoutes: new Map(),
+        deps: {
+          store,
+          trustedTerminalHandleEnv: new Set<string>(),
+          runtime: {
+            parts: {
+              ptyHost: {
+                acquireWorktreeTerminalSpawn: (
+                  target: Parameters<ProjectTerminalSpawnAdmission['acquire']>[0],
+                  leaseOpts: Parameters<ProjectTerminalSpawnAdmission['acquire']>[1]
+                ) => admission.acquire(target, leaseOpts),
+                ptyExecutionContexts: { prepare: () => false },
+                ptyRegistrationClaims: { narrow: () => true }
+              },
+              catalog: {
+                showManagedTerminalWorkspace: async () => ({
+                  id: worktreeId,
+                  ...(instanceId !== undefined ? { instanceId } : {}),
+                  createdAt
+                })
+              },
+              window: { windowOwnership: undefined },
+              registry: {
+                beginPtyRegistration: () => undefined,
+                cancelPendingPtyRegistration: () => {},
+                assertPtyRegistrationAllowed: () => {}
+              },
+              output: { getPtyOutputSequence: () => 0 },
+              screens: {
+                resolveProviderSnapshotSequence: () => undefined,
+                synchronizePtyOutputSequenceFromProvider: () => null
+              },
+              launches: { getTerminalLaunchResult: () => ({}) },
+              resume: { agentSessionResumeClaims: undefined }
+            }
+          }
+        },
+        args: {
+          worktreeId,
+          connectionId: 'ssh-synthetic-conn',
+          resolvedWorkspace: {
+            id: worktreeId,
+            path: '/synthetic/wt-legacy',
+            connectionId: 'ssh-synthetic-conn',
+            repo: null,
+            folderWorkspace: null,
+            instanceId: 'inst-legacy-orig',
+            createdAt: staleCreatedAt
+          },
+          expectedCheckout: {
+            recordedInstanceId: null,
+            recordedCreatedAt: '2026-12-28 12:00:00'
+          }
+        }
+      }
+      return {
+        state,
+        prepare: async () => {},
+        commit: async () => ({ kind: 'fresh' }),
+        facts: () => ({ sessionId: undefined, paneKey: null })
+      }
+    }
+
+    // 1. Pre-lease swap (11:55 -> 12:00:03) -> refused under lease, zero spawns.
+    instanceId = 'inst-legacy-replaced'
+    createdAt = replacedCreatedAt
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
+    await expect(dispatchPtySpawn(makeLegacyAdapter(origCreatedAt) as never)).rejects.toThrow(
+      'checkout_identity_changed'
+    )
+    expect(providerSpawn).not.toHaveBeenCalled()
+
+    // 2. Missing instanceId evidence -> fail closed, zero spawns.
+    instanceId = undefined
+    createdAt = origCreatedAt
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
+    await expect(dispatchPtySpawn(makeLegacyAdapter(origCreatedAt) as never)).rejects.toThrow(
+      'checkout_identity_changed'
+    )
+    expect(providerSpawn).not.toHaveBeenCalled()
+
+    // 3. Post-lease swap (11:55 at lease -> 12:00:03 before validateDispatch, stale resolvedWorkspace keeps 11:55).
+    instanceId = 'inst-legacy-orig'
+    createdAt = origCreatedAt
+    const postLeaseAdapter = makeLegacyAdapter(origCreatedAt)
+    const realAcquire =
+      postLeaseAdapter.state.deps.runtime.parts.ptyHost.acquireWorktreeTerminalSpawn
+    postLeaseAdapter.state.deps.runtime.parts.ptyHost.acquireWorktreeTerminalSpawn = async (
+      ...args: Parameters<typeof realAcquire>
+    ) => {
+      const release = await realAcquire(...args)
+      instanceId = 'inst-legacy-replaced'
+      createdAt = replacedCreatedAt
+      return release
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
+    await expect(dispatchPtySpawn(postLeaseAdapter as never)).rejects.toThrow(
+      'checkout_identity_changed'
+    )
+    expect(providerSpawn).not.toHaveBeenCalled()
+
+    // 4. Original legacy 11:55 instance unchanged through lease and validateDispatch spawns once.
+    instanceId = 'inst-legacy-orig'
+    createdAt = origCreatedAt
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
+    await dispatchPtySpawn(makeLegacyAdapter(origCreatedAt) as never)
+    expect(providerSpawn).toHaveBeenCalledTimes(1)
+  })
 })

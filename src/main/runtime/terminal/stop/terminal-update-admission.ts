@@ -19,6 +19,8 @@ export type WorktreeTerminalSpawnLeaseOptions = {
     instanceId?: string | null
     createdAt?: number
   } | null>
+  /** Called once the spawn lease confirms the checkout's durable instanceId for pre-spawn recheck. */
+  onExpectedCheckoutConfirmed?: (instanceId: string) => void
   /** Whose list the spawn opens in: it wakes, or is refused by, that list's sleep alone. */
   list?: PtyList
   reattachSessionId?: string

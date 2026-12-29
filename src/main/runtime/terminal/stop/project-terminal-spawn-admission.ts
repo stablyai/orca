@@ -137,10 +137,23 @@ async function assertExpectedCheckoutUnderLease(
   const expected = opts.expectedCheckout!
   if (expected.recordedInstanceId) {
     assertExpectedCheckoutMeta(store, target, expected)
+    opts.onExpectedCheckoutConfirmed?.(expected.recordedInstanceId)
     return
   }
   const workspace = target
     ? await opts.resolveExpectedCheckoutWorkspace?.().catch(() => null)
     : null
   assertExpectedCheckoutMeta(store, target, expected, workspace ?? null)
+  const metaInstanceId = target
+    ? store?.peekWorktreeMetaForHost?.(target.id, target.hostId)?.instanceId
+    : undefined
+  const workspaceInstanceId = workspace?.instanceId ?? undefined
+  if (metaInstanceId && workspaceInstanceId && metaInstanceId !== workspaceInstanceId) {
+    throw new Error('checkout_identity_changed')
+  }
+  const confirmed = metaInstanceId ?? workspaceInstanceId
+  if (!confirmed) {
+    throw new Error('checkout_identity_changed')
+  }
+  opts.onExpectedCheckoutConfirmed?.(confirmed)
 }
