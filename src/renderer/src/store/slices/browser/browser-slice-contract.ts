@@ -192,7 +192,11 @@ export type BrowserSlice = {
     options?: { preserveWorktreeSelection?: boolean; keepPairedDesktopTabs?: boolean }
   ) => void
   /** `browserTabId`: that tab's entry, not the newest (a server named this desktop's own tab). */
-  reopenClosedBrowserTab: (worktreeId: string, browserTabId?: string) => BrowserWorkspace | null
+  reopenClosedBrowserTab: (
+    worktreeId: string,
+    browserTabId?: string,
+    activate?: boolean
+  ) => BrowserWorkspace | null
   /** Activation uses the tab's workspace unless a target is supplied; global selection
    *  moves only when that workspace is active. */
   setActiveBrowserTab: (tabId: string, targetWorktreeId?: string) => void
@@ -209,7 +213,11 @@ export type BrowserSlice = {
     options?: { leg?: BrowserPageConversionLeg }
   ) => BrowserPage | null
   reopenClosedBrowserPage: (workspaceId: string) => BrowserPage | null
-  setActiveBrowserPage: (workspaceId: string, pageId: string) => void
+  setActiveBrowserPage: (
+    workspaceId: string,
+    pageId: string,
+    options?: { notifyActivation?: boolean }
+  ) => void
   // Focus that never yanks the user across worktrees: per-worktree slots always update, globals only when targeting the active worktree.
   focusBrowserTabInWorktree: (
     worktreeId: string,
@@ -321,7 +329,9 @@ export type BrowserSlice = {
     browserProfile?: string,
     pageRoute?: BrowserPageCookieImportRoute | null,
     /** Registrable domains (e.g. "github.com") to import; omitted imports every site. */
-    sites?: readonly string[]
+    sites?: readonly string[],
+    /** The computer the browser was listed on; a Settings import refuses the other one. */
+    sourceMachine?: 'client' | 'remote'
   ) => Promise<BrowserCookieImportExecutionResult>
   /** Clears every store of one host's profile: a paired server's on both machines. `pairingRevision` is the one the person confirmed. */
   clearBrowserProfileCookies: (target: {

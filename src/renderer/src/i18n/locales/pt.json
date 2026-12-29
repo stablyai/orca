@@ -25716,13 +25716,11 @@
         "percentLabel": "Contexto: {{percent}}% usado",
         "title": "Contexto",
         "estimated": "Estimado a partir da última resposta.",
-        "deferredNote": "Carregado sob demanda. Não conta no total usado.",
+        "onDemand": "Sob demanda, não contam",
         "categories": {
           "systemPrompt": "Prompt do sistema",
           "systemTools": "Ferramentas do sistema",
-          "deferredSystemTools": "Ferram. do sistema sob demanda",
           "mcpTools": "Ferramentas MCP",
-          "deferredMcpTools": "Ferramentas MCP sob demanda",
           "mcpInstructions": "Instruções MCP",
           "customAgents": "Agentes personalizados",
           "memoryFiles": "Arquivos de memória",
@@ -31062,7 +31060,6 @@
     "contactGroup": "Grupo de bots",
     "contactBot": "Bot",
     "reasoning": "Raciocínio",
-    "openInTerminal": "Abrir no terminal",
     "commandNotRunnable": "O comando não pode ser executado",
     "otherAgents": "Outros agentes",
     "terminalIgnoresModel": "{{agent}} usa o próprio modelo no terminal. Sua escolha se aplica aos chats.",
@@ -37480,8 +37477,7 @@
     "orcaFail": "Falha ao atualizar o Orca",
     "prep": "Preparando…",
     "ready": "Orca pronto",
-    "readyTitle": "Orca v{{v}} pronto",
-    "restart": "Reiniciar"
+    "readyTitle": "Orca v{{v}} pronto"
   },
   "window": {
     "workspaceHeader": {
@@ -37958,6 +37954,7 @@
     "taskPlaceholderFiles": "Descreva uma tarefa, @ para arquivos",
     "baseBranchLookupFailedHelp": "Tente novamente ou escolha outra branch inicial em Opções.",
     "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou escolha outra branch inicial em Opções e tente novamente.",
+    "moreProjects": "+{{count}} mais",
     "projectOrFolder": "Projeto ou pasta",
     "clearProject": "Trabalhar sem projeto",
     "startFrom": "Começar de",
@@ -38001,6 +37998,16 @@
     "noMatchesHelp": "Tente menos palavras ou cole um link.",
     "showClosedIssues": "Mostrar issues fechadas",
     "showClosedPullRequests": "Mostrar mesclados e fechados",
-    "noTypedSources": "Nenhuma issue ou pull request ainda"
+    "noTypedSources": "Nenhuma issue ou pull request ainda",
+    "alwaysStartNew": "Sempre começar em um novo espaço de trabalho?",
+    "alwaysStartLast": "Sempre começar no último espaço de trabalho?"
+  },
+  "tabMove": {
+    "busy": "Esta aba ainda está iniciando. Tente novamente em instantes.",
+    "stays": "Esta aba pertence ao seu espaço de trabalho.",
+    "unsaved": "Salve este arquivo antes de movê-lo para outra janela.",
+    "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
+    "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
+    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host."
   }
 }

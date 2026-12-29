@@ -291,3 +291,18 @@ it('redacts Google and Gemini API keys without touching lookalikes', () => {
   expect(redactSecretLike(prose)).toBe(prose)
   expect(sanitizeCrashReportString(prose)).toBe(prose)
 })
+
+it('redacts bare JWTs in crash reports and secret checks without touching lookalikes', () => {
+  const jwt = ['eyJFAKEheader01', 'eyJFAKEpayload2', 'FAKE_signature-03'].join('.')
+  const url = `https://example.com/callback?jwt=${jwt}&next=home`
+  const expected = 'https://example.com/callback?jwt=[redacted-secret]&next=home'
+  expect(containsSecretLike(url)).toBe(true)
+  expect(redactSecretLike(url)).toBe(expected)
+  expect(sanitizeCrashReportString(url)).toBe(expected)
+  expect(sanitizeCrashReportString(expected)).toBe(expected)
+
+  const prose = 'A JWT starts with eyJ and reads eyJshort.payload.sig'
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
+})

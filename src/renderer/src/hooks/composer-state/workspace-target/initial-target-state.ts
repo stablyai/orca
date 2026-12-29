@@ -17,7 +17,10 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
     initialTaskSourceContext,
     initialWorkspaceTarget,
     initialWorkspaceStatus,
+    preferRecentProject,
+    projectChips,
     projectGroups,
+    projectPicker,
     projectHostSetups,
     projects,
     seedActiveRepoId,
@@ -38,21 +41,28 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
     [initialWorkspaceStatus, workspaceStatuses]
   )
 
-  const resolvedInitialWorkspaceTarget = resolveWorkspaceCreationTarget({
-    eligibleRepos,
-    projects,
-    projectHostSetups,
-    initialRepoId,
-    activeRepoId: seedActiveRepoId,
-    projectId: initialRunSeed.projectId,
-    hostId: initialRunSeed.hostId,
-    projectHostSetupId: initialRunSeed.projectHostSetupId,
-    projectHostSetupHostId: initialWorkspaceTarget ? initialRunSeed.hostId : null,
-    focusedHostScope: workspaceHostScope,
-    preferredHostId: defaultWorktreeHostId,
-    activeHostId: activeWorkspaceExecutionHostId,
-    actionableHostIds
-  })
+  const suggestedProject = preferRecentProject ? projectChips?.ranked[0] : undefined
+  const suggested = suggestedProject?.kind === 'project' ? suggestedProject : undefined
+  const [resolvedInitialWorkspaceTarget] = useState(() =>
+    resolveWorkspaceCreationTarget({
+      ...(preferRecentProject && !suggested?.checkout
+        ? projectPicker.projectRows
+        : { eligibleRepos, projectHostSetups }),
+      projects,
+      initialRepoId,
+      activeRepoId: seedActiveRepoId,
+      projectId: suggested?.projectId ?? initialRunSeed.projectId,
+      hostId: initialRunSeed.hostId,
+      projectHostSetupId:
+        suggested?.checkout?.projectHostSetupId ?? initialRunSeed.projectHostSetupId,
+      projectHostSetupHostId:
+        suggested?.checkout?.hostId ?? (initialWorkspaceTarget ? initialRunSeed.hostId : null),
+      focusedHostScope: workspaceHostScope,
+      preferredHostId: defaultWorktreeHostId,
+      activeHostId: activeWorkspaceExecutionHostId,
+      actionableHostIds
+    })
+  )
 
   const resolvedInitialRepoId =
     resolvedInitialWorkspaceTarget.status === 'ready'
@@ -88,7 +98,9 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
 
   const initialFolderProjectGroup = findActionableFolderProjectGroup({
     projectGroups,
-    groupId: initialProjectGroupId,
+    groupId:
+      initialProjectGroupId ??
+      (suggestedProject?.kind === 'project-group' ? suggestedProject.projectGroupId : null),
     actionableHostIds
   })
 
