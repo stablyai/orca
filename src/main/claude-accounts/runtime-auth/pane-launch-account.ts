@@ -1,7 +1,7 @@
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
-} from '../../../shared/agent-accounts/claude/claude-profile-routing'
+} from '#shared/agent-accounts/claude/claude-profile-routing'
 import { readUserClaudeConfigDirAsSet } from '../profiles/claude-profile-paths'
 import { applyClaudeLaunchPreparation } from './environment'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth-types'
