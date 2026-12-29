@@ -44,6 +44,10 @@ export function TabCards({
     return {
       ...card,
       tab: { tab, among: tabs.length },
+      // One line, so it is the Minimal card whichever style the list draws.
+      newCardStyle: true,
+      newCardStyleV2: true,
+      compactCards: false,
       worktree: unread || !worktree.isUnread ? worktree : { ...worktree, isUnread: false },
       showUnreadEmphasis: unread && card.showUnreadEmphasis,
       isActive: card.isActive && front,
