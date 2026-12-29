@@ -55,7 +55,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
     githubProjectPickerSearch,
     githubProjectSettings,
     githubProjects,
-    githubProjectsLoading,
+    githubProjectsLoad,
     loadGitHubProjects,
     persistGitHubProjectSettings,
     pinnedGitHubProjects,
@@ -75,8 +75,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
     pinnedGitHubProjects.length === 0 &&
     recentGitHubProjects.length === 0
   // Until the list is read, an empty one says nothing about which projects exist.
-  const browseUnread =
-    githubProjects.length === 0 && (githubProjectsLoading || githubProjectError !== '')
+  const browseUnread = githubProjects.length === 0 && githubProjectsLoad !== 'idle'
   const isActiveProject = (project: GitHubProjectRef) =>
     activeGitHubProject !== null &&
     githubProjectKey(activeGitHubProject) === githubProjectKey(project)
@@ -213,7 +212,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
         </View>
       ) : null}
 
-      {nothingListed && githubProjectsLoading ? (
+      {nothingListed && githubProjectsLoad === 'loading' ? (
         <ListGroup>
           <View key="loading" style={styles.drawerLoadingRow}>
             <ActivityIndicator size="small" color={colors.textSecondary} />
@@ -276,12 +275,12 @@ export function renderMobileTasksGitHubProjectPickerBody(
 
           <SectionHeader
             title={
-              githubProjectsLoading
+              githubProjectsLoad === 'loading'
                 ? t('tasks.githubProjectPickers.browseLoading', 'Browse all (loading...)')
                 : t('tasks.githubProjectPickers.browseAll', 'Browse all')
             }
           />
-          {browseUnread && githubProjectsLoading ? null : browseUnread ? (
+          {browseUnread && githubProjectsLoad === 'loading' ? null : browseUnread ? (
             retryRow
           ) : browseGitHubProjects.length === 0 ? (
             <Text style={styles.emptyInlineText}>
