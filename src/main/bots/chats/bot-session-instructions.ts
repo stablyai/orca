@@ -56,6 +56,8 @@ type BotSessionLaunch = Pick<
   instructionsReplacedAfterOpen?: StructuredAgentInstructionsReplacedAfterOpen
   /** Connected iMessage bot id on this host, if paired. */
   imessageBotId?: string | null
+  /** Whether Orca Cloud lists Teams for this host's account. */
+  cloudHasTeams?: boolean
 }
 
 /** Whether the agent needs no linked-skills update: its prompt had `section`, or none was ever linked. */
@@ -87,6 +89,7 @@ export function createBotSessionInstructionsResolver(
   deps: {
     store: () => BotProjectRuntimeEnvStore
     imessageBotId?: () => string | null
+    cloudHasTeams?: () => boolean
     orchestrationDb?: () => SessionPartyReader | null
   }
 ) {
@@ -98,7 +101,7 @@ export function createBotSessionInstructionsResolver(
       | null,
     record: Omit<
       BotSessionLaunch,
-      'instructionsEachStart' | 'instructionsReplacedAfterOpen' | 'imessageBotId'
+      'instructionsEachStart' | 'instructionsReplacedAfterOpen' | 'imessageBotId' | 'cloudHasTeams'
     >,
     launchDirectory: string,
     linkedSkills: string | null = null,
@@ -122,7 +125,12 @@ export function createBotSessionInstructionsResolver(
     const instructions = await botSessionInstructions(
       context,
       bot ? [bot] : [],
-      { ...record, ...policy, imessageBotId: deps.imessageBotId?.() ?? null },
+      {
+        ...record,
+        ...policy,
+        imessageBotId: deps.imessageBotId?.() ?? null,
+        cloudHasTeams: deps.cloudHasTeams?.()
+      },
       launchDirectory,
       linkedSkills
     )
@@ -133,11 +141,19 @@ export function createBotSessionInstructionsResolver(
 /** Resolves a bot's live connected chat apps for turn-level rules updates. */
 export function botTurnChatApps(
   botById: (botId: string) => BotChatAppLinks | undefined,
-  imessageBotId?: () => string | null
+  {
+    imessageBotId,
+    cloudHasTeams
+  }: { imessageBotId?: () => string | null; cloudHasTeams?: () => boolean }
 ): (botId: string) => readonly ChatAppSource[] | null {
   return (botId) => {
     const bot = botById(botId)
-    return bot ? botConnectedChatApps(bot, { imessageBotId: imessageBotId?.() ?? null }) : null
+    return bot
+      ? botConnectedChatApps(bot, {
+          imessageBotId: imessageBotId?.() ?? null,
+          cloudHasTeams: cloudHasTeams?.()
+        })
+      : null
   }
 }
 
@@ -145,10 +161,10 @@ export function botTurnChatApps(
  *  copies of the rules text chats were given, so an update can send only what changed. */
 export function botTurnRulesSources(
   botById: (botId: string) => BotChatAppLinks | undefined,
-  imessageBotId?: () => string | null
+  deps: { imessageBotId?: () => string | null; cloudHasTeams?: () => boolean }
 ) {
   return [
-    botTurnChatApps(botById, imessageBotId),
+    botTurnChatApps(botById, deps),
     createBotRulesCopies(localBotHomeFilesystem, botRulesCopiesFolder())
   ] as const
 }
@@ -174,6 +190,7 @@ export async function botSessionInstructions(
       launchDirectory,
       provider: record.provider,
       imessageBotId: record.imessageBotId,
+      cloudHasTeams: record.cloudHasTeams,
       location: record.location
     },
     fs,

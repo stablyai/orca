@@ -1,5 +1,5 @@
 // Which first-run surfaces the sidebar sections intro waits for, and whether it is itself waiting:
-// the bottom-left cards take their turn by these.
+// the one-time cards take their turn by these.
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import type { AppState } from '@/store/types'
 import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
@@ -28,13 +28,6 @@ export function sidebarSectionsIntroBlocked(
 }
 
 export function sidebarSectionsIntroDue(settings: AppState['settings']): boolean {
-  return (
-    sidebarPreviewActive(settings?.sidebarSectionsIntro) ||
-    (settings?.sidebarSectionsIntro === 'ready' &&
-      settings.showProjectsSection === undefined &&
-      settings.showBotsSection === undefined &&
-      settings.showThreadsSection === undefined &&
-      (settings.experimentalUnifiedSidebar !== true ||
-        settings.unifiedSidebarView?.showProjectsSection === undefined))
-  )
+  // The Unified sidebar intro replaces this offer, but an open preview can still finish.
+  return sidebarPreviewActive(settings?.sidebarSectionsIntro)
 }
