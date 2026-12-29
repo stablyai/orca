@@ -96,6 +96,7 @@ export type BackendBootstrap = {
   agentHookEndpointNamespace?: string
   windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
+  backendRestarted?: boolean
   preferredSystemLanguages?: string[]
   wslHostsGate?: {
     state: 'open' | 'serve-only' | 'closed'
