@@ -1,0 +1,69 @@
+# SCRATCH, never merged: a real desktop on an SSH host, lab/split/ui/desktop.mjs. lab/split/desktop.json says which apps.
+name: scratch split desktop
+on:
+  push:
+    branches: [nwparker/scratch-drift]
+    paths: [lab/split/desktop.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  list:
+    runs-on: ubuntu-slim
+    outputs: { jobs: '${{ steps.a.outputs.jobs }}', apps: '${{ steps.a.outputs.apps }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - id: a
+        run: jq -r '"jobs=\(.jobs|tojson)\napps=\(.apps)"' lab/split/desktop.json >> "$GITHUB_OUTPUT"
+  drive:
+    needs: list
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 6,
+        matrix: { job: '${{ fromJSON(needs.list.outputs.jobs) }}' }
+      }
+    name: ${{ matrix.job.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MODE: node
+      VERSION: 1.4.326-hourly.202612282130
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; mkdir -p ~/pkg ~/rel ~/out
+          for A in $(jq -r '.[]' <<< '${{ toJSON(matrix.job.order) }}' | sort -u); do
+            gh run download ${{ needs.list.outputs.apps }} -R "$GITHUB_REPOSITORY" -n "app-$A" -D ~/pkg/$A; D=$(ls ~/pkg/$A/*.deb)
+            sudo apt-get install -y -qq xvfb openbox "$D" > ~/out/apt-$A.log 2>&1
+            sudo mkdir -p /pkg; sudo dpkg-deb -x "$D" /tmp/x; sudo mv /tmp/x/opt/Orca /pkg/$A; sudo rm -rf /tmp/x; sudo chown root:root /pkg/$A/chrome-sandbox; sudo chmod 4755 /pkg/$A/chrome-sandbox
+          done
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          ssh-keygen -q -t ed25519 -N '' -f ~/key
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/split/ui
+          cd lab/split/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Drive the app
+        env:
+          { PLAN: '${{ matrix.job.plan }}', PW_TEST_SCREENSHOT_NO_FONTS_READY: '1', DISPLAY: ':99' }
+        run: |
+          i=0; red=0; cd lab/split/ui
+          for A in $(jq -r '.[]' <<< '${{ toJSON(matrix.job.order) }}'); do
+            i=$((i+1)); echo "=== $i $A"; export LABHOME=$HOME/lab/$i OUT=$HOME/out/$i-$A REL=$HOME/rel APPBIN=/pkg/$A/orca-ide
+            mkdir -p "$OUT" "$LABHOME/run"; chmod 700 "$LABHOME/run"; cp ~/key ~/key.pub "$LABHOME/"
+            timeout 2700 node desktop.mjs || red=1
+            docker exec h1 bash -c 'cd /home/tester/.orca-remote && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > "$OUT/host.tgz" || true
+            pkill -9 -f "/pkg/$A/orca-ide"; sleep 3
+          done
+          lscpu | grep 'Model name'; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'desktop-${{ matrix.job.name }}', path: ~/out, retention-days: 14 }

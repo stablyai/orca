@@ -1,0 +1,91 @@
+# SCRATCH, never merged: desktop packages of the commits in lab/split/apps.json, not published anywhere; see lab/split/METHOD.md
+# Steps are copied from dev-channel-linux-build.yml.
+name: scratch split app
+on:
+  push:
+    branches: [nwparker/scratch-drift]
+    paths: [lab/split/apps.json]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { sides: '${{ steps.m.outputs.sides }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "sides=$(jq -c '.commits|keys' lab/split/apps.json)" >> "$GITHUB_OUTPUT"
+  app:
+    needs: plan
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 4,
+        matrix: { side: '${{ fromJSON(needs.plan.outputs.sides) }}' }
+      }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      ORCA_LINUX_HOURLY: '1'
+      TARGET: linux-x64-glibc
+      SIDE: '${{ matrix.side }}'
+    steps:
+      - uses: actions/checkout@v6
+        with: { path: scratch, persist-credentials: false }
+      - id: env
+        run: |
+          { echo "COMMIT=$(jq -r --arg s "$SIDE" '.commits[$s]' scratch/lab/split/apps.json)"; echo "VERSION=$(jq -r .version scratch/lab/split/apps.json)"; } | tee lab.env >> "$GITHUB_OUTPUT"; . ./lab.env
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"; echo "ORCA_HOURLY_BUILD_VERSION=$VERSION" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with: { ref: '${{ steps.env.outputs.COMMIT }}', persist-credentials: false }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
+      - uses: pnpm/setup@v2
+        with: { install: false }
+      - uses: actions/setup-node@v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - run: |
+          npm install -g node-gyp@11.5.0
+          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+          (cd native && rustup toolchain install && rustup target add x86_64-unknown-linux-musl)
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+      - run: if [ -f .github/scripts/install-desktop-dependencies.sh ]; then bash .github/scripts/install-desktop-dependencies.sh; else pnpm install --frozen-lockfile; fi
+      - uses: ./.github/actions/install-mobile-dependencies
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+      - uses: ./.github/actions/prepare-wayland-clipboard
+        with: { save-cache: 'false' }
+      - name: Build app
+        run: pnpm build:release
+        env: { ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev }
+      - name: Build the Node server it installs on hosts
+        env: { ORCA_ORCAD_STANDALONE_BUN: '0' }
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+          pnpm build:orcad-template --targets "$TARGET"
+          ls -l out/orcad-template | head -40
+      - name: Package
+        env:
+          ORCA_BUILD_COMMIT: '${{ steps.env.outputs.COMMIT }}'
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-linux-x64
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+        run: |
+          # Only the lab host's platform was built, so only that one is checked.
+          v=config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs
+          sed -i "s/const expectedTargets = .*/const expectedTargets = ['linux-x64-glibc']/" $v; grep -n "const expectedTargets = \['linux" $v
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --linux deb --x64 --publish never
+          ls -l dist; ls dist/linux-unpacked/resources/orcad-template/targets
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'app-${{ matrix.side }}',
+            path: 'dist/*.deb',
+            compression-level: 0,
+            if-no-files-found: error,
+            retention-days: 14
+          }
