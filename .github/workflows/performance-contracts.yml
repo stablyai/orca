@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Repeat eight fresh desktop and mobile checkout comparisons per host
+run-name: Verify React compiler partitions with original keys and reversed cold pairs
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Empty reference caches on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Renderer compiler diagnostics on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,10 +17,14 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: parent-first
-          - os: ubuntu-24.04
             order: head-first
-    timeout-minutes: 23
+          - os: ubuntu-24.04
+            order: parent-first
+          - os: macos-15
+            order: head-first
+          - os: windows-2022
+            order: parent-first
+    timeout-minutes: 28
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -35,19 +39,19 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 3ed23922baa734fb91abdc73bd3b20dd4b6f99ea
+          ref: 270350a6487293d5fc610dc54af0c7daa256b44a
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Swap which surface fills the cache first and check both outputs on every run
+      - name: Verify linked checkouts and real hazards then time full scans and compare all cached facts
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 3ed23922baa734fb91abdc73bd3b20dd4b6f99ea
-          test "$(git rev-parse HEAD~1)" = be06ccd47e3b1da6aa33702b88c52348a4fcb2c2
+          test "$(git rev-parse HEAD)" = 270350a6487293d5fc610dc54af0c7daa256b44a
+          test "$(git rev-parse HEAD~1)" = 9358a1b0f314711a6ff32716eceb7a33ff6034a5
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/scope.sh" <<'PROBE'
@@ -143,126 +147,198 @@ jobs:
           print(row,flush=True)
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/references.mjs" <<'PROBE'
+          cat > "$RUNDIR/proof.mjs" <<'PROBE'
           import fs from'node:fs'
           import path from'node:path'
+          import {execFileSync}from'node:child_process'
           import {pathToFileURL}from'node:url'
           import {createHash}from'node:crypto'
           import assert from'node:assert/strict'
-          const folder=path.resolve('config/scripts/localization/catalog-validation')
-          const api=n=>import(pathToFileURL(path.join(folder,n+'.mjs')))
-          const {collectLocalizationReferences,reportRawElementTranslationViolations}=await api('verify-localization-catalog')
-          const {LOCALIZATION_SURFACES}=await api('localization-surfaces')
-          const h=createHash('sha256')
-          for(const name of ['desktop','mobile']){
-           let scanned=0
-           const refs=await collectLocalizationReferences(process.cwd(),LOCALIZATION_SURFACES[name].sourceRoots,(file,text)=>{scanned++})
-           assert.ok(!reportRawElementTranslationViolations(refs))
-           for(const {key,fallback,filePath,line,column}of refs)h.update(JSON.stringify([key,fallback,filePath,line,column]))
-           console.log(name,'scanned',scanned,'references',refs.length)
+          const safe='export function useRows(count){return {getTotalSize: () => count}}'
+          const helper='import {useVirtualizer} from "@tanstack/react-virtual";export function useRows(count){return useVirtualizer({count})}'
+          const reader='export function scopeKey(id){return id}'
+          const live='export function scopeKey(id){return getProviderRuntimeContextKey(id)}'
+          const consumer=`import {useRows} from './use-rows'
+          import {scopeKey} from './scope-key'
+          export function List({count, id}: {count:number; id:string}) {
+           const rows=useRows(count)
+           const key=scopeKey(id)
+           return <div data-key={key}><i>{rows.getTotalSize()}</i></div>
+          }`
+          const temp=fs.mkdtempSync(path.join(process.env.RUNDIR,'react-run-'))
+          const p='src/renderer/src/'
+          const base=path.join(temp,'work'),peer=path.join(temp,'peer')
+          const folder=path.join(base,'.git','orca-cache','react-compiler-ratchet-v1-shards')
+          const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',windowsHide:true,timeout:13000,stdio:['ignore','pipe','pipe']})
+          const {scanRenderer}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs')))
+          const digest=o=>createHash('sha256').update(JSON.stringify(o,(_,v)=>v instanceof Map||v instanceof Set?[...v]:v)).digest('hex')
+          const snap=()=>new Map(fs.readdirSync(folder).sort().map(name=>[name,digest(fs.readFileSync(path.join(folder,name),'utf8'))]))
+          const update=(root,a,b)=>{
+           fs.writeFileSync(path.join(root,p,'use-rows.ts'),a)
+           fs.writeFileSync(path.join(root,p,'scope-key.ts'),b)
           }
-          console.log('Recorded values',h.digest('hex'))
+          const check=async(root,want)=>{
+           const v=await scanRenderer(root)
+           assert.deepEqual([...v.hazards.keys()].sort(),want.map(s=>p+'list.tsx#List:'+s))
+           return digest(v)
+          }
+          try{
+           delete process.env.CI
+           delete process.env.ORCA_REACT_COMPILER_RATCHET_CACHE
+           fs.mkdirSync(base);git(base,'init','-q')
+           git(base,'-c','user.name=Cache Test','-c','user.email=test@example.invalid','-c','commit.gpgsign=false','commit','--allow-empty','-m','Independent caches')
+           git(base,'worktree','add','--detach','--no-checkout',peer,'HEAD')
+           for(const root of [base,peer]){
+            fs.mkdirSync(path.join(root,p),{recursive:true})
+            update(root,safe,reader)
+            fs.writeFileSync(path.join(root,p,'list.tsx'),consumer)
+            fs.writeFileSync(path.join(root,p,'α.ts'),'export const unicode = "🚢"')
+           }
+           process.env.CI='true'
+           const first=await check(base,[])
+           delete process.env.CI
+           assert.ok(!fs.existsSync(folder))
+           assert.equal(await check(base,[]),first)
+           const files=snap()
+           assert.ok(files.size>0)
+           assert.equal(await check(peer,[]),first)
+           assert.deepEqual(snap(),files)
+           update(peer,helper,reader)
+           await check(peer,['virtualizer-in-memo-block'])
+           update(peer,helper,live)
+           const both=['live-read-in-memo-block','virtualizer-in-memo-block']
+           const bad=await check(peer,both)
+           const part=fs.readdirSync(folder).map(f=>path.join(folder,f)).find(f=>fs.readFileSync(f,'utf8').includes('List:virtualizer-in-memo-block'))
+           assert.ok(part)
+           const bytes=fs.readFileSync(part,'utf8')
+           for(const t of ['',bytes.slice(0,-7),bytes.replace('List:','Lost:')]){
+            fs.writeFileSync(part,t)
+            assert.equal(await check(peer,both),bad)
+           }
+           const state=snap()
+           process.env.ORCA_REACT_COMPILER_RATCHET_CACHE='0'
+           assert.equal(await check(peer,both),bad)
+           assert.deepEqual(snap(),state)
+           delete process.env.ORCA_REACT_COMPILER_RATCHET_CACHE
+           assert.equal(await check(base,[]),first)
+           update(peer,safe,reader)
+           assert.equal(await check(peer,[]),first)
+           console.log('PASS linked checkout, mixed hits, virtualizer and live reader through helpers, Unicode, corruption, CI, opt-out and reverting')
+          }finally{fs.rmSync(temp,{recursive:true,force:true})}
           PROBE
-          cat > "$RUNDIR/driver.mjs" <<'PROBE'
-          import {spawnSync}from'node:child_process'
-          import path from'node:path'
-          import {pathToFileURL}from'node:url'
+          cat > "$RUNDIR/summary.mjs" <<'PROBE'
+          import {createHash} from 'node:crypto'
+          import path from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {availableParallelism} from 'node:os'
           import assert from'node:assert/strict'
-          const d=process.env.RUNDIR
-          const {resolvePinnedBunExecutable}=await import(pathToFileURL(path.resolve('config/scripts/tool-invocation/pinned-bun-executable.mjs')))
-          const bun=resolvePinnedBunExecutable(process.cwd())
-          assert.ok(bun)
-          if(process.platform==='linux'){
-           const p=spawnSync('python3',['-u',path.join(d,'compare.py'),process.execPath,bun],{stdio:'inherit',timeout:1280000})
-           if(p.error)throw p.error
-           assert.equal(p.status,0)
-          }
+          if(!process.env.GITHUB_ACTIONS)assert.ok(availableParallelism()<=2)
+          const {scanRenderer}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs')))
+          const result=await scanRenderer()
+          const value=JSON.stringify(result,(_,v)=>v instanceof Map||v instanceof Set?[...v]:v)
+          console.log('SCAN',result.files,result.compiled,result.diagnostics.size,result.hazards.size,result.virtualizerHooks.size,result.liveReaders.size,createHash('sha256').update(value).digest('hex'))
           PROBE
           cat > "$RUNDIR/compare.py" <<'PROBE'
-          import os,sys,re,json,subprocess as sp,statistics as st,hashlib
           from pathlib import Path
+          import os,subprocess as sp,sys,json,statistics,hashlib,re
           d=Path(os.environ['RUNDIR'])
-          node,bun=sys.argv[1:3]
-          def git(*args):return sp.check_output(['git',*args],text=True,timeout=36).strip()
+          def git(*args):return sp.check_output(['git',*args],encoding='utf8',timeout=35).strip()
           assert os.environ.get('GITHUB_ACTIONS')=='true'
+          head,parent=git('rev-parse','HEAD'),git('rev-parse','HEAD^')
           assert not git('status','--porcelain')
-          parent,head=git('rev-parse','HEAD^'),git('rev-parse','HEAD')
-          revs=[('before',parent),('after',head)]
-          if os.environ['PAIR']=='head-first':revs.reverse()
+          order=[('before',parent),('after',head)]
+          if os.environ['PAIR']=='head-first':order.reverse()
           env=os.environ.copy()
-          env['ORCA_CODE_QUALITY_BASE']=parent
-          env['NO_COLOR']='1'
-          env.pop('FORCE_COLOR',None)
-          local=env.copy()
-          for k in ['CI','GITHUB_ACTIONS']:local.pop(k,None)
-          folder='config/scripts/localization/catalog-validation/'
-          mobile=folder+'verify-mobile-localization.mjs'
-          desktop=folder+'verify-localization-catalogs.mjs'
-          cases=[('desktop-local',bun,desktop,local),('mobile-local',bun,mobile,local),('reference-reads',bun,d/'references.mjs',local)]
-          files={'desktop-local':Path('src/renderer/src/web/pairing/WebPairingSecurityNotice.tsx'),'mobile-local':Path('mobile/src/worktree/row-presentation/WorktreeUnsavedName.tsx')}
+          for k in ['CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_REACT_COMPILER_RATCHET_CACHE','ORCA_RATCHET_TREE_SNAPSHOT']:
+           env.pop(k,None)
+          env.update(NO_COLOR='1',ORCA_CODE_QUALITY_BASE=parent)
+          cache=Path('.git/orca-cache')
           def snapshot(kind):
-           folder=cache/('localization-references-v1'+('-shards' if kind=='after'else ''))
-           return {f.name:hashlib.sha256(f.read_bytes()).hexdigest()for f in folder.glob('*.json')}
+           part=cache/('react-compiler-ratchet-v1'+('-shards'if kind=='after'else''))
+           return {f.name:hashlib.sha256(f.read_bytes()).digest()for f in part.glob('*.json')}
+          def contents(kind):
+           part=cache/('react-compiler-ratchet-v1'+('-shards'if kind=='after'else''))
+           entries={}
+           for f in part.glob('*.json'):
+            raw=f.read_bytes()
+            assert raw[:64].decode()==hashlib.sha256(raw[65:]).hexdigest()
+            for k,(_,v)in json.loads(raw[65:]):
+             assert k not in entries
+             entries[k]=v
+           assert len(entries)>13000
+           return len(entries),hashlib.sha256(json.dumps(entries,sort_keys=True).encode()).hexdigest()
           def move(a,b):
            if a.exists():
             assert not b.exists()
             a.rename(b)
-          cache=Path('.git/orca-cache')
           move(cache,d/'initial')
-          evidence={}
+          ref={}
+          def same(label,thing):
+           assert ref.setdefault(label,thing)==thing,(label,str(thing)[:231],str(ref[label])[:231])
+          source=Path('src/renderer/src/web/pairing/WebPairingSecurityNotice.tsx')
+          original=source.read_bytes()
+          script='config/scripts/static-analysis/ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs'
           try:
-           for i in range(8):
-            # Each ordering has two parent-first and two head-first pairs and occupies the same mean slot.
-            reverse=i in [1,2,4,7]
-            engines=cases[:2][::-1] if reverse else cases[:2]
-            for kind,sha in revs:
+           for i in range(16):
+            phase='first'if i in (0,15) else 'repeat'if i<=6 else 'edit'if i<=12 else 'ci'
+            label=phase+'-'+str(i)
+            for kind,sha in order:
              git('switch','--detach',sha)
+             assert not git('status','--porcelain') and source.read_bytes()==original
+             if i==15:move(d/('cache-'+kind),d/('old-cache-'+kind))
+             move(d/('cache-'+kind),cache)
+             old=snapshot(kind)
+             if phase=='edit':source.write_bytes(original+b'\n// edit '+str(i).encode()+b'\n')
+             try:
+              p=sp.run(['bash',d/'scope.sh',d/'meter.py',kind,label,'node',script],stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',env=dict(env,CI='true')if phase=='ci'else env,timeout=320)
+              print(label,kind,p.stdout[-1180:],flush=True)
+              p.check_returncode()
+              text='\n'.join(l for l in p.stdout.splitlines()if not l.startswith("{'kind'"))
+              assert 'ratchet OK' in text
+              same(label,re.sub(r'\([0-9.]+s\)','(seconds)',text))
+              cur=snapshot(kind)
+              changed=[f for f,v in cur.items()if old.get(f)!=v]
+              assert len(cur)==(64 if kind=='after' else 1),(kind,phase,len(cur))
+              assert len(changed)==(len(cur)if phase=='first' else 1 if phase=='edit'else 0),(kind,phase,len(changed))
+              if i in (0,7,12,15):
+               scan=sp.check_output(['node',d/'summary.mjs'],env=env,text=True,timeout=45).strip()
+               print('PROOF',label,kind,scan)
+               same('scan'+label,scan)
+               assert snapshot(kind)==cur
+               code=contents(kind)
+               print('FACTS',label,kind,*code)
+               same('facts'+label,code)
+              print('PASS',phase,kind,'changed',len(changed),'of',len(cur),'parts')
+             finally:
+              if phase=='edit':source.write_bytes(original)
+             move(cache,d/('cache-'+kind))
              assert not git('status','--porcelain')
-             assert not cache.exists()
-             for idx,(name,exe,script,subenv) in enumerate(engines):
-              label=name+'-'+('second'if idx else 'first')+'-'+str(i)
-              print('RUN',kind,label,flush=True)
-              p=sp.run(['bash',d/'scope.sh',d/'meter.py',kind,label,exe,script],text=True,stdout=sp.PIPE,stderr=sp.STDOUT,env=subenv,timeout=205,errors='replace')
-              if p.returncode:
-               print('ERROR',kind,label,p.returncode,p.stdout[-780:],flush=True)
-               p.check_returncode()
-              content='\n'.join(l for l in p.stdout.splitlines()if not l.startswith("{'kind':")).strip()
-              assert content,(kind,label)
-              current=snapshot(kind)
-              assert len(current)==(64*(idx+1) if kind=='after'else 1)
-              print('PROOF',kind,label,repr(content[-163:]),len(current),flush=True)
-              assert evidence.setdefault(name,content)==content
-             move(cache,d/('cache-'+kind+'-'+str(i)))
-             assert not git('status','--porcelain')
-            revs.reverse()
+            order.reverse()
           finally:git('switch','--detach',head)
           rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
           assert len(rows)==32,len(rows)
           for m in rows:print('Metric',json.dumps(m))
-          out=['### Cold starts in fresh clone caches','','Pinned Bun and identical validation. Both commands run once in a new clone cache each cycle. First and second refer to which command starts the cycle. CPU and time add across both commands. Peak for the pair takes the larger peak in that cycle.','','| Surface | Slot | Revision | Pairs | Wall s | CPU s | Peak MiB | Stable PSS MiB | MiB × s | Writes MiB |','|---|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for name in ['desktop','mobile','both']:
-           for when in (['first','second','all']if name!='both'else ['all']):
-            for kind in ['before','after']:
-             each=[m for m in rows if m['kind']==kind and (name=='both'or m['label'].startswith(name))and(when=='all'or when in m['label'])]
-             n=8 if when=='all'else 4
-             assert len(each)==n*(2 if name=='both'else 1)
-             def agg(k):
-              if name=='both'and k in ['peak','stable']:
-               return st.mean(max(m[k]for m in each if m['label'].endswith(str(i)))for i in range(n))
-              return sum(m[k]for m in each)/n
-             out.append('| '+name+' | '+when+' | '+kind+' | '+str(n)+' | '+' | '.join(f'{agg(k):.3f}'for k in ('wall','cpu','peak','stable','memorySeconds','writes'))+' |')
+          out=['### Renderer compiler checks','','Runs use separate checkout caches and alternate revisions. Six distinct edits touch the same real translated component. CI parses all sources. Peak is cgroup anonymous, shared and swapped memory less the starting value.','','| Phase | Version | Count | Wall s | CPU s | Peak MiB | Stable PSS MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
+          for phase,n in [('first',2),('repeat',6),('edit',6),('ci',2)]:
+           for kind in ['before','after']:
+            items=[m for m in rows if m['label'].startswith(phase)and m['kind']==kind]
+            assert len(items)==n
+            out.append('| '+phase+' | '+kind+' | '+str(n)+' | '+' | '.join(f'{statistics.mean(m[k]for m in items):.3f}'for k in ('wall','cpu','peak','stable','memorySeconds','writes'))+' |')
           print(*out,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
-          print('PASS',len(rows),'matching cold commands')
+          print('PASS 32 matching commands')
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          node "$RUNDIR/driver.mjs"
+          node "$RUNDIR/proof.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$RUNNER_OS" = Linux ]];then
+           python3 -u "$RUNDIR/compare.py"
+          fi
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1160s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1460s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
