@@ -58,6 +58,7 @@ function controllerWith(initial: Bot) {
     filesystem,
     botsRoot: () => 'bots',
     slackIconsRoot: () => 'slack-icons',
+    shareRolesFile: () => 'bot-share-roles.json',
     notifyBotsWritten: vi.fn(),
     createFolderWorkspace: vi.fn(),
     deleteFolderWorkspace: vi.fn(async () => undefined),

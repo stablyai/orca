@@ -11,6 +11,7 @@ import {
 } from './bot-controller-store'
 import { assertBotOwnsHome, botHomeFolder } from '../workspaces/bot-home'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
+import type { BotShareRoles } from '../team-share/bot-share-roles'
 import { assertBotNotProtected } from './bot-protection'
 
 /** Cleanup a caller needs once the delete's checks pass and before the bot goes. It runs outside
@@ -37,10 +38,9 @@ export async function checkBotDelete(
 
 /** The delete itself, for the controller to run in its queue. */
 export async function deleteStoredBot(
-  deps: BotControllerDependencies,
+  { deps, forgetCached, shareRoles }: BotDeleteContext,
   params: BotDeleteParams,
   includePending: boolean,
-  forgetCached: (botId: string) => void,
   unfinished = false
 ): Promise<{ deleted: boolean }> {
   const { botId, deleteFolder } = params
@@ -67,6 +67,9 @@ export async function deleteStoredBot(
   forgetCached(bot.id)
   await persistBotStore(store)
   notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
+  await shareRoles
+    .saveTeams(new Map([[bot.id, null]]))
+    .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed', error))
   await deps.forgetBot?.(bot.id)
   deps.notifyBotsWritten(true)
   return { deleted: true }
@@ -97,12 +100,14 @@ export class BotDeletionsInFlight {
   }
 }
 
-/** What a delete needs from its controller: its queue, the deletes in flight and its per-bot caches. */
+/** What a delete needs from its controller: its queue, the deletes in flight, its per-bot caches
+ *  and the teams its bots are shared with. */
 export type BotDeleteContext = {
   deps: BotControllerDependencies
   deleting: BotDeletionsInFlight
   serialize: <T>(work: () => Promise<T>, suppressBotId?: string) => Promise<T>
   forgetCached: (botId: string) => void
+  shareRoles: Pick<BotShareRoles, 'saveTeams'>
 }
 
 /** Checks in the queue, then runs the caller's cleanup outside it, so other bots' writes and
@@ -113,9 +118,9 @@ export function deleteBot(
   includePending: boolean,
   beforeDelete?: BotBeforeDelete
 ): Promise<{ deleted: boolean }> {
-  const { deps, deleting, serialize, forgetCached } = context
+  const { deps, deleting, serialize } = context
   const remove = () =>
-    serialize(() => deleteStoredBot(deps, params, includePending, forgetCached), params.botId)
+    serialize(() => deleteStoredBot(context, params, includePending), params.botId)
   return deleting.inTurn(params.botId, async () => {
     if (!beforeDelete) {
       return remove()
@@ -137,16 +142,17 @@ export function deleteBot(
 /** Removes a bot whose making failed, home folder and all, even if it was protected meanwhile.
  *  `beforeDelete` runs in the bot's turn: an owner's delete waiting behind this one finds no bot. */
 export function discardUnfinishedBot(
-  { deps, deleting, serialize, forgetCached }: BotDeleteContext,
+  context: BotDeleteContext,
   botId: string,
   includePending: boolean,
   beforeDelete?: BotBeforeDelete
 ): Promise<{ deleted: boolean }> {
+  const { deps, deleting, serialize } = context
   const params = { botId, deleteFolder: true }
   return deleting.inTurn(botId, async () => {
     if (beforeDelete) {
       await beforeDelete(await serialize(() => checkBotDelete(deps, params, includePending, true)))
     }
-    return serialize(() => deleteStoredBot(deps, params, includePending, forgetCached, true), botId)
+    return serialize(() => deleteStoredBot(context, params, includePending, true), botId)
   })
 }
