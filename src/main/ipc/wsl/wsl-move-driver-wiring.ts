@@ -54,7 +54,11 @@ import { sendToMainWindow } from '../../window/app-window-routing'
 import { holdForTerminalStarts } from './wsl-move-terminal-starts-hold'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { readWslMoveDispatchRows } from './wsl-move-dispatch-rows'
-import { proveWslMoveExitedInApp, wslMoveTerminalName } from './wsl-move-exit-proof-wiring'
+import {
+  listWslMoveLiveSessions,
+  proveWslMoveExitedInApp,
+  wslMoveTerminalName
+} from './wsl-move-exit-proof-wiring'
 import { checkWslMoveDistroNow } from './wsl-move-distro-identity'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
@@ -159,6 +163,7 @@ export function createWslMoveDriverDeps(
   ensureWslMoveStartupRegisteredInMain(userDataPath, store)
   const facts: WslMoveGateFactSources = {
     listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
+    liveSessions: (scope) => listWslMoveLiveSessions(store.getWorkspaceSession(), scope),
     paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? wslMoveTerminals.paneKeyForPty(ptyId),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)

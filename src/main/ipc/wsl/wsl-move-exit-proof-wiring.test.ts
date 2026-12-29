@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { Store } from '../../persistence/loading-store/store'
 
 const app = vi.hoisted(() => {
@@ -29,7 +30,7 @@ vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', () => ({
 vi.mock('../../daemon/providers/lifecycle/unlisted-live-daemon', () => ({
   findUnlistedLiveDaemon: async () => app.other
 }))
-const { proveWslMoveExitedInApp, wslMoveTerminalName } =
+const { listWslMoveLiveSessions, proveWslMoveExitedInApp, wslMoveTerminalName } =
   await import('./wsl-move-exit-proof-wiring')
 
 const FLOATING = 'global-floating-terminal@@a1'
@@ -190,4 +191,47 @@ it('refuses while a daemon the listing leaves out is running', async () => {
     pauseReason: 'exit_other_daemon',
     otherDaemon: 'newer'
   })
+})
+
+it('lists the running terminals a pause of the workspace could end', async () => {
+  const moved = 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\app'
+  const alias = 'repo-1::\\\\wsl$\\ubuntu\\home\\me\\app'
+  const leaf = '0b9f6c0e-52a1-4a5e-9d3e-6a1f0c2d7e11'
+  const tab = {
+    id: 'tab-1',
+    ptyId: null,
+    worktreeId: moved,
+    title: 'bash',
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+  const session = {
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: { [moved]: [tab] },
+    terminalLayoutsByTabId: {
+      'tab-1': {
+        root: null,
+        activeLeafId: leaf,
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [leaf]: `local|${OTHER_PROJECT}@@shown` }
+      }
+    }
+  }
+  const scope = { workspaceIds: [moved], workspaceKeys: new Set([moved]) }
+  app.daemon = [
+    { sessionId: `${alias}@@own`, isAlive: true },
+    { sessionId: `${moved}@@ended`, isAlive: false },
+    { sessionId: `${OTHER_PROJECT}@@shown`, isAlive: true },
+    { sessionId: `${OTHER_PROJECT}@@other`, isAlive: true }
+  ]
+  app.inProcess = [{ id: '7', cwd: '', worktreeId: moved }]
+  await expect(listWslMoveLiveSessions(session, scope)).resolves.toEqual([
+    `${alias}@@own`,
+    `${OTHER_PROJECT}@@shown`,
+    '7'
+  ])
+  app.daemon = null
+  await expect(listWslMoveLiveSessions(session, scope)).resolves.toBeNull()
 })

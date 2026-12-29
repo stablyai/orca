@@ -21,6 +21,11 @@ import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { WslMoveTerminalScope } from '../execution/wsl-move-driver-ports'
 import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
+import {
+  logWslMoveTerminalChecks,
+  unlistedWslMovePanes,
+  wslMoveTerminalCheck
+} from './wsl-move-unlisted-terminals'
 import { WSL_MOVE_LIVE_WORKER_STATES } from '../desktop-state/wsl-move-orchestration-history-rewrite'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import type {
@@ -54,6 +59,8 @@ export type WslMoveGateFactSources = {
    * named yet; without it the terminal reads unverifiable and blocks every move.
    */
   paneKeyForPty?: (ptyId: string) => string | null
+  /** The running sessions the terminal service holds for the scope; null when it did not answer. */
+  liveSessions: (scope: WslMoveTerminalScope) => Promise<readonly string[] | null>
   inspect: (ptyId: string) => Promise<TerminalProcessInspection>
   /** The hook server's rows for a pane. */
   agentRows: (paneKey: string) => readonly AgentStatusIpcPayload[]
@@ -89,6 +96,8 @@ export async function collectWslMoveGateInputs(
   scope: WslMoveTerminalScope
 ): Promise<WslMoveGateInputs> {
   const terminals = withPaneKeys(sources, sources.listTerminals(scope.workspaceIds))
+  // After the list: a terminal that ends in between is then in neither.
+  const live = await sources.liveSessions(scope).catch(() => null)
   const probes = await probePtyRunningWorkWithInspection(
     terminals.map((terminal) => terminal.ptyId),
     { timeoutMs: PROBE_TIMEOUT_MS },
@@ -108,7 +117,8 @@ export async function collectWslMoveGateInputs(
     sources,
     terminals.filter((terminal) => verdicts.get(terminal.ptyId) !== 'exited')
   )
-  const panes: WslMovePaneFacts[] = []
+  const panes = unlistedWslMovePanes(terminals, live, sources.paneKeyForPty)
+  const checks: string[] = []
   for (const terminal of terminals) {
     const verdict = verdicts.get(terminal.ptyId) ?? 'unverifiable'
     const guestAnswer = guest.get(terminal.ptyId)
@@ -126,6 +136,7 @@ export async function collectWslMoveGateInputs(
           : typeof answer === 'object'
             ? 'process-running'
             : answer
+    checks.push(wslMoveTerminalCheck(terminal.ptyId, verdict, guestAnswer, foreground))
     const pane = terminal.paneKey ? parsePaneKey(terminal.paneKey) : null
     if (!terminal.paneKey || !pane) {
       // A terminal with no pane cannot be restored on the host, so it can never pass as idle.
@@ -147,6 +158,7 @@ export async function collectWslMoveGateInputs(
       scrollbackBytes: await sources.scrollbackBytes(pane.tabId, pane.leafId).catch(() => -1)
     })
   }
+  logWslMoveTerminalChecks(terminals, live, checks)
   const inScope = workspaceMatcher(scope)
   return {
     panes,
@@ -200,14 +212,14 @@ async function readGuestForegrounds(
   }
   await Promise.all(
     [...byDistro].map(async ([distro, members]) => {
-      const answers = await read(
-        distro,
-        members.map((terminal) => terminal.shellPaneKey ?? terminal.paneKey ?? '')
-      ).catch(() => null)
-      for (const terminal of members) {
-        const shellKey = terminal.shellPaneKey ?? terminal.paneKey
-        byPty.set(terminal.ptyId, (shellKey && answers?.get(shellKey)) || 'unverifiable')
-      }
+      const keys = members.map((terminal) => terminal.shellPaneKey ?? terminal.paneKey ?? '')
+      const answers = await read(distro, keys).catch(() => null)
+      members.forEach(({ ptyId }, index) => {
+        const key = keys[index]
+        // One answer for two terminals says nothing about which of them it is.
+        const isShared = keys.indexOf(key) !== keys.lastIndexOf(key)
+        byPty.set(ptyId, (!isShared && answers?.get(key)) || 'unverifiable')
+      })
     })
   )
   return byPty
