@@ -155,6 +155,9 @@ cd /mnt/c/qarekey/u-inside && git worktree add -q -b inside /home/u/qarekey-insi
 cat /mnt/c/qarekey/u-go/.git/worktrees/*/gitdir`))
   await start('start app'); await step('settings', q.basics); await js('await g().updateSettings({experimentalWslHosts:true});await zz(2000);return 1')
   for (const name of NAMES) log(`added ${name} ` + J(await js(`const r=await g().addRepoPath(A.p,'git');await zz(2000);if(!r)return null;await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}});await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await zz(500);await g().fetchWorktrees(r.id).catch(()=>{});await zz(1500);return [r.path,(g().worktreesByRepo[r.id]||[]).map(w=>w.path)]`, { p: `${ROOT}\\${name}` })))
+  if (NEVER) { // the C: project's file in front and no terminal tab anywhere, so the next start opens none
+    const id = await open('u-go'); log('file in front, terminals closed ' + J(await js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.id===A.id);await g().openFile({filePath:w.path+(w.path.includes('\\\\')?'\\\\':'/')+'a.txt',relativePath:'a.txt',worktreeId:w.id,language:'plaintext',mode:'edit'});await zz(3000);for(const t of Object.values(g().tabsByWorktree).flat())g().closeTab(t.id);await zz(4000);return {terminals:Object.values(g().tabsByWorktree).flat().map(t=>t.id),files:(g().openFiles||[]).map(f=>f.filePath)}`, { id }))); await sleep(8000)
+  }
   await step('quit', () => q.quitApp()); log(killAll()); await sleep(3000)
   log(`saved paths changed to the \\\\wsl.localhost form: ${useSharePaths(files(), log)}`)
   await start('start with the \\\\wsl.localhost paths')
@@ -221,7 +224,7 @@ export async function never() {
   app(); NAMES = ['u-go']; NEVER = true
   try {
     await prepare(); const state = await known('u-go'), was = { disk: disk('u-go'), git: status('u-go') }, tabs = await js('return Object.values(g().tabsByWorktree).flat().map(t=>[t.id,t.ptyId??null])'), screens = await js("return document.querySelectorAll('.xterm').length")
-    log(`before ${J(state)}; terminal tabs ${J(tabs)}, terminals on screen ${screens}`); if (tabs.length || screens) setup('a terminal is open already')
+    log(`before ${J(state)}; terminal tabs ${J(tabs)}, terminals on screen ${screens}`); log('ORCA PROCESSES ' + q.ps(`(Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'ud-${TAG}|home-${TAG}' -and $_.CommandLine -notmatch '--type=' } | % { $_.Name + ' ' + $_.ProcessId + ' parent ' + $_.ParentProcessId }) -join ', '`)); if (tabs.some(([, pty]) => pty) || screens) setup('a terminal is open already')
     const t0 = Date.now(), answer = await agree('u-go'), ms = Date.now() - t0; log(`answer after ${ms} ms ${J(answer)}`); await q.shot('never-answer')
     verdict('no terminal opened since the start: the conversion is accepted', { restarting: answer.outcome === 'restarting', 'names no terminal': !/terminal|unverifiable|process-running/i.test(J(answer)) })
     if (answer.outcome === 'restarting') {
