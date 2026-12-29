@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { checkCloneTarget } from './clone-target-check'
 import { getSavedProjectPathKeys } from './repo-clone-path'
 import { reuseSavedCloneTarget } from './saved-clone-target'
@@ -133,6 +133,20 @@ describe('reuseSavedCloneTarget', () => {
     await expect(result).rejects.toThrow('recorded as a different repository')
     await expect(result).rejects.not.toThrow('synthetic-secret')
     await expect(result).rejects.not.toThrow(project.gitRemoteIdentity?.remoteUrl ?? '')
+  })
+
+  it('allows a missing SSH clone to be recreated at the default HTTPS endpoint only', async () => {
+    const project = saved(join(tmpdir(), 'orca-saved-clone-target-absent'), {
+      gitRemoteIdentity: {
+        canonicalKey: 'ssh.github.com/stablyai/orca',
+        remoteName: 'origin',
+        remoteUrl: 'ssh://git@ssh.github.com:443/stablyai/orca.git'
+      }
+    })
+    await expect(decide(project, url)).resolves.toBeNull()
+    await expect(decide(project, 'https://github.com:8443/stablyai/orca.git')).rejects.toThrow(
+      'recorded as a different repository'
+    )
   })
 
   it('keeps missing IPv6 clone settings when the saved key predates bracketed host parsing', async () => {

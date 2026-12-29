@@ -8,7 +8,7 @@ import { win32 } from 'node:path'
 import { parseWslUncPath, wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
-import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { isSameCloneRemote, normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import type { Repo } from '#shared/repository/repo-types'
 import { WslProjectNeedsHostError } from '#shared/remote-runtime/wsl-hosts/wsl-project-needs-host-refusal'
 import { resolveCreatePathAlias } from '../../workspaces/creation/worktree-create-in-flight'
@@ -140,7 +140,11 @@ export async function admitClonePath(
   const { folder, saved } = await admitProjectFolder(store, destination, name)
   if (saved) {
     const origin = saved.gitRemoteIdentity
-    if (origin?.remoteName === 'origin' && origin.canonicalKey === normalizeGitRemoteUrl(url)) {
+    if (
+      origin?.remoteName === 'origin' &&
+      (origin.canonicalKey === normalizeGitRemoteUrl(url) ||
+        isSameCloneRemote(origin.remoteUrl, url))
+    ) {
       return { clonePath, saved }
     }
     assertNewProjectNotInOfflineWsl(saved)
