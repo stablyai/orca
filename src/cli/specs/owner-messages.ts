@@ -3,7 +3,7 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-bound
 import type { CommandSpec } from '../discovery/command-spec'
 
 const AGENT_NOTE =
-  'Run it from an agent Orca launched in a terminal pane or chat on this computer; a plain shell is refused. Your owner reads it in Activity.'
+  'Run it from an agent Orca launched in a terminal pane or chat on this computer; a terminal where Orca launched no agent is refused. Your owner reads it in Activity.'
 
 function specsFor(
   kind: OwnerMessageKind,
