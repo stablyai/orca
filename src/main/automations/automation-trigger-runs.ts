@@ -6,6 +6,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { AutomationRunWriter } from './run-history/run-writer'
 import type { AutomationRunTargetResult } from './ownership/run-target-resolution'
 import { missedBeyondGrace, recordMissedRun } from './dispatch/dispatch-refusal'
+import { scheduledBotChatRefusal } from './dispatch/scheduled-bot-chat-refusal'
 import {
   automationRunFailure,
   type AutomationRunFailure
@@ -95,9 +96,9 @@ export async function runScheduledOccurrence(
     return
   }
 
-  // At most one scheduled run waits behind one still starting; later slots fold into one skip.
-  if (scheduledRunQueued(ctx.store, automation.id, scheduledFor)) {
-    await recordQueuedSkip(ctx.runs, automation, scheduledFor)
+  const blocked = refusal ? null : scheduledBotChatRefusal(automation, target, now)
+  if (blocked || scheduledRunQueued(ctx.store, automation.id, scheduledFor)) {
+    await recordScheduledSkip(ctx.runs, automation, scheduledFor, blocked ?? EARLIER_RUN_QUEUED)
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
@@ -156,12 +157,13 @@ function scheduledRunQueued(
   )
 }
 
-async function recordQueuedSkip(
+async function recordScheduledSkip(
   runs: AutomationRunWriter,
   automation: Automation,
-  scheduledFor: number
+  scheduledFor: number,
+  reason: AutomationRunFailure
 ): Promise<void> {
-  if (await runs.repeatSkip(automation.id, EARLIER_RUN_QUEUED.error, scheduledFor)) {
+  if (await runs.repeatSkip(automation.id, reason.error, scheduledFor)) {
     return
   }
   const skipped = await runs.createRun(automation, scheduledFor)
@@ -170,7 +172,7 @@ async function recordQueuedSkip(
       runId: skipped.id,
       status: 'skipped_unavailable',
       workspaceId: automation.workspaceId,
-      ...EARLIER_RUN_QUEUED
+      ...reason
     })
   }
 }

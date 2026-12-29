@@ -30907,6 +30907,8 @@
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
+      "botChatWaitingForInput": "Sohbet yanıtınızı beklediği için Orca bu çalıştırmayı atladı.",
+      "botChatUsageLimit": "Sohbet kullanım sınırının sıfırlanmasını beklediği için Orca bu çalıştırmayı atladı.",
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
       "sessionBusy": "Oturum meşgul",
       "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",

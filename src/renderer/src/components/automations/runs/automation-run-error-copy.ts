@@ -213,6 +213,10 @@ const COPY: Record<
     withParam(params, 'bot', (bot) =>
       translate('automations.runFailures.botPaused', EN.botPaused, { bot })
     ),
+  botChatWaitingForInput: () =>
+    translate('automations.runFailures.botChatWaitingForInput', EN.botChatWaitingForInput),
+  botChatUsageLimit: () =>
+    translate('automations.runFailures.botChatUsageLimit', EN.botChatUsageLimit),
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),

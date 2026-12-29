@@ -38,6 +38,7 @@ import {
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
+import { scheduledBotChatRefusal } from './scheduled-bot-chat-refusal'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -170,7 +171,9 @@ export async function requestAutomationDispatch(
   }
   target = resolveCurrentTarget()
   // A WSL move can start while the durable claim is pending.
-  const lateRefusal = describeScheduledRefusal({ target, canDispatch: true })
+  const chatRefusal = (current: AutomationRunTargetResult) =>
+    run.trigger === 'scheduled' ? scheduledBotChatRefusal(automation, current, Date.now()) : null
+  const lateRefusal = describeScheduledRefusal({ target, canDispatch: true }) ?? chatRefusal(target)
   if (lateRefusal || !target.ok) {
     return refuse(lateRefusal ?? automationRunFailure('noDispatchHost'))
   }
@@ -221,10 +224,9 @@ export async function requestAutomationDispatch(
             : new AutomationDispatchCancelledError(latestTarget.error)
         }
         // Recheck WSL moves after a potentially long precheck so refusal remains a skip.
-        const latestRefusal = describeScheduledRefusal({
-          target: latestTarget,
-          canDispatch: true
-        })
+        const latestRefusal =
+          describeScheduledRefusal({ target: latestTarget, canDispatch: true }) ??
+          chatRefusal(latestTarget)
         if (latestRefusal) {
           throw new AutomationDispatchRefusedError(latestRefusal)
         }

@@ -30965,6 +30965,8 @@
       "botMissing": "运行这个自动化的机器人已不存在",
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
+      "botChatWaitingForInput": "聊天正在等待你的回复，因此 Orca 跳过了这次运行。",
+      "botChatUsageLimit": "聊天正在等待用量限制重置，因此 Orca 跳过了这次运行。",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",

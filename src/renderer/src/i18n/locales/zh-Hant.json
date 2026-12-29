@@ -31009,6 +31009,8 @@
       "botMissing": "執行這個自動化的 bot 已不存在。",
       "botFolderMissing": "bot 的資料夾已無法使用。",
       "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。",
+      "botChatWaitingForInput": "聊天正在等你回覆，因此 Orca 略過了這次執行。",
+      "botChatUsageLimit": "聊天正在等待用量上限重設，因此 Orca 略過了這次執行。",
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
       "sessionBusy": "工作階段忙碌中",
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",

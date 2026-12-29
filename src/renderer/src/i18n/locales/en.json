@@ -31109,6 +31109,8 @@
       "botMissing": "The bot this automation runs as no longer exists.",
       "botFolderMissing": "The bot's folder is no longer available.",
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
+      "botChatWaitingForInput": "Orca skipped this run because the chat is waiting for your input.",
+      "botChatUsageLimit": "Orca skipped this run because the chat is waiting for a usage limit to reset.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
