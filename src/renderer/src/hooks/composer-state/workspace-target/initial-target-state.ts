@@ -1,5 +1,5 @@
 import type { ComposerGroups } from '../composer-groups'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { isWorkspaceStatusId } from '../../../../../shared/workspace/status/workspace-statuses'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
 import { findActionableFolderProjectGroup } from '@/lib/workspace/creation/new-workspace-project-options'
@@ -10,6 +10,7 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
   const {
     actionableHostIds,
     activeWorkspaceExecutionHostId,
+    awaitingProjectChoice,
     defaultWorktreeHostId,
     eligibleRepos,
     initialProjectGroupId,
@@ -41,13 +42,14 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
     [initialWorkspaceStatus, workspaceStatuses]
   )
 
-  const suggestedProject = preferRecentProject ? projectChips?.ranked[0] : undefined
+  const suggestedProject =
+    preferRecentProject && !awaitingProjectChoice ? projectChips?.ranked[0] : undefined
   const suggested = suggestedProject?.kind === 'project' ? suggestedProject : undefined
   const [resolvedInitialWorkspaceTarget] = useState(() =>
     resolveWorkspaceCreationTarget({
-      ...(preferRecentProject && !suggested?.checkout
+      ...(preferRecentProject && !awaitingProjectChoice && !suggested?.checkout
         ? projectPicker.projectRows
-        : { eligibleRepos, projectHostSetups }),
+        : { eligibleRepos: awaitingProjectChoice ? [] : eligibleRepos, projectHostSetups }),
       projects,
       initialRepoId,
       activeRepoId: seedActiveRepoId,
@@ -79,7 +81,10 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
       : null
   )
 
-  const [requestedRepoId, setRequestedRepoId] = useState<string>(resolvedInitialRepoId)
+  // Empty uses the first available project. Null waits for a choice even if the catalog fills in.
+  const [requestedRepoId, setRequestedRepoId] = useState<string | null>(
+    awaitingProjectChoice ? null : resolvedInitialRepoId
+  )
 
   const [selectedProjectHostSetupOverrideId, setSelectedProjectHostSetupOverrideId] = useState<
     string | null
@@ -96,19 +101,11 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
         : null
     )
 
-  const initialFolderProjectGroup = findActionableFolderProjectGroup({
-    projectGroups,
-    groupId:
-      initialProjectGroupId ??
-      (suggestedProject?.kind === 'project-group' ? suggestedProject.projectGroupId : null),
-    actionableHostIds
-  })
-
+  // Keep the requested group while its host loads, until the user chooses another destination.
   const [selectedProjectGroupId, setSelectedProjectGroupId] = useState<string | null>(
-    initialFolderProjectGroup?.id ?? null
+    initialProjectGroupId ??
+      (suggestedProject?.kind === 'project-group' ? suggestedProject.projectGroupId : null)
   )
-
-  const initialProjectGroupAppliedRef = useRef(Boolean(initialFolderProjectGroup))
 
   const userSelectedHostRef = useRef(
     Boolean(initialWorkspaceTarget?.hostId || initialWorkspaceTarget?.projectHostSetupId)
@@ -126,25 +123,7 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
     [actionableHostIds, projectGroups, selectedProjectGroupId]
   )
 
-  if (selectedProjectGroupId && !selectedProjectGroup) {
-    setSelectedProjectGroupId(null)
-  }
-
-  useEffect(() => {
-    if (selectedProjectGroupId || !initialProjectGroupId || initialProjectGroupAppliedRef.current) {
-      return
-    }
-    const nextGroup = findActionableFolderProjectGroup({
-      projectGroups,
-      groupId: initialProjectGroupId,
-      actionableHostIds
-    })
-    if (nextGroup) {
-      initialProjectGroupAppliedRef.current = true
-      setSelectedProjectGroupId(nextGroup.id)
-    }
-  }, [actionableHostIds, initialProjectGroupId, projectGroups, selectedProjectGroupId])
-
+  const pendingProjectGroupId = selectedProjectGroup ? null : selectedProjectGroupId
   return {
     pendingInitialWorkspaceTarget,
     setPendingInitialWorkspaceTarget,
@@ -155,11 +134,20 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
     selectedProjectHostSetupOverrideHostId,
     setSelectedProjectHostSetupOverrideHostId,
     setSelectedProjectGroupId,
-    initialProjectGroupAppliedRef,
+    pendingProjectGroupId,
+    skipDefaultRepo: pendingProjectGroupId !== null || requestedRepoId === null,
+    awaitingProjectChoice: requestedRepoId === null,
+    waitForProjectChoice: () => {
+      setPendingInitialWorkspaceTarget(null)
+      setSelectedProjectGroupId(null)
+      setSelectedProjectHostSetupOverrideId(null)
+      setSelectedProjectHostSetupOverrideHostId(null)
+      setRequestedRepoId(null)
+    },
     userSelectedHostRef,
     projectError,
     setProjectError,
-    requestedRepoId,
+    requestedRepoId: requestedRepoId ?? '',
     selectedProjectGroup
   }
 }

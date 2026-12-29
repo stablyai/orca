@@ -1,4 +1,5 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { isTerminalComposerInShellMode } from '#shared/terminal/input/terminal-composer-draft'
 import {
   agentComposerHoldsTextAtCursor,
   agentComposerHoldsUnsentText,
@@ -75,6 +76,10 @@ export function evaluatePtyDeliveryHold(args: {
   // screen still restoring cannot rule out yet.
   const restoring = !state && args.hydrationPending
   const unattributedSince = facts.noteUnattributedDraft(ptyId, unattributed && (draft || restoring))
+  // Why no cap: a shell would run the notice, and its `check` reads the mail without the agent.
+  if (isTerminalComposerInShellMode(cursor)) {
+    return 'draft'
+  }
   if (
     draft &&
     wasLastTextTypedByUser(facts, ptyId) &&
