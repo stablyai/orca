@@ -16524,7 +16524,6 @@
             "panel": {
               "content": {
                 "755be805f6": "暂无评论",
-                "751f7c6e5c": "显示每个来源的前 100 条评论",
                 "94557d68e2": "评论",
                 "3fff651d32": "添加 PR 评论",
                 "ea9fd5ed6a": "开始对话...",
@@ -16539,7 +16538,6 @@
                 "d3923d18fe": "前往评论",
                 "1abb17aac9": "更多",
                 "74c6885b8a": "更多评论动作",
-                "cbcc4ab3db": "显示前 100 项检查",
                 "0dca6bfab5": "打开检查详细信息",
                 "991f50c7e4": "尚未报告任何 CI 检查",
                 "e15a8b77ef": "此检查没有可用的内联详细信息",
@@ -26023,6 +26021,9 @@
           "threads": "扁平的智能体列表",
           "workspaces": "按 git worktree 分组的智能体",
           "example": "示例",
+          "exampleRedirectTask": "修复重定向循环",
+          "exampleTestsTask": "添加登录测试",
+          "exampleThemeTask": "更新主题颜色",
           "done": "完成"
         }
       }
@@ -27402,7 +27403,7 @@
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
         "failed": "无法保存新侧边栏设置。请重试",
-        "laterTitle": "随时可以试一试"
+        "laterTitle": "随时可以试用对话视图"
       }
     }
   },
@@ -28316,7 +28317,6 @@
     "pathInstructions": "从仓库中选择文件夹，或输入任意相对于仓库根目录的路径",
     "retryLoad": "重试加载预设",
     "fullCheckout": "完整检出",
-    "checkoutPreset": "检出预设",
     "search": "查找预设…",
     "noMatches": "没有匹配的预设",
     "allFiles": "仓库中的所有文件",
@@ -29031,6 +29031,7 @@
       "createdBranchSkipped": "设置脚本未运行：此工作区分支中的 orca.yaml 设置命令与你批准的命令不同",
       "runFailed": "无法启动设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
+      "checkFailed": "设置脚本未运行：Orca 无法检查 {{repo}} 的设置脚本",
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "reviewAction": "审查设置脚本",
       "branchDiffersTitle": "此工作区的分支包含不同的设置命令",
@@ -30708,6 +30709,9 @@
       "processRunning": "停止该程序（例如开发服务器或编辑器），然后重新检查",
       "agentNotResumable": "在其终端中退出该智能体，然后重新检查",
       "unverifiable": "请稍候，然后重新检查。Orca 不会为了移动而停止任何内容",
+      "closeTerminal": "关闭此终端，然后重新检查",
+      "closeTerminals": "关闭这些终端，然后重新检查",
+      "endTerminalsNoTab": "在状态栏中打开资源管理器，结束这些项目中没有标签页的终端，然后重新检查",
       "wait": "等待其完成，然后重新检查",
       "scrollbackTooLarge": "清除这些终端中的输出，然后重新检查"
     },
@@ -37438,6 +37442,9 @@
     "unsaved": "请先保存此文件，再将其移到其他窗口。",
     "alreadyOpen": "此文件已在该工作区中打开。",
     "failed": "无法将标签页移到该工作区。",
-    "otherHost": "标签页只能在同一主机上的工作区之间移动。"
+    "otherHost": "标签页只能在同一主机上的工作区之间移动。",
+    "menuItem": "移至工作区…",
+    "title": "将标签页移至工作区",
+    "description": "选择同一主机上的工作区。"
   }
 }
