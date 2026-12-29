@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { beginPatchFirstPath, unwrapBeginPatch } from './native-chat-begin-patch'
+import {
+  beginPatchFirstPath,
+  editFilesFromBeginPatch,
+  unwrapBeginPatch
+} from './native-chat-begin-patch'
 import { editFilesFromPatchText } from './native-chat-edit-patch-files'
 
 it('matches C-quoted paths and a rename destination to the changed files', () => {
@@ -19,6 +23,15 @@ rename to "next\tname"`
     ['é.ts', null, 'edited'],
     ['next\tname', 'old name', 'renamed']
   ])
+})
+
+it('keeps the exact destination of a rename-only Codex patch', () => {
+  const patch = '\n\nMoved to: /w/docs/install.md '
+  const expected = { path: '/w/docs/install.md ', oldPath: '/w/setup.md', changeKind: 'renamed' }
+  expect(editFilesFromPatchText(patch, '/w/setup.md', true)).toEqual([
+    { ...expected, added: 0, removed: 0, truncated: false }
+  ])
+  expect(editFilesFromPatchText(patch, '/w/setup.md')).toMatchObject([{ ...expected, lines: [] }])
 })
 
 it('keeps complete names containing a second b/ separator when there are no text hunks', () => {
@@ -75,4 +88,17 @@ it('requires an envelope terminator outside the added file content', () => {
   const patch = `${partial}\n*** Add File: more\n+done\n*** End Patch`
   expect(beginPatchFirstPath(partial)).toBeNull()
   expect(unwrapBeginPatch({ cmd: `apply_patch <<'PATCH'\n${patch}\nPATCH` })).toBe(patch)
+})
+
+it('keeps a blank last line of an added file', () => {
+  // Why: the final `+` row was read as a line ending, so the diff lost a line.
+  const patch =
+    '*** Begin Patch\n*** Add File: README.md\n+# Setup\n+\n+Run npm test.\n+\n*** End Patch'
+  const [file] = editFilesFromBeginPatch(patch)
+  expect(file?.lines.map((line) => [line.text, line.newLineNumber])).toEqual([
+    ['# Setup', 1],
+    ['', 2],
+    ['Run npm test.', 3],
+    ['', 4]
+  ])
 })

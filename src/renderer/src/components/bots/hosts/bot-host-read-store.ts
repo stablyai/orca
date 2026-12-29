@@ -1,8 +1,8 @@
 // One host read about a bot (its Activity, its chats tree, its Items), shared by every surface showing
-// that bot: one read at a time per bot, asks during it shared by one more after it.
-import { documentHidden } from '../core/bot-visibility-listener'
+// that bot. Ordinary reads serialize and may supersede a stalled automatic retry.
+import { documentHidden } from '@/lib/bot-visibility-listener'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
 import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import { BotReadMoreFailed } from '../../../../../shared/bots/core/bot-read-more-failed'
@@ -31,7 +31,9 @@ export type BotHostRead<T> = {
   /** The kinds of change to the bot that can change this read. */
   kinds: readonly BotChangeKind[]
   /** `parts`: only these changed (`BotHostReadOptions`); absent: read whole. */
-  request: (bot: BotRef, parts?: readonly string[] | null | 'background') => void
+  request: (bot: BotRef, parts?: readonly string[] | null | 'background' | 'poll') => void
+  /** Starts a failed whole read in an admitted retry slot; superseding reads take precedence. */
+  retryFailed: (key: string) => Promise<void> | undefined
   /** More of the value (its next page), read at once in turn with the rest; the value it lands, or
    *  null when that read failed or the last surface closed. */
   requestMore: (bot: BotRef) => Promise<T | null>
@@ -54,7 +56,7 @@ export type BotHostRead<T> = {
   landed: (key: string) => boolean
   /** Wall-clock ms when a whole read last landed for this bot (0 until one lands). */
   lastLandedAt: (key: string) => number
-  /** A read of the bot is scheduled or in flight. */
+  /** An ordinary read is scheduled or in flight. A retry can be superseded. */
   reading: (key: string) => boolean
   /** A notice arrived while the window was hidden and has not yet started a refresh. */
   hasMissed: (key: string) => boolean
@@ -68,10 +70,36 @@ export type BotHostRead<T> = {
 
 export type BotHostReadState = 'loading' | 'ready' | 'failed'
 
-export function createBotHostRead<T>(
-  method: RpcMethodName,
+/** The reads whose params are only the bot. */
+type BotReadMethod =
+  | 'bots.activity'
+  | 'bots.chatTree'
+  | 'bots.items.owner.list'
+  | 'pairedServerAsks.list'
+
+export function createBotHostRead<T, Method extends BotReadMethod>(
+  method: Method,
   /** The default read's value, from its reply and the host incarnation it was sent to. */
-  pick: (result: never, authority: BotReadAuthority) => T,
+  pick: (result: RpcResultByMethod[Method], authority: BotReadAuthority) => T,
+  failure: string,
+  kinds: readonly BotChangeKind[],
+  minIntervalMs?: number,
+  keepLast?: boolean | number,
+  options?: BotHostReadOptions<T>
+): BotHostRead<T>
+/** A read with its own `load`, so `pick` never runs. */
+export function createBotHostRead<T>(
+  method: BotReadMethod,
+  pick: (result: RpcResultByMethod[BotReadMethod]) => unknown,
+  failure: string,
+  kinds: readonly BotChangeKind[],
+  minIntervalMs: number,
+  keepLast: boolean | number,
+  options: BotHostReadOptions<T> & Required<Pick<BotHostReadOptions<T>, 'load'>>
+): BotHostRead<T>
+export function createBotHostRead<T>(
+  method: BotReadMethod,
+  pick: (result: RpcResultByMethod[BotReadMethod], authority: BotReadAuthority) => T,
   failure: string,
   kinds: readonly BotChangeKind[],
   /** The least time between two reads' starts; asks in between share the one after it. */
@@ -83,8 +111,8 @@ export function createBotHostRead<T>(
 ): BotHostRead<T> {
   const entries = new Map<string, BotReadEntry<T>>()
   const pendingListeners = new Map<string, Set<() => void>>()
-  const readDefault = (bot: BotRef): Promise<{ result: never; authority: BotReadAuthority }> =>
-    callBotRpcWithAuthority<never>(bot, method, { botId: bot.id })
+  const readDefault = (bot: BotRef, background: boolean) =>
+    callBotRpcWithAuthority(bot, method, { botId: bot.id }, background)
   // Closed-surface cache only (active entries live in `entries` and never consume the kept budget).
   const keptValues = createBotHostKeptValues<T>(
     keepLast,
@@ -108,9 +136,13 @@ export function createBotHostRead<T>(
     settled: BotReadSettled<T>
   ): void => finishBotSettledWaiter(entry.settled, waiter, settled)
 
-  const read = async (key: string, entry: BotReadEntry<T>, whole: boolean): Promise<void> => {
+  const read = async (
+    key: string,
+    entry: BotReadEntry<T>,
+    whole: boolean | 'retry'
+  ): Promise<void> => {
     const current = ++entry.latest
-    entry.inFlight = true
+    entry.inFlight = whole === 'retry' ? 'retry' : true
     entry.startedAt = Date.now()
     // Parts only onto a good value: after a failed read, what it missed is unknown.
     const previous = entry.value
@@ -124,7 +156,9 @@ export function createBotHostRead<T>(
     ask.background ||= returning && !ask.more
     ask.pageUnmoved = !entry.landed || !!entry.failure || !!entry.missed
     consumeMissed(entry, ask.whole ? null : ask.parts)
-    const reportWholeRead = ask.whole ? options?.watchWholeRead?.(key) : undefined
+    const reportWholeRead = ask.whole
+      ? options?.watchWholeRead?.(key, whole === 'retry' || waiting === 'poll')
+      : undefined
     const waiters = entry.more
     entry.parts = null
     entry.more = []
@@ -155,8 +189,8 @@ export function createBotHostRead<T>(
     }
     // Waiters asked before this read began; decided before any listener runs, so one unsubscribing
     // can't turn a success into a disposal. A result at or past a waiter's deadline is uncertain.
-    const settle = (settled: BotReadSettled<T>): void => {
-      reportWholeRead?.(settled.ok)
+    const settle = (settled: BotReadSettled<T>, error?: unknown): void => {
+      reportWholeRead?.(settled.ok, error)
       if (entry.settled.size === 0) {
         return
       }
@@ -171,7 +205,7 @@ export function createBotHostRead<T>(
     try {
       const value = options?.load
         ? await options.load(entry.bot, previous, ask, show, live, () => entry.again)
-        : await readDefault(entry.bot).then(({ result, authority }) =>
+        : await readDefault(entry.bot, whole === 'retry').then(({ result, authority }) =>
             // A reply no one shows any more is not compared.
             live() ? reuseEqualJson(previous, pick(result, authority)) : previous
           )
@@ -198,7 +232,7 @@ export function createBotHostRead<T>(
       }
       // Any failed read is uncertain to a settled ask, a partial value landed or not.
       if (live()) {
-        settle({ ok: false })
+        settle({ ok: false }, error)
       }
       if (changed) {
         notify()
@@ -210,6 +244,9 @@ export function createBotHostRead<T>(
         }
       }
       tellBotReadPending(entry, pendingListeners.get(key), () => {
+        if (whole === 'retry' && !live()) {
+          return
+        }
         entry.inFlight = false
         if (entry.again && entries.get(key) === entry) {
           entry.again = false
@@ -220,11 +257,13 @@ export function createBotHostRead<T>(
   }
 
   // Asks from one commit's consumers, and those while a read runs, share one read.
-  const request = (bot: BotRef, named?: readonly string[] | null | 'background'): void => {
+  const request: BotHostRead<T>['request'] = (bot, named) => {
     const entry = entryFor(bot)
     const max = options?.maxParts ?? 0
     const hadParts = entry.parts instanceof Set
-    if (named === 'background' && entry.parts instanceof Set) {
+    if (named === 'poll') {
+      entry.parts = entry.parts && entry.parts !== 'poll' ? 'whole' : 'poll'
+    } else if (named === 'background' && entry.parts instanceof Set) {
       entry.missed = addBotReadAsk(entry.missed, [...entry.parts], max)
       entry.parts = 'background'
     } else if (entry.parts === 'background' && Array.isArray(named)) {
@@ -284,7 +323,7 @@ export function createBotHostRead<T>(
 
   /** `now`: an owner's ask for more, which waits for no gap. */
   const schedule = (key: string, entry: BotReadEntry<T>, now = false): void => {
-    if (entry.inFlight) {
+    if (entry.inFlight && (entry.inFlight !== 'retry' || entry.parts === 'poll')) {
       entry.again = true
       return
     }
@@ -294,7 +333,7 @@ export function createBotHostRead<T>(
     if (entry.timer) {
       clearTimeout(entry.timer)
     }
-    tellBotReadPending(entry, pendingListeners.get(key), () => (entry.scheduled = true))
+    tellBotReadPending(entry, pendingListeners.get(key), () => markScheduled(entry))
     const start = (): void => {
       entry.scheduled = false
       entry.timer = null
@@ -324,6 +363,15 @@ export function createBotHostRead<T>(
   return {
     kinds,
     request,
+    retryFailed: (key) => {
+      const entry = entries.get(key)
+      if (!entry?.failure || !entry.listeners.size || isBotReadPending(entry)) {
+        return undefined
+      }
+      const attempt = read(key, entry, 'retry')
+      pendingListeners.get(key)?.forEach((listener) => listener())
+      return attempt
+    },
     requestMore,
     requestSettled,
     partsOf: (scope, bot) =>
@@ -363,7 +411,7 @@ export function createBotHostRead<T>(
     },
     landed: (key) => entries.get(key)?.landed ?? false,
     lastLandedAt: (key) => entries.get(key)?.lastLandedAt ?? 0,
-    reading: (key) => Boolean(entries.get(key)?.inFlight || entries.get(key)?.scheduled),
+    reading: (key) => Boolean(entries.get(key)?.inFlight === true || entries.get(key)?.scheduled),
     hasMissed: (key) => Boolean(entries.get(key)?.missed),
     ...botReadPendingApi(entries, pendingListeners, options?.maxParts ?? 0),
     refreshFailed: (key) => {
@@ -371,6 +419,16 @@ export function createBotHostRead<T>(
       return Boolean(entry?.value) && entry?.failure === 'failed'
     }
   }
+}
+
+function markScheduled<T>(entry: BotReadEntry<T>): void {
+  // A late retry must neither publish over the new read nor clear its in-flight state.
+  if (entry.inFlight === 'retry') {
+    entry.latest++
+    entry.inFlight = false
+    entry.again = false
+  }
+  entry.scheduled = true
 }
 
 function deferHiddenReturn<T>(entry: BotReadEntry<T>): void {
