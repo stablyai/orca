@@ -10,6 +10,7 @@ import {
   WSL_MOVE_PROGRESS_CHANNEL,
   type WslMoveProgressEvent
 } from '../../../shared/wsl-move/wsl-move-driver-types'
+import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
 import { HistoryReader } from '../../daemon/history/restoration/history-reader'
@@ -64,7 +65,11 @@ import { checkWslMoveDistroNow } from './wsl-move-distro-identity'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
-import { readWslFoldersAbsent, readWslFoldersPresent } from './wsl-move-new-host-folders'
+import {
+  readWslFoldersAbsent,
+  readWslFoldersPresent,
+  readWslRealFolders
+} from './wsl-move-new-host-folders'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
@@ -238,6 +243,7 @@ export function createWslMoveDriverDeps(
     }),
     ...wslMoveMappedDrivePorts(store),
     foldersPresent: readWslFoldersPresent,
+    realFolders: readWslRealFolders,
     foldersAbsent: readWslFoldersAbsent,
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
     refreshTerminals: () => wslMoveTerminals.refresh(),
@@ -352,6 +358,8 @@ export function createWslMoveDriverDeps(
     progress: (event: WslMoveProgressEvent) => {
       sendToMainWindow(WSL_MOVE_PROGRESS_CHANNEL, event)
     },
+    noteUnlistedWorkspaces: (distro, names) =>
+      currentWslMoveOrchestrator()?.noteUnlistedWorkspaces(distro, names),
     resumePausedWorkspaces: (when) => resumeProjectMovePausedWorkspaces(pausedByThisRun, when),
     newMigrationId: () => randomUUID(),
     now: () => new Date()

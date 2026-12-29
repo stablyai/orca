@@ -228,6 +228,7 @@ export class DaemonPtySessionSpawn {
 
     // Recover cwd and geometry before spawning; live snapshots supersede costly disk replay.
     let restoreInfo: ColdRestoreInfo | null = null
+    let runningShellHistory: ColdRestoreInfo | null = null
     let restoreSkippedForLiveSession = false
     const historyProbe = opts.attachOnly
       ? undefined
@@ -243,8 +244,7 @@ export class DaemonPtySessionSpawn {
       if (isRunning) {
         restoreSkippedForLiveSession = true
         if (this.parts.historyManager && !this.parts.historyManager.hasWriter(sessionId)) {
-          await detectColdRestore()
-          restoreInfo = null
+          runningShellHistory = await detectColdRestore()
         }
       } else {
         restoreInfo = await detectColdRestore()
@@ -272,6 +272,7 @@ export class DaemonPtySessionSpawn {
       sessionId,
       wslDistro,
       restoreInfo,
+      runningShellHistory,
       restoreSkippedForLiveSession,
       effectiveCwd,
       effectiveCols,
