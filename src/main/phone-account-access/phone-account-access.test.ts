@@ -79,7 +79,7 @@ let cloud: {
   asks: Record<string, unknown>[]
   removed: string[]
   answers: { id: string; answer: ReturnType<typeof ComputerOpenAnswerSchema.parse> }[]
-  registered: ReturnType<typeof ComputerRegisterRequestSchema.parse>[]
+  registered: Map<string, ReturnType<typeof ComputerRegisterRequestSchema.parse>>
   keepsAsks: boolean
   answerStatus: number
   // The answer lands, but its reply never comes back.
@@ -109,7 +109,11 @@ const fetchImpl: typeof globalThis.fetch = async (input, init) => {
   }
   const body: unknown = JSON.parse(String(init?.body))
   if (pathname === THIS_COMPUTER) {
-    cloud.registered.push(ComputerRegisterRequestSchema.parse(body))
+    const user = headers.get('authorization')?.replace(/^Bearer /, '')
+    if (!user) {
+      return new Response(null, { status: 401 })
+    }
+    cloud.registered.set(user, ComputerRegisterRequestSchema.parse(body))
     const answer = {
       v: 1,
       serverNow: Date.now(),
@@ -134,12 +138,15 @@ const fetchImpl: typeof globalThis.fetch = async (input, init) => {
   return new Response(null, { status: 204 })
 }
 
-function signIn(flags: Record<string, boolean> = { [ORCA_CLOUD_PHONE_SIGN_IN_FLAG]: true }): void {
+function signIn(
+  flags: Record<string, boolean> = { [ORCA_CLOUD_PHONE_SIGN_IN_FLAG]: true },
+  signedIn = identity
+): void {
   observeActiveTeamSession(root, profile.id, {
     accessToken: 'access',
     refreshToken: 'refresh',
     expiresAt: NOW + HOUR_MS,
-    identity,
+    identity: signedIn,
     capabilities: {
       flags: { team_settings: true, ...flags },
       refreshedAt: NOW,
@@ -268,7 +275,7 @@ beforeEach(async () => {
     asks: [],
     removed: [],
     answers: [],
-    registered: [],
+    registered: new Map(),
     keepsAsks: false,
     answerStatus: 204,
     losesReply: false
@@ -290,7 +297,10 @@ beforeEach(async () => {
     mintFor: (who) => connectorCloud.mintFor(who),
     fetchImpl,
     signIn: {
-      call: async (operation) => ({ status: 'ok', value: await operation('sign-in-token') }),
+      call: async (operation) =>
+        account
+          ? { status: 'ok', value: await operation(account) }
+          : { status: 'reconnect-required' },
       machineId: async () => 'machine-id-000001',
       freshWakeToken: () => freshWakeToken()
     },
@@ -328,15 +338,18 @@ describe('when a computer calls Orca Cloud', () => {
       { apiBaseUrl: AUTH },
       identity,
       {
-        accessToken: 'departing',
+        accessToken: identity.userId,
         refreshToken: 'previous',
         expiresAt: NOW + HOUR_MS,
         capabilities: { flags: { [ORCA_CLOUD_PHONE_SIGN_IN_FLAG]: true }, refreshedAt: NOW }
       },
-      async () => {
+      async (_input, init) => {
+        const user = new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, '')
         started.resolve()
         await release.promise
-        cloud.registered = []
+        if (user) {
+          cloud.registered.delete(user)
+        }
         return new Response(null, { status: 204 })
       }
     )
@@ -352,9 +365,10 @@ describe('when a computer calls Orca Cloud', () => {
     signIn()
     access.start()
     await settle()
+    expect(cloud.registered.has('ada')).toBe(false)
     await finishDeparture()
     await settle()
-    expect(cloud.registered.map((computer) => computer.name)).toEqual(['Studio Mac'])
+    expect(cloud.registered.get('ada')?.name).toBe('Studio Mac')
   })
 
   it('registers another account without waiting for the previous account to leave', async () => {
@@ -363,15 +377,25 @@ describe('when a computer calls Orca Cloud', () => {
       signIn()
       access.start()
       await settle()
-      expect(cloud.registered).toEqual([])
+      expect(cloud.registered.size).toBe(0)
       account = 'bob'
       connector.accountChanged()
-      signIn()
+      const bob = {
+        ...identity,
+        userId: 'bob',
+        cloudProfileId: 'cp-bob',
+        email: 'bob@example.test'
+      }
+      initializeActiveTeamProfile(root, { ...profile, cloud: bob })
+      signIn(undefined, bob)
       await settle(1)
-      expect(cloud.registered.map((computer) => computer.name)).toEqual(['Studio Mac'])
+      expect(cloud.registered.get('bob')?.name).toBe('Studio Mac')
     } finally {
       await finishDeparture()
     }
+    await settle()
+    expect([...cloud.registered.keys()]).toEqual(['bob'])
+    expect(cloud.registered.get('bob')?.name).toBe('Studio Mac')
   })
 
   it('makes no request signed out, switched off or on a server, and stops at once when turned off', async () => {
@@ -398,7 +422,7 @@ describe('when a computer calls Orca Cloud', () => {
 
     access.start()
     await settle()
-    expect(cloud.registered).toEqual([
+    expect([...cloud.registered.values()]).toEqual([
       { v: 1, name: 'Studio Mac', platform: 'darwin', publicKey: server.getE2EEPublicKey() }
     ])
     wake.last?.accept()
@@ -499,7 +523,7 @@ describe('a phone that asks to open this computer', () => {
       { id: 'lost', answer: { v: 1, state: 'refused', reason: 'phone_removed' } },
       { id: 'ruled', answer: { v: 1, state: 'refused', reason: 'company_rule' } }
     ])
-    expect(cloud.registered.at(-1)?.unavailable).toBe('company_rule')
+    expect(cloud.registered.get('ada')?.unavailable).toBe('company_rule')
     expect(rows()).toEqual([])
   })
 
