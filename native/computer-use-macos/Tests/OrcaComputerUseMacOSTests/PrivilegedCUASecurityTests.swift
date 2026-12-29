@@ -1,6 +1,8 @@
 import CryptoKit
 import Foundation
 import LocalAuthentication
+import ApplicationServices
+import Security
 import XCTest
 @testable import OrcaComputerUseMacOSCore
 
@@ -92,7 +94,7 @@ final class PrivilegedCUASecurityTests: XCTestCase {
 
     func testGreenPassDurationsExpiryQuotaAndOnlineRequirement() throws {
         let plan = try vector().plan
-        let decision = PrivilegedCUAPolicyDecision(planDigest: plan.digest, nonce: plan.nonce, expiresAt: plan.expiresAt,
+        let decision = PrivilegedCUAPolicyDecision(leaseID: "lease", planDigest: plan.digest, nonce: plan.nonce, expiresAt: plan.expiresAt,
             allowedPanes: [1], remainingSteps: 1, revoked: false, auditCommitted: true)
         for hours: UInt64 in [1, 4, 24] {
             let lease = PrivilegedCUAGreenPass(id: "lease", host: plan.host, panes: [1], issuedAt: plan.issuedAt,
@@ -122,11 +124,20 @@ final class PrivilegedCUASecurityTests: XCTestCase {
     }
 
     func testProtectedRolesAndOwners() {
+        for subrole in ["AXSheet", "AXDialog", "AXSystemDialog", "AXFloatingWindow", "AXSystemFloatingWindow"] {
+            XCTAssertTrue(SensitiveSurfacePolicy.isProtected(bundle: "org.example.fixture", role: "AXWindow", subrole: subrole))
+        }
+        for bundle in SensitiveSurfacePolicy.blockedBundles { XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: bundle)) }
+        XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: "com.apple.CoreServicesUIAgent"))
+        XCTAssertTrue(SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: nil))
         XCTAssertTrue(SensitiveSurfacePolicy.isProtected(bundle: SensitiveSurfacePolicy.approvalBundle))
         XCTAssertTrue(SensitiveSurfacePolicy.isProtected(bundle: "com.apple.systempreferences"))
         XCTAssertTrue(SensitiveSurfacePolicy.isProtected(bundle: "org.example.fixture", role: "AXSheet"))
         XCTAssertTrue(SensitiveSurfacePolicy.isProtected(bundle: "org.example.fixture", subrole: "AXSecureTextField"))
         XCTAssertTrue(SensitiveSurfacePolicy.isProtected(bundle: nil))
+        for bundle in ["com.stablyai.orca", "com.stablyai.orca.dev", "com.stablyai.orca.dev.fixture", "com.github.Electron"] {
+            XCTAssertTrue(SensitiveSurfacePolicy.isProtected(bundle: bundle))
+        }
         XCTAssertFalse(SensitiveSurfacePolicy.isProtected(bundle: "org.example.fixture", role: "AXWindow"))
     }
 
@@ -139,6 +150,146 @@ final class PrivilegedCUASecurityTests: XCTestCase {
         }
         XCTAssertNoThrow(try PrivilegedCUAPreconditions(reviewVisible: true, reviewFocused: true,
             sessionLocked: false, focusChanged: false, hasSheet: false, hasSystemAuthentication: false).check())
+    }
+
+    func testAXFailuresDenyObservationRatherThanHideProtectedChildren() throws {
+        for error: AXError in [.cannotComplete, .apiDisabled, .failure, .invalidUIElement, .notImplemented] {
+            XCTAssertThrowsError(try NormalAccessibilityGuard.requireReadable(error, required: false))
+        }
+        for error: AXError in [.attributeUnsupported, .noValue] {
+            XCTAssertFalse(try NormalAccessibilityGuard.requireReadable(error, required: false))
+            XCTAssertThrowsError(try NormalAccessibilityGuard.requireReadable(error, required: true))
+        }
+        XCTAssertTrue(try NormalAccessibilityGuard.requireReadable(.success, required: true))
+    }
+
+    func testApplicationLaunchRejectsUnknownProtectedAndNonApplications() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let app = directory.appendingPathComponent("Fixture.app"), macOS = app.appendingPathComponent("Contents/MacOS")
+        try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+        let executable = macOS.appendingPathComponent("fixture")
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: executable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        let plist = app.appendingPathComponent("Contents/Info.plist")
+        for bundle in [nil, "com.apple.systempreferences", "com.apple.CoreServicesUIAgent", "org.example.fixture"] as [String?] {
+            var values = ["CFBundleExecutable": "fixture", "CFBundlePackageType": "APPL"]
+            values["CFBundleIdentifier"] = bundle
+            try PropertyListSerialization.data(fromPropertyList: values, format: .xml, options: 0).write(to: plist)
+            if bundle == "org.example.fixture" { XCTAssertEqual(try NormalApplicationLaunch.validate(app), bundle) }
+            else { XCTAssertThrowsError(try NormalApplicationLaunch.validate(app)) }
+        }
+        XCTAssertThrowsError(try NormalApplicationLaunch.validate(executable))
+        XCTAssertThrowsError(try NormalApplicationLaunch.validate(directory))
+        try FileManager.default.removeItem(at: executable)
+        XCTAssertThrowsError(try NormalApplicationLaunch.validate(app))
+    }
+
+    func testExpiredOrFailedApprovalCannotDispatchAnyEffect() throws {
+        let v = try vector(), plan = try v.plan
+        let run = PrivilegedCUARun(plan: plan)
+        try run.consume(proof: hex(v.proof), publicKey: hex(v.publicKey), now: plan.issuedAt, preconditions: true)
+        var effects = 0
+        XCTAssertThrowsError(try run.dispatch(now: plan.expiresAt, preconditions: true) { effects += 1 })
+        XCTAssertThrowsError(try run.dispatch(now: plan.issuedAt, preconditions: true) { effects += 1 })
+        let rejected = PrivilegedCUARun(plan: plan)
+        XCTAssertThrowsError(try rejected.consume(proof: Data(), publicKey: hex(v.publicKey), now: plan.issuedAt, preconditions: true))
+        XCTAssertThrowsError(try rejected.dispatch(now: plan.issuedAt, preconditions: true) { effects += 1 })
+        XCTAssertEqual(effects, 0)
+        let approved = PrivilegedCUARun(plan: plan)
+        try approved.consume(proof: hex(v.proof), publicKey: hex(v.publicKey), now: plan.issuedAt, preconditions: true)
+        try approved.dispatch(now: plan.issuedAt, preconditions: true) { effects += 1 }
+        XCTAssertThrowsError(try approved.dispatch(now: plan.issuedAt, preconditions: true) { effects += 1 })
+        XCTAssertEqual(effects, 1)
+    }
+
+    func testIssuedAtRejectsUnsafeIntegers() throws {
+        let v = try vector()
+        XCTAssertThrowsError(try PrivilegedCUAPlan(host: hex(v.host), executor: hex(v.executor), nonce: hex(v.nonce), pane: 1,
+            issuedAt: 9_007_199_254_740_992, expiresAt: 9_007_199_254_740_993))
+    }
+
+    func testBiometricActivationExceptionRequiresAppleSignatureAndActiveEvaluation() {
+        XCTAssertFalse(ReviewActivationPolicy.invalidates(isOwnProcess: false, authenticating: true, bundle: "com.apple.SecurityAgent", appleSigned: true))
+        for (active, bundle, signed) in [(false, "com.apple.SecurityAgent", true), (true, "org.example.fixture", true), (true, "com.apple.SecurityAgent", false)] {
+            XCTAssertTrue(ReviewActivationPolicy.invalidates(isOwnProcess: false, authenticating: active, bundle: bundle, appleSigned: signed))
+        }
+    }
+
+    func testKeyProfileRejectsWeakenedACLAndAttributes() throws {
+        let group = "TEAM.fixture"
+        let attributes: [String: Any] = [kSecAttrApplicationTag as String: ApprovalKeyProfile.tag, kSecAttrAccessGroup as String: group,
+            kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave, kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecAttrKeyClass as String: kSecAttrKeyClassPrivate, kSecAttrKeySizeInBits as String: 256,
+            kSecAttrAccessControl as String: try ApprovalKeyProfile.accessControl()]
+        XCTAssertNoThrow(try ApprovalKeyProfile.validate(attributes, group: group))
+        let weak = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], nil)!
+        for (key, value) in [(kSecAttrApplicationTag, Data("legacy".utf8) as Any), (kSecAttrTokenID, "software" as Any),
+                            (kSecAttrAccessGroup, "other" as Any), (kSecAttrKeySizeInBits, 384 as Any), (kSecAttrAccessControl, weak as Any)] {
+            var changed = attributes; changed[key as String] = value
+            XCTAssertThrowsError(try ApprovalKeyProfile.validate(changed, group: group))
+        }
+    }
+
+    func testSignedIntentRetentionIsBoundedAndLeavesEnrollment() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let records = (0..<140).map { ("run-\($0)", now.addingTimeInterval(-Double($0))) }
+            + [("enrollment", now.addingTimeInterval(-999_999)), ("run-expired", now.addingTimeInterval(-8 * 86400))]
+        let removals = ApprovalIntentRetention.removals(records: records, now: now)
+        XCTAssertEqual(removals.count, 14)
+        XCTAssertTrue(removals.contains("run-expired"))
+        XCTAssertFalse(removals.contains("enrollment"))
+        XCTAssertFalse(removals.contains("run-126"))
+        XCTAssertTrue(removals.contains("run-127"))
+    }
+
+    func testReplacedLockFilesAndUntrustedDirectoryDenyAdmission() throws {
+        for name in ["admission.lock", "activity.lock"] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let holder = try ComputerUseAdmission.acquire(privileged: true, directory: directory)
+            defer { holder.release() }
+            let path = directory.appendingPathComponent(name)
+            try FileManager.default.removeItem(at: path)
+            XCTAssertTrue(FileManager.default.createFile(atPath: path.path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+            XCTAssertThrowsError(try holder.validate())
+            XCTAssertThrowsError(try ComputerUseAdmission.acquire(privileged: false, directory: directory))
+            XCTAssertThrowsError(try ComputerUseAdmission.acquire(privileged: true, directory: directory))
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        XCTAssertThrowsError(try ComputerUseAdmission.acquire(privileged: false, directory: directory))
+    }
+
+    func testNativeCooldownSurvivesRequestRelease() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = try ComputerUseAdmission.acquire(privileged: true, directory: directory)
+        try PrivilegedCUARequestBudget.reserve(admission: first, now: 1000)
+        first.release()
+        let second = try ComputerUseAdmission.acquire(privileged: true, directory: directory)
+        defer { second.release() }
+        for time: UInt64 in [999, 1000, 1149] { XCTAssertThrowsError(try PrivilegedCUARequestBudget.reserve(admission: second, now: time)) }
+        XCTAssertNoThrow(try PrivilegedCUARequestBudget.reserve(admission: second, now: 1150))
+    }
+
+    func testPolicyLeaseIDExpiryAndTimeoutFailClosed() throws {
+        struct Hanging: PrivilegedCuaPolicyVerifier {
+            func authorize(plan: PrivilegedCUAPlan, leaseID: String?) throws -> PrivilegedCUAPolicyDecision {
+                Thread.sleep(forTimeInterval: 2.1)
+                throw PrivilegedCUAError.policyDenied
+            }
+        }
+        let plan = try vector().plan
+        for (id, expiry) in [("unexpected", plan.expiresAt), ("", plan.issuedAt), ("", plan.expiresAt + 1)] {
+            let decision = PrivilegedCUAPolicyDecision(leaseID: id.isEmpty ? nil : id, planDigest: plan.digest, nonce: plan.nonce,
+                expiresAt: expiry, allowedPanes: [1], remainingSteps: 1, revoked: false, auditCommitted: true)
+            XCTAssertThrowsError(try PrivilegedCUAPolicy.check(plan: plan, authorization: .biometric, verifier: Verifier(decision: decision), now: plan.issuedAt))
+        }
+        let start = ProcessInfo.processInfo.systemUptime
+        XCTAssertThrowsError(try PrivilegedCUAPolicy.check(plan: plan, authorization: .biometric, verifier: Hanging(), now: plan.issuedAt))
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 2.5)
     }
 
     func testConcurrentRunSpendIsAtomic() throws {

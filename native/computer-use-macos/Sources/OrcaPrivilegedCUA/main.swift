@@ -43,6 +43,7 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
     private var button: NSButton!
     private var label: NSTextField!
     private var busy = false
+    private var authenticating = false
     private var invalidated = false
     private var enrollmentKey: SecKey?
     private var authenticationContext: LAContext?
@@ -53,6 +54,7 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
         self.policyVerifier = policyVerifier
         admission = try ComputerUseAdmission.acquire(privileged: true)
         if let pane {
+            try PrivilegedCUARequestBudget.reserve(admission: admission, now: UInt64(Date().timeIntervalSince1970))
             let now = UInt64(Date().timeIntervalSince1970)
             let requested = try PrivilegedCUAPlan(host: host, executor: random(16), nonce: random(32), pane: pane.rawValue, issuedAt: now, expiresAt: now + 120)
             plan = requested
@@ -63,11 +65,15 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 320),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Orca Privileged Computer Use"
         window.isReleasedWhenClosed = false
-        label = NSTextField(wrappingLabelWithString: pane.map { "Open \($0.title) on this Mac.\n\nOrca will stop for you to grant or deny permission directly in macOS. No controls will be clicked and no credentials will be read." }
+        label = NSTextField(wrappingLabelWithString: plan.map { plan in
+            let pane = PrivilegedCUAPane(rawValue: plan.pane)!
+            let user = getpwuid(getuid()).map { String(cString: $0.pointee.pw_name) } ?? "unknown"
+            return "Operation: open System Settings for guided operator handoff\nUser: \(user) (uid \(getuid()))\nHost: \(ProcessInfo.processInfo.hostName)\nHost binding: \(host.map { String(format: "%02x", $0) }.joined())\nTarget: com.apple.systempreferences / \(pane.title)\nExact URL: \(pane.settingsURL.absoluteString)\nDeadline: \(ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: Double(plan.expiresAt))))\n\nSystem Settings will be activated. Grant or deny permission yourself in macOS. No controls will be clicked or credentials read."
+        }
                             ?? "Enroll this Mac for privileged Computer Use.\n\nA hardware-protected key will be created. Compare its fingerprint before confirming enrollment with Touch ID. Each later run requires a new biometric approval.")
         label.font = .systemFont(ofSize: NSFont.systemFontSize)
         button = NSButton(title: pane == nil ? "Create enrollment key" : "Approve with Touch ID", target: self, action: #selector(clicked))
@@ -82,10 +88,12 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
             stack.centerYAnchor.constraint(equalTo: window.contentView!.centerYAnchor)])
         observers.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in finish("cancelled") })
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
-            let activatedPID = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+            let activated = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated {
-                guard let self, self.window.isVisible,
-                      let activatedPID, activatedPID != getpid() else { return }
+                guard let self, self.window.isVisible else { return }
+                guard ReviewActivationPolicy.invalidates(isOwnProcess: activated?.processIdentifier == getpid(),
+                    authenticating: self.authenticating, bundle: activated?.bundleIdentifier,
+                    appleSigned: self.authenticating && Self.isAppleAuthenticationApp(activated)) else { return }
                 self.invalidated = true
                 self.button.isEnabled = false
             }
@@ -116,6 +124,7 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
     }
 
     private func operatorClicked() -> Bool {
+        guard (try? admission.validate()) != nil else { return false }
         guard NSApp.isActive, window.isVisible, NSApp.keyWindow === window,
               let event = NSApp.currentEvent, event.type == .leftMouseUp, event.window === window else { return false }
         return !busy && !invalidated && !SessionLockProbe.isLocked()
@@ -128,20 +137,27 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
                 guard (try? ApprovalKey.read("enrollment", group: group)) == nil else { finish("already_enrolled") }
                 enrollmentKey = try ApprovalKey.create(group: group)
                 let fingerprint = SHA256.hash(data: try ApprovalKey.publicBytes(enrollmentKey!)).map { String(format: "%02x", $0) }.joined()
-                label.stringValue = "Verify this Mac's enrollment fingerprint:\n\n\(fingerprint)\n\nConfirm only if you opened this enrollment yourself."
+                label.stringValue = "Local trust-on-first-use enrollment fingerprint:\n\n\(fingerprint)\n\nThis is not remotely verified enrollment. Confirm only if you opened enrollment yourself and verified this fingerprint against your administrator-controlled enrollment record."
                 button.title = "Confirm enrollment with Touch ID"
                 return
             }
             busy = true; button.isEnabled = false
             let context = try ApprovalKey.context()
             authenticationContext = context
+            authenticating = true
             context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: pane.map { "Approve opening \($0.title) on this Mac" } ?? "Confirm privileged Computer Use enrollment") { [weak self] allowed, _ in
                 DispatchQueue.main.async {
                     guard let self, let context = self.authenticationContext else { finish("approval_required") }
+                    self.authenticating = false
                     defer { context.invalidate(); self.authenticationContext = nil }
+                    if NSApp.isActive, self.window.isVisible { self.window.makeKey() }
                     guard allowed, !self.invalidated, !SessionLockProbe.isLocked(),
                           NSApp.isActive, NSApp.keyWindow === self.window else { finish("approval_required") }
-                    do { try self.approved(context: context) }
+                    do {
+                        try self.admission.validate()
+                        try self.preconditions().check()
+                        try self.approved(context: context)
+                    }
                     catch let error as PrivilegedCUAError { finish(error.rawValue) }
                     catch { finish("approval_required") }
                 }
@@ -180,21 +196,34 @@ private final class ApprovalApp: NSObject, NSApplicationDelegate {
               let code, let requirement, SecStaticCodeCheckValidity(code, [], requirement) == errSecSuccess else {
             throw PrivilegedCUAError.targetChanged
         }
+        try admission.validate()
         try preconditions().check()
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        NSWorkspace.shared.open([pane.settingsURL], withApplicationAt: target, configuration: configuration) { _, error in
-            finish(error == nil ? "operator_action_required" : "outcome_unknown", success: error == nil)
+        try run.dispatch(now: UInt64(Date().timeIntervalSince1970), preconditions: true) {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            print("{\"phase\":\"dispatching\"}"); fflush(stdout)
+            NSWorkspace.shared.open([pane.settingsURL], withApplicationAt: target, configuration: configuration) { _, error in
+                finish(error == nil ? "operator_action_required" : "outcome_unknown", success: error == nil)
+            }
         }
     }
 
+    private static func isAppleAuthenticationApp(_ app: NSRunningApplication?) -> Bool {
+        guard let app, SensitiveSurfacePolicy.isSystemAuthentication(bundle: app.bundleIdentifier),
+              let url = app.executableURL, let bundle = app.bundleIdentifier else { return false }
+        var code: SecStaticCode?, requirement: SecRequirement?
+        return SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess
+            && SecRequirementCreateWithString("anchor apple and identifier \"\(bundle)\"" as CFString, [], &requirement) == errSecSuccess
+            && code != nil && requirement != nil && SecStaticCodeCheckValidity(code!, [], requirement!) == errSecSuccess
+    }
+
     private func preconditions() -> PrivilegedCUAPreconditions {
-        let authenticationOwners: Set<String> = ["com.apple.SecurityAgent", "com.apple.authorizationhost", "com.apple.LocalAuthentication.UIAgent"]
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         let authenticationVisible = windows == nil || windows!.contains { item in
-            guard let pid = item[kCGWindowOwnerPID as String] as? pid_t,
-                  let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else { return false }
-            return authenticationOwners.contains(bundle)
+            let pid = item[kCGWindowOwnerPID as String] as? pid_t
+            if pid == getpid() { return false }
+            let bundle = pid.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+            return SensitiveSurfacePolicy.visibleOwnerIsProtected(bundle: bundle)
         }
         return PrivilegedCUAPreconditions(reviewVisible: window.isVisible,
             reviewFocused: NSApp.isActive && NSApp.keyWindow === window,

@@ -90,10 +90,7 @@ function createApprovalApp() {
   const identity = spawnSync('codesign', ['-dv', '--verbose=4', appPath], { encoding: 'utf8' })
   const team = identity.stderr?.match(/^TeamIdentifier=([A-Z0-9]+)$/m)?.[1]
   if (!team) {
-    if (process.env.ORCA_MAC_RELEASE === '1') {
-      throw new Error('Privileged CUA requires a team-signed identity')
-    }
-    return
+    throw new Error('A privileged CUA provisioning profile requires a team-signed identity')
   }
   const decoded = spawnSync('security', ['cms', '-D', '-i', profile], { encoding: 'utf8' })
   if (decoded.status !== 0) {

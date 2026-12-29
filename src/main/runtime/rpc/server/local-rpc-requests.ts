@@ -15,6 +15,7 @@ import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 const DISCONNECT_FORWARDED_METHODS = new Set([
   'agentTeams.tmuxCompat',
   'browser.eval',
+  'computer.privilegedRun',
   'google.docs.create',
   'google.drive.mkdir',
   'google.drive.move',

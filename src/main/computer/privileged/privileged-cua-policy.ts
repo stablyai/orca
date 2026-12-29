@@ -11,6 +11,7 @@ export type PrivilegedCuaGreenPass = Readonly<{
 }>
 
 export type PrivilegedCuaPolicyDecision = Readonly<{
+  leaseID?: string
   planDigest: Uint8Array
   nonce: Uint8Array
   expiresAt: number
@@ -20,11 +21,12 @@ export type PrivilegedCuaPolicyDecision = Readonly<{
   auditCommitted: boolean
 }>
 
-/** Implementations authenticate their online provider and atomically commit quota spend and audit intent.
+/** Contract only: Phase 1 installs no adapter or Green Pass path.
+ * Implementations authenticate their online provider and atomically commit quota spend and audit intent.
  * This hook cannot enable a native provider: the installed native executor must enforce the same contract. */
 export type PrivilegedCuaPolicyVerifier = {
   authorize(
-    request: Readonly<{ plan: PrivilegedCuaPlan; leaseId?: string; signal: AbortSignal }>
+    request: Readonly<{ plan: PrivilegedCuaPlan; leaseID?: string; signal: AbortSignal }>
   ): Promise<PrivilegedCuaPolicyDecision>
 }
 
@@ -44,14 +46,14 @@ export async function verifyPrivilegedCuaPolicy(
   if (!Number.isSafeInteger(now) || now < plan.issuedAt || now >= plan.expiresAt) {
     throw new Error('policy_denied')
   }
-  let leaseId: string | undefined
+  let leaseID: string | undefined
   if (authorization.mode === 'green-pass') {
     const lease = authorization.lease
     if (
       !verifier ||
       ![1, 4, 24].includes(lease.durationHours) ||
       !lease.id ||
-      lease.id.length > 256 ||
+      Buffer.byteLength(lease.id, 'utf8') > 256 ||
       !Number.isSafeInteger(lease.issuedAt) ||
       !Number.isSafeInteger(lease.expiresAt) ||
       lease.expiresAt - lease.issuedAt !== lease.durationHours * 3600 ||
@@ -65,7 +67,7 @@ export async function verifyPrivilegedCuaPolicy(
     ) {
       throw new Error('policy_denied')
     }
-    leaseId = lease.id
+    leaseID = lease.id
     expiresAt = Math.min(expiresAt, lease.expiresAt)
   }
   if (!verifier) {
@@ -77,7 +79,7 @@ export async function verifyPrivilegedCuaPolicy(
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
     const decision = await Promise.race([
-      verifier.authorize({ plan, leaseId, signal: controller.signal }),
+      verifier.authorize({ plan, leaseID, signal: controller.signal }),
       new Promise<never>((_, reject) => {
         controller.signal.addEventListener('abort', () => reject(new Error('policy_denied')), {
           once: true
@@ -93,6 +95,7 @@ export async function verifyPrivilegedCuaPolicy(
     const currentNow = now + Math.floor((performance.now() - started) / 1000)
     if (
       controller.signal.aborted ||
+      decision.leaseID !== leaseID ||
       currentNow >= expiresAt ||
       decision.revoked ||
       !decision.auditCommitted ||

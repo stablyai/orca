@@ -30,7 +30,7 @@ public struct PrivilegedCUAPlan: Equatable, Sendable {
 
     public init(host: Data, executor: Data, nonce: Data, pane: UInt64, issuedAt: UInt64, expiresAt: UInt64) throws {
         guard host.count == 32, executor.count == 16, nonce.count == 32,
-              PrivilegedCUAPane(rawValue: pane) != nil, expiresAt <= 9_007_199_254_740_991,
+              PrivilegedCUAPane(rawValue: pane) != nil, issuedAt <= 9_007_199_254_740_991, expiresAt <= 9_007_199_254_740_991,
               expiresAt > issuedAt, expiresAt - issuedAt <= 120 else {
             throw PrivilegedCUAError.invalidPlan
         }
@@ -92,6 +92,8 @@ public final class PrivilegedCUARun: @unchecked Sendable {
     public let plan: PrivilegedCUAPlan
     private let started = ProcessInfo.processInfo.systemUptime
     private var consumed = false
+    private var approved = false
+    private var dispatched = false
     private let lock = NSLock()
 
     public init(plan: PrivilegedCUAPlan) { self.plan = plan }
@@ -105,5 +107,17 @@ public final class PrivilegedCUARun: @unchecked Sendable {
               ProcessInfo.processInfo.systemUptime - started < Double(plan.expiresAt - plan.issuedAt) else { throw PrivilegedCUAError.expired }
         guard preconditions else { throw PrivilegedCUAError.targetChanged }
         try PrivilegedCUAProof.verify(proof, plan: plan, publicKey: publicKey)
+        approved = true
+    }
+
+    public func dispatch<T>(now: UInt64, preconditions: Bool, effect: () throws -> T) throws -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        guard approved, !dispatched else { throw PrivilegedCUAError.replay }
+        dispatched = true
+        guard now >= plan.issuedAt, now < plan.expiresAt,
+              ProcessInfo.processInfo.systemUptime - started < Double(plan.expiresAt - plan.issuedAt) else { throw PrivilegedCUAError.expired }
+        guard preconditions else { throw PrivilegedCUAError.targetChanged }
+        return try effect()
     }
 }

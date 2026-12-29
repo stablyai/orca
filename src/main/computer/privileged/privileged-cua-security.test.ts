@@ -48,7 +48,9 @@ const decision = (
 })
 const verifier = (
   change: Partial<PrivilegedCuaPolicyDecision> = {}
-): PrivilegedCuaPolicyVerifier => ({ authorize: async () => decision(change) })
+): PrivilegedCuaPolicyVerifier => ({
+  authorize: async ({ leaseID }) => decision({ leaseID, ...change })
+})
 const lease = (
   hours: 1 | 4 | 24,
   change: Partial<PrivilegedCuaGreenPass> = {}
@@ -151,7 +153,7 @@ describe('optional online policy / Green Pass boundary', () => {
     const slow: PrivilegedCuaPolicyVerifier = {
       authorize: async () => {
         await new Promise((resolve) => setTimeout(resolve, 1100))
-        return decision({ expiresAt: plan.issuedAt + 1 })
+        return decision({ leaseID: 'approved-lease', expiresAt: plan.issuedAt + 1 })
       }
     }
     await expect(
@@ -206,7 +208,8 @@ describe('optional online policy / Green Pass boundary', () => {
     { allowedPanes: [1, 2] },
     { planDigest: Buffer.alloc(32) },
     { nonce: Buffer.alloc(32) },
-    { expiresAt: plan.expiresAt + 1 }
+    { expiresAt: plan.expiresAt + 1 },
+    { leaseID: 'wrong-lease' }
   ] as Partial<PrivilegedCuaPolicyDecision>[])(
     'denies widened or stale policy %j',
     async (change) => {

@@ -6,7 +6,7 @@ import OrcaComputerUseMacOSCore
 
 enum ApprovalKey {
     static let bundleID = SensitiveSurfacePolicy.approvalBundle
-    static let tag = Data("orca.privileged-cua.approval.v1".utf8)
+    static let tag = ApprovalKeyProfile.tag
 
     static func validateApplication() throws -> String {
         guard Bundle.main.bundleIdentifier == bundleID,
@@ -22,7 +22,7 @@ enum ApprovalKey {
         guard SecStaticCodeCreateWithPath(url, [], &code) == errSecSuccess,
               SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
               let code, let requirement,
-              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate), requirement) == errSecSuccess else {
+              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode), requirement) == errSecSuccess else {
             throw PrivilegedCUAError.operatorPresenceUnavailable
         }
         var running: SecCode?
@@ -54,25 +54,21 @@ enum ApprovalKey {
             kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: tag,
             kSecAttrAccessGroup as String: group, kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecUseDataProtectionKeychain as String: true, kSecReturnRef as String: true,
+            kSecReturnAttributes as String: true,
             kSecUseAuthenticationContext as String: context,
         ]
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let result else {
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let attributes = result as? [String: Any], let value = attributes[kSecValueRef as String],
+              CFGetTypeID(value as CFTypeRef) == SecKeyGetTypeID() else {
             throw PrivilegedCUAError.operatorPresenceUnavailable
         }
-        let key = result as! SecKey
-        guard let attributes = SecKeyCopyAttributes(key) as? [String: Any],
-              attributes[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String else {
-            throw PrivilegedCUAError.operatorPresenceUnavailable
-        }
-        return key
+        try ApprovalKeyProfile.validate(attributes, group: group)
+        return (value as! SecKey)
     }
 
     static func create(group: String) throws -> SecKey {
         var error: Unmanaged<CFError>?
-        guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-                                                         [.privateKeyUsage, .biometryCurrentSet], &error) else {
-            throw PrivilegedCUAError.operatorPresenceUnavailable
-        }
+        let access = try ApprovalKeyProfile.accessControl()
         let attributes: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits as String: 256,
             kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave, kSecUseDataProtectionKeychain as String: true,
@@ -112,7 +108,9 @@ enum ApprovalKey {
             kSecAttrAccessGroup as String: group, kSecUseDataProtectionKeychain as String: true]
         let records: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: bundleID,
             kSecAttrAccessGroup as String: group, kSecUseDataProtectionKeychain as String: true]
-        for query in [keys, records] {
+        var legacyKeys = keys
+        legacyKeys[kSecAttrApplicationTag as String] = Data("orca.privileged-cua.approval.v1".utf8)
+        for query in [keys, legacyKeys, records] {
             let status = SecItemDelete(query as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else { throw PrivilegedCUAError.approvalRequired }
         }
@@ -129,9 +127,29 @@ enum ApprovalKey {
     }
 
     static func store(_ data: Data, account: String, group: String) throws {
+        if account.hasPrefix("run-") { try pruneIntents(group: group) }
         var query = item(account, group: group)
         query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         query[kSecValueData as String] = data
         guard SecItemAdd(query as CFDictionary, nil) == errSecSuccess else { throw PrivilegedCUAError.approvalRequired }
+    }
+
+    private static func pruneIntents(group: String) throws {
+        var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: bundleID,
+            kSecAttrAccessGroup as String: group, kSecUseDataProtectionKeychain as String: true,
+            kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitAll]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return }
+        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { throw PrivilegedCUAError.approvalRequired }
+        let records = try rows.map { row -> (String, Date) in
+            guard let account = row[kSecAttrAccount as String] as? String,
+                  let created = row[kSecAttrCreationDate as String] as? Date else { throw PrivilegedCUAError.approvalRequired }
+            return (account, created)
+        }
+        for account in ApprovalIntentRetention.removals(records: records, now: Date()) {
+            query = item(account, group: group)
+            guard SecItemDelete(query as CFDictionary) == errSecSuccess else { throw PrivilegedCUAError.approvalRequired }
+        }
     }
 }
