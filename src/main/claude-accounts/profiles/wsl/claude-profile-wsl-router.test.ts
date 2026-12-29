@@ -371,3 +371,40 @@ it('retries and returns the newly selected WSL account when selection switches d
   expect(writes).toEqual([firstHome, secondHome])
   expect(pointer).toBe(secondHome)
 })
+
+it('keeps the new pointer if a push switches accounts during the running check and setup fails', async () => {
+  savedRouter()
+  lstat.mockResolvedValue(null)
+  const wsl = { ubuntu: SAVED_ACCOUNT.id }
+  const settings = {
+    claudeManagedAccounts: [SAVED_ACCOUNT],
+    activeClaudeManagedAccountId: null,
+    activeClaudeManagedAccountIdsByRuntime: { host: null, wsl }
+  }
+  const router = makeRouter(settings)
+  let pointer = ''
+  readFile.mockImplementation(async () => pointer)
+  guest.run.mockImplementation(async ({ input }) => {
+    pointer = input
+    return { code: 0, stdout: '' }
+  })
+  guest.helper.mockImplementation(async ({ helperArgs, input }) => {
+    if (input) {
+      return 'done'
+    }
+    if (helperArgs[2] === 'acct-2') {
+      throw new Error('second account setup failed')
+    }
+    guest.guard.mockImplementationOnce(async () => {
+      settings.claudeManagedAccounts = [SAVED_ACCOUNT, { ...SAVED_ACCOUNT, id: 'acct-2' }]
+      wsl.ubuntu = 'acct-2'
+      await router.publish('Ubuntu')
+    })
+    return ''
+  })
+
+  await expect(router.prepareLaunch('Ubuntu', 'push')).rejects.toMatchObject({
+    reason: 'claudeAccountSetupFailed'
+  })
+  expect(pointer).toBe('/home/alice/.local/share/orca/claude-profiles/acct-2/home')
+})

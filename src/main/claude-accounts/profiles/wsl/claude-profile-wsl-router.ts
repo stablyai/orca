@@ -200,20 +200,20 @@ export class ClaudeWslProfileRouter {
       if (!setupError && check && (await withTimeout(check, 2000, 'timeout')) === 'failed') {
         setupError = claudeProfileSetupFailed()
       }
-      // Re-read selection after setup so a concurrent switch prepares and returns the new account.
+      if (!setupError && this.accountIn(distro)) {
+        await requireRunning?.()
+        const pointerProfile = await this.routed(distro, home, selected)
+        if (this.selectedProfile(home, distro)?.accountId !== selected?.accountId) {
+          continue
+        }
+        await writePointer(distro, this.pointerIn(home), pointerProfile?.home ?? '', requireRunning)
+      }
+      // A switch during setup or publication supersedes the previous account's result.
       if (this.selectedProfile(home, distro)?.accountId !== selected?.accountId) {
         continue
       }
       if (setupError) {
         throw setupError
-      }
-      if (this.accountIn(distro)) {
-        await requireRunning?.()
-        const pointerProfile = await this.routed(distro, home, selected)
-        await writePointer(distro, this.pointerIn(home), pointerProfile?.home ?? '', requireRunning)
-        if (this.selectedProfile(home, distro)?.accountId !== selected?.accountId) {
-          continue
-        }
       }
       return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
     }
