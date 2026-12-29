@@ -20,6 +20,7 @@ type RecentRemoval = {
   windowKey: string
   receivedAt: number
   dropped: BrowserHistoryRows
+  droppedPages: ReadonlySet<string>
 }
 
 function joinHistory(parts: BrowserHistoryRows[]): BrowserHistoryRows {
@@ -74,7 +75,10 @@ export function registerBrowserHistoryEdits(
       const canStillUndo = (entry: RecentRemoval): boolean =>
         'since' in entry.removal && !('since' in removal && entry.windowKey === windowKey)
       recent = recent.filter((entry) => isRecent(entry) || canStillUndo(entry))
-      recent.push({ removal, windowKey, receivedAt: Date.now(), dropped })
+      const droppedPages = new Set(
+        [...dropped.browserUrlHistory, ...dropped.workspaceDocHistory].map(pageKey)
+      )
+      recent.push({ removal, windowKey, receivedAt: Date.now(), dropped, droppedPages })
       publish(
         windowKey,
         filterBrowserHistory(saved, (row) => !removalCovers(removal, row)),
@@ -99,8 +103,12 @@ export function registerBrowserHistoryEdits(
       if (others.length === 0) {
         return patch
       }
+      // Only pages that a removal took out can be stale; an import of other old pages is new.
       const isRemoved = (row: BrowserHistoryRow): boolean =>
-        others.some(({ removal }) => removalCovers(removal, row))
+        others.some(
+          ({ removal, droppedPages }) =>
+            removalCovers(removal, row) && droppedPages.has(pageKey(row))
+        )
       // A saved row that a removal covers came back through the Undo of another removal.
       const { browserUrlHistory, workspaceDocHistory } = savedHistory()
       const restoredPages = new Set(

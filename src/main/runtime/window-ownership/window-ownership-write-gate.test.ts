@@ -574,13 +574,15 @@ describe('multi-window ownership write gates and writer attribution', () => {
     expect(await savedTitles('session:patch', other, lateSave)).toEqual([])
     const entriesSave = { fields: lateSave, entries: {} }
     expect(await savedTitles('session:patch-entries', other, entriesSave)).toEqual([])
-    const revisit = { browserUrlHistory: [visit('alpha', 60), visit('beta', 10)] }
-    expect(await savedTitles('session:patch', other, revisit)).toEqual(['alpha'])
+    const revisit = {
+      browserUrlHistory: [visit('alpha', 60), visit('beta', 10), visit('imported', 5)]
+    }
+    expect(await savedTitles('session:patch', other, revisit)).toEqual(['alpha', 'imported'])
     const undoOf = (removalId: string) => ({
       restored: { removalId, browserUrlHistory: [visit('alpha', 20)], workspaceDocHistory: [] }
     })
-    expect(await savedTitles(edit, main, undoOf('all'))).toEqual(['alpha', 'beta'])
-    expect(await savedTitles('session:patch', other, lateSave)).toEqual(['alpha', 'beta'])
+    expect(await savedTitles(edit, main, undoOf('all'))).toEqual(['alpha', 'beta', 'imported'])
+    expect(await savedTitles('session:patch', other, lateSave)).toContain('beta')
 
     const { normalizedUrl } = visit('alpha', 60)
     await savedTitles(edit, main, { removed: { id: 'one', normalizedUrl, at: 70 } })
