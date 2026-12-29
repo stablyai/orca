@@ -104,6 +104,24 @@ export function renderMobileTasksGitHubProjectPickerBody(
       }}
     />
   )
+  const retryRow = (
+    <ListGroup>
+      <ListRow
+        key="retry"
+        title={t('tasks.githubProjectPickers.noProjects', 'No projects loaded')}
+        subtitle={t('tasks.githubProjectPickers.retryHint', 'Tap to retry.')}
+        onPress={() =>
+          void loadGitHubProjects().catch((err) => {
+            setGithubProjectError(
+              err instanceof Error
+                ? err.message
+                : t('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
+            )
+          })
+        }
+      />
+    </ListGroup>
+  )
   return (
     <>
       <View style={styles.projectPickerControls}>
@@ -202,22 +220,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
           </View>
         </ListGroup>
       ) : nothingListed ? (
-        <ListGroup>
-          <ListRow
-            key="retry"
-            title={t('tasks.githubProjectPickers.noProjects', 'No projects loaded')}
-            subtitle={t('tasks.githubProjectPickers.retryHint', 'Tap to retry.')}
-            onPress={() =>
-              void loadGitHubProjects().catch((err) => {
-                setGithubProjectError(
-                  err instanceof Error
-                    ? err.message
-                    : t('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
-                )
-              })
-            }
-          />
-        </ListGroup>
+        retryRow
       ) : (
         <>
           {pinnedGitHubProjects.length > 0 ? (
@@ -278,7 +281,9 @@ export function renderMobileTasksGitHubProjectPickerBody(
                 : t('tasks.githubProjectPickers.browseAll', 'Browse all')
             }
           />
-          {browseUnread ? null : browseGitHubProjects.length === 0 ? (
+          {browseUnread && githubProjectsLoading ? null : browseUnread ? (
+            retryRow
+          ) : browseGitHubProjects.length === 0 ? (
             <Text style={styles.emptyInlineText}>
               {githubProjectPickerSearch.trim()
                 ? t('tasks.githubProjectPickers.noMatches', 'No matching projects.')
