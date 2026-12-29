@@ -1,6 +1,6 @@
 // One transport-neutral layout.subscribe client for local/paired main. Caller owns read-only cache; this client stores no layout.
 
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   isKnownWorkspaceLayoutFrameType,
@@ -80,9 +80,8 @@ export function subscribeRuntimeLayout(
     if (error !== undefined) {
       console.warn('[workspace-layout] layout stream lost:', error)
     }
-    // An older host without the method, or a caller scope denied it: a retry gets the same answer.
-    const refused =
-      isMethodMissing(error, HOSTS_BEFORE.v1_4_228) || hasRuntimeRpcErrorCode(error, 'forbidden')
+    // The host lacks the method or denied the caller: a retry gets the same answer.
+    const refused = isRefusedByHost(error) || hasRuntimeRpcErrorCode(error, 'forbidden')
     stop({ state: refused ? 'refused' : 'lost' })
     // Main still accepts layout.apply during stream loss; resubscribe or local changes stay invisible until relaunch (paired changes until reconnect).
     if (!refused) {

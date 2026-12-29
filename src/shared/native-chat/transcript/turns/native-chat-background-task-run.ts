@@ -58,6 +58,13 @@ export function nativeChatBackgroundTaskRun(
     block.settledAt !== undefined
       ? formatNativeChatDuration(Math.max(0, (block.settledAt - block.startedAt) / 1000), translate)
       : null
+  const stateWords = [
+    failed ? null : backgroundTaskStateWord(state, say),
+    backgroundTaskStateReason(state, say)
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ')
+  const tokens = block.tokens === undefined ? null : formatContextTokenCount(block.tokens)
   const report = block.summary?.trim() || block.error?.trim() || null
   const commandOutput =
     report !== null && reportsCommandOutput(block, kind) ? nativeChatToolOutputText(report) : null
@@ -68,14 +75,9 @@ export function nativeChatBackgroundTaskRun(
     dotState,
     // Share naming with the live strip so one task cannot appear as two different tasks.
     label: resolveBackgroundTaskName({ id: block.taskId, kind, description: block.label }, say),
-    status: [
-      failed ? null : backgroundTaskStateWord(state, say),
-      backgroundTaskStateReason(state, say),
-      block.tokens === undefined ? null : formatContextTokenCount(block.tokens),
-      duration
-    ]
-      .filter((part): part is string => part !== null)
-      .join(' · '),
+    status: [stateWords, tokens, duration].filter(Boolean).join(' · '),
+    stateWords,
+    tokens,
     duration,
     // Only from the provider's sentence: stdout may mention an exit code it did not have.
     exitCode: exitCodeMatch ? Number(exitCodeMatch[1]) : null,

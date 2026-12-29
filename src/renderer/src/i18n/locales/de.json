@@ -18684,8 +18684,7 @@
             "fileCount_other": "{{value0}} Dateien",
             "databaseCount_one": "{{value0}} Datenbank",
             "databaseCount_other": "{{value0}} Datenbanken",
-            "scanning": "{{value0}} wird durchsucht",
-            "checking": "{{value0}} wird geprüft",
+            "loadingSessions": "Sitzungen werden geladen: {{value0}}",
             "agentCheckedCount_one": "{{agent}}: {{settled}} von {{total}} möglichem Verlaufseintrag geprüft",
             "agentCheckedCount_other": "{{agent}}: {{settled}} von {{total}} möglichen Verlaufseinträgen geprüft",
             "historyRefreshed": "Verlauf aktualisiert"
@@ -19447,9 +19446,6 @@
           "FeatureWallModal": {
             "33dca8bbbe": "Eine kurze Tour durch Orca, Arbeitsablauf für Arbeitsablauf.",
             "3567e147c8": "Orca kennenlernen"
-          },
-          "FeatureWallPreview": {
-            "a666384798": "Außerdem in diesem Arbeitsablauf"
           },
           "FeatureWallRail": {
             "69ea857689": "Abgeschlossen",
@@ -20887,8 +20883,6 @@
           "912e136cd9": "Senden",
           "a743da52ff": "Details ausklappen",
           "a41fb5376e": "Details einklappen",
-          "5ae84475cc": "Ausblenden",
-          "b06e13fcf7": "Agenten ausblenden",
           "0272969e28": "An diesen Agenten senden",
           "justNow": "gerade eben",
           "timeAgo": "vor {{duration}}",
@@ -24414,7 +24408,6 @@
         "paused": "Ziel pausiert",
         "blocked": "Ziel blockiert",
         "limited": "Ziel: Limit erreicht",
-        "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
         "last-check": "Letzte Zielprüfung"
@@ -27398,6 +27391,12 @@
         "addedCount_other": "{{count}} Dateien hinzugefügt",
         "moreFailures": "…und {{count}} weitere"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Schließen",
+        "closeAgent": "Agenten schließen"
+      }
     }
   },
   "dashboardPopout": {
@@ -28136,6 +28135,7 @@
       "sortResultsAriaLabel": "Ergebnisse sortieren: {{value0}}",
       "remoteDisabled": "Die Suche ist auf diesem Computer deaktiviert. Dort die Indexierung von Transkripten aktivieren, um seine Sitzungen zu durchsuchen.",
       "titleOnly": "Die Volltextsuche ist auf diesem Computer deaktiviert. Daher werden nur Sitzungstitel durchsucht.",
+      "listIncomplete": "Die Sitzungsliste wird geladen; die Ergebnisse sind möglicherweise unvollständig.",
       "notReady": "Der Suchindex ist noch nicht bereit. In Kürze erneut versuchen.",
       "noService": "Die Suche ist auf diesem Computer nicht verfügbar. Möglicherweise ist ein Orca-Update oder eine Laufzeitumgebung mit Suchunterstützung erforderlich.",
       "unsupportedAgent": "Dieser Computer unterstützt die Verlaufssuche für den ausgewählten Agenten nicht. Orca dort aktualisieren oder einen anderen Agenten auswählen.",
@@ -31325,44 +31325,6 @@
         "name": "Mit KI ausliefern",
         "description": "Commit- und PR-Entwürfe von KI vorbereiten lassen."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Parallele Orchestrierung von Arbeitsbereichen"
-      },
-      "tile02": {
-        "title": "Terminal auf Ghostty-Niveau"
-      },
-      "tile03": {
-        "title": "GitHub & Linear, nativ integriert"
-      },
-      "tile04": {
-        "title": "Unterstützte CLI-Agenten"
-      },
-      "tile05": {
-        "title": "Integrierter Browser + Designmodus"
-      },
-      "tile06": {
-        "title": "Entfernte Arbeitsbereiche"
-      },
-      "tile07": {
-        "title": "Monaco-Editor, per Drag-and-drop zum Agenten"
-      },
-      "tile08": {
-        "title": "Inline-Review, zurück an den Agenten"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Für die Tastatur gemacht"
-      },
-      "tile11": {
-        "title": "Nutzung & Ratenlimits im Blick"
-      },
-      "tile12": {
-        "title": "PDFs, Bilder, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -31686,7 +31648,7 @@
       "telegram": "Chatte mit dem Bot in Telegram-Gruppen, Foren-Themen und Direktnachrichten.",
       "lark": "Chatte mit dem Bot in Feishu- oder Lark-Gruppen und Direktnachrichten.",
       "title": "Konnektoren",
-      "teams": "Chatte mit dem Assistenten in Microsoft Teams-Kanälen, -Threads und Direktnachrichten."
+      "teams": "Chatte mit dem Bot in Microsoft Teams-Kanälen, -Threads und Direktnachrichten."
     },
     "files": {
       "tab": "Dateien"
@@ -33550,6 +33512,9 @@
       "orca": {
         "only": "Nur {{name}} verbinden",
         "already": "{{workspace}} hat Orca bereits in Slack. Klicke dort auf „Zulassen“, um {{name}} hinzuzufügen.",
+        "first": "Genehmige Orca in Slack, um {{name}} hinzuzufügen. Das ist nur einmal nötig.",
+        "unopened": "Genehmige Orca in Slack, um {{name}} hinzuzufügen.",
+        "declined": "Orca wurde in Slack nicht genehmigt.",
         "waitingDetail": "Schließe den Vorgang in Slack ab. Wenn ein Admin Orca genehmigen muss, komm danach hierher zurück.",
         "continue": "In Slack fortfahren",
         "adding": "{{name}} wird zu Slack hinzugefügt…",
@@ -35567,14 +35532,10 @@
       }
     },
     "workIntro": {
-      "title": "Worker-Agenten und Aufgabenverfolgung sind jetzt optional",
-      "body": "Deine Bots können die Arbeit auch selbst erledigen und Aufgaben sowie Fragen nur im Chat behalten.",
-      "openSettings": "Einstellungen öffnen",
-      "keep": "Unverändert lassen",
-      "exampleRequest": "Login-Fehler beheben",
-      "exampleTask": "Ursache finden und beheben",
-      "exampleWorker": "Login-Problem beheben",
-      "exampleQuestion": "Node 18 entfernen?"
+      "eyebrow": "Neu bei Bots",
+      "title": "Worker-Agenten sind für Bots jetzt optional",
+      "body": "Deine Bots können die Codearbeit selbst erledigen. Auch die Aufgabenverfolgung ist optional.",
+      "openSettings": "Einstellungen öffnen"
     },
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
@@ -35858,8 +35819,12 @@
         "rateLimited": "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",
         "signedOut": "Melde dich bei Orca Cloud an, um Microsoft Teams zu verbinden.",
         "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
-        "unknownBot": "Orca Cloud kennt diesen Assistenten nicht. Versuche es in einer Minute noch einmal.",
-        "otherHost": "Dieser Assistent gehört zu einem anderen Computer. Verbinde ihn dort."
+        "unknownBot": "Orca Cloud kennt diesen Bot nicht. Versuche es in einer Minute noch einmal.",
+        "otherHost": "Dieser Bot gehört zu einem anderen Computer. Verbinde ihn dort.",
+        "ownerSetsUp": "Vorerst kann nur der Eigentümer diesen Bot in Teams einrichten.",
+        "signInBusy": "Auf dem Computer des Eigentümers dieses Bots meldet sich gerade jemand anderes an. Versuche es in ein paar Minuten noch einmal.",
+        "ownerUpdates": "Der Eigentümer dieses Bots muss Orca zuerst aktualisieren.",
+        "signInReplaced": "Deine Anmeldung wurde beendet, weil eine andere für einen Bot dieses Eigentümers begonnen hat. Versuche es in ein paar Minuten noch einmal."
       },
       "status": {
         "attention": "Braucht Aufmerksamkeit",
@@ -35900,7 +35865,7 @@
       },
       "itsMe": {
         "title": "Verbinde dein Microsoft-Konto",
-        "why": "damit deine Assistenten dich in Teams erkennen",
+        "why": "damit deine Bots dich in Teams erkennen",
         "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „It’s me“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
         "again": "Jedes „It’s me“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
         "goBack": "Geh zurück zu Teams und frag noch einmal.",
@@ -35917,6 +35882,12 @@
       "unreadable": {
         "team": "{{name}} kann frühere Nachrichten in {{team}} nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen.",
         "unnamed": "{{name}} kann frühere Nachrichten in einem Team nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen."
+      },
+      "owner": {
+        "signIn": "Melde dich einmal bei Microsoft an, damit {{name}} antworten kann.",
+        "hasTo": "{{owner}} muss sich einmal bei Microsoft anmelden.",
+        "ask": "Bitte {{owner}}, sich einmal bei Microsoft anzumelden. Bis dahin kann {{name}} in Teams nicht antworten.",
+        "unnamed": "Der Eigentümer dieses Bots muss sich einmal bei Microsoft anmelden. Bis dahin kann {{name}} in Teams nicht antworten."
       }
     }
   },
@@ -36029,6 +36000,7 @@
     "contactBot": "Bot",
     "reasoning": "Denkprozess",
     "openInTerminal": "Im Terminal öffnen",
+    "terminalIgnoresModel": "{{agent}} verwendet im Terminal ein eigenes Modell. Deine Auswahl gilt für Chats.",
     "bots": "Bots",
     "models": "Modelle",
     "searchBotsAndModels": "Bots und Modelle suchen",

@@ -1,3 +1,5 @@
+import { hasRuntimeRpcErrorCode } from '../remote-runtime/rpc/runtime-rpc-error-code'
+
 /** Releases that brought an RPC method we have a fallback for. Delete one once older hosts are refused; the type checker then lists its fallbacks. */
 export const HOSTS_BEFORE = {
   v1_4_3: 'v1.4.3',
@@ -11,7 +13,6 @@ export const HOSTS_BEFORE = {
   v1_4_144: 'v1.4.144',
   v1_4_151: 'v1.4.151',
   v1_4_153: 'v1.4.153',
-  v1_4_156: 'v1.4.156',
   v1_4_160: 'v1.4.160',
   v1_4_187: 'v1.4.187',
   v1_4_195: 'v1.4.195',
@@ -39,7 +40,6 @@ export const HOSTS_BEFORE = {
   v1_4_263: 'v1.4.263',
   v1_4_265: 'v1.4.265',
   v1_4_268: 'v1.4.268',
-  v1_4_269: 'v1.4.269',
   v1_4_272: 'v1.4.272',
   v1_4_277: 'v1.4.277',
   v1_4_278: 'v1.4.278',
@@ -55,7 +55,8 @@ export const HOSTS_BEFORE = {
   v1_4_310: 'v1.4.310',
   v1_4_313: 'v1.4.313',
   v1_4_321: 'v1.4.321',
-  v1_4_323: 'v1.4.323'
+  v1_4_323: 'v1.4.323',
+  v1_4_327: 'v1.4.327'
 } as const
 
 export type HostsBefore = (typeof HOSTS_BEFORE)[keyof typeof HOSTS_BEFORE]
@@ -68,4 +69,9 @@ export function isMethodMissing(error: unknown, _before: HostsBefore): boolean {
     'code' in error &&
     error.code === 'method_not_found'
   )
+}
+
+/** Whether a host refuses to serve a call, old or not. A denied teammate, or a server relaying another's refusal, sends the code only as the message. */
+export function isRefusedByHost(error: unknown): boolean {
+  return hasRuntimeRpcErrorCode(error, 'method_not_found')
 }

@@ -1,6 +1,6 @@
 // Each bot's Google setup run as its setup cards read it. One read per bot however many cards it has
 // in the chat; the host's bots-changed notice (sent on every run change) has it read again.
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { useEffect, useSyncExternalStore } from 'react'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -234,7 +234,7 @@ export async function importGoogleSetupKeyOnHost(
     })
     return reply.found ? { found: true } : { found: false, candidates: reply.candidates ?? [] }
   } catch (error) {
-    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_269)) {
+    if (isRefusedByHost(error)) {
       return null
     }
     throw error
