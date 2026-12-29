@@ -275,6 +275,9 @@ export function nativeChatAppearanceStyle(
     ),
     '--chat-estimated-spacing-scale': uiFontSize / 14,
     '--chat-code-font-family': codeFont,
+    ...(appearance.composerMaxLines
+      ? { '--chat-composer-max-lines': appearance.composerMaxLines }
+      : {}),
     ...(appearance.fontFamily
       ? { '--chat-font-family': buildAppFontFamily(appearance.fontFamily) }
       : usesNativeChatSystemFont(settings)

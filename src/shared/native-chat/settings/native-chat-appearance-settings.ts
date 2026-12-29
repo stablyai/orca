@@ -2,6 +2,9 @@ import type { NativeChatSendShortcut } from '../input/composer/native-chat-send-
 import type { NativeChatProviderChoices } from './native-chat-providers'
 import type { PromptSuggestionPredictorConfig } from '../prompt-suggestions/prompt-suggestion-predictor-config'
 
+export const NATIVE_CHAT_COMPOSER_MAX_LINES = [4, 6, 8] as const
+export type NativeChatComposerMaxLines = (typeof NATIVE_CHAT_COMPOSER_MAX_LINES)[number]
+
 export type NativeChatAppearanceSettings = {
   /** Absent: the system UI font while the IDE font is the default, else the IDE font. */
   fontFamily?: string
@@ -13,11 +16,19 @@ export type NativeChatAppearanceSettings = {
   lineHeight?: number
   /** Transcript and composer width; absent = comfortable (46rem). */
   width?: 'comfortable' | 'wide' | 'full'
+  /** Lines the message box grows to before it scrolls; absent = follows the pane's height. */
+  composerMaxLines?: NativeChatComposerMaxLines
   /** Chat contrast, 50–150; absent = 100. */
   contrast?: number
   /** Follow the terminal interface font and theme; absent = false. */
   matchTerminalInterface?: boolean
 }
+
+/** Defaults filled in; an absent `composerMaxLines` stays absent, meaning automatic. */
+export type ResolvedNativeChatAppearanceSettings = Required<
+  Omit<NativeChatAppearanceSettings, 'composerMaxLines'>
+> &
+  Pick<NativeChatAppearanceSettings, 'composerMaxLines'>
 
 export type AgentDefaultSurface = 'chat' | 'terminal'
 
@@ -114,6 +125,7 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'codeFontSize',
   'lineHeight',
   'width',
+  'composerMaxLines',
   'contrast',
   'matchTerminalInterface'
 ])
@@ -165,6 +177,9 @@ export function normalizeNativeChatAppearanceSettings(
     'matchTerminalInterface' in value && value.matchTerminalInterface === true
   const width =
     'width' in value && (value.width === 'wide' || value.width === 'full') ? value.width : undefined
+  const composerMaxLines = NATIVE_CHAT_COMPOSER_MAX_LINES.find(
+    (lines) => 'composerMaxLines' in value && value.composerMaxLines === lines
+  )
   const normalized: NativeChatAppearanceSettings = {
     ...Object.fromEntries(
       Object.entries(value).filter(([key]) => !APPEARANCE_SETTING_KEYS.has(key))
@@ -174,6 +189,7 @@ export function normalizeNativeChatAppearanceSettings(
     ...(codeFontSize !== DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE ? { codeFontSize } : {}),
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
     ...(width ? { width } : {}),
+    ...(composerMaxLines ? { composerMaxLines } : {}),
     ...(contrast !== DEFAULT_NATIVE_CHAT_CONTRAST ? { contrast } : {}),
     ...(matchTerminalInterface ? { matchTerminalInterface } : {})
   }
@@ -182,7 +198,7 @@ export function normalizeNativeChatAppearanceSettings(
 
 export function resolveNativeChatAppearanceSettings(
   value: unknown
-): Required<NativeChatAppearanceSettings> {
+): ResolvedNativeChatAppearanceSettings {
   const normalized = normalizeNativeChatAppearanceSettings(value)
   return {
     fontFamily: normalized?.fontFamily ?? '',
@@ -190,6 +206,7 @@ export function resolveNativeChatAppearanceSettings(
     codeFontSize: normalized?.codeFontSize ?? DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
     width: normalized?.width ?? 'comfortable',
+    composerMaxLines: normalized?.composerMaxLines,
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
     matchTerminalInterface: normalized?.matchTerminalInterface ?? false
   }
