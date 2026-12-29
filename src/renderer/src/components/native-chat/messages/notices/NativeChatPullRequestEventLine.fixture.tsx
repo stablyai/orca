@@ -2,8 +2,8 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import {
   PULL_REQUEST_EVENT_PRESENTATION,
   foldPullRequestEventMessages
-} from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatOpenedPullRequestCard } from '../../tools/pull-requests/NativeChatOpenedPullRequestCard'
 
