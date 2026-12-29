@@ -90,7 +90,7 @@ function OperationLabel({
         </span>
       </span>
       {tail ? (
-        <span className="truncate text-2xs leading-3.5 text-muted-foreground">{tail}</span>
+        <span className="truncate pl-5 text-2xs leading-3.5 text-muted-foreground">{tail}</span>
       ) : null}
     </span>
   )
