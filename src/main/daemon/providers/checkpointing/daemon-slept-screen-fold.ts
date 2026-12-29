@@ -40,7 +40,7 @@ export function sleptScreenOfHeldFiles(
   shell: HeldFilesShell
 ): SleptScreen {
   const screen = old ?? { ...shell, scrollback: '' }
-  const shellPositionAnsi = buildFreshShellViewportBlankingSequence(screen.rows)
+  const shellPositionAnsi = shell.position ?? buildFreshShellViewportBlankingSequence(screen.rows)
   return { ...sleptScreenOf({ ...screen, shellPositionAnsi }), seq: shell.seeded ? -1 : 0 }
 }
 

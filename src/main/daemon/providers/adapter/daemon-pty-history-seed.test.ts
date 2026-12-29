@@ -333,27 +333,39 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     expect(restored.match(/ROW-\d+-/g)).toHaveLength(3000)
   })
 
-  it('keeps old rows and saves new output when the files were only locked at a restart', async () => {
-    const { restart, print, printAndSleep, historyPath } = restartableHost()
-    const pane = { sessionId: 'pane', cols: 80, rows: 24 }
-    await (await restart()).spawn({ ...pane, isNewSession: true })
-    print(Array.from({ length: 3000 }, (_row, i) => `ROW-${i}-\r\n`).join(''))
-    await printAndSleep('FIRST-OUTPUT')
-    // A file held open on Windows can be neither read nor moved.
-    const checkpoint = join(historyPath, getHistorySessionDirName('pane'), 'checkpoint.json')
-    const second = await restart()
-    chmodSync(checkpoint, 0o000)
-    chmodSync(historyPath, 0o500)
-    try {
-      await second.spawn(pane)
-    } finally {
-      chmodSync(historyPath, 0o700)
-      chmodSync(checkpoint, 0o600)
-    }
-    await printAndSleep('SECOND-OUTPUT')
+  it.each([
+    ['stays open', false],
+    ['dies before they are free', true]
+  ])(
+    'keeps old rows and new output of files locked at a restart when the app %s',
+    async (_, appDies) => {
+      const { restart, crashApp, print, printAndSleep, historyPath } = restartableHost()
+      const pane = { sessionId: 'pane', cols: 80, rows: 24 }
+      await (await restart()).spawn({ ...pane, isNewSession: true })
+      print(Array.from({ length: 3000 }, (_row, i) => `ROW-${i}-\r\n`).join(''))
+      await printAndSleep('FIRST-OUTPUT')
+      // A file held open on Windows can be neither read nor moved.
+      const checkpoint = join(historyPath, getHistorySessionDirName('pane'), 'checkpoint.json')
+      const second = await restart()
+      chmodSync(checkpoint, 0o000)
+      chmodSync(historyPath, 0o500)
+      try {
+        await second.spawn(pane)
+      } finally {
+        chmodSync(historyPath, 0o700)
+        chmodSync(checkpoint, 0o600)
+      }
+      const unsaved = Array.from({ length: 1500 }, (_row, i) => `NEW-${i}-`)
+      print(unsaved.map((row) => `${row}\r\n`).join(''))
+      if (appDies) {
+        await crashApp().spawn(pane)
+      }
+      await printAndSleep('SECOND-OUTPUT')
 
-    expect((await (await restart()).spawn(pane)).coldRestore?.scrollback).toMatch(
-      /ROW-0-[^]*ROW-2999-[^]*FIRST-OUTPUT[^]*SECOND-OUTPUT/
-    )
-  })
+      const restored = (await (await restart()).spawn(pane)).coldRestore?.scrollback ?? ''
+      expect(restored).toMatch(/ROW-0-[^]*ROW-2999-[^]*FIRST-OUTPUT[^]*SECOND-OUTPUT/)
+      expect(restored.match(/NEW-\d+-/g)).toEqual(unsaved)
+      expect(restored.match(/ROW-\d+-/g)).toHaveLength(3000)
+    }
+  )
 })

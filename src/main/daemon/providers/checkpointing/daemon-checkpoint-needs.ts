@@ -3,7 +3,13 @@ import type { SleptScreen } from './daemon-slept-screen-fold'
 const FULL_CHECKPOINT_COOLDOWN_MS = 45_000
 
 /** `seeded`: the shell already shows old rows, perhaps not all of them. */
-export type HeldFilesShell = { cwd: string; cols: number; rows: number; seeded: boolean }
+export type HeldFilesShell = {
+  cwd: string
+  cols: number
+  rows: number
+  seeded: boolean
+  position?: string | undefined
+}
 
 /** Which sessions still owe a checkpoint, and of what kind. */
 export class CheckpointNeeds {

@@ -213,6 +213,18 @@ export class DaemonPtyCheckpointPersistence {
       }
     )
     if (take?.snapshot && this.parts.historyManager) {
+      // Nothing of this shell was ever saved, so files on disk hold only what ran before it.
+      const unsaved = take.seq === 1 && this.parts.historyManager.hasWriter(sessionId)
+      if (unsaved && opts.requireContinuityProof) {
+        const { cwd, cols, rows, historySeedShellPosition: position } = take.snapshot
+        const shell = { cwd: cwd ?? '', cols, rows, seeded: false, position }
+        this.parts.needs.heldFiles.set(sessionId, shell)
+        if (!(await this.buildOnHeldFiles(sessionId))) {
+          this.parts.historyManager.suspendSession(sessionId)
+          this.parts.markSessionDirty(sessionId)
+          return { checkpoint: 'unavailable', snapshot: take.snapshot }
+        }
+      }
       // Missing drainedRecords on older daemons cannot mean empty: snapshotting still drained their queue.
       // Teardown records repeat held bytes already emitted; use drainedRecords to avoid replaying them twice.
       const durable = this.parts.historyManager.keepsDamagedFiles(sessionId)
@@ -291,6 +303,10 @@ export class DaemonPtyCheckpointPersistence {
     }
     needs.heldFiles.delete(sessionId)
     needs.lastFullAt.delete(sessionId)
+    if (found.status === 'none' && historyManager.hasWriter(sessionId)) {
+      return true
+    }
+    historyManager.suspendSession(sessionId)
     historyManager.replaceDamagedSession(sessionId, undefined, shell)
     if (!needs.sleptScreens.has(sessionId)) {
       const old = found.status === 'restored' ? coldRestorePayloadFromInfo(found.restoreInfo) : null
