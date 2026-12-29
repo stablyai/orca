@@ -133,7 +133,7 @@ function resolveSingleMemberSelector(
 
 async function listProjectsForMemberSelection(client: RuntimeClient): Promise<Project[]> {
   try {
-    return (await client.call<{ projects: Project[] }>('project.list')).result.projects
+    return (await client.call('project.list')).result.projects
   } catch (error) {
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
       throw new RuntimeClientError(

@@ -7,6 +7,10 @@ import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { ensureActiveOrcaProfile } from '../profile-index-store'
 import { publishSystemResume, publishSystemSuspend } from '../../power/system-power-lifecycle'
 import { desktopConnectorTokenMint } from '../../connector-cloud/connector-token-mint'
+import { readRelayAuthContext } from '../../runtime/mobile-cloud-relay/authentication/relay-auth-context'
+import { exchangeWithAccessTokenRetry } from '../../runtime/mobile-cloud-relay/session-lifecycle/relay-renewal-origin'
+import { DesktopRelayService } from '../../runtime/mobile-cloud-relay/desktop-relay-service'
+import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { readCloudSession, signInCloudSession } from './profile-cloud-session-owner'
 import { readFreshOrcaCloudSession } from './profile-cloud-session-refresh'
 import { forgetAmbiguousRefreshAttempt } from './profile-cloud-refresh-replay-guard'
@@ -181,5 +185,76 @@ describe('cloud session sleep/wake refresh invariants (real wiring)', () => {
     }
     expect(server.familyEndedReason).toBeNull()
     expect(server.refreshLog.filter((e) => e.status === 401)).toHaveLength(0)
+  })
+
+  // A slow clock calls the expired access token fresh, so only the server's 401 can renew it. A
+  // second rotation of the same refresh token would end the sign-in as reuse.
+  it('rotates once for concurrent relay-token 401s on a slow clock, and never loops on a second 401', async () => {
+    const authConfig = server.authConfig()
+    // ast-grep-ignore: test-no-wall-clock -- the session codec compares expiresAt with the live clock
+    seedSignedInProfile(userDataPath, Date.now() + 20 * 60_000)
+    const exchange = (accessToken: string) =>
+      exchangeWithAccessTokenRetry(
+        {
+          endpoint: authConfig.relayTokenEndpoint,
+          accessToken,
+          keypair: {
+            publicKey: new Uint8Array(32),
+            secretKey: new Uint8Array(32),
+            publicKeyB64: ''
+          },
+          fetch
+        },
+        async (rejected) => ({
+          accessToken:
+            (await readRelayAuthContext(authConfig, userDataPath, rejected))?.accessToken ?? null
+        })
+      )
+
+    const authorizations = await Promise.all(['at_gen_1', 'at_gen_1', 'at_gen_1'].map(exchange))
+    expect(authorizations.map(({ relayToken }) => relayToken).sort()).toEqual([
+      'relay_jwt_1',
+      'relay_jwt_2',
+      'relay_jwt_3'
+    ])
+    expect(server.refreshLog).toHaveLength(1)
+
+    // The auth server now refuses every access token.
+    server.nowMs = () => Number.MAX_SAFE_INTEGER
+    const current = await readRelayAuthContext(authConfig, userDataPath)
+    const refused = exchange(current!.accessToken)
+    await expect(refused).rejects.toMatchObject({ statusCode: 401 })
+    expect(server.refreshLog).toHaveLength(1)
+    expect(server.familyEndedReason).toBeNull()
+  })
+
+  // The service drops nothing on the way: otherwise a slow clock keeps presenting the token the
+  // auth server refused, and the computer stays off the relay until its own clock expires it.
+  it('gets the desktop relay service past a refused access token', async () => {
+    // ast-grep-ignore: test-no-wall-clock -- the session codec compares expiresAt with the live clock
+    seedSignedInProfile(userDataPath, Date.now() + 20 * 60_000)
+    const service = new DesktopRelayService({
+      authConfig: server.authConfig(),
+      userDataPath,
+      appVersion: '1.0.0',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the service reads before a control opens.
+      runtimeRpc: {
+        getE2EEKeypair: () => ({
+          publicKey: new Uint8Array(32),
+          secretKey: new Uint8Array(32),
+          publicKeyB64: ''
+        }),
+        getMobileSocketWiring: () => ({}),
+        getRelayRevokeOutbox: () => ({ pendingFor: () => [], pending: () => [] }),
+        getDeviceRegistry: () => ({ listDevices: () => [] }),
+        getBotShareDevices: () => null
+      } as unknown as OrcaRuntimeRpcServer,
+      onStatus: () => {}
+    })
+    cleanups.push(() => service.stop())
+    // No relay answers here, so pairing itself fails; only the token exchange is under test.
+    void service.createPairingRelay('phone').catch(() => {})
+    await vi.waitFor(() => expect(server.relayTokenCount).toBeGreaterThan(0), { timeout: 5_000 })
+    expect(server.refreshLog).toHaveLength(1)
   })
 })

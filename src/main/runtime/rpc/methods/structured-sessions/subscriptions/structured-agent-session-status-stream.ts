@@ -111,8 +111,7 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       const mobile = ctx.clientKind === 'mobile'
       const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
         const base = mobile ? projectMobileStatusSummary(session) : session
-        return ctx.runtime.bots !== undefined &&
-          runsForBot(ctx.runtime.bots, session.sessionId, host)
+        return runsForBot(ctx.runtime.parts.bots.records, session.sessionId, host)
           ? { ...base, keepRunningOnClose: true }
           : base
       }

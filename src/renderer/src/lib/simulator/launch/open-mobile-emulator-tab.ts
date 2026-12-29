@@ -35,11 +35,6 @@ type OpenMobileEmulatorTabOptions = {
   chooseDevice?: boolean
 }
 
-type EmulatorAttachResult = {
-  attached?: boolean
-  info?: EmulatorStreamInfo
-}
-
 function dispatchPrelaunchedSession(worktreeId: string, info: EmulatorStreamInfo): void {
   if (typeof window === 'undefined') {
     return
@@ -146,11 +141,7 @@ export async function openMobileEmulatorTab(
     dispatchManualSimulatorLaunchStarted(worktreeId)
     try {
       // Keep the pane inert during serve-sim startup; expose its stream only after attach confirms readiness.
-      const result = await attachEmulatorOnRuntime<EmulatorAttachResult>(
-        worktreeId,
-        { focus: false },
-        target
-      )
+      const result = await attachEmulatorOnRuntime(worktreeId, { focus: false }, target)
       if (!result.attached || !result.info) {
         throw new Error(
           translate(

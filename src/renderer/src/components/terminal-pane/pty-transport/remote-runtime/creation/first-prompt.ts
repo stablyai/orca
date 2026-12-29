@@ -19,6 +19,9 @@ export type FirstPrompt = {
   launchToken: string | undefined
 }
 
+/** What a create gave back, with the prompt of the launch that ran: after a lost answer that is the first one. */
+export type StartedSession = CreatedSession & { firstPrompt: FirstPrompt | null }
+
 /** Types the prompt in when the launch could not carry it, then ends the launch notice. */
 export function deliverFirstPrompt(
   { agent, launch, plan, launchToken }: FirstPrompt,

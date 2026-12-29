@@ -185,7 +185,7 @@ async function dispatchAsCaller(
 ): Promise<RpcResponse> {
   const methods = await loadLegacyRelayOrchestrationMethods()
   // Attach verified identity because the runtime no longer hosts this legacy terminal.
-  const authority = runtime.orchestrationSshAttachments.register(
+  const authority = runtime.parts.orchestration.orchestrationSshAttachments.register(
     deps.targetId,
     `legacy-relay:${randomUUID()}`,
     {
@@ -197,7 +197,7 @@ async function dispatchAsCaller(
   try {
     // Only exact committed mutations replay after assignment changes; all other calls remain scoped.
     const exactReplay = isExactLegacyRelayCliReplay(runtime, fingerprint, requestId, call, methods)
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     assertLegacyRelayCliScope(db, caller, call, deps.livePane, exactReplay)
     const launchToken = env.ORCA_AGENT_LAUNCH_TOKEN?.trim()
     return await legacyRelayCliDispatcherFor(runtime, methods, METHODS).dispatch(
@@ -219,7 +219,7 @@ async function dispatchAsCaller(
       { signal, authenticatedCallerFingerprint: fingerprint }
     )
   } finally {
-    runtime.orchestrationSshAttachments.release(authority.attachmentId)
+    runtime.parts.orchestration.orchestrationSshAttachments.release(authority.attachmentId)
   }
 }
 

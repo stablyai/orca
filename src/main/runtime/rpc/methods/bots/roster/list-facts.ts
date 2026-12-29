@@ -44,7 +44,7 @@ export async function listedNeedsYouFacts(
 }
 
 export async function listedBotsFacts(runtime: OrcaRuntimeService, legacy: boolean) {
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   return {
     // The agents showing a paired server's prompt, so each row says so without reading its chats.
     ...(db ? { pairedServerAskBotIds: listPairedServerPromptBotIds(db) } : {}),

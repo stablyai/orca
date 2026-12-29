@@ -133,12 +133,12 @@ export async function projectWorkerListFleet(
     signal?: AbortSignal
   }
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const now = Date.now()
   const statuses = await confirmRestingAgents(
     runtime,
     rows,
-    runtime.getOrchestrationFleetAgentStatusSnapshot(),
+    runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot(),
     now
   )
   await ensureSessionWorkerRecords(runtime, rows)

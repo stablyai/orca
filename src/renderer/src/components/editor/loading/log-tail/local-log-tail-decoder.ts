@@ -14,6 +14,8 @@ export class LocalLogTailDecoder {
   private fileIdentity: string
   private readonly decoder = new TextDecoder('utf-8')
   private lineCarry = ''
+  // Why from reads only: re-encoding the snapshot need not give the file's bytes (BOM, bad UTF-8).
+  private tail: string | undefined
 
   constructor(snapshotContent: string, fileIdentity: string) {
     const lastCompleteLineEnd = snapshotContent.lastIndexOf('\n') + 1
@@ -31,6 +33,10 @@ export class LocalLogTailDecoder {
     return this.fileIdentity
   }
 
+  get expectedTail(): string | undefined {
+    return this.tail
+  }
+
   apply(result: LocalLogTailReadResult): LocalLogTailDecodeResult {
     if (result.reset) {
       return { kind: 'reset' }
@@ -41,6 +47,7 @@ export class LocalLogTailDecoder {
 
     this.byteOffset = result.nextByteOffset
     this.fileIdentity = result.fileIdentity
+    this.tail = result.tail
     const decoded = this.decoder.decode(decodeBase64Bytes(result.contentBase64), { stream: true })
     const chunkLineEnd = decoded.lastIndexOf('\n') + 1
     const previousCarryLength = this.lineCarry.length
