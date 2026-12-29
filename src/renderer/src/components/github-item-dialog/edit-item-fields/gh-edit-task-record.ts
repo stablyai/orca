@@ -9,7 +9,7 @@ export function isTrackedEdit(item: GitHubWorkItem, source: TaskSourceContext | 
   const state = useAppStore.getState()
   const cache = state.githubTaskCache
   const binding = cache?.capture(getWorkItemRepo(state.repos, item), source)
-  return !!binding && item.type === 'issue' && cache.canTrack(binding, item)
+  return !!binding && item.type === 'issue' && cache.current(binding)
 }
 /** Starts a dialog edit; the record (or the untracked publisher) owns every Tasks copy it touches. */
 export function beginEdit(

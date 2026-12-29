@@ -9682,7 +9682,6 @@
         "AgentsPane": {
           "d83834f5e6": "インストールされている Agent を検出しています…",
           "024bd95089": "Agent",
-          "e8da2af684": "インストール可能",
           "ed3e110e61": "検出済み",
           "02e0143be5": "インストール済み",
           "f9f127d664": "実行ファイル、起動引数、環境をカスタマイズします。",
@@ -28741,6 +28740,10 @@
       "sharedWindowsHistory": "選択中のアカウントで Codex を安全に再起動できません。もう一度「再起動」を選ぶか、新しい Codex ペインを開いてください。",
       "title": "Codex アカウントを切り替えました",
       "keepOld": "以前のまま",
+      "heldProgram": "{{workspace}} のターミナルで {{program}} が実行中です。何も停止していません。",
+      "heldShell": "{{workspace}} のターミナルで別のプログラムまたはシェルがまだ実行中です。何も停止していません。",
+      "heldTitleMany": "{{count}} 個のターミナルは再起動されませんでした",
+      "heldMany": "別のプログラムまたはシェルがまだ実行中です。何も停止していません。",
       "cancel": "キャンセル",
       "restarting": "再起動しています…",
       "restartAllCount": "すべて再起動 ({{count}})",
@@ -29009,6 +29012,7 @@
       "runFailed": "セットアップを開始できませんでした。",
       "changedAgain": "セットアップは実行されませんでした。確認した後に、このワークスペースの orca.yaml が再度変更されています。",
       "checkFailed": "セットアップは実行されませんでした。Orca が {{repo}} のセットアップを確認できませんでした。",
+      "unreadable": "{{repo}} の orca.yaml のセットアップは実行されませんでした。ファイルが壊れているか、読み取れません。",
       "hostUnsupported": "承認しました。既存のワークスペースでセットアップを実行するには、ワークスペースのホストの Orca を更新してください。",
       "reviewAction": "セットアップを確認",
       "branchDiffersTitle": "このワークスペースのブランチには異なるセットアップコマンドがあります",
@@ -30338,7 +30342,7 @@
     "compat": {
       "compatible": "ランタイムのクライアントとサーバーは互換性があります。",
       "clientTooOld": "この Orca クライアントは古すぎるため、選択したサーバーに接続できません。このマシンの Orca を更新してください。クライアントのプロトコルは {{clientProtocol}}、サーバーが要求するクライアントのプロトコルは {{requiredProtocol}} です。",
-      "serverTooOld": "選択した Orca サーバーは古すぎるため、このクライアントと互換性がありません。サーバーの Orca を更新してください。サーバーのプロトコルは {{serverProtocol}}、クライアントが要求するサーバーのプロトコルは {{requiredProtocol}} です。"
+      "serverTooOld": "このアプリには、{{host}} に新しいバージョンの Orca が必要です。そのコンピューターで orca.dev/download を開き、古いバージョンに上書きして Orca をインストールしてください。それまで、そこで実行中のものはそのまま動き続けます。"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "ペアリングコードが無効です。orca://pair?... 形式の URL または生のペアリングデータが必要です。",

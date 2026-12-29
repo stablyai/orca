@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { Terminal } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -112,7 +113,7 @@ export const AgentLaunchPicker = memo(
     worktreeId?: string
     value?: AgentPickerDraft
     draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
-    agent: AgentPickerEntry['agent'] | null
+    agent: string | null
     disabled?: boolean
     /** Agents only: no models, effort or Open as. */
     setupDisabled?: boolean
@@ -176,7 +177,6 @@ export const AgentLaunchPicker = memo(
       [open, getPendingEntries]
     )
     const leading = choices?.filter((choice) => choice.leading).length ?? 0
-    // Why: typing on the closed trigger opens the menu with that key already in the search field.
     const { initialQuery, setInitialQuery, loadingRows, onLoadingKeyDown } =
       useAgentLaunchPickerTypedQuery()
     const [placement, setPlacement] = useState<AgentLaunchPickerPlacement>()
@@ -194,42 +194,42 @@ export const AgentLaunchPicker = memo(
       [onOpenChange, leading, getPendingEntries, setInitialQuery]
     )
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
+    const tuiAgent = agent && isTuiAgent(agent) ? agent : null
     const observedEntries = useAgentLaunchPickerInventory(
       worktreeId,
       model,
       (open || Boolean(LaunchDefaultsFields)) && !setupDisabled && !suppliedEntries,
-      (open ? selected : undefined) ?? agent ?? undefined,
+      (open ? selected : undefined) ?? tuiAgent ?? undefined,
       chip ? 'chat' : 'configured',
       closedAgentPickerReads(chip, !setupDisabled && triggerLabel === undefined, value)
     )
     const entries = suppliedEntries ?? observedEntries
-    const ownsCatalog = suppliedEntries !== undefined
     const selectAgent = useCallback(
       (next: AgentPickerEntry['agent']) => {
         setSelected(next)
-        if (ownsCatalog) {
+        if (suppliedEntries !== undefined) {
           onCatalogOpen?.(next)
         }
       },
-      [ownsCatalog, onCatalogOpen]
+      [suppliedEntries, onCatalogOpen]
     )
     const runLaunch = useCallback<ComponentProps<typeof AgentLaunchPickerMenu>['runLaunch']>(
       (row, draft, entry) =>
-        onPick(
-          row.agent,
-          draft,
-          entry,
-          // Re-selecting an agent preserves the form's surface; a new chat row chooses Chat.
-          !draft && row.agent !== agent && row.kind === 'chat' ? 'chat' : undefined
-        ),
+        isTuiAgent(row.agent)
+          ? onPick(
+              row.agent,
+              draft,
+              entry,
+              !draft && row.agent !== agent && row.kind === 'chat' ? 'chat' : undefined
+            )
+          : false,
       [onPick, agent]
     )
-    const catalogAgent = open && suppliedEntries ? (agent ?? undefined) : undefined
     useEffect(() => {
-      if (catalogAgent) {
-        onCatalogOpen?.(catalogAgent)
+      if (open && suppliedEntries && tuiAgent) {
+        onCatalogOpen?.(tuiAgent)
       }
-    }, [catalogAgent, onCatalogOpen])
+    }, [open, suppliedEntries, tuiAgent, onCatalogOpen])
     const entry = entries.find((entry) => entry.agent === agent)
     const draft = entry
       ? ((value?.agent === entry.agent ? value : undefined) ??
@@ -278,7 +278,6 @@ export const AgentLaunchPicker = memo(
     )
     const close = useCallback(() => setOpen(false), [setOpen])
     useEffect(() => AgentLaunchPickerPopupBody.preload(), [])
-    // Why: with no entries the setup dropdown has nothing to search and renders blank.
     const searchable = setupDisabled || entries.length > 0
     const zeroReady =
       !pending && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
@@ -299,7 +298,7 @@ export const AgentLaunchPicker = memo(
     const defaultChoice =
       triggerLabel !== undefined && (!chip || Boolean(triggerIcon))
         ? null
-        : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
+        : (tuiAgent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
       <div className={chip ? 'min-w-0 max-w-full' : 'min-w-0 space-y-2'}>
         <DropdownMenu open={open} onOpenChange={setOpen} modal={!chip}>
@@ -408,7 +407,7 @@ export const AgentLaunchPicker = memo(
                   entries={entries}
                   pendingEntries={pendingEntries}
                   pending={Boolean(getPendingEntries)}
-                  agent={agent}
+                  agent={tuiAgent}
                   value={value}
                   draftForEntry={draftForEntry}
                   draftScope={draftScope ?? ownDraftScope}

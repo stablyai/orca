@@ -32,6 +32,9 @@ function preferencesForWorkspace(state: AppState, workspace: ProspectiveWorkspac
     disabledTuiAgents: state.settings?.disabledTuiAgents,
     ...(state.settings?.agentLaunchChoices !== undefined
       ? { agentLaunchChoices: state.settings.agentLaunchChoices }
+      : {}),
+    ...(state.settings?.customCliAgents !== undefined
+      ? { customCliAgents: state.settings.customCliAgents }
       : {})
   }
   const host = parseExecutionHostId(resolveAgentLaunchOwner(state, workspace).executionHostId)
@@ -180,7 +183,8 @@ export function useHostAgentMenuSettings(
       {
         defaultTuiAgent: desktopSettings?.defaultTuiAgent,
         disabledTuiAgents: desktopSettings?.disabledTuiAgents,
-        agentLaunchChoices: desktopSettings?.agentLaunchChoices
+        agentLaunchChoices: desktopSettings?.agentLaunchChoices,
+        customCliAgents: desktopSettings?.customCliAgents
       },
       snapshot
     )
@@ -191,6 +195,7 @@ export function useHostAgentMenuSettings(
       preferences.agentDefaultArgs,
       preferences.agentPermissionDefault,
       preferences.agentPermissionOverrides,
+      preferences.customCliAgents,
       snapshot === null,
       isInheritedAgentLaunchPreferences(preferences)
     ] as const
@@ -202,6 +207,7 @@ export function useHostAgentMenuSettings(
     agentDefaultArgs,
     agentPermissionDefault,
     agentPermissionOverrides,
+    customCliAgents,
     pending,
     inherited
   ] = useAppViewExternalStore(
@@ -226,6 +232,7 @@ export function useHostAgentMenuSettings(
       agentDefaultArgs,
       agentPermissionDefault,
       agentPermissionOverrides,
+      customCliAgents,
       agentCmdOverrides: {},
       agentDefaultEnv: {},
       nativeChatSessionOptions: {},

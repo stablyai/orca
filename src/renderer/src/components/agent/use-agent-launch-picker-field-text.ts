@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import type {
   AgentPickerDraft,
@@ -20,7 +21,7 @@ import {
 type LaunchSummary = { model?: string; options: string[]; parts: string[] }
 
 type ShownPick = {
-  agent: AgentPickerEntry['agent'] | null
+  agent: string | null
   entry: AgentPickerEntry | undefined
   surface: AgentPickerSurface | undefined
   chip: boolean
@@ -88,23 +89,19 @@ function fieldText(
   t: Translate
 ): FieldText {
   const selectLabel = t('agentPicker.select', 'Select agent')
-  // A form field shows the surface at its right edge, so the agent name stays plain.
   const surfaceAside = chip || labelOverride !== undefined || !agent ? undefined : surface
-  const agentLabel = agent
-    ? surfaceAside
-      ? (entry?.label ?? getAgentLabel(agent))
-      : surface === 'terminal'
+  const baseLabel = entry?.label ?? (agent ? getAgentLabel(agent) : selectLabel)
+  const agentLabel = !agent
+    ? (emptyLabel ?? selectLabel)
+    : surfaceAside
+      ? baseLabel
+      : surface === 'terminal' && isTuiAgent(agent)
         ? rowLabel({ kind: 'cli', agent }, t)
         : surface === 'chat'
-          ? `${entry?.label ?? getAgentLabel(agent)} ${t('agentPicker.chatTag', '(Chat)')}`
-          : (entry?.label ?? getAgentLabel(agent))
-    : (emptyLabel ?? selectLabel)
-  // The pill leads with the model, as a chat's does, and says when it opens a terminal instead.
+          ? `${baseLabel} ${t('agentPicker.chatTag', '(Chat)')}`
+          : baseLabel
   const terminalPill = chip && agent && labelOverride === undefined && surface === 'terminal'
-  const label =
-    labelOverride ??
-    (terminalPill ? (summary.model ?? entry?.label ?? getAgentLabel(agent)) : agentLabel)
-  const inTerminal = t('agentPicker.inTerminal', 'in terminal')
+  const label = labelOverride ?? (terminalPill ? (summary.model ?? baseLabel) : agentLabel)
   const detail = labelOverride
     ? overrideDetail
     : terminalPill
@@ -115,7 +112,7 @@ function fieldText(
   const spokenName =
     label === selectLabel
       ? selectLabel
-      : `${selectLabel}, ${[label, detail].filter(Boolean).join(' ')}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : terminalPill ? `, ${inTerminal}` : ''}`
+      : `${selectLabel}, ${[label, detail].filter(Boolean).join(' ')}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : terminalPill ? `, ${t('agentPicker.inTerminal', 'in terminal')}` : ''}`
   return { label, detail, spokenName, surfaceAside, terminalPill: Boolean(terminalPill) }
 }
 
