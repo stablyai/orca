@@ -3,6 +3,7 @@ import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { checkDroidSettings, readDroidSettings } from './agent-model-catalog-droid-settings'
 import {
   openLocalRegularFile,
   readLocalFileBounded
@@ -10,6 +11,7 @@ import {
 import {
   copilotSettingsMayPickModel,
   cursorCliConfigMayPickModel,
+  droidSettingsMayPickModel,
   ompSettingsMayPickModel,
   openCodeAgentFileMayPickModel,
   openCodeConfigMayPickModel,
@@ -29,21 +31,23 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-async function isProjectRoot(dir: string): Promise<boolean> {
+async function isProjectRoot(dir: string, signal?: AbortSignal): Promise<boolean> {
   const git = join(dir, '.git')
   try {
     const entry = await stat(git)
+    signal?.throwIfAborted()
     return entry.isFile() || (await exists(join(git, 'HEAD')))
   } catch {
     return false
   }
 }
 
-async function projectConfigDirectories(cwd: string): Promise<string[]> {
+async function projectConfigDirectories(cwd: string, signal?: AbortSignal): Promise<string[]> {
   const chain: string[] = []
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    signal?.throwIfAborted()
     chain.push(dir)
-    if (await isProjectRoot(dir)) {
+    if (await isProjectRoot(dir, signal)) {
       return chain
     }
     if (dirname(dir) === dir) {
@@ -86,6 +90,12 @@ const OPENCODE_PROJECT_MODEL_LAYERS: ProjectModelLayers = {
 }
 
 const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
+  droid: {
+    files: files(
+      ['.factory/settings.json', '.factory/settings.local.json'],
+      droidSettingsMayPickModel
+    )
+  },
   opencode: OPENCODE_PROJECT_MODEL_LAYERS,
   opencode2: OPENCODE_PROJECT_MODEL_LAYERS,
   // OMP also merges other agents' project settings.
@@ -256,6 +266,33 @@ export async function workspaceMayOverrideDefaultModel(input: {
   const layers = PROJECT_MODEL_LAYERS[input.agent]
   if (!layers) {
     return true
+  }
+  if (input.agent === 'droid') {
+    return checkDroidSettings(
+      input.workspacePath,
+      async (signal) => {
+        const home = input.accountHomePath ? resolve(input.accountHomePath) : null
+        for (const dir of await projectConfigDirectories(input.workspacePath, signal)) {
+          for (const file of layers.files) {
+            if (dir === home && file.path === '.factory/settings.json') {
+              continue
+            }
+            try {
+              const text = await readDroidSettings(join(dir, file.path), signal)
+              if (file.mayPickModel(text)) {
+                return true
+              }
+            } catch (error) {
+              if (!isDefinitiveAbsence(error)) {
+                return true
+              }
+            }
+          }
+        }
+        return false
+      },
+      true
+    )
   }
   const dirs = layers.wholeAncestry
     ? ancestry(input.workspacePath)
