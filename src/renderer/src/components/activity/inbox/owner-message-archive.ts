@@ -153,7 +153,8 @@ export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArch
         (page) => {
           wanted.current = loadedCount + page.messages.length
           setLoaded((held) => {
-            if (held?.messages.at(-1) !== oldest) {
+            const last = held?.messages.at(-1)
+            if (!held || last?.id !== oldest.id || last.closedAt !== oldest.closedAt) {
               return held
             }
             const ids = new Set(held.messages.map((message) => message.id))
@@ -161,10 +162,13 @@ export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArch
             return { messages, more: page.truncated }
           })
         },
-        (error: unknown) => console.warn('Failed to read archived agent messages:', error)
+        (error: unknown) =>
+          void toast.error(t('activityInbox.archiveReadFailed', "Couldn't read the archive."), {
+            description: errorMessage(error)
+          })
       )
       .finally(() => setShowingOlder(false))
-  }, [host, loadedCount, oldest])
+  }, [host, loadedCount, oldest, t])
 
   const failDelete = useCallback(
     (error: unknown) =>
