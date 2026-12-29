@@ -238,9 +238,7 @@ export async function serveSelectedOrcadRuntime(options: {
     }))
   if (selection.kind === 'orcad') {
     // Exit 3 waits for the profile owner; orcad’s exit 78 would count against the crash brake.
-    const refusal = options.args.supervise
-      ? await refuseIfProfileServed(options.args, options.userDataPath)
-      : null
+    const refusal = await refuseIfProfileServed(options.args, options.userDataPath)
     if (refusal !== null) {
       return refusal
     }
