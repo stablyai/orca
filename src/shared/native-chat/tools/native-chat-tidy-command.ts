@@ -59,22 +59,26 @@ function withoutLeadingAssignment(text: string): string {
   if (!name) {
     return text
   }
-  let depth = 0
+  const outerQuotes: (string | null)[] = []
   let quote: string | null = null
   let at = name[0].length
   for (; at < text.length; at++) {
     const char = text[at]!
     if (char === '\\' && quote !== "'") {
       at++
+    } else if (quote === '"' && char === '$' && text[at + 1] === '(') {
+      outerQuotes.push(quote)
+      quote = null
+      at++
     } else if (quote) {
       quote = char === quote ? null : quote
     } else if (char === '"' || char === "'" || char === '`') {
       quote = char
     } else if (char === '(') {
-      depth++
+      outerQuotes.push(null)
     } else if (char === ')') {
-      depth = Math.max(0, depth - 1)
-    } else if (depth === 0 && /[\s;&|]/.test(char)) {
+      quote = outerQuotes.pop() ?? null
+    } else if (outerQuotes.length === 0 && /[\s;&|]/.test(char)) {
       break
     }
   }

@@ -12,6 +12,17 @@ describe('nativeChatTidyCommand', () => {
   })
 
   it.each([
+    ['OUT="$(rg "foo bar" src)" pnpm test', 'pnpm test'],
+    // Nothing runs after the assignment, so the whole line stays.
+    ['OUT="$(rg "foo bar" src)"', 'OUT="$(rg "foo bar" src)"']
+  ])(
+    'reads a double-quoted command substitution as part of the assigned value: %s',
+    (command, shown) => {
+      expect(nativeChatTidyCommand(command)).toBe(shown)
+    }
+  )
+
+  it.each([
     ['NODE_ENV=production \\\n  pnpm build', 'pnpm build'],
     ['export NODE_ENV=production \\\r\n  pnpm build', 'pnpm build']
   ])('reads past an assignment continued onto the next line: %j', (command, shown) => {
