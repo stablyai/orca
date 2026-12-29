@@ -69,11 +69,13 @@ export type WorkspaceDeleteLoss =
   | { kind: 'known'; changeCount: number; ignoredFiles: AtRiskLocalFiles | null }
 
 export function isFolderWorkspaceRemoval(row: Worktree): boolean {
-  // Task Folders use the same instance suffix but check out their members under a separate root.
+  // Task Folders share the instance suffix but check out members under a separate root, and a recipe
+  // environment is destroyed with its workspace.
   return (
     folderIdOfSelector(row.worktreeId) !== undefined ||
     (row.workspaceKind === 'git' &&
       row.isMainWorktree === false &&
+      row.recipeEnvironment === undefined &&
       row.branch === '' &&
       isFolderWorkspaceInstanceId(row.worktreeId) &&
       Boolean(row.path) &&
