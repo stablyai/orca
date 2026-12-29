@@ -277,6 +277,16 @@ export function reconcileRemoteCodexState(
   if (payload.subagents) {
     seedCodexSubagentRoster(roster, payload.subagents, remoteRosterAuthority?.relaySession)
   }
+  // A working aggregate rules out waits only among children this relay has observed.
+  if (remoteRosterAuthority?.rosterShed && payload.state === 'working' && payload.mainAgent) {
+    for (const child of roster.values()) {
+      if (child.reportedBy === remoteRosterAuthority.relaySession && child.state === 'waiting') {
+        child.state = 'working'
+        child.openQuestion = undefined
+        child.questionDigest = undefined
+      }
+    }
+  }
   // Polls restate the last hook's child attribution, so agentId does not narrow the guest's roster.
   if (!eventName && payload.mainAgent && remoteRosterAuthority) {
     pruneCodexRosterFromRemotePoll(roster, payload, remoteRosterAuthority)
@@ -292,7 +302,12 @@ export function reconcileRemoteCodexState(
       payload.toolName,
       payload.mainAgent?.state
     )
-    if (eventName === 'SessionStart' || (eventName === 'Stop' && !payload.subagents)) {
+    if (
+      eventName === 'SessionStart' ||
+      (eventName === 'Stop' &&
+        !payload.subagents &&
+        (!remoteRosterAuthority?.rosterShed || payload.state === 'done'))
+    ) {
       roster.clear()
     }
     if (leadState) {
@@ -319,7 +334,13 @@ export function reconcileRemoteCodexState(
   if (!lead) {
     return payload
   }
-  const resolution = resolveCodexPaneStatus(state, paneKey, lead)
+  const folded = resolveCodexPaneStatus(state, paneKey, lead)
+  // On reconnect the guest may know about siblings absent from the partial roster.
+  const resolution =
+    remoteRosterAuthority?.rosterShed &&
+    (payload.state === 'waiting' || (payload.state === 'working' && folded.stateName === 'done'))
+      ? { stateName: payload.state, workingMode: payload.workingMode }
+      : folded
   // Child hooks often omit root prompts; keep the last label across relay restarts.
   const prompt =
     agentId && payload.prompt.length === 0 && previous?.agentType === 'codex'

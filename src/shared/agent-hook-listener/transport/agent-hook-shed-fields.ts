@@ -8,7 +8,7 @@ import type { ParsedAgentStatusPayload } from '../../agent-status/contracts/agen
 
 /** Mark fields shed to fit a frame so receivers distinguish truncation from clearing; rosters include a digest. */
 export const AGENT_HOOK_SHED_FIELDS_KEY = 'shedFields' as const
-const WAITING_CHILD = 'subagents:wait:'
+const CHILD_STATUS_PREFIX = 'subagents:child:'
 const AGENT_HOOK_SHED_SUBAGENTS_DIGEST_PREFIX = 'subagents:sha256:'
 
 function subagentRosterDigest(subagents: readonly AgentSubagentSnapshot[]): string {
@@ -32,10 +32,10 @@ export function createShedSubagentsField(
   subagents: readonly AgentSubagentSnapshot[],
   childId?: string
 ): string {
-  // The envelope already identifies the asking child. Retain its request even if no roster fits.
+  // A sibling can keep the pane waiting while this child asks or resumes.
   const child = childId && subagents.find((entry) => entry.id === childId)
-  if (child && child.state === 'waiting' && child.lastWaitAt !== undefined) {
-    return `${WAITING_CHILD}${child.startedAt}:${child.lastWaitAt}`
+  if (child && (child.state === 'waiting' || child.state === 'working')) {
+    return `${CHILD_STATUS_PREFIX}${child.state}:${child.startedAt}:${child.lastWaitAt ?? ''}`
   }
   return `${AGENT_HOOK_SHED_SUBAGENTS_DIGEST_PREFIX}${subagentRosterDigest(subagents)}`
 }
@@ -47,7 +47,7 @@ export function hasShedSubagentsField(shedFields: unknown): boolean {
     shedFields.some(
       (field) =>
         typeof field === 'string' &&
-        (field.startsWith(WAITING_CHILD) ||
+        (field.startsWith(CHILD_STATUS_PREFIX) ||
           field.startsWith(AGENT_HOOK_SHED_SUBAGENTS_DIGEST_PREFIX))
     )
   )
@@ -75,21 +75,24 @@ function hasMatchingTurnIdentity(
   )
 }
 
-function waitingChild(shed: readonly unknown[], id: string): AgentSubagentSnapshot | undefined {
-  const marker = shed.find((field) => typeof field === 'string' && field.startsWith(WAITING_CHILD))
-  if (typeof marker !== 'string' || id.length > AGENT_SUBAGENT_ID_MAX_LENGTH) {
+function readShedChild(shed: readonly unknown[], id: string): AgentSubagentSnapshot | undefined {
+  const marker = shed.find(
+    (field) => typeof field === 'string' && field.startsWith(CHILD_STATUS_PREFIX)
+  )
+  if (typeof marker !== 'string' || !id || id.length > AGENT_SUBAGENT_ID_MAX_LENGTH) {
     return undefined
   }
-  const parts = /^(\d{1,16}):(\d{1,16})$/.exec(marker.slice(WAITING_CHILD.length))
+  const parts = /^(working|waiting):(\d{1,16}):(\d{0,16})$/.exec(
+    marker.slice(CHILD_STATUS_PREFIX.length)
+  )
   if (!parts) {
     return undefined
   }
-  const startedAt = Number(parts[1])
-  const lastWaitAt = Number(parts[2])
+  const startedAt = Number(parts[2])
+  const lastWaitAt = parts[3] ? Number(parts[3]) : undefined
   return Number.isSafeInteger(startedAt) &&
-    Number.isSafeInteger(lastWaitAt) &&
-    lastWaitAt >= startedAt
-    ? { id, state: 'waiting', startedAt, lastWaitAt }
+    (lastWaitAt === undefined || (Number.isSafeInteger(lastWaitAt) && lastWaitAt >= startedAt))
+    ? { id, state: parts[1] === 'working' ? 'working' : 'waiting', startedAt, lastWaitAt }
     : undefined
 }
 
@@ -103,9 +106,9 @@ export function restoreShedStatusFields(
   if (payload.subagents || !Array.isArray(shedFields) || shedFields.length === 0) {
     return payload
   }
-  if (childId && payload.agentType === 'codex' && payload.state === 'waiting') {
-    const child = waitingChild(shedFields, childId)
-    if (child) {
+  if (childId && payload.agentType === 'codex' && payload.state !== 'done') {
+    const child = readShedChild(shedFields, childId.trim())
+    if (child && (child.state === 'working' || payload.state === 'waiting')) {
       return { ...payload, subagents: [child] }
     }
   }

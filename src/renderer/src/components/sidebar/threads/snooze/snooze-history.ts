@@ -33,6 +33,14 @@ export function nextSnoozeRevision(record: SavedThread): number {
 }
 
 function currentPrompt(row: SavedThread, prior: SavedThread): boolean {
+  if (row.sentAt !== undefined && prior.sentAt !== undefined) {
+    if (row.sentAt !== prior.sentAt) {
+      return row.sentAt > prior.sentAt
+    }
+    if (prior.promptId && (!row.promptId || hasChangedPrompt(row, prior))) {
+      return false
+    }
+  }
   if (
     row.promptAt !== undefined &&
     prior.promptAt !== undefined &&
@@ -45,8 +53,8 @@ function currentPrompt(row: SavedThread, prior: SavedThread): boolean {
 
 // A message can join an existing turn while the same session has two history keys.
 export function hasNewMessage(row: SavedThread, prior: SavedThread): boolean {
-  const localOnly = prior.promptId && prior.promptAt === undefined && prior.sentAt === undefined
-  if (!localOnly && row.sentAt !== undefined && row.sentAt !== prior.sentAt) {
+  const localOnly = prior.promptId && prior.promptAt === undefined
+  if (!localOnly && row.sentAt !== undefined) {
     return row.sentAt > (prior.sentAt ?? prior.promptAt ?? prior.at)
   }
   return currentPrompt(row, prior) && hasChangedPrompt(row, prior)
@@ -68,19 +76,20 @@ export function snoozeAfterMessage(
 }
 
 export function messageFields(row: SavedThread, prior?: SavedThread) {
-  const sentAt = row.sentAt === undefined ? prior?.sentAt : Math.max(row.sentAt, prior?.sentAt ?? 0)
   // Replays can omit the interaction key or carry a prompt older than the saved row.
   const latest =
     prior && (!currentPrompt(row, prior) || (!row.promptId && row.sentAt === undefined))
       ? prior
       : row
-  // A stamped host prompt is only needed to match an initial client-side observation.
-  if (latest === row && row.sentAt !== undefined) {
-    return { sentAt, promptId: undefined, promptAt: undefined, promptInteractionId: undefined }
-  }
   const promptId = latest.promptId
-  const promptInteractionId =
-    latest.promptInteractionId ??
-    (promptId === prior?.promptId ? prior?.promptInteractionId : undefined)
-  return { sentAt, promptId, promptAt: latest.promptAt, promptInteractionId }
+  // Byte-only restatements cannot erase a host clock already learned for this submission.
+  const changed = prior && hasChangedPrompt(latest, prior)
+  const same = prior && promptId === prior.promptId && !changed
+  return {
+    sentAt: latest.sentAt ?? (changed ? undefined : prior?.sentAt),
+    promptId,
+    promptAt: latest.promptAt ?? (same ? prior.promptAt : undefined),
+    promptInteractionId:
+      latest.promptInteractionId ?? (same ? prior.promptInteractionId : undefined)
+  }
 }

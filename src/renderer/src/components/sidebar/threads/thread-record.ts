@@ -46,7 +46,7 @@ export type SavedThread = {
   turn?: number
   /** When a person last sent it a message; its host may not say. */
   sentAt?: number
-  /** Only hosts without submission clocks need a prompt identity. */
+  /** Links prompts observed locally to later host status updates. */
   promptId?: string
   promptAt?: number
   promptInteractionId?: string

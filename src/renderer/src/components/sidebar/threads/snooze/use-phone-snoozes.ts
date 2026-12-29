@@ -70,6 +70,7 @@ export function usePhoneSnoozes(
         before.snoozedFault === record.snoozedFault &&
         before.snoozedWorkers === record.snoozedWorkers &&
         before.promptId === record.promptId &&
+        (before.promptAt === undefined) === (record.promptAt === undefined) &&
         before.promptInteractionId === record.promptInteractionId &&
         before.sentAt === record.sentAt &&
         before.agent === record.agent

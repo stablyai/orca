@@ -14,7 +14,7 @@ function learnedProvider(before: SavedThread, row: SavedThread): boolean {
     !row.chat &&
     (!before.provider || (before.provider === row.provider && before.key === row.key)) &&
     !!row.provider &&
-    !!before.turn &&
+    (!!before.turn || (!!before.provider && before.at > 0)) &&
     before.pane === row.pane &&
     before.host === row.host &&
     before.workspace === row.workspace &&
