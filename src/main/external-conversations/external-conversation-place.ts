@@ -68,7 +68,7 @@ export function conversationPlaceLabel(
     case 'imessage':
     case 'lark':
     case 'teams':
-      // Slack & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage and Teams show an icon only.
+      // Slack, Teams & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows an icon only.
       return null
     case 'telegram': {
       if (place.kind === 'direct_message') {
@@ -93,11 +93,16 @@ export function conversationPlaceLabel(
   }
 }
 
+type CloudNamedSource = 'slack' | 'discord' | 'teams'
+
+const isCloudNamed = (source: ConnectorSource): source is CloudNamedSource =>
+  source === 'slack' || source === 'discord' || source === 'teams'
+
 function needsAsyncLookup(source: ConnectorSource, place: ConnectorAsker['place']): boolean {
   if (source === 'lark') {
     return true
   }
-  return (source === 'slack' || source === 'discord') && isChannelPlace(place)
+  return isCloudNamed(source) && isChannelPlace(place)
 }
 
 /** Named once: uses delivery data first, falling back to an async cached lookup when needed. */
@@ -198,17 +203,17 @@ export class PlaceNameCache {
   }
 }
 
-/** Caches cloud channel lookups (Slack & Discord) with TTL, in-flight dedup, and 5-minute negative caching. */
+/** Caches cloud channel lookups (Slack, Discord & Teams) with TTL, in-flight dedup, and 5-minute negative caching. */
 export function createCachedCloudPlaceNamer(
   getResolver: () => ConnectorRefResolver | null,
   now: () => number = Date.now
 ): ConversationPlaceNamer {
   const cache = new PlaceNameCache()
   return ({ key, botId, place }) => {
-    if ((key.source !== 'slack' && key.source !== 'discord') || !isChannelPlace(place)) {
+    const { source } = key
+    if (!isCloudNamed(source) || !isChannelPlace(place)) {
       return Promise.resolve(null)
     }
-    const source = key.source
     return cache.resolve(
       `${source}:${botId}:${place.id}`,
       () => {
@@ -236,7 +241,7 @@ export type LarkPlaceNameResolver = (
   senderOpenId?: string
 ) => Promise<string | null>
 
-/** Runtime place namer shared by all connectors: Feishu/Lark via local host, Slack/Discord via cached cloud refs. */
+/** Runtime place namer shared by all connectors: Feishu/Lark via local host, Slack/Discord/Teams via cached cloud refs. */
 export function createRuntimePlaceNamer(runtime: {
   parts: {
     bots: {
