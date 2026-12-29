@@ -1,11 +1,12 @@
 // A same-boot holder in another PID namespace (a container) is invisible in /proc, but shares this kernel.
-import { lstat, statfs } from 'node:fs/promises'
+import { lstat, readFile, readlink, statfs } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { ORCAD_LOCK_FILE_NAME } from './orcad-instance-lock'
-import { readOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-instance-lock-record'
+import { parseOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-instance-lock-record'
+import { readBoundedLockFileAsync } from './orcad-instance-lock-reclaim'
 import {
-  currentOrcadPeerMachine,
-  isSameBootForeignLinuxPidNamespace
+  isSameBootForeignLinuxPidNamespace,
+  type OrcadPeerMachine
 } from './orcad-lock-holder-locality'
 import { filesystemTypeIsLocalDisk } from './orcad-data-root-locality'
 import { probeOrcadEndpoint, type OrcadEndpointProbe } from './orcad-endpoint-probe'
@@ -54,14 +55,27 @@ export async function orcadLockHolderSocketIsDead(
   }
 }
 
+/** Null off Linux, where no lock names a PID namespace. */
+async function ownPidNamespace(): Promise<OrcadPeerMachine | null> {
+  try {
+    const bootId = (await readFile('/proc/sys/kernel/random/boot_id', 'utf8')).trim()
+    return { bootId, linuxPidNs: (await readlink('/proc/self/ns/pid')).replace(/^pid:/u, '') }
+  } catch {
+    return null
+  }
+}
+
 /** Nonce of a lock a killed container left on this boot, for a start to reclaim; null when unproven. */
 export async function endedContainerLockNonce(
   dataRoot: string,
-  self = currentOrcadPeerMachine
+  ownNamespace = ownPidNamespace
 ): Promise<string | null> {
-  const holder = readOrcadInstanceLockRecord(join(dataRoot, ORCAD_LOCK_FILE_NAME))
+  const contents = await readBoundedLockFileAsync(join(dataRoot, ORCAD_LOCK_FILE_NAME))
+  const holder = parseOrcadInstanceLockRecord(contents ?? '')
+  const self = holder?.linuxPidNs ? await ownNamespace() : null
   return holder &&
-    isSameBootForeignLinuxPidNamespace(holder, self()) &&
+    self?.linuxPidNs &&
+    isSameBootForeignLinuxPidNamespace(holder, self) &&
     (await orcadLockHolderSocketIsDead(dataRoot, holder, probeOrcadEndpoint))
     ? holder.nonce
     : null

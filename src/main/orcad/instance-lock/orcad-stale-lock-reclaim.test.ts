@@ -258,12 +258,12 @@ describe.skipIf(process.platform !== 'linux')('reclaim tool on a replaced contai
   )
 
   it('lets a normal start take the lock only once the holder socket is dead', async () => {
-    const restarted = () => ({ bootId: 'boot-1', linuxPidNs: '[222]' })
+    const restarted = async () => ({ bootId: 'boot-1', linuxPidNs: '[222]' })
     const root = containerRoot()
     expect(await endedContainerLockNonce(root, restarted)).toBeNull()
     leaveSocketOfKilledProcess(root)
     expect(await endedContainerLockNonce(root, restarted)).toBe('stale-holder')
-    const otherKernel = () => ({ bootId: 'boot-2', linuxPidNs: '[222]' })
+    const otherKernel = async () => ({ bootId: 'boot-2', linuxPidNs: '[222]' })
     expect(await endedContainerLockNonce(root, otherKernel)).toBeNull()
   })
 
