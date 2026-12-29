@@ -39,6 +39,10 @@ import {
 import { refreshWebRuntimeSessionTabsSnapshot } from '../inventory/web-runtime-session-snapshot'
 import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { redrawServerLayoutWorkspace } from '../../workspace-layout/server/server-layout-apply-routes'
+import {
+  showFrameDrawnTabAgain,
+  whileFrameDrawnCloseIsUnanswered
+} from '../closing/frame-drawn-user-close'
 import { userTabCloseParams } from '../closing/web-session-user-tab-close-params'
 
 type TabActivation = {
@@ -99,7 +103,9 @@ export async function closeWebRuntimeSessionTab(args: {
   /** A held close re-sent, not a fresh click; marked so only to hosts that accept the mark. */
   replay?: true
 }): Promise<WebRuntimeSessionTabCloseOutcome> {
-  return callWebRuntimeSessionTabMethod('session.tabs.close', args)
+  return whileFrameDrawnCloseIsUnanswered(resolveTabEnvironmentId(args.environmentId), args, () =>
+    callWebRuntimeSessionTabMethod('session.tabs.close', args)
+  )
 }
 
 /** Sends again the user closes a host snapshot proved reachable; see `takeDueWebSessionCloseReplays`. */
@@ -134,6 +140,8 @@ export async function replayWebSessionTabCloses(
       continue
     }
     if (settled === 'done') {
+      // The host may have answered that it keeps the tab.
+      redrawServerLayoutWorkspace(environmentId, replay.worktreeId)
       continue
     }
     // The host kept failing the close and its tab is shown again rather than hidden forever.
@@ -277,7 +285,7 @@ async function callWebRuntimeSessionTabMethod(
     )
     if (isClose) {
       if (frameDrawn && result?.refused === true) {
-        redrawServerLayoutWorkspace(environmentId, args.worktreeId)
+        showFrameDrawnTabAgain(environmentId, args.worktreeId, args.tabId)
       }
       if (result?.refused === true && result.snapshotRepublished === true) {
         // Restore authoritative live PTYs only on republication; keep dead-leaf refusals hidden.
@@ -304,7 +312,7 @@ async function callWebRuntimeSessionTabMethod(
       isClose && args.reason === 'user' && !hostHasNoSuchTab && isUndeliveredCloseFailure(error)
     if (isClose && frameDrawn && !undeliveredUserClose) {
       // The window dropped the tab; a refused close (a pinned tab, say) draws what the server kept.
-      redrawServerLayoutWorkspace(environmentId, args.worktreeId)
+      showFrameDrawnTabAgain(environmentId, args.worktreeId, args.tabId)
     }
     if (undeliveredUserClose) {
       // Why: clearing here let the host's next snapshot bring back a tab the user closed (STA-6224).

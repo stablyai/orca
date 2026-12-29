@@ -19,7 +19,15 @@ import { LAYOUT_EMPTY_GROUPS_CAPABILITY } from '#shared/workspace-layout/publish
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { VISIBILITY_INVENTORY_REMOVAL_EPOCH } from '../../web-session-tabs-sync/state'
-import { serverLayoutApplyRoute } from './server-layout-apply-routes'
+import { whileFrameDrawnCloseIsUnanswered } from '../../web-session-tabs-sync/closing/frame-drawn-user-close'
+import {
+  holdWebSessionCloseForReplay,
+  MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS,
+  pairedTerminalTabCloseIntentStoreOf,
+  settleWebSessionCloseReplay,
+  takeDueWebSessionCloseReplays
+} from '../../web-session-tabs-sync/closing/web-session-close-replay'
+import { redrawServerLayoutWorkspace, serverLayoutApplyRoute } from './server-layout-apply-routes'
 import { serverShowsNoTabs } from './awaited-server-frames'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
@@ -173,6 +181,48 @@ describe('paired server layout frames lifecycle', () => {
     expect(Object.values(removal?.draftsSet ?? {})).toMatchObject([
       { dirtyDraftContent: 'stored beside it', startedHere: true }
     ])
+  })
+
+  it('keeps a tab closed on a stopped host away from redraws until the host takes or refuses it', async () => {
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    const layout = serverLayout(
+      ['host-tab-1', 'host-tab-2'].map((id) => serverTerminalTab(id, LEAF_ID, `pty-${id}`))
+    )
+    mocks.streams!.send(stream, senderSnapshot(mainLayoutFrameSender(), { [WT]: layout }, 1))
+    await settle()
+    const tabs = (): string[] | undefined => store.getState().groupsByWorktree[WT]?.[0]?.tabOrder
+    const [first, second] = ['web-terminal-host-tab-1', 'web-terminal-host-tab-2']
+    expect(tabs()).toEqual([first, second])
+
+    // The tab shown next asks to start its terminal; that refusal draws the workspace again.
+    const answer = Promise.withResolvers<void>()
+    store.getState().closeTab(first, { reason: 'user', remoteCloseOwnedByHost: true })
+    const sent = whileFrameDrawnCloseIsUnanswered(
+      ENV,
+      { worktreeId: WT, tabId: 'host-tab-1', reason: 'user' },
+      () => answer.promise
+    )
+    redrawServerLayoutWorkspace(ENV, WT)
+    await settle()
+    expect(tabs()).toEqual([second])
+
+    const closes = pairedTerminalTabCloseIntentStoreOf(store.getState)
+    holdWebSessionCloseForReplay(closes, { environmentId: ENV }, WT, ['host-tab-1'])
+    answer.resolve()
+    await sent
+    redrawServerLayoutWorkspace(ENV, WT)
+    await settle()
+    expect(tabs()).toEqual([second])
+
+    for (let attempt = 0; attempt < MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS; attempt++) {
+      const due = takeDueWebSessionCloseReplays(closes, ENV, WT, new Set(['host-tab-1']))
+      settleWebSessionCloseReplay(closes, due[0]!, false)
+    }
+    await settle()
+    expect(tabs()).toEqual([first, second])
   })
 
   it.each<[string, Record<string, PublishedWorkspaceLayout>, boolean]>([
