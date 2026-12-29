@@ -6,7 +6,7 @@ import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-f
 import { useAppStore } from '@/store/index'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import '@/lib/editor/monaco/monaco-setup'
+import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { useContextualCopySetup } from '../contextual-copy/useContextualCopySetup'
@@ -318,7 +318,8 @@ export default function MonacoEditor({
       reveal?.canApply
         ? () =>
             useAppStore.getState().pendingEditorReveal === reveal && reveal.canApply?.() !== false
-        : undefined
+        : undefined,
+      reveal?.immediateScroll ? { scrollType: monaco.editor.ScrollType.Immediate } : undefined
     )
   }, [
     queueReveal,

@@ -60,6 +60,8 @@ export function createRuntimeFilePositionQueue(unsubs: (() => void)[]): Position
       {
         viewStateId: tab.id,
         canApply,
+        // The tab can still be resizing when this one-shot position is applied.
+        immediateScroll: true,
         beforePublish: () => {
           if (lineRevealNeedsSourceView(file.filePath, file.language)) {
             useAppStore.getState().setMarkdownViewMode(fileId, 'source')
