@@ -9,10 +9,14 @@ import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../../terminal/lifecycle/pty-con
 // Longer than the 5 s a distro goes unconfirmed after one of its panes exits (WSL_STOP_CONFIRM_MS).
 const AFTER_SLEEP_CENSUS_WAIT_MS = 10_000
 const AFTER_SLEEP_CENSUS_RETRY_MS = 250
+// Covers a distro's cold boot; after it, a shell that isn't there won't come by waiting.
+const SHELL_START_MS = 60_000
 
 export type RuntimeWslMoveTerminalHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   paneKeyOf(pty: RuntimePtyWorktreeRecord): string | null
+  /** Null for a process this run only attached to. */
+  processStartedAt(pty: RuntimePtyWorktreeRecord): number | null
   surfaces(): Pick<MainSurfacePublisher, 'ownsWorkspace' | 'surfaces' | 'windowListsTab'>
   getResolvedWorktrees(): Promise<Map<string, ResolvedWorktree>>
   /** Null when the daemon's listing failed. */
@@ -30,8 +34,11 @@ export class RuntimeWslMoveTerminalFacts {
     return pty ? this.host.paneKeyOf(pty) : null
   }
 
-  hasPrintedText(ptyId: string): boolean {
-    return this.host.getPty(ptyId)?.lastTextOutputAt !== undefined
+  /** Its process is young enough that a slow distro may not have its shell up yet. */
+  isStarting(ptyId: string): boolean {
+    const pty = this.host.getPty(ptyId)
+    const startedAt = pty ? this.host.processStartedAt(pty) : null
+    return startedAt !== null && Date.now() - startedAt < SHELL_START_MS
   }
 
   /** Main's layout holds every window's tabs in a workspace it owns; elsewhere it can't tell. */

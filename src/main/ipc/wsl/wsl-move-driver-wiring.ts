@@ -96,7 +96,7 @@ import {
 import { readWslGuestProcessTable } from '../../wsl/execution/wsl-guest-process-table'
 import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isWslDistroRegistered } from '../../wsl/discovery/wsl-distro-registry-id'
-import { ptyPaneKey, reattachedPtys } from '../../pty/pane/key-state'
+import { ptyPaneKey } from '../../pty/pane/key-state'
 import { tryGetProviderForPty } from '../../providers/pty/registry'
 const unsavedEditsKeeper =
   (store: Store, runtime: OrcaRuntimeService, userDataPath: string) =>
@@ -165,10 +165,7 @@ export function createWslMoveDriverDeps(
     listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
     liveSessions: (scope) => listWslMoveLiveSessions(store.getWorkspaceSession(), scope, use),
     paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? wslMoveTerminals.paneKeyForPty(ptyId),
-    isStarting: (ptyId) =>
-      ptyPaneKey.has(ptyId) &&
-      !reattachedPtys.has(ptyId) &&
-      !wslMoveTerminals.hasPrintedText(ptyId),
+    isStarting: (ptyId) => wslMoveTerminals.isStarting(ptyId),
     hasNoTab: (ptyId, paneKey) => wslMoveTerminals.hasNoTab(ptyId, paneKey),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)

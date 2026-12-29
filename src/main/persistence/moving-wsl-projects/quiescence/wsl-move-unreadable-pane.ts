@@ -5,7 +5,7 @@ import type { PtyRunningWorkProbe } from '#shared/terminal/pty/lifecycle/pty-run
 import type { WslMoveUnverifiableReason } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 
 export type WslMovePaneTraces = {
-  /** Its shell was started in this run and has printed nothing yet. */
+  /** Started moments ago, so its shell may not be up yet. */
   isStarting?: (ptyId: string) => boolean
   /** Surely in no tab of any window; false when that can't be told. */
   hasNoTab?: (ptyId: string, paneKey: string) => boolean

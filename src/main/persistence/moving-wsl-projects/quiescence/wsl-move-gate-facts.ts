@@ -160,7 +160,7 @@ export async function collectWslMoveGateInputs(
       panes.push(uncheckableWslMovePane(`pty:${ptyId}`, 'no_pane'))
       continue
     }
-    // An agent on Windows gets no say: at rest it would let the terminal pass.
+    // Its agent gets no say: at rest it would let this terminal pass.
     const agentRows = cause === 'windows-program' ? [] : sources.agentRows(paneKey)
     const agent = agentFacts(
       agentRows,
