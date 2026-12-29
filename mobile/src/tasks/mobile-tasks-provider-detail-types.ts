@@ -172,6 +172,8 @@ export type DetailComment = {
   // True when the host's gh/glab account wrote it; older hosts send it only for GitHub GraphQL reads.
   viewerDidAuthor?: boolean
   body: string
+  /** Signed addresses of its private pictures, by the address in the text. */
+  bodyImageUrls?: Record<string, string>
   createdAt?: string
   url?: string
   // Preserve provider tokens: GitHub sends +1/-1/etc.; GitLab may omit content.
@@ -222,6 +224,7 @@ export type DetailPayload =
       targetKey?: string
       body: string
       bodyUnavailable?: boolean
+      imageUrls?: Record<string, string>
       comments: DetailComment[]
       commentsLoaded?: boolean
       labels: string[]
@@ -255,6 +258,7 @@ export type DetailPayload =
   | {
       provider: 'linear'
       description: string
+      imageUrls?: Record<string, string>
       comments: DetailComment[]
       commentsLoaded?: false
       labels: string[]

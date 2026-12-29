@@ -282,6 +282,9 @@ export function renderMobileTasksProjectIssueMetadata(model: ProjectRowSheetMode
           <MobileMarkdown
             content={shownBody}
             autoLoadRemoteImages
+            imageUrls={
+              projectRowDetail?.provider === 'github' ? projectRowDetail.imageUrls : undefined
+            }
             fallback={t('tasks.projectMetadataEditors.noDescription', 'No description.')}
           />
         </View>
