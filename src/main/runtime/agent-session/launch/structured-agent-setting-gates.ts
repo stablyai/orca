@@ -57,8 +57,7 @@ export function structuredAgentSettingGates(
         ? { getAgentEnvResolvers: options.getAgentEnvResolvers }
         : {})
     },
-    // Offered for this computer's chats only: a remote or WSL server runs plain Node, not Electron.
-    sharedCodexServers: () =>
-      process.versions.electron !== undefined && sharedCodexServersEnabled(getSettings())
+    // Every host reads its own switch: a remote or WSL server too, though it runs plain Node.
+    sharedCodexServers: () => sharedCodexServersEnabled(getSettings())
   }
 }
