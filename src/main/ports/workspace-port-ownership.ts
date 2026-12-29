@@ -5,7 +5,7 @@ import {
   DEADLINE_PASSED,
   monotonicNow
 } from '../../shared/concurrency/deadline-settle-notifier'
-import { splitWorktreeId } from '../../shared/worktree/id'
+import { isFolderWorkspaceIdForRepo, splitWorktreeId } from '#shared/worktree/id'
 import {
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
@@ -22,7 +22,6 @@ import type {
   WorkspacePortScanResult
 } from '../../shared/workspace/ports/workspace-ports'
 import { errorMessage } from '../../shared/errors/error-message'
-import { isRuntimeFolderWorkspaceIdForRepo } from '../runtime/workspaces/catalog/runtime-folder-workspace'
 import { advertisedUrlWatcher } from './advertised-url-watcher'
 import { normalizeWorkspacePortProbes } from './local-workspace-port-attribution'
 import {
@@ -73,7 +72,7 @@ function buildStoreWorkspacePortProbes(
       continue
     }
     const folder = isFolderRepo(repo)
-    if (folder && !isRuntimeFolderWorkspaceIdForRepo(repo, worktreeId)) {
+    if (folder && !isFolderWorkspaceIdForRepo(repo, worktreeId)) {
       continue
     }
     const worktreePath = meta.taskFolderRoot?.trim() || (folder ? repo.path : parsed.worktreePath)

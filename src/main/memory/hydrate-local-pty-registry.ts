@@ -11,7 +11,12 @@ import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-works
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
-import { composeWorktreeId, splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
+import {
+  composeWorktreeId,
+  isFolderWorkspaceIdForRepo,
+  splitWorktreeId,
+  worktreeIdentityKey
+} from '#shared/worktree/id'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
@@ -23,7 +28,6 @@ import {
   type DaemonProvider
 } from '../daemon/providers/lifecycle/daemon-provider-routing'
 import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
-import { isFolderWorkspaceIdForRepo } from '../workspaces/catalog/folder-workspace-model'
 import type { Store } from '../persistence/loading-store/store'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'

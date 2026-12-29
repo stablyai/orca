@@ -24,18 +24,13 @@ import {
   applyMetadataFallbackVisibility
 } from '../../../../shared/worktree/visibility/ownership'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
-import {
-  getProjectHostSetupWorktreeMeta,
-  getWorkspaceOwnershipUpdates
-} from '../../../../shared/project/host-setup/project-host-setup-lookup'
-import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
+import { getProjectHostSetupWorktreeMeta } from '#shared/project/host-setup/project-host-setup-lookup'
 import { readFolderWorkspaceListing } from '../../../workspaces/catalog/folder-workspace-listing'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
 import { hasConflictingStoredWorktreeOwner } from '../../../workspaces/catalog/worktree-host-ownership'
 import {
   getFolderWorkspaceInstanceIdentity,
-  getFolderWorkspaceRootId,
-  mergeFolderWorkspace
+  getFolderWorkspaceRootId
 } from '../../../workspaces/catalog/folder-workspace-model'
 
 // Repairs stay in memory for read-only listings, and during WSL moves to avoid mutating the source store.
@@ -64,32 +59,23 @@ function folderMetaWriter(
 export function listFolderWorkspaces(store: Store, repo: Repo, persist = true): Worktree[] {
   const writeMeta = folderMetaWriter(store, repo, persist)
   const ownerCount = store.getRepoRegistrations(repo.id).length
-  const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount)
   const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
-  return ids
-    .map((worktreeId) => {
-      const existing = getRepoOwnedWorktreeMeta(repo, worktreeId, metadata, ownerCount)
-      const ownershipUpdates = getWorkspaceOwnershipUpdates(ownership, existing)
-      const meta =
-        existing?.instanceId && Object.keys(ownershipUpdates).length === 0
-          ? existing
-          : writeMeta(worktreeId, {
-              instanceId:
-                existing?.instanceId ?? getFolderWorkspaceInstanceIdentity(repo, worktreeId),
-              ...ownershipUpdates,
-              ...(existing ? {} : { displayName: repo.displayName, lastActivityAt: Date.now() })
-            })
-      return mergeFolderWorkspace(repo, worktreeId, meta)
-    })
-    .sort((a, b) => {
-      if (a.isMainWorktree) {
-        return -1
+  return readFolderWorkspaceListing(
+    store,
+    repo,
+    ownerCount,
+    ownership,
+    (worktreeId, existing, updates) => {
+      if (existing?.instanceId && Object.keys(updates).length === 0) {
+        return existing
       }
-      if (b.isMainWorktree) {
-        return 1
-      }
-      return (b.createdAt ?? b.lastActivityAt) - (a.createdAt ?? a.lastActivityAt)
-    })
+      return writeMeta(worktreeId, {
+        instanceId: existing?.instanceId ?? getFolderWorkspaceInstanceIdentity(repo, worktreeId),
+        ...updates,
+        ...(existing ? {} : { displayName: repo.displayName, lastActivityAt: Date.now() })
+      })
+    }
+  )
 }
 
 /** A folder project's stored rows, or null when another host's metadata claims one of them. */

@@ -10,9 +10,9 @@ import {
   testState
 } from '../persistence/persistence-test-harness'
 import {
-  getRuntimeFolderWorkspaceInstanceId,
-  mergeRuntimeFolderWorkspace
-} from '../runtime/workspaces/catalog/runtime-folder-workspace'
+  getFolderWorkspaceInstanceId,
+  mergeFolderWorkspace
+} from '../workspaces/catalog/folder-workspace-model'
 import {
   getStoreWorkspacePortProbes,
   killWorkspacePort,
@@ -53,12 +53,12 @@ describe('workspace-port-probe-cache', () => {
     const store = createStore()
     const repo = makeRepo({ kind: 'folder', path: join(workDir, 'project') })
     store.addRepo(repo)
-    const id = getRuntimeFolderWorkspaceInstanceId(repo, '11111111-1111-4111-8111-111111111111')
+    const id = getFolderWorkspaceInstanceId(repo, '11111111-1111-4111-8111-111111111111')
     const target = hostWorktreeTarget({ id, hostId: 'local' })
     const root = join(workDir, 'task')
     mkdirSync(root)
     const meta = store.setWorktreeMeta(target, { taskFolderRoot: root })
-    const runtime = mergeRuntimeFolderWorkspace(repo, id, meta)
+    const runtime = mergeFolderWorkspace(repo, id, meta)
     const request = { pid: 42, port: 5173 }
     vi.spyOn(process, 'kill').mockReturnValue(true)
     vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockResolvedValue({

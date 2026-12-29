@@ -6,6 +6,7 @@ import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/c
 import { randomUUID } from 'node:crypto'
 import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
 import { resolveWorktreeCreateDisplayNameRequest } from '../../../workspaces/creation/worktree-display-name'
+import type { Worktree } from '#shared/worktree/types'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -13,10 +14,9 @@ import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
-  folderCreateResultWorktree,
-  getRuntimeFolderWorkspaceInstanceId,
-  mergeRuntimeFolderWorkspace
-} from '../catalog/runtime-folder-workspace'
+  getFolderWorkspaceInstanceId,
+  mergeFolderWorkspace
+} from '../../../workspaces/catalog/folder-workspace-model'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type {
@@ -85,7 +85,7 @@ export async function createRuntimeFolderWorktree(args: {
   const now = Date.now()
   const settings = deps.store.getSettings()
   const instanceId = randomUUID()
-  const worktreeId = getRuntimeFolderWorkspaceInstanceId(repo, instanceId)
+  const worktreeId = getFolderWorkspaceInstanceId(repo, instanceId)
   const displayNameRequest = resolveWorktreeCreateDisplayNameRequest(
     request.displayName,
     request.displayNameKind,
@@ -164,7 +164,7 @@ export async function createRuntimeFolderWorktree(args: {
     })
   )
   args.onWorkspaceCreated?.(worktreeId)
-  const worktree = mergeRuntimeFolderWorkspace(repo, worktreeId, meta)
+  const worktree = mergeFolderWorkspace(repo, worktreeId, meta)
   deps.invalidateResolvedWorktrees()
   deps.notifyWorktreesChanged(repo.id)
   deps.emitCreated({
@@ -306,5 +306,16 @@ export async function createRuntimeFolderWorktree(args: {
       ? { setupTrustMismatch: preparedSetup.setupTrustMismatch }
       : {}),
     ...warnings(warning)
+  }
+}
+
+function folderCreateResultWorktree(worktree: Worktree): CreateWorktreeResult['worktree'] {
+  const { path, head, branch, isBare, isMainWorktree } = worktree
+  return {
+    ...worktree,
+    parentWorktreeId: null,
+    childWorktreeIds: [],
+    lineage: null,
+    git: { path, head, branch, isBare, isMainWorktree }
   }
 }

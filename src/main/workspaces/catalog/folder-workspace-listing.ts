@@ -5,6 +5,10 @@ import {
   getRepoMainWorktreeId
 } from '../../../shared/worktree/id'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorkspaceOwnershipUpdates } from '#shared/project/host-setup/project-host-setup-lookup'
+import { mergeFolderWorkspace } from './folder-workspace-model'
+import { getRepoOwnedWorktreeMeta } from './worktree-metadata-ownership'
 import type { HostQualifiedWorktreeMetaStore } from '../../persistence/host-qualified-worktree-meta'
 import { getIndexedFolderWorkspaceInstanceIds } from '../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
 
@@ -12,8 +16,14 @@ import { getIndexedFolderWorkspaceInstanceIds } from '../../persistence/loading-
 export function readFolderWorkspaceListing(
   store: HostQualifiedWorktreeMetaStore,
   repo: Repo,
-  ownerCount: number
-): { ids: string[]; metadata: Record<string, WorktreeMeta> } {
+  ownerCount: number,
+  ownership: Pick<WorktreeMeta, 'projectId' | 'hostId' | 'projectHostSetupId'>,
+  resolveMeta: (
+    worktreeId: string,
+    existing: WorktreeMeta | undefined,
+    updates: ReturnType<typeof getWorkspaceOwnershipUpdates>
+  ) => Partial<WorktreeMeta>
+): Worktree[] {
   const rootId = getRepoMainWorktreeId(repo)
   const hostId = getRepoExecutionHostId(repo)
   const metadata = store.getAllWorktreeMetaForHost?.(hostId, repo.id) ?? store.getAllWorktreeMeta()
@@ -34,5 +44,17 @@ export function readFolderWorkspaceListing(
       }
     }
   }
-  return { ids, metadata }
+  // Resolve repairs in store order. Sort only the new rows, never the store's index.
+  return ids
+    .map((id) => {
+      const existing = getRepoOwnedWorktreeMeta(repo, id, metadata, ownerCount)
+      const updates = getWorkspaceOwnershipUpdates(ownership, existing)
+      return mergeFolderWorkspace(repo, id, resolveMeta(id, existing, updates))
+    })
+    .sort((a, b) => {
+      if (a.isMainWorktree !== b.isMainWorktree) {
+        return a.isMainWorktree ? -1 : 1
+      }
+      return (b.createdAt ?? b.lastActivityAt) - (a.createdAt ?? a.lastActivityAt)
+    })
 }

@@ -38,6 +38,16 @@ export function getRepoMainWorktreeId<T extends MainWorktreeRepo>(
     : windowsDriveSeparatorKey(composeWorktreeId(repo.id, repo.path))
 }
 
+export function isFolderWorkspaceIdForRepo(repo: Repo, worktreeId: string): boolean {
+  const rootId = getRepoMainWorktreeId(repo)
+  return (
+    worktreeId === rootId ||
+    (worktreeId.length > rootId.length &&
+      worktreeId.startsWith(rootId) &&
+      worktreeId.startsWith(FOLDER_WORKSPACE_INSTANCE_SEPARATOR, rootId.length))
+  )
+}
+
 /** Worktree id for a checkout, spelled exactly as given: ids are never reassigned by a fold. */
 export function composeWorktreeId(repoId: string, worktreePath: string): string {
   return `${repoId}${WORKTREE_ID_SEPARATOR}${worktreePath}`

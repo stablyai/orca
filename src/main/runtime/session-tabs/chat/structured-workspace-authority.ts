@@ -12,7 +12,7 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { isFolderWorkspaceIdForRepo, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
@@ -25,10 +25,7 @@ import {
   readAllWorktreeMetaForHost,
   readWorktreeMetaForHost
 } from '../../../persistence/host-qualified-worktree-meta'
-import {
-  isRuntimeFolderWorkspaceIdForRepo,
-  getRuntimeFolderWorkspaceRootId
-} from '../../workspaces/catalog/runtime-folder-workspace'
+import { getFolderWorkspaceRootId } from '../../../workspaces/catalog/folder-workspace-model'
 import { scanRuntimeWorktreesUntilNotOvertaken } from '../../workspaces/catalog/runtime-witnessed-worktree-scan'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
@@ -178,8 +175,8 @@ export async function prepareStructuredWorkspaceAuthority(
     affirmative = !!occupant
     if (
       isFolderRepo(owner) &&
-      (!isRuntimeFolderWorkspaceIdForRepo(owner, workspaceId) ||
-        (workspaceId !== getRuntimeFolderWorkspaceRootId(owner) && !occupant))
+      (!isFolderWorkspaceIdForRepo(owner, workspaceId) ||
+        (workspaceId !== getFolderWorkspaceRootId(owner) && !occupant))
     ) {
       throw new StructuredWorkspaceUnavailable('removed', 'folder')
     }
