@@ -29536,7 +29536,7 @@
   },
   "updates": {
     "ready": {
-      "cliBusy": "ローカルエージェント CLI の更新完了を待機中"
+      "cliBusy": "ローカル Agent CLI の更新完了を待機中"
     },
     "releaseNotReady": {
       "title": "更新はまだありません"
