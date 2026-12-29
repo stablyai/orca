@@ -35,7 +35,6 @@ export class TelegramStateStore {
   private state: PersistedTelegramState = { version: 1, bots: {} }
   private loadPromise: Promise<void> | null = null
   private dirty = false
-  private saveFailing = false
   private persistTimer: ReturnType<typeof setTimeout> | null = null
   private writeQueue: Promise<void> = Promise.resolve()
 
@@ -305,20 +304,10 @@ export class TelegramStateStore {
       return this.writeQueue
     }
     this.dirty = false
-    return this.persist().then(
-      () => {
-        this.saveFailing = false
-      },
-      (error: unknown) => {
-        this.dirty = true
-        // No retry: another server or this one's successor may have saved to the same file since.
-        if (!this.saveFailing) {
-          console.warn('[telegram] Failed to save state file:', error)
-        }
-        this.saveFailing = true
-        throw error
-      }
-    )
+    return this.persist().catch((error: unknown) => {
+      this.dirty = true
+      throw error
+    })
   }
 
   private schedulePersist(): void {
