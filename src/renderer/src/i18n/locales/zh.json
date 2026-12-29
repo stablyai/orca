@@ -75,8 +75,8 @@
       "open": "侧边栏设置",
       "intro": {
         "title": "让侧边栏更合你心意",
-        "body": "只显示你使用的分区：项目、Bots 或新的对话视图",
-        "bodyWithoutThreads": "只显示你使用的分区：项目或 Bots",
+        "body": "只显示你使用的分区。试试新的对话视图。",
+        "bodyWithoutThreads": "只显示你使用的分区。",
         "notNow": "暂不",
         "preview": "试一试",
         "previewTitle": "选择你的分区",
@@ -1701,7 +1701,12 @@
       "signInFailedDetail": "浏览器仍然打开了控制台，请在其中登录后继续"
     },
     "mobile": {
-      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网"
+      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网",
+      "viewsBanner": {
+        "title": "移动端即将推出“对话”",
+        "body": "工作区和 Bots 现已可在移动端使用。“对话”将随下次应用更新推出",
+        "eta": "预计 {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "你的团队已关闭“计算机控制”"
@@ -16519,7 +16524,6 @@
             "panel": {
               "content": {
                 "755be805f6": "暂无评论",
-                "751f7c6e5c": "显示每个来源的前 100 条评论",
                 "94557d68e2": "评论",
                 "3fff651d32": "添加 PR 评论",
                 "ea9fd5ed6a": "开始对话...",
@@ -16534,7 +16538,6 @@
                 "d3923d18fe": "前往评论",
                 "1abb17aac9": "更多",
                 "74c6885b8a": "更多评论动作",
-                "cbcc4ab3db": "显示前 100 项检查",
                 "0dca6bfab5": "打开检查详细信息",
                 "991f50c7e4": "尚未报告任何 CI 检查",
                 "e15a8b77ef": "此检查没有可用的内联详细信息",
@@ -26062,6 +26065,18 @@
           "body": "使用应用栏边缘的标签切换自动隐藏。导览结束后，将指针移到窗口左边缘即可显示隐藏的应用栏。",
           "action": "完成"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "选择侧边栏视图",
+          "threads": "扁平的智能体列表",
+          "workspaces": "按 git worktree 分组的智能体",
+          "example": "示例",
+          "exampleRedirectTask": "修复重定向循环",
+          "exampleTestsTask": "添加登录测试",
+          "exampleThemeTask": "更新主题颜色",
+          "done": "完成"
+        }
       }
     },
     "toastFallbacks": {
@@ -26556,6 +26571,10 @@
     },
     "request": {
       "pairedServerWorkspace": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页",
+      "pairedServerWorkspaceCreate": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页，或加上 --on-this-device，改用此电脑的网络打开页面",
+      "wslHostNotRunning": "此工作区的 WSL 主机未运行。请在 Orca 中打开此工作区以启动该主机",
+      "notOnThisDevice": "此工作区无法在此设备上打开标签页。请去掉 --on-this-device，以使用此工作区自己的浏览器设置",
+      "noWorkspaceForWslFolder": "Orca 列出的工作区都不包含 {{folder}}。请加上 --worktree 指定一个工作区",
       "floatingWorkspaceDisabled": "此桌面端已停用浮动工作区。"
     },
     "managedProfile": {
@@ -27107,7 +27126,7 @@
       "fullPageView": "此页面在侧边栏中没有对应的行",
       "archived": "已归档的工作区不会列在侧边栏中",
       "botsOff": "侧边栏未显示 Bots，因此列表中没有此 bot",
-      "projectsHidden": "显示“项目”以显示此工作区",
+      "projectsHidden": "显示“{{section}}”以显示此工作区",
       "botHidden": "此 bot 已暂停，并被 Bot 选项隐藏",
       "renameBotPage": "bot 或群组的页面不是工作树。要重命名，请使用其行菜单中的“重命名”",
       "renameUnlisted": "此工作区当前未列在侧边栏中，因此无法在那里重命名"
@@ -27435,7 +27454,7 @@
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
         "failed": "无法保存新侧边栏设置。请重试",
-        "laterTitle": "随时可以试一试"
+        "laterTitle": "随时可以试用对话视图"
       }
     }
   },
@@ -30711,7 +30730,14 @@
       "windowNotSaved": "未移动任何内容，因为有 Orca 窗口未能及时保存其未保存的文本。请重试",
       "windowNotPaused": "未移动任何内容，因为 Orca 无法暂停其窗口“{{window}}”。请重试。如果问题持续出现，请先关闭该窗口",
       "distroReplaced": "自 Orca 上次使用以来，{{distro}} 已被替换、恢复或重新导入，因此未移动任何内容。如需按其当前状态继续，请在设置中对 {{distro}} 主机选择“移到主机”",
-      "distroUnverified": "Orca 无法通过 Windows 确认 {{distro}} 是否仍是同一个发行版，因此未移动任何内容。请重试"
+      "distroUnverified": "Orca 无法通过 Windows 确认 {{distro}} 是否仍是同一个发行版，因此未移动任何内容。请重试",
+      "tooLargeRunHistory": "这些项目的自动化运行历史过大，无法一次移动（{{size}}，上限为 {{limit}}）。",
+      "tooLargeProjects_other": "这 {{count}} 个项目的已保存状态过大，无法一次移动（{{size}}，上限为 {{limit}}）。",
+      "tooLargeMostlyRunHistory": "其中大部分是自动化运行历史。",
+      "tooLargeRunHistoryStep": "请每次少移动一些项目，或删除不再需要的自动化（其运行历史也会一并删除）",
+      "tooLargeDetailsStep": "其中大部分是工作区详情，例如笔记和评审评论。请每次少移动一些项目，或先删除不再需要的工作区",
+      "tooLargeTabsStep": "请每次少移动一些项目，或先关闭未使用的标签页并清除旧的终端历史记录",
+      "tooLargeStep": "请每次少移动一些项目"
     },
     "step": {
       "preparing": "准备中",
@@ -37477,6 +37503,9 @@
     "unsaved": "请先保存此文件，再将其移到其他窗口。",
     "alreadyOpen": "此文件已在该工作区中打开。",
     "failed": "无法将标签页移到该工作区。",
-    "otherHost": "标签页只能在同一主机上的工作区之间移动。"
+    "otherHost": "标签页只能在同一主机上的工作区之间移动。",
+    "menuItem": "移至工作区…",
+    "title": "将标签页移至工作区",
+    "description": "选择同一主机上的工作区。"
   }
 }

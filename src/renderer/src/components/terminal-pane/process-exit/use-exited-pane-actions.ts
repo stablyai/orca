@@ -20,12 +20,17 @@ export function useExitedPaneActions({
   const { executeClosePane } = closeActions
   const handleRestartExitedPane = useCallback(
     (processExit: PaneProcessExit) => {
+      if (processExit.reopen) {
+        clearPaneProcessExit(processExit.paneId)
+        processExit.reopen()
+        return
+      }
       // Why no agent fallback: a null startup means a plain shell; account switches restart via their own path.
       handleRestartPane(processExit.paneId, resolveTerminalProcessExitRestartStartup(processExit), {
         focus: true
       })
     },
-    [handleRestartPane]
+    [clearPaneProcessExit, handleRestartPane]
   )
 
   // The pane's terminal ended under its agent: start that agent again in it, resumed or fresh.

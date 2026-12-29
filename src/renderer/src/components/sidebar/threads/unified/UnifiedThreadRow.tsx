@@ -61,6 +61,7 @@ export function UnifiedThreadRow({
   actions,
   selected,
   revealed,
+  offline = false,
   view
 }: {
   thread: SidebarThread
@@ -70,6 +71,8 @@ export function UnifiedThreadRow({
   actions: UnifiedThreadActions
   selected: boolean
   revealed: boolean
+  /** The ended WSL bridge left it offline, and no heading above says so. */
+  offline?: boolean
   view: UnifiedSidebarView
 }): React.JSX.Element {
   const [contextOpen, setContextOpen] = useState(false)
@@ -155,7 +158,7 @@ export function UnifiedThreadRow({
               'text-foreground/85 can-hover:group-hover/compact-agent-row:text-foreground group-has-[:focus-visible]/compact-agent-row:text-foreground group-data-[state=open]/thread-hover:text-foreground'
           )}
           {...threadRowPlaces({ ...facts, thread: shown, namesProject, view })}
-          marks={<ThreadRowMarks thread={shown} view={view} />}
+          marks={<ThreadRowMarks thread={shown} offline={offline} view={view} />}
           corner={
             <span className="flex h-5 min-w-0 items-center">
               {hasMenu && !closing ? (
@@ -192,7 +195,6 @@ export function UnifiedThreadRow({
             actions={actions}
             archived={archived}
             doneDisabled={closing ? 'closing' : busy ? 'running' : undefined}
-            removable={isThread}
             snooze={snoozeMenuState(thread, snoozed, snoozable)}
             onOpenChange={setContextOpen}
             openThreadItems={

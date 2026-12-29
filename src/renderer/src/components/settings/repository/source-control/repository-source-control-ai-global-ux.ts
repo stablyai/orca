@@ -155,7 +155,7 @@ export function useRepositorySourceControlAiGlobalUx({
     persist((base) => withRepoAiEnabled(base, value))
   }
 
-  const commitCustomCommand = (value: string | undefined): void => {
+  const commitCustomCommand = async (value: string | undefined): Promise<void> => {
     setCustomCommandDraft(value ?? '')
     // Unchanged blur must not enter the persistence queue.
     const next = withRepoAiCustomCommand(persistedRef.current, value)
@@ -164,15 +164,14 @@ export function useRepositorySourceControlAiGlobalUx({
       return
     }
     const repoIdForWrite = beginWrite()
-    void queueRef.current
-      .persistTransform((base) => withRepoAiCustomCommand(base, value))
-      .then((ok) => {
-        if (!endWrite(repoIdForWrite) || !ok) {
-          return
-        }
-        commitImmediate(withRepoAiCustomCommand(immediateRepoAiRef.current, value))
-        setCustomCommandDraft((latest) => (latest === (value ?? '') ? null : latest))
-      })
+    const ok = await queueRef.current.persistTransform((base) =>
+      withRepoAiCustomCommand(base, value)
+    )
+    if (!endWrite(repoIdForWrite) || !ok) {
+      return
+    }
+    commitImmediate(withRepoAiCustomCommand(immediateRepoAiRef.current, value))
+    setCustomCommandDraft((latest) => (latest === (value ?? '') ? null : latest))
   }
 
   const updateHostedReviewDefault = (key: HostedReviewDefaultKey, value: string): void => {
