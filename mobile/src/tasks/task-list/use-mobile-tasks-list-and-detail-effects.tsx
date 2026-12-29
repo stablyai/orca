@@ -18,6 +18,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     createLinearTeams,
     createSource,
     createTeamId,
+    createTeamReady,
     hostedRepos,
     lastCreateTeamId,
     linearMetadataItem,
@@ -94,7 +95,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
 
   // Only a sheet without a team gets the default; after that only a pick changes it.
   useEffect(() => {
-    if (!showCreateTask || createSource !== 'linear' || lastCreateTeamId === null || createTeamId) {
+    if (!showCreateTask || createSource !== 'linear' || !createTeamReady || createTeamId) {
       return
     }
     const team = defaultNewIssueTeam(
@@ -111,6 +112,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     createLinearTeams,
     createSource,
     createTeamId,
+    createTeamReady,
     lastCreateTeamId,
     selectedLinearWorkspaceId,
     setCreateTeamId,

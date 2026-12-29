@@ -12,10 +12,14 @@ import type { ProviderLoadActionsInput } from './use-mobile-tasks-provider-load-
 /** The screen's teams, and the New issue sheet's own answer: a partial one must not narrow the screen's filter. */
 export function useLinearTeamLists() {
   const [linearTeams, setScreenTeams] = useState<LinearTeam[]>([])
-  const [sheetTeams, setCreateLinearTeams] = useState<LinearTeam[] | null>(null)
+  const [sheetTeams, setSheetTeams] = useState<LinearTeam[] | null>(null)
   const setLinearTeams = useCallback((teams: LinearTeam[]) => {
     setScreenTeams(teams)
-    setCreateLinearTeams(null)
+    setSheetTeams(null)
+  }, [])
+  const setCreateLinearTeams = useCallback((teams: LinearTeam[]) => {
+    setSheetTeams(teams)
+    setScreenTeams((current) => (current.length ? current : teams))
   }, [])
   return {
     linearTeams,
