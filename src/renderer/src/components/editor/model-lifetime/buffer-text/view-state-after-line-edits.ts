@@ -13,13 +13,13 @@ export function viewStateAfterLineEdits(
   const followText = (position: IPosition, other: IPosition): IPosition => {
     const { lineNumber, column } = position
     const followed = positionAfterEdits(position, oldLines, hunks)
+    if (column > 1 || lineNumber <= other.lineNumber) {
+      return followed
+    }
     // A selection ending at column 1 ends with the line above, so text added between stays outside.
-    return column === 1 && lineNumber > other.lineNumber
-      ? {
-          lineNumber: Math.min(followed.lineNumber, lineAfterEdits(lineNumber - 1, hunks) + 1),
-          column
-        }
-      : followed
+    const above = { lineNumber: lineNumber - 1, column: oldLines[lineNumber - 2].length + 1 }
+    const endAbove = positionAfterEdits(above, oldLines, hunks)
+    return { lineNumber: Math.min(followed.lineNumber, endAbove.lineNumber + 1), column }
   }
   const { firstPosition, firstPositionDeltaTop } = viewState.viewState
   // As browsers do, a view scrolled to the very top stays there and shows lines added above.
