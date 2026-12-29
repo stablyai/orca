@@ -103,6 +103,7 @@ import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-s
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
 import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
+import { profileStateWriterFailureOutcome } from '../persistence/profile-state/writer/profile-state-writer-errors'
 
 export async function startDesktopBackendRuntimeHost(args: {
   incarnation: string
@@ -353,6 +354,14 @@ export async function startDesktopBackendRuntimeHost(args: {
       onPersistenceSaveDelayChanged: (delayed) => {
         profileSaveDelayed = delayed
         void notifyHost({ op: 'profileSaveDelay', delayed })
+      },
+      onPersistenceFailure: (error) => {
+        console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error)
+        void notifyHost({
+          op: 'profileSaveFailure',
+          message: error.message,
+          outcome: profileStateWriterFailureOutcome(error)
+        })
       },
       runQuitHandlers,
       onProgress: progress,
