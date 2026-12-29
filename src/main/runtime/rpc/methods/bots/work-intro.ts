@@ -62,11 +62,13 @@ async function usedBefore(runtime: OrcaRuntimeService, bots: readonly Bot[]) {
   if (bots.length === 0) {
     return false
   }
-  const hasItem = await runtime.botItems.numbers.known()
+  const hasItem = await runtime.parts.bots.botItems.numbers.known()
   return (
     hasItem &&
     (hasItem(1) ||
-      (await Promise.all(bots.map(({ id }) => runtime.botWork.hasStarted(id)))).includes(true))
+      (await Promise.all(bots.map(({ id }) => runtime.parts.bots.botWork.hasStarted(id)))).includes(
+        true
+      ))
   )
 }
 
@@ -140,7 +142,7 @@ async function ownersTurnInOrca(
   if (turn.typedByAnother || turn.sentByAgentCli) {
     return null
   }
-  const link = runtime.getExternalConversationSeam()?.linkForSession(sessionId)
+  const link = runtime.parts.bots.getExternalConversationSeam()?.linkForSession(sessionId)
   const own =
     turn.askers.length > 0 &&
     turn.askers.every((asker) => asker.kind === 'owner') &&

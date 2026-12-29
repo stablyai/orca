@@ -46,7 +46,8 @@ export const HOSTS_BEFORE = {
   v1_4_307: 'v1.4.307',
   v1_4_310: 'v1.4.310',
   v1_4_313: 'v1.4.313',
-  v1_4_321: 'v1.4.321'
+  v1_4_321: 'v1.4.321',
+  v1_4_327: 'v1.4.327'
 } as const
 
 export type HostsBefore = (typeof HOSTS_BEFORE)[keyof typeof HOSTS_BEFORE]
