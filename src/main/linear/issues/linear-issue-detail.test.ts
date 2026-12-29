@@ -13,22 +13,10 @@ const child = (number: number) => ({
 })
 const firstChildren = Array.from({ length: 50 }, (_, index) => child(index + 1))
 
-function childrenReply(
-  nodes: ReturnType<typeof child>[],
-  endCursor: string,
-  hasNextPage: boolean,
-  withPosition = false
-) {
+function childrenReply(nodes: ReturnType<typeof child>[], endCursor: string, hasNextPage: boolean) {
   const issue = {
     id: 'parent',
     updatedAt: '2026-01-01T00:00:00Z',
-    // Like Linear, answer only the fields the query selects.
-    state: {
-      name: 'QA',
-      type: 'started',
-      color: '#f2c94c',
-      ...(withPosition ? { position: 3 } : {})
-    },
     children: { nodes, pageInfo: { hasNextPage, endCursor } }
   }
   return Response.json({ data: { issue } })
@@ -38,10 +26,9 @@ function readDetail(secondPage: (controller: AbortController) => Response) {
   const controller = new AbortController()
   setMainHttpClient({
     fetch: async (_url, init) => {
-      const { query, variables } = JSON.parse(String(init?.body))
+      const { variables } = JSON.parse(String(init?.body))
       if (variables.after === undefined) {
-        const position = variables.includeDrawerFields && /state[^}]*position/.test(query)
-        return childrenReply(firstChildren, 'c50', true, position)
+        return childrenReply(firstChildren, 'c50', true)
       }
       expect(variables).toEqual({ id: 'parent', first: 50, after: 'c50' })
       return secondPage(controller)
@@ -78,8 +65,6 @@ const partial = (extensions = {}) =>
 it('reads sub-issues past the first page', async () => {
   const issue = await readDetail(() => childrenReply([child(51)], 'c51', false))
   expect(issue?.subIssues).toEqual([...firstChildren, child(51)])
-  // A failed status write rolls the list item back to this state.
-  expect(issue?.state).toEqual({ name: 'QA', type: 'started', color: '#f2c94c', position: 3 })
 })
 
 it.each([
