@@ -19,11 +19,9 @@ import {
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import {
   agentSessionExecutionLocationsEqual,
-  isAgentSessionLaunchEnv,
   isAgentSessionOptions,
   type AgentSessionExecutionLocation,
   type AgentSessionLaunchArgs,
-  type AgentSessionLaunchEnv,
   type AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionLaunchArgs } from '../../../../shared/agent-session/lifecycle/records/agent-session-launch-args'
@@ -64,8 +62,6 @@ export type AgentSessionReserveRequest = {
   launchArgs?: AgentSessionLaunchArgs
   /** The named agent copy a new chat runs as; written only when the record is founded. */
   agentCopy?: string
-  /** Current launch input validated here but never written to the durable record. */
-  launchEnv?: AgentSessionLaunchEnv
   /** Initial provider options persisted before the first process is acquired. */
   options?: Readonly<Record<string, string>>
   /** Saved catalog rows those options are admitted against; transient, never written. */
@@ -153,9 +149,6 @@ export function admitPendingAgentSessionReservationReplay(
 }
 
 export function validateAgentSessionReservationInput(request: AgentSessionReserveRequest): void {
-  if (request.launchEnv && !isAgentSessionLaunchEnv(request.launchEnv)) {
-    throw new Error('agent_session_launch_env_invalid')
-  }
   if (request.launchArgs && !isAgentSessionLaunchArgs(request.launchArgs)) {
     throw new Error('agent_session_launch_args_invalid')
   }

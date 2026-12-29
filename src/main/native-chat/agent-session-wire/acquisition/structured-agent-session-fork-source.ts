@@ -226,7 +226,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       selected.latest &&
       !selected.checkpoint.settled
     ) {
-      const launchEnv = { ...process.env, ...(await host.deps.resolveLaunchEnv?.(input.agent)) }
+      const launchEnv = (await host.deps.resolveLaunchEnv?.(input.agent)) ?? process.env
       selected.checkpoint.settled = await importedAgentSessionForkTipSettled({
         record,
         providerSessionId,

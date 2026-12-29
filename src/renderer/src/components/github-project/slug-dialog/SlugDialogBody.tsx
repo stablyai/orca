@@ -185,10 +185,7 @@ export function SlugDialogBody({
                 }
               />
               <NewCommentForm
-                owner={owner}
-                repo={repo}
-                host={host}
-                number={number}
+                projectOrigin={projectOrigin}
                 sourceTarget={sourceTarget}
                 onAdded={(c) => setDetails((d) => (d ? { ...d, comments: [...d.comments, c] } : d))}
               />

@@ -8,6 +8,7 @@ import {
   getFolderWorkspaceHostIdentity,
   getFolderWorkspaceWorktree
 } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
@@ -21,6 +22,7 @@ import {
 import { NO_UNIFIED_THREADS, useUnifiedThreads } from '../../threads/unified/unified-threads-store'
 import type { SidebarThread } from '../../threads/thread-record'
 import { TERMINAL } from '../../threads/unified/unified-thread-list-fixture-data'
+import UnifiedThreadList from '../../threads/unified/UnifiedThreadList'
 import WorktreeList from '../listing/WorktreeList'
 import { WorktreeListShortcutKeyboard } from '../navigation/WorktreeListShortcutKeyboard'
 
@@ -28,6 +30,8 @@ const now = Date.now()
 const GROUP = 'thread-home-group'
 const HOME = '22222222-2222-4222-8222-222222222222'
 const OWN = ['33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444']
+
+const CHATS = ['chat-1', 'chat-2', 'chat-3']
 
 const folder = (id: string, name: string, path: string, order: number): FolderWorkspace => ({
   id,
@@ -101,6 +105,12 @@ function list({
   child = false,
   terminal = false,
   full = false,
+  live = true,
+  open = true,
+  plain = false,
+  chats = false,
+  inlineAgents = true,
+  threadsView = false,
   width = 300,
   settings: extra,
   interact
@@ -113,6 +123,16 @@ function list({
   child?: boolean
   terminal?: boolean
   full?: boolean
+  /** Which of the shared folder's agents have a status: all, none as after a restart, or one. */
+  live?: boolean | number
+  /** Whether the shared folder has any tab. */
+  open?: boolean
+  /** Its tabs are terminals no agent started in. */
+  plain?: boolean
+  /** Its first three tabs are chats: the second is snoozed and the third Done, as is the terminal after. */
+  chats?: boolean
+  inlineAgents?: boolean
+  threadsView?: boolean
   width?: number
   settings?: Partial<GlobalSettings>
   interact?: (frame: HTMLElement) => Promise<void>
@@ -174,6 +194,55 @@ function list({
                 : state.terminalLayoutsByTabId
             })
       }))
+      if (!inlineAgents) {
+        useAppStore.setState(({ worktreeCardProperties }) => ({
+          worktreeCardProperties: worktreeCardProperties.filter((name) => name !== 'inline-agents')
+        }))
+      }
+      if (live !== true) {
+        useAppStore.setState(({ agentStatusByPaneKey: all, tabsByWorktree }) => ({
+          agentStatusByPaneKey: all.replace(
+            [...all.keys()]
+              .filter(
+                (paneKey) =>
+                  paneKey.startsWith(`folder-${HOME}-`) &&
+                  !paneKey.startsWith(`folder-${HOME}-tab-${live}:`)
+              )
+              .map((paneKey) => [paneKey, null])
+          ),
+          tabsByWorktree: {
+            ...tabsByWorktree,
+            [worktreeId]: tabsByWorktree[worktreeId].map((tab, index) => ({
+              ...tab,
+              launchAgent: plain ? undefined : index === 3 ? 'codex' : 'claude'
+            }))
+          }
+        }))
+      }
+      if (chats) {
+        useAppStore.setState(({ unifiedTabsByWorktree }) => ({
+          unifiedTabsByWorktree: {
+            ...unifiedTabsByWorktree,
+            [worktreeId]: unifiedTabsByWorktree[worktreeId].map((tab, index) =>
+              index < 3
+                ? {
+                    ...tab,
+                    contentType: 'agent-session',
+                    entityId: CHATS[index],
+                    agentSessionAgent: index === 1 ? 'codex' : 'claude',
+                    label: ['Fix main.ts', 'Snoozed chat', 'Done chat'][index],
+                    customLabel: null
+                  }
+                : tab
+            )
+          }
+        }))
+      }
+      if (!open) {
+        useAppStore.setState(({ unifiedTabsByWorktree }) => ({
+          unifiedTabsByWorktree: { ...unifiedTabsByWorktree, [worktreeId]: [] }
+        }))
+      }
       if (child) {
         const pane = (index: number) =>
           `folder-${HOME}-tab-${index}:00000000-0000-4000-8000-00000000000${index}`
@@ -194,19 +263,25 @@ function list({
         actions: {
           open: () => {},
           archive: () => {},
+          snooze: async () => true,
+          wake: () => {},
           restore: () => {},
-          remove: () => {},
-          snooze: async () => false,
-          wake: () => {}
+          remove: () => {}
         },
         threadPanes: new Map([...statuses.keys()].map((key) => [key, 'open'])),
+        snoozedPanes: new Set(chats ? [chatPaneKey(CHATS[1])] : []),
+        archivedPanes: new Map(
+          chats
+            ? [[worktreeId, new Set([chatPaneKey(CHATS[2]), `launch-folder-${HOME}-tab-3`])]]
+            : []
+        ),
         terminalsByWorkspace: new Map(terminal ? [[homeIdentity, [shellThread]]] : [])
       })
     },
     render: () => (
       <ConfirmationDialogProvider>
         <WorktreeListShortcutKeyboard>
-          <List />
+          {threadsView ? <UnifiedThreadList /> : <List />}
         </WorktreeListShortcutKeyboard>
       </ConfirmationDialogProvider>
     ),
@@ -227,6 +302,35 @@ export const narrow = list({ width: 220 })
 export const prFocused = list({ style: 'pr', front: 0 })
 export const classic = list({ style: 'classic', front: 0 })
 export const compact = list({ style: 'compact', front: 0 })
+export const agentsHidden = list({ inlineAgents: false, front: 0 })
+export const tabsOnly = list({ live: false, front: -1 })
+export const tabsOnlyCompact = list({ live: false, front: -1, style: 'compact' })
+export const oneAwake = list({ live: 2, front: -1 })
+export const oneAwakeFront = list({ live: 1, front: 1 })
+export const oneAwakeFull = list({ live: 1, front: 1, style: 'classic', full: true })
+export const threadsList = list({
+  live: false,
+  front: -1,
+  threadsView: true,
+  settings: { unifiedSidebarView: { workspaces: false } }
+})
+export const threadsListTerminals = list({
+  live: false,
+  plain: true,
+  front: -1,
+  threadsView: true,
+  settings: { unifiedSidebarView: { workspaces: false } }
+})
+export const chatTabs = list({ live: false, chats: true, front: -1 })
+export const threadsListChats = list({
+  live: false,
+  chats: true,
+  front: -1,
+  threadsView: true,
+  settings: { unifiedSidebarView: { workspaces: false } }
+})
+export const settingOff = list({ front: 0, settings: { experimentalUnifiedSidebar: false } })
+export const emptyFolder = list({ live: false, open: false, front: -1 })
 export const renamed = list({ homeName: 'Scratch' })
 export const fullRows = list({ settings: {}, full: true })
 export const collapsedChild = list({ child: true, front: 3 })

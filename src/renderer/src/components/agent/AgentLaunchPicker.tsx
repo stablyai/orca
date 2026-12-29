@@ -32,6 +32,7 @@ import {
   usePickedAgentModel
 } from './agent-launch-setup-state'
 import { useAgentLaunchPickerInventory } from './use-agent-launch-picker-inventory'
+import { closedAgentPickerReads } from './use-closed-agent-picker-inventory'
 import {
   readAgentLaunchPickerPlacement,
   type AgentLaunchPickerPlacement
@@ -217,9 +218,9 @@ export const AgentLaunchPicker = memo(
       worktreeId,
       model,
       (open || Boolean(LaunchDefaultsFields)) && !setupDisabled && !suppliedEntries,
-      selected ?? agent ?? undefined,
+      (open ? selected : undefined) ?? agent ?? undefined,
       seedSource,
-      usesModelPicker
+      closedAgentPickerReads(usesModelPicker, !setupDisabled && triggerLabel === undefined, value)
     )
     const entries = suppliedEntries ?? observedEntries
     const ownsCatalog = suppliedEntries !== undefined
@@ -249,7 +250,7 @@ export const AgentLaunchPicker = memo(
         onCatalogOpen?.(catalogAgent)
       }
     }, [catalogAgent, onCatalogOpen])
-    const listsOnlyWhileOpen = !LaunchDefaultsFields && !suppliedEntries
+    const chosen = !LaunchDefaultsFields && !suppliedEntries && (usesModelPicker ? 'options' : true)
     const entry = entries.find((entry) => entry.agent === agent)
     const draft = entry
       ? ((value?.agent === entry.agent ? value : undefined) ??
@@ -313,13 +314,13 @@ export const AgentLaunchPicker = memo(
         entry,
         state,
         defaultModelLabel,
-        listsOnlyWhileOpen,
+        chosen,
         inline === 'chip' ? sayStartPageSessionOption : undefined
       )
       const speed = fast || inline === 'chip' ? speedLabel : undefined
       const options = [level, speed].filter((part): part is string => Boolean(part))
       return { model, options, parts: model ? [model, ...options] : options }
-    }, [entry, summaryKey, pickedModel, defaultModelLabel, listsOnlyWhileOpen, inline])
+    }, [entry, summaryKey, pickedModel, defaultModelLabel, chosen, inline])
     const setupShown = entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
     const formSurface = shownSurface ?? draft?.surface ?? entry?.defaultSurface
     const surface = cli ? 'terminal' : setupShown ? formSurface : undefined
