@@ -71,7 +71,7 @@ it('settles the turn of a reopened chat whose unanswered close still ended its a
   let silent = false
   const client = daemon(INSTANCE, () => listed)
   const answer = client.request.bind(client)
-  vi.spyOn(client, 'request').mockImplementation((type, ...rest) => {
+  const requests = vi.spyOn(client, 'request').mockImplementation((type, ...rest) => {
     if (silent && type === 'relayClose') {
       return Promise.reject(new Error('relayClose timed out'))
     }
@@ -93,10 +93,18 @@ it('settles the turn of a reopened chat whose unanswered close still ended its a
   await current.host.conversation(SESSION)
   expect(await turnState(current)).toEqual(['running'])
 
-  await current.store.setSessionTabVisibility(SESSION, false)
-  silent = true
-  await expect(current.host.close(SESSION, 'user-close')).rejects.toThrow('stop-provider-child')
-  await current.store.setSessionTabVisibility(SESSION, true)
+  // The second round: a close after a reopen reports its own failure, not the first close's.
+  for (let round = 0; round < 2; round += 1) {
+    await current.store.setSessionTabVisibility(SESSION, false)
+    silent = true
+    await expect(current.host.close(SESSION, 'user-close')).rejects.toThrow('stop-provider-child')
+    await current.store.setSessionTabVisibility(SESSION, true)
+    requests.mockClear()
+    client.connectedListeners.each((hello) => hello())
+    // The chat's own check and the remembered stop's look.
+    await eventually(() => expect(requests).toHaveBeenCalledTimes(2))
+    expect(await turnState(current)).toEqual(['running'])
+  }
   listed = []
   client.connectedListeners.each((hello) => hello())
 
