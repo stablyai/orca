@@ -18,6 +18,8 @@ export type CachedAdvertisedUrl = AdvertisedUrl & {
   snapshotListenerPid?: number
   reprintListenerPid?: number
   pendingReprint?: boolean
+  previousCommand?: boolean
+  restartBanner?: boolean
 }
 
 /**
@@ -83,7 +85,19 @@ export function considerAdvertisedUrl(args: {
   if (isUnspecifiedHost(hostname)) {
     return []
   }
+  const key = cacheKey(args.worktreeId, port)
+  const prior = args.cache.get(key)
+  // Rank origins within a command. An older scan still describes the previous launch.
+  const restarted = prior?.ptyId === args.ptyId && prior.previousCommand === true
+  const existing = restarted ? undefined : prior
+  const restartBanner =
+    restarted ||
+    (prior?.ptyId === args.ptyId &&
+      prior.restartBanner === true &&
+      prior.validatedListenerPid === undefined)
+  const currentScanState = restartBanner ? undefined : args.currentScanState
   const candidate: CachedAdvertisedUrl = {
+    ...(restartBanner ? { restartBanner: true } : {}),
     origin: `${protocol}://${formatHostForOrigin(args.url)}${isDefaultPort(protocol, port) ? '' : `:${port}`}`,
     host: hostname,
     hostKind: classifyHost(hostname),
@@ -91,11 +105,8 @@ export function considerAdvertisedUrl(args: {
     port,
     ptyId: args.ptyId,
     lastSeenAt: args.timestamp,
-    snapshotListenerPid:
-      args.currentScanState?.kind === 'present' ? args.currentScanState.pid : undefined
+    snapshotListenerPid: currentScanState?.kind === 'present' ? currentScanState.pid : undefined
   }
-  const key = cacheKey(args.worktreeId, port)
-  const existing = args.cache.get(key)
   const reprint = existing?.ptyId === candidate.ptyId && existing.origin === candidate.origin
   if (
     existing &&
@@ -117,9 +128,9 @@ export function considerAdvertisedUrl(args: {
     candidate.reprintListenerPid = existing.validatedListenerPid ?? existing.reprintListenerPid
   }
   args.cache.set(key, candidate)
-  if (args.currentScanState) {
-    args.validationBaselines.set(key, args.currentScanState)
-    if (args.currentScanState.kind === 'absent') {
+  if (currentScanState) {
+    args.validationBaselines.set(key, currentScanState)
+    if (currentScanState.kind === 'absent') {
       args.startupAbsentAllowances.add(key)
     } else {
       args.startupAbsentAllowances.delete(key)
@@ -129,7 +140,7 @@ export function considerAdvertisedUrl(args: {
     args.startupAbsentAllowances.add(key)
   }
   const changedEvents = enforceAdvertisedUrlCacheLimit(args)
-  const mayBeExternal = mayBeWebsite(candidate) && args.currentScanState?.kind !== 'present'
+  const mayBeExternal = mayBeWebsite(candidate) && currentScanState?.kind !== 'present'
   if (
     existing?.origin !== candidate.origin &&
     (!mayBeExternal || args.announcedExternalOrigins.announce(args.worktreeId, candidate))

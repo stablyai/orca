@@ -174,6 +174,20 @@ export class AdvertisedUrlWatcher {
       this.buffers.set(ptyId, buffer)
     }
     const finalized = buffer.ingest(chunk)
+    if (buffer.startedCommand) {
+      for (const [key, entry] of this.cache) {
+        if (entry.ptyId !== ptyId) {
+          continue
+        }
+        if (entry.restartBanner && entry.validatedListenerPid === undefined) {
+          // A silent next command cannot claim an unbound address from a previous launch.
+          this.invalidate(worktreeIdFromCacheKey(key, entry.port), entry.port)
+        } else {
+          entry.previousCommand = true
+          entry.pendingReprint = false
+        }
+      }
+    }
     if (!finalized) {
       return
     }

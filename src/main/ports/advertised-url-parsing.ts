@@ -1,4 +1,5 @@
 /* eslint-disable no-control-regex -- Terminal control-sequence parsing intentionally matches raw control bytes. */
+import { createOsc133CommandFinishedScanner } from '#shared/terminal/output/terminal-osc133-command-finished'
 import { isCanonicalIpv4Loopback } from '../../shared/network/loopback-address'
 import { isPrivateIpv6Address } from '../../shared/network/private-ipv6-address'
 import { ESCAPE_SEQUENCE_PATTERN } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
@@ -65,9 +66,27 @@ export function bufferPendingPtyOutput(
 
 export class PtyBuffer {
   private raw = ''
+  private commandStart = -1
+  private readonly commands = createOsc133CommandFinishedScanner(
+    () => undefined,
+    (offset) => {
+      this.commandStart = offset
+    }
+  )
+
+  get startedCommand(): boolean {
+    return this.commandStart >= 0
+  }
 
   /** Retain incomplete URL/ANSI tails across PTY chunks; finalize through the last newline. */
   ingest(chunk: string): string {
+    this.commandStart = -1
+    this.commands.scan(chunk)
+    if (this.startedCommand) {
+      // Only output after the last command start in a batched read belongs to the new command.
+      this.raw = ''
+      chunk = chunk.slice(this.commandStart)
+    }
     const chunkHasLineBreak = chunk.includes('\n') || chunk.includes('\r')
     // Keep the suffix directly so oversized chunks never materialize a throwaway full concatenation.
     if (chunk.length >= PER_PTY_BUFFER_LIMIT) {
