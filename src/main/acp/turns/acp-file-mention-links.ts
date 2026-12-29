@@ -2,6 +2,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { nativeChatTextAttachmentParts } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '#shared/native-chat/input/composer/agent-image-paste'
 import { splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
 
@@ -9,6 +10,9 @@ import type { ContentBlock } from '../generated/acp-protocol.generated'
 const TRAILING_PUNCTUATION = /(?<![.,;:!?)\]}`"'*])[.,;:!?)\]}`"'*]+$/
 const MAX_PROSE_SCAN_CHARS = 1024
 const MAX_PROSE_CUTS = 16
+const LIST_SEPARATOR = /[,;\u3001\uFF0C\uFF1B\uFF64]/u
+const NEXT_FILE_MENTION = new RegExp(`${LIST_SEPARATOR.source}@`, 'u')
+const QUOTED_FILE = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
 
 /** The real path of a file inside `realRoot`, null if it exists but cannot be linked; symlinks and `..` cannot leave it. */
 async function fileInside(
@@ -41,7 +45,11 @@ export async function acpFileMentionLinks(
 ): Promise<ContentBlock[]> {
   const mentions = new Map<string, string>()
   for (const text of texts) {
-    for (const { path, text: token } of nativeChatTextAttachmentParts(text, true, () => true)) {
+    // Give a quoted name its own token before a preceding bare name consumes it up to the first space.
+    const spaced = text.replace(QUOTED_FILE, (token, at: number) =>
+      at > 0 && LIST_SEPARATOR.test(text[at - 1]) ? ` ${token}` : token
+    )
+    for (const { path, text: token } of nativeChatTextAttachmentParts(spaced, true, () => true)) {
       if (path) {
         mentions.set(token, path)
       }
@@ -52,11 +60,11 @@ export async function acpFileMentionLinks(
     return []
   }
   const links = new Map<string, ContentBlock>()
-  for (const [token, path] of mentions) {
+  const link = async (path: string, bare: boolean): Promise<number> => {
     // Punctuation after a mention belongs to the sentence unless the name itself exists.
     const trimmed = path.replace(TRAILING_PUNCTUATION, '')
     const candidates = new Set([path, trimmed])
-    if (token === `@${path}`) {
+    if (bare) {
       // Each mark is its own piece: a name may end inside a run, as in `報告（草稿）。`.
       const pieces = splitAtProseUrlTerminators(trimmed.slice(0, MAX_PROSE_SCAN_CHARS)).flatMap(
         (piece, index) => (index % 2 === 1 ? [...piece] : [piece])
@@ -73,7 +81,28 @@ export async function acpFileMentionLinks(
         links.set(target, { type: 'resource_link', uri: pathToFileURL(target).href, name })
       }
       if (target !== undefined) {
-        break
+        return name.length
+      }
+    }
+    return 0
+  }
+  for (const [token, path] of mentions) {
+    const bare = token === `@${path}`
+    const matched = await link(path, bare)
+    // A real name containing ",@" wins. Only look for another mention past the matched name.
+    if (!bare || matched === path.length || !path.includes('@')) {
+      continue
+    }
+    const names = path.slice(matched).split(NEXT_FILE_MENTION)
+    if (names.length === 1) {
+      continue
+    }
+    if (matched) {
+      names.shift()
+    }
+    for (const name of new Set(names)) {
+      if (name) {
+        await link(name, true)
       }
     }
   }
