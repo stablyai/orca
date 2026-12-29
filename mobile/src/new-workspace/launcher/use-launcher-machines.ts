@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { shownNow } from '../../account/computers/use-account-computers'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import {
   selectConnectableHostProfiles,
@@ -20,16 +19,7 @@ export function useLauncherMachines(offered: readonly string[]) {
   useEffect(() => {
     let live = true
     void Promise.all([
-      loadHostCatalog().then(
-        (catalog) => {
-          const shown = shownNow(catalog)
-          // The only one offered stays, as the launcher starts on it.
-          return selectConnectableHostProfiles(
-            catalog.filter((host) => host.id === key || shown.includes(host))
-          )
-        },
-        () => []
-      ),
+      loadHostCatalog().then(selectConnectableHostProfiles, () => []),
       loadLastLauncherHost()
     ]).then(([profiles, last]) => {
       if (!live) {

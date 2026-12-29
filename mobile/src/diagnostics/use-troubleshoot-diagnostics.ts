@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { HostInstance } from 'react-native'
 import { Platform } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { shownNow, useShown, useShownRead } from '../account/computers/use-account-computers'
+import { shownNow, useShown, useSignInKey } from '../account/computers/use-account-computers'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { loadHostCatalog, loadHosts } from '../host-catalog/host-store'
 import {
@@ -16,15 +16,31 @@ export function useTroubleshootDiagnostics() {
   const t = useMobileTranslation()
   const [diagnosticStatus, setDiagnosticStatus] = useState<DiagnosticStatus>('idle')
   const [checks, setChecks] = useState<CheckResult[]>([])
-  const [checked, setChecked] = useState<HostCatalogEntry[] | null>(null)
-  const read = useShownRead(loadHostCatalog)
-  const inCheck = useShown(checked)
-  // A check may read them where the page could not. Unread, the advice keeps its defaults.
-  const shown = read ?? inCheck
+  const [stored, setStored] = useState<HostCatalogEntry[] | null>(null)
+  const shown = useShown(stored)
   const hostEndpoints = useMemo(() => shown?.map((host) => host.endpoint) ?? [], [shown])
+  const signInKey = useSignInKey()
   const abortRef = useRef(false)
   const diagnosticRunRef = useRef(0)
   const activeInternetCheckRef = useRef<DiagnosticFetchTimeout | null>(null)
+
+  useEffect(() => {
+    let disposed = false
+    const initialRunId = diagnosticRunRef.current
+    void loadHostCatalog().then(
+      (hosts) => {
+        if (!disposed && diagnosticRunRef.current === initialRunId) {
+          setStored(hosts)
+        }
+      },
+      () => {
+        // Keep default advice when the saved host catalog cannot be read.
+      }
+    )
+    return () => {
+      disposed = true
+    }
+  }, [signInKey])
 
   const rootRef = useCallback((node: HostInstance | null): void => {
     if (node !== null) {
@@ -50,13 +66,13 @@ export function useTroubleshootDiagnostics() {
     const isCurrentRun = () => !abortRef.current && diagnosticRunRef.current === runId
 
     try {
-      const stored = await loadHostCatalog()
-      const catalog = shownNow(stored)
+      const read = await loadHostCatalog()
+      const catalog = shownNow(read)
       const hosts = catalog.flatMap(({ profile }) => profile ?? [])
       if (!isCurrentRun()) {
         return
       }
-      setChecked(stored)
+      setStored(read)
       results.push(
         hosts.length > 0
           ? {
