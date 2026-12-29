@@ -76,7 +76,9 @@ export function claudeNamingInvocation(
           ? env.CLAUDE_CONFIG_DIR?.trim() || systemHome || policy.configDir
           : policy.configDir
         : savedHome
-      const home = claudeLastLaunchedHome(record) ?? selectedHome
+      // Only a copy's own folder outranks the selected account, which every other chat follows.
+      const home =
+        (record.launchedAccount?.copyHome && claudeLastLaunchedHome(record)) || selectedHome
       if (policy) {
         applyClaudeLaunchPreparation(env, policy)
       }

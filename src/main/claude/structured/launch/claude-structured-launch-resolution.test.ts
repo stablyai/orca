@@ -17,6 +17,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import {
   claudeProfileHistoryDirs,
@@ -370,29 +371,38 @@ function returningClaudeChat() {
   return { cwd, record, standard, copy, back }
 }
 
+const namingSnapshot = (cwd: string) =>
+  claudeNamingInvocation(
+    {
+      store: {
+        selectWritableRecord: vi.fn(),
+        requireWritableRecord: vi.fn(),
+        pinLaunchDirectory: vi.fn()
+      },
+      resolveWorkspacePath: async () => cwd,
+      resolveBaseEnvironment: async () => ({}),
+      resolveAgentEnvironment: async () => ({})
+    },
+    () => [],
+    () => ({ command: 'claude', prefixArgs: [] })
+  )
+
 it('keeps a rename at rest in the last launch folder and on the return trip', async () => {
   const { cwd, record, standard, copy, back } = returningClaudeChat()
-  const naming = new ClaudeConversationNaming({
-    snapshot: claudeNamingInvocation(
-      {
-        store: {
-          selectWritableRecord: vi.fn(),
-          requireWritableRecord: vi.fn(),
-          pinLaunchDirectory: vi.fn()
-        },
-        resolveWorkspacePath: async () => cwd,
-        resolveBaseEnvironment: async () => ({}),
-        resolveAgentEnvironment: async () => ({})
-      },
-      () => [],
-      () => ({ command: 'claude', prefixArgs: [] })
-    )
-  })
+  const naming = new ClaudeConversationNaming({ snapshot: namingSnapshot(cwd) })
   await naming.accept({ record, name: 'Invoices', sequence: 1 })
   expect(readFileSync(copy, 'utf8')).toContain('"customTitle":"Invoices"')
   expect(readFileSync(standard, 'utf8')).not.toContain('Invoices')
   await back()
   expect(readFileSync(standard, 'utf8')).toContain('"agentName":"Invoices"')
+})
+
+it('names a chat at rest in the selected account unless a copy home ran it last', async () => {
+  const { cwd, record } = returningClaudeChat()
+  const { copyHome: _copy, ...launchedAccount } = record.launchedAccount
+  const home = async (chat: AgentSessionRecord) => (await namingSnapshot(cwd)(chat)).home
+  expect(await home({ ...record, launchedAccount })).toBe(record.accountHome.path)
+  expect(await home(record)).toBe(launchedAccount.accountHome.path)
 })
 
 it('ignores metadata from opening and closing standard Claude without sending a turn', async () => {
