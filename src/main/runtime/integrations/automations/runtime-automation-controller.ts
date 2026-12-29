@@ -304,7 +304,7 @@ export class RuntimeAutomationController {
     beforeRun?: BeforeManualRun
   ): Promise<AutomationRun> {
     const service = this.requireService()
-    await beforeRun?.(service.runPlace(id))
+    await beforeRun?.(service.manualRunPlaces(id))
     const { runAutomationNowFenced } =
       await import('../../../automations/dispatch/refused-manual-run')
     return await runAutomationNowFenced({

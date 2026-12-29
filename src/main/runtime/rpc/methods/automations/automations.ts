@@ -225,10 +225,8 @@ export const AUTOMATION_METHODS = [
             mutationOwner(params.id, params.expectedOwner, context),
             caller ? { sessionId: caller } : undefined,
             (await isAgentCommand(context))
-              ? (place) =>
-                  refuseStartInStoppedDistro('This automation would run in', async () =>
-                    place ? [place] : []
-                  )
+              ? (places) =>
+                  refuseStartInStoppedDistro('This automation would run in', async () => places)
               : undefined
           )
         }

@@ -1,8 +1,9 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import {
+  getRepoSshConnectionId,
   isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
@@ -41,7 +42,7 @@ async function startHold(places: () => Promise<StartPlace[]>): Promise<Backgroun
   try {
     found = await places()
   } catch (error) {
-    // A folder workspace holds as it resolves. Any other failure the start reports itself.
+    // Looking up a place can itself be held. Any other failure the start reports itself.
     return parseWslDistroHold(errorMessage(error))
   }
   for (const { path, wslDistro } of found) {
@@ -65,7 +66,14 @@ export async function workspacePlaces(
   runtime: OrcaRuntimeService,
   selector: string
 ): Promise<StartPlace[]> {
-  return worktreePlaces(runtime, await runtime.parts.catalog.showManagedTerminalWorkspace(selector))
+  // The launch scope also knows the floating workspace. `readOnly`: finding the place opens nothing.
+  const scope = await runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope(
+    selector,
+    undefined,
+    { readOnly: true }
+  )
+  // An SSH host's folder can be spelled like a share of this computer.
+  return scope.connectionId ? [] : worktreePlaces(runtime, scope)
 }
 
 /** `split` names the terminal to split. */
@@ -91,6 +99,9 @@ export async function creationPlaces(
 ): Promise<StartPlace[]> {
   const store = runtime.parts.host.requireStore()
   const repo = await runtime.showRepo(repoSelector)
+  if (getRepoSshConnectionId(repo)) {
+    return []
+  }
   const wslDistro = distroOf(resolveLocalWorkspaceRuntime(store, repo, repo.path))
   return [
     { path: repo.path, wslDistro },
@@ -108,16 +119,13 @@ export async function removalPlaces(
   const target = await runtime.parts.workspaces.resolveWorktreeRemovalTarget(selector, hostId, {
     skipCheckoutGuard: true
   })
-  if (
-    (worktreeRemovalTargetHost(target, hostId) ?? LOCAL_EXECUTION_HOST_ID) !==
-    LOCAL_EXECUTION_HOST_ID
-  ) {
+  const repo = target.owner?.kind === 'resolved' ? target.owner.repo : undefined
+  const host = parseExecutionHostId(worktreeRemovalTargetHost(target, hostId))
+  if (host?.kind === 'ssh' || (repo && getRepoSshConnectionId(repo))) {
     return []
   }
   const places = worktreePlaces(runtime, target)
-  return target.owner?.kind === 'resolved'
-    ? [...places, { path: target.owner.repo.path, wslDistro: undefined }]
-    : places
+  return repo ? [...places, { path: repo.path, wslDistro: undefined }] : places
 }
 
 /** The archive script of a folder workspace runs in its folder and is read from its group's. */
