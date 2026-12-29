@@ -11,7 +11,11 @@ import type * as DistroCatalog from '../../wsl/discovery/distro-catalog'
 import { resolveRunningWslDistros } from '../../wsl/discovery/wsl-running-distro-cache'
 import { RpcDispatcher } from '../rpc/dispatcher'
 import type { OrchestrationSessionCaller } from '../orchestration/addressing/orchestration-caller-identity'
+import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
+import { AGENT_LAUNCH_METHODS } from '../rpc/methods/agent-launch/agent-launch'
+import { TERMINAL_LIFECYCLE_METHODS } from '../rpc/methods/terminal/terminal-lifecycle-methods'
+import { WORKTREE_METHODS } from '../rpc/methods/workspaces/worktree'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { CHAT } from './agent-conversation-send-wait-turns.test-fixture'
 
@@ -124,26 +128,32 @@ const agentCaller: OrchestrationSessionCaller = {
   workspaceId: HOST_TEST_LOCATION.workspaceId
 }
 
+function placeIn(distro: string, runtime: Awaited<ReturnType<typeof chatIn>>['runtime']) {
+  const path = `\\\\wsl.localhost\\${distro}\\home\\dev\\repo`
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+  const place = { id: `repo::${path}`, repoId: 'repo', path } as never
+  vi.spyOn(runtime, 'showRepo').mockResolvedValue(place)
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+    { getSettings: () => ({ workspaceDir: 'C:\\work' }), getProjects: () => [] } as never
+  )
+  const shown = vi
+    .spyOn(runtime.parts.catalog, 'showManagedTerminalWorkspace')
+    .mockResolvedValue(place)
+  return { worktree: `id:repo::${path}`, shown }
+}
+
 it.each([
   { worktree: 'existing', distro: 'worker-existing' },
   { worktree: 'folder', distro: 'worker-folder' },
   { worktree: 'new-top-level', distro: 'worker-new' }
 ])('starts no agent’s worker in a stopped distro ($worktree worktree)', async (target) => {
   const { db, ctx, runtime } = await chatIn(target.distro)
-  const path = `\\\\wsl.localhost\\${target.distro}\\home\\dev\\repo`
-  const { catalog, host, workspaceCreation } = runtime.parts
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
-  const place = { id: `repo::${path}`, repoId: 'repo', path } as never
-  const shown = vi.spyOn(catalog, 'showManagedTerminalWorkspace').mockResolvedValue(place)
+  const { worktree, shown } = placeIn(target.distro, runtime)
   if (target.worktree === 'folder') {
     shown.mockRejectedValue(new Error(wslDistroHoldMessage(target.distro, 'stopped')))
   }
-  vi.spyOn(runtime, 'showRepo').mockResolvedValue(place)
-  vi.spyOn(host, 'requireStore').mockReturnValue(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
-    { getSettings: () => ({ workspaceDir: 'C:\\work' }), getProjects: () => [] } as never
-  )
-  const create = vi.spyOn(workspaceCreation, 'createManagedWorktree')
+  const create = vi.spyOn(runtime.parts.workspaceCreation, 'createManagedWorktree')
   const run = db.runs.createRun({
     objective: 'Work',
     coordinatorHandle: null,
@@ -160,11 +170,69 @@ it.each([
       agent: 'codex',
       ...(target.worktree === 'new-top-level'
         ? { worktree: target.worktree, repo: 'id:repo' }
-        : { worktree: `id:repo::${path}` })
+        : { worktree })
     },
     { ...ctx, orchestrationCaller: agentCaller }
   )
   await expect(start).rejects.toThrow(`WSL distro ${target.distro}, which is not running`)
   expect(db.tasks.getTask(task.id)?.status).toBe('ready')
   expect(create).not.toHaveBeenCalled()
+})
+
+it.each([
+  { method: 'worktree.create', distro: 'create-worktree', params: { repo: 'id:repo', name: 'x' } },
+  { method: 'terminal.create', distro: 'create-terminal', params: {} },
+  {
+    method: 'agent.launch',
+    distro: 'launch-new',
+    params: {
+      agent: 'codex',
+      target: { kind: 'create-worktree', create: { repo: 'id:repo', name: 'x' } }
+    }
+  },
+  { method: 'agent.launch', distro: 'launch-existing', params: { agent: 'codex' } }
+])('refuses an agent’s $method in a stopped distro before any effect ($distro)', async (target) => {
+  const { runtime } = await chatIn(target.distro)
+  const { worktree } = placeIn(target.distro, runtime)
+  const { workspaceCreation, launches, host, window } = runtime.parts
+  // Creating the worktree, starting the terminal, recording the launch, and showing its tab.
+  const effects = [
+    vi.spyOn(workspaceCreation, 'createManagedWorktree'),
+    vi.spyOn(launches, 'createTerminal'),
+    vi.spyOn(host, 'openAgentSessionRecordStore'),
+    vi.spyOn(window, 'publishAgentLaunchTab')
+  ].map((effect) => effect.mockRejectedValue(new Error('reached')))
+  const call = (agentSessionId?: string) =>
+    new RpcDispatcher({
+      runtime,
+      methods: [...WORKTREE_METHODS, ...TERMINAL_LIFECYCLE_METHODS, ...AGENT_LAUNCH_METHODS]
+    }).dispatch({
+      id: 'rpc',
+      authToken: 'test-token',
+      method: target.method,
+      params: {
+        ...(target.method === 'terminal.create' ? { worktree } : {}),
+        ...(target.method === 'agent.launch'
+          ? {
+              target: { kind: 'existing', worktree },
+              operationId: mintAgentSessionOperationId(Date.now())
+            }
+          : {}),
+        ...target.params
+      },
+      ...(agentSessionId ? { orchestrationCompatibilityEvidence: { agentSessionId } } : {})
+    })
+
+  expect(await call(CHAT)).toMatchObject({
+    ok: false,
+    error: {
+      message: expect.stringContaining(`WSL distro ${target.distro}, which is not running`),
+      data: { effectsApplied: false }
+    }
+  })
+  expect(effects.some((effect) => effect.mock.calls.length > 0)).toBe(false)
+
+  // The same command typed by a person goes on to its first effect.
+  await call()
+  expect(effects.some((effect) => effect.mock.calls.length > 0)).toBe(true)
 })

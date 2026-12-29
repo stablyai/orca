@@ -34,9 +34,9 @@ describe('the session a connector call names', () => {
     ).toBeUndefined()
   })
 
-  it('names the assistant or worker behind a change only the owner may make', () => {
+  it('names the assistant or worker behind a change only the owner may make or a new worktree', () => {
     const opts = { remote: false, mutation: true, requestId: undefined }
-    for (const method of ['bots.update', 'settings.update']) {
+    for (const method of ['bots.update', 'settings.update', 'worktree.create']) {
       expect(
         new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT }).envelopeFor(method, opts)
           .orchestrationCompatibilityEvidence

@@ -33,6 +33,7 @@ import {
   AgentLaunchReplay,
   type AgentLaunchParams
 } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { refuseAgentLaunchInStoppedDistro } from './agent-launch-stopped-distro'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 import { prepareAgentHandoffCard } from './agent-launch-handoff-card'
 import {
@@ -121,11 +122,13 @@ function runLegacyAgentLaunch(
   context: HostLaunchContext
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
-  const execute = async () =>
-    runAgentLaunch(await resolveCallerIntent(params, context, null), context, {
+  const execute = async () => {
+    await refuseAgentLaunchInStoppedDistro(params, context)
+    return runAgentLaunch(await resolveCallerIntent(params, context, null), context, {
       early: null,
       presentation: params.presentation
     })
+  }
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
     return context.runtime.parts.workspaceCreation.dedupeWorktreeCreate(
@@ -144,6 +147,8 @@ async function executeReplaySafeAgentLaunch(
   context: HostLaunchContext,
   fingerprint: string
 ): Promise<AgentLaunchResult> {
+  // Before the tab and the record, so the same operation can run once the distro does.
+  await refuseAgentLaunchInStoppedDistro(params, context)
   // The tab is the host's first act: admission has a cold cost the user should not watch.
   const early = await publishEarlyTab(params, context)
   let admission: Awaited<ReturnType<typeof admitAgentLaunchOperation>>
