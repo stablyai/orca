@@ -3575,6 +3575,7 @@
         "provisioningVm": "Aprovisionando VM…",
         "settingUpWorkspace": "Configurando tu espacio de trabajo…",
         "preparingWorkspace": "Preparando el espacio de trabajo…",
+        "creatingNewWorkspace": "Creando un nuevo espacio de trabajo",
         "creatingWorktree": "Creando el worktree…",
         "fetchingBaseBranch": "Obteniendo la rama base…",
         "checkingVmEnvironment": "Comprobando el entorno de la VM…",
@@ -3904,7 +3905,8 @@
           "branch": "era {{branch}}",
           "mr": "era MR !{{number}}",
           "pr": "era PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "El script de configuración o su ajuste de ejecución se modificó en otra parte. Revísalo y vuelve a crear."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "No se pudieron cargar los archivos soltados.",
@@ -24825,7 +24827,10 @@
         "updateHostToSwitchAgents": "Cambiar de agente requiere una versión más reciente en {{host}}",
         "hostOff": "En {{host}} todavía no se puede cambiar de agente",
         "serverOff": "En este servidor todavía no se puede cambiar de agente",
-        "hostUnreachable": "No se puede conectar con {{host}}, así que ahora no se puede cambiar de agente"
+        "hostUnreachable": "No se puede conectar con {{host}}, así que ahora no se puede cambiar de agente",
+        "clearUnconfirmed": "Orca no pudo confirmar que el cambio de agente pendiente se hubiera borrado. Revisa el chat.",
+        "clearFailed": "El cambio de agente pendiente no se borró.",
+        "saveFailed": "No se pudo guardar el cambio de agente. Inténtalo de nuevo."
       },
       "attachment": {
         "preview": "Previsualizar archivo adjunto"
