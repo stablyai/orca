@@ -27,7 +27,11 @@ export async function readUnstagedRenameSource(
   if ((await listIntentToAddPaths(worktreePath, [filePath], options)).size === 0) {
     return undefined
   }
-  return readRenameSource(worktreePath, filePath, options, env, base ? [base] : [])
+  // Looking for edits inside a submodule fails the whole scan when its repository is missing.
+  return readRenameSource(worktreePath, filePath, options, env, [
+    '--ignore-submodules=dirty',
+    ...(base ? [base] : [])
+  ])
 }
 
 // A pathspec for the destination alone would hide the deletion Git needs to recognize a rename.

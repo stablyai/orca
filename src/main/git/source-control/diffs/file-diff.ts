@@ -44,7 +44,7 @@ import {
   subprojectCommitText
 } from '../submodules/submodule-gitlink-oid'
 import { buildSubmoduleInnerDiff, buildSubmodulePointerDiff } from '../submodules/submodule-diff'
-import { getRepoRelativePrefix } from '../mutations/intent-to-add-discard'
+import { getRepoRelativePrefix, isEmptyBlobObjectName } from '../mutations/intent-to-add-discard'
 
 type FileDiffOptions = GitDiffReadOptions & { oldPath?: string }
 
@@ -396,7 +396,9 @@ async function loadDiff(
         checkedRenames = true
         const source =
           (await readRenameSource(readStagedRenameSource, target)) ??
-          (await readRenameSource(readUnstagedRenameSource, target, 'HEAD'))
+          (isEmptyBlobObjectName(entry.oid)
+            ? await readRenameSource(readUnstagedRenameSource, target, 'HEAD')
+            : undefined)
         if (!source) {
           return head
         }
