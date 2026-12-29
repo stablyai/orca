@@ -450,8 +450,5 @@ it('keeps the earlier HTTP failure when Codex exhausts stream retries in just th
     .map((row) => JSON.parse(row).failure)
     .filter((failure) => failure?.kind === 'providerResponseFailed')
     .map((failure) => failure.detail.text)
-  expect(details).toEqual([
-    `${disconnect}\nEarlier retry: ${cause} password=[redacted]`,
-    disconnect
-  ])
+  expect(details).toEqual([`${disconnect}\n${cause} password=[redacted]`, disconnect])
 })

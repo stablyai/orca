@@ -44,10 +44,10 @@ function terminalDetail(
     text === STREAM_CLOSED &&
     previous?.phase === 'retry' &&
     (info?.error === 'other' || info?.error === 'responseStreamDisconnected') &&
-    info.status === undefined
+    typeof info.status !== 'number'
       ? previous.serverDetail
       : undefined
-  return providerDiagnostic(earlier ? `${text}\nEarlier retry: ${earlier}` : (text ?? ''), 'log')
+  return providerDiagnostic(earlier ? `${text}\n${earlier}` : (text ?? ''), 'log')
 }
 
 function digest(value: string): string {
