@@ -22,6 +22,7 @@ interface ISelectedDecoration extends IDisposable {
  */
 export class SearchResultTracker extends Disposable {
   private _searchResults: ISearchResult[] = [];
+  private _hasMoreResults = false;
   private _selectedDecoration: ISelectedDecoration | undefined;
 
   private readonly _onDidChangeResults = this._register(new Emitter<ISearchResultChangeEvent>());
@@ -53,8 +54,9 @@ export class SearchResultTracker extends Disposable {
    * @param results The new search results.
    * @param maxResults The maximum number of results to track.
    */
-  public updateResults(results: ISearchResult[], maxResults: number): void {
+  public updateResults(results: ISearchResult[], maxResults: number, hasMoreResults: boolean): void {
     this._searchResults = results.slice(0, maxResults);
+    this._hasMoreResults = hasMoreResults;
   }
 
   /**
@@ -62,6 +64,7 @@ export class SearchResultTracker extends Disposable {
    */
   public clearResults(): void {
     this._searchResults = [];
+    this._hasMoreResults = false;
   }
 
   /**
@@ -99,7 +102,8 @@ export class SearchResultTracker extends Disposable {
     }
 
     let resultIndex = -1;
-    if (this._selectedDecoration) {
+    // Orca: past the highlight limit the position is unknown; -1 makes the UI show `<limit>+`.
+    if (!this._hasMoreResults && this._selectedDecoration) {
       resultIndex = this.findResultIndex(this._selectedDecoration.match);
     }
 
