@@ -1,5 +1,5 @@
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -19,6 +19,13 @@ function withoutLabels(labels: readonly string[], excluded: readonly string[]): 
   return labels.filter((label) => !excludedKeys.has(label.trim().toLowerCase()))
 }
 
+type DetailsEditStart = {
+  title: string
+  body: string
+  labels: string[]
+  unconfirmedUpdates: GitLabMRUpdate
+}
+
 export function useGitLabDetailsEditing(
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
@@ -30,6 +37,7 @@ export function useGitLabDetailsEditing(
     bodyDraft,
     claimDetailsOwner,
     details,
+    editingDetails,
     labelDraft,
     labelOptions,
     labelOptionsLoading,
@@ -51,6 +59,7 @@ export function useGitLabDetailsEditing(
     labels: string[]
     unconfirmedUpdates: GitLabMRUpdate
   } | null>(null)
+  const [editStart, setEditStart] = useState<DetailsEditStart | null>(null)
   const loadGitLabLabelOptions = useCallback(async (): Promise<void> => {
     if (!repoSelector || labelOptions !== null || labelOptionsLoading) {
       return
@@ -89,7 +98,9 @@ export function useGitLabDetailsEditing(
     }
     const title = details.item.title || item.title
     const labels = normalizeGitLabLabels(details.item.labels ?? item.labels)
-    editStartRef.current = { title, body: details.body, labels, unconfirmedUpdates: {} }
+    const nextEditStart = { title, body: details.body, labels, unconfirmedUpdates: {} }
+    editStartRef.current = nextEditStart
+    setEditStart(nextEditStart)
     setTitleDraft(title)
     setBodyDraft(details.body)
     setLabelDraft(formatGitLabLabelDraft(labels))
@@ -100,6 +111,7 @@ export function useGitLabDetailsEditing(
     item,
     loadGitLabLabelOptions,
     setBodyDraft,
+    setEditStart,
     setEditingDetails,
     setLabelDraft,
     setTitleDraft
@@ -107,10 +119,11 @@ export function useGitLabDetailsEditing(
 
   const handleCancelDetailsEdit = useCallback((): void => {
     setEditingDetails(false)
+    setEditStart(null)
     setTitleDraft('')
     setBodyDraft('')
     setLabelDraft('')
-  }, [setBodyDraft, setEditingDetails, setLabelDraft, setTitleDraft])
+  }, [setBodyDraft, setEditStart, setEditingDetails, setLabelDraft, setTitleDraft])
 
   const handleSaveDetails = useCallback(async (): Promise<void> => {
     const editStart = editStartRef.current
@@ -186,6 +199,7 @@ export function useGitLabDetailsEditing(
             current ? normalizeGitLabLabels([...current, ...nextLabels]) : current
           )
           setEditingDetails(false)
+          setEditStart(null)
           setTitleDraft('')
           setBodyDraft('')
           setLabelDraft('')
@@ -221,6 +235,7 @@ export function useGitLabDetailsEditing(
     setBodyDraft,
     setDetails,
     setDetailsSaving,
+    setEditStart,
     setEditingDetails,
     setLabelDraft,
     setLabelOptions,
@@ -232,6 +247,13 @@ export function useGitLabDetailsEditing(
     handleCancelDetailsEdit,
     handleSaveDetails,
     handleStartDetailsEdit,
+    hasUnsavedChanges:
+      editingDetails &&
+      editStart !== null &&
+      (titleDraft.trim() !== editStart.title ||
+        bodyDraft !== editStart.body ||
+        formatGitLabLabelDraft(parseGitLabLabelDraft(labelDraft)) !==
+          formatGitLabLabelDraft(editStart.labels)),
     loadGitLabLabelOptions
   }
 }
