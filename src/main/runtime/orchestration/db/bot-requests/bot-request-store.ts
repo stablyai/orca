@@ -80,6 +80,9 @@ export const BOT_REQUEST_QUALIFIED_COLUMNS = `${BOT_REQUEST_COLUMNS.split(', ')
   .map((column) => `r.${column}`)
   .join(', ')}, r.taken_by, r.awaiting`
 
+/** Who took a request, and whether its asker still waits. */
+type TakenBotRequestRow = BotRequestRow & { taken_by: string | null; awaiting: number | null }
+
 export class BotRequestStore {
   constructor(
     private readonly db: Database.Database,
@@ -207,13 +210,13 @@ export class BotRequestStore {
       )
   }
 
-  getBotRequest(messageId: string): BotRequestRow | undefined {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BOT_REQUEST_COLUMNS names every column of BotRequestRow.
+  getBotRequest(messageId: string): TakenBotRequestRow | undefined {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BOT_REQUEST_COLUMNS names every column of BotRequestRow, and the two after it are selected here.
     return this.db
       .prepare(
         `SELECT ${BOT_REQUEST_COLUMNS}, taken_by, awaiting FROM bot_requests WHERE message_id = ?`
       )
-      .get(messageId) as BotRequestRow | undefined
+      .get(messageId) as TakenBotRequestRow | undefined
   }
 
   /** Prunes settled/dropped bot requests and outcomes involving a deleted bot; unsettled ones stay. */

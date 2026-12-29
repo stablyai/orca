@@ -6,7 +6,6 @@ import {
   currentCompletionReportDispatchId
 } from '../../../../orchestration/workers/reports/report-follow-up-action'
 import { callerMailTaker, mailTakerKey } from '../../../../orchestration/db/messages/mail-taker'
-import { awaitingQuestions } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { botRequestSenderName } from '../../../../../bots/requests/bot-request-view'
 import { botRequestRecord } from './bot-request-record'
 import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
@@ -70,11 +69,11 @@ function reportOpenQuestion(
 ): ReportOpenQuestion | undefined {
   const dispatchId = reader && currentCompletionReportDispatchId(db, message)
   const id = dispatchId && db.dispatches.getDispatchContextById(dispatchId)?.for_message_id
+  const request = id ? db.botRequests.getBotRequest(id) : undefined
   if (
     !id ||
-    !awaitingQuestions(db, mailTakerKey(callerMailTaker(reader.party))).some(
-      (held) => held.kind === 'bot' && held.messageId === id
-    )
+    !request?.awaiting ||
+    request.taken_by !== mailTakerKey(callerMailTaker(reader.party))
   ) {
     return undefined
   }
