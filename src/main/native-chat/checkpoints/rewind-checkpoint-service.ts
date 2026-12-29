@@ -25,6 +25,7 @@ import {
 import { RewindCheckpointCleaner } from './rewind-checkpoint-cleaner'
 import { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import { executeRewindCheckpointRestore } from './rewind-checkpoint-restore-transaction'
+import { resolveRewindWorkspace } from './rewind-checkpoint-workspace-device'
 import {
   readRewindCheckpointFolderTarget,
   rewindCheckpointFolderRefusal
@@ -219,18 +220,21 @@ export class RewindCheckpointService {
     if (input.signal?.aborted) {
       return { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
     }
-    const exists = await hasGitCheckpointRef(
-      {
-        cwd: row.cwd,
-        wslDistro: row.wslDistro,
-        ...(input.signal ? { signal: input.signal } : {}),
-        timeoutMs: CLEANUP_TIMEOUT_MS
-      },
-      row.checkpointRef
-    ).catch(() => false)
-    return exists
-      ? { canRestoreFiles: true }
-      : { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
+    const gitTarget = {
+      cwd: row.cwd,
+      wslDistro: row.wslDistro,
+      ...(input.signal ? { signal: input.signal } : {}),
+      timeoutMs: CLEANUP_TIMEOUT_MS
+    }
+    if (!(await hasGitCheckpointRef(gitTarget, row.checkpointRef).catch(() => false))) {
+      return { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
+    }
+    const workspace = await resolveRewindWorkspace(row, gitTarget)
+    if (!('refusal' in workspace)) {
+      return { canRestoreFiles: true }
+    }
+    const moved = workspace.refusal === 'folder-changed'
+    return { canRestoreFiles: false, reason: moved ? 'folder-changed' : 'checkpoint-unavailable' }
   }
 
   /** Preflight check before provider rollback: verifies checkpoint and idle workspace. */

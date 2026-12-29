@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentSessionPromptResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import type { StructuredAgentSessionWriteFields } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-write-method'
 import type { StructuredAgentSessionAction } from '../session/structured/writes/use-structured-agent-session-mutate'
 
 export async function respondToStructuredAgentSessionPrompt({
@@ -25,7 +26,8 @@ export async function respondToStructuredAgentSessionPrompt({
   const { body } = item
   const answers = response.kind === 'answers' ? response.answers : []
   const promptTarget = { itemId: item.itemId, expectedRevision: item.revision }
-  let fields: Record<string, unknown>
+  // Only a question gets answers, so these fit an approval too.
+  let fields: StructuredAgentSessionWriteFields<'agentSession.respondToQuestion'>
   if (response.kind === 'option') {
     fields = {
       ...promptTarget,
@@ -47,7 +49,7 @@ export async function respondToStructuredAgentSessionPrompt({
     }
     fields = { ...promptTarget, optionId }
   }
-  return action.mutate<AgentSessionPromptResult>(
+  return action.mutate(
     body.kind === 'approval' ? 'agentSession.respondToApproval' : 'agentSession.respondToQuestion',
     `agentSession.respondTo:${body.kind}`,
     fields

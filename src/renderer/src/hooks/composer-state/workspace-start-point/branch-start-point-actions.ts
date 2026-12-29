@@ -11,16 +11,15 @@ export function useBranchStartPointActions(
   groups: Pick<
     ComposerGroups,
     | 'initialTargetState'
+    | 'runtimeTargetSelection'
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
-    | 'githubSourceApplication'
-    | 'sourceIdentityActions'
     | 'targetChangeActions'
   >
 ) {
-  const { initialProjectGroupAppliedRef, setProjectError, setSelectedProjectGroupId } =
-    groups.initialTargetState
+  const { setProjectError, setSelectedProjectGroupId } = groups.initialTargetState
+  const { isProjectGroupTarget } = groups.runtimeTargetSelection
   const { setNote } = groups.sourceContextState
   const {
     baseBranch,
@@ -38,8 +37,6 @@ export function useBranchStartPointActions(
   } = groups.workspaceIdentityState
   const { branchAutoNameRef, lastAutoNoteRef, noteRef, smartSourceSelectionRef } =
     groups.asyncComposerState
-  const { applyLinkedWorkItem } = groups.githubSourceApplication
-  const { applyLinkedGitLabWorkItem } = groups.sourceIdentityActions
   const { handleRepoChange } = groups.targetChangeActions
 
   const showProjectRequiredError = useCallback((): void => {
@@ -100,8 +97,7 @@ export function useBranchStartPointActions(
       item: GitHubWorkItem,
       nextPushTarget?: GitPushTarget,
       nextBranchNameOverride?: string,
-      nextCompareBaseRef?: string,
-      options: { sourceAlreadyLinked?: boolean } = {}
+      nextCompareBaseRef?: string
     ): void => {
       setBaseBranch(nextBaseBranch)
       setBaseBranchNamesWorkspace(true)
@@ -111,11 +107,6 @@ export function useBranchStartPointActions(
       setBranchNameOverridePreservesNameEdits(Boolean(nextBranchNameOverride))
       branchAutoNameRef.current = ''
       setStartFromResetHint(null)
-      // Reuse linked-item application for PR auto-name/link state; delayed bases must not replay names already applied by provider picks.
-      if (!options.sourceAlreadyLinked) {
-        smartSourceSelectionRef.current = null
-        applyLinkedWorkItem(item, { preserveBranchNameOverride: Boolean(nextBranchNameOverride) })
-      }
       // Replace notes only while empty or still auto-filled; preserve user instructions.
       const identity = resolveGitHubWorkItemIdentity(item)
       if (identity.type === 'pr') {
@@ -128,7 +119,6 @@ export function useBranchStartPointActions(
       }
     },
     [
-      applyLinkedWorkItem,
       branchAutoNameRef,
       lastAutoNoteRef,
       noteRef,
@@ -139,8 +129,7 @@ export function useBranchStartPointActions(
       setCompareBaseRef,
       setNote,
       setPushTarget,
-      setStartFromResetHint,
-      smartSourceSelectionRef
+      setStartFromResetHint
     ]
   )
 
@@ -151,8 +140,7 @@ export function useBranchStartPointActions(
       item: GitLabWorkItem,
       nextPushTarget?: GitPushTarget,
       nextCompareBaseRef?: string,
-      nextBranchNameOverride?: string,
-      options: { sourceAlreadyLinked?: boolean } = {}
+      nextBranchNameOverride?: string
     ): void => {
       setBaseBranch(nextBaseBranch)
       setBaseBranchNamesWorkspace(true)
@@ -160,11 +148,6 @@ export function useBranchStartPointActions(
       setPushTarget(nextPushTarget)
       branchAutoNameRef.current = ''
       setStartFromResetHint(null)
-      if (!options.sourceAlreadyLinked) {
-        smartSourceSelectionRef.current = null
-        applyLinkedGitLabWorkItem(item)
-      }
-      // After linking: applyLinkedGitLabWorkItem clears the override.
       setBranchNameOverride(nextBranchNameOverride)
       setBranchNameOverridePreservesNameEdits(Boolean(nextBranchNameOverride))
       if (item.type === 'mr') {
@@ -177,7 +160,6 @@ export function useBranchStartPointActions(
       }
     },
     [
-      applyLinkedGitLabWorkItem,
       branchAutoNameRef,
       lastAutoNoteRef,
       noteRef,
@@ -188,19 +170,18 @@ export function useBranchStartPointActions(
       setCompareBaseRef,
       setNote,
       setPushTarget,
-      setStartFromResetHint,
-      smartSourceSelectionRef
+      setStartFromResetHint
     ]
   )
 
   const selectAddedProjectRepo = useCallback(
     (nextRepoId: string): void => {
-      initialProjectGroupAppliedRef.current = true
       setSelectedProjectGroupId(null)
       setProjectError(null)
-      handleRepoChange(nextRepoId)
+      // A group already holds its first project's id, so the same id can still be a new target.
+      handleRepoChange(nextRepoId, { forceResetStartFrom: isProjectGroupTarget })
     },
-    [handleRepoChange, initialProjectGroupAppliedRef, setProjectError, setSelectedProjectGroupId]
+    [handleRepoChange, isProjectGroupTarget, setProjectError, setSelectedProjectGroupId]
   )
 
   return {
