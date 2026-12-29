@@ -72,9 +72,14 @@ export function useTaskPageLinearListProjection(
     linearMode,
     linearTeamSelection
   ])
+  // Linear sends pages by last update, and each page is sorted where it is shown. Sorting them all here
+  // would move new issues onto a page the user has already read. Linked issues arrive in one piece.
   const orderedLinearIssues = useMemo(
-    () => [...filteredLinearIssues].sort((a, b) => compareLinearIssues(a, b, linearOrderBy)),
-    [filteredLinearIssues, linearOrderBy]
+    () =>
+      linearMode === 'in-orca'
+        ? [...filteredLinearIssues].sort((a, b) => compareLinearIssues(a, b, linearOrderBy))
+        : filteredLinearIssues,
+    [filteredLinearIssues, linearMode, linearOrderBy]
   )
   const loadedLinearIssuePages = Math.max(
     1,
