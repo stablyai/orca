@@ -76,6 +76,7 @@
 4 src/main/runtime/orchestration/crew/presentation-dispatch-index.ts
 10 src/main/runtime/orchestration/db/attempt-observation-store.ts
 38 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
+27 src/main/runtime/orchestration/db/bot-groups/bot-group-offers-db.ts # bot group offer persistence, published tracking, PK lookup, column guards, and covering partial-index generation listing bounded to 200 rows
 16 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
 25 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts

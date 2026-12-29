@@ -27,8 +27,8 @@ import {
   settleWithdrawnGroupTurns
 } from './bot-group-stopped-turn'
 import { retryBotGroupRecovery } from './bot-group-recovery'
+import { createBotGroupOnce } from './bot-group-from-offer'
 import {
-  createBotGroup,
   createBotGroupThread,
   deleteBotGroup,
   removeBotFromGroups,
@@ -250,7 +250,10 @@ export class BotGroupRuntime {
   }
 
   create = async (input: z.infer<typeof BotGroupCreate>, options?: BotGroupRoomTabOptions) => {
-    const group = this.named(await createBotGroup(this, input))
+    const { group, existing } = await createBotGroupOnce(this, input)
+    if (!existing) {
+      this.named(group)
+    }
     if (options?.openTab) {
       await openGroupRoomTabs(this, group)
     }

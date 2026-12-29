@@ -23,24 +23,12 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeSessions, startMembers } from './bot-group-member-sessions'
 import { publishMembershipRevocation } from './bot-group-membership-revocation'
+import { requireLocalGroupBots } from './bot-group-local-bots'
 import { removeBotGroupHome } from '../workspaces/bot-home-workspace'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
-  groups.runtime.parts.bots.records.assertEnabled()
-  if (new Set(ids).size !== ids.length) {
-    throw new BotFailureError('groupBotTwice')
-  }
-  return ids.map((id) => {
-    const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === id)
-    if (!bot) {
-      throw new BotFailureError('groupBotGone')
-    }
-    if (bot.hostId !== 'local') {
-      throw new BotFailureError('groupLocalOnly')
-    }
-    return bot
-  })
+  return requireLocalGroupBots(groups.runtime.parts.bots.records, ids)
 }
 
 export async function createBotGroup(
@@ -64,9 +52,18 @@ export async function createBotGroup(
       members,
       ...(remoteMembers.length > 0 ? { remoteMembers } : {}),
       replyMode: { kind: 'bot', botId: bots[0].id },
+      ...(input.fromOffer ? { fromOfferId: input.fromOffer.offerId } : {}),
       createdAt: Date.now()
     }
-    groups.store.put(group)
+    if (input.fromOffer) {
+      const { offerId } = input.fromOffer
+      groups.store.transaction(() => {
+        groups.store.put(group)
+        groups.store.recordOfferAccepted(offerId, group.id)
+      })
+    } else {
+      groups.store.put(group)
+    }
     permissions.save()
     groups.trackHomeFolderId?.(group.folderWorkspaceId)
     groups.changed()
@@ -201,7 +198,10 @@ export function createBotGroupThread(
 export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promise<void> {
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const group = groups.store.get(groupId)
-    groups.store.deleteGroup(groupId)
+    groups.store.transaction(() => {
+      groups.store.deleteGroup(groupId)
+      groups.store.reopenOfferForGroup(groupId)
+    })
     groups.untrackHomeFolderId?.(group.folderWorkspaceId)
     publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()

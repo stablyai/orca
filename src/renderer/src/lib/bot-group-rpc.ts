@@ -26,7 +26,10 @@ export async function callBotGroupRpc<Method extends BotGroupReplyMethod>(
 }
 
 /** Makes a group once, even when the host's reply is lost. */
-export async function createBotGroup(host: BotOnHost, roster: object): Promise<BotGroup> {
+export async function createBotGroup(
+  host: BotOnHost,
+  roster: Omit<RpcSendParams<'bots.groups.create'>, 'clientWriteId'>
+): Promise<BotGroup> {
   const { group } = await callRememberedRuntimeWrite<RpcResultByMethod['bots.groups.create']>(
     botTarget(host),
     'bots.groups.create',

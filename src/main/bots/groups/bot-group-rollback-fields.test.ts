@@ -124,6 +124,7 @@ function room(question = 'q-1', lastActivityAt = 0) {
 describe('a rollback to a build that predates these fields', () => {
   it('keeps the roster, remote answers and image refs an older build writes back without', () => {
     const { db, groups, group, posted, arrive } = room()
+    groups.store.put({ ...group, fromOfferId: 'offer-rollback-1' })
     arrive('q-1', 'Green on main.')
     remoteRoomMailArrived(groups, group.id)
     const image = { path: '/attachments/a.png', name: 'a.png', bytes: 3 }
@@ -143,7 +144,7 @@ describe('a rollback to a build that predates these fields', () => {
     const groupRecord = db.prepare('SELECT record FROM bot_groups WHERE id = ?').get(group.id)!
     db.prepare(
       'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'
-    ).run(group.id, strip(groupRecord.record, 'remoteMembers'))
+    ).run(group.id, strip(groupRecord.record, 'remoteMembers', 'fromOfferId'))
     const record = db.prepare('SELECT record FROM bot_group_messages WHERE id = ?').get(posted.id)!
     db.prepare('UPDATE bot_group_messages SET record = ? WHERE id = ?').run(
       strip(record.record, 'remoteAsks', 'images'),
@@ -151,6 +152,7 @@ describe('a rollback to a build that predates these fields', () => {
     )
 
     expect(groups.store.get(group.id).remoteMembers).toEqual([ATLAS])
+    expect(groups.store.get(group.id).fromOfferId).toBe('offer-rollback-1')
     expect(groups.store.message(posted.id)).toEqual(answered)
     expect(answered.images).toEqual([image])
     expect(answered.remoteAsks![0].reply).toEqual({ kind: 'answer', text: 'Green on main.' })

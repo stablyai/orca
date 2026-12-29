@@ -20,9 +20,15 @@ import {
   validLatestOrder
 } from './bot-group-reply-intents-db'
 import { BotGroupReplyStore, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
+import {
+  BotGroupOfferStore,
+  ensureBotGroupOffersTable,
+  type StoredBotGroupOfferRecord
+} from './bot-group-offers-db'
 
 export type { PendingGroupTurn } from './bot-group-messages-db'
 export type { UnreadBotGroupRoomMailRow } from './bot-group-peer-mail-db'
+export type { StoredBotGroupOfferRecord }
 export type BotGroupLatestOrder =
   | { post: number }
   | { after: number; reply: number; tie?: number }
@@ -31,6 +37,7 @@ export type BotGroupLatestOrder =
 
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
+  ['bot_groups', 'fromOfferId'],
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks'],
   ['bot_group_messages', 'mailFollowUp'],
@@ -42,7 +49,7 @@ function keepFieldTrigger(table: string, field: string): string {
   const path = `'$.${field}'`
   const scope = field === 'mailFollowUp' ? "substr(NEW.id, 1, 5) = 'mail:' AND " : ''
   return `CREATE TRIGGER IF NOT EXISTS ${table}_keep_${field} AFTER UPDATE OF record ON ${table}
-    WHEN ${scope}json_type(NEW.record, ${path}) IS NULL AND json_type(OLD.record, ${path}) IS NOT NULL
+    WHEN ${scope}json_valid(NEW.record) AND json_valid(OLD.record) AND json_type(NEW.record, ${path}) IS NULL AND json_type(OLD.record, ${path}) IS NOT NULL
     BEGIN
       UPDATE ${table} SET record = json_set(record, ${path}, OLD.record -> ${path}) WHERE rowid = NEW.rowid;
     END;`
@@ -106,6 +113,7 @@ function ensureBotGroupTables(db: Database.Database): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
   ensureBotGroupReplyTables(db)
   ensureBotGroupReplyIntents(db)
+  ensureBotGroupOffersTable(db)
   for (const [table, field] of KEPT_FIELDS) {
     db.exec(keepFieldTrigger(table, field))
   }
@@ -268,6 +276,7 @@ export class BotGroupDb {
   readonly replies: BotGroupReplyStore
   readonly replyIntents: BotGroupReplyIntentStore
   readonly mail: BotGroupMailStore
+  readonly offers: BotGroupOfferStore
 
   constructor(private readonly db: Database.Database) {
     this.records = new BotGroupRecordStore(db)
@@ -275,6 +284,7 @@ export class BotGroupDb {
     this.replies = new BotGroupReplyStore(db)
     this.replyIntents = new BotGroupReplyIntentStore(db)
     this.mail = new BotGroupMailStore(db)
+    this.offers = new BotGroupOfferStore(db)
   }
 
   ensureBotGroupTables(): boolean {
