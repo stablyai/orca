@@ -1,5 +1,6 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
 import { parseWslDistroHold } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { resolveLocalWorkspaceRuntime } from '../../../../workspaces/execution-host/local-project-runtime-resolution'
@@ -34,7 +35,7 @@ async function startHold(places: () => Promise<StartPlace[]>): Promise<Backgroun
   try {
     found = await places()
   } catch (error) {
-    // A folder workspace holds as it resolves. Any other failure the start reports itself.
+    // Looking up a place can itself be held. Any other failure the start reports itself.
     return parseWslDistroHold(errorMessage(error))
   }
   for (const { path, wslDistro } of found) {
@@ -58,7 +59,14 @@ export async function workspacePlaces(
   runtime: OrcaRuntimeService,
   selector: string
 ): Promise<StartPlace[]> {
-  return worktreePlaces(runtime, await runtime.parts.catalog.showManagedTerminalWorkspace(selector))
+  // The launch scope also knows the floating workspace. `readOnly`: finding the place opens nothing.
+  const scope = await runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope(
+    selector,
+    undefined,
+    { readOnly: true }
+  )
+  // An SSH host's folder can be spelled like a share of this computer.
+  return scope.connectionId ? [] : worktreePlaces(runtime, scope)
 }
 
 /** `split` names the terminal to split. */
@@ -84,6 +92,9 @@ export async function creationPlaces(
 ): Promise<StartPlace[]> {
   const store = runtime.parts.host.requireStore()
   const repo = await runtime.showRepo(repoSelector)
+  if (getRepoSshConnectionId(repo)) {
+    return []
+  }
   const wslDistro = distroOf(resolveLocalWorkspaceRuntime(store, repo, repo.path))
   return [
     { path: repo.path, wslDistro },

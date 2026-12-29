@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { wslDistroHoldMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_LOCATION,
@@ -28,6 +28,7 @@ vi.mock('../../wsl/discovery/distro-catalog', async (importOriginal) => ({
   listRunningWslDistrosAsync: (options: object) => resolveRunningWslDistros(list, options)
 }))
 
+const FLOATING = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
 const ADDRESS = `orca_session_id:${CHAT}`
 const REQUEST = '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e'
 const { platform } = process
@@ -140,21 +141,29 @@ function placeIn(distro: string, runtime: Awaited<ReturnType<typeof chatIn>>['ru
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
     { getSettings: () => ({ workspaceDir: 'C:\\work' }), getProjects: () => [] } as never
   )
-  const shown = vi
-    .spyOn(runtime.parts.catalog, 'showManagedTerminalWorkspace')
-    .mockResolvedValue(place)
-  return { worktree: `id:repo::${path}`, shown }
+  vi.spyOn(runtime.parts.catalog, 'resolveGitWorktreeSelector').mockResolvedValue(place)
+  return { worktree: `id:repo::${path}` }
+}
+
+function floatingIn(distro: string, runtime: Awaited<ReturnType<typeof chatIn>>['runtime']) {
+  vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+    id: FLOATING_TERMINAL_WORKTREE_ID,
+    path: `\\\\wsl.localhost\\${distro}\\home\\dev\\floating`,
+    connectionId: null,
+    repo: null,
+    folderWorkspace: null
+  })
 }
 
 it.each([
   { worktree: 'existing', distro: 'worker-existing' },
-  { worktree: 'folder', distro: 'worker-folder' },
+  { worktree: 'floating', distro: 'worker-floating' },
   { worktree: 'new-top-level', distro: 'worker-new' }
 ])('starts no agent’s worker in a stopped distro ($worktree worktree)', async (target) => {
   const { db, ctx, runtime } = await chatIn(target.distro)
-  const { worktree, shown } = placeIn(target.distro, runtime)
-  if (target.worktree === 'folder') {
-    shown.mockRejectedValue(new Error(wslDistroHoldMessage(target.distro, 'stopped')))
+  const { worktree } = placeIn(target.distro, runtime)
+  if (target.worktree === 'floating') {
+    floatingIn(target.distro, runtime)
   }
   const create = vi.spyOn(runtime.parts.workspaceCreation, 'createManagedWorktree')
   const run = db.runs.createRun({
@@ -173,7 +182,7 @@ it.each([
       agent: 'codex',
       ...(target.worktree === 'new-top-level'
         ? { worktree: target.worktree, repo: 'id:repo' }
-        : { worktree })
+        : { worktree: target.worktree === 'floating' ? FLOATING : worktree })
     },
     { ...ctx, orchestrationCaller: agentCaller }
   )
@@ -193,11 +202,19 @@ it.each([
       target: { kind: 'create-worktree', create: { repo: 'id:repo', name: 'x' } }
     }
   },
-  { method: 'agent.launch', distro: 'launch-existing', params: { agent: 'codex' } }
+  { method: 'agent.launch', distro: 'launch-existing', params: { agent: 'codex' } },
+  {
+    method: 'agent.launch',
+    distro: 'launch-floating',
+    params: { agent: 'codex', target: { kind: 'existing', worktree: FLOATING } }
+  }
 ])('refuses an agent’s $method in a stopped distro before any effect ($distro)', async (target) => {
   const { runtime } = await chatIn(target.distro)
   const { worktree } = placeIn(target.distro, runtime)
   const { workspaceCreation, launches, host, window } = runtime.parts
+  if (target.distro === 'launch-floating') {
+    floatingIn(target.distro, runtime)
+  }
   // Creating the worktree, starting the terminal, recording the launch, and showing its tab.
   const effects = [
     vi.spyOn(workspaceCreation, 'createManagedWorktree'),
@@ -238,4 +255,28 @@ it.each([
   // The same command typed by a person goes on to its first effect.
   await call()
   expect(effects.some((effect) => effect.mock.calls.length > 0)).toBe(true)
+})
+
+it('creates an agent’s worktree in an SSH project whatever the local workspace folder is', async () => {
+  const { runtime } = await chatIn('ssh-create')
+  placeIn('ssh-create', runtime)
+  vi.spyOn(runtime, 'showRepo').mockResolvedValue({
+    id: 'repo',
+    path: '\\\\wsl.localhost\\ssh-create\\srv\\repo',
+    displayName: 'repo',
+    badgeColor: '#fff',
+    addedAt: 1,
+    executionHostId: 'ssh:box'
+  })
+  const create = vi
+    .spyOn(runtime.parts.workspaceCreation, 'createManagedWorktree')
+    .mockRejectedValue(new Error('reached'))
+  await new RpcDispatcher({ runtime, methods: WORKTREE_METHODS }).dispatch({
+    id: 'rpc',
+    authToken: 'test-token',
+    method: 'worktree.create',
+    params: { repo: 'id:repo', name: 'x' },
+    orchestrationCompatibilityEvidence: { agentSessionId: CHAT }
+  })
+  expect(create).toHaveBeenCalledTimes(1)
 })
