@@ -142,6 +142,12 @@ import {
   UsageCredentialSessionCookieParams
 } from './accounts/usage-credentials-params'
 import {
+  AcpRegistryInstallParams,
+  AcpRegistryListParams,
+  AcpRegistryProbeParams,
+  AcpRegistryRemoveRuntimeParams
+} from './acp-registry/acp-registry-params'
+import {
   AgentActivityMarkParams,
   AgentActivityMarksParams
 } from './agent-activity/agent-activity-marks-params'
@@ -1242,6 +1248,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal/terminal-viewport-schemas-params'
+import { ThreadsChangeParams, ThreadsListParams } from './threads/threads-params'
 import { UpdaterCheckParams, UpdaterInstallParams } from './updater/updater-params'
 import {
   WebhookCallShow,
@@ -1408,6 +1415,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
+  'acpRegistry.install': AcpRegistryInstallParams,
+  'acpRegistry.list': AcpRegistryListParams,
+  'acpRegistry.probe': AcpRegistryProbeParams,
+  'acpRegistry.removeRuntime': AcpRegistryRemoveRuntimeParams,
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,
   'agent.list': AgentListParams,
@@ -2676,6 +2687,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'threads.change': ThreadsChangeParams,
+  'threads.list': ThreadsListParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

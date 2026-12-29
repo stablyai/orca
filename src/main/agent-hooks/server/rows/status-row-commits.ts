@@ -1,3 +1,4 @@
+import { publishedOrcaSessionId } from '../../identity/pane-agent-identities'
 import { clearAgentToolCallInputs } from '../../tool-events/agent-tool-input-cache'
 import type { ClaudePaneContinuations } from '../claude/claude-pane-continuations'
 import type { PaneClaudeAgentViews } from '../claude/pane-claude-agent-views'
@@ -12,6 +13,30 @@ import type { TerminalHandlePanes } from './terminal-handle-panes'
 
 type Row = EnrichedAgentHookEventPayload | null | undefined
 
+/** A provider can carry one conversation on under a new session id. */
+function continues(
+  before: EnrichedAgentHookEventPayload,
+  after: EnrichedAgentHookEventPayload
+): boolean {
+  const id = publishedOrcaSessionId(before.agentIdentity)
+  return !!id && id === publishedOrcaSessionId(after.agentIdentity)
+}
+
+/** A slept agent keeps its conversation; a new session in the same pane, as after /clear, does not. */
+function endsConversation(before: EnrichedAgentHookEventPayload, after: Row): boolean {
+  if (before.agentPresence?.ended && !before.paneSleep) {
+    return false
+  }
+  return (
+    !after ||
+    (after.agentPresence?.ended === true && !after.paneSleep) ||
+    (!!before.providerSession &&
+      !!after.providerSession &&
+      before.providerSession.id !== after.providerSession.id &&
+      !continues(before, after))
+  )
+}
+
 /** Every change of a pane's row passes here, cancellations and pane moves included, so whatever
  *  follows the rows hears of it. */
 export class StatusRowCommits {
@@ -24,7 +49,7 @@ export class StatusRowCommits {
       terminalHandles: Pick<TerminalHandlePanes, 'followRow'>
       providerSessionRows: Pick<ProviderSessionStatusRows, 'updatePane'>
       openDialogs: Pick<OpenDialogRenewals, 'followRow'>
-      subscribers: Pick<StatusSubscribers, 'rowMutations' | 'freshness'>
+      subscribers: Pick<StatusSubscribers, 'rowMutations' | 'rowEnds' | 'freshness'>
     }
   ) {}
 
@@ -46,6 +71,9 @@ export class StatusRowCommits {
         before: toMutationIdentity(before),
         after: toMutationIdentity(after)
       })
+    }
+    if (before && endsConversation(before, after)) {
+      this.followers.subscribers.rowEnds.emit(before)
     }
     if (
       before &&

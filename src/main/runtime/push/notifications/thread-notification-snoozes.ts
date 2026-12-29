@@ -1,11 +1,13 @@
 import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
+  hasNewThreadMessage,
   isQuietThreadFinish,
   terminalNotificationRequests,
   threadMessageIdentity,
   workerPromptMatch,
   type ThreadNotification,
+  type ThreadNotificationIdentity,
   type ThreadNotificationSnooze
 } from '#shared/notifications/thread-snooze'
 import type {
@@ -16,7 +18,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type Store = Pick<RuntimeStore, 'getActivityMarkRecords' | 'getUI' | 'updateUI'>
 
-function read(store: Store) {
+export function threadSnoozes(store: Store) {
   const rows = (store.getActivityMarkRecords?.() ?? store.getUI?.())?.threadNotificationSnoozes
   return rows && typeof rows === 'object' && !Array.isArray(rows) ? rows : undefined
 }
@@ -35,6 +37,7 @@ function validRow(
     Number.isFinite(row.until) &&
     Number.isSafeInteger(row.revision) &&
     row.revision > 0 &&
+    (row.returnedAt === undefined || Number.isFinite(row.returnedAt)) &&
     ('cleared' in row
       ? row.cleared === true
       : typeof row.agent === 'string' &&
@@ -49,8 +52,15 @@ function validRow(
 
 const MAX_EXPIRED_ROWS = 200
 
+/** What stays of a snooze whose time ran out. */
+function endedSnooze(row: ThreadNotificationSnooze): ThreadNotificationSnooze {
+  const { until, revision, setAt, agent, provider, seen } = row
+  const returnedAt = 'cleared' in row ? row.returnedAt : until
+  return { cleared: true, until, revision, setAt, agent, provider, returnedAt, seen }
+}
+
 /** Expired rows keep their revision, so a late write cannot restart a mute; the newest are enough. */
-function retainedRows(rows: ReturnType<typeof read>, now: number) {
+function retainedRows(rows: ReturnType<typeof threadSnoozes>, now: number) {
   const kept = new Map<string, ThreadNotificationSnooze | number>()
   const expired: [string, ThreadNotificationSnooze | number][] = []
   for (const [pane, row] of Object.entries(rows ?? {})) {
@@ -58,8 +68,7 @@ function retainedRows(rows: ReturnType<typeof read>, now: number) {
       if (row.until > now) {
         kept.set(pane, row)
       } else {
-        const { until, revision, setAt } = row
-        expired.push([pane, { cleared: true, until, revision, setAt }])
+        expired.push([pane, endedSnooze(row)])
       }
     } else if (typeof row === 'number' && Number.isSafeInteger(row) && row > 0) {
       expired.push([pane, row])
@@ -86,15 +95,21 @@ function refusal(
     : { applied: false }
 }
 
+const TIMER_SLACK_MS = 2000
+
+const endsOnTime = (prior: ThreadNotificationSnooze | undefined, now: number): boolean =>
+  !!prior && !('cleared' in prior) && prior.until - now < TIMER_SLACK_MS
+
 export function setThreadNotificationSnooze(
   store: Store,
-  { paneKey, revision, snooze, clearForMs = 0 }: SetThreadSnoozeRequest
+  { paneKey, revision, snooze, clearForMs = 0 }: SetThreadSnoozeRequest,
+  returnedAt?: number
 ): SetThreadSnoozeResult {
   if (!store.updateUI) {
     return { applied: false }
   }
   const now = Date.now()
-  const next = retainedRows(read(store), now)
+  const next = retainedRows(threadSnoozes(store), now)
   const last = next.get(paneKey)
   if (typeof last === 'number' && revision <= last) {
     return refusal(last, now)
@@ -115,7 +130,11 @@ export function setThreadNotificationSnooze(
       cleared: true,
       until: Math.max(prior?.until ?? 0, now + clearForMs),
       revision,
-      setAt: now
+      setAt: now,
+      agent: prior?.agent,
+      provider: prior?.provider,
+      // A desktop's own timer can fire just before this host's.
+      returnedAt: returnedAt ?? (endsOnTime(prior, now) ? prior?.until : undefined)
     })
   }
   store.updateUI({ threadNotificationSnoozes: Object.fromEntries(next) })
@@ -128,7 +147,7 @@ export function isPhoneFinishSnoozed(
   paneKey: string,
   news: ThreadNotification
 ): boolean {
-  const rows = read(store)
+  const rows = threadSnoozes(store)
   const now = Date.now()
   if (rows && news.dispatch && news.requests?.length) {
     for (const [key, lead] of Object.entries(rows)) {
@@ -140,7 +159,8 @@ export function isPhoneFinishSnoozed(
         return true
       }
       if (match === 'new') {
-        setThreadNotificationSnooze(store, { paneKey: key, revision: lead.revision, snooze: null })
+        const { revision } = lead
+        setThreadNotificationSnooze(store, { paneKey: key, revision, snooze: null }, now)
       }
     }
   }
@@ -151,27 +171,18 @@ export function isPhoneFinishSnoozed(
   if (isQuietThreadFinish(snooze, news)) {
     return true
   }
-  setThreadNotificationSnooze(store, { paneKey, revision: snooze.revision, snooze: null })
+  const other = news.provider && snooze.provider && news.provider !== snooze.provider
+  if (other) {
+    return false
+  }
+  const { revision } = snooze
+  const returnedAt = hasNewThreadMessage(snooze, news) ? undefined : now
+  setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, returnedAt)
   return false
 }
 
-/** Whether the news in an agent's current row can wait until its thread wakes. */
-export function isAgentRowSnoozed(
-  store: Store & Pick<RuntimeStore, 'getSettings'>,
-  row: AgentStatusIpcPayload,
-  dispatch: string | undefined
-): boolean {
-  const rows = read(store)
-  if (
-    !rows ||
-    // A working agent's bell may be its only way to ask.
-    row.state === 'working' ||
-    // Turned off, the sidebar shows no snoozes. A host without a window never set it.
-    store.getSettings().experimentalUnifiedSidebar === false
-  ) {
-    return false
-  }
-  const news: ThreadNotification = {
+function agentRowNews(row: AgentStatusIpcPayload, dispatch?: string): ThreadNotification {
+  return {
     state: row.state,
     outcome: agentMainAgentVerdict(row) ?? undefined,
     agent: row.agentType,
@@ -181,6 +192,164 @@ export function isAgentRowSnoozed(
     faultAt: row.turnEndedAt ?? row.mainAgent?.stateStartedAt ?? row.stateStartedAt,
     requests: terminalNotificationRequests(row.state, row)
   }
+}
+
+type Thread = { agent: string; provider?: string }
+/** A chat's row, with the prompts its summary names. */
+export type ThreadRow = AgentStatusIpcPayload & { pendingPromptIds?: readonly string[] }
+export type ThreadSnoozeState = { until: number } | { returnedAt: number; seen?: true } | undefined
+
+/** After this long a thread that woke no longer calls for attention. */
+const WOKE_FOR_MS = 7 * 24 * 60 * 60 * 1000
+
+/** One pane can run several sessions in turn; its snooze is one's alone. */
+export function isSnoozeOf(
+  saved: ThreadNotificationSnooze | number | undefined,
+  { agent, provider }: Thread
+): saved is ThreadNotificationSnooze {
+  return (
+    validRow(saved) &&
+    (!saved.agent || saved.agent === agent) &&
+    (!saved.provider || !provider || saved.provider === provider)
+  )
+}
+
+/** What a thread's saved snooze comes to now. `row`: its agent's current status, if it still has one. */
+export function threadSnoozeState(
+  saved: ThreadNotificationSnooze | number | undefined,
+  thread: Thread,
+  row: ThreadRow | undefined,
+  now: number
+): ThreadSnoozeState {
+  if (!isSnoozeOf(saved, thread)) {
+    return undefined
+  }
+  const back = (returnedAt: number, seen?: true): ThreadSnoozeState => ({
+    returnedAt,
+    // A person who wrote to it since has seen it.
+    ...(seen || (row?.personSentAt ?? 0) > returnedAt || now - returnedAt > WOKE_FOR_MS
+      ? { seen: true }
+      : {})
+  })
+  if ('cleared' in saved) {
+    return saved.returnedAt === undefined ? undefined : back(saved.returnedAt, saved.seen)
+  }
+  if (row) {
+    const news = agentRowNews(row)
+    const baseline = sinceSnoozed(saved, row, news)
+    if (!isQuietThreadFinish(baseline, news)) {
+      return hasNewThreadMessage(baseline, news)
+        ? undefined
+        : back(Math.min(row.receivedAt, saved.until))
+    }
+  }
+  return saved.until > now ? { until: saved.until } : back(saved.until)
+}
+
+/** What stood when the host took the snooze is not news, even where its sender could not name it. */
+function sinceSnoozed(
+  saved: Exclude<ThreadNotificationSnooze, { cleared: true }>,
+  row: ThreadRow,
+  news: ThreadNotification
+) {
+  const setAt = saved.setAt ?? Infinity
+  const standing = row.stateStartedAt <= setAt ? (news.requests ?? []) : []
+  const namedByClock = !saved.requests || saved.requests.includes(`state:${row.stateStartedAt}`)
+  return {
+    ...saved,
+    sentAt: Math.max(saved.sentAt, setAt),
+    // A sender may name a chat's prompts where this row only has the clock of its wait.
+    requests: [
+      ...(saved.requests ?? []),
+      ...standing.filter((id) => namedByClock || id.startsWith('state:'))
+    ],
+    faultAt: saved.faultAt ?? ((news.faultAt ?? Infinity) <= setAt ? news.faultAt : undefined)
+  }
+}
+
+/** Ends the pane's snooze for good once its agent has news, which a later status may no longer show. */
+export function endThreadSnoozeOnNews(store: Store, row: ThreadRow): void {
+  const { paneKey, agentType, providerSession } = row
+  const saved = threadSnoozes(store)?.[paneKey]
+  const now = Date.now()
+  if (!validRow(saved) || 'cleared' in saved || saved.until <= now || !agentType) {
+    return
+  }
+  if (!isSnoozeOf(saved, { agent: agentType, provider: providerSession?.id })) {
+    return
+  }
+  const state = threadSnoozeState(
+    saved,
+    { agent: agentType, provider: providerSession?.id },
+    row,
+    now
+  )
+  if (!state || 'returnedAt' in state) {
+    const { revision } = saved
+    setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, state?.returnedAt)
+  }
+}
+
+export type NewSnooze =
+  | (ThreadNotificationIdentity & { until: number })
+  | Omit<Extract<ThreadNotificationSnooze, { cleared: true }>, 'revision' | 'setAt'>
+
+/** Writes a snooze, or its end, over whatever was saved there. Answers its revision. */
+export function writeThreadSnooze(store: Store, key: string, snooze: NewSnooze, above = 0): number {
+  const now = Date.now()
+  const rows = retainedRows(threadSnoozes(store), now)
+  const last = rows.get(key)
+  const revision = Math.max(now, above + 1, last === undefined ? 0 : revisionOf(last) + 1)
+  rows.set(key, { ...snooze, revision, setAt: now })
+  store.updateUI?.({ threadNotificationSnoozes: Object.fromEntries(rows) })
+  return revision
+}
+
+/** What already stands in the row must not end a snooze that starts now. */
+export function snoozeBaseline(row: ThreadRow): Omit<ThreadNotificationIdentity, 'agent'> {
+  const news = agentRowNews(row)
+  const { provider, promptId, promptAt, promptInteractionId, faultAt, requests } = news
+  const sentAt = news.sentAt ?? promptAt ?? row.stateStartedAt
+  return { sentAt, provider, promptId, promptAt, promptInteractionId, faultAt, requests }
+}
+
+/** Opening or reading a thread that woke ends its Woke mark. */
+export function markThreadsSeen(store: Store, paneKeys: readonly string[]): void {
+  const saved = threadSnoozes(store)
+  const now = Date.now()
+  const woke = paneKeys.filter((pane) => {
+    const row = saved?.[pane]
+    return validRow(row) && !row.seen && (endedSnooze(row).returnedAt ?? Infinity) <= now
+  })
+  if (woke.length) {
+    const rows = retainedRows(saved, now)
+    for (const pane of woke) {
+      const row = rows.get(pane)
+      if (typeof row === 'object') {
+        rows.set(pane, { ...row, seen: true })
+      }
+    }
+    store.updateUI?.({ threadNotificationSnoozes: Object.fromEntries(rows) })
+  }
+}
+
+/** Whether the news in an agent's current row can wait until its thread wakes. */
+export function isAgentRowSnoozed(
+  store: Store & Pick<RuntimeStore, 'getSettings'>,
+  row: AgentStatusIpcPayload,
+  dispatch: string | undefined
+): boolean {
+  const rows = threadSnoozes(store)
+  if (
+    !rows ||
+    // A working agent's bell may be its only way to ask.
+    row.state === 'working' ||
+    // Turned off, the sidebar shows no snoozes. A host without a window never set it.
+    store.getSettings().experimentalUnifiedSidebar === false
+  ) {
+    return false
+  }
+  const news = agentRowNews(row, dispatch)
   const now = Date.now()
   return Object.entries(rows).some(
     ([pane, snooze]) =>

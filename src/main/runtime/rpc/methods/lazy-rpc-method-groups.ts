@@ -77,6 +77,10 @@ const SERVICE_GROUPS = [
     { streamingNames: ['managedRuntime.subscribe'] }
   ),
   group(
+    ['acpRegistry.'],
+    async () => (await import('./acp-registry/acp-registry-methods')).ACP_REGISTRY_METHODS
+  ),
+  group(
     ['agentCliUpdate.'],
     async () => (await import('./host-management/agent-cli-update')).AGENT_CLI_UPDATE_METHODS,
     { streamingNames: ['agentCliUpdate.subscribe'] }
@@ -238,6 +242,7 @@ const SESSION_GROUPS = [
     ['agentActivity.'],
     async () => (await import('./workspaces/agent-activity-methods')).AGENT_ACTIVITY_METHODS
   ),
+  group(['threads.'], async () => (await import('./threads/threads')).THREAD_METHODS),
   group(
     ['window.'],
     async () => (await import('./window-ownership/window-ownership')).WINDOW_OWNERSHIP_METHODS

@@ -1,0 +1,190 @@
+import type { AgentStatusEntry } from '../agent-status/contracts/agent-status-types'
+import { isAgentStatusHeldOpenByChildWork } from '../agent-status/lifecycle/agent-lead-status-fold'
+
+/** What makes a thread the same one, whichever pane shows it. */
+export type ThreadIdentity = {
+  workspace: string
+  agent: string
+  chat?: string
+  provider?: string
+  /** As the thread's own host names it. Stands in for the session until the agent reports one. */
+  pane: string
+}
+
+/** The person's last choice, on the host's clock. */
+export type ThreadChoice = {
+  state: 'open' | 'done' | 'deleted'
+  at: number
+  /** The newest turn it covers. A later turn ends it. */
+  turn?: number
+  /** When it was marked done, where an undo later put that back. */
+  doneAt?: number
+  /** Set when the person took Done back, for the thread to list where it came back. */
+  returnedAt?: number
+}
+
+export type ThreadRecord = ThreadIdentity & {
+  choice?: ThreadChoice
+  /** How it looked when its tab closed. */
+  closed?: { title: string; at: number; turn?: number }
+}
+
+export type ThreadRecords = Readonly<Record<string, ThreadRecord>>
+
+const MAX_RECORDS = 300
+const SETTLE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
+
+export function threadKey({ workspace, agent, chat, provider, pane }: ThreadIdentity): string {
+  return JSON.stringify([
+    workspace,
+    ...(chat ? ['chat', chat] : ['terminal', agent, provider || pane])
+  ])
+}
+
+/** The workspace a thread's id names; undefined for a text that is no id. */
+export function threadWorkspace(id: string): string | undefined {
+  try {
+    const parts: unknown = JSON.parse(id)
+    return Array.isArray(parts) && typeof parts[0] === 'string' ? parts[0] : undefined
+  } catch {
+    return undefined
+  }
+}
+
+type TurnClock = Pick<
+  AgentStatusEntry,
+  'state' | 'stateStartedAt' | 'turnStartedAt' | 'commandOnly' | 'mainAgent'
+>
+
+/** When the newest request turn began. A conversation command or background child work opens none. */
+export function threadTurn(entry: TurnClock | undefined): number | undefined {
+  if (!entry || entry.turnStartedAt !== undefined) {
+    return entry?.turnStartedAt
+  }
+  return entry.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
+    ? ((entry.mainAgent?.state === 'working' ? entry.mainAgent.stateStartedAt : undefined) ??
+        entry.stateStartedAt)
+    : undefined
+}
+
+export function choiceHolds(
+  choice: ThreadChoice | undefined,
+  turn: number | undefined
+): choice is ThreadChoice {
+  return !!choice && !(turn !== undefined && turn > (choice.turn || choice.at))
+}
+
+/** A session is reported late and a tab can move, but a pane is never reused for another thread. */
+function sameThread(record: ThreadIdentity, thread: ThreadIdentity): boolean {
+  return (
+    record.pane === thread.pane &&
+    record.agent === thread.agent &&
+    (!record.provider || !thread.provider || record.provider === thread.provider)
+  )
+}
+
+const panes = new WeakMap<ThreadRecords, Map<string, ThreadRecord[]>>()
+
+function recordsInPane(records: ThreadRecords, pane: string): readonly ThreadRecord[] {
+  let byPane = panes.get(records)
+  if (!byPane) {
+    byPane = Map.groupBy(Object.values(records), (record) => record.pane)
+    panes.set(records, byPane)
+  }
+  return byPane.get(pane) ?? []
+}
+
+const stamp = ({ choice, closed }: ThreadRecord): number =>
+  Math.max(choice?.at ?? 0, closed?.at ?? 0)
+
+export function findThreadRecord(
+  records: ThreadRecords,
+  thread: ThreadIdentity
+): ThreadRecord | undefined {
+  const own = Object.hasOwn(records, threadKey(thread)) ? records[threadKey(thread)] : undefined
+  return recordsInPane(records, thread.pane)
+    .filter((record) => sameThread(record, thread))
+    .reduce((best, record) => (best && stamp(best) >= stamp(record) ? best : record), own)
+}
+
+/** Opened again, but nothing was said since: it still looks as it did when it closed. */
+export function closedLook(
+  record: ThreadRecord | undefined,
+  row: TurnClock & Pick<AgentStatusEntry, 'prompt'>
+): ThreadRecord['closed'] {
+  const closed = record?.closed
+  const turn = threadTurn(row)
+  return closed && !row.prompt && !(turn !== undefined && turn > (closed.turn ?? closed.at))
+    ? closed
+    : undefined
+}
+
+/** Saves a record under its final key, in place of the ones its pane had before. */
+export function putThreadRecord(records: ThreadRecords, record: ThreadRecord): ThreadRecords {
+  const kept = Object.entries(records).filter(([, old]) => !sameThread(old, record))
+  kept.sort(([, a], [, b]) => stamp(b) - stamp(a))
+  return Object.fromEntries([
+    [threadKey(record), record],
+    ...kept.filter(([key]) => key !== threadKey(record)).slice(0, MAX_RECORDS - 1)
+  ])
+}
+
+/** A closed thread nobody touched for a week counts as done. */
+export function closedThreadDoneAt(
+  { choice, closed }: ThreadRecord,
+  now: number,
+  returnedAt = 0
+): number | undefined {
+  const held = choiceHolds(choice, closed?.turn) ? choice : undefined
+  if (held?.state === 'done') {
+    return held.doneAt ?? held.at
+  }
+  const settledAt = Math.max(closed?.at ?? 0, held?.at ?? 0, returnedAt) + SETTLE_AFTER_MS
+  return now >= settledAt ? settledAt : undefined
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string'
+const isClock = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0
+const optional = (value: unknown, valid: (value: unknown) => boolean): boolean =>
+  value === undefined || valid(value)
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isThreadRecord(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false
+  }
+  const { workspace, agent, pane, chat, provider, choice, closed } = value
+  return (
+    [workspace, agent, pane].every((text) => isText(text) && text) &&
+    [chat, provider].every((text) => optional(text, isText)) &&
+    optional(
+      choice,
+      (saved) =>
+        isRecord(saved) &&
+        ['open', 'done', 'deleted'].some((state) => state === saved.state) &&
+        isClock(saved.at) &&
+        optional(saved.turn, isClock) &&
+        optional(saved.doneAt, isClock) &&
+        optional(saved.returnedAt, isClock)
+    ) &&
+    optional(
+      closed,
+      (saved) =>
+        isRecord(saved) && isText(saved.title) && isClock(saved.at) && optional(saved.turn, isClock)
+    )
+  )
+}
+
+/** One damaged record must not cost the others. */
+export function parseThreadRecords(saved: unknown): ThreadRecords {
+  if (!isRecord(saved)) {
+    return {}
+  }
+  const kept = Object.entries(saved).filter(([, value]) => isThreadRecord(value))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isThreadRecord checked every field of each value.
+  return Object.fromEntries(kept) as ThreadRecords
+}

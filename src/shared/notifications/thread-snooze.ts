@@ -26,7 +26,11 @@ export type ThreadNotificationSnooze = {
   revision: number
   /** When this host took the choice. Its age orders choices of computers whose clocks disagree. */
   setAt?: number
-} & (ThreadNotificationIdentity | { cleared: true })
+  /** When it brought the thread back, once it has ended. */
+  returnedAt?: number
+  /** The person has seen the thread since, or brought it back themselves. */
+  seen?: true
+} & (ThreadNotificationIdentity | { cleared: true; agent?: string; provider?: string })
 
 export type ThreadNotification = Partial<ThreadNotificationIdentity> & {
   dispatch?: string
@@ -201,7 +205,7 @@ export function terminalNotificationRequests(
   return ids.length ? ids : undefined
 }
 
-function notificationHasNewMessage(
+export function hasNewThreadMessage(
   snooze: ThreadNotificationIdentity,
   news: ThreadNotification
 ): boolean {
@@ -238,6 +242,6 @@ export function isQuietThreadFinish(
       (news.faultAt !== undefined && news.faultAt === snooze.faultAt)) &&
     (!news.agent || news.agent === snooze.agent) &&
     (!news.provider || !snooze.provider || news.provider === snooze.provider) &&
-    !notificationHasNewMessage(snooze, news)
+    !hasNewThreadMessage(snooze, news)
   )
 }

@@ -1,0 +1,122 @@
+import type { ThreadNotificationSnooze } from '#shared/notifications/thread-snooze'
+import {
+  findThreadRecord,
+  parseThreadRecords,
+  putThreadRecord,
+  threadKey,
+  type ThreadIdentity,
+  type ThreadRecord,
+  type ThreadRecords
+} from '#shared/threads/thread-record'
+import { activityMarkRegistryForStore } from '../client/activity-marks/activity-mark-registry'
+import type { RuntimeHost } from '../construction/runtime-host-contract'
+import {
+  isSnoozeOf,
+  threadSnoozes,
+  threadSnoozeState,
+  writeThreadSnooze,
+  type NewSnooze,
+  type ThreadRow,
+  type ThreadSnoozeState
+} from '../push/notifications/thread-notification-snoozes'
+
+/** This host's saved threads: done and closed ones, and their snoozes. */
+export class ThreadRecordStore {
+  private saved: unknown
+  private parsed: ThreadRecords = {}
+
+  constructor(private readonly host: Pick<RuntimeHost, 'store' | 'requireStore'>) {}
+
+  /** The same object until a record changes. */
+  records(): ThreadRecords {
+    const { store } = this.host
+    const saved = (store?.getActivityMarkRecords?.() ?? store?.getUI?.())?.threadRecords
+    if (saved !== this.saved) {
+      this.saved = saved
+      this.parsed = parseThreadRecords(saved)
+    }
+    return this.parsed
+  }
+
+  put(record: ThreadRecord): void {
+    this.host.store?.updateUI?.({ threadRecords: putThreadRecord(this.records(), record) })
+  }
+
+  /**
+   * The thread's newest snooze and where it is saved: under its pane, which is what mutes its alerts, under the
+   * pane it closed in, or under its own key once another session runs there.
+   */
+  savedSnooze(thread: ThreadIdentity): { key: string; row: ThreadNotificationSnooze } | undefined {
+    const { store } = this.host
+    const rows = store ? threadSnoozes(store) : undefined
+    if (!rows) {
+      return undefined
+    }
+    const closedIn = findThreadRecord(this.records(), thread)?.pane
+    let newest: { key: string; row: ThreadNotificationSnooze } | undefined
+    for (const key of new Set([thread.pane, threadKey(thread), closedIn])) {
+      const row = key === undefined ? undefined : rows[key]
+      if (
+        key !== undefined &&
+        isSnoozeOf(row, thread) &&
+        (key !== closedIn || key === thread.pane || row.provider === thread.provider) &&
+        row.revision > (newest?.row.revision ?? 0)
+      ) {
+        newest = { key, row }
+      }
+    }
+    return newest
+  }
+
+  hasSnoozes(): boolean {
+    const { store } = this.host
+    const now = Date.now()
+    return Object.values((store && threadSnoozes(store)) ?? {}).some(
+      (row) => typeof row === 'object' && !('cleared' in row) && row.until > now
+    )
+  }
+
+  /** Under the pane while the thread is open there, else under its own key. */
+  saveSnooze(thread: ThreadIdentity, isOpen: boolean, snooze: NewSnooze): void {
+    const store = this.host.requireStore()
+    const key = thread.chat || isOpen ? thread.pane : threadKey(thread)
+    const above = this.savedSnooze(thread)?.row.revision
+    const other = threadSnoozes(store)?.[key]
+    if (typeof other === 'object' && !('cleared' in other) && !isSnoozeOf(other, thread)) {
+      // The session before this one in the pane keeps its own snooze.
+      const { agent, provider } = other
+      writeThreadSnooze(store, threadKey({ ...thread, agent, provider }), other)
+    }
+    writeThreadSnooze(store, key, snooze, above)
+  }
+
+  snoozeState(thread: ThreadIdentity, row: ThreadRow | undefined, now: number): ThreadSnoozeState {
+    const { store } = this.host
+    const state = threadSnoozeState(this.savedSnooze(thread)?.row, thread, row, now)
+    if (!state || 'until' in state || state.seen) {
+      return state
+    }
+    const marks = activityMarkRegistryForStore(store)?.marks()
+    if (!row && !thread.chat) {
+      // Its pane may run another session now, whose reads are not this thread's.
+      return state
+    }
+    const readAt = marks?.acknowledgedAgentsByPaneKey[thread.pane] ?? 0
+    return readAt >= state.returnedAt ? { ...state, seen: true } : state
+  }
+
+  onChanged(listener: () => void): void {
+    const read = () => {
+      const { store } = this.host
+      return [this.records(), store && threadSnoozes(store)]
+    }
+    let last = read()
+    this.host.store?.onUIChanged?.(() => {
+      const next = read()
+      if (next.some((value, index) => value !== last[index])) {
+        last = next
+        listener()
+      }
+    })
+  }
+}

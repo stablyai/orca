@@ -55,6 +55,11 @@ function cloneEnvelope(
   return { ok: true, value: envelope }
 }
 
+/** A snoozed thread's time left differs on every read; the row it is on has not changed. */
+export function withoutCountdowns(key: string, value: unknown): unknown {
+  return key === 'snoozedForMs' ? undefined : value
+}
+
 function sameEnvelope(result: Catalog, cachedEnvelope: Record<string, unknown>): boolean {
   const cachedKeys = Object.keys(cachedEnvelope)
   let extraCount = 0
@@ -158,7 +163,7 @@ export class WorktreeCatalogRowHashes {
         }
         return last.hash
       }
-      const hash = contentSnapshotId(JSON.stringify(row))
+      const hash = contentSnapshotId(JSON.stringify(row, withoutCountdowns))
       const cloned = cloneForCache(row)
       if (cloned.ok) {
         cachedRows[index] = cloned.value
