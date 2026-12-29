@@ -4,33 +4,27 @@ import { BoundedMap } from '#shared/collections/bounded-map'
 // Session-only, so each list keeps its place across workspace switches and sidebar-tab unmounts.
 const scrollTopByList = new BoundedMap<string, number>({ maxEntries: 512 })
 
-/** Remembers the shared file-list scroller's position per workspace and change scope. */
+/** Remembers the shared file-list scroller's position per `listKey`. */
 export function useFileListScrollMemory({
   scroller,
-  workspaceKey,
-  scopeKey,
+  listKey,
   filtering,
   settled
 }: {
   /** Null when the panel does not scroll itself. */
   scroller: HTMLElement | null
-  workspaceKey: string
-  scopeKey: string
+  listKey: string
   filtering: boolean
   /** False while rows are still loading, so a list that is too short may yet grow. */
   settled: boolean
 }): void {
-  const listKey = JSON.stringify([workspaceKey, scopeKey])
-  const shown = useRef<{ scroller: HTMLElement; workspaceKey: string } | null>(null)
+  const shown = useRef<{ scroller: HTMLElement; listKey: string } | null>(null)
   const pendingScrollTop = useRef<number | null>(null)
 
   // No deps: a restore that did not fit yet retries as renders add rows.
   useLayoutEffect(() => {
-    if (
-      scroller &&
-      (shown.current?.scroller !== scroller || shown.current.workspaceKey !== workspaceKey)
-    ) {
-      shown.current = { scroller, workspaceKey }
+    if (scroller && (shown.current?.scroller !== scroller || shown.current.listKey !== listKey)) {
+      shown.current = { scroller, listKey }
       pendingScrollTop.current = scrollTopByList.get(listKey) ?? 0
     }
     const target = pendingScrollTop.current
@@ -66,6 +60,10 @@ export function useFileListScrollMemory({
         pendingScrollTop.current = null
       }
       scrollTopByList.set(listKey, scrollTop)
+    }
+    // Clearing a filter can move the list without a scroll event.
+    if (pendingScrollTop.current === null) {
+      scrollTopByList.set(listKey, scroller.scrollTop)
     }
     scroller.addEventListener('scroll', remember, { passive: true })
     return () => scroller.removeEventListener('scroll', remember)
