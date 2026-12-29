@@ -11,6 +11,7 @@ import {
   type CodexRegistrationEntry,
   type CodexRegistrationRoot
 } from '../toml/config-toml-plugin-registration-tables'
+import { withPreservedTrailingComment } from './codex-config-settings-upsert'
 
 /** Promote runtime additions and edits while honoring canonical removals and identity changes. */
 
@@ -89,11 +90,14 @@ export function applyCodexRegistrationPromotions(
     }
     const rendered = `${promotion.field} = ${promotion.raw}`
     if (existing) {
+      const existingLine = lines[existing.lineIndex] ?? ''
       edits.push({
         index: existing.lineIndex,
         deleteCount: 1,
         inserts:
-          promotion.raw === null ? [] : [withTrailingCr(lines[existing.lineIndex] ?? '', rendered)]
+          promotion.raw === null
+            ? []
+            : [withTrailingCr(existingLine, withPreservedTrailingComment(existingLine, rendered))]
       })
       continue
     }

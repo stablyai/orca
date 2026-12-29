@@ -3,6 +3,7 @@ import {
   getTomlTableHeader,
   isTomlStructuralLine,
   joinPreservingTrailingNewline,
+  parseTomlSingleLineStringValue,
   updateTomlLineScanState,
   withCrLine,
   withTrailingCr
@@ -88,7 +89,11 @@ export function upsertTopLevelSettingsInContent(
     const existingIndex = keyLineIndexes.get(key)
     const rendered = `${key} = ${raw}`
     if (existingIndex !== undefined) {
-      lines[existingIndex] = lines[existingIndex]?.endsWith('\r') ? `${rendered}\r` : rendered
+      const existingLine = lines[existingIndex] ?? ''
+      lines[existingIndex] = withTrailingCr(
+        existingLine,
+        withPreservedTrailingComment(existingLine, rendered)
+      )
     } else {
       insertions.push(usesCrlf ? `${rendered}\r` : rendered)
     }
@@ -133,12 +138,20 @@ export function upsertTableSettingsInContent(
   for (const [key, raw] of updates) {
     const dottedIndex = scan.dottedKeyIndexes.get(key)
     if (dottedIndex !== undefined) {
-      lines[dottedIndex] = withTrailingCr(lines[dottedIndex]!, `${table}.${key} = ${raw}`)
+      const existingLine = lines[dottedIndex]!
+      lines[dottedIndex] = withTrailingCr(
+        existingLine,
+        withPreservedTrailingComment(existingLine, `${table}.${key} = ${raw}`)
+      )
       continue
     }
     const bareIndex = scan.bareKeyIndexes.get(key)
     if (bareIndex !== undefined) {
-      lines[bareIndex] = withTrailingCr(lines[bareIndex]!, `${key} = ${raw}`)
+      const existingLine = lines[bareIndex]!
+      lines[bareIndex] = withTrailingCr(
+        existingLine,
+        withPreservedTrailingComment(existingLine, `${key} = ${raw}`)
+      )
       continue
     }
     // A scalar cannot replace a key already defined as a table by its descendants.
@@ -316,4 +329,33 @@ function appendNewTable(
   }
   const block = appendAt > 0 ? ['', `[${table}]`, ...keyRenders] : [`[${table}]`, ...keyRenders]
   lines.splice(appendAt, 0, ...block.map((line) => withCrLine(line, usesCrlf)))
+}
+
+/** Keep a hand-written trailing comment unless the new value carries its own (e.g. Orca's marker). */
+export function withPreservedTrailingComment(existingLine: string, rendered: string): string {
+  const comment = readTomlTrailingComment(existingLine)
+  return comment === null || readTomlTrailingComment(rendered) !== null
+    ? rendered
+    : `${rendered} ${comment}`
+}
+
+function readTomlTrailingComment(line: string): string | null {
+  const body = line.endsWith('\r') ? line.slice(0, -1) : line
+  let index = 0
+  while (index < body.length) {
+    const char = body[index]
+    if (char === '#') {
+      return body.slice(index)
+    }
+    if (char === '"' || char === "'") {
+      const quoted = parseTomlSingleLineStringValue(body, index)
+      if (!quoted) {
+        return null
+      }
+      index = quoted.end
+      continue
+    }
+    index += 1
+  }
+  return null
 }
