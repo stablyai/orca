@@ -83,7 +83,7 @@ export function useWorkItemSourcePresentation(
         : null,
     [mode, value]
   )
-  // A Linear or GitLab link wins over a GitHub link after it.
+  // A Linear or GitLab link that takes the whole input wins over a GitHub link after it.
   const otherLinkOwnsInput = linearUrlIntentOwnsInput || gitlabUrlIntent !== null
   const githubUrlIntent = useMemo(
     () =>
