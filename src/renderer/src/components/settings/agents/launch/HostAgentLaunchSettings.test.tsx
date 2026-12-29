@@ -1,0 +1,61 @@
+// @vitest-environment happy-dom
+import { act, cleanup, render } from '@testing-library/react'
+import type { ComponentProps } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentLaunchSettingsCatalog } from './AgentLaunchSettingsCatalog'
+import { HostAgentLaunchSettings } from './HostAgentLaunchSettings'
+
+const host = vi.hoisted(() => ({
+  reached: [] as unknown[],
+  reply: () => {},
+  mutate: undefined as ComponentProps<typeof AgentLaunchSettingsCatalog>['mutate'] | undefined
+}))
+const settings = { defaultTuiAgent: null, disabledTuiAgents: [], agentCmdOverrides: {} }
+
+vi.mock('./AgentLaunchSettingsCatalog', () => ({
+  AgentLaunchSettingsCatalog: (props: ComponentProps<typeof AgentLaunchSettingsCatalog>) => {
+    host.mutate = props.mutate
+    return null
+  }
+}))
+vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
+  runtimeEnvironmentSupportsCapability: async () => true
+}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
+    if (method === 'settings.mutateAgentLaunch') {
+      host.reached.push(params)
+      await new Promise<void>((resolve) => (host.reply = resolve))
+    }
+    return { settings }
+  }
+}))
+
+afterEach(cleanup)
+
+it('saves an edit still waiting behind a slow one after the page is left', async () => {
+  const page = render(
+    <HostAgentLaunchSettings
+      environmentId="host"
+      pairingRevision={1}
+      hostName="Host"
+      renderPermissions={() => null}
+    />
+  )
+  await vi.waitFor(() => expect(host.mutate).toBeDefined())
+  await act(async () => {
+    void host.mutate?.({ type: 'default', agent: 'codex' }).catch(() => {})
+    void host.mutate?.({ type: 'availability', agent: 'claude', enabled: false }).catch(() => {})
+  })
+  expect(host.reached).toEqual([{ type: 'default', agent: 'codex' }])
+
+  page.unmount()
+  host.reply()
+
+  await vi.waitFor(() =>
+    expect(host.reached).toEqual([
+      { type: 'default', agent: 'codex' },
+      { type: 'availability', agent: 'claude', enabled: false }
+    ])
+  )
+})

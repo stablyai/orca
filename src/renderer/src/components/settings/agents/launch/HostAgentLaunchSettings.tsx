@@ -23,7 +23,11 @@ import {
   useAgentPermissionOverrideNotice,
   type SelectPermissionOverrides
 } from '../permissions/agent-permission-override-notice'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { toast } from 'sonner'
+
+const pendingWrites = new Map<string, Promise<void>>()
 
 type ReadState =
   | { kind: 'loading' | 'unsupported' | 'failed' }
@@ -63,13 +67,20 @@ export function HostAgentLaunchSettings({
     publishRead(next)
   }, [])
   const [saveFailed, setSaveFailed] = useState(false)
-  const mutationTail = useRef<Promise<void> | null>(null)
+  const saveFailedText = t(
+    'settings.agents.saveFailed',
+    'Couldn’t save agent settings. Check the host connection and try again.'
+  )
+  const mounted = useMountedRef()
+  // Outlives this page, so edits made just before leaving are still saved, in order.
+  const writesKey = JSON.stringify([environmentId, pairingRevision])
   const refresh = useCallback(async (): Promise<void> => {
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
     setRead({ kind: 'loading' })
     try {
+      await pendingWrites.get(writesKey)?.catch(() => {})
       const [
         settings,
         autoSupported,
@@ -102,57 +113,66 @@ export function HostAgentLaunchSettings({
         setRead({ kind: 'failed' })
       }
     }
-  }, [owner, setRead])
+  }, [owner, setRead, writesKey])
   useEffect(() => {
     void refresh()
     return () => controllerRef.current?.abort()
   }, [refresh])
   const enqueue = (operation: () => Promise<void>): Promise<void> => {
-    const write = (mutationTail.current ?? Promise.resolve()).catch(() => {}).then(operation)
-    mutationTail.current = write
+    const write = (pendingWrites.get(writesKey) ?? Promise.resolve())
+      .catch(() => {})
+      .then(operation)
+    pendingWrites.set(writesKey, write)
+    const clear = (): void => {
+      if (pendingWrites.get(writesKey) === write) {
+        pendingWrites.delete(writesKey)
+      }
+    }
+    write.then(clear, clear)
     return write
   }
-  const write = async (
-    mutation: AgentLaunchSettingsMutation,
-    acknowledged?: (before: AgentLaunchSettings, after: AgentLaunchSettings) => void
-  ): Promise<void> => {
-    const controller = controllerRef.current
-    const latest = currentRead.current
-    if (!controller || controller.signal.aborted || latest.kind !== 'ready') {
-      throw new Error('agent_launch_settings_unavailable')
-    }
+  const attempt = async (
+    operation: () => Promise<AgentLaunchSettings | null>
+  ): Promise<{ before: AgentLaunchSettings; after: AgentLaunchSettings } | null> => {
     setSaveFailed(false)
     try {
-      const settings = await mutateHostAgentLaunchSettings(owner, mutation, controller.signal)
-      if (!controller.signal.aborted) {
-        setRead({ ...latest, settings })
-        acknowledged?.(latest.settings, settings)
+      const settings = await operation()
+      const latest = currentRead.current
+      if (!settings || latest.kind !== 'ready') {
+        return null
       }
+      setRead({ ...latest, settings })
+      return { before: latest.settings, after: settings }
     } catch {
-      if (!controller.signal.aborted) {
+      if (mounted.current) {
         setSaveFailed(true)
+      } else {
+        toast.error(saveFailedText, { id: writesKey })
       }
       throw new Error('agent_launch_settings_save_failed')
     }
   }
-  const permissions = () => {
-    const latest = currentRead.current
-    return latest.kind === 'ready' ? latest.settings.agentPermission : undefined
-  }
   const follow = (select: SelectPermissionOverrides) =>
     enqueue(async () => {
-      for (const agent of select(permissions())) {
-        if (select(permissions()).includes(agent)) {
-          await write({ type: 'permission', agent, choice: 'default' })
+      const latest = currentRead.current
+      const shown = latest.kind === 'ready' ? latest.settings.agentPermission : undefined
+      for (const agent of select(shown)) {
+        // Another client may have changed the permission this toast offered to replace.
+        const fresh = await attempt(() => readHostAgentLaunchSettings(owner))
+        if (select(fresh?.after.agentPermission).includes(agent)) {
+          await attempt(() =>
+            mutateHostAgentLaunchSettings(owner, { type: 'permission', agent, choice: 'default' })
+          )
         }
       }
     })
   const mutate = (mutation: AgentLaunchSettingsMutation): Promise<void> =>
-    enqueue(() =>
-      write(mutation, (before, after) =>
-        notify(before.agentPermission, after.agentPermission, mutation, follow)
-      )
-    )
+    enqueue(async () => {
+      const saved = await attempt(() => mutateHostAgentLaunchSettings(owner, mutation))
+      if (saved) {
+        notify(saved.before.agentPermission, saved.after.agentPermission, mutation, follow)
+      }
+    })
   if (read.kind === 'loading') {
     return <AgentLaunchSettingsLoading />
   }
@@ -199,10 +219,7 @@ export function HostAgentLaunchSettings({
       </fieldset>
       {saveFailed ? (
         <p role="alert" className="text-xs text-destructive">
-          {t(
-            'settings.agents.saveFailed',
-            'Couldn’t save agent settings. Check the host connection and try again.'
-          )}
+          {saveFailedText}
         </p>
       ) : null}
     </div>
