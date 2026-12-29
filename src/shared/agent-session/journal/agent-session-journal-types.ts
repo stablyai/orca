@@ -114,6 +114,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   input: unknown
   /** Provider-supplied identity within this item stream; optional for mixed-version peers. */
   callId?: string
+  /** The result acknowledged a launch. Completion belongs to the background work. */
+  backgroundLaunch?: true
   /** A helper's call ID can recur. Null marks a live completion with no known turn. */
   codexHelperTurnId?: string | null
   /** A completed history entry carried a running preview because its final output was absent. */

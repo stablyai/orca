@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { backgroundTaskBlocks } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
 import { ClaudeChildWorkDecoder } from './claude-child-work-decoder'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
 
@@ -30,16 +32,32 @@ const answered = (id: string, extra: Record<string, unknown> = {}) => ({
   ...extra
 })
 
-function edges(frames: Record<string, unknown>[], ownerOf?: (toolUseId: string) => string | null) {
+function replay(frames: Record<string, unknown>[]) {
+  const tasks: NativeChatBackgroundTaskBlock[] = []
   const journal = createClaudeJournalTranslator({
-    sink: { appendItem: () => {}, appendTombstone: () => {}, publish: () => {} }
+    sink: {
+      appendItem: (_, body) => {
+        if (body.kind === 'message') {
+          tasks.push(...backgroundTaskBlocks(body.blocks))
+        }
+      },
+      appendTombstone: () => {},
+      publish: () => {}
+    }
   })
   const decoder = new ClaudeChildWorkDecoder(journal.taskInvocations)
-  return frames.flatMap((message) => {
-    decoder.observe(message, ownerOf)
+  const events = frames.flatMap((frame) => {
+    const message = { session_id: 'session-1', ...frame }
+    decoder.observe(message)
     journal.handle({ type: 'message', sessionId: 'orca', observedAt: 1_000, message })
     return decoder.drain(1_000)
   })
+  journal.dispose()
+  return { events, tasks }
+}
+
+function edges(frames: Record<string, unknown>[]) {
+  return replay(frames).events
 }
 
 // Frames Claude Code 2.1.332 emitted over stream-json (ids kept, output paths dropped).
@@ -59,7 +77,7 @@ describe('captured Claude command frames', () => {
     const tool = 'toolu_01DTp3R9nkkmC55eJ5UqzRj4'
     const run = '0mwycl6ur-dd13ddb3'
     const description = 'Sleep 45 seconds then print finished'
-    const frames = edges([
+    const { events: frames, tasks } = replay([
       call(tool),
       {
         type: 'system',
@@ -106,6 +124,9 @@ describe('captured Claude command frames', () => {
       },
       { type: 'system', subtype: 'background_tasks_changed', tasks: [] }
     ])
+    // A supervisor must still see the command between the tool receipt and its actual result.
+    expect(tasks[0]).toMatchObject({ state: 'working', parentToolUseId: tool })
+    expect(tasks.at(-1)).toMatchObject({ state: 'done', parentToolUseId: tool })
     const live = frames.flatMap((edge) => (edge.type === 'live' ? [edge.child] : []))
     expect(live[0]).toMatchObject({ residency: 'foreground' })
     // The roster alone already moves it, before the patch says so.
@@ -115,6 +136,33 @@ describe('captured Claude command frames', () => {
     const ended = frames.filter((edge) => edge.type === 'ended')
     expect(ended.length).toBeGreaterThan(0)
     expect(ended.every((edge) => edge.type === 'ended' && edge.outcome === 'succeeded')).toBe(true)
+  })
+
+  it('keeps an old completion from hiding a failed write after Claude reuses a task ID', () => {
+    const task = { type: 'system', task_id: 'reused' }
+    const start = { ...task, subtype: 'task_started', task_type: 'local_bash' }
+    const done = { ...task, subtype: 'task_notification', run_id: 'first', status: 'completed' }
+    const { tasks } = replay([
+      call('old'),
+      { ...start, run_id: 'first', tool_use_id: 'old', is_backgrounded: true },
+      result('old', 'Started'),
+      { ...done, tool_use_id: 'old' },
+      call('write'),
+      { ...start, run_id: 'second', tool_use_id: 'write', is_backgrounded: false },
+      { ...task, subtype: 'task_updated', run_id: 'second', patch: { is_backgrounded: true } },
+      result('write', 'Started'),
+      done,
+      { type: 'system', subtype: 'task_notification', tool_use_id: 'old', status: 'completed' },
+      {
+        ...task,
+        subtype: 'task_notification',
+        run_id: 'second',
+        tool_use_id: 'write',
+        status: 'failed'
+      }
+    ])
+    expect(tasks.at(-1)).toMatchObject({ parentToolUseId: 'write', state: 'blocked' })
+    expect(tasks.some((row) => row.parentToolUseId === 'write' && row.state === 'done')).toBe(false)
   })
 })
 

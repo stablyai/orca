@@ -140,11 +140,7 @@ export class ClaudeBackgroundTaskRows {
         invocations: this.taskInvocations,
         revise: (id, change) => this.revise(id, change),
         attribute: attributeClaudeBackgroundTaskRow,
-        admit: (id, task) => {
-          if (!this.ledgers.terminalTaskIds.has(id)) {
-            this.observeStart(id, task, true)
-          }
-        }
+        admit: (id, task) => this.observeStart(id, task, true)
       })
       return true
     }
@@ -159,6 +155,17 @@ export class ClaudeBackgroundTaskRows {
       return false
     }
     const selected = this.taskInvocations.selection(message, id)
+    // A tool alias can identify a task even when the frame omitted task_id.
+    if (
+      !selected &&
+      this.taskInvocations.isStaleCommandUpdate(
+        id,
+        claudeBackgroundTaskToolUseId(message),
+        taskAliasId(message.run_id)
+      )
+    ) {
+      return true
+    }
     // A Monitor never opens a row, but one an earlier app opened still settles.
     const dropMonitor =
       selected?.invocation.monitor && !claudeMonitorRowOwnedBySelection(this.rows.get(id), selected)
@@ -176,7 +183,22 @@ export class ClaudeBackgroundTaskRows {
       return true
     }
     if (message.subtype === 'task_started') {
+      // Redelivering a foreground start cannot move a backgrounded command back.
+      if (
+        message.is_backgrounded === false &&
+        selected?.invocation.command &&
+        this.rows.get(id)?.invocation === selected.invocation
+      ) {
+        return true
+      }
       return this.observeStart(id, message)
+    }
+    if (
+      message.subtype === 'task_updated' &&
+      record(message.patch)?.is_backgrounded === true &&
+      selected?.invocation.parentTaskId === undefined
+    ) {
+      this.observeStart(id, message, true)
     }
     if (this.ledgers.foreign.has(id)) {
       return true
@@ -190,23 +212,46 @@ export class ClaudeBackgroundTaskRows {
       : this.observePatch(id, message)
   }
 
-  private observeStart(id: string, message: Record<string, unknown>, roster = false): boolean {
+  private observeStart(id: string, message: Record<string, unknown>, background = false): boolean {
     const selected = this.taskInvocations.selection(message, id)
     if (!selected?.acceptsStart || selected.invocation.excluded || selected.invocation.monitor) {
+      return true
+    }
+    const { invocation } = selected
+    const owned = invocation.parentTaskId !== undefined
+    let start = message
+    if (background && !owned) {
+      // A timeout can move a known command into the background. The task ID alone can be reused.
+      const { command, toolUseId } = invocation
+      const runId = taskAliasId(message.run_id)
+      if (
+        !command ||
+        !toolUseId ||
+        this.ledgers.foreign.get(id) !== 'foreground' ||
+        message.owned_by_subagent === true ||
+        !this.deps.isForwardedParentTool(toolUseId) ||
+        (claudeBackgroundTaskToolUseId(message) !== toolUseId &&
+          (!runId || runId !== command.runId))
+      ) {
+        return true
+      }
+      // A roster proves membership only. A patch or notification supplies the outcome.
+      start = { task_type: command.taskType, description: message.description }
+    } else if (background && this.ledgers.terminalTaskIds.has(id)) {
       return true
     }
     return observeClaudeBackgroundTaskStart({
       id,
       message: {
-        ...message,
-        ...(roster ? { is_backgrounded: true } : {}),
-        tool_use_id: selected.invocation.toolUseId
+        ...start,
+        ...(background ? { is_backgrounded: true } : {}),
+        tool_use_id: invocation.toolUseId
       },
-      owned: selected.invocation.parentTaskId !== undefined,
+      owned,
       rows: this.rows,
       ledgers: this.ledgers,
       isForwardedParentTool: this.deps.isForwardedParentTool,
-      openRow: (taskId, frame) => this.openRow(taskId, frame),
+      openRow: (taskId, frame) => this.openRow(taskId, frame, !background),
       refresh: (id) => this.write(id),
       maxRows: MAX_TASK_ROWS
     })
@@ -232,12 +277,12 @@ export class ClaudeBackgroundTaskRows {
 
   retryPendingWrites = () => this.writer.retryPendingWrites()
 
-  private openRow(id: string, message: Record<string, unknown>): void {
+  private openRow(id: string, message: Record<string, unknown>, openTurn: boolean): void {
     const generation = this.ledgers.generations.next(id)
     const row = newClaudeBackgroundTaskRow(id, message, this.now(), generation)
     row.invocation = this.taskInvocations.get(id, claudeBackgroundTaskToolUseId(message))
     this.rows.set(id, row)
-    this.write(id)
+    this.write(id, openTurn)
   }
 
   private observeNotification(id: string, message: Record<string, unknown>): boolean {

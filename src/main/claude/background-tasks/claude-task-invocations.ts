@@ -1,3 +1,4 @@
+import { classifyClaudeBackgroundTaskKind } from '#shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import {
   claudeToolUses,
@@ -12,6 +13,8 @@ import type { ClaudeBackgroundTaskDescriptor } from './claude-background-task-id
 
 export type ClaudeTaskInvocation = {
   toolUseId?: string
+  /** A shell can move to the background. Later frames may identify the run without the tool. */
+  command?: { taskType: string; runId?: string }
   parentTaskId?: string
   /** Only current provider evidence may correct durable producer attribution. */
   reportedParentTaskId?: string
@@ -45,6 +48,18 @@ type Task = {
   /** A missed start can only supersede a known resume if the send came later. */
   resumedAt?: number
   startedAt: number
+}
+
+function commandLaunch(
+  frame: Record<string, unknown>,
+  runId?: string
+): ClaudeTaskInvocation['command'] {
+  const taskType = frame.task_type
+  return frame.owned_by_subagent !== true &&
+    typeof taskType === 'string' &&
+    classifyClaudeBackgroundTaskKind(taskType) === 'command'
+    ? { taskType, runId }
+    : undefined
 }
 
 /** Acquisition-local provider facts; saved ownership never establishes a live task. */
@@ -103,6 +118,16 @@ export class ClaudeTaskInvocations {
         frame.skip_transcript !== true
       const selection = this.select(id, run, start, mayResume)
       const { invocation, acceptsStart } = selection
+      const runId = taskAliasId(frame.run_id)
+      // A late update for a reused task ID must not end the new command.
+      if (selection.current && this.isStaleCommandUpdate(id, run, runId)) {
+        const stale = { ...selection, acceptsStart: false, replayed: true } as const
+        selections.set(id, stale)
+        if (roster) {
+          this.observations.set(frame, new Map([[id, stale]]))
+        }
+        continue
+      }
       const notification =
         message.subtype === 'task_notification' ? taskAliasId(frame.uuid) : undefined
       if (notification) {
@@ -120,6 +145,10 @@ export class ClaudeTaskInvocations {
         }
         if (run) {
           invocation.started = true
+          const command = commandLaunch(frame, runId)
+          if (command) {
+            invocation.command = command
+          }
         }
       }
       if ((!start && !roster) || acceptsStart) {
@@ -175,6 +204,22 @@ export class ClaudeTaskInvocations {
   ): Selection | undefined {
     this.observe(message, rosterStart)
     return this.observations.get(message)?.get(id)
+  }
+
+  isStaleCommandUpdate(id: string, toolUseId?: string, runId?: string): boolean {
+    const task = this.tasks.get(id)
+    const command = task?.current.command
+    if (!task || !command) {
+      return false
+    }
+    if (toolUseId && toolUseId !== task.current.toolUseId) {
+      return true
+    }
+    if (runId && command.runId) {
+      return runId !== command.runId
+    }
+    // After reuse, a bare task ID no longer identifies a single launch.
+    return !toolUseId && task.aliases.size > 1
   }
 
   get(id: string, run?: string): ClaudeTaskInvocation | undefined {

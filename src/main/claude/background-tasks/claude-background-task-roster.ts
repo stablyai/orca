@@ -58,10 +58,14 @@ export function observeOwnedClaudeBackgroundTaskRoster(input: {
     if (!selected?.acceptsStart || selected.invocation.excluded || selected.invocation.monitor) {
       return false
     }
+    const { invocation } = selected
+    if (invocation.command && invocation.started && invocation.parentTaskId === undefined) {
+      input.admit(id, task)
+    }
     const row = input.rows.get(id)
     if (row) {
       input.attribute(id, row)
-    } else if (selected.invocation.parentTaskId !== undefined) {
+    } else if (invocation.parentTaskId !== undefined) {
       input.admit(id, task)
     }
     return true

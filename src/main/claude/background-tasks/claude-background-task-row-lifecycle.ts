@@ -69,7 +69,6 @@ export function claudeBackgroundTaskNotificationChange(
   message: Record<string, unknown>
 ): ClaudeBackgroundTaskChange {
   return {
-    state: terminalClaudeTaskRunState(message.status) ?? 'done',
     summary: taskText(message.summary),
     error: taskText(message.error),
     outputFile: taskText(message.output_file),
@@ -150,7 +149,8 @@ export function finalizeClaudeBackgroundTaskRow(
     ...(row.block.parentToolUseId === undefined && notificationToolUseId !== undefined
       ? { parentToolUseId: notificationToolUseId }
       : {}),
-    state: terminalClaudeTaskRunState(message.status) ?? 'done',
+    // A notification ends tracking even when its verdict is unreadable.
+    state: terminalClaudeTaskRunState(message.status) ?? 'unverifiable',
     settledAt: now
   }
   row.terminalNotificationReceived = true

@@ -20,6 +20,7 @@ import {
   readClaudeMessageEnvelope,
   type ClaudeToolUse
 } from './claude-structured-item-translation'
+import { readClaudeBackgroundTaskLaunch } from '#shared/agent-hook-listener/providers/claude/background-tasks/claude-owed-task-notifications'
 import { endedJournalReasoning } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import { claudeEnvelopeStopHookFeedbackRow } from './claude-stop-hook-feedback'
 import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../../shared/agent-session/thread-goals/agent-session-goal-check-display'
@@ -245,6 +246,14 @@ export function journalClaudeMessage(
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const editPatch = results.length === 1 ? claudeJournalEditPatch(message, tool.input) : null
     const resultBody = claudeToolBody({ tool, result, editPatch })
+    if (
+      results.length === 1 &&
+      envelope.parentToolUseId === null &&
+      !result.failed &&
+      readClaudeBackgroundTaskLaunch(tool.name, message.tool_use_result)
+    ) {
+      resultBody.backgroundLaunch = true
+    }
     const resultOptions = stamp(resultIdentity, resultBody)
     const written = { ...resultOptions, lifecycle: true }
     if (seen) {
