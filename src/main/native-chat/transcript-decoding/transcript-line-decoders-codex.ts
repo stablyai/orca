@@ -10,7 +10,7 @@ import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { blockText, claudeContentBlocks, toolResultOutput } from './transcript-record-blocks'
 import { CODEX_EVENT_TURN_ABORTED } from './transcript-turn-markers'
-import { codexGeneratedImage, codexScriptItemMessage } from './codex-completed-item-message'
+import { codexCompletedItemMessage, codexGeneratedImage } from './codex-completed-item-message'
 
 /** Paginated completed items own visible messages; response tools retain their legacy format. */
 export function isCodexVisibleHistoryRecord(
@@ -210,7 +210,7 @@ function codexCompletedTurnItem(
   }
   const blocks = codexTurnItemBlocks(item.content)
   if (blocks.length === 0) {
-    return historyImport ? null : codexScriptItemMessage(item, id, timestamp)
+    return historyImport ? null : codexCompletedItemMessage(item, id, timestamp)
   }
   if (item.type === 'UserMessage' || item.type === 'user_message') {
     return { id, role: 'user', blocks, timestamp, source: 'transcript' }
