@@ -251,8 +251,8 @@ const WAYS: Record<string, { buttons?: number; writes: number; run: (orca: Orca)
   files: {
     writes: 2,
     run: ({ outbox }) => {
-      const file = { name: 'plan.pdf', path: '/tmp/plan.pdf', size: 1 }
-      return outbox.filesTo(DM)!.send([file, file] as never, { id: 'a1', hasWords: false } as never)
+      const file = { name: 'plan.pdf', path: '/tmp/plan.pdf', isImage: false }
+      return outbox.filesTo(DM)!.send([file, file], { id: 'a1', hasWords: false })
     }
   },
   'a short word': { writes: 1, run: ({ outbox }) => outbox.say(ID, DM, 'private plan') },

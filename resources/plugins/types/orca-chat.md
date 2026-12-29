@@ -38,7 +38,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 
 type Message = {
   id: string
-  room: { id: string; name: string; people: number }
+  room: { id: string; name: string; direct: boolean } // direct: nobody can join it later
   from: { id: string; name: string; isBot: boolean }
   time: number
   text: string
@@ -74,13 +74,16 @@ export default function activate(orca: OrcaWorkerApi) {
         while (!life.signal.aborted) {
           const news = await call(`/events?since=${since}`, life.signal)
           for (const message of (await news.json()) as Message[]) {
-            since = message.time
             if (message.from.id === me.id) continue // never the bot's own
-            const isDirect = message.room.people === 2
+            const isDirect = message.room.direct
             const isNamed = message.text.includes(`@${me.name}`)
             await chat.received({
               id: message.id,
-              chat: { ...message.room, kind: isDirect ? 'direct' : 'group' },
+              chat: {
+                id: message.room.id,
+                name: message.room.name,
+                kind: isDirect ? 'direct' : 'group'
+              },
               sender: { ...message.from, bot: message.from.isBot || undefined },
               sentAt: message.time,
               text: message.text.replaceAll(`@${me.name}`, '').trim(),
@@ -88,6 +91,7 @@ export default function activate(orca: OrcaWorkerApi) {
               addressed: isDirect || isNamed ? 'me' : 'nobody',
               replyTo: message.answers ? { id: message.answers } : undefined
             })
+            since = message.time // only now: Orca has it
           }
         }
       }
@@ -124,15 +128,16 @@ export default function activate(orca: OrcaWorkerApi) {
 
 ## Who does what
 
-| Your plugin                                                            | Orca                                         |
-| ---------------------------------------------------------------------- | -------------------------------------------- |
-| Passes on every message of people, in every chat                       | Decides who may ask, and says no             |
-| Leaves out its own posts, edits, and what the app itself writes        | Starts, continues and stops the work         |
-| Joins when invited, if the app wants that                              | Asks for the pair code, keeps the owner      |
-| Sets `replyTo` and `sentAt`: without them nobody can answer a question | Takes numbers, words and buttons as answers  |
-| Turns the Markdown into what the app shows                             | Cuts long answers, keeps names from ringing  |
-| Says what became of each post                                          | Sends again what is `later`, and never twice |
-| Fetches what came since `seen`, by times and ids of the app            | Drops what it knows                          |
+| Your plugin                                                     | Orca                                          |
+| --------------------------------------------------------------- | --------------------------------------------- |
+| Passes on every message of people, in every chat                | Decides who may ask, and says no              |
+| Leaves out its own posts, edits, and what the app itself writes | Starts, continues and stops the work          |
+| Joins when invited, if the app wants that                       | Asks for the pair code, keeps the owner       |
+| Sets `replyTo` and `sentAt`: a typed answer counts by them      | Takes numbers, words and buttons as answers   |
+| Turns the Markdown into what the app shows                      | Cuts long answers, keeps names from ringing   |
+| Says what became of each post                                   | Sends again what is `later`, with the same id |
+| Tells at once that somebody joined a direct chat                | Closes that chat, and begins a new group      |
+| Fetches what came since `seen`, by times and ids of the app     | Drops what it knows                           |
 
 ## Add when the app can
 
