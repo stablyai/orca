@@ -20,7 +20,7 @@ export function isWorkItemLookupText(value: string): boolean {
     findGitHubIssueOrPRLinkInText(trimmed) !== null ||
     findLinkInText(trimmed, parseGitLabIssueOrMRLink) !== null ||
     findLinkInText(trimmed, parseLinearIssueUrlIntent) !== null ||
-    parseJiraIssueUrl(trimmed) !== null ||
+    findLinkInText(trimmed, parseJiraIssueUrl) !== null ||
     LINEAR_ISSUE_URL_RE.test(trimmed)
   )
 }

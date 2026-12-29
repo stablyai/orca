@@ -73,10 +73,10 @@ export class ListedDocumentClose {
     await closeMobileEditorSessionTab(
       this.deps,
       {
-        ...(notifier?.closeSessionTab
+        ...(notifier
           ? {
               closeSessionTabInWindow: (tabId, inWorktreeId) =>
-                notifier.closeSessionTab!(tabId, inWorktreeId, { force })
+                notifier.closeSessionTab(tabId, inWorktreeId, { force })
             }
           : {}),
         ownsMainLayoutTab: (inWorktreeId, tabId) =>
