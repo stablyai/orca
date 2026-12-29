@@ -10,6 +10,7 @@ import {
 } from './arguments/args'
 import { specPaths } from './discovery/command-spec'
 import { readOrcaCliVersion } from './cli-version'
+import { listingProjection } from './output/listing-projection'
 import { dispatch } from './dispatch/dispatch'
 import {
   resolveEnvironmentSelectorForStore,
@@ -131,6 +132,7 @@ export async function runCliMain(
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
+    const projectRows = listingProjection(parsed.commandPath, parsed.flags)
     if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
       const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-connect-bridge.js')
       await serveNoTools(readOrcaCliVersion() ?? '0.0.0')
@@ -229,6 +231,7 @@ export async function runCliMain(
       },
       cwd,
       json,
+      projectRows,
       rawArgs: argv
     })
   } catch (error) {

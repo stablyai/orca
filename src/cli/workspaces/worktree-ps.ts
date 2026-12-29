@@ -20,7 +20,7 @@ import {
   WORKTREE_PS_SINCE_READ_LIMIT
 } from './worktree-ps-recent'
 
-export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => {
+export const runWorktreePs: CommandHandler = async ({ flags, client, json, projectRows }) => {
   const since = getOptionalDurationFlag(flags, 'since')
   const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
   const params = {
@@ -48,7 +48,8 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
     { ...result, result: { ...listed, worktrees, ...(otherBots.length ? { otherBots } : {}) } },
     json,
     () =>
-      formatWorktreePs({ ...listed, worktrees: annotate(listed.worktrees) }, Date.now(), otherBots)
+      formatWorktreePs({ ...listed, worktrees: annotate(listed.worktrees) }, Date.now(), otherBots),
+    projectRows
   )
 }
 

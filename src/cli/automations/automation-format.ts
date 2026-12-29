@@ -16,6 +16,7 @@ import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { ListingProjection } from '../output/listing-projection'
 import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
 import { ruleWarnings, type RuleWarnings } from './automation-rule-omissions'
@@ -40,7 +41,8 @@ export function printAutomationResult<
 >(
   response: RuntimeRpcSuccess<TResult>,
   json: boolean,
-  formatter: (value: TResult) => string
+  formatter: (value: TResult) => string,
+  projectRows?: ListingProjection
 ): void {
   if (!json) {
     printResult(response, false, formatter)
@@ -53,7 +55,7 @@ export function printAutomationResult<
       : result.automation
         ? { ...result, automation: automationJson(result.automation) }
         : result
-  printResult({ ...response, result: shown }, true, () => '')
+  printResult({ ...response, result: shown }, true, () => '', projectRows)
 }
 
 /** "agent: codex · gpt-6.1-terra · effort high (own)", or the bot's when it has none. */

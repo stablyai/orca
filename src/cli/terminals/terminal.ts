@@ -59,7 +59,7 @@ const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }
 }
 
 export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
-  'terminal list': async ({ flags, client, cwd, json }) => {
+  'terminal list': async ({ flags, client, cwd, json, projectRows }) => {
     const result = await client.call<
       Extract<RpcResultByMethod['terminal.list'], RuntimeTerminalListResult>
     >('terminal.list', {
@@ -69,7 +69,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       includeVisualLayouts: !json || flags.has('include-visual-layouts')
     })
     await annotateOmittedHostScope(result.result, client.environmentSelector)
-    printResult(result, json, formatTerminalList)
+    printResult(result, json, formatTerminalList, projectRows)
   },
   'terminal show': async ({ flags, client, cwd, json }) => {
     const result = await client.call('terminal.show', {

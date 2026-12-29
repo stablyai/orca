@@ -1,4 +1,7 @@
 export const FLAG_HELP_TEXT: Record<string, string> = {
+  compact: '--compact              With --json, keep the summary fields for each row',
+  fields:
+    '--fields <names>       With --json, keep comma-separated row fields (e.g. id,displayName)',
   org: '--org <id|name>        Organization to use when your Orca account has more than one',
   switch: '--switch               Replace the Orca account this host is already signed in to',
   'external-worktree-visibility':

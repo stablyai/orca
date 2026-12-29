@@ -1,3 +1,4 @@
+import type { ListingProjection } from '../output/listing-projection'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { HANDLER_GROUPS, type HandlerGroup } from './handler-group-manifest'
@@ -7,6 +8,7 @@ export type HandlerContext = {
   client: RuntimeClient
   cwd: string
   json: boolean
+  projectRows?: ListingProjection
   rawArgs?: string[]
 }
 

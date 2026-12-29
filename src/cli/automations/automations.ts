@@ -107,9 +107,14 @@ async function resolveAutomationMutationState(
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
   ...AUTOMATION_RUN_CANCEL_HANDLERS,
-  'automations list': async ({ client, json }) => {
+  'automations list': async ({ client, json, projectRows }) => {
     const listed = await client.call('automation.list')
-    printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
+    printAutomationResult(
+      await withWontFire(client, listed),
+      json,
+      formatAutomationList,
+      projectRows
+    )
   },
   'automations show': async ({ flags, client, json }) => {
     const result = await client.call('automation.show', {
