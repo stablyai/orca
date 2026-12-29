@@ -26327,6 +26327,7 @@
         "bareGitHubReferencesSearchPreview": "preview"
       },
       "voice": {
+        "setupFailed": "Could not set up dictation.",
         "dictationLanguage": {
           "unsupported": "{{model}} doesn't support {{language}}, so it detects the language itself.",
           "auto": "Auto-detect",

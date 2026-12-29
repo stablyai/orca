@@ -1,26 +1,22 @@
 import { useInlineSuccess } from '@/hooks/use-inline-success'
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
-import type { SecretAtRestProtection } from '../../../../../shared/secure-storage/secret-at-rest-protection'
+import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
-import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
+import type { SpeechModelManifest, VoiceSettings } from '#shared/speech/speech-types'
 import { toast } from 'sonner'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
 import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
-import {
-  handleVoiceDictationToggle,
-  voiceDictationPermissionToasts
-} from './voice-dictation-toggle'
 import { VoiceWordsSettings } from './VoiceWordsSettings'
 import { VoiceCleanupSettings } from './VoiceCleanupSettings'
-import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import { VoiceInputSettings } from './VoiceInputSettings'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { VoiceDictationSettings } from './VoiceDictationSettings'
-import { startSpeechModelDownload } from './speech-model-download'
+import { recommendedLocalModel, setUpDictation } from './first-run-setup'
 import { VoiceModelUnloadSetting } from './VoiceModelUnloadSetting'
 import { VoiceSpeechModelSection } from './VoiceSpeechModelSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -28,14 +24,10 @@ import { VoiceSpeechGpuSetting } from './VoiceSpeechGpuSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { speechModelRatingLanguage } from '../../../../../shared/speech/models/speech-model-quality'
-import {
-  favorsAccurateSpeechModel,
-  suggestSpeechModel
-} from '../../../../../shared/speech/models/speech-model-suggestion'
+import { speechModelRatingLanguage } from '#shared/speech/models/speech-model-quality'
 import { appStoreActions } from '@/store/actions'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 
 type VoicePaneProps = {
   settings: GlobalSettings
@@ -94,15 +86,22 @@ export function VoicePane({
 
   useEffect(() => {
     let cancelled = false
-    refreshModelStates()
     void window.api.speech
-      .getCatalog()
+      .getCatalog({ recommend: true })
       .then((nextCatalog) => {
         if (!cancelled) {
           setCatalog(nextCatalog)
         }
       })
       .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [voiceSettings.dictationLanguage, voiceSettings.speechGpu, settings.uiLanguage])
+
+  useEffect(() => {
+    let cancelled = false
+    refreshModelStates()
     void window.api.speech
       .getOpenAiApiKeyStatus()
       .then((status) => {
@@ -128,21 +127,27 @@ export function VoicePane({
     return cleanup
   }, [refreshModelStates])
 
-  const toggleVoiceDictation = async (alongside?: Partial<VoiceSettings>): Promise<void> => {
+  const setup = (downloadId?: string): void => {
     permission.clear()
-    await handleVoiceDictationToggle({
-      voiceEnabled: voiceSettings.enabled,
+    if (!downloadId && voiceSettings.enabled) {
+      markFeatureTipsSeen(['voice-dictation'])
+      void updateVoiceSettings({ enabled: false })
+      return
+    }
+    void setUpDictation({
+      readVoice: () => voiceSettingsRef.current,
       markFeatureTipsSeen,
-      updateVoiceSettings: (updates) => updateVoiceSettings({ ...alongside, ...updates }),
-      requestMicrophonePermission: () =>
-        window.api.developerPermissions.request({ id: 'microphone' }),
+      updateVoiceSettings,
+      refreshModelStates,
+      catalog: loadedCatalog,
+      modelStates: modelStates.length ? modelStates : undefined,
+      downloadId,
       setPermissionPending,
       isMounted: () => mountedRef.current,
       notifyPermissionGranted: () =>
         permission.confirm(
           t('auto.components.settings.VoicePane.cd9fe37556', 'Microphone permission granted')
-        ),
-      ...voiceDictationPermissionToasts
+        )
     })
   }
 
@@ -259,25 +264,8 @@ export function VoicePane({
       systemLanguageTag ?? undefined,
       settings.uiLanguage
     ) ?? 'en'
-  const platform = window.api.platform?.get()
-  const suggestedModel = suggestSpeechModel(catalog, ratingLanguage, {
-    selectedModelId: voiceSettings.sttModel,
-    favorAccuracy: favorsAccurateSpeechModel(platform, voiceSettings.speechGpu)
-  })
-
-  const setUpDictation = (): void => {
-    if (!suggestedModel) {
-      return
-    }
-    // Select and download first, so the download runs while the OS asks for the microphone.
-    const selection = { sttModel: suggestedModel.id }
-    updateVoiceSettings(selection)
-    startSpeechModelDownload(suggestedModel.id, refreshModelStates)
-    if (!voiceSettings.enabled) {
-      // The enable write repeats the selection: it can land before the first write's reply refreshes the ref.
-      void toggleVoiceDictation(selection)
-    }
-  }
+  const suggestedModel =
+    selectedModel?.provider === 'local' ? selectedModel : recommendedLocalModel(catalog)
 
   // Recommend a model only while dictation has none to use or already on its way.
   const setUpModelId =
@@ -296,7 +284,7 @@ export function VoicePane({
         selectedState={selectedState}
         permissionStatus={permission.statusRegion}
         permissionPending={permissionPending}
-        onToggleVoiceDictation={() => void toggleVoiceDictation()}
+        onToggleVoiceDictation={() => setup()}
         onUpdateVoiceSettings={updateVoiceSettings}
       />
 
@@ -309,7 +297,7 @@ export function VoicePane({
           setUpModelId={setUpModelId}
           setUpPending={permissionPending}
           cloudBlocked={cloudBlocked}
-          onSetUp={setUpDictation}
+          onSetUp={setup}
           onUpdateVoiceSettings={updateVoiceSettings}
           onOpenCloudSetup={openCloudSetup}
           onRefreshModelStates={refreshModelStates}
