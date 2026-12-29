@@ -8,7 +8,6 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import { workspaceOwnerHostId } from '../../../lib/workspace/ownership/workspace-row-owner-host'
 import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store/index'
-import { noteOwnWslBridgeOffline } from '@/runtime/errors/wsl-bridge-offline-refusal-text'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
@@ -69,7 +68,6 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
     state.setWslHostsAcceptNewWork(acceptsNewWork !== false)
     state.setWslMoveAutoMovesBridgeProjects(autoMovesBridgeProjects === true)
     state.setWslBridgeOffline(bridgeOffline === true)
-    noteOwnWslBridgeOffline(bridgeOffline === true)
   }
   // A preload from before the capability call leaves it unknown, which the UI treats as present.
   if (typeof api.getCapability === 'function') {

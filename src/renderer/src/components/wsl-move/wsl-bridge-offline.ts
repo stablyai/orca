@@ -14,6 +14,7 @@ import {
   wslUncDrivePathToWindows,
   wslUncPathSubject
 } from '../../../../shared/file-access/wsl-paths'
+import { isUserWslDistro } from '#shared/wsl-move/wsl-bridge-distro-registration'
 import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-share-path'
 import { wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
@@ -217,6 +218,16 @@ export type WslBridgeOfflineNextStep =
   | 'moving'
   | 'finishRemoval'
 
+/** Only on a full answer: not for a distro the list leaves out, nor beside an entry without a name yet. */
+export function wslDistroNotInstalled(registry: WslBridgeDistroRegistry, distro: string): boolean {
+  return (
+    registry !== null &&
+    isUserWslDistro(distro) &&
+    !registry.registered.has('') &&
+    !registry.registered.has(wslMoveOrchestratorDistroKey(distro))
+  )
+}
+
 export function wslBridgeOfflineNextStep(args: {
   distro: string
   drive: boolean
@@ -241,7 +252,7 @@ export function wslBridgeOfflineNextStep(args: {
   if (!args.registry && !args.registryChecked) {
     return 'checking'
   }
-  if (args.registry && !args.registry.registered.has(wslMoveOrchestratorDistroKey(args.distro))) {
+  if (wslDistroNotInstalled(args.registry, args.distro)) {
     return 'notInstalled'
   }
   if (args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro))) {

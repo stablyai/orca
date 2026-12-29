@@ -1,17 +1,11 @@
 /** An offline-bridge refusal in the locale's words, saying "on that computer" when a paired one refused. */
-import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import type { Translate } from '@/i18n/use-translate'
 
-let ownBridge: 'unknown' | 'online' | 'offline' = 'unknown'
+let hasNoOwnProjectIn: (distro: string) => boolean = () => false
 
-/** Stays `offline` once it was: an older refusal still on screen came from this computer. */
-export function noteOwnWslBridgeOffline(offline: boolean): void {
-  ownBridge = offline || ownBridge === 'offline' ? 'offline' : 'online'
-}
-
-/** Only the refusal's text arrives, so this computer is ruled out by what it can't have refused. */
-function refusedByPairedComputer(): boolean {
-  return !isLocalWindowsDesktopClient() || ownBridge === 'online'
+/** Set at startup: importing the store here would be a cycle. */
+export function setNoOwnWslProjectCheck(check: (distro: string) => boolean): void {
+  hasNoOwnProjectIn = check
 }
 
 export function wslBridgeOfflineRefusalText(
@@ -19,7 +13,8 @@ export function wslBridgeOfflineRefusalText(
   values: { distro?: string; command?: string },
   t: Translate
 ): string {
-  const paired = refusedByPairedComputer()
+  // Only the refusal's text arrives, and a chat keeps it for later runs, so it doesn't say who refused.
+  const paired = values.distro !== undefined && hasNoOwnProjectIn(values.distro)
   switch (kind) {
     case 'driveProject':
       return paired
