@@ -103,6 +103,8 @@ export type WorkspaceCleanupCandidate = {
   reasons: WorkspaceCleanupReason[]
   blockers: WorkspaceCleanupBlocker[]
   lastActivityAt: number
+  /** `lastActivityAt` may be too old: the checkout's files could not be read. Absent from older hosts. */
+  activityUnreadable?: boolean
   createdAt?: number
   localContext: {
     terminalTabCount: number

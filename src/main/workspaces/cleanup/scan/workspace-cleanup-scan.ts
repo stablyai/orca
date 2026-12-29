@@ -248,9 +248,9 @@ async function scanLocalRepoWorkspaces(
       )
       // Unasked reads must not boot a stopped distro; the row waits until it runs.
       const wslStopped = (await distroKeptStopped(worktree.path)) !== null
-      const worktreeWithActivity =
+      const { worktree: worktreeWithActivity, activityUnreadable } =
         wslStopped || (targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent)
-          ? persistedActivityWorktree
+          ? { worktree: persistedActivityWorktree, activityUnreadable: false }
           : await args.repoReads.forRepo(repo).readActivity(route, worktree)
       const isInactive = isWorkspaceInactiveForCleanup(worktreeWithActivity, scannedAt)
       if (!targetWorktreeIds && !includeAllWorkspaces && !isInactive) {
@@ -268,6 +268,7 @@ async function scanLocalRepoWorkspaces(
         worktree: worktreeWithActivity,
         lockedByGit,
         wslStopped,
+        activityUnreadable,
         scannedAt,
         route,
         prCache,

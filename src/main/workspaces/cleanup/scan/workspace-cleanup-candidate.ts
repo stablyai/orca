@@ -51,6 +51,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   lockedByGit: boolean
   /** Its folder is in a WSL distro not known to run: nothing in it was read. */
   wslStopped?: boolean
+  activityUnreadable?: boolean
   scannedAt: number
   route: WorkspaceCleanupGitRoute
   prCache: PRCacheView<PRInfo>
@@ -152,6 +153,10 @@ export async function buildWorkspaceCleanupCandidate(args: {
     blockers: uniqueWorkspaceCleanupBlockers(blockers),
     lastActivityAt: worktree.lastActivityAt,
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
+    // A folder Git confirms is gone has nothing left to read.
+    ...(args.activityUnreadable && !gitEvidence.missingCheckout
+      ? { activityUnreadable: true }
+      : {}),
     localContext,
     git: {
       clean: gitEvidence.clean,

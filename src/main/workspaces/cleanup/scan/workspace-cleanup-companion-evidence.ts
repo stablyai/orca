@@ -12,8 +12,9 @@ import {
 } from '../../../git/worktrees/catalog/worktree-stopped-distro'
 import { mergeWorktree } from '../../catalog/worktree-metadata-merge'
 import {
-  resolvePersistedWorkspaceCleanupActivityWorktree,
+  persistedWorkspaceCleanupActivity,
   resolveWorkspaceCleanupActivityWithTimeout,
+  type WorkspaceCleanupActivity,
   type WorkspaceCleanupFsActivityCache
 } from './workspace-cleanup-activity'
 import { resolveProjectMemberBase } from './workspace-cleanup-companion-base'
@@ -49,7 +50,10 @@ type RepoReads = {
   repoRefs: WorkspaceCleanupRepoRefs
   /** Background runner only: reuses a kept row's unchanged evidence. */
   reuse?: WorkspaceCleanupRepoEvidenceReuse
-  readActivity: (route: WorkspaceCleanupGitRoute, worktree: Worktree) => Promise<Worktree>
+  readActivity: (
+    route: WorkspaceCleanupGitRoute,
+    worktree: Worktree
+  ) => Promise<WorkspaceCleanupActivity>
 }
 
 /** Another repo's checkout in a multi-repo workspace, as that repo lists it now. */
@@ -144,7 +148,7 @@ function createActivityReader(
   const fsActivityCache: WorkspaceCleanupFsActivityCache = new Map()
   return async (route, worktree) =>
     statsUnavailable
-      ? resolvePersistedWorkspaceCleanupActivityWorktree(worktree)
+      ? persistedWorkspaceCleanupActivity(worktree)
       : resolveWorkspaceCleanupActivityWithTimeout(
           route,
           worktree,
@@ -225,7 +229,7 @@ async function readCompanionEvidence(
     lastActivityAt: worktree.lastActivityAt
   }
   // Only the reuse key compares activity.
-  const current = reuse ? await readActivity(route, checkout) : checkout
+  const current = reuse ? (await readActivity(route, checkout)).worktree : checkout
   const evidence = await readWorkspaceCleanupGitEvidence(
     current,
     repo,

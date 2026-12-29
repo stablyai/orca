@@ -1,6 +1,7 @@
 import { lstat, open, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Worktree } from '#shared/worktree/types'
+import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
 import { getPersistedWorkspaceCleanupActivityAt } from '#shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
@@ -24,7 +25,12 @@ export function resolvePersistedWorkspaceCleanupActivityWorktree(worktree: Workt
   return { ...worktree, lastActivityAt: persistedActivityAt }
 }
 
-export type WorkspaceCleanupFsActivityCache = Map<string, Promise<number>>
+type FsActivity = { at: number; unreadable: boolean }
+
+export type WorkspaceCleanupFsActivityCache = Map<string, Promise<FsActivity>>
+
+/** `activityUnreadable`: the files that date its last use could not be read, so its age is a guess. */
+export type WorkspaceCleanupActivity = { worktree: Worktree; activityUnreadable: boolean }
 
 export async function resolveWorkspaceCleanupActivityWorktree(
   route: WorkspaceCleanupGitRoute,
@@ -33,18 +39,18 @@ export async function resolveWorkspaceCleanupActivityWorktree(
   readTextFile: ReadTextFile = readLocalTextFile,
   // Folder workspace instances share filesystem probes; cache by path for this scan.
   fsActivityCache?: WorkspaceCleanupFsActivityCache
-): Promise<Worktree> {
-  const activityAt = await resolveWorkspaceCleanupActivityAt(
+): Promise<WorkspaceCleanupActivity> {
+  const { at, unreadable } = await resolveWorkspaceCleanupActivityAt(
     route,
     worktree,
     statPath,
     readTextFile,
     fsActivityCache
   )
-  if (activityAt <= worktree.lastActivityAt) {
-    return worktree
+  return {
+    worktree: at <= worktree.lastActivityAt ? worktree : { ...worktree, lastActivityAt: at },
+    activityUnreadable: unreadable
   }
-  return { ...worktree, lastActivityAt: activityAt }
 }
 
 async function statLocalPath(targetPath: string): Promise<{ mtimeMs: number }> {
@@ -82,11 +88,11 @@ async function resolveWorkspaceCleanupActivityAt(
   statPath: StatPath,
   readTextFile: ReadTextFile,
   fsActivityCache?: WorkspaceCleanupFsActivityCache
-): Promise<number> {
+): Promise<FsActivity> {
   const persistedActivityAt = getPersistedWorkspaceCleanupActivityAt(worktree)
   // Remote paths cannot establish activity through this client's local filesystem.
   if (route.kind !== 'local') {
-    return persistedActivityAt
+    return { at: persistedActivityAt, unreadable: false }
   }
 
   let filesystemActivity = fsActivityCache?.get(worktree.path)
@@ -94,7 +100,8 @@ async function resolveWorkspaceCleanupActivityAt(
     filesystemActivity = getNewestLocalWorktreeActivityAt(worktree.path, statPath, readTextFile)
     fsActivityCache?.set(worktree.path, filesystemActivity)
   }
-  return Math.max(persistedActivityAt, await filesystemActivity)
+  const { at, unreadable } = await filesystemActivity
+  return { at: Math.max(persistedActivityAt, at), unreadable }
 }
 
 // WSL UNC stat can falsely return ENOENT; retain persisted activity when filesystem probes fail.
@@ -102,24 +109,28 @@ async function getNewestLocalWorktreeActivityAt(
   worktreePath: string,
   statPath: StatPath,
   readTextFile: ReadTextFile
-): Promise<number> {
+): Promise<FsActivity> {
   const gitPath = path.join(worktreePath, '.git')
   const gitDirPath = await readLocalWorktreeGitDir(worktreePath, gitPath, readTextFile)
   // Exclude gitdir/log mtimes touched by maintenance and index rewritten by this scan's own git status.
   const gitDirProbes = gitDirPath
     ? [
-        readMtime(path.join(gitDirPath, 'HEAD'), statPath),
-        readMtime(path.join(gitDirPath, 'COMMIT_EDITMSG'), statPath),
-        readMtime(path.join(gitDirPath, 'ORIG_HEAD'), statPath),
+        readMtime(path.join(gitDirPath, 'COMMIT_EDITMSG'), statPath, 0),
+        readMtime(path.join(gitDirPath, 'ORIG_HEAD'), statPath, 0),
         readNewestReflogEntryAt(path.join(gitDirPath, 'logs', 'HEAD'), readTextFile)
       ]
     : []
   const timestamps = await Promise.all([
+    // A checkout always has these three, so even a "not found" here is a failed read.
     readMtime(worktreePath, statPath),
     readMtime(gitPath, statPath),
+    gitDirPath ? readMtime(path.join(gitDirPath, 'HEAD'), statPath) : null,
     ...gitDirProbes
   ])
-  return Math.max(0, ...timestamps)
+  return {
+    at: Math.max(0, ...timestamps.map((at) => at ?? 0)),
+    unreadable: timestamps.includes(null)
+  }
 }
 
 // Reflog entry times survive metadata churn; empty expired logs fall back to other probes.
@@ -176,12 +187,25 @@ export async function readLocalWorktreeGitDir(
   }
 }
 
-async function readMtime(targetPath: string, statPath: StatPath): Promise<number> {
+/** Null when the file could not be read; `whenAbsent` for one a checkout may not have. */
+async function readMtime(
+  targetPath: string,
+  statPath: StatPath,
+  whenAbsent: number | null = null
+): Promise<number | null> {
   try {
     const stats = await statPath(targetPath)
     return Number.isFinite(stats.mtimeMs) ? stats.mtimeMs : 0
-  } catch {
-    return 0
+  } catch (error) {
+    return isPathAbsentError(error) ? whenAbsent : null
+  }
+}
+
+/** What is left once the checkout's own files cannot be asked. */
+export function persistedWorkspaceCleanupActivity(worktree: Worktree): WorkspaceCleanupActivity {
+  return {
+    worktree: resolvePersistedWorkspaceCleanupActivityWorktree(worktree),
+    activityUnreadable: true
   }
 }
 
@@ -191,7 +215,7 @@ export async function resolveWorkspaceCleanupActivityWithTimeout(
   onActivityStatsUnavailable: () => void,
   signal?: AbortSignal,
   fsActivityCache?: WorkspaceCleanupFsActivityCache
-): Promise<Worktree> {
+): Promise<WorkspaceCleanupActivity> {
   try {
     return await withWorkspaceCleanupTimeout(
       () =>
@@ -212,6 +236,6 @@ export async function resolveWorkspaceCleanupActivityWithTimeout(
     }
     onActivityStatsUnavailable()
     console.warn('Workspace cleanup activity scan failed', error)
-    return resolvePersistedWorkspaceCleanupActivityWorktree(worktree)
+    return persistedWorkspaceCleanupActivity(worktree)
   }
 }
