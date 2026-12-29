@@ -1,7 +1,6 @@
 import {
   LINE_HASH_FRAGMENT_SOURCE,
-  LINE_SUFFIX_REGEX,
-  parseLineColumn,
+  parseFileLinkLocation,
   parseLineHashFragment,
   type LineHashLocation
 } from '../../file-links/file-link-location'
@@ -40,11 +39,12 @@ export function splitPathLineHash(
 function parseUrlPathLineSuffix(
   pathname: string
 ): ({ suffixLength: number } & LineHashLocation) | null {
-  const match = LINE_SUFFIX_REGEX.exec(pathname)
-  if (!match || match.index === 0) {
+  const location = parseFileLinkLocation(pathname)
+  if (!location || location.pathText === pathname) {
     return null
   }
-  return { suffixLength: match[0].length, ...parseLineColumn(match[1], match[2]) }
+  const { pathText, line, column } = location
+  return { suffixLength: pathname.length - pathText.length, line, column }
 }
 
 export function resolveTerminalFileUrlTarget(

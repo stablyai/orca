@@ -27,7 +27,7 @@ export const FILE_PATH_CANDIDATE_PATTERN = new RegExp(
   `(?:(?<![:/\\\\@.]|${SPACED_WORD_SOURCE})(?:[A-Za-z]:[\\\\/]|\\\\\\\\)` +
     `|(?<![:/\\\\@.~+-]|${SPACED_WORD_SOURCE})(?:[\\\\/]|${SPACED_SEG_CHAR}+[\\\\/]))` +
     `(?:${SPACED_SEG_CHAR}+[\\\\/])*` +
-    `${SPACED_STEM_CHAR}+\\.[A-Za-z0-9]+(?::[1-9]\\d*(?::[1-9]\\d*)?(?:${PROSE_LINE_RANGE_END})?(?![\\w@%]))?`,
+    `${SPACED_STEM_CHAR}+\\.[A-Za-z0-9]+(?::[1-9]\\d*(?::[1-9]\\d*)?(?:${PROSE_LINE_RANGE_END}(?!~))?(?![\\w@%]))?`,
   'gu'
 )
 

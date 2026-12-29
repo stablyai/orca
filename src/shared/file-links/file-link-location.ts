@@ -34,10 +34,8 @@ export function fileLinkFragmentIndex(href: string): number {
   let index = href.indexOf('#')
   while (index !== -1 && (index < lastPathMark || index === href.length - 1)) {
     // Starts at the previous `#`, so a link full of them is still read once.
-    const name = href
-      .slice(previous, index)
-      .replace(/^.*[\\/]/s, '')
-      .replace(LINE_SUFFIX_REGEX, '')
+    const filename = href.slice(previous, index).replace(/^.*[\\/]/s, '')
+    const name = parseFileLinkLocation(filename)?.pathText ?? filename
     if (/\.[A-Za-z]\w*$/.test(name) || isKnownExtensionlessFilename(name)) {
       break
     }
@@ -83,10 +81,12 @@ const LINE_RANGE_END = String.raw`\d+(?::\d+)?`
 export const PROSE_LINE_RANGE_END = String.raw`-${LINE_RANGE_END}(?![\p{L}\p{N}\p{M}_\\/-]|:\d|\.[\p{L}\p{N}_])`
 
 // The offset in a timestamp filename like 2026-12-28T10:30:00-0500 is part of the name.
-const TIMESTAMP_OFFSET = String.raw`(?<=\d{4}-\d\d-\d\d(?:[Tt_ ]|%20)\d\d:\d\d(?::\d\d)?-)\d\d:?\d\d(?=:|$)`
-const LINE_SUFFIX_SOURCE = String.raw`:(\d+)(?::(\d+))?(?:-(?!${TIMESTAMP_OFFSET})${LINE_RANGE_END})?`
-export const LINE_SUFFIX_REGEX = new RegExp(`${LINE_SUFFIX_SOURCE}$`)
-const FILE_LINK_LOCATION_REGEX = new RegExp(`^(.*?)(?:${LINE_SUFFIX_SOURCE})?$`)
+const TIMESTAMP = String.raw`\d{4}-\d\d-\d\d(?:[Tt_ ]|%20)\d\d:\d\d(?::\d\d)?[+-]\d\d:?\d\d`
+const LINE_SUFFIX_SOURCE = String.raw`:(\d+)(?::(\d+))?(?:-${LINE_RANGE_END})?`
+const FILE_LINK_LOCATION_REGEX = new RegExp(
+  `^(.*?(?:${TIMESTAMP})?)(?:${LINE_SUFFIX_SOURCE})?$`,
+  's'
+)
 
 export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | null {
   const match = FILE_LINK_LOCATION_REGEX.exec(value)
