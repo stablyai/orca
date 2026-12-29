@@ -134,8 +134,7 @@ export function useGitHubProviderSelection(
             normalizedItem,
             result.pushTarget,
             result.branchNameOverride,
-            result.compareBaseRef,
-            { sourceAlreadyLinked: true }
+            result.compareBaseRef
           )
           // Fork pushes require maintainer edits; warn before GitHub rejects them.
           setForkPushWarning(getForkPushWarning(result))

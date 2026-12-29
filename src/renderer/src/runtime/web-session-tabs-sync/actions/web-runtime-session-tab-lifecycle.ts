@@ -139,7 +139,8 @@ export async function replayWebSessionTabCloses(
     // The host kept failing the close and its tab is shown again rather than hidden forever.
     // The unchanged snapshot that made this replay due would otherwise be refused as stale.
     await refreshWebRuntimeSessionTabsSnapshot(environmentId, replay.worktreeId, {
-      acceptCurrentSnapshot: true
+      acceptCurrentSnapshot: true,
+      background: true
     })
   }
 }
@@ -184,7 +185,12 @@ async function callWebRuntimeSessionTabMethod(
     args.expectedPairingRevision !== undefined
       ? { environmentId, pairingRevision: args.expectedPairingRevision }
       : captureWebSessionIntentOwner(environmentId)
-  const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
+  const background = args.replay === true
+  const callEnvironment = captureRuntimeEnvironmentCall(
+    environmentId,
+    intentOwner.pairingRevision,
+    { background }
+  )
   const closeIntentTabIds = new Set<string>()
   let activationHostTabId: string | null = null
 
@@ -281,7 +287,8 @@ async function callWebRuntimeSessionTabMethod(
         acceptReplayedWebSessionTabsSnapshot(environmentId, args.worktreeId)
       }
       await refreshWebRuntimeSessionTabsSnapshot(environmentId, args.worktreeId, {
-        expectedEnvironmentPairingRevision: intentOwner.pairingRevision
+        expectedEnvironmentPairingRevision: intentOwner.pairingRevision,
+        background
       })
     }
     return 'applied'

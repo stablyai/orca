@@ -38,7 +38,9 @@ import {
   hideDrawer,
   showDrawer,
   useBottomDrawerDrag,
-  useDrawerDismissal
+  useDrawerDismissal,
+  useDrawerPosition,
+  type DrawerPosition
 } from './use-bottom-drawer-drag'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -67,6 +69,8 @@ export type MountedBottomDrawerProps = {
   dimsBackground?: boolean
   /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
+  /** Shared by drawers that take each other's place, so the next one carries on from where the last was. */
+  position?: DrawerPosition
 }
 
 export function MountedBottomDrawer({
@@ -83,12 +87,13 @@ export function MountedBottomDrawer({
   zIndex = 1000,
   scrollResetKey = null,
   dimsBackground = true,
-  footer
+  footer,
+  position
 }: MountedBottomDrawerProps) {
   const styles = useThemedStyles(bottomDrawerStylesSheet)
   const t = useMobileTranslation()
-  const progress = useSharedValue(0)
-  const fade = useSharedValue(0)
+  const own = useDrawerPosition()
+  const { progress, fade } = position ?? own
   const reducedMotion = useReduceMotion()
   const motion = useMemo(() => ({ progress, fade, reducedMotion }), [progress, fade, reducedMotion])
   const keyboardOffset = useSharedValue(0)

@@ -228,14 +228,14 @@ function eventLine(event: BotItemEvent): string | null {
   return words === null ? null : `${event.id}  ${who}${words}`
 }
 
-export function formatBotItemShow(view: BotItemShowView, now = Date.now()): string {
+export function formatBotItemShow(view: BotItemShowView, now = Date.now(), isHere = true): string {
   const { item } = view
   const until = snoozedUntil(item, now)
   const assignee = item.assignee?.kind === 'owner' ? ' · assignee owner' : ''
   const lines = [
     `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}${assignee}`,
     `Version: ${item.version}`,
-    `Link as: ${botItemReference(item.title, item.number)}`,
+    ...(isHere ? [`Link as: ${botItemReference(item.title, item.number)}`] : []),
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),
