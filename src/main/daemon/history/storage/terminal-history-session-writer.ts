@@ -10,11 +10,17 @@ import {
 import {
   readTerminalHistoryMetaFromDirAsync,
   updateTerminalHistoryProbedCwd,
+  replaceTerminalHistoryMetaAsync,
   type SessionMeta
 } from './terminal-history-metadata'
 import { clearTerminalHistoryRecoveryProtectionAsync } from './terminal-history-recovery-quarantine'
+import {
+  copyDamagedTerminalHistoryAside,
+  type DamagedTerminalHistory
+} from './terminal-history-damaged-files'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
+import { readTerminalHistoryJsonAsync } from './terminal-history-file-reader'
 import { TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES } from './terminal-history-file-limits'
 import { serializeTerminalCheckpointWithinLimit } from '../restoration/terminal-checkpoint-serializer'
 import {
@@ -39,7 +45,8 @@ export class TerminalHistorySessionWriter {
   constructor(
     readonly dir: string,
     fresh: boolean,
-    private readonly checkpointMaxBytes = TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES
+    private readonly checkpointMaxBytes = TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES,
+    private damaged: DamagedTerminalHistory | null = null
   ) {
     this.checkpointPath = join(dir, 'checkpoint.json')
     this.logPath = join(dir, 'output.log')
@@ -49,10 +56,18 @@ export class TerminalHistorySessionWriter {
     tightenTerminalHistorySessionDirMode(dir)
   }
 
+  /** The old files are still the tab's history, so an exit must not mark them ended. */
+  get keepsDamagedFiles(): boolean {
+    return this.damaged !== null
+  }
+
   async appendIncrements(
     seq: number,
     records: PendingOutputRecord[]
   ): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
+    if (this.damaged) {
+      return 'needs-checkpoint'
+    }
     await this.resolveLogState()
     const batch = encodeLogBatch(seq, records)
     const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
@@ -74,7 +89,8 @@ export class TerminalHistorySessionWriter {
     snapshot: TerminalSnapshot,
     opts?: { pendingOutputSeq?: number }
   ): Promise<{ result: 'committed' } | { result: 'retryable'; error: Error }> {
-    const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
+    // Damaged metadata can be any size, and this save replaces it.
+    const meta = this.damaged?.meta ?? (await readTerminalHistoryMetaFromDirAsync(this.dir))
     // Keep the last known cwd until the shell sends OSC 7.
     const effectiveCwd = snapshot.cwd ?? (await this.lastKnownCwd(meta))
     await this.resolveLogState()
@@ -99,13 +115,7 @@ export class TerminalHistorySessionWriter {
         error: error instanceof Error ? error : new Error(String(error))
       }
     }
-    const tmpPath = `${this.checkpointPath}.tmp`
-    // Create temporary files privately before publishing the checkpoint.
-    await fsPromises.writeFile(tmpPath, data, { mode: PRIVATE_FILE_MODE })
-    // Creation mode does not tighten a temporary file left by an earlier crash.
-    await tightenPathModeAsync(tmpPath, PRIVATE_FILE_MODE)
-    // A transient AV lock here would otherwise disable the session's history until it exits.
-    await renameFileWithWindowsRetryAsync(tmpPath, this.checkpointPath)
+    await this.publishCheckpoint(data)
     await fsPromises.writeFile(this.logPath, encodeLogHeader(generation), {
       mode: PRIVATE_FILE_MODE
     })
@@ -115,11 +125,45 @@ export class TerminalHistorySessionWriter {
     if (meta?.lastProbedCwd !== undefined || meta?.movedFolders !== undefined) {
       await updateTerminalHistoryProbedCwd(this.dir, null)
     }
+    if (this.damaged) {
+      await replaceTerminalHistoryMetaAsync(this.dir, this.damaged.meta)
+      await fsPromises.rm(join(this.dir, 'scrollback.bin'), { force: true })
+      this.damaged = null
+    }
     await clearTerminalHistoryRecoveryProtectionAsync(this.dir)
     return { result: 'committed' }
   }
 
+  /** The rename is the one step that replaces the old text; anything failing before it changes nothing. */
+  private async publishCheckpoint(data: string): Promise<void> {
+    const tmpPath = `${this.checkpointPath}.tmp`
+    let copiesDir: string | null = null
+    try {
+      // Create temporary files privately before publishing the checkpoint.
+      await fsPromises.writeFile(tmpPath, data, { mode: PRIVATE_FILE_MODE })
+      // Creation mode does not tighten a temporary file left by an earlier crash.
+      await tightenPathModeAsync(tmpPath, PRIVATE_FILE_MODE)
+      if (this.damaged) {
+        copiesDir = await copyDamagedTerminalHistoryAside(this.damaged, this.dir)
+      }
+      // A transient AV lock here would otherwise disable the session's history until it exits.
+      await renameFileWithWindowsRetryAsync(tmpPath, this.checkpointPath)
+    } catch (error) {
+      if (this.damaged) {
+        // A partial file or unneeded copies would keep a full disk full.
+        await fsPromises.rm(tmpPath, { force: true }).catch(() => {})
+        if (copiesDir) {
+          await fsPromises.rm(copiesDir, { recursive: true, force: true }).catch(() => {})
+        }
+      }
+      throw error
+    }
+  }
+
   async recordProbedCwd(cwd: string): Promise<void> {
+    if (this.damaged) {
+      return
+    }
     if (this.lastRecordedCwd === null) {
       const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
       if (this.lastRecordedCwd === null) {
@@ -189,9 +233,9 @@ export class TerminalHistorySessionWriter {
 
   private async readCheckpointFields(): Promise<{ generation?: number; cwd?: string }> {
     try {
-      const { generation, cwd } = JSON.parse(
-        await fsPromises.readFile(this.checkpointPath, 'utf-8')
-      )
+      const { generation, cwd } = await readTerminalHistoryJsonAsync<
+        Partial<Record<'generation' | 'cwd', unknown>>
+      >(this.checkpointPath, TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES)
       return {
         ...(typeof generation === 'number' ? { generation } : {}),
         ...(typeof cwd === 'string' ? { cwd } : {})

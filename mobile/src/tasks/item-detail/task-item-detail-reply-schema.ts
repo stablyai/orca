@@ -69,6 +69,9 @@ export const gitlabWorkItemDetailSchema = z
     item: salvagedOptional(
       'item',
       z.looseObject({
+        number: prCount('number'),
+        type: salvagedOptional('type', z.enum(['issue', 'mr'])),
+        url: prText('url'),
         title: prText('title'),
         state: salvagedOptional('state', z.enum(MR_STATES)),
         updatedAt: prText('updatedAt'),
