@@ -18683,8 +18683,7 @@
             "fileCount_other": "{{value0}} 個檔案",
             "databaseCount_one": "{{value0}} 個資料庫",
             "databaseCount_other": "{{value0}} 個資料庫",
-            "scanning": "正在掃描 {{value0}}",
-            "checking": "正在檢查 {{value0}}",
+            "loadingSessions": "正在載入工作階段：{{value0}}",
             "agentCheckedCount_other": "{{agent}}：已檢查 {{settled}} / {{total}} 筆候選歷史記錄",
             "historyRefreshed": "歷史記錄已重新整理",
             "agentCheckedCount_one": "{{agent}}：已檢查 {{settled}} / {{total}} 筆候選歷史記錄"
@@ -19446,9 +19445,6 @@
           "FeatureWallModal": {
             "33dca8bbbe": "依工作流程逐一簡介 Orca。",
             "3567e147c8": "瞭解 Orca"
-          },
-          "FeatureWallPreview": {
-            "a666384798": "此工作流程也包含"
           },
           "FeatureWallRail": {
             "69ea857689": "已完成",
@@ -20886,8 +20882,6 @@
           "912e136cd9": "傳送",
           "a743da52ff": "展開詳情",
           "a41fb5376e": "收合詳情",
-          "5ae84475cc": "關閉",
-          "b06e13fcf7": "關閉代理程式",
           "0272969e28": "傳送給該代理程式",
           "justNow": "剛剛",
           "timeAgo": "{{duration}} 前",
@@ -24414,7 +24408,6 @@
         "paused": "目標已暫停",
         "blocked": "目標受阻",
         "limited": "目標受限",
-        "attachmentsUnsupported": "在設定目標之前刪除附件。",
         "checks_other": "{{count}} 次檢查",
         "last-check": "最近一次目標檢查",
         "checks_one": "{{count}} 次檢查"
@@ -27398,6 +27391,12 @@
         "addedCount_other": "已加入 {{count}} 個檔案",
         "moreFailures": "…還有 {{count}} 個"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "關閉",
+        "closeAgent": "關閉 Agent"
+      }
     }
   },
   "dashboardPopout": {
@@ -28136,6 +28135,7 @@
       "sortResultsAriaLabel": "排序結果：{{value0}}",
       "remoteDisabled": "此電腦已停用搜尋。請在該電腦啟用對話紀錄索引，以搜尋其工作階段。",
       "titleOnly": "此電腦上的全文搜尋已關閉，因此僅比對工作階段標題。",
+      "listIncomplete": "工作階段清單正在載入，結果可能不完整。",
       "notReady": "搜尋索引尚未就緒。請稍後重試。",
       "noService": "此電腦無法使用搜尋。可能需要更新 Orca，或使用支援搜尋的執行環境。",
       "unsupportedAgent": "此電腦不支援所選代理程式的歷史搜尋。更新該電腦上的 Orca 或選擇其他代理程式。",
@@ -31315,44 +31315,6 @@
         "name": "透過 AI 交付",
         "description": "讓 AI 為你準備提交與 PR 草稿。"
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "平行工作區編排"
-      },
-      "tile02": {
-        "title": "Ghostty 等級的終端機"
-      },
-      "tile03": {
-        "title": "原生整合 GitHub 與 Linear"
-      },
-      "tile04": {
-        "title": "支援的 CLI 代理程式"
-      },
-      "tile05": {
-        "title": "內嵌瀏覽器 + 設計模式"
-      },
-      "tile06": {
-        "title": "遠端工作區"
-      },
-      "tile07": {
-        "title": "Monaco 編輯器，拖曳給代理程式"
-      },
-      "tile08": {
-        "title": "行內審查，回傳給代理程式"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "以鍵盤操作為核心"
-      },
-      "tile11": {
-        "title": "掌握用量與速率限制"
-      },
-      "tile12": {
-        "title": "PDF、圖片、CSV、Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -31620,14 +31582,10 @@
   },
   "bots": {
     "workIntro": {
-      "title": "工作者代理程式與任務追蹤現已改為選用",
-      "body": "你的 bots 也可以自行處理工作，並讓任務與問題只出現在聊天中。",
-      "openSettings": "開啟設定",
-      "keep": "維持現狀",
-      "exampleRequest": "修正登入功能的錯誤",
-      "exampleTask": "找出原因並修正",
-      "exampleWorker": "登入修正",
-      "exampleQuestion": "要停止支援 Node 18 嗎？"
+      "eyebrow": "Bots 新功能",
+      "title": "Bots 現在可以不使用工作者代理程式",
+      "body": "你的 bots 可以自行處理程式碼工作。任務追蹤也是選用的。",
+      "openSettings": "開啟設定"
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
@@ -31750,7 +31708,7 @@
       "telegram": "在 Telegram 群組、論壇主題與私訊中與 bot 聊天。",
       "lark": "在 Feishu 或 Lark 群組與私訊中與 bot 聊天。",
       "title": "連接器",
-      "teams": "在 Microsoft Teams 頻道、討論串和私訊中與助理聊天。"
+      "teams": "在 Microsoft Teams 頻道、討論串和私訊中與 bot 聊天。"
     },
     "files": {
       "tab": "檔案"
@@ -33614,6 +33572,9 @@
       "orca": {
         "only": "只連接 {{name}}",
         "already": "{{workspace}} 的 Slack 已有 Orca。請在 Slack 中按「允許」以加入 {{name}}。",
+        "first": "請在 Slack 中核准 Orca 以加入 {{name}}。只需操作一次。",
+        "unopened": "請在 Slack 中核准 Orca 以加入 {{name}}。",
+        "declined": "Orca 未在 Slack 中獲得核准。",
         "waitingDetail": "請在 Slack 中完成設定。如果需要管理員核准 Orca，請在核准後返回此處。",
         "continue": "在 Slack 中繼續",
         "adding": "正在將 {{name}} 加入 Slack…",
@@ -35858,8 +35819,12 @@
         "rateLimited": "嘗試次數過多。請等待一分鐘，然後重試。",
         "signedOut": "請登入 Orca Cloud 以連線 Microsoft Teams。",
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
-        "unknownBot": "Orca Cloud 不認識這個助理。請一分鐘後再試。",
-        "otherHost": "這個助理屬於另一台電腦。請在那台電腦上連線。"
+        "unknownBot": "Orca Cloud 不認識這個 bot。請一分鐘後再試。",
+        "otherHost": "這個 bot 屬於另一台電腦。請在那台電腦上連線。",
+        "ownerSetsUp": "目前只有這個 bot 的擁有者可以在 Teams 中設定它。",
+        "signInBusy": "其他人正在這個 bot 擁有者的電腦上登入。請幾分鐘後再試。",
+        "ownerUpdates": "這個 bot 的擁有者需要先更新 Orca。",
+        "signInReplaced": "由於這位擁有者的 bot 開始了另一次登入，你的登入已結束。請幾分鐘後再試。"
       },
       "status": {
         "attention": "需要處理",
@@ -35900,7 +35865,7 @@
       },
       "itsMe": {
         "title": "連結你的 Microsoft 帳號",
-        "why": "讓你的助理在 Teams 中認得你",
+        "why": "讓你的 bot 在 Teams 中認得你",
         "which": "請使用你在按下「It’s me」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
         "again": "每個「It’s me」只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
         "goBack": "回到 Teams，再問一次。",
@@ -35917,6 +35882,12 @@
       "unreadable": {
         "team": "{{name}} 無法讀取 {{team}} 中較早的訊息。團隊擁有者可以解決：將 {{name}} 從該團隊移除，再重新新增。",
         "unnamed": "{{name}} 無法讀取某個團隊中較早的訊息。團隊擁有者可以解決：將 {{name}} 從該團隊移除，再重新新增。"
+      },
+      "owner": {
+        "signIn": "請登入一次 Microsoft，讓 {{name}} 可以回答。",
+        "hasTo": "{{owner}} 需要登入一次 Microsoft。",
+        "ask": "請讓 {{owner}} 登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。",
+        "unnamed": "這個 bot 的擁有者需要登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。"
       }
     }
   },
@@ -36033,6 +36004,7 @@
     "contactBot": "bot",
     "reasoning": "推理",
     "openInTerminal": "在終端機中開啟",
+    "terminalIgnoresModel": "{{agent}} 在終端機中使用自己的模型。你的選擇僅適用於聊天。",
     "bots": "Bots",
     "models": "模型",
     "searchBotsAndModels": "搜尋 Bots 與模型",

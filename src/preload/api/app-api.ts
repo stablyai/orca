@@ -33,7 +33,6 @@ export type AppApi = {
   /** Restarts the installed Windows desktop with administrator approval and replaces its local terminal host. */
   restartAsAdministrator: () => Promise<void>
   /** Append filenames to this base: Vite /@fs in dev, file:// resources when packaged. */
-  getFeatureWallAssetBaseUrl: () => Promise<string>
   /** Read per call: the OS may rename this machine while Orca runs. Empty in the web client. */
   getLocalHostname: () => Promise<string>
   /** Drops macOS vibrancy while an opaque theme image covers it; no-op otherwise. */
