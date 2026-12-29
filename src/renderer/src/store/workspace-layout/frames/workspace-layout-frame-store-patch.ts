@@ -10,10 +10,9 @@ import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layou
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
-  onlyDraftOfClosedTab,
+  draftToRecover,
   textOfClosedTab,
-  unseenMovedText,
-  movedDraft
+  unseenMovedText
 } from '../../slices/editor/hydration/moved-project-edits'
 import { linkMarkdownPreviewSources } from '../../slices/editor/file-ids/markdown-preview-source-links'
 import { editorBufferSiblingViewIds } from '../../slices/editor/buffers/editor-buffer-views'
@@ -225,7 +224,7 @@ export function buildLayoutFrameStorePatch(
       const drafts = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
       drafts[file.worktreeId] = [
         ...(drafts[file.worktreeId] ?? []),
-        isOnlyCopy ? onlyDraftOfClosedTab(file, text) : movedDraft(file, text)
+        draftToRecover(file, text, isOnlyCopy)
       ]
     }
     if (drawn || (!wasShown && !recover)) {

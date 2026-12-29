@@ -45,9 +45,15 @@ export function isOnlyInThisWindow(draft: object): boolean {
   return onlyInThisWindow.has(draft)
 }
 
-export function onlyDraftOfClosedTab(file: OpenFile, content: string): PersistedOpenFile {
+export function draftToRecover(
+  file: OpenFile,
+  content: string,
+  isOnlyCopy: boolean
+): PersistedOpenFile {
   const draft = movedDraft(file, content)
-  onlyInThisWindow.add(draft)
+  if (isOnlyCopy) {
+    onlyInThisWindow.add(draft)
+  }
   return draft
 }
 
