@@ -13,12 +13,14 @@ import {
   settleDeletionEditors
 } from './file-explorer-deletion-editors'
 import {
-  confirmRemoteDelete,
+  confirmPermanentDelete,
   fileDeleteFailedMessage,
   getFileDeleteErrorMessage,
   isLocalDeleteNode,
+  isWslDeleteNode,
   mixedBatchDeleteDescription,
-  needsRemoteDeleteConfirmation
+  needsRemoteDeleteConfirmation,
+  permanentBatchDeleteDescription
 } from './file-explorer-delete-classification'
 import {
   commitFileExplorerOp,
@@ -59,7 +61,8 @@ type RunDeleteOptions = {
   started: StartedFileExplorerOp
   /** Undo need not wait for the refresh after the last delete. */
   onRecorded?: () => void
-  skipConfirmation?: boolean
+  /** The batch's one question was answered, or it had nothing to ask about. */
+  skipConfirmation?: 'confirmed' | 'not-needed'
 }
 
 type UseFileDeletionResult = {
@@ -98,8 +101,10 @@ export function useFileDeletion({
               node.operationOwner
             )
             // Remote deletes bypass Trash and may be unrecoverable; batches confirm once up front.
-            if (isRemote && !options.skipConfirmation) {
-              const confirmed = await confirmRemoteDelete(confirm, node)
+            const isWslDelete =
+              options.skipConfirmation !== 'not-needed' && isWslDeleteNode(node, isWindows)
+            if ((isRemote || isWslDelete) && !options.skipConfirmation) {
+              const confirmed = await confirmPermanentDelete(confirm, node, isWslDelete)
               if (!confirmed) {
                 return false
               }
@@ -142,6 +147,7 @@ export function useFileDeletion({
               name: node.name,
               isRemote,
               isWindows,
+              confirmedPermanent: isWslDelete,
               confirm,
               deletePath: (deleteOptions) =>
                 deleteRuntimePath(fileContext, node.path, node.isDirectory, deleteOptions),
@@ -252,15 +258,19 @@ export function useFileDeletion({
       }
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
-      const hasLocalDelete = roots.some(isLocalDeleteNode)
+      const hasLocalDelete = roots.some(
+        (node) => isLocalDeleteNode(node) && !isWslDeleteNode(node, isWindows)
+      )
+      const hasWslDelete = roots.some((node) => isWslDeleteNode(node, isWindows))
+      const needsConfirmation = hasWslDelete || roots.some(needsRemoteDeleteConfirmation)
       const started = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
       void (async () => {
         const deletedRoots = await runBatchDeletion({
           roots,
-          // Local Trash remains prompt-free; only remote roots need confirmation.
-          needsConfirmation: roots.some(needsRemoteDeleteConfirmation),
+          // Local Trash remains prompt-free; only permanent deletes need confirmation.
+          needsConfirmation,
           confirmBatch: () =>
             confirm({
               title: translate('common.delete', 'Delete'),
@@ -281,10 +291,7 @@ export function useFileDeletion({
                       }
                     ),
                 !hasLocalDelete
-                  ? translate(
-                      'auto.components.right.sidebar.useFileDeletion.dd029aa5cd',
-                      'This permanently deletes the selected items and any directory contents on the remote host. This cannot be undone.'
-                    )
+                  ? permanentBatchDeleteDescription(hasWslDelete)
                   : mixedBatchDeleteDescription(isWindows)
               ].join('\n'),
               confirmLabel: translate(
@@ -297,7 +304,7 @@ export function useFileDeletion({
             runDelete(node, {
               started,
               onRecorded: node === roots.at(-1) ? started.end : undefined,
-              skipConfirmation: true
+              skipConfirmation: needsConfirmation ? 'confirmed' : 'not-needed'
             })
         })
         if (deletedRoots === null || deletedRoots.length === 0) {

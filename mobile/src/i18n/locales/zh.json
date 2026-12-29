@@ -2990,7 +2990,6 @@
       "inFiles": "在文件中",
       "loadFailed": "无法加载文件",
       "title": "文件",
-      "truncatedList": "{{worktreeLabel}} - 仅显示前 5000 项",
       "newEntry": "新建",
       "add": "添加"
     },
@@ -3674,6 +3673,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "已就绪",
+      "unconfirmed": "无法确认工作区是否已创建"
+    },
     "loadingDrawer": {
       "downloadProgress": "正在下载… {{progress}}",
       "downloading": "正在下载",
@@ -3682,6 +3685,7 @@
     "createdSetupReview": {
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
+      "changedAfterClose": "设置脚本未运行：此工作区的 orca.yaml 与你批准的版本不同",
       "runFailed": "无法启动设置脚本"
     },
     "groupProjects_one": "分组 · {{count}} 个项目",
@@ -3695,13 +3699,11 @@
       "chooseSetupScript": "请选择是否运行初始化脚本。",
       "projectUnavailableOnHost": "此条目的项目在该主机上不可用。",
       "searchFailed": "搜索失败",
-      "selectedAgentDisabled": "所选智能体已停用。请先选择一个已启用的智能体再创建。"
+      "selectedAgentDisabled": "所选智能体已停用。请先选择一个已启用的智能体再创建。",
+      "jiraLinkFailed": "无法加载此 Jira 链接。请清空输入框，然后重新粘贴。"
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
-    },
-    "hostPicker": {
-      "startOn": "启动位置"
     },
     "launcher": {
       "draftLoadFailed": "无法加载草稿",
@@ -3731,6 +3733,8 @@
       "gitlab": "GitLab 议题和 MR",
       "branches": "分支",
       "attachmentHostChanged": "这些文件在另一台电脑上。请切回原来的电脑，或移除附件后重新添加。",
+      "filesStayed": "文件仍在 {{name}} 上。",
+      "machine": "电脑：{{name}}",
       "agent": "智能体和模型：{{name}}",
       "setupAsk": "运行设置脚本？",
       "setupRun": "运行",
@@ -3749,7 +3753,12 @@
       "threadNeedsNewerOrca": "在现有工作区中启动智能体需要更新的版本。",
       "botGone": "该 bot 已不可用。请选择由谁来完成。",
       "mayHaveOpened": "它可能已经打开。重试前请先检查该工作区。",
-      "start": "开始"
+      "start": "开始",
+      "noProject": "没有项目",
+      "noProjectNeedsNewerOrca": "不选项目直接开始需要更新的版本。",
+      "noProjectNeedsUpdate": "请更新 Orca",
+      "startWithoutProject": "不选项目直接开始",
+      "updateForNoProject": "请更新那台电脑上的 Orca，才能不选项目直接开始。"
     }
   },
   "notifications": {
@@ -4313,7 +4322,7 @@
     },
     "failure": {
       "accountSwitchInProgress": "正在此主机上更改 {{agent}} 的设置。请在完成后重试",
-      "agentCommandNotRunnable": "{{agent}} 在设置 → 智能体中的命令必须是 Orca 能找到的程序路径或名称，且不能包含参数或变量。请修改或重置",
+      "agentCommandNotRunnable": "设置 → 智能体中{{agent}}的“命令”必须以 Orca 能找到的程序开头。不支持变量、管道或其他 shell 语法；请在“环境”设置中配置变量。请修改或重置命令",
       "agentCommandFailed": "设置 → 智能体中{{agent}}的“命令”未能启动 {{agent}}：{{detail}}。请修改或重置命令",
       "antigravityAccountTypeUnsupported": "Antigravity 不支持所选的账户类型。请更新 Antigravity，或在设置中更改账户类型。",
       "antigravityCloudProjectMissing": "Google Agent Platform 需要一个 Google Cloud 项目。请运行 `gcloud config set project <id>`，或在设置中输入项目。",
@@ -4507,7 +4516,7 @@
       "showSidebar": "显示侧边栏",
       "terminalTitle": "终端",
       "terminalLayout": "终端布局",
-      "sourceControl": "源代码管理",
+      "sourceControl": "源代码控制",
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
       "items": "事项"
@@ -5707,7 +5716,7 @@
     },
     "loaders": {
       "loadFailed": "无法加载源代码控制",
-      "needsNewerOrca": "源代码管理需要较新的版本"
+      "needsNewerOrca": "源代码控制需要较新的版本"
     },
     "modals": {
       "discardButton": "放弃",
@@ -5976,7 +5985,7 @@
       "baseNewer_one": "有 1 个较新的提交",
       "baseNewer_other": "有 {{count}} 个较新的提交",
       "updateBranch": "更新分支",
-      "back": "返回源代码管理",
+      "back": "返回源代码控制",
       "title": "提交记录",
       "loadMoreFailed": "重试加载提交",
       "notPushed": "未推送 {{count}}",
@@ -6535,7 +6544,9 @@
       "create": "创建",
       "fileInRow": "提交到",
       "connectLinear": "连接 Linear",
-      "source": "创建于"
+      "source": "创建于",
+      "linearTeamsFailed": "无法加载 Linear 团队。",
+      "linearTeamsEmpty": "未找到 Linear 团队。请在电脑上检查 Linear 连接。"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白终端"
@@ -7010,7 +7021,6 @@
       "actionFailed": "无法在主机上完成此操作。请刷新后重试",
       "dispatched": "已调度",
       "skippedPrecheck": "已跳过 · 预检查",
-      "skippedMissedSchedule": "已跳过 · 错过计划",
       "skippedHostUnavailable": "已跳过 · 主机不可用",
       "skippedSignInNeeded": "已跳过 · 需要登录",
       "unknownResult": "未知结果",
@@ -7124,6 +7134,7 @@
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "mailSenderNotConfirmed": "有新邮件符合此规则，但 Orca 无法根据 Gmail 的检查结果确认发件人，因此已跳过。",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
@@ -7176,6 +7187,7 @@
       "resultsToLinear": "Linear 议题",
       "resultsToNone": "不发送",
       "channelPlaceholder": "#频道名或 Slack 链接",
+      "anyChannelPlaceholder": "频道或群组的名称",
       "channelLabel": "频道",
       "linearIssuePlaceholder": "议题编号（例如 ENG-123）或 Linear 链接",
       "linearIssueLabel": "Linear 议题",
@@ -8881,6 +8893,7 @@
       "hostOffline": "{{bot}} 的电脑已离线",
       "errors": {
         "notFound": "此 Webhook 已被删除",
+        "goneOrNotShared": "此 Webhook 已被删除或未共享给你",
         "unavailable": "Webhook 暂时不可用"
       },
       "calls": {
@@ -10094,6 +10107,10 @@
       },
       "telegram": {
         "message": "收到 Telegram 消息时"
+      },
+      "teams": {
+        "mentioned": "在 Microsoft Teams 中被提及时",
+        "message": "收到 Microsoft Teams 消息时"
       }
     },
     "chatStartFailed": "无法开始聊天",
@@ -10235,6 +10252,13 @@
         "groupsHeading": "{{service}} 群组",
         "peopleIn": "{{org}} 中的用户",
         "noMatchWithGroups": "没有与“{{query}}”匹配的群组或人员"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "{{name}} 的团队",
+        "notYet": "请先完成设置，再选择谁可以在 Teams 中向 {{name}} 提问。",
+        "noMatchDetail": "只能添加与你和 {{name}} 同在一个团队的人。其他人会收到一条私密消息，提示他们来找你。"
       }
     }
   },

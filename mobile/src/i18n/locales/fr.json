@@ -3142,7 +3142,6 @@
       "inFiles": "Dans les fichiers",
       "loadFailed": "Impossible de charger les fichiers",
       "title": "Fichiers",
-      "truncatedList": "{{worktreeLabel}} - 5 000 premiers éléments affichés",
       "newEntry": "Nouveau",
       "add": "Ajouter"
     },
@@ -3456,7 +3455,10 @@
       "pinsNotSaved": "Impossible d’enregistrer les éléments épinglés",
       "unpinnedOne": "{{name}} désépinglé",
       "cantReachMany": "Impossible de joindre {{count}} ordinateurs. Leurs bots s’afficheront une fois la connexion rétablie.",
-      "allBots": "Tous les bots"
+      "allBots": "Tous les bots",
+      "searchNeedsYou": "Rechercher dans « Nécessitent votre attention »",
+      "viewAll": "Tout voir",
+      "viewAllNeedsYou": "Tout voir dans {{title}}, {{asks}}, {{bots}}"
     },
     "computers": {
       "pairComputer": "Appairer un ordinateur"
@@ -3834,6 +3836,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "Prêt",
+      "unconfirmed": "Impossible de confirmer l'espace de travail"
+    },
     "loadingDrawer": {
       "downloadProgress": "Téléchargement… {{progress}}",
       "downloading": "Téléchargement",
@@ -3842,6 +3848,7 @@
     "createdSetupReview": {
       "hostUnsupported": "Approuvé. Mettez à jour Orca sur l'hôte de l'espace de travail pour exécuter le setup d'un espace de travail existant.",
       "changedAgain": "Le setup n'a pas été exécuté : le fichier orca.yaml de cet espace de travail a de nouveau changé depuis que vous l'avez examiné.",
+      "changedAfterClose": "Le setup n'a pas été exécuté : le fichier orca.yaml de cet espace de travail est différent de celui que vous avez approuvé.",
       "runFailed": "Impossible de lancer le setup."
     },
     "groupProjects_one": "Groupe · {{count}} projet",
@@ -3856,13 +3863,11 @@
       "chooseSetupScript": "Choisissez si le script de configuration doit être exécuté.",
       "projectUnavailableOnHost": "Le projet de cet élément n'est pas disponible sur cet hôte.",
       "searchFailed": "Échec de la recherche",
-      "selectedAgentDisabled": "L'agent sélectionné est désactivé. Choisissez un agent activé avant la création."
+      "selectedAgentDisabled": "L'agent sélectionné est désactivé. Choisissez un agent activé avant la création.",
+      "jiraLinkFailed": "Impossible de charger ce lien Jira. Effacez le contenu du champ et collez de nouveau le lien."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hôtes configurés"
-    },
-    "hostPicker": {
-      "startOn": "Démarrer sur"
     },
     "launcher": {
       "draftLoadFailed": "Impossible de charger votre brouillon",
@@ -3892,6 +3897,8 @@
       "gitlab": "Issues et MRs GitLab",
       "branches": "Branches",
       "attachmentHostChanged": "Ces fichiers sont sur un autre ordinateur. Revenez au précédent ou retirez-les et joignez-les à nouveau.",
+      "filesStayed": "Les fichiers sont toujours sur {{name}}.",
+      "machine": "Ordinateur : {{name}}",
       "agent": "Agent et modèle : {{name}}",
       "setupAsk": "Exécuter le script de setup ?",
       "setupRun": "Exécuter",
@@ -3910,7 +3917,12 @@
       "threadNeedsNewerOrca": "Le démarrage d’un agent dans un espace de travail existant nécessite une version plus récente.",
       "botGone": "Ce bot n'est plus disponible. Choisissez qui doit s'en charger.",
       "mayHaveOpened": "Le fil s'est peut-être ouvert. Vérifiez cet espace de travail avant de réessayer.",
-      "start": "Démarrer"
+      "start": "Démarrer",
+      "noProject": "Aucun projet",
+      "noProjectNeedsNewerOrca": "Démarrer sans projet nécessite une version plus récente.",
+      "noProjectNeedsUpdate": "Mettre à jour Orca",
+      "startWithoutProject": "Démarrer sans projet",
+      "updateForNoProject": "Mettez à jour Orca sur cet ordinateur pour démarrer sans projet."
     }
   },
   "notifications": {
@@ -4510,7 +4522,7 @@
       "forkOriginalLatestOnly": "{{agent}} ne peut créer une branche qu'à partir de la dernière réponse du chat d'origine. Ouvrez ce chat et créez une branche à partir de sa dernière réponse une fois qu'elle est terminée.",
       "forkOriginalLatestOnlyNamed": "{{agent}} ne peut créer une branche qu'à partir de la dernière réponse de « {{detail}} ». Ouvrez ce chat et créez une branche à partir de sa dernière réponse une fois qu'elle est terminée.",
       "accountSwitchInProgress": "La configuration de {{agent}} est en cours de modification sur cet hôte. Réessayez une fois l'opération terminée.",
-      "agentCommandNotRunnable": "{{agent}} : la Commande dans Paramètres → Agents doit être le chemin ou le nom d'un programme qu'Orca peut trouver, sans arguments ni variables. Modifiez-la ou réinitialisez-la.",
+      "agentCommandNotRunnable": "La Commande de {{agent}} dans Paramètres → Agents doit commencer par un programme qu’Orca peut trouver. Les variables, tubes et autres syntaxes shell ne sont pas pris en charge ; utilisez le réglage Environnement pour les variables. Modifiez-la ou réinitialisez-la.",
       "agentCommandFailed": "La Commande de {{agent}} dans Paramètres → Agents n’a pas lancé {{agent}} : {{detail}}. Modifiez-la ou réinitialisez-la.",
       "antigravityAccountTypeUnsupported": "Antigravity ne prend pas en charge le type de compte sélectionné. Mettez à jour Antigravity ou modifiez le type de compte dans Paramètres.",
       "antigravityCloudProjectMissing": "Google Agent Platform nécessite un projet Google Cloud. Exécutez `gcloud config set project <id>` ou saisissez un projet dans Paramètres.",
@@ -6766,7 +6778,9 @@
       "create": "Créer",
       "fileInRow": "Classer dans",
       "connectLinear": "Connecter Linear",
-      "source": "Créer dans"
+      "source": "Créer dans",
+      "linearTeamsEmpty": "Aucune équipe Linear trouvée. Vérifiez la connexion à Linear sur votre ordinateur.",
+      "linearTeamsFailed": "Impossible de charger les équipes Linear."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal vierge"
@@ -6881,7 +6895,8 @@
       "loadLinearContextFailed": "Échec du chargement du contexte Linear",
       "loadMoreGitHubTasksFailed": "Échec du chargement de plus de tâches GitHub",
       "loadTasksFailed": "Échec du chargement des tâches",
-      "updateIssueSourceFailed": "Échec de la mise à jour de la source d'issues"
+      "updateIssueSourceFailed": "Échec de la mise à jour de la source d'issues",
+      "selectLinearTeam": "Sélectionnez d’abord une équipe Linear."
     },
     "projectBoard": {
       "addProjectFailed": "Échec de l'ajout du projet.",
@@ -7247,7 +7262,6 @@
       "actionFailed": "Impossible de terminer cette action sur l’hôte. Actualisez et réessayez.",
       "dispatched": "Transmise",
       "skippedPrecheck": "Ignorée · vérification préalable",
-      "skippedMissedSchedule": "Ignorée · horaire manqué",
       "skippedHostUnavailable": "Ignorée · hôte indisponible",
       "skippedSignInNeeded": "Ignorée · connexion requise",
       "unknownResult": "Résultat inconnu",
@@ -7310,7 +7324,8 @@
       "noMatchingRuns": "Aucune exécution correspondante",
       "needsNewerOrca": "Nécessaire pour exécuter des automatisations ici",
       "agentVerificationNeedsNewerOrca": "La vérification des agents de ce projet nécessite une version plus récente.",
-      "once": "Une fois"
+      "once": "Une fois",
+      "automationGone": "Cette automatisation n’existe plus"
     },
     "orphanIssues": {
       "hostReselection": "Modifiez cette automatisation et sélectionnez à nouveau son hôte avant de l’exécuter.",
@@ -7362,6 +7377,7 @@
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
       "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
+      "mailSenderNotConfirmed": "Un nouvel e-mail correspondait à cette règle, mais Orca n'a pas pu confirmer son expéditeur à partir des vérifications de Gmail, il a donc été ignoré.",
       "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
@@ -7414,6 +7430,7 @@
       "resultsToLinear": "Une issue Linear",
       "resultsToNone": "Nulle part",
       "channelPlaceholder": "#canal ou un lien Slack",
+      "anyChannelPlaceholder": "Nom d’un canal ou d’un groupe",
       "channelLabel": "Canal",
       "linearIssuePlaceholder": "Clé d’issue (p. ex. ENG-123) ou un lien Linear",
       "linearIssueLabel": "Issue Linear",
@@ -9108,7 +9125,8 @@
       "hostOffline": "L’ordinateur de {{bot}} est hors ligne",
       "errors": {
         "notFound": "Ce webhook a été supprimé.",
-        "unavailable": "Les webhooks ne sont pas disponibles pour le moment."
+        "unavailable": "Les webhooks ne sont pas disponibles pour le moment.",
+        "goneOrNotShared": "Ce webhook a été supprimé ou n’est pas partagé avec vous."
       },
       "calls": {
         "run": "exécution n° {{number}}",
@@ -9480,6 +9498,10 @@
       },
       "telegram": {
         "message": "À chaque message Telegram"
+      },
+      "teams": {
+        "mentioned": "Quand vous êtes mentionné dans Microsoft Teams",
+        "message": "À chaque message Microsoft Teams"
       }
     },
     "chatStartFailed": "Impossible de démarrer le chat",
@@ -10239,7 +10261,8 @@
     },
     "settingsView": {
       "sharing": "Partage",
-      "sharingOn": "Activé"
+      "sharingOn": "Activé",
+      "effort": "Effort"
     },
     "memory": {
       "source": "Depuis {{source}}",
@@ -10596,6 +10619,13 @@
         "groupsHeading": "Groupes de {{service}}",
         "peopleIn": "Personnes dans {{org}}",
         "noMatchWithGroups": "Aucun groupe ni aucune personne ne correspond à « {{query}} »"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "les équipes de {{name}}",
+        "notYet": "Terminez d’abord la configuration pour choisir qui peut solliciter {{name}} dans Teams.",
+        "noMatchDetail": "Seules les personnes d’une équipe que vous partagez avec {{name}} peuvent être ajoutées. Les autres reçoivent un message privé les invitant à s’adresser à vous."
       }
     }
   },

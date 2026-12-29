@@ -15,9 +15,13 @@ import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-project
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 import {
   wslMoveHostFailureProps,
+  wslMoveExportReasonProps,
+  wslMoveLargestPartProps,
   wslMoveLeftOutReasonProps,
+  wslMovePathConflictProps,
   wslMovePauseReasonProps,
-  wslMoveRefusalReason
+  wslMoveRefusalReason,
+  wslMoveUnverifiableReasonProps
 } from './wsl-move-telemetry'
 
 type Props = EventProps<'wsl_move_orchestrator'>
@@ -86,7 +90,8 @@ const EVENT_TRANSITION: Record<WslMoveOrchestratorEvent['kind'], Props['transiti
   'distro-stopped': 'distro_stopped',
   'host-kept-disconnected': 'host_kept_disconnected',
   'host-failed': 'host_failed',
-  'backoff-over-a-day': 'backoff_over_24h'
+  'backoff-over-a-day': 'backoff_over_24h',
+  'still-parked': 'still_parked'
 }
 
 function attemptBucket(attempts: number): Props['attempt_bucket'] {
@@ -128,10 +133,18 @@ export function wslMoveOrchestratorEventProps(
     refusal,
     reset_reason: resetReason,
     ...(cause?.outcome === 'refused'
-      ? { ...wslMovePauseReasonProps(cause), ...wslMoveHostFailureProps(cause) }
+      ? {
+          ...wslMovePauseReasonProps(cause),
+          ...wslMoveHostFailureProps(cause),
+          ...wslMoveLargestPartProps(cause),
+          ...wslMoveExportReasonProps(cause)
+        }
       : {}),
     ...(event?.kind === 'host-failed' ? { host_failure: event.reason } : {}),
-    ...(cause && 'refused' in cause ? wslMoveLeftOutReasonProps(cause.refused) : {}),
+    ...(cause && 'blockers' in cause ? wslMoveUnverifiableReasonProps(cause.blockers) : {}),
+    ...(cause && 'refused' in cause
+      ? { ...wslMovePathConflictProps(cause.refused), ...wslMoveLeftOutReasonProps(cause.refused) }
+      : {}),
     park_reason: record.state.kind === 'parked' ? parkReason(record.state.reason) : 'none',
     attempt_bucket: attemptBucket(record.attempts)
   }

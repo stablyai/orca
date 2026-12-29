@@ -11,10 +11,8 @@ import { browserSessionRegistry } from '../sessions/profiles/browser-session-reg
 import { openBrowserExtensionOptionsPage } from './tabs-and-windows/browser-extension-options-page'
 import { getBrowserExtensionInstallStore } from './installation/browser-extension-install-store'
 import { reloadBrowserExtensionWhereEnabled } from './profile-sessions/browser-extension-profile-reload'
-import {
-  readBrowserExtensionIconDataUrl,
-  readBrowserExtensionManifest
-} from './installation/browser-extension-manifest'
+import { readBrowserExtensionIconDataUrl } from './installation/browser-extension-manifest'
+import { readBrowserExtensionManifestViaWorker } from './installation/browser-extension-manifest-client'
 import {
   getBrowserExtensionSessionForProfile,
   listBrowserExtensionSessions,
@@ -210,7 +208,7 @@ export function reloadUnpackedBrowserExtension(
       if (installed?.source !== 'unpacked') {
         throw new Error('Only unpacked extensions can be reloaded')
       }
-      const summary = await readBrowserExtensionManifest(installed.path)
+      const summary = await readBrowserExtensionManifestViaWorker(installed.path, 'reload')
       const record: InstalledBrowserExtension = {
         ...installed,
         name: summary.name,
@@ -237,7 +235,7 @@ export function addUnpackedBrowserExtension(
     if (!isAbsolute(directory)) {
       throw new Error('Choose an extension folder')
     }
-    const summary = await readBrowserExtensionManifest(directory)
+    const summary = await readBrowserExtensionManifestViaWorker(directory)
     const extensionId = await browserExtensionIdForUnpackedFolder(directory)
     // Why the lock: a removal finishing mid-load would be undone by the save below.
     await withBrowserExtensionLock(extensionId, async () => {
