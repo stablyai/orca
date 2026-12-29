@@ -230,7 +230,6 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
       ...(local
         ? {
             disabledAgents: current.disabledAgents,
-            showSelectedAgentsOnly: current.showSelectedAgentsOnly,
             hideEmptySessions: current.hideEmptySessions
           }
         : {})
