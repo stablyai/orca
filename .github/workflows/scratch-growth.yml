@@ -21,7 +21,7 @@ jobs:
         with: { persist-credentials: false, sparse-checkout: lab }
       - id: a
         run: |
-          echo "jobs=$(jq -c '[.jobs[] as $j | .arch[] as $a | range(1; $j.count + 1) as $n | {kind: $j.kind, shape: $j.shape, arch: $a, n: $n, family: (if $n % 2 == 1 then "ssh-node" else "serve-node" end)}]' lab/growth/run.json)" >> "$GITHUB_OUTPUT"
+          J=$(jq -c '[.jobs[] as $j | $j.arch[] as $a | range(1; $j.count + 1) as $n | {kind: $j.kind, shape: $j.shape, arch: $a, n: $n, family: (if $n % 2 == 1 then "ssh-node" else "serve-node" end)}]' lab/growth/run.json); echo "jobs=$J" >> "$GITHUB_OUTPUT"
           echo "max=$(jq .atOnce lab/growth/run.json)" >> "$GITHUB_OUTPUT"
   measure:
     needs: list

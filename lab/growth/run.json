@@ -1,7 +1,7 @@
 {
   "builds": { "main": 52528870922 },
   "copies": ["same", "third"],
-  "atOnce": 3,
+  "atOnce": 2,
   "jobs": [
     { "kind": "overlap", "shape": "scripted", "arch": ["x64", "arm64"], "count": 2 },
     { "kind": "memory", "shape": "scripted", "arch": ["x64", "arm64"], "count": 1 },
