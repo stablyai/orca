@@ -26,6 +26,14 @@ export default async function moves(ctx) {
         await r.chatEnds()
         await reconnect(n)
         await r.hostBack()
+        await sleep(3000)
+        if (r.facts().server !== target) {
+          n.chatAgentEnded = true
+          r.endChatAgent()
+          await sleep(3000)
+          await reconnect(n)
+          await r.hostBack()
+        }
       }
       const s = r.facts()
       n.newServer = s.serverPid !== n.before.serverPid
@@ -63,21 +71,16 @@ export default async function moves(ctx) {
     const t = Date.now()
     n.tries = []
     const done = () => r.active() !== n.active || n.active === first
-    for (let i = 0; i < 5 && !done(); i++) {
-      await sleep(i ? 60000 : 5000)
-      if (i === 3) await r.restartApp()
-      else await reconnect(n)
+    for (let i = 0; i < 3 && !done(); i++) {
+      await sleep(5000)
+      if (i === 1) {
+        r.endChatAgent()
+        await sleep(3000)
+      }
+      await reconnect(n)
       await r.hostBack()
       await sleep(8000)
-      n.tries.push([Date.now() - t, i === 3 ? 'app restarted' : 'reconnected', r.active()])
-    }
-    if (!done()) {
-      // The old server ends while no app is open, as on a reboot; the next start then brings the new one.
-      n.stoppedByHand = true
-      const { serverPid } = r.facts()
-      await r.restartApp(() => hx('h1', `kill -TERM ${serverPid}`))
-      await r.hostBack()
-      await sleep(8000)
+      n.tries.push([Date.now() - t, i ? 'without the idle agent' : 'reconnected', r.active()])
     }
     n.now = r.active()
     must(n.now !== n.active || n.active === first, `still ${n.now}`)

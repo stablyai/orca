@@ -18,6 +18,14 @@ export function clearRecord() {
   if (!r) return
   const { file, left: _left, ...rest } = r
   spawnSync('docker', ['exec', '-i', '-u', 'tester', 'h1', 'bash', '-c', `cat > '${file}'`], { input: JSON.stringify({ ...rest, crashes: [], failed: null }) })
+  hx('h1', `python3 - <<'EOF'
+import json, os
+f = os.path.expanduser('~/.orca-remote/orcad-active.json')
+r = json.load(open(f))
+if r.pop('rolledBackFrom', None):
+    with open(f, 'r+') as o:
+        o.write(json.dumps(r)); o.truncate()
+EOF`)
 }
 export const bunSlot = () => hx('h1', 'ls -d ~/.orca-remote/orcad-*/orcad 2>/dev/null | head -1 | xargs -r dirname', { ok: false })
 export const active = () => JSON.parse(hx('h1', 'cat ~/.orca-remote/orcad-active.json')).active
@@ -153,6 +161,8 @@ export async function longAnswer(label, n) {
   await until('a streaming answer', async () => /Step 9:/.test((await chat().innerText()).split(`count-up ${label}`)[1] ?? ''), 30000)
   n.during = true
 }
+/** Ends the chat's idle agent, as Orca does itself after a while; the next message starts it again. */
+export const endChatAgent = () => hx('h1', 'pkill -f "[c]laude-stub.*input-format"', { ok: false })
 export async function chatEnds() {
   await open('chat')
   await until('the long answer has ended', async () => (await chat().getAttribute('data-native-chat-working')) !== 'true', 150000, 1000)
