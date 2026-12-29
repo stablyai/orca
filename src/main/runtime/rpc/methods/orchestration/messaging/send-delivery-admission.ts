@@ -1,4 +1,7 @@
+import type { FinishPublication } from './sent-session-request-recovery'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
@@ -18,7 +21,7 @@ import { withDeliveryHoldWarning } from './send-delivery-hold'
 import { followThroughWorkerReport, settledDispatchId } from './settled-worker-follow-through'
 
 function readUnreadableHold(
-  runtime: Pick<OrcaRuntimeService, 'readTerminalMailHold'>,
+  mail: Pick<AgentMailPart, 'readTerminalMailHold'>,
   db: OrchestrationDb,
   to: string
 ): PermanentlyUnreadableMailboxHold | null {
@@ -30,22 +33,22 @@ function readUnreadableHold(
   ) {
     return null
   }
-  const h = runtime.readTerminalMailHold(to, { ownershipOnly: true })
+  const h = mail.readTerminalMailHold(to, { ownershipOnly: true })
   return isPermanentlyUnreadableHold(h) ? h : null
 }
 
 /** Synchronously checks waiter and refuses permanently unreadable terminal mailboxes before storing mail. */
 export function admitQueuedTerminalDelivery(
-  runtime: Pick<OrcaRuntimeService, 'hasMessageWaiterFor' | 'readTerminalMailHold'>,
+  mail: Pick<AgentMailPart, 'hasMessageWaiterFor' | 'readTerminalMailHold'>,
   db: OrchestrationDb,
   to: string,
   type: string,
   federated: boolean
 ): boolean {
-  const taken = runtime.hasMessageWaiterFor(to, type)
+  const taken = mail.hasMessageWaiterFor(to, type)
   const h =
     !federated && !taken && !isDispatchMutationMessageType(type)
-      ? readUnreadableHold(runtime, db, to)
+      ? readUnreadableHold(mail, db, to)
       : null
   if (h) {
     throw new OrchestrationError('recipient_unreachable', describeUnreadableMailboxRefusal(to, h), {
@@ -58,8 +61,7 @@ export function admitQueuedTerminalDelivery(
 
 export function filterReadableGroupRecipients<T extends { to: string; runId?: string }>(
   ctx: {
-    runtime: Pick<OrcaRuntimeService, 'readTerminalMailHold'> &
-      Partial<Pick<OrcaRuntimeService, 'hasMessageWaiterFor'>>
+    mail: Pick<AgentMailPart, 'hasMessageWaiterFor' | 'readTerminalMailHold'>
     db: OrchestrationDb
     senderMailboxKey?: string
     warnings: SendRecipientWarning[]
@@ -82,9 +84,9 @@ export function filterReadableGroupRecipients<T extends { to: string; runId?: st
       ctx.warnings.push({ code: 'recipient_unreachable', recipient: r.to, message: unread })
       return false
     }
-    const h = ctx.runtime.hasMessageWaiterFor?.(r.to, ctx.messageType ?? 'status')
+    const h = ctx.mail.hasMessageWaiterFor(r.to, ctx.messageType ?? 'status')
       ? null
-      : readUnreadableHold(ctx.runtime, ctx.db, r.to)
+      : readUnreadableHold(ctx.mail, ctx.db, r.to)
     if (h) {
       ctx.warnings.push({
         code: 'recipient_unreachable',
@@ -114,8 +116,8 @@ export async function admitImmediateDispatchDelivery(
   dispatchId?: string
 ): Promise<boolean> {
   const { runtime, revalidateLegacyCoordinator } = ctx
-  const db = runtime.getOrchestrationDb()
-  if (runtime.hasMessageWaiterFor(to, type)) {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  if (runtime.parts.mail.hasMessageWaiterFor(to, type)) {
     return true
   }
   let hold: ImmediateDeliveryHold | null = await runtime.parts.resume.readSleepingMailHold(to)
@@ -129,14 +131,14 @@ export async function admitImmediateDispatchDelivery(
           ? { kind: 'detached' }
           : (chatMailHold(facts) ?? (facts.turnRunning === false ? null : { kind: 'busy' }))
     } else {
-      hold = runtime.readTerminalMailHold(to, { immediate: true })
+      hold = runtime.parts.mail.readTerminalMailHold(to, { immediate: true })
     }
   }
   revalidateLegacyCoordinator?.()
   if (dispatchId) {
     assertDispatchMailboxDeliverable(runtime, db, dispatchId)
   }
-  if (runtime.hasMessageWaiterFor(to, type)) {
+  if (runtime.parts.mail.hasMessageWaiterFor(to, type)) {
     return true
   }
   if (!hold) {
@@ -158,18 +160,24 @@ export function admitPointToPointDelivery(
   const { runtime } = ctx
   return !federated && params.delivery === 'immediate'
     ? admitImmediateDispatchDelivery(ctx, to, type, dispatchId)
-    : admitQueuedTerminalDelivery(runtime, runtime.getOrchestrationDb(), to, type, federated)
+    : admitQueuedTerminalDelivery(
+        runtime.parts.mail,
+        runtime.parts.orchestration.getOrchestrationDb(),
+        to,
+        type,
+        federated
+      )
 }
 
 export function finishPointToPointReceipt(
   runtime: OrcaRuntimeService,
   to: string,
-  sent: { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> },
+  sent: { receipt: OrchestrationSendResult; finishPublication?: FinishPublication },
   takenByWaiter: boolean,
   federated: boolean,
   type?: string
-): unknown {
-  const db = runtime.getOrchestrationDb()
+): OrchestrationSendResult | Promise<OrchestrationSendResult> {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const settled = type === 'worker_done' ? settledDispatchId(sent.receipt) : undefined
   followThroughWorkerReport(runtime, db, settled)
   const skip = federated || type === 'worker_done' || type === 'heartbeat'

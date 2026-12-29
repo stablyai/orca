@@ -17,7 +17,7 @@ import {
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { Bot } from '#shared/bot-types'
 import {
   findProjectBotForFolderWorkspace,
@@ -49,6 +49,7 @@ const OWNER_FIELDS = [
   'activeView',
   'activePendingCreationId',
   'pendingWorktreeCreations',
+  'startPages',
   'activeWorktreeId'
 ] as const
 
@@ -59,7 +60,7 @@ const EMPTY_WORKTREES_BY_REPO: Readonly<Record<string, readonly Worktree[]>> = {
 const EMPTY_FOLDER_WORKSPACES: readonly FolderWorkspace[] = []
 
 const selectOwnerWorktreeId = (s: Pick<AppState, (typeof OWNER_FIELDS)[number]>): string | null =>
-  selectWorktreeCreationSurfaceShown(s) ? null : s.activeWorktreeId
+  selectPendingCreationShown(s) ? null : s.activeWorktreeId
 
 /** Resolves the Project Bot context for either a Project Bot's home chat or a worktree/TaskFolder of a Project that has a Project Bot. */
 export function useRightSidebarProjectBotContext(

@@ -877,7 +877,7 @@ export class BufferLine implements IBufferLine {
         data.set(this._data);
         this._data = data;
       }
-      for (let i = this.length; i < cols; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, this.length, cols, fillCellData) : this.length; i < cols; ++i) {
         this.setCell(i, fillCellData);
       }
     } else if (this._compactChars !== null) {

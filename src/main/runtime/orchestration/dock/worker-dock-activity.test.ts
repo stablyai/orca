@@ -60,9 +60,11 @@ function readyStructuredWorker(handle: string, sessionId: string, runId: string)
 }
 
 const runtime = {
-  readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' as const }),
-  getTerminalProcessIncarnation: () => null,
   parts: {
+    records: { getTerminalProcessIncarnation: () => null },
+    host: {
+      readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' as const })
+    },
     agents: {
       readAgentStatusOfPanes: () => [],
       getAgentStatusTerminalHandleForPaneKey: () => undefined
@@ -101,9 +103,11 @@ describe('worker dock activity verdict', () => {
       party,
       (snapshot) => states.push(snapshot.rows.map((row) => row.state).join()),
       workerDockActivitySource(db, party, {
-        ...runtime,
-        parts: { agents: { ...runtime.parts.agents, readAgentStatusOfPanes: () => [status] } },
-        subscribeAgentStatusRowChanges: () => () => {}
+        parts: {
+          ...runtime.parts,
+          host: { ...runtime.parts.host, subscribeAgentStatusRowChanges: () => () => {} },
+          agents: { ...runtime.parts.agents, readAgentStatusOfPanes: () => [status] }
+        }
       }),
       true,
       true

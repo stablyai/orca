@@ -384,44 +384,58 @@ describe('readProjectActiveWorktrees', () => {
     }))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies every runtime member readProjectActiveWorktrees accesses.
     const fakeRuntime = {
-      bots: { list: () => [projectBot, plainBot] },
-      requireStore: () => ({
-        getProjects: () => [
-          {
-            id: 'proj-sdk',
-            displayName: 'sdk-manager',
-            badgeColor: '',
-            sourceRepoIds: ['repo-sdk'],
-            createdAt: 0,
-            updatedAt: 0
-          }
-        ],
-        getProjectHostSetups: () => [],
-        getRepos: () => [
-          {
-            id: 'repo-sdk',
-            path: '/tmp/sdk',
-            displayName: 'sdk-manager',
-            badgeColor: '',
-            addedAt: 0
-          },
-          { id: 'repo-other', path: '/tmp/other', displayName: 'other', badgeColor: '', addedAt: 0 }
-        ],
-        getFolderWorkspaces: () => []
-      }),
       parts: {
+        host: {
+          requireStore: () => ({
+            getProjects: () => [
+              {
+                id: 'proj-sdk',
+                displayName: 'sdk-manager',
+                badgeColor: '',
+                sourceRepoIds: ['repo-sdk'],
+                createdAt: 0,
+                updatedAt: 0
+              }
+            ],
+            getProjectHostSetups: () => [],
+            getRepos: () => [
+              {
+                id: 'repo-sdk',
+                path: '/tmp/sdk',
+                displayName: 'sdk-manager',
+                badgeColor: '',
+                addedAt: 0
+              },
+              {
+                id: 'repo-other',
+                path: '/tmp/other',
+                displayName: 'other',
+                badgeColor: '',
+                addedAt: 0
+              }
+            ],
+            getFolderWorkspaces: () => []
+          })
+        },
+        chatHost: {
+          ensureStructuredAgentSessionHost: async () => undefined
+        },
+        orchestration: {
+          getExistingOrchestrationDb: () => ({
+            workerDispatches: {
+              getWorkerDispatch: (id: string) =>
+                id === 'ctx_live_1'
+                  ? { worktree_id: 'repo-sdk::/tmp/wt-bot-worker', state: 'ready' }
+                  : undefined
+            }
+          })
+        },
         overview: { getWorktreePs },
-        bots: { agentOrchestrationByPaneKey: () => ({}) }
-      },
-      ensureStructuredAgentSessionHost: async () => undefined,
-      getExistingOrchestrationDb: () => ({
-        workerDispatches: {
-          getWorkerDispatch: (id: string) =>
-            id === 'ctx_live_1'
-              ? { worktree_id: 'repo-sdk::/tmp/wt-bot-worker', state: 'ready' }
-              : undefined
+        bots: {
+          records: { list: () => [projectBot, plainBot] },
+          agentOrchestrationByPaneKey: () => ({})
         }
-      })
+      }
     } as unknown as Parameters<typeof readProjectActiveWorktrees>[0]
 
     // Non-Project bot short-circuits with zero getWorktreePs call

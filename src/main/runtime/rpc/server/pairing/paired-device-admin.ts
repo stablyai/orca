@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type {
   PairingListDevicesResult,
   PairingRevokeDeviceResult
@@ -34,7 +35,12 @@ export class PairedDeviceAdmin {
           scope,
           pairedAt,
           lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null,
-          ...(accountPhone ? { signedIn: true } : {})
+          ...(accountPhone
+            ? ({ signedIn: true } satisfies AddedReplyField<
+                PairingListDevicesResult['devices'][number],
+                'signedIn'
+              >)
+            : {})
         }))
     }
   }

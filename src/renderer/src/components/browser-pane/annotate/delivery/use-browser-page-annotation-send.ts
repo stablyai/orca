@@ -32,7 +32,7 @@ export function browserAnnotationsStillSendable(
   return (
     pageActive &&
     sendable.length > 0 &&
-    sendable.every((annotation) => current.has(annotation) && !isNoteInFlight(annotation))
+    sendable.every((annotation) => current.has(annotation) && !isNoteInFlight(annotation.payload))
   )
 }
 
@@ -93,7 +93,7 @@ export function useBrowserPageAnnotationSend({
   const sendableAnnotations = useMemo(
     () =>
       recomputeOn([inFlightVersion], () =>
-        browserAnnotations.filter((annotation) => !isNoteInFlight(annotation))
+        browserAnnotations.filter((annotation) => !isNoteInFlight(annotation.payload))
       ),
     [browserAnnotations, inFlightVersion]
   )
@@ -150,7 +150,11 @@ export function useBrowserPageAnnotationSend({
 
   const handleBrowserAnnotationsHandedOff = useCallback(
     (delivered: Promise<unknown>): void =>
-      holdNotesForSend(sendableAnnotations, delivered, handleBrowserAnnotationsSentToAgent),
+      holdNotesForSend(
+        sendableAnnotations.map((annotation) => annotation.payload),
+        delivered,
+        handleBrowserAnnotationsSentToAgent
+      ),
     [handleBrowserAnnotationsSentToAgent, sendableAnnotations]
   )
 

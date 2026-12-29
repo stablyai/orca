@@ -93,7 +93,7 @@ export async function deliverWorkerDispatchPreamble(args: {
         sharedProjectMemory =
           (await resolveWorkspaceProjectSharedMemory({
             workspaceId: targetWorktreeId,
-            store: runtime.requireStore()
+            store: runtime.parts.host.requireStore()
           })) ?? undefined
       } catch {
         sharedProjectMemory = undefined
@@ -103,7 +103,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   const preamble = buildDispatchPreamble({
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
-    canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
+    canDispatchSubWorkers:
+      args.dispatchDepth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     taskId: args.taskId,
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
@@ -188,7 +189,7 @@ export async function deliverWorkerDispatchPreamble(args: {
           args.dispatchId,
           cliTarget,
           args.devMode,
-          runtime
+          runtime.parts.host
         ),
         operationId: args.requestId
       }
@@ -261,6 +262,6 @@ function workerTaskSource(args: {
     dispatch: { id: args.dispatchId, run_id: args.runId, task_id: args.taskId },
     from: args.coordinatorHandle,
     senderSnapshot: (party, reported) =>
-      args.runtime.orchestrationSenderNames.snapshotOf(party, reported)
+      args.runtime.parts.mail.orchestrationSenderNames.snapshotOf(party, reported)
   })
 }

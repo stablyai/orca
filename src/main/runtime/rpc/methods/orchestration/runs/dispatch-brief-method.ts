@@ -16,7 +16,7 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
   access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
   handler: async (params, ctx) => {
     const { runtime } = ctx
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
     if (!dispatch) {
       throw new OrchestrationError(
@@ -37,7 +37,7 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
           sharedProjectMemory =
             (await resolveWorkspaceProjectSharedMemory({
               workspaceId: worktreeId,
-              store: runtime.requireStore()
+              store: runtime.parts.host.requireStore()
             })) ?? undefined
         } catch {
           sharedProjectMemory = undefined

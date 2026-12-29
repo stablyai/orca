@@ -74,13 +74,14 @@ export type SelectedProjectWorktreeEntry = Omit<ProjectActiveWorktreeInput, 'ses
 
 type CanonicalSessionResolver = ReturnType<typeof createCanonicalOrcaSessionResolver>
 
-type ProjectActiveWorktreesRuntime = Pick<
-  OrcaRuntimeService,
-  'bots' | 'requireStore' | 'ensureStructuredAgentSessionHost' | 'getExistingOrchestrationDb'
-> & {
+type ProjectActiveWorktreesRuntime = {
   parts: {
+    host: Pick<OrcaRuntimeService['parts']['host'], 'requireStore'>
+    chatHost: Pick<OrcaRuntimeService['parts']['chatHost'], 'ensureStructuredAgentSessionHost'>
+    orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getExistingOrchestrationDb'>
     overview: Pick<OrcaRuntimeService['parts']['overview'], 'getWorktreePs'>
-    bots?: Pick<OrcaRuntimeService['parts']['bots'], 'agentOrchestrationByPaneKey'>
+    bots: Pick<OrcaRuntimeService['parts']['bots'], 'records'> &
+      Partial<Pick<OrcaRuntimeService['parts']['bots'], 'agentOrchestrationByPaneKey'>>
   }
 }
 
@@ -267,11 +268,11 @@ function pickAgentRowPreview(
 }
 
 function collectExcludedDispatchWorktreeIds(
-  runtime: Pick<ProjectActiveWorktreesRuntime, 'getExistingOrchestrationDb'>,
+  runtime: { parts: Pick<ProjectActiveWorktreesRuntime['parts'], 'orchestration'> },
   activeWork: BotActiveWorkSection | undefined
 ): Set<string> {
   const excluded = new Set<string>()
-  const db = runtime.getExistingOrchestrationDb?.() ?? null
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb?.() ?? null
   if (!db) {
     return excluded
   }
@@ -428,14 +429,14 @@ export async function readProjectActiveWorktrees(
   activeWorkPromise?: Promise<BotActiveWorkSection | undefined>,
   now = Date.now()
 ): Promise<BotTurnList | null> {
-  const allBots = runtime.bots?.list() ?? []
+  const allBots = runtime.parts.bots.records.list()
   const bot = allBots.find((entry) => entry.id === botId)
   if (!bot || !isProjectOwnedBot(bot) || !bot.projectId) {
     return null
   }
-  let store: ReturnType<OrcaRuntimeService['requireStore']>
+  let store: ReturnType<OrcaRuntimeService['parts']['host']['requireStore']>
   try {
-    store = runtime.requireStore()
+    store = runtime.parts.host.requireStore()
   } catch {
     return null
   }
@@ -461,15 +462,15 @@ export async function readProjectActiveWorktrees(
       .catch(() => null),
     activeWorkPromise?.catch(() => undefined) ?? Promise.resolve(undefined),
     ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-      runtime.ensureStructuredAgentSessionHost()
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     ).catch(() => undefined)
   ])
   if (!ps) {
     return null
   }
 
-  const db = runtime.getExistingOrchestrationDb?.() ?? null
-  const orchestrationByPaneKey = runtime.parts.bots?.agentOrchestrationByPaneKey?.()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb?.() ?? null
+  const orchestrationByPaneKey = runtime.parts.bots.agentOrchestrationByPaneKey?.()
   const excludedWorktreeIds = collectExcludedDispatchWorktreeIds(runtime, activeWork)
   const { rootOf, byWorkspace } = indexSessionRecordsByWorkspace(bot.hostId)
   const filterContext: ProjectFilterContext = {

@@ -2,6 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { resolveCliCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 
 // Exercise Windows filename folding through source listings on case-sensitive hosts.
 vi.mock('./command-path-directory-worker-client', async () => ({
@@ -78,6 +79,23 @@ describe('win32 PATH lookup', () => {
       path.join(quotedBin, 'tool.cmd')
     )
     await expect(findCommandsOnLocalPath(['tool'], options)).resolves.toEqual(new Set(['tool']))
+  })
+
+  it("never takes VS Code's copilot shim for an installed Copilot CLI", async () => {
+    const shimBin = path.join(root, 'copilot-shim')
+    const realBin = path.join(root, 'copilot-cli')
+    await Promise.all([mkdir(shimBin), mkdir(realBin)])
+    await writeFile(path.join(shimBin, 'copilot.exe'), '')
+    await writeFile(path.join(realBin, 'copilot.exe'), '')
+    const detect = (PATH: string) =>
+      findCommandsOnLocalPath(['copilot'], { platform: 'win32', env: { PATH, PATHEXT: '.EXE' } })
+    const launch = (pathEnv: string) =>
+      resolveCliCommandAsync('copilot', { platform: 'win32', homePath: emptyCwd, pathEnv })
+
+    await expect(detect(shimBin)).resolves.toEqual(new Set())
+    await expect(launch(shimBin)).resolves.toBe('copilot')
+    await expect(detect(`${shimBin};${realBin}`)).resolves.toEqual(new Set(['copilot']))
+    await expect(launch(`${shimBin};${realBin}`)).resolves.toBe(path.join(realBin, 'copilot.exe'))
   })
 
   it('never resolves bare commands from cwd ahead of or outside PATH', async () => {
