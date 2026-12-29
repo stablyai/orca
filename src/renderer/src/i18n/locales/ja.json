@@ -30574,7 +30574,8 @@
       "title": "これらのプロジェクトを移動する前に",
       "inProjects": "{{names}} 内",
       "skipOne": "{{name}}をスキップ",
-      "skipMany": "{{n}}件のプロジェクトをスキップ"
+      "skipMany": "{{n}}件のプロジェクトをスキップ",
+      "usableUntilRestart": "これらのプロジェクトは Orca を再起動するまで使用できます。この作業が終わったら、もう一度「移動」を選択してください。"
     },
     "repair": {
       "action": "修復",
@@ -37015,6 +37016,27 @@
     "status": "ステータス表示",
     "limited": "制限中",
     "unconfirmed": "未確認",
+    "snooze": {
+      "until": "スヌーズ期限",
+      "time": "時刻",
+      "pickLater": "現在より後の時刻を選択",
+      "untilTime": "{{time}} までスヌーズ",
+      "action": "スレッドをスヌーズ",
+      "menu": "スヌーズ",
+      "pick": "時刻を選択…",
+      "forHours_other": "{{count}} 時間",
+      "tomorrow": "明日",
+      "nextWeek": "来週",
+      "now": "今",
+      "inMinutes": "{{minutes}} 分後",
+      "inHours": "{{hours}} 時間後",
+      "inDays": "{{days}} 日後",
+      "wake": "スヌーズを解除",
+      "woke": "再開済み",
+      "section": "スヌーズ済み",
+      "wokeFrom": "スヌーズから再開",
+      "quarterHour": "15 分"
+    },
     "newChat": "新規チャット",
     "options": "スレッドのオプション",
     "optionsActiveFilters_one": "スレッドのオプション（{{count}} 件のフィルターが有効）",
