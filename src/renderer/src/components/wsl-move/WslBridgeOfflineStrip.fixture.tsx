@@ -1,6 +1,8 @@
 import type { AppState } from '@/store/types'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
 import { WslBridgeOfflineWorkspaceStrip } from './WslBridgeOfflineWorkspaceStrip'
@@ -20,6 +22,11 @@ const WSL_HOST: AppState['runtimeEnvironments'][number] = {
   orcadDeployment: { kind: 'wsl', distro: DISTRO, localPort: 1, remotePort: 1 }
 }
 
+const PROJECT_WINDOW: WindowOwnershipSnapshot = {
+  claims: [{ windowKey: 'w2', claims: [{ kind: 'project', hostId: 'local', repoId: 'r' }] }],
+  ownerByWorkspace: {}
+}
+
 const strip = ({
   width = 720,
   wsl1 = false,
@@ -31,6 +38,8 @@ const strip = ({
   distro = DISTRO,
   serverFilesMissing = false,
   hasHost = false,
+  secondWindow = false,
+  installed = true,
   open = false
 }: {
   width?: number
@@ -43,6 +52,8 @@ const strip = ({
   distro?: string
   serverFilesMissing?: boolean
   hasHost?: boolean
+  secondWindow?: boolean
+  installed?: boolean
   open?: boolean
 } = {}) => {
   const store: Partial<AppState> = {
@@ -63,10 +74,17 @@ const strip = ({
     store,
     setup: () => {
       Object.assign(window.api.runtimeEnvironments, { wslHosts: {} })
+      if (secondWindow) {
+        Object.assign(window.api, { ownership: { windowKey: 'w2', windowKind: 'project' } })
+        setWindowOwnershipSnapshot(PROJECT_WINDOW, { hydrated: true })
+      }
       const key = distro.toLowerCase()
       useWslBridgeDistroRegistry.setState({
         checked: true,
-        registry: { registered: new Set([key]), wsl1: new Set(wsl1 ? [key] : []) }
+        registry: {
+          registered: new Set(installed ? [key] : ['debian']),
+          wsl1: new Set(wsl1 ? [key] : [])
+        }
       })
     },
     interact: (frame) => {
@@ -85,6 +103,8 @@ const strip = ({
 }
 
 export const move = strip()
+export const moveSecondWindow = strip({ secondWindow: true })
+export const notInstalled = strip({ installed: false })
 export const moveNarrow = strip({ width: 320 })
 export const wsl1 = strip({ wsl1: true })
 export const wsl1WithHost = strip({ wsl1: true, hasHost: true })
