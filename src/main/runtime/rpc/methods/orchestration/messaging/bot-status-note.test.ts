@@ -125,7 +125,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     })
     const handle = 'term_worker'
     const paneKey = 'tab_worker:55555555-5555-4555-8555-555555555555'
-    vi.mocked(runtime.getTerminalPaneKey).mockReturnValue(paneKey)
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockReturnValue(paneKey)
     db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle,

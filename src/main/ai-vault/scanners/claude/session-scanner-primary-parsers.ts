@@ -29,7 +29,7 @@ import {
   readClaudeParseStateSnapshot
 } from './session-scanner-claude-resume-snapshot'
 import { countSubagentTranscripts } from './session-scanner-subagent-transcripts'
-import { claudeHarnessTurnTitle } from './claude-harness-turn-title'
+import { claudeHarnessTurnPreview, claudeHarnessTurnTitle } from './claude-harness-turn-title'
 import { asRecord } from '../../parsing/session-record-fields'
 import { claudeResponseUsageDelta, type ClaudeUsageTokens } from './claude-response-usage'
 import {
@@ -212,7 +212,12 @@ export function consumeClaudeSessionRecord(
     const isMetaUserTurn = record.isMeta === true || isHarnessTurn
     const content = asRecord(record.message)?.content
     addSessionContent(accumulator, 'user', content, record.timestamp, {
-      seedFirstUserPrompt: !isMetaUserTurn
+      seedFirstUserPrompt: !isMetaUserTurn,
+      ...(isHarnessTurn
+        ? { displayContent: claudeHarnessTurnPreview(content) }
+        : isMetaUserTurn
+          ? { displayContent: '' }
+          : {})
     })
     // A caveat precedes local commands (/clear, /model) and bash-mode input, which name nothing.
     const followsLocalCommandCaveat = state.afterLocalCommandCaveat

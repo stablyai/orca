@@ -36,6 +36,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       return
     }
     stream.ackRecoverySnapshotInFlight = true
+    stream.ackRecoveryImageOutdated = false
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
@@ -103,7 +104,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         )
         releaseAckPendingHoldbackIfDrained(state, stream)
       }
-      stream.ackPendingOutputOverflowed = false
+      stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated
       stream.ackRecoveryHistoryOwed = !carriesHistory
       replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
     } catch (error) {

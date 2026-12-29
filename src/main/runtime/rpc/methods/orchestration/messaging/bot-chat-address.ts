@@ -21,7 +21,7 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import { resolveItem } from '../../bots/items/write-support'
 import { botChatMailReach, botChatTakingMail } from '../../bots/chats/chat-reach'
 import { mayReachBot, refuse } from './bot-recipient'
-import { sendToBot } from './bot-request-send'
+import { sendToBot, type BotSendReceipt } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
@@ -49,7 +49,7 @@ export async function routeBotMail(
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
     attachments?: readonly string[]
   }
-): Promise<{ to: string; body?: string } | { receipt: unknown }> {
+): Promise<{ to: string; body?: string } | { receipt: BotSendReceipt }> {
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
   const statusSender = await recordedStatusSender(
     context.runtime,
@@ -142,7 +142,7 @@ async function chatForItem(
   if (chat === undefined) {
     return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
   }
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   if (!namesItemChat(runtime, chat, record.chatId)) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -192,7 +192,7 @@ export async function botChatAddress(
   chat: string
 ): Promise<OrcaSessionAddress> {
   const bot = addressedBot(runtime, to, '--chat')
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const sessionId = chatSessionId(chat)
   if (!sessionId || botOfSession(runtime.bots, sessionId)?.id !== bot.id) {
     return refuse({
