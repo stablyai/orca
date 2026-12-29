@@ -141,12 +141,12 @@ export function useNativeChatComposerKeyDown({
         if (
           (enter === 'send' || enter === 'alternate') &&
           item?.kind === 'command' &&
-          !item.insertOnPick &&
           autocomplete.mode === 'slash' &&
           autocomplete.dispatchable
         ) {
           event.preventDefault()
-          dispatchPickerCommand(item)
+          const pick = item.insertOnPick ? completePickerItem : dispatchPickerCommand
+          pick(item)
           return
         }
         if (picks && items.length > 0) {
