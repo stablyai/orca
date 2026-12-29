@@ -1,7 +1,7 @@
 /** Whether Git for Windows can check out the files of an index into a folder. */
 import { win32 } from 'node:path'
-import { escapeWindowsDeviceName } from '../../../../shared/browser/downloads/browser-download-filename'
-import type { DistroWorktreeMoveBlocker } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import { escapeWindowsDeviceName } from '#shared/browser/downloads/browser-download-filename'
+import type { DistroWorktreeMoveBlocker } from '#shared/wsl-move/distro-worktree-move-types'
 
 export type IndexEntry = { tag: string; mode: string; path: string }
 

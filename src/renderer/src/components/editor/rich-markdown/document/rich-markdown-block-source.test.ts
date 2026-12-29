@@ -5,16 +5,19 @@ import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-h
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems, normalizeSoftBreaks } from '../schema/rich-markdown-normalize'
 import { getRichMarkdownCommentBlocks } from '../review/rich-markdown-comment-blocks'
-import { getRichMarkdownAnnotationHighlightRangesForComment } from '../review/rich-markdown-review-annotations'
+import {
+  getRichMarkdownAnnotationHighlightRangesForComment,
+  getRichMarkdownAnnotationTargetForAnchor
+} from '../review/rich-markdown-review-annotations'
 import { mergeRichMarkdownSource } from './rich-markdown-block-source'
 import { setRichMarkdownCommittedSource } from './rich-markdown-source-blocks'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
 
-function createEditor(source: string): Editor {
+function createEditor(source: string, element: HTMLElement | null = null): Editor {
   const codec = createRichMarkdownEditorCodec()
   const editor = new Editor({
-    element: null,
+    element,
     extensions: createRichMarkdownExtensions({ codec }),
     content: encodeRawMarkdownHtmlForRichEditor(source, codec),
     contentType: 'markdown'
@@ -90,6 +93,27 @@ it('preserves list boundaries after a nested fence containing literal Markdown',
     expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
       [...firstList, '* Call Sam today', ''].join('\n')
     )
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('gives back the bytes of the file, also after a reload, when deleting everything is undone', () => {
+  const loaded = 'Title\r\n=====\r\n\r\n* one\r\n    * nested\r\n\r\nEnd.\r\n'
+  const editor = createEditor(loaded, document.createElement('div'))
+  try {
+    const refs = {
+      originalSourceRef: { current: loaded },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: loaded }
+    }
+    for (const source of [loaded, loaded.replaceAll('*', '+')]) {
+      refs.originalSourceRef.current = source
+      editor.chain().selectAll().deleteSelection().run()
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe('\r\n')
+      editor.commands.undo()
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(source)
+    }
   } finally {
     editor.destroy()
   }
@@ -495,6 +519,13 @@ it('keeps a note that counts serialized lines on its own occurrence of repeated 
     setRichMarkdownCommittedSource(editor, source)
     expect(readParent()).toBe('paragraph')
     expect(readParent(true)).toBe('heading')
+    // A half-typed note always counts file lines.
+    const reopened = getRichMarkdownAnnotationTargetForAnchor(
+      editor,
+      document.createElement('div'),
+      note
+    )
+    expect(reopened.lineNumber).toBe(3)
   } finally {
     editor.destroy()
   }

@@ -11,7 +11,6 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
-import type { RuntimeRepoList } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
 import { RuntimeClient } from '../runtime/client'
@@ -32,6 +31,16 @@ import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc
 
 function labelOfWorktree(wt: ShownWorktree): string {
   return wt.displayName || stripBranchPrefix(wt.branch) || wt.id
+}
+
+// The default limit of 200 would hide a match, or a second one that makes the name ambiguous.
+async function listWorktrees(
+  client: RuntimeClient
+): Promise<RpcResultByMethod['worktree.list']['worktrees']> {
+  const { result } = await client.call<RpcResultByMethod['worktree.list']>('worktree.list', {
+    limit: 10_000
+  })
+  return result.worktrees
 }
 
 async function tryResolveWorktreeShow(
@@ -125,9 +134,7 @@ export async function resolveOpenNewWindowClaim(params: {
       hostTarget?.kind === 'runtime'
         ? new RuntimeClient(client.userDataPath, undefined, null, hostTarget.environmentId)
         : client
-    const { bots, botsEnabled } = (
-      await botsClient.call<{ bots: Bot[]; botsEnabled?: boolean }>('bots.list')
-    ).result
+    const { bots, botsEnabled } = (await botsClient.call('bots.list')).result
     if (botsEnabled === false) {
       throw new RuntimeClientError('invalid_argument', 'Bots are turned off in Settings.')
     }
@@ -155,7 +162,9 @@ export async function resolveOpenNewWindowClaim(params: {
   }
 
   if (explicitProject) {
-    const { repos } = (await client.call<RuntimeRepoList>('repo.list')).result
+    const { repos } = (
+      await client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
+    ).result
     const matched = matchRepos(repos, explicitProject, cwd, hostFilter)
     if (matched.length === 0) {
       throw new RuntimeClientError('selector_not_found', `Project not found: ${explicitProject}`)
@@ -171,8 +180,7 @@ export async function resolveOpenNewWindowClaim(params: {
     if (shown) {
       return { claim: toWorkspaceClaim(shown), label: labelOfWorktree(shown) }
     }
-    const { worktrees } = (await client.call<RpcResultByMethod['worktree.list']>('worktree.list'))
-      .result
+    const worktrees = await listWorktrees(client)
     const matched = matchWorktrees(worktrees, explicitWorktree, cwd, hostFilter)
     if (matched.length === 0) {
       throw new RuntimeClientError('selector_not_found', `Workspace not found: ${explicitWorktree}`)
@@ -201,8 +209,7 @@ export async function resolveOpenNewWindowClaim(params: {
     if (shown) {
       return { claim: toWorkspaceClaim(shown), label: labelOfWorktree(shown) }
     }
-    const { worktrees } = (await client.call<RpcResultByMethod['worktree.list']>('worktree.list'))
-      .result
+    const worktrees = await listWorktrees(client)
     const matched = matchWorktrees(worktrees, positionalTarget, cwd, hostFilter)
     if (matched.length === 1) {
       return { claim: toWorkspaceClaim(matched[0]), label: labelOfWorktree(matched[0]) }
@@ -213,12 +220,12 @@ export async function resolveOpenNewWindowClaim(params: {
     throw new RuntimeClientError('selector_not_found', `Workspace not found: ${positionalTarget}`)
   }
 
-  const [{ result: repoList }, { result: worktreeList }] = await Promise.all([
-    client.call<RuntimeRepoList>('repo.list'),
-    client.call<RpcResultByMethod['worktree.list']>('worktree.list')
+  const [{ result: repoList }, worktrees] = await Promise.all([
+    client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list'),
+    listWorktrees(client)
   ])
   const matchedRepos = matchRepos(repoList.repos, positionalTarget, cwd, hostFilter)
-  const matchedWorktrees = matchWorktrees(worktreeList.worktrees, positionalTarget, cwd, hostFilter)
+  const matchedWorktrees = matchWorktrees(worktrees, positionalTarget, cwd, hostFilter)
   const nonMainWorktrees = matchedWorktrees.filter((wt) => !wt.isMainWorktree)
 
   if (nonMainWorktrees.length === 1 && matchedRepos.length === 0) {

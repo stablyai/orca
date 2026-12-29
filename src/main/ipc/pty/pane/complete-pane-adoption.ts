@@ -54,7 +54,7 @@ export async function completePaneAdoption(
   const paneKey = makePaneKey(owner.tabId, owner.leafId)
   const adoptTarget = spawnWorktreeTarget(args.worktreeId, args.connectionId)
   if (adoptTarget) {
-    runtime?.windowOwnership?.bindPty(
+    runtime?.parts.window.windowOwnership?.bindPty(
       owner.ptyId,
       workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
       owner.tabId
@@ -68,7 +68,7 @@ export async function completePaneAdoption(
   runtime?.parts.ptyHost.ptyExecutionContexts.prepare(owner.ptyId, null, {
     preserveExisting: true
   })
-  const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
+  const beforeAttach = runtime?.parts.output.getPtyOutputSequence(owner.ptyId) ?? 0
   const initial = args.connectionId ? undefined : args.store?.getSettings?.()
   let incarnationId = owner.incarnationId
   try {
@@ -95,7 +95,7 @@ export async function completePaneAdoption(
     assertClaim()
     assertSpawnReplyWasLive(result)
     runtime?.parts.registry.assertPtyRegistrationAllowed(result.id, result.incarnationId)
-    const beforeReconcile = runtime?.getPtyOutputSequence?.(result.id) ?? 0
+    const beforeReconcile = runtime?.parts.output.getPtyOutputSequence(result.id) ?? 0
     const continuedSnapshotSeq = result.providerSequence
       ? runtime?.parts.screens.resolveProviderSnapshotSequence(
           result.id,
@@ -207,9 +207,9 @@ export async function completePaneAdoption(
         }
       }
     }
-    runtime?.noteTerminalSpawnCommit?.(result)
+    runtime?.parts.records.noteTerminalSpawnCommit(result)
     if (!owner.handle && terminalHandle) {
-      runtime?.registerPreAllocatedHandleForPty?.(result.id, terminalHandle)
+      runtime?.parts.records.registerPreAllocatedHandleForPty(result.id, terminalHandle)
     }
     const committedSize = resolveCommittedPtySize({
       result,
@@ -225,7 +225,7 @@ export async function completePaneAdoption(
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
     rememberPaneKeyForPty(result.id, paneKey, true)
     if (adoptTarget) {
-      runtime?.windowOwnership?.bindPty(
+      runtime?.parts.window.windowOwnership?.bindPty(
         result.id,
         workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
         owner.tabId

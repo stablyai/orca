@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { CONNECTOR_PATHS } from '../../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 
 type RefreshTokenRecord = {

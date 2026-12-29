@@ -6,10 +6,10 @@ import {
   botItemEventId,
   type BotItem,
   type BotItemStatus
-} from '../../../../../../shared/bots/items/bot-items'
-import type { BotItemsListRead } from '../../../../../../shared/bots/items/bot-item-schema'
-import { botChatPerson } from '../../../../../../shared/bots/chats/bot-chat-people'
-import type { BotItemsOwnerListParams } from '../../../../../../shared/rpc-contract/bots-items-params'
+} from '#shared/bots/items/bot-items'
+import type { BotItemsListRead } from '#shared/bots/items/bot-item-schema'
+import { botChatPerson } from '#shared/bots/chats/bot-chat-people'
+import type { BotItemsOwnerListParams } from '#shared/rpc-contract/bots-items-params'
 import { botItemListScope, botItemsOfPeople } from '../../../../../bots/items/bot-item-access'
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
 import type { BotItemListQuery } from '../../../../../bots/items/bot-items-reads'
@@ -30,7 +30,7 @@ export async function ownerViews(
 ): Promise<BotItem[]> {
   const includeDescriptionSnippet =
     summary === true && includeLinks && context.clientKind !== 'mobile'
-  const views = await context.runtime.botItems.views(
+  const views = await context.runtime.parts.bots.botItems.views(
     records,
     summary,
     false,
@@ -38,7 +38,7 @@ export async function ownerViews(
     includeLinks,
     includeDescriptionSnippet
   )
-  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   return views.map((view, index) => {
     const accounts = records[index]?.actsForAccounts
     return accounts?.length && bot
@@ -79,7 +79,7 @@ export async function listOwnerItems(
   context: RpcContext
 ): Promise<BotItemsListRead> {
   ownerActor(context)
-  const { botItems } = context.runtime
+  const { botItems } = context.runtime.parts.bots
   const store = botItems.store()
   // An older client names one chat; a group's panel names its rooms' member sessions.
   const chatIds = params.chatIds ?? (params.chatId !== undefined ? [params.chatId] : undefined)
@@ -95,7 +95,7 @@ export async function listOwnerItems(
     botItemEventId(
       itemsSeenOf(
         context,
-        context.runtime.bots.list().find((bot) => bot.id === params.botId)
+        context.runtime.parts.bots.records.list().find((bot) => bot.id === params.botId)
       )
     )
   if (params.uids) {

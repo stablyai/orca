@@ -225,8 +225,7 @@ export class Terminal extends Disposable implements ITerminalApi {
     this._core.write(data, callback);
   }
   public writeln(data: string | Uint8Array, callback?: () => void): void {
-    this._core.write(data);
-    this._core.write('\r\n', callback);
+    this._core.writeln(data, callback);
   }
   public paste(data: string): void {
     this._core.paste(data);

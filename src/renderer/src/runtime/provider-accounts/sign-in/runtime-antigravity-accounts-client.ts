@@ -74,7 +74,7 @@ export async function callAntigravityAccounts(
     options?.timeoutMs !== undefined
       ? Math.min(ANTIGRAVITY_LIST_TIMEOUT_MS, Math.max(1, options.timeoutMs))
       : ANTIGRAVITY_LIST_TIMEOUT_MS
-  const result = await callRuntimeRpc<AntigravityAccountState>(
+  const result = await callRuntimeRpc<RpcResultByMethod[`accounts.antigravity${typeof action}`]>(
     owner,
     `accounts.antigravity${action}`,
     action === 'Select' || action === 'Remove'
@@ -201,25 +201,30 @@ async function assertChatSignInHost(owner: RuntimeClientTarget): Promise<void> {
   }
 }
 
-export async function callAntigravityChatSignIn<TResult>(
+export async function callAntigravityChatSignIn<Action extends 'Start' | 'Cancel' | 'Complete'>(
   owner: RuntimeClientTarget,
-  action: 'Start' | 'Cancel' | 'Complete',
+  action: Action,
   params?: { flowId: string; callbackUrl?: string } | { intent: AntigravityChatSignInIntent }
-): Promise<RuntimeRpcSuccess<TResult>> {
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[`accounts.antigravityChatSignIn${Action}`]>> {
   await assertChatSignInHost(owner)
-  return callRuntimeRpcResponse<TResult>(owner, `accounts.antigravityChatSignIn${action}`, params, {
-    // Adding an account first saves agy's current login, which may wait on a keychain dialog.
-    timeoutMs: action === 'Start' ? ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS : 20_000,
-    ...(action === 'Start'
-      ? {
-          paramsForStatus: (status) =>
-            owner.kind === 'local' ||
-            status?.capabilities?.includes(ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY)
-              ? params
-              : undefined
-        }
-      : {})
-  })
+  return callRuntimeRpcResponse<RpcResultByMethod[`accounts.antigravityChatSignIn${Action}`]>(
+    owner,
+    `accounts.antigravityChatSignIn${action}`,
+    params,
+    {
+      // Adding an account first saves agy's current login, which may wait on a keychain dialog.
+      timeoutMs: action === 'Start' ? ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS : 20_000,
+      ...(action === 'Start'
+        ? {
+            paramsForStatus: (status) =>
+              owner.kind === 'local' ||
+              status?.capabilities?.includes(ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY)
+                ? params
+                : undefined
+          }
+        : {})
+    }
+  )
 }
 
 /** The host's sign-in status: a snapshot, then one frame per newer revision. */

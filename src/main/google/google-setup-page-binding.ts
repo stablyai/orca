@@ -13,6 +13,7 @@ import {
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { BrowserError } from '../browser/browser-error'
 import { getRuntimeBrowserPageRegistry } from '../runtime/browser/client-pages/runtime-browser-page-registry'
+import type { RuntimeKey } from '../runtime/construction/runtime-key'
 import { getActiveRpcDesktopBridgeRequester } from '../runtime/rpc/callers/active-call'
 import {
   isDesktopBrowserBridgeHostEnabled,
@@ -66,7 +67,7 @@ function matchesClientPageWorkspace(
 }
 
 async function isDesktopBridgeTabInWorkspace(
-  runtime: WeakKey,
+  runtime: RuntimeKey,
   page: string,
   expectedWorkspace: string,
   signal?: AbortSignal
@@ -119,7 +120,9 @@ async function isDesktopBridgeTabInWorkspace(
 }
 
 export async function requireSetupPageInAgentWorkspace(
-  runtime: { bots: { list(): readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[] } },
+  runtime: RuntimeKey & {
+    parts: { bots: { records: { list(): readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[] } } }
+  },
   botId: string,
   change: z.infer<typeof GoogleSetupWrite>['change'],
   options?: { signal?: AbortSignal; setupHome?: BotHomeOf | null }
@@ -128,7 +131,7 @@ export async function requireSetupPageInAgentWorkspace(
   if (!page) {
     return
   }
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     throw pageNotOwnedError(page)
   }

@@ -12,7 +12,10 @@ import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client
 import { isTeamBrowserCookieImportBlocked } from '../../browser/browser-team-policy'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
-import { detectInstalledBrowsers } from '../../browser/cookies/sources/browser-cookie-detection'
+import {
+  detectAvailableFirefox,
+  detectInstalledBrowsers
+} from '../../browser/cookies/sources/installed-browser-detection'
 import { cookieFileImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookieFileIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
 import type {
@@ -221,11 +224,11 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
 
   ipc.handle(
     'browser:session:detectBrowsers',
-    async (event): Promise<DetectedBrowserPickerEntry[]> => {
+    async (event, family?: 'firefox'): Promise<DetectedBrowserPickerEntry[]> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
-      return detectedBrowserPickerEntries()
+      return detectedBrowserPickerEntries(family)
     }
   )
 
@@ -268,8 +271,14 @@ type DetectedBrowserPickerEntry = {
 }
 
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
-async function detectedBrowserPickerEntries(): Promise<DetectedBrowserPickerEntry[]> {
-  return (await detectInstalledBrowsers()).map((browser) => ({
+async function detectedBrowserPickerEntries(
+  family?: 'firefox'
+): Promise<DetectedBrowserPickerEntry[]> {
+  const browsers =
+    family === 'firefox'
+      ? [await detectAvailableFirefox()].filter((browser) => browser !== null)
+      : await detectInstalledBrowsers()
+  return browsers.map((browser) => ({
     family: browser.family,
     label: browser.label,
     profiles: browser.profiles,

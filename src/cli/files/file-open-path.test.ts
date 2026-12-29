@@ -11,18 +11,27 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true })
 })
 
-function createContext(isRemote: boolean, cwd: string, rootPath: string): HandlerContext {
+function createContext(
+  isRemote: boolean,
+  cwd: string,
+  rootPath: string,
+  hostId?: string
+): HandlerContext {
   return {
     flags: new Map(),
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveFilePath only reads isRemote and calls worktree.show.
     client: {
       isRemote,
-      call: async () => ({ result: { worktree: { path: rootPath } } })
+      call: async () => ({
+        result: { worktree: { path: rootPath, ...(hostId ? { hostId } : {}) } }
+      })
     } as unknown as HandlerContext['client'],
     cwd,
     json: false
   }
 }
+
+const ROOT_TARGET_ERROR = 'The selected worktree root is a directory, not a file-open target.'
 
 it('resolves ./ against the physical cwd when the worktree root is a symlinked spelling', async () => {
   base = realpathSync(mkdtempSync(join(tmpdir(), 'orca-file-open-')))
@@ -33,7 +42,90 @@ it('resolves ./ against the physical cwd when the worktree root is a symlinked s
   expect(await resolveFilePath(ctx, 'id:wt-1', './App.tsx')).toBe('src/App.tsx')
 })
 
-const ROOT_TARGET_ERROR = 'The selected worktree root is a directory, not a file-open target.'
+it('relativizes absolute paths across symlinked and physical worktree spellings without dereferencing inside the worktree', async () => {
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'orca-file-open-')))
+  mkdirSync(join(base, 'real', 'repo', 'src'), { recursive: true })
+  mkdirSync(join(base, 'real', 'repo', 'other'), { recursive: true })
+  symlinkSync(join(base, 'real'), join(base, 'alias'), 'junction')
+  symlinkSync(
+    join(base, 'real', 'repo', 'other'),
+    join(base, 'real', 'repo', 'src', 'linked'),
+    'junction'
+  )
+
+  const symlinkRootCtx = createContext(
+    false,
+    join(base, 'real', 'repo'),
+    join(base, 'alias', 'repo')
+  )
+  const physicalRootCtx = createContext(
+    false,
+    join(base, 'alias', 'repo'),
+    join(base, 'real', 'repo')
+  )
+
+  expect(
+    await resolveFilePath(symlinkRootCtx, 'id:wt-1', join(base, 'real', 'repo', 'src', 'App.tsx'))
+  ).toBe('src/App.tsx')
+  expect(
+    await resolveFilePath(physicalRootCtx, 'id:wt-1', join(base, 'alias', 'repo', 'src', 'App.tsx'))
+  ).toBe('src/App.tsx')
+  expect(
+    await resolveFilePath(
+      physicalRootCtx,
+      'id:wt-1',
+      join(base, 'alias', 'repo', 'deleted', 'gone.ts')
+    )
+  ).toBe('deleted/gone.ts')
+  expect(
+    await resolveFilePath(
+      physicalRootCtx,
+      'id:wt-1',
+      join(base, 'alias', 'repo', 'src', 'linked', 'file.ts')
+    )
+  ).toBe('src/linked/file.ts')
+  await expect(
+    resolveFilePath(symlinkRootCtx, 'id:wt-1', join(base, 'real', 'repo'))
+  ).rejects.toThrow(ROOT_TARGET_ERROR)
+  await expect(
+    resolveFilePath(physicalRootCtx, 'id:wt-1', join(base, 'alias', 'repo'))
+  ).rejects.toThrow(ROOT_TARGET_ERROR)
+})
+
+it('resolves ../ from the physical cwd and leaves paths outside the worktree raw', async () => {
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'orca-file-open-')))
+  const repo = join(base, 'real', 'repo')
+  mkdirSync(join(repo, 'src'), { recursive: true })
+  mkdirSync(join(repo, 'other'))
+  mkdirSync(join(base, 'links'))
+  symlinkSync(join(repo, 'src'), join(base, 'links', 'src'), 'junction')
+  symlinkSync(join(repo, 'other'), join(base, 'links', 'README.md'), 'junction')
+  symlinkSync(repo, join(base, 'alias'), 'junction')
+  const ctx = createContext(false, join(base, 'links', 'src'), join(base, 'alias'))
+
+  expect(await resolveFilePath(ctx, 'id:wt-1', '../README.md')).toBe('README.md')
+  const outside = join(base, 'real', 'secret.txt')
+  expect(await resolveFilePath(ctx, 'id:wt-1', outside)).toBe(outside)
+})
+
+it('does not resolve local symlinks for remote clients or non-local worktrees', async () => {
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'orca-file-open-')))
+  mkdirSync(join(base, 'real', 'repo', 'src'), { recursive: true })
+  symlinkSync(join(base, 'real'), join(base, 'alias'), 'junction')
+  const physicalFile = join(base, 'real', 'repo', 'src', 'App.tsx')
+
+  const remoteCtx = createContext(true, join(base, 'real', 'repo'), join(base, 'alias', 'repo'))
+  const sshCtx = createContext(
+    false,
+    join(base, 'real', 'repo', 'src'),
+    join(base, 'alias', 'repo'),
+    'ssh:devbox'
+  )
+
+  expect(await resolveFilePath(remoteCtx, 'id:wt-1', physicalFile)).toBe(physicalFile)
+  expect(await resolveFilePath(sshCtx, 'id:wt-1', physicalFile)).toBe(physicalFile)
+  expect(await resolveFilePath(sshCtx, 'id:wt-1', './App.tsx')).toBe(physicalFile)
+})
 
 it.each([
   { isRemote: false, typedPath: './App.tsx', expected: 'src/App.tsx' },

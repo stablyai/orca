@@ -1,8 +1,8 @@
 // Hook transitions align desktop/dashboard/mobile stats; OSC titles miss hook-only agents and can mistake spinner TUIs for execution.
 
-import type { StructuredHostStatus } from '../../shared/agent-hook-listener/listener-event'
-import { isAgentTimeAccruing } from '../../shared/agent-status/lifecycle/agent-lead-status-fold'
-import type { AgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
+import type { StructuredHostStatus } from '#shared/agent-hook-listener/listener-event'
+import { isAgentTimeAccruing } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
+import type { AgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import { isOwnerFiled } from '../runtime/terminal/records/pty-audience'
 
 export type AgentSessionStatusEvent = {

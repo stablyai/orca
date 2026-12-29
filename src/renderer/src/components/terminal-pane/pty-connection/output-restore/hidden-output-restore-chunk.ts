@@ -40,6 +40,7 @@ type HiddenOutputRestoreChunkSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'transportStreamGeneration'
+    | 'replayPayloadGeneration'
     | 'canUseHiddenOutputSnapshot'
     | 'clearHiddenOutputRestoreState'
     | 'restoredSnapshot'
@@ -142,7 +143,10 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       session.armHiddenOutputRestoreForegroundDeadline()
       return
     }
-    const pending: PendingHiddenOutputRestoreChunk = { data }
+    const pending: PendingHiddenOutputRestoreChunk = {
+      data,
+      imagesBefore: session.replayPayloadGeneration
+    }
     if (typeof meta?.seq === 'number') {
       pending.seq = meta.seq
     }
@@ -165,18 +169,19 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     chunk: PendingHiddenOutputRestoreChunk,
     snapshotSeq: number | undefined
   ): string | null {
-    if (typeof snapshotSeq !== 'number' || typeof chunk.seq !== 'number') {
+    const coveredSeq = Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0)
+    if (coveredSeq === 0 || typeof chunk.seq !== 'number') {
       return chunk.data
     }
     const rawLength = chunk.rawLength ?? chunk.data.length
     const startSeq = chunk.seq - rawLength
-    if (snapshotSeq >= chunk.seq) {
+    if (coveredSeq >= chunk.seq) {
       return ''
     }
-    if (snapshotSeq <= startSeq) {
+    if (coveredSeq <= startSeq) {
       return chunk.data
     }
-    const offset = snapshotSeq - startSeq
+    const offset = coveredSeq - startSeq
     if (rawLength !== chunk.data.length) {
       return null
     }

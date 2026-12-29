@@ -17,7 +17,9 @@ export function useSetupModelHighlight(
   /** Models in the catalog; rows that arrive late can push the start out of view. */
   catalogSize: number,
   /** A cross-agent search, whose results take the highlight as a typed query's would. */
-  searching = false
+  searching = false,
+  /** Told each row the user moves to, not cmdk's own picks. */
+  onMove?: (value: string) => void
 ) {
   const [reassert, setReassert] = useState(false)
   const [returnTo, setReturnTo] = useState<string>()
@@ -45,7 +47,9 @@ export function useSetupModelHighlight(
         ? undefined
         : (returnTo ?? value ?? (query || searching ? undefined : NO_HIGHLIGHT)),
       onValueChange: (next: string) => {
-        if (!navigating.current && value !== undefined && next !== value) {
+        if (navigating.current) {
+          onMove?.(next)
+        } else if (value !== undefined && next !== value) {
           setReassert(true)
         }
       },

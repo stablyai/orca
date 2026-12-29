@@ -12,6 +12,7 @@ import type {
   GitStatusResult,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
+import type { EditorGitSlice } from '@/store/slices/editor/types/editor-git-slice'
 import type { GitRuntimeOperationOptions } from '@/store/slices/editor/types/git-runtime-operation'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -28,7 +29,7 @@ import {
 } from '@/store/slices/editor/git/git-status-refresh-ordering'
 
 export type GitStatusRefreshDeps = {
-  setGitStatus: (worktreeId: string, status: GitStatusResult) => void
+  setGitStatus: EditorGitSlice['setGitStatus']
   updateWorktreeGitIdentity: (
     worktreeId: string,
     identity: { head?: string; branch?: string | null },
@@ -42,6 +43,15 @@ export type GitStatusRefreshDeps = {
     pushTarget?: GitPushTarget,
     options?: GitRuntimeOperationOptions
   ) => Promise<GitUpstreamStatus | null>
+}
+
+// An unstamped desktop copy can have a null owner. Local transport can also mean direct SSH.
+function statusOwnerHostId(
+  target: RuntimeClientTarget,
+  ownerHostId: ExecutionHostId | null,
+  connectionId?: string
+): ExecutionHostId | null {
+  return ownerHostId ?? (target.kind === 'local' && !connectionId ? 'local' : null)
 }
 
 async function fetchAndApplyAutomaticUpstreamStatus({
@@ -149,7 +159,7 @@ export async function refreshGitStatusForWorktree({
       return
     }
 
-    deps.setGitStatus(worktreeId, status)
+    deps.setGitStatus(worktreeId, status, statusOwnerHostId(target, ownerHostId, connectionId))
     // Read shell-driven branch changes from git status --branch without another worktree-list poll.
     deps.updateWorktreeGitIdentity(
       worktreeId,
@@ -275,7 +285,7 @@ export async function refreshGitStatusForWorktreeStrict({
     }
   )
 
-  deps.setGitStatus(worktreeId, status)
+  deps.setGitStatus(worktreeId, status, statusOwnerHostId(target, ownerHostId, connectionId))
   // Read shell-driven branch changes from git status --branch without another worktree-list poll.
   deps.updateWorktreeGitIdentity(
     worktreeId,
