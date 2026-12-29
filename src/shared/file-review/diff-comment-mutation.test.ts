@@ -148,6 +148,36 @@ describe('mergeDiffCommentMutation', () => {
     ])
   })
 
+  it('keeps a finding joined on the host while a writer removed another from its base', () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't'
+    }
+    const b = {
+      reviewerId: 'y',
+      reviewerLabel: 'Y',
+      severity: 'nit',
+      title: 'u',
+      body: 'b'
+    } as const
+    const c = {
+      reviewerId: 'z',
+      reviewerLabel: 'Z',
+      severity: 'nit',
+      title: 'v',
+      body: 'c'
+    } as const
+    const base = [note({ aiReview: { ...tag, also: [b] } })]
+    const host = [note({ aiReview: { ...tag, also: [b, c] } })]
+    const requested = [note({ body: 'my words', updatedAt: 5, aiReview: tag })]
+    const [merged, ...rest] = mergeDiffCommentMutation(base, host, requested)
+    expect(rest).toEqual([])
+    expect([merged.body, merged.aiReview?.also]).toEqual(['my words', [c]])
+  })
+
   it('keeps no finding twice when a changed source stays next to its successor', () => {
     const joined = (reviewerId: string) => ({
       reviewerId,

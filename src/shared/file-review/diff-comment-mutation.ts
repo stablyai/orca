@@ -136,6 +136,7 @@ function mergeNoteFields(
       copyField(merged, after, key)
     }
   }
+  merged.aiReview = withConcurrentContributions(before, current, after, merged.aiReview)
   // A sent mark belongs to the revision that was sent, so the result keeps only a mark for its own text;
   // a writer that left delivery alone keeps another device's mark on the same text.
   const isCurrentText = matchesDeliveredDiffComment(merged, current)
@@ -146,6 +147,23 @@ function mergeNoteFields(
         ? current.sentAt
         : undefined
   return { ...merged, sentAt }
+}
+
+// A writer replacing the tag keeps the findings another device joined since its base.
+function withConcurrentContributions(
+  before: DiffComment,
+  current: DiffComment,
+  after: DiffComment,
+  tag: DiffComment['aiReview']
+): DiffComment['aiReview'] {
+  if (!tag || tag === current.aiReview || !current.aiReview?.also?.length) {
+    return tag
+  }
+  const known = new Set([...contributionKeys(before), ...contributionKeys(after)])
+  const joined = current.aiReview.also.filter(
+    (entry) => !known.has(contributionKey(entry, current))
+  )
+  return joined.length ? withAlso(tag, [...(tag.also ?? []), ...joined]) : tag
 }
 
 function copyField<K extends keyof DiffComment>(to: DiffComment, from: DiffComment, key: K): void {
