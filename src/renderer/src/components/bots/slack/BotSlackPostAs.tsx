@@ -93,6 +93,7 @@ export function BotSlackPostAs({
     )
   }
   const posters: Record<SlackPostAs, Poster> = { person, computer }
+  const caption = t('bots.slack.postAs.replyAs', 'Your replies post as')
 
   const failed = (result: SlackErrorSource): void => {
     toast.error(botSlackErrorMessage(result, hostLabel))
@@ -152,10 +153,13 @@ export function BotSlackPostAs({
     <div className={cn('text-xs leading-5 text-muted-foreground', className)}>
       <Popover open={open} onOpenChange={setOpen}>
         <div className="flex items-center gap-3">
-          <span className="shrink-0 text-[13px] font-medium text-foreground">
-            {t('bots.slack.postAs.replyAs', 'Your replies post as')}
+          <span className="min-w-0 text-[13px] font-medium text-foreground [overflow-wrap:anywhere]">
+            {caption}
           </span>
-          <PickerName name={posters[current].name} />
+          {/* Only the room the caption leaves: a long name is cut before the caption wraps. */}
+          <span className="flex min-w-20 flex-1 justify-end">
+            <PickerName caption={caption} name={posters[current].name} />
+          </span>
         </div>
         <PopoverContent align="end" className="w-72">
           <div
@@ -212,12 +216,13 @@ export function BotSlackPostAs({
 }
 
 /** The name at the row's end, as the picker's trigger: plain text, dotted underline, a small chevron. */
-function PickerName({ name }: { name: string }): React.JSX.Element {
+function PickerName({ caption, name }: { caption: string; name: string }): React.JSX.Element {
   return (
     <PopoverTrigger asChild>
       <button
         type="button"
-        className="ml-auto inline-flex min-w-0 items-center gap-1 rounded-sm text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        aria-label={`${caption} ${name}`}
+        className="inline-flex min-w-0 items-center gap-1 rounded-sm text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         <span className="truncate underline decoration-dotted underline-offset-2">{name}</span>
         <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
