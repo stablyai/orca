@@ -10,6 +10,7 @@ import type { CodexPaneAccountRecord } from './codex-pane-account-registry-types
 
 export type StaleCodexPane = {
   ptyId: string
+  selectionKey: string
   launchAccountId: string | null
   activeAccountId: string | null
 }
@@ -28,7 +29,8 @@ export function listStaleCodexPanes(args: {
     }
     const activeAccountId = selectedAccountForPane(record, args.settings)
     if (record.accountId !== activeAccountId) {
-      stalePanes.push({ ptyId, launchAccountId: record.accountId, activeAccountId })
+      const { selectionKey, accountId: launchAccountId } = record
+      stalePanes.push({ ptyId, selectionKey, launchAccountId, activeAccountId })
     }
   }
   return stalePanes

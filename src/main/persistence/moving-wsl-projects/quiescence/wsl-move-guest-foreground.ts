@@ -25,6 +25,7 @@ export type WslGuestProcessRow = {
   ppid: number
   /** Session id. */
   sid: number
+  inFront: boolean
   /**
    * Arguments in /proc/<pid>/cmdline: an interactive shell has one, a script or `-c` more. Read
    * for pane processes only; null for the rest, which a shell then counts as busy.
@@ -75,7 +76,7 @@ export function parseWslGuestPaneProcesses(stdout: string): WslGuestProcessRow[]
     const open = line.indexOf(' (')
     const close = line.lastIndexOf(')')
     const pid = Number(line.slice(0, open))
-    const [, ppid, , sid] = line
+    const [, ppid, pgrp, sid, , tpgid] = line
       .slice(close + 2)
       .split(' ')
       .map(Number)
@@ -83,7 +84,8 @@ export function parseWslGuestPaneProcesses(stdout: string): WslGuestProcessRow[]
       continue
     }
     const comm = line.slice(open + 2, close)
-    rows.set(pid, { pid, ppid, sid, argc: null, paneKey: null, comm })
+    const inFront = tpgid > 0 && pgrp === tpgid
+    rows.set(pid, { pid, ppid, sid, inFront, argc: null, paneKey: null, comm })
   }
   for (const line of lines.slice(tagged + 1, end)) {
     // The cwd is last and may itself hold a tab.
@@ -101,6 +103,25 @@ export function parseWslGuestPaneProcesses(stdout: string): WslGuestProcessRow[]
     })
   }
   return [...rows.values()]
+}
+
+export function wslGuestPaneShowsAgent(
+  rows: readonly WslGuestProcessRow[],
+  paneKey: string,
+  agent: string
+): boolean {
+  const shells = paneShells(rows, paneKey, new Map(rows.map((row) => [row.pid, row])))
+  if (shells.length !== 1) {
+    return false
+  }
+  const agents = rows.flatMap((row) => {
+    if (!row.inFront || row.sid !== shells[0].sid) {
+      return []
+    }
+    const match = recognizeAgentProcess(row.comm)
+    return match ? [match.agent] : []
+  })
+  return agents.length > 0 && agents.every((name) => name === agent)
 }
 
 /** A pane whose shell cannot be found is unverifiable, never idle. */

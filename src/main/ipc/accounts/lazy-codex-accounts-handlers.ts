@@ -6,6 +6,7 @@ import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 const CODEX_ACCOUNT_IPC_CHANNELS = [
   'codexAccounts:listStalePanes',
+  'codexAccounts:listWslForegroundPanes',
   'codexAccounts:listRecordedPaneLanes',
   'codexAccounts:forgetStalePanes',
   'codexAccounts:list',

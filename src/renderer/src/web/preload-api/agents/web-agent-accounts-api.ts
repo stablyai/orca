@@ -212,6 +212,7 @@ export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
     // PTY host owns launch-account records; return no stale panes instead of rejecting the sweep.
     listStalePanes: () => Promise.resolve([]),
     // No web-owned lane records; empty results let every pane use derivation.
+    listWslForegroundPanes: () => Promise.resolve({}),
     listRecordedPaneLanes: () => Promise.resolve({}),
     forgetStalePanes: () => Promise.resolve()
   }

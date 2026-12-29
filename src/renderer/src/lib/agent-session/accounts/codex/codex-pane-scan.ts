@@ -89,6 +89,13 @@ export async function scanCodexPanes(
   const panes = collectScopedCodexPanes(state, args.ptyIdFilter)
   const recordedLanes = await readRecordedCodexPaneLanes(panes.map((pane) => pane.ptyId))
 
+  const ptyIds = Object.keys(recordedLanes).filter((id) => {
+    const lane = recordedLanes[id]
+    return lane.startsWith('wsl:') && args.isLaneInScope(lane)
+  })
+  const read = ptyIds.length > 0 && window.api.codexAccounts.listWslForegroundPanes
+  const foreground: Record<string, boolean> = read ? await read({ ptyIds }).catch(() => ({})) : {}
+
   // Labels can remain fallback names; use live process evidence plus recorded launchAgent to find Codex.
   return Promise.all(
     panes.map(async ({ tab, ptyId }) => {
@@ -98,13 +105,13 @@ export async function scanCodexPanes(
         ptyId,
         recordedLaneKey: recordedLanes[ptyId]
       })
-      if (!args.isLaneInScope(lane.laneKey)) {
-        // Spawn lane is immutable; an out-of-lane answer is final and must not consume another retry.
+      const inScope = args.isLaneInScope(lane.laneKey)
+      if (!inScope || (lane.source === 'recorded' && lane.laneKey.startsWith('wsl:'))) {
         return {
           ptyId,
-          eligible: false,
-          inconclusive: false,
-          launchedCodex: false,
+          eligible: inScope && foreground[ptyId] === true,
+          inconclusive: inScope && foreground[ptyId] === undefined,
+          launchedCodex: inScope && tab.launchAgent === 'codex',
           notified: false,
           laneKey: lane.laneKey,
           laneSource: lane.source

@@ -51,6 +51,7 @@ export type CodexAccountsApi = {
   >
   /** The selection lane each PTY launched from, keyed by pty id; unrecorded panes are absent. */
   listRecordedPaneLanes: (args: { ptyIds: string[] }) => Promise<Record<string, string>>
+  listWslForegroundPanes: (args: { ptyIds: string[] }) => Promise<Record<string, boolean>>
   /** Drops launch records so a dismissed prompt stays dismissed across restarts. */
   forgetStalePanes: (args: { ptyIds: string[] }) => Promise<void>
 }
