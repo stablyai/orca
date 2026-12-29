@@ -18,7 +18,7 @@ const REASONIX_VALUE_FLAGS = new Set([
   '-r'
 ])
 
-// Reasonix runs headless via `-p`/`--print` or when `run` is the first word after the leading flags.
+// Reasonix runs headless via `-p`/`--print` or when `run` or `subagent run` comes first after the leading flags.
 // ps drops quotes, so `run` inside a `tui`/`chat`/`code` prompt or a flag value is ordinary text, not the verb.
 export function isReasonixHeadlessOneShotCommand(tokens: readonly string[]): boolean {
   if (isPrintModeHeadlessOneShotCommand(tokens)) {
@@ -40,7 +40,7 @@ export function isReasonixHeadlessOneShotCommand(tokens: readonly string[]): boo
     if (token.startsWith('-')) {
       continue
     }
-    return token === 'run'
+    return token === 'run' || (token === 'subagent' && tokens[index + 1] === 'run')
   }
   return false
 }
