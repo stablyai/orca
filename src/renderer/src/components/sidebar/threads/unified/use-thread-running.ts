@@ -2,9 +2,13 @@ import { useCallback } from 'react'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
-import { isThreadRunning } from './thread-archive-rule'
+import { isThreadRunning, placeholderTabId } from './thread-archive-rule'
 
-export function useThreadRunning(projection: AgentStatusProjection | null, paneKey: string) {
+export function useThreadRunning(
+  projection: AgentStatusProjection | null,
+  paneKey: string,
+  worktreeId?: string
+) {
   const subscribe = useCallback(
     (notify: () => void) => {
       if (!projection) {
@@ -41,9 +45,17 @@ export function useThreadRunning(projection: AgentStatusProjection | null, paneK
           notify()
         }
       }
-      return () => stops.forEach((stop) => stop())
+      // A newly appearing title has no row subscription yet.
+      const stopKeys =
+        worktreeId && placeholderTabId(paneKey)
+          ? projection.subscribe(`keys\0${worktreeId}`, changed)
+          : undefined
+      return () => {
+        stopKeys?.()
+        stops.forEach((stop) => stop())
+      }
     },
-    [projection, paneKey]
+    [projection, paneKey, worktreeId]
   )
   return useAppViewExternalStore(
     subscribe,

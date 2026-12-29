@@ -8,8 +8,10 @@ import { useNow } from '@/lib/window-activity/use-now'
 import {
   pendingLaunchForPane,
   migrateThreadKeys,
+  matchesDoneChoice,
   mergeThread,
   otherRouteKey,
+  tabRecord,
   type DirectHosts,
   type SavedThread,
   type SidebarThread
@@ -86,6 +88,7 @@ export function useThreadHistory(
     const unrecorded = new Set<string>()
     const threads: SidebarThread[] = []
     const doneThreads: SidebarThread[] = []
+    const terminals: SidebarThread[] = []
     for (const { thread, row } of snapshots) {
       if (!row) {
         unrecorded.add(thread.paneKey)
@@ -101,6 +104,17 @@ export function useThreadHistory(
       // Tabs of a server reached two ways carry either route's host; the thread keeps one record.
       const otherKey = directHosts && otherRouteKey(row, directHosts)
       const otherRoute = otherKey && !liveKeys?.has(otherKey) ? lookup(otherKey) : undefined
+      if (row.tabOnly) {
+        const record = tabRecord(row, old ?? otherRoute)
+        if (!record) {
+          visible.delete(row.key)
+          continue
+        }
+        records.set(thread.paneKey, record)
+        const list = record.done ? doneThreads : thread.plainTerminal ? terminals : threads
+        list.push(thread)
+        continue
+      }
       const cached = old && keepOpenThreads ? stableRows.get(thread) : undefined
       // Only settled records without a pending migration can skip reconciliation.
       if (
@@ -121,11 +135,6 @@ export function useThreadHistory(
         hasHistory && row.provider
           ? JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.pane])
           : row.key
-      if (row.pane === `launch-${thread.tab.id}`) {
-        records.set(row.pane, old ?? row)
-        threads.push(thread)
-        continue
-      }
       let prior = provisional === row.key ? old : lookup(provisional)
       if (otherRoute && !otherRoute.pendingClose && (provisional === row.key || !prior)) {
         provisional = otherRoute.key
@@ -230,6 +239,7 @@ export function useThreadHistory(
       updates,
       removed,
       threads,
+      terminals,
       doneThreads
     }
   }, [
@@ -343,9 +353,8 @@ export function useThreadHistory(
       }
     }
   }
-  async function setDone(paneKey: string, done: boolean) {
-    const record = records.get(paneKey)
-    if (!ready || !record || saving.has(record.key) || (persistent && !writer)) {
+  async function choose(record: SavedThread, done: boolean) {
+    if (!ready || record.pendingClose || (persistent && !writer)) {
       return
     }
     const completionAt = Math.max(Date.now(), (record.completionAt ?? 0) + 1)
@@ -387,18 +396,79 @@ export function useThreadHistory(
           })
         })
     }
+    return row
+  }
+  async function setDone(paneKey: string, done: boolean) {
+    const record = records.get(paneKey)
+    if (record && !saving.has(record.key)) {
+      return choose(record, done)
+    }
+    return undefined
+  }
+  function currentChoice(choice: SavedThread, before: SavedThread) {
+    // An in-memory write can resolve before React has published the new snapshot.
+    const open = opened.records.get(choice.boundPane ?? choice.pane)
+    if (open === before || closed.records.get(`history:${choice.key}`) === before) {
+      return choice
+    }
+    // Folding the sidebar can remove a live terminal from both lists while Undo is visible.
+    const other = directHosts && otherRouteKey(choice, directHosts)
+    if (open && matchesDoneChoice(open, choice, other)) {
+      return open
+    }
+    for (const key of [choice.key, other]) {
+      if (!key) {
+        continue
+      }
+      const row =
+        open?.key === key
+          ? open
+          : (closed.records.get(`history:${key}`) ?? recent.get(key) ?? migrated.rows.get(key))
+      if (row) {
+        return matchesDoneChoice(row, choice, other) ? row : undefined
+      }
+    }
+    if (!choice.tabOnly && !choice.chat && !choice.provider) {
+      // A provisional pane may have both acquired its provider ID and closed since Done.
+      for (const row of combinedRows(history).values()) {
+        if (matchesDoneChoice(row, choice, other)) {
+          return row
+        }
+      }
+    }
+    return undefined
+  }
+  async function undoDone(choice: SavedThread, before: SavedThread) {
+    const row = currentChoice(choice, before)
+    return row && choose(row, false)
+  }
+  function reopened(row: SavedThread) {
+    if (row.chat) {
+      return !!findChatTab(row, store.structuredTabs)
+    }
+    const other = directHosts && otherRouteKey(row, directHosts)
+    for (const active of opened.records.values()) {
+      if (active.pane !== row.pane && (active.key === row.key || active.key === other)) {
+        return true
+      }
+    }
+    return false
   }
   return {
     workers,
     openRecords: opened.records,
     listed: opened.listed,
     threads: opened.threads,
+    terminals: opened.terminals,
     doneThreads,
     closed,
     records,
     ready,
     replace,
     canEdit: (key: string) => (!persistent || !!writer) && !saving.has(key),
-    setDone
+    setDone,
+    currentChoice,
+    undoDone,
+    reopened
   }
 }

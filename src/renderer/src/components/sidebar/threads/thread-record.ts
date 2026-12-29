@@ -18,6 +18,10 @@ export type PendingClose = { revision?: number } & (
 )
 
 export type SavedThread = {
+  /** A terminal tab without a reported conversation. Only explicit choices are saved. */
+  tabOnly?: true
+  /** The leaf that owned this tab-only choice, if one was identified. */
+  boundPane?: string
   pendingClose?: PendingClose
   deleted?: boolean
   archived?: boolean
@@ -49,8 +53,10 @@ export type SidebarThread = AgentPaneThread & {
   untitledChat?: boolean
   /** The pane has no name for its resumed session yet; a saved one is better. */
   standInTitle?: boolean
-  /** A terminal with no agent: listed, never recorded. */
+  /** An ordinary terminal tab, with no agent to close or reopen. */
   plainTerminal?: true
+  /** A title-only agent uses its real pane on the card and the tab's identity for history. */
+  tabPaneKey?: string
 }
 
 const STORE = 'threads'
@@ -81,19 +87,22 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
 }
 
 export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
-  const { paneKey: pane, agentType: agent, worktree, tab } = thread
+  const { agentType: agent, worktree, tab } = thread
+  const pane = thread.tabPaneKey ?? thread.paneKey
   const chat = chatPaneKeySessionId(pane)
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
-  if (!chat && !entry && pane !== `launch-${tab.id}`) {
+  const tabOnly = thread.plainTerminal || pane === `launch-${tab.id}`
+  if (!chat && !entry && !tabOnly) {
     return null
   }
-  const provider = chat ? null : (entry?.providerSession?.id ?? reported ?? null)
+  const provider = chat || tabOnly ? null : (entry?.providerSession?.id ?? reported ?? null)
   const host = getWorktreeExecutionHostId(worktree, thread.repo ?? undefined)
   const workspace = worktree.id
   const key = JSON.stringify([
     host,
     workspace,
-    ...(chat ? ['chat', chat] : ['terminal', agent, provider ?? pane])
+    ...(chat ? ['chat', chat] : ['terminal', agent, provider ?? pane]),
+    ...(thread.plainTerminal && thread.tabPaneKey ? [thread.paneKey] : [])
   ])
   return {
     key,
@@ -104,7 +113,10 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
     provider,
     cwd: entry?.providerSession?.cwd,
     pane,
-    title: thread.paneTitle,
+    tabOnly: tabOnly || undefined,
+    boundPane: thread.tabPaneKey ? thread.paneKey : undefined,
+    // A shell title can include the current command. The open tab supplies its label.
+    title: thread.plainTerminal ? '' : thread.paneTitle,
     untitled: thread.untitledChat || undefined,
     turn:
       entry?.turnStartedAt ??
@@ -125,6 +137,21 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
   }
 }
 
+export function tabRecord(row: SavedThread, saved: SavedThread | undefined): SavedThread | null {
+  // Leave an unbound stop in history. Its retry must use the saved handle, never a sibling's pane.
+  if (saved?.pendingClose?.kind === 'terminal') {
+    return saved.at === row.at && saved.pendingClose.pane === row.boundPane ? saved : null
+  }
+  if (!saved || saved.at !== row.at || saved.pane !== row.pane) {
+    return row
+  }
+  if (saved.boundPane === row.boundPane) {
+    return saved
+  }
+  // A launch can lose its reservation or title while the same tab stays open.
+  return row.pane.startsWith('launch-') && (!saved.boundPane || !row.boundPane) ? saved : row
+}
+
 export type DirectHosts = RelayedWslCopies['directHostByRelayedHost']
 
 /** The key the same thread has through the other route to a server that is reached two ways. */
@@ -134,6 +161,29 @@ export function otherRouteKey(
 ): string | undefined {
   const other = directHosts.get(host) ?? [...directHosts].find(([, direct]) => direct === host)?.[0]
   return other && key.replace(JSON.stringify(host), () => JSON.stringify(other))
+}
+
+/** A provider ID, a turn clock or a direct route can arrive after the choice is saved. */
+export function matchesDoneChoice(row: SavedThread, choice: SavedThread, other?: string) {
+  if (
+    !row.done ||
+    row.pendingClose ||
+    row.deleted ||
+    row.completionAt !== choice.completionAt ||
+    row.boundPane !== choice.boundPane ||
+    (row.tabOnly && row.at !== choice.at) ||
+    (row.turn !== choice.turn && (choice.turn || (row.turn ?? 0) > choice.at))
+  ) {
+    return false
+  }
+  if (row.key === choice.key || row.key === other) {
+    return true
+  }
+  if (choice.tabOnly || choice.chat || choice.provider || !row.provider) {
+    return false
+  }
+  const provisional = JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.pane])
+  return provisional === choice.key || provisional === other
 }
 
 /** The key without its host, so both routes to one server give the same. */

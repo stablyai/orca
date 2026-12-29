@@ -2,9 +2,11 @@ import { rollbackReplacement } from './thread-history-writer'
 import { providerForSameTurn } from './thread-provider'
 import { expect, it } from 'vitest'
 import {
+  matchesDoneChoice,
   pendingLaunchForPane,
   mergeThread,
   migrateThreadKeys,
+  tabRecord,
   type SavedThread
 } from './thread-record'
 
@@ -50,6 +52,23 @@ it('keeps a same-turn Done choice when the provider ID arrives before the pane c
   })
   expect(mergeThread(session, session, pending, 400, false).done).toBe(true)
   expect(mergeThread({ ...session, turn: 500 }, session, pending, 500, false).done).toBe(false)
+})
+
+it('keeps Undo on a late provider and turn clock without undoing a newer choice', () => {
+  const choice: SavedThread = {
+    ...session,
+    key: '["local","w","terminal","codex","pane"]',
+    provider: null,
+    turn: 0,
+    at: 150,
+    done: true,
+    completionAt: 300
+  }
+  const reported = mergeThread(session, undefined, choice, 350, false)
+  expect(matchesDoneChoice(reported, choice)).toBe(true)
+  expect(matchesDoneChoice({ ...reported, completionAt: 400 }, choice)).toBe(false)
+  expect(matchesDoneChoice({ ...reported, turn: 450 }, choice)).toBe(false)
+  expect(matchesDoneChoice({ ...reported, pane: 'another' }, choice)).toBe(false)
 })
 
 it('keeps deletion when a delayed provider ID joins a newer snapshot of the same turn', () => {
@@ -106,6 +125,11 @@ it('transfers an unresolved launch stop only to its original pane and tab lifeti
   const rows = new Map([[launch.key, launch]])
   const lookup = (key: string) => rows.get(key)
   const tab = { id: 'tab', createdAt: 200 }
+  const placeholder = { ...launch, pendingClose: undefined, tabOnly: true as const }
+  expect(tabRecord({ ...placeholder, boundPane: 'split' }, launch)).toBeNull()
+  expect(tabRecord({ ...placeholder, boundPane: 'pane' }, launch)?.pendingClose?.kind).toBe(
+    'terminal'
+  )
   expect(pendingLaunchForPane(session, tab, lookup)?.pendingClose).toBe(launch.pendingClose)
   expect(pendingLaunchForPane({ ...session, pane: 'split' }, tab, lookup)).toBeUndefined()
   expect(pendingLaunchForPane(session, { ...tab, createdAt: 300 }, lookup)).toBeUndefined()
