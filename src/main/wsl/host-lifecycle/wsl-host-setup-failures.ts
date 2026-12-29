@@ -12,6 +12,7 @@ import {
   type WslMoveLeftReason,
   type WslMoveStoppedReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
@@ -41,6 +42,7 @@ import { readWslHostSetupFailures, writeWslHostSetupFailures } from './wsl-host-
 import { holdWslBridgeOnlineForSetup, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
 
 const FILE_NAME = 'wsl-host-setup-failures.json'
+const SAVE_WAIT_MS = 3000
 
 /** Add refusals before any connect. Not WSL 1: its projects are offered the conversion instead. */
 const LASTING_REFUSALS: ReadonlySet<string> = new Set([
@@ -192,7 +194,11 @@ class WslHostSetupFailures {
     if (!told) {
       this.failed.set(key, { at: Date.now(), ...hold })
     }
-    const saved = told ? null : this.save()
+    const saved = told ? this.writing : this.save()
+    if (wslBridgeOffline()) {
+      // Saved first, for a crash right after; a stuck disk must not keep the bridge away.
+      await withTimeout(saved, SAVE_WAIT_MS, undefined)
+    }
     // The registry read takes a moment: the hold may have ended meanwhile.
     if (wslBridgeOffline() && (await this.holds([key])) && this.failed.has(key)) {
       holdWslBridgeOnlineForSetup()

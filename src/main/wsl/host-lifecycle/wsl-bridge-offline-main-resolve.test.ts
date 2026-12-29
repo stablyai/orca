@@ -90,13 +90,18 @@ vi.mock('../discovery/wsl-distro-registry-id', async (importOriginal) => ({
   readWslDistroRegistrations: async () =>
     wsl.registered?.map((distro) => ({ id: distro, distro, version: 2 })) ?? null
 }))
-const saves = vi.hoisted(() => ({ last: Promise.resolve() }))
+const saves = vi.hoisted((): { last: Promise<void>; disk: Promise<void> | null } => ({
+  last: Promise.resolve(),
+  disk: null
+}))
 vi.mock('./wsl-host-setup-failures-file', async (importOriginal) => {
   const file = await importOriginal<typeof FailuresFile>()
   return {
     ...file,
     writeWslHostSetupFailures: (...args: Parameters<typeof file.writeWslHostSetupFailures>) =>
-      (saves.last = file.writeWslHostSetupFailures(...args))
+      (saves.last = saves.disk
+        ? saves.disk.then(() => file.writeWslHostSetupFailures(...args))
+        : file.writeWslHostSetupFailures(...args))
   }
 })
 
@@ -212,6 +217,26 @@ it('comes back online for the run and the next launch once a host fails to set u
 
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it('comes back online only once the next launch would know, or the disk is stuck', async () => {
+  projects = [REPO]
+  await launch()
+  const disk = Promise.withResolvers<void>()
+  saves.disk = disk.promise
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW })
+  try {
+    const noted = noteWslMoveStopped('Ubuntu', 'attempts_exhausted')
+    await vi.advanceTimersByTimeAsync(2900)
+    expect(wslBridgeOfflineState()).toBe('on')
+    await vi.advanceTimersByTimeAsync(200)
+    await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+    disk.resolve()
+    await noted
+  } finally {
+    disk.resolve()
+    saves.disk = null
+  }
 })
 
 it('remembers a failure from before the rollout reached this install', async () => {
@@ -527,7 +552,7 @@ it('holds for open work until the move finishes, and for unreadable Git until a 
 
   work('unverifiable', 'wait', 'skip-project')
   await reasons('blocked_unverifiable')
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
   work('process-running', 'end', 'skip-project')
   await reasons('blocked_process_running')
   // The move starts, but nothing says yet that it gets through.
