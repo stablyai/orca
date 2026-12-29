@@ -16,10 +16,7 @@ import {
   perplexityTaskId,
   type PerplexitySessionReader
 } from './perplexity-session-export'
-import {
-  createPerplexityWorkerLinks,
-  type StartedPerplexityWorker
-} from './perplexity-worker-links'
+import { createPerplexityWorkerLinks } from './perplexity-worker-links'
 
 const POLL_MS = 3_000
 const MAX_POLL_MS = 15_000
@@ -241,11 +238,10 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
   }
 
   // The chat's updates are followed while paused too, since they aren't sent again; only reports wait.
-  const unannounced: StartedPerplexityWorker[] = []
+  const unannounced: { worker: Worker; callId: string }[] = []
   const announce = (): void => {
     while (canEmit() && unannounced.length > 0) {
-      const { id, label, callId } = unannounced.shift()!
-      const worker = addWorker(id, label, {})
+      const { worker, callId } = unannounced.shift()!
       // The CLI leaves the spawn call open, which would end as a failure with the turn.
       emit('session/update', {
         sessionId: providerSessionId,
@@ -257,7 +253,9 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
       schedule(POLL_MS)
     }
   }
-  const links = createPerplexityWorkerLinks((worker) => void unannounced.push(worker))
+  const links = createPerplexityWorkerLinks(({ id, label, callId }) => {
+    unannounced.push({ worker: addWorker(id, label, {}), callId })
+  })
 
   if (saved.pending) {
     schedule(0)

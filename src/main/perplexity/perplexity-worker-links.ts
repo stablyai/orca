@@ -7,15 +7,13 @@ const MAX_LINK_TEXT = 2_000
 const WORKER_LINK =
   /\[([^[\]\n]+)\]\((https:\/\/www\.perplexity\.ai\/computer\/tasks\/[0-9a-f-]{36})\)/gu
 
-export type StartedPerplexityWorker = { id: string; label: string; callId: string }
-
 export type PerplexityWorkerLinks = {
   spawnCalled(label: string, callId: string): void
   replied(text: string): void
 }
 
 export function createPerplexityWorkerLinks(
-  started: (worker: StartedPerplexityWorker) => void
+  started: (worker: { id: string; label: string; callId: string }) => void
 ): PerplexityWorkerLinks {
   /** Calls still waiting for their link, by the worker name the link repeats. */
   const calls = new Map<string, string>()
