@@ -112,7 +112,7 @@ export function parentHostBrowsePath(
   return parent || '/'
 }
 
-function isUncBrowsePath(p: string): boolean {
+export function isUncBrowsePath(p: string): boolean {
   return /^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/.test(p)
 }
 

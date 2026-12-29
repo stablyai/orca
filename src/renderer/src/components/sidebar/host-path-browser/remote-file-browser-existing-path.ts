@@ -1,4 +1,8 @@
-import { isDrivePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
+import {
+  isDrivePath,
+  isUncBrowsePath,
+  parentHostBrowsePath
+} from '#shared/file-access/host-browse-paths'
 import type { BrowseResult, FetchListing } from './use-remote-file-browser-listing'
 
 // Each step can be a remote round trip, so a deep missing path jumps to home.
@@ -11,7 +15,7 @@ function parentBrowsePath(path: string): string {
   // Windows hosts accept ~\ paths, which host-browse-paths treats as posix.
   return path.startsWith('~\\')
     ? path.replace(/[\\/]+[^\\/]*[\\/]*$/, '')
-    : parentHostBrowsePath(path, isDrivePath(path) ? 'win32' : 'posix')
+    : parentHostBrowsePath(path, isDrivePath(path) || isUncBrowsePath(path) ? 'win32' : 'posix')
 }
 
 function fallbackBrowsePaths(dirPath: string): string[] {

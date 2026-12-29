@@ -71,7 +71,9 @@ export function RemoteFileBrowserBreadcrumbs({
                 pathSegments.length === 0 && 'text-foreground font-medium'
               )}
             >
-              {browseParts.driveRoot.slice(0, 2)}
+              {browseParts.driveRoot.startsWith('\\\\')
+                ? browseParts.driveRoot.replace(/[\\/]+$/, '')
+                : browseParts.driveRoot.slice(0, 2)}
             </button>
           </>
         )}
