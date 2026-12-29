@@ -13,6 +13,7 @@ import {
 } from '../../../../shared/secure-storage/windows-security-addon'
 import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
 import { readCursorAuthSession } from './cursor-auth'
+import { CursorKeychainPrompt } from './cursor-keychain-prompt'
 import { clearRejectedCursorTokens } from './cursor-session-token'
 import { resetCursorSafeStorageCacheForTests } from './cursor-windows-safe-storage'
 
@@ -139,9 +140,21 @@ function nextKeychainPrompt() {
   return started.promise
 }
 
+function mockMacSilentProbe(result: 'allowed' | 'absent' | 'locked' | 'prompt-required' | 'error') {
+  vi.mocked(runProcess).mockResolvedValueOnce({
+    code: result === 'error' ? 1 : 0,
+    signal: null,
+    timedOut: false,
+    outputTruncated: false,
+    stdout: result === 'error' ? '' : `${result}\n`,
+    stderr: ''
+  })
+}
+
 it('decrypts cursor-safe-storage:v1: IDE tokens on macOS and Linux (#37785)', async () => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
   ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'mac-safe-storage-secret', 1003))
+  mockMacSilentProbe('allowed')
   const prompt = nextKeychainPrompt()
   const read = readCursorAuthSession(desktopSessionOptions())
   ;(await prompt).finish(null, 'mac-safe-storage-secret\n')
@@ -166,4 +179,140 @@ it('decrypts cursor-safe-storage:v1: IDE tokens on macOS and Linux (#37785)', as
     session: { source: 'desktop', token: { raw: jwt } }
   })
   expect(vi.mocked(runProcess)).not.toHaveBeenCalled()
+})
+
+it('skips macOS Cursor Safe Storage reads on background polls when security would prompt (#91387)', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'mac-safe-storage-secret', 1003))
+
+  const outcomes: readonly ('prompt-required' | 'locked' | 'error')[] = [
+    'prompt-required',
+    'locked',
+    'error'
+  ]
+  for (const outcome of outcomes) {
+    resetCursorSafeStorageCacheForTests()
+    vi.mocked(runProcess).mockReset()
+    mockMacSilentProbe(outcome)
+    expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+      status: 'error',
+      failureKind: 'keychain-unavailable'
+    })
+    // Subsequent background polls reuse the cached result without re-probing or prompting.
+    expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+      status: 'error',
+      failureKind: 'keychain-unavailable'
+    })
+    expect(vi.mocked(runProcess)).toHaveBeenCalledTimes(1)
+    expect(execFile).not.toHaveBeenCalled()
+  }
+})
+
+it('keeps an explicit interactive Cursor Safe Storage prompt alive without a kill timer (#91387)', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'mac-safe-storage-secret', 1003))
+
+  // Background startup poll sees security is not in the ACL and skips without prompting.
+  mockMacSilentProbe('prompt-required')
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'error',
+    failureKind: 'keychain-unavailable'
+  })
+  expect(execFile).not.toHaveBeenCalled()
+
+  // Explicit user refresh opens an interactive prompt that stays alive past 3s and 30s.
+  const controller = new AbortController()
+  const started = nextKeychainPrompt()
+  const interactiveRead = readCursorAuthSession({
+    ...desktopSessionOptions(),
+    prompt: new CursorKeychainPrompt(controller.signal)
+  })
+  const child = await started
+
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(child.kill).not.toHaveBeenCalled()
+
+  // Concurrent background polls do not kill or duplicate the open interactive prompt.
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'error',
+    failureKind: 'keychain-unavailable'
+  })
+  expect(execFile).toHaveBeenCalledTimes(1)
+  expect(child.kill).not.toHaveBeenCalled()
+
+  // Completing the prompt persists the key for subsequent background reads.
+  child.finish(null, 'mac-safe-storage-secret\n')
+  expect(await interactiveRead).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
+  })
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
+  })
+  expect(execFile).toHaveBeenCalledTimes(1)
+})
+
+it('aborts an interactive Cursor Safe Storage prompt on signal cancellation and honors denial (#91387)', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'mac-safe-storage-secret', 1003))
+
+  // Aborting an in-flight interactive prompt kills the security child cleanly.
+  const abortController = new AbortController()
+  const started = nextKeychainPrompt()
+  const abortedRead = readCursorAuthSession({
+    ...desktopSessionOptions(),
+    prompt: new CursorKeychainPrompt(abortController.signal)
+  })
+  const child = await started
+  abortController.abort()
+  expect(child.kill).toHaveBeenCalledTimes(1)
+  expect(await abortedRead).toMatchObject({
+    status: 'error',
+    failureKind: 'keychain-unavailable'
+  })
+
+  // Already-aborted signals never spawn security.
+  expect(
+    await readCursorAuthSession({
+      ...desktopSessionOptions(),
+      prompt: new CursorKeychainPrompt(abortController.signal)
+    })
+  ).toMatchObject({
+    status: 'error',
+    failureKind: 'keychain-unavailable'
+  })
+  expect(execFile).toHaveBeenCalledTimes(1)
+
+  // Denial on an explicit click is not re-prompted by background/Refresh All reads, only by a fresh click.
+  const deniedStarted = nextKeychainPrompt()
+  const deniedRead = readCursorAuthSession({
+    ...desktopSessionOptions(),
+    prompt: new CursorKeychainPrompt(new AbortController().signal)
+  })
+  ;(await deniedStarted).finish(new Error('denied'))
+  expect(await deniedRead).toMatchObject({
+    status: 'error',
+    failureKind: 'keychain-unavailable'
+  })
+  expect(
+    await readCursorAuthSession({ ...desktopSessionOptions(), retryLinuxKeyringError: true })
+  ).toMatchObject({
+    status: 'error',
+    failureKind: 'keychain-unavailable'
+  })
+  expect(execFile).toHaveBeenCalledTimes(2)
+
+  const retryStarted = nextKeychainPrompt()
+  const retryRead = readCursorAuthSession({
+    ...desktopSessionOptions(),
+    prompt: new CursorKeychainPrompt(new AbortController().signal)
+  })
+  ;(await retryStarted).finish(null, 'mac-safe-storage-secret\n')
+  expect(await retryRead).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
+  })
+  expect(execFile).toHaveBeenCalledTimes(3)
 })
