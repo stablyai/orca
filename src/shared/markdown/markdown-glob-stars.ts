@@ -18,7 +18,8 @@ export function replaceQuotedGlobs(text: string, hold: (glob: string) => string)
     // With spaces, two apostrophes or prose with *emphasis* can look like one quoted path.
     if (
       path.includes(' ') &&
-      (/[\p{L}\p{N}]/u.test(text[at - 1] ?? '') || /(?:^| )[*_]+[^\s*_/.]/.test(path))
+      (/[\p{L}\p{N}]/u.test(text[at - 1] ?? '') ||
+        /(?:^| )(?:[*_]+[^\s*_/.]|(?=[*_])\S*[^\s*_/][*_]+(?: |$))/.test(path))
     ) {
       return whole
     }
