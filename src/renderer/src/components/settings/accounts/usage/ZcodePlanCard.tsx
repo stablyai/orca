@@ -54,10 +54,8 @@ export function ZcodePlanCard({
   const sealedElsewhere = usageCredentialSealedElsewhere(host, plan.unreadable)
   const unreadableNotice = usageCredentialUnreadableNotice(host, plan.unreadable, t, hostNamed)
   const canEdit = credentialEditable && !sealedElsewhere
-  const usageError =
-    plan.usage?.status === 'error' && plan.usage.error
-      ? formatRateLimitUserFacingError(plan.usage.error, t)
-      : null
+  // A cached 'ok' reading carries a nonempty error when its refresh started failing; still surface it.
+  const usageError = plan.usage?.error ? formatRateLimitUserFacingError(plan.usage.error, t) : null
   const isFetchingInitial = plan.usage?.status === 'fetching' && !plan.usage.updatedAt
   const subtitle = [
     plan.site ? zcodePlanSiteShortLabel(plan.site, t) : null,

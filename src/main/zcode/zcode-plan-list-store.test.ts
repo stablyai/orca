@@ -1,7 +1,15 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 
@@ -80,7 +88,25 @@ describe('zcode-plan-list-store', () => {
       }
     ])
     expect(existsSync(path)).toBe(false)
-    expect(readFileSync(`${path}.corrupt`, 'utf8')).toBe(malformed)
+    const quarantined = () =>
+      readdirSync(dirname(path)).filter((name) => name.startsWith(`${basename(path)}.corrupt-`))
+    expect(quarantined()).toHaveLength(1)
+    const firstBackup = join(dirname(path), quarantined()[0])
+    expect(readFileSync(firstBackup, 'utf8')).toBe(malformed)
+
+    // A second malformed read must quarantine aside, never overwrite the first backup's bytes.
+    writeFileSync(path, '{"version":2,')
+    expect(await readZcodePlanCredentials()).toEqual([
+      {
+        id: LEGACY_ZCODE_PLAN_ID,
+        label: 'GLM Coding Plan',
+        site: 'zai',
+        apiKey: 'sk-legacy-recovered',
+        error: null
+      }
+    ])
+    expect(quarantined()).toHaveLength(2)
+    expect(readFileSync(firstBackup, 'utf8')).toBe(malformed)
   })
 
   it('migrates legacy single-key + site losslessly, preserves legacy file until replaced, and round-trips multiple plans', async () => {
