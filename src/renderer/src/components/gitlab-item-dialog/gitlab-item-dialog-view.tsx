@@ -71,7 +71,6 @@ export function GitLabItemDialogView({
   const visibleTitle = details?.item.title || item?.title || ''
   const visibleLabels = normalizeGitLabLabels(details?.item.labels ?? item?.labels ?? [])
   const field = useCommentField(commentDraft)
-  const { hasUnsavedChanges } = detailsEditing
 
   return (
     <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
@@ -80,7 +79,7 @@ export function GitLabItemDialogView({
         side="right"
         showCloseButton={false}
         className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
-        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedChanges)}
+        onInteractOutside={preventOutsideDismissWhenDirty(detailsEditing.hasUnsavedChanges)}
       >
         <VisuallyHidden.Root>
           <SheetTitle>
