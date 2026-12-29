@@ -11,4 +11,7 @@ export type OpenFilePathRekey = {
   consumeUntitled?: boolean
 }
 
+/** An open file's tabs in one workspace. */
+export type EditorFilePlacement = { worktreeId: string; fileId: string }
+
 export type RekeyOpenFilesResult = { ok: true } | { ok: false; reason: 'collision' | 'stale' }

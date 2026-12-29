@@ -1,5 +1,8 @@
+import type { ReconnectFactsFor } from '../persistence/window-save-view'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { runtimeEnvIdOf } from '../runtime/workspace-layout/remote-server-overlay-drafts'
+import { registerBrowserHistoryEdits } from './browser-history-edits'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
 import { runWithDraftWriteWindow } from '../runtime/terminal/surface/window-layout-editor-drafts'
 import {
@@ -14,10 +17,6 @@ import {
   type WindowViewRecord
 } from '../../shared/workspace-layout/persistence/window-view-record'
 import {
-  windowSaveKeepingRelayOwnership,
-  type WindowSessionSetOptions
-} from '../persistence/window-save-relay-ownership'
-import {
   defaultMainSessionSender,
   isSessionPartitionFenced,
   recordSessionWriteTrace,
@@ -26,7 +25,7 @@ import {
   type SessionSenderResolver
 } from './session-write-trace'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
-import type { WorkspaceSessionSetResult } from '../../shared/workspace-session/desktop-relay-write'
+import type { WorkspaceSessionSetResult } from '../../shared/workspace-session/workspace-session-set'
 import { isNoopWindowSessionPatch } from '../persistence/window-session-patch-noop'
 import { noteWindowSessionSaveUnchangedIfLoaded } from '../browser/extensions/browser-extension-runtime-hooks'
 import type {
@@ -40,6 +39,23 @@ import {
   type WorkspaceSessionEntriesPatchResult
 } from '../../shared/workspace-session/workspace-session-entries-patch'
 import { windowSessionWrite, withoutTeammateWindowView } from '../persistence/window-session-write'
+import { isWslMoveUnsavedTextSaved } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { openFilesWithUnsavedText } from '../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
+
+/** What a window may still save while a move holds its other state. */
+function unsavedTextOnly(
+  stored: WorkspaceSessionState,
+  save: WorkspaceSessionPatch
+): WorkspaceSessionPatch {
+  return save.openFilesByWorktree
+    ? {
+        openFilesByWorktree: openFilesWithUnsavedText(
+          stored.openFilesByWorktree,
+          save.openFilesByWorktree
+        )
+      }
+    : {}
+}
 
 export function registerSessionHandlers(
   store: Store,
@@ -52,13 +68,33 @@ export function registerSessionHandlers(
   const isFenced = (hostId?: string | null): boolean =>
     isSessionPartitionFenced(store, runtime, hostId)
 
-  const fencer = createWindowSessionFencer(runtime.windowOwnership, store)
-  registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated, ipc, resolveSender)
+  const noteSaved = (
+    hostId: string | null | undefined,
+    windowKey: string,
+    save: WorkspaceSessionPatch
+  ): void => {
+    const environmentId = runtimeEnvIdOf(hostId)
+    if (environmentId) {
+      void runtime.parts.layout.remoteServerLayouts.partitions.overlay.noteSavedSession(
+        environmentId,
+        windowKey,
+        save.openFilesByWorktree !== undefined
+      )
+    }
+  }
 
-  const reconnectFactsFor =
-    typeof runtime.shutdownReconnectFactsFor === 'function'
-      ? runtime.shutdownReconnectFactsFor.bind(runtime)
-      : undefined
+  const fencer = createWindowSessionFencer(runtime.parts.window.windowOwnership, store)
+  registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated, ipc, resolveSender)
+  const historyEdits = registerBrowserHistoryEdits(
+    store,
+    ipc,
+    resolveSender,
+    isFenced,
+    (windowKey, rows) => void patchWindowSession(windowKey, () => rows, null)
+  )
+
+  const reconnectFactsFor: ReconnectFactsFor = (session, partition) =>
+    runtime.parts.resume.shutdownReconnectFactsFor(session, partition)
   const sessionForMain = (
     args: WorkspaceSessionState,
     hostId: string | null | undefined,
@@ -102,31 +138,35 @@ export function registerSessionHandlers(
       event,
       args: WorkspaceSessionState,
       hostId?: string | null,
-      options?: WindowSessionSetOptions
+      options?: { view?: unknown }
     ): WorkspaceSessionSetResult => {
       const sender = resolveSender(event)
       const senderWindowKey = sender?.windowKey ?? null
       const stored = !senderWindowKey || isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
-      const own = stored && windowSessionWrite(hostId, args, stored)
+      const kept = historyEdits.withoutRemoved(args, senderWindowKey)
+      const own = stored && windowSessionWrite(hostId, kept, stored)
       if (!senderWindowKey || !stored || !own) {
         recordSessionWriteTrace({ op: 'set', hostId, outcome: 'skipped', sender })
         return { status: 'skipped' }
       }
       let rejectedForeign = false
-      const fencedArgs = fencer.fenceState(stored, own, hostId, senderWindowKey, () => {
+      const save = fencer.fenceState(stored, own, hostId, senderWindowKey, () => {
         rejectedForeign = true
       })
-      const save = windowSaveKeepingRelayOwnership(stored, fencedArgs, 'set', options)
       const fencedView = fencer.fenceView(
         stored,
         withoutTeammateWindowView(parseWindowViewRecord(options?.view)),
         hostId,
         senderWindowKey
       )
-      const next = sessionForMain(save, hostId, fencedView)
+      const full = sessionForMain(save, hostId, fencedView)
+      const next = isWslMoveUnsavedTextSaved()
+        ? { ...stored, ...unsavedTextOnly(stored, full) }
+        : full
       runWithDraftWriteWindow(senderWindowKey, () => {
-        store.setWorkspaceSession(next, hostId)
+        store.parts.sessionSnapshots.setWorkspaceSession(next, hostId)
       })
+      noteSaved(hostId, senderWindowKey, own)
       recordSessionWriteTrace({
         op: 'set',
         hostId,
@@ -158,20 +198,20 @@ export function registerSessionHandlers(
       hostId,
       senderWindowKey
     )
-    const args = windowSaveKeepingRelayOwnership(stored, own, 'patch')
-    const { save, written, unkept, partitionAdvance } = patchForMain(
-      args,
-      hostId,
-      entries,
-      fencedView
-    )
+    const whole = patchForMain(own, hostId, entries, fencedView)
+    const textOnly = isWslMoveUnsavedTextSaved()
+    const save = textOnly ? unsavedTextOnly(stored, whole.save) : whole.save
+    const { written, unkept } = whole
+    const partitionAdvance = textOnly ? undefined : whole.partitionAdvance
     if (Object.keys(save).length === 0 || isNoopWindowSessionPatch(stored, save)) {
       noteWindowSessionSaveUnchangedIfLoaded(hostId)
+      noteSaved(hostId, senderWindowKey, own)
       return { status: 'unchanged', ...(unkept ? { unkept } : {}) }
     }
     runWithDraftWriteWindow(senderWindowKey, () => {
-      store.patchWorkspaceSession(save, hostId, written)
+      store.parts.sessionSnapshots.patchWorkspaceSession(save, hostId, written)
     })
+    noteSaved(hostId, senderWindowKey, own)
     if (partitionAdvance) {
       advanceSavedPartitionForViewWrite({
         hostId: normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID,
@@ -197,7 +237,8 @@ export function registerSessionHandlers(
       }
       const stored = store.getWorkspaceSession(hostId)
       let rejectedForeign = false
-      const fencedPatch = fencer.fencePatch(stored, args, hostId, sender.windowKey, () => {
+      const kept = historyEdits.withoutRemoved(args, sender.windowKey)
+      const fencedPatch = fencer.fencePatch(stored, kept, hostId, sender.windowKey, () => {
         rejectedForeign = true
       })
       const result = patchWindowSession(
@@ -235,7 +276,7 @@ export function registerSessionHandlers(
       let rejectedForeign = false
       const fencedArgs = fencer.fenceEntriesPatch(
         storedBefore,
-        args,
+        { ...args, fields: historyEdits.withoutRemoved(args.fields, sender.windowKey) },
         hostId,
         sender.windowKey,
         () => {

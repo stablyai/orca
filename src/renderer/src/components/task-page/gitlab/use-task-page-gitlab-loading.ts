@@ -1,7 +1,7 @@
-import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-metadata'
+import type { TaskPageGroups } from '../task-page-groups'
+import type { TaskPageGitLabFetch } from '../use-task-page-provider-state'
+import { mergeGitLabTaskRows } from './merge-gitlab-task-rows'
 import { useEffect, useRef } from 'react'
-import { translate } from '@/i18n/i18n'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { GITLAB_WEB_RPC_METHODS } from '@/web/preload-api/gitlab/web-gitlab-routes'
@@ -11,7 +11,6 @@ import {
 } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { mapSettledWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import { isGitLabIssueFilter, isGitLabMRFilter } from '../task-page-source-context'
@@ -32,54 +31,39 @@ export function gitLabListQueryKey(
   return JSON.stringify([view, filter, view === 'mrs' ? involvement : null, reposKey, search])
 }
 
-type GitLabLoadingInput = Pick<
-  TaskPageProviderMetadataModel,
-  | 'selectedRepos'
-  | 'selectedReposKey'
-  | 'primaryRepo'
-  | 'taskSource'
-  | 'setGitlabItems'
-  | 'setGitlabLoading'
-  | 'setGitlabError'
-  | 'gitlabReloads'
-  | 'gitlabView'
-  | 'setGitlabTodos'
-  | 'setGitlabTodosLoading'
-  | 'setGitlabTodosError'
-  | 'activeGitlabFilter'
-  | 'gitlabMRInvolvement'
-  | 'appliedGitlabSearch'
-  | 'gitlabItems'
-  | 'gitlabError'
-  | 'gitlabLoading'
-  | 'displayedGitLabItems'
-  | 'gitlabListQueryKey'
-  | 'setGitlabListQueryKey'
-  | 'unreachableTaskSourceHostIds'
-  | 'unreachableTaskSourceHostKey'
-  | 'recheckUnreachableTaskSourceHosts'
->
-
-export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model: Model): Model {
+export function useTaskPageGitLabLoading(
+  groups: Pick<
+    TaskPageGroups,
+    'repoScope' | 'sourceState' | 'sourceHosts' | 'gitlabTodoList' | 'gitlabPage' | 'githubLoad'
+  > & { gitlabFetch: TaskPageGitLabFetch }
+) {
+  const { selectedRepos } = groups.repoScope
+  const { taskSource } = groups.sourceState
   const {
-    selectedRepos,
-    selectedReposKey,
-    taskSource,
-    setGitlabItems,
-    setGitlabLoading,
-    setGitlabError,
-    gitlabReloads: { user: gitlabRefreshNonce, itemsChanged: gitlabItemsChangedNonce },
-    gitlabView,
-    activeGitlabFilter,
-    gitlabMRInvolvement,
-    appliedGitlabSearch,
-    gitlabItems,
-    gitlabListQueryKey,
-    setGitlabListQueryKey,
     unreachableTaskSourceHostIds,
     unreachableTaskSourceHostKey,
     recheckUnreachableTaskSourceHosts
-  } = model
+  } = groups.sourceHosts
+  const {
+    setGitlabItems,
+    setGitlabLoading,
+    setGitlabError,
+    gitlabItems,
+    gitlabListQueryKey,
+    setGitlabListQueryKey,
+    displayedGitLabItems,
+    gitlabError,
+    gitlabLoading
+  } = groups.gitlabFetch
+  const {
+    gitlabReloads,
+    gitlabView,
+    activeGitlabFilter,
+    gitlabMRInvolvement,
+    appliedGitlabSearch
+  } = groups.gitlabPage
+  const { selectedReposKey } = groups.githubLoad
+  const { user: refreshNonce, itemsChanged: changeNonce, changedRepos } = gitlabReloads
   const gitlabQuery = appliedGitlabSearch.trim()
   const currentListQueryKey = gitLabListQueryKey(
     gitlabView,
@@ -89,27 +73,31 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     gitlabQuery
   )
   // Filter chips also bump the nonce; only a bump with the same query is Refresh.
-  const lastRefreshRef = useRef({ nonce: gitlabRefreshNonce, query: '' })
+  const lastRefreshRef = useRef({ nonce: refreshNonce, query: '' })
   // The list a settled read answered; a re-run from background state (a host probe) is no user act.
   const settledIntentRef = useRef<string | null>(null)
   // The user's entry into GitLab, held until a read for it settles: a re-run before then still wakes.
   const enteredRef = useRef(false)
   // Whether the last pass showed GitLab: only leaving it spends an entry, not a pass that never showed it.
   const shownRef = useRef(false)
-  const lastItemsChangedRef = useRef(gitlabItemsChangedNonce)
+  const lastItemsChangedRef = useRef(changeNonce)
+  // An interrupted pass must retry every edit since the last committed list.
+  const settledChange = useRef(changeNonce)
+  const priorErrors = useRef(new Map<string, string>())
+  const fullLoadPending = useRef(false)
   // Fetch issues and MRs separately so a failure stays scoped to its tab.
   useEffect(() => {
     // Consumed before any early return, so a Refresh that loads nothing here is never replayed later.
     const query = `${gitlabView}:${activeGitlabFilter ?? ''}:${gitlabMRInvolvement ?? ''}:${gitlabQuery}`
     const userRefresh =
-      gitlabRefreshNonce !== lastRefreshRef.current.nonce && query === lastRefreshRef.current.query
-    lastRefreshRef.current = { nonce: gitlabRefreshNonce, query }
-    const itemsChanged = gitlabItemsChangedNonce !== lastItemsChangedRef.current
-    lastItemsChangedRef.current = gitlabItemsChangedNonce
+      refreshNonce !== lastRefreshRef.current.nonce && query === lastRefreshRef.current.query
+    lastRefreshRef.current = { nonce: refreshNonce, query }
+    const itemsChanged = changeNonce !== lastItemsChangedRef.current
+    lastItemsChangedRef.current = changeNonce
     // A stopped distro refuses this passive reload, so its repo keeps the rows it had.
     const keptItems = itemsChanged && gitlabListQueryKey === currentListQueryKey ? gitlabItems : []
     if (taskSource !== 'gitlab') {
-      // Coming back to GitLab opens the list again, but only the user's entry may wake (E9).
+      // Coming back to GitLab opens the list again, but only the user's entry may wake.
       // An entry made while GitLab already showed is spent here, so a flap back is no user act.
       // One into a GitLab the page never showed is left for the source it falls back to.
       if (shownRef.current) {
@@ -143,7 +131,19 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       return
     }
     // Exclude folder workspaces without project remotes; read each repo on the host holding its GitLab sign-in.
-    const eligibleRepos = selectedRepos
+    const scoped =
+      itemsChanged &&
+      !userRefresh &&
+      !fullLoadPending.current &&
+      gitlabListQueryKey === currentListQueryKey
+    const eligibleRepos = scoped
+      ? // By id alone: a twin on another host lists the same GitLab project.
+        selectedRepos.filter((repo) => (changedRepos?.get(repo.id) ?? 0) > settledChange.current)
+      : selectedRepos
+    if (scoped && !eligibleRepos.length) {
+      return
+    }
+    fullLoadPending.current = !scoped
     if (eligibleRepos.length === 0) {
       // An entry with nothing to read is spent, so a repo arriving later is no user act.
       enteredRef.current = false
@@ -154,7 +154,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       return
     }
     let stale = false
-    // A Refresh, or opening, searching or picking one repo's list, may start a stopped WSL distro (E9).
+    // A Refresh, or opening, searching or picking one repo's list, may start a stopped WSL distro.
     // Keyed on the user's picks: a repo added, removed or rewritten elsewhere is no act here.
     const intent = JSON.stringify([query, useAppStore.getState().taskRepoPickNonce])
     // A list restored at launch or flipped in by a stale preflight shows as it stands.
@@ -163,7 +163,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     }
     const userAct = userRefresh || settledIntentRef.current !== intent
     const wake =
-      userRefresh || (userAct && eligibleRepos.length === 1) ? { wakeWslDistro: true } : {}
+      userRefresh || (!scoped && userAct && eligibleRepos.length === 1)
+        ? { wakeWslDistro: true }
+        : {}
     // One answer per runtime and capability for this refresh, so N projects on one server probe it once.
     const capabilityChecks: GitLabCapabilityChecks = new Map()
     setGitlabLoading(true)
@@ -227,7 +229,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
                 }
               })
           }
-    recheckUnreachableTaskSourceHosts(userRefresh ? { force: true } : undefined)
+    if (!scoped) {
+      recheckUnreachableTaskSourceHosts(userRefresh ? { force: true } : undefined)
+    }
     const isOnUnreachableHost = (repo: Repo): boolean => {
       const hostId = getTaskPageRepoSourceContext(repo, 'gitlab')?.hostId
       return hostId !== undefined && unreachableTaskSourceHostIds.has(hostId)
@@ -250,44 +254,21 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
         if (stale) {
           return
         }
-        const merged: GitLabWorkItem[] = []
-        const errs: string[] = []
-        for (const [index, r] of results.entries()) {
-          const repo = eligibleRepos[index]
-          // Why the host: a twin's two rows share the id, so only the stamp names the row that answered.
-          const repoHostId = getRepoExecutionHostId(repo)
-          if (r.status !== 'fulfilled' || r.value.error) {
-            merged.push(
-              ...keptItems.filter((i) => i.repoId === repo.id && i.repoHostId === repoHostId)
-            )
-          }
-          if (r.status !== 'fulfilled') {
-            errs.push(
-              readIpcErrorDetail(r.reason) ??
-                translate(
-                  'auto.components.TaskPage.gitlabLoadFailed',
-                  'Could not load GitLab work items. Refresh to try again.'
-                )
-            )
-            continue
-          }
-          for (const item of r.value.items) {
-            merged.push({
-              ...item,
-              repoId: repo.id,
-              repoHostId
-            })
-          }
-          if (r.value.error) {
-            errs.push(r.value.error.message)
-          }
-        }
-        merged.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
+        fullLoadPending.current = false
+        settledChange.current = changeNonce
+        const { merged, errors } = mergeGitLabTaskRows(
+          selectedRepos,
+          eligibleRepos,
+          results,
+          keptItems,
+          scoped ? priorErrors.current : undefined
+        )
+        priorErrors.current = errors
         setGitlabItems(merged)
         setGitlabListQueryKey(currentListQueryKey)
         // Show failures only when no usable rows remain; mixed selections may include non-GitLab repos.
-        if (errs.length > 0 && merged.length === 0) {
-          setGitlabError(errs[0])
+        if (merged.length === 0) {
+          setGitlabError(errors.values().next().value ?? null)
         }
       })
       .finally(() => {
@@ -307,8 +288,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     activeGitlabFilter,
     gitlabMRInvolvement,
     gitlabQuery,
-    gitlabRefreshNonce,
-    gitlabItemsChangedNonce,
+    refreshNonce,
+    changeNonce,
     selectedReposKey,
     unreachableTaskSourceHostKey,
     setGitlabError,
@@ -317,12 +298,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     setGitlabListQueryKey
   ])
 
-  useTaskPageGitLabTodosLoading(model)
+  useTaskPageGitLabTodosLoading(groups)
   if (gitlabView !== 'todos' && gitlabListQueryKey !== currentListQueryKey) {
-    model.gitlabItems = []
-    model.displayedGitLabItems = []
-    model.gitlabError = null
-    model.gitlabLoading = true
+    return { gitlabItems: [], displayedGitLabItems: [], gitlabError: null, gitlabLoading: true }
   }
-  return model
+  return { gitlabItems, displayedGitLabItems, gitlabError, gitlabLoading }
 }

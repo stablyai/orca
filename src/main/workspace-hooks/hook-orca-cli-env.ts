@@ -1,9 +1,8 @@
 import {
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ORCA_SCRUB_SAFE_PANE_ENV
-} from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
-import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { toLinuxPath } from '../../shared/file-access/wsl-paths'
+} from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { prependOrcaCliDirToChildPath } from '../cli/launchers/orca-cli-child-path'
 import { getManagedWslCliDir, getWslCliCommandName } from '../cli/wsl/wsl-managed-cli'
 import { WSL_MANAGED_CLI_PATH_RESTORE } from '../wsl/execution/wsl-managed-cli-path-restore'
@@ -47,11 +46,11 @@ export function applyHostHookOrcaCliEnv(env: Record<string, string | undefined>)
   Object.assign(env, childEnv)
 }
 
-/**
- * The guest env and a script prefix that puts the managed WSL CLI first on PATH. Inherited pane
- * identity is blanked, since wsl.exe would otherwise carry the host's values in through WSLENV.
- */
-export function wslHookOrcaCliEnv(): { env: Record<string, string>; scriptPrefix: string } {
+// The caller maps host paths into the guest. Blank pane identity so WSLENV can't carry it in.
+export function wslHookOrcaCliEnv(): {
+  env: Record<string, string>
+  scriptPrefix: string
+} {
   const blankedIdentity = Object.fromEntries(INHERITED_PANE_IDENTITY_KEYS.map((key) => [key, '']))
   if (!hasAppEnvironment()) {
     return { env: blankedIdentity, scriptPrefix: '' }
@@ -69,9 +68,9 @@ export function wslHookOrcaCliEnv(): { env: Record<string, string>; scriptPrefix
   return {
     env: {
       ...blankedIdentity,
-      ORCA_WSL_CLI_DIR: toLinuxPath(managedCliDir),
+      ORCA_WSL_CLI_DIR: managedCliDir,
       ORCA_CLI_COMMAND: getWslCliCommandName(app.isPackaged()),
-      ORCA_USER_DATA_PATH: toLinuxPath(userDataPath)
+      ORCA_USER_DATA_PATH: userDataPath
     },
     scriptPrefix: `${WSL_MANAGED_CLI_PATH_RESTORE}\n`
   }

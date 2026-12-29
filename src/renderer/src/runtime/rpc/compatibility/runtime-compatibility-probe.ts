@@ -2,6 +2,7 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { assertRuntimeStatusCompatible } from './runtime-protocol-compat'
 import { callRuntimeEnvironmentWithRevision } from '../calls/runtime-rpc-environment-call'
+import { isRelayedHostCatchUpRead } from '../calls/runtime-rpc-background-read'
 import { unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
 import {
   canJoinCompatibilityCheck,
@@ -36,7 +37,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     personAsked?: boolean
     directSendQueuedAt?: number
     /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
-     *  a WSL host its machine stopped idle (E9). A person's call probes untagged. */
+     *  a WSL host its machine stopped idle. A person's call probes untagged. */
     background?: boolean
   } = {}
 ): Promise<RuntimeStatus | null> {
@@ -111,16 +112,21 @@ export async function ensureRuntimeEnvironmentCompatible(
 export async function getRuntimeEnvironmentStatus(
   environmentId: string,
   timeoutMs?: number,
-  wake?: boolean
+  wake?: boolean,
+  background?: boolean
 ): Promise<RuntimeStatus> {
   const trimmed = environmentId.trim()
   const entry = compatibilityEntry()
+  if (!wake && (background || isRelayedHostCatchUpRead(trimmed, 'status.get'))) {
+    entry.background = true
+  }
   // Publish before awaiting so concurrent cold capability reads share this status probe.
   const check = (async () => {
     const response = await window.api.runtimeEnvironments.call({
       selector: trimmed,
       method: 'status.get',
       timeoutMs,
+      ...(entry.background ? { background: true } : {}),
       // Only an explicit act passes `wake` here.
       ...(wake ? { wake, personAsked: true } : {})
     })

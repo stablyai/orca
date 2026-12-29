@@ -9,7 +9,10 @@ import type {
 import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { structuredChildWorkLegacyTasks } from '../../../../../shared/agent-session/background-tasks/structured-agent-session-child-work-legacy'
-import { structuredRunningChildWork } from '../../../../../shared/agent-status/child-work/agent-child-work-listing'
+import {
+  finishedChildWork,
+  structuredRunningChildWork
+} from '../../../../../shared/agent-status/child-work/agent-child-work-listing'
 import { readStructuredAgentSessionHistoryResult } from '../history/structured-agent-session-history-result'
 import { captureJournalFrame, captureRequestFrame } from './agent-session-subscriber-frame-capture'
 import type { StructuredAgentSessionClientDelivery } from './structured-agent-session-client-delivery'
@@ -46,6 +49,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     private readonly childWork: {
       readChildWork: (sessionId: string) => AgentChildWorkView[] | undefined
       childWorkIncomplete?: (sessionId: string) => boolean
+      lastSendAt?: (sessionId: string) => number | undefined
       readCommandDetail?: (
         sessionId: string,
         childWorkId: string
@@ -238,10 +242,16 @@ export class StructuredAgentSessionBackgroundTaskChannel {
   read(sessionId: string): AgentSessionBackgroundTaskState | null {
     const session = this.sessions.get(sessionId)
     const workerDock = this.deps.readWorkerDockPresence?.(sessionId)
-    const views = structuredRunningChildWork((session && this.readChildWork(sessionId)) ?? [])
+    const all = (session && this.readChildWork(sessionId)) ?? []
+    const views = structuredRunningChildWork(all)
+    const finishedRuns = finishedChildWork(all)
+    const lastSendAt = this.childWork.lastSendAt?.(sessionId)
     // Untracked work still needs a visible Stop.
     const incomplete = this.childWorkIncomplete(sessionId)
-    if (!session || (views.length === 0 && !incomplete && !workerDock)) {
+    if (
+      !session ||
+      (views.length === 0 && finishedRuns.length === 0 && !incomplete && !workerDock)
+    ) {
       return null
     }
     const stops = this.deps.adapter.backgroundTaskStops?.(sessionId)
@@ -253,8 +263,13 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       ...(tasks ? { tasks } : {}),
       ...(settledTasks ? { settledTasks } : {}),
       ...(stops?.supportsTaskStop ? { supportsTaskStop: true } : {}),
-      ...(stops?.supportsStopAll ? {} : { supportsStopAll: false }),
+      ...(session.params.provider === 'codex' || !stops?.supportsStopAll
+        ? { supportsStopAll: stops?.supportsStopAll === true }
+        : {}),
       children: views,
+      ...(finishedRuns.length > 0
+        ? { finishedRuns, ...(lastSendAt !== undefined ? { lastSendAt } : {}) }
+        : {}),
       ...(incomplete ? { incomplete: true } : {}),
       ...(commandDetailsAvailable.length > 0 ? { commandDetailsAvailable } : {})
     }

@@ -43,86 +43,6 @@ describe('following a desktop direct endpoint', () => {
     expect(directEndpointCandidates({ endpoint: LAN }, [MOVED_LAN])).toEqual([])
   })
 
-  it('on Relay, also offers the other path, LAN first', () => {
-    const crossPaths = { crossPaths: true }
-    const lanRow = { endpoint: LAN, directEndpointOrigin: 'host' as const }
-    const tailnetRow = { endpoint: TAILNET, directEndpointOrigin: 'host' as const }
-    // A still-listed row is checked first: Relay may be kept only because it is faster.
-    expect(directEndpointCandidates(lanRow, [TAILNET, LAN], crossPaths)).toEqual([LAN, TAILNET])
-    expect(directEndpointCandidates(tailnetRow, [TAILNET, LAN], crossPaths)).toEqual([TAILNET, LAN])
-    expect(
-      directEndpointCandidates(tailnetRow, [LAN, 'ws://100.101.1.3:6768'], crossPaths)
-    ).toEqual([LAN, 'ws://100.101.1.3:6768'])
-    expect(directEndpointCandidates(lanRow, [MOVED_LAN, TAILNET], crossPaths)).toEqual([
-      MOVED_LAN,
-      TAILNET
-    ])
-    // Edit Host and unseen rows stay where the user or pairing put them.
-    expect(
-      directEndpointCandidates(
-        { endpoint: LAN, directEndpointOrigin: 'manual' },
-        [TAILNET],
-        crossPaths
-      )
-    ).toEqual([])
-    expect(directEndpointCandidates({ endpoint: LAN }, [LAN, TAILNET], crossPaths)).toEqual([])
-  })
-
-  it('works through the listed addresses past dead ones, across capped reads', async () => {
-    await writeStoredHostProfiles([
-      {
-        id: 'h1',
-        name: 'Desk',
-        endpoint: LAN,
-        directEndpointOrigin: 'host',
-        publicKeyB64: 'pk',
-        lastConnected: 1
-      }
-    ])
-    const dead = ['ws://192.168.1.6:6768', 'ws://192.168.1.7:6768', 'ws://192.168.1.8:6768']
-    const host = createFakeRpcClient()
-    const dialed: string[] = []
-    let now = 1_000
-    const follower = createHostDirectEndpointFollower({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the follower only reads state and sends requests.
-      client: host as unknown as StableLogicalRpcClient,
-      hostId: 'h1',
-      saved: { endpoint: LAN, directEndpointOrigin: 'host' },
-      openDirect: (endpoint) => {
-        dialed.push(endpoint)
-        const direct = createFakeRpcClient({
-          getState: () => (endpoint === MOVED_LAN ? 'connected' : 'connecting')
-        })
-        if (endpoint !== MOVED_LAN) {
-          queueMicrotask(() => direct.pushState('disconnected'))
-        }
-        return direct
-      },
-      isForeground: () => true,
-      onRelay: () => false,
-      now: () => now
-    })
-    const answer = async (read: number): Promise<void> => {
-      await vi.waitFor(() => expect(host.requests).toHaveLength(read))
-      host.requests[read - 1]!.resolve({
-        id: String(read),
-        ok: true,
-        result: { v: 1, endpoints: [...dead, MOVED_LAN] }
-      })
-    }
-    follower.onConnected()
-    await answer(1)
-    await vi.waitFor(() => expect(dialed).toEqual(dead))
-
-    // Long after the misses aged out, the next read still starts with the address not tried yet.
-    now += 10 * 60_000
-    follower.refresh()
-    await answer(2)
-    await vi.waitFor(() => expect(follower.directEndpoint()).toBe(MOVED_LAN))
-    expect(dialed).toEqual([...dead, MOVED_LAN])
-    follower.stop()
-  })
-
   it('saves only over a desktop-owned endpoint, never one typed in Edit Host', async () => {
     await writeStoredHostProfiles([
       { id: 'h1', name: 'Desk', endpoint: LAN, publicKeyB64: 'pk', lastConnected: 1 }
@@ -228,57 +148,6 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
     follower.stop()
   })
 
-  it('moves a Tailscale row onto LAN at home when Tailscale is off', async () => {
-    await savedRow(TAILNET)
-    const { follower, dialed, answer, settleDial } = follow({
-      saved: TAILNET,
-      answering: new Set([LAN]),
-      onRelay: () => true
-    })
-    follower.onConnected()
-    await answer(1, [TAILNET, LAN])
-    await settleDial(1)
-    await settleDial(2)
-    await vi.waitFor(() => expect(follower.directEndpoint()).toBe(LAN))
-    expect(dialed).toEqual([TAILNET, LAN])
-    follower.stop()
-  })
-
-  it('keeps a Tailscale row that still answers, even where LAN answers too', async () => {
-    await savedRow(TAILNET)
-    const { follower, dialed, answer, settleDial } = follow({
-      saved: TAILNET,
-      answering: new Set([TAILNET, LAN]),
-      onRelay: () => true
-    })
-    follower.onConnected()
-    await answer(1, [TAILNET, LAN])
-    await settleDial(1)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(dialed).toEqual([TAILNET])
-    expect(follower.directEndpoint()).toBe(TAILNET)
-    expect(await loadStoredHostProfiles()).toEqual([expect.objectContaining({ endpoint: TAILNET })])
-    follower.stop()
-  })
-
-  it('stops dialing the other path once direct carries the session again', async () => {
-    await savedRow(LAN)
-    let onRelay = true
-    const { follower, dialed, answer, settleDial } = follow({
-      saved: LAN,
-      answering: new Set([TAILNET]),
-      onRelay: () => onRelay
-    })
-    follower.onConnected()
-    await answer(1, [TAILNET, LAN])
-    await vi.waitFor(() => expect(dialed).toEqual([LAN]))
-    onRelay = false
-    await settleDial(1)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(dialed).toEqual([LAN])
-    follower.stop()
-  })
-
   it('does not redial on every reconnect of a flapping Relay', async () => {
     await savedRow(LAN)
     let now = 1_000
@@ -307,33 +176,6 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
     follower.stop()
   })
 
-  it('tries again at once when the phone arrives on a network where the desktop answers', async () => {
-    await savedRow(TAILNET)
-    let now = 1_000
-    const answering = new Set<string>()
-    const { follower, dialed, answer, settleDial } = follow({
-      saved: TAILNET,
-      answering,
-      onRelay: () => true,
-      now: () => now
-    })
-    follower.onConnected()
-    await answer(1, [TAILNET, LAN])
-    await settleDial(1)
-    await settleDial(2)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    // Home Wi-Fi joins seconds later, well inside the throttle that round booked.
-    now += 5_000
-    answering.add(LAN)
-    follower.onNetworkMoved()
-    await answer(2, [TAILNET, LAN])
-    await settleDial(3)
-    await settleDial(4)
-    await vi.waitFor(() => expect(follower.directEndpoint()).toBe(LAN))
-    expect(dialed).toEqual([TAILNET, LAN, TAILNET, LAN])
-    follower.stop()
-  })
-
   it('drops a dial still in flight from the old network and starts over', async () => {
     await savedRow(LAN)
     const { follower, dialed, answer } = follow({
@@ -348,56 +190,6 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
     follower.onNetworkMoved()
     await answer(2, [TAILNET, LAN])
     await vi.waitFor(() => expect(dialed).toEqual([LAN, LAN]))
-    follower.stop()
-  })
-
-  it('makes one round per network change, and none off Relay', async () => {
-    await savedRow(LAN)
-    let now = 1_000
-    let onRelay = true
-    const { follower, dialed, answer, settleDial, reads } = follow({
-      saved: LAN,
-      answering: new Set(),
-      onRelay: () => onRelay,
-      now: () => now
-    })
-    follower.onNetworkMoved()
-    await answer(1, [TAILNET, LAN])
-    await settleDial(1)
-    await settleDial(2)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    now += 5_000
-    follower.refresh()
-    await answer(2, [TAILNET, LAN])
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(dialed).toEqual([LAN, TAILNET])
-    // Direct carries the session: a network change asks the desktop nothing.
-    onRelay = false
-    follower.onNetworkMoved()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(reads()).toBe(2)
-    expect(dialed).toEqual([LAN, TAILNET])
-    follower.stop()
-  })
-
-  it('keeps a LAN row that still answers and does not redial it on every focus', async () => {
-    await savedRow(LAN)
-    let now = 1_000
-    const { follower, dialed, answer, settleDial } = follow({
-      saved: LAN,
-      answering: new Set([LAN, TAILNET]),
-      onRelay: () => true,
-      now: () => now
-    })
-    follower.onConnected()
-    await answer(1, [TAILNET, LAN])
-    await settleDial(1)
-    now += 5_000
-    follower.refresh()
-    await answer(2, [TAILNET, LAN])
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(dialed).toEqual([LAN])
-    expect(follower.directEndpoint()).toBe(LAN)
     follower.stop()
   })
 

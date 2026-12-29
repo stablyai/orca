@@ -11,7 +11,7 @@ export type CellFlags = {
   rejectionFence: boolean
   // Past statement_timeout before a lost reply ends its connection; absent keeps the boot value.
   readTimeoutMarginMs?: number
-  // Step 5: `reserve` admits booked and recently seated hosts without the database.
+  // `reserve` admits booked and recently seated hosts without the database.
   admitMode: 'db' | 'reserve'
   // Bookings per second this cell accepts; absent means its region's default.
   intakePerSec?: number
@@ -19,7 +19,7 @@ export type CellFlags = {
   reserveDryRun: boolean
   // Flip-back leases in flight at once; absent is a third of the pool. Speeds up one cell.
   reregisterInFlight?: number
-  // Step 6: `memory` resumes paired phones from one device read; it acts only in reserve mode.
+  // `memory` resumes paired phones from one device read; it acts only in reserve mode.
   phonePath: 'db' | 'memory'
   // Reserve cells the dead-man may hold in db at once, fleet-wide; absent trips with no limit.
   deadManTripSlots?: number
@@ -37,7 +37,7 @@ export const CELL_FLAG_DEFAULTS: CellFlags = {
 export const READ_TIMEOUT_MARGIN_MIN_MS = 1_000
 export const READ_TIMEOUT_MARGIN_MAX_MS = 60_000
 
-// Until E-pre measures each cell's accept rate (S3 §4.2).
+// Until each cell's accept rate is measured.
 export function defaultIntakePerSec(region: string | undefined): number {
   return region === 'asia-east2' ? 2 : 5
 }
@@ -79,8 +79,9 @@ export function supportedCellFlags(): Record<string, SupportedCellFlag> {
     while (inner instanceof z.ZodDefault || inner instanceof z.ZodOptional) {
       inner = inner instanceof z.ZodDefault ? inner.removeDefault() : inner.unwrap()
     }
-    if (inner instanceof z.ZodBoolean) supported[key] = { type: 'boolean' }
-    else if (inner instanceof z.ZodEnum) {
+    if (inner instanceof z.ZodBoolean) {
+      supported[key] = { type: 'boolean' }
+    } else if (inner instanceof z.ZodEnum) {
       const unoffered = UNOFFERED_FLAG_VALUES[key] ?? []
       supported[key] = {
         type: 'enum',
@@ -88,8 +89,7 @@ export function supportedCellFlags(): Record<string, SupportedCellFlag> {
           (value): value is string => typeof value === 'string' && !unoffered.includes(value)
         )
       }
-    }
-    else if (inner instanceof z.ZodNumber) {
+    } else if (inner instanceof z.ZodNumber) {
       supported[key] = {
         type: 'number',
         ...(inner.minValue === null ? {} : { min: inner.minValue }),
@@ -113,11 +113,15 @@ export function cellFlagParser(cellId: string): ControlFlagParse<CellFlags> {
   })
   return (body) => {
     const parsed = ObjectSchema.safeParse(body)
-    if (!parsed.success) return null
+    if (!parsed.success) {
+      return null
+    }
     const named = body !== null && typeof body === 'object' && 'flags' in body ? body.flags : {}
     const ignoredKeys =
       named !== null && typeof named === 'object'
-        ? Object.keys(named).filter((key) => !KNOWN_FLAG_KEYS.has(key)).sort()
+        ? Object.keys(named)
+            .filter((key) => !KNOWN_FLAG_KEYS.has(key))
+            .sort()
         : []
     return { flags: parsed.data.flags, ignoredKeys }
   }

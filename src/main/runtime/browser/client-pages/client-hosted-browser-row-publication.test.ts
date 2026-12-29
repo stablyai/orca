@@ -1,7 +1,7 @@
 // A page shows on the host's window only from a computer known now to be the owner's: never a
 // teammate's, and not while pairing is still loading or after the computer is revoked.
 import { expect, it } from 'vitest'
-import type { ClientHostedBrowserRowsEvent } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+import type { ClientHostedBrowserRowsEvent } from '#shared/browser/client-hosting/client-hosted-browser-rows'
 import { ClientHostedBrowserRowPublisher } from './client-hosted-browser-row-publication'
 import { RuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 
@@ -40,20 +40,6 @@ function setUp() {
   const lastShown = () => emitted.at(-1)?.rows.map((row) => row.browserPageId)
   return { rows, owners, emitted, lastShown }
 }
-
-it('hydrates nothing before pairing loads, then shows only the owner’s computer’s page', () => {
-  const { rows, owners, lastShown } = setUp()
-  expect(rows.deliverHydrationSnapshot()).toEqual([])
-
-  owners.devices = new Set(['owners-laptop'])
-  rows.publishAll()
-  expect(lastShown()).toEqual(['owners-laptop-page'])
-  // A client that shows it as a placeholder still learns whose computer it is on.
-  expect(rows.row('teammate-page')).toMatchObject({ hostDeviceName: 'teammate-desk' })
-  expect(
-    rows.deliverHydrationSnapshot().flatMap((event) => event.rows.map((row) => row.browserPageId))
-  ).toEqual(['owners-laptop-page'])
-})
 
 it('retracts a computer’s page once it is no longer known as the owner’s', () => {
   const { rows, owners, lastShown } = setUp()

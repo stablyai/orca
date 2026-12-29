@@ -1,3 +1,4 @@
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type {
   MessagePriority,
@@ -32,19 +33,18 @@ import {
   prepareSentSessionRequest,
   type CapturedSentSessionRequest
 } from './sent-session-request-journal'
-import { stageSentSessionRequest } from './sent-session-request-recovery'
+import { stageSentSessionRequest, type FinishPublication } from './sent-session-request-recovery'
 import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 import type { z } from 'zod'
 
-type SendParamsInput = z.infer<typeof SendParams>
-
 export function sendPointToPointMessage(args: {
-  params: SendParamsInput
+  params: z.infer<typeof SendParams>
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   from: string
   to: string
   dispatchId: string | undefined
+  redirectedDispatchId: string | undefined
   messageRunId: string | undefined
   senderPaneKey: string | undefined
   legacyCoordinatorRunId: string | undefined
@@ -59,30 +59,29 @@ export function sendPointToPointMessage(args: {
   withSendWarnings: SendReceipt
   /** Links the stored mail to the group member's room turn that sent it. */
   bindGroupMail: (messageId: string) => void
-}): { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> } {
+}): { receipt: OrchestrationSendResult; finishPublication?: FinishPublication } {
   const { params, runtime, db, from, to, dispatchId, messageRunId, senderPaneKey } = args
   const {
     legacyCoordinatorRunId,
     resolveProcessIncarnation,
-    revalidateLegacyCoordinator,
     recordMutationReceipt,
     markWorkerDoneMutationEffectFree,
     sentSessionRequest,
     mutationReceiptKey,
     withSendWarnings
   } = args
-  revalidateLegacyCoordinator?.()
+  args.revalidateLegacyCoordinator?.()
   const messageType = (params.type ?? 'status') as MessageType
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined
   const commitMessage = (): {
-    receipt: object
+    receipt: OrchestrationSendResult
     nudge: () => void
     notificationId?: string
-    finishPublication?: (receipt: unknown) => Promise<unknown>
+    finishPublication?: FinishPublication
   } => {
-    const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
+    const dispatch = dispatchId ? db.dispatches.getDispatchContextById(dispatchId) : undefined
     const quotedTaskId = parseMessageTaskId(params.payload)
     // A report names its Task by its Dispatch; an earlier Task of the follow-up chain is relabelled before anything reads it.
     const staleTaskId =
@@ -112,11 +111,12 @@ export function sendPointToPointMessage(args: {
     const senderDispatchId =
       dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined
     const deliveryRun = messageRunId ?? legacyCoordinatorRunId
-    const msg = db.insertMessage({
+    const msg = db.messages.insertMessage({
       from,
       to,
       // Keep the chat the sender addressed before routing to the Run or Dispatch mailbox.
       addressedSession: parseOrcaSessionAddress(params.to) ?? undefined,
+      redirectedDispatchId: args.redirectedDispatchId,
       subject: params.subject,
       body: params.body,
       type: messageType,
@@ -147,11 +147,11 @@ export function sendPointToPointMessage(args: {
       })
       if (refusal) {
         const rejection =
-          db.convertLifecycleMessageToRejection(msg.id, refusal.code, refusal.reason) ?? msg
+          db.inbox.convertLifecycleMessageToRejection(msg.id, refusal.code, refusal.reason) ?? msg
         const receipt = withReportWarnings({
           message: exposeMessage(rejection),
           lifecycle: {
-            action: 'rejected',
+            action: 'rejected' as const,
             code: refusal.code,
             reason: refusal.reason
           }
@@ -159,12 +159,12 @@ export function sendPointToPointMessage(args: {
         // No Dispatch means no coordinator can act on it; mark it read and record the receipt
         // directly, since recordReceiptForPostCommitNudge would default a replay nudge.
         if (!dispatch) {
-          db.markAsRead([msg.id], { kind: 'orca' })
+          db.inbox.markAsRead([msg.id], { kind: 'orca' })
           recordMutationReceipt?.(receipt)
           return { receipt, nudge: () => undefined }
         }
         return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-          runtime.notifyMessageArrived(rejection.to_handle, rejection.type)
+          runtime.parts.mail.notifyMessageArrived(rejection.to_handle, rejection.type)
         )
       }
     }
@@ -180,13 +180,13 @@ export function sendPointToPointMessage(args: {
         )
       }
       if (reconciled.action === 'rejected') {
-        const rejection = db.getMessageById(msg.id) ?? msg
+        const rejection = db.inbox.getMessageById(msg.id) ?? msg
         const receipt = withReportWarnings({
           message: exposeMessage(rejection),
           lifecycle: reconciled
         })
         return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-          runtime.notifyMessageArrived(rejection.to_handle, rejection.type)
+          runtime.parts.mail.notifyMessageArrived(rejection.to_handle, rejection.type)
         )
       }
       const receipt = withReportWarnings(
@@ -201,13 +201,13 @@ export function sendPointToPointMessage(args: {
           : { message: exposeMessage(msg) }
       )
       return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-        runtime.notifyMessageArrived(msg.to_handle, msg.type)
+        runtime.parts.mail.notifyMessageArrived(msg.to_handle, msg.type)
       )
     }
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
     const publication = prepareSentSessionRequest(runtime, msg.to_handle, sentSessionRequest, msg)
     const staged = stageSentSessionRequest(db, mutationReceiptKey, publication)
-    const notify = () => runtime.notifyMessageArrived(msg.to_handle, msg.type)
+    const notify = () => runtime.parts.mail.notifyMessageArrived(msg.to_handle, msg.type)
     return {
       ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
         staged ? staged.notify(notify) : notify()
@@ -222,7 +222,7 @@ export function sendPointToPointMessage(args: {
   }
   const committed =
     messageType === 'worker_done'
-      ? db.commitWorkerDoneMessageMutation(commitMessage)
+      ? db.messages.commitMessageMutation(commitMessage)
       : commitMessage()
   if (params.interrupt) {
     // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
@@ -231,7 +231,7 @@ export function sendPointToPointMessage(args: {
       to,
       committed.nudge,
       (nudge) =>
-        runtime.interruptTerminalWorkerAndNudge(
+        runtime.parts.workers.interruptTerminalWorkerAndNudge(
           { addressed: params.to ?? to, mailbox: to, takenByWaiter: args.takenByWaiter },
           nudge
         ),
@@ -250,7 +250,7 @@ type LifecycleRefusal = {
 
 function lifecycleRefusal(args: {
   db: OrchestrationDb
-  dispatch: ReturnType<OrchestrationDb['getDispatchContextById']>
+  dispatch: ReturnType<OrchestrationDb['dispatches']['getDispatchContextById']>
   from: string
   paneKey: string | undefined
   processIncarnation: string | undefined
@@ -292,10 +292,10 @@ function lifecycleRefusal(args: {
   const refusal = workerReportRefusal({
     dispatchId: dispatch.id,
     from,
-    workerState: db.getWorkerDispatch(dispatch.id)?.state,
+    workerState: db.workerDispatches.getWorkerDispatch(dispatch.id)?.state,
     processCurrent:
       !dispatch.process_incarnation ||
-      db.isDispatchProcessCurrent({
+      db.workerStops.isDispatchProcessCurrent({
         dispatchId: dispatch.id,
         paneKey: paneKey ?? null,
         processIncarnation: processIncarnation ?? null
@@ -305,7 +305,7 @@ function lifecycleRefusal(args: {
     return refusal
   }
   return !coordinatorMutation ||
-    db.isDispatchMessageSender({ dispatchId: dispatch.id, handle: from, paneKey })
+    db.dispatchLookup.isDispatchMessageSender({ dispatchId: dispatch.id, handle: from, paneKey })
     ? null
     : {
         code: 'sender_not_assignee',

@@ -126,7 +126,7 @@ export type MobileWebShellBridgeArgs = {
   onPagePainted: () => void
   // Document resets explicitly publish false so retired pages cannot retain Back.
   onPageBackClaim: (claimed: boolean) => void
-  onPageLocation: (href: string) => void
+  onPageLocation: (href: string, trail?: string[]) => void
   onPageSwapSafe: (safe: boolean, round: number) => void
   /** The page shows a terminal with its key row, or stopped; false again on each new document. */
   onTerminalKeyRailClaim: (
@@ -135,7 +135,7 @@ export type MobileWebShellBridgeArgs = {
     toolbar?: BridgeTerminalToolbar
   ) => void
   onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
-  /** The page applied a one-shot route param and asks for it to be erased (ruling 34). */
+  /** The page applied a one-shot route param and asks for it to be erased. */
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
   onRouteRefused: (issue: string) => void
   onBinaryFramesDropped: (total: number) => void
@@ -151,7 +151,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
   const hostRef = useRef<MountedHost | null>(null)
   // Preserve Back across same-document client rebuilds, stamped by session so the next document cannot inherit it.
   const establishedBackRef = useRef<EstablishedBack | null>(null)
-  // Hold fresh props in a ref so renders cannot rebuild the host and settle pending work; paneKey updates publish init without remounting (ruling 33.1).
+  // Hold fresh props in a ref so renders cannot rebuild the host and settle pending work; paneKey updates publish init without remounting.
   const argsRef = useRef(args)
   // Read identity lazily without rebuilding a live host just to refresh a string.
   const clientIdRef = useRef(clientId)

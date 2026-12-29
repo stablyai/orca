@@ -1,7 +1,7 @@
 // Custom server: one field takes a URL, a start command, an mcpServers block or `mcp add` lines. The
 // host reads it (the phone ships no parser): a preview names what it found, and Add sends the text.
 // A plain URL can carry headers, kept as names once saved.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react-native'
 import { botToolNameFrom, freeBotToolName } from '../../../src/shared/bot-tools'
 import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
@@ -14,6 +14,7 @@ import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame
 import { spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { toolChangeErrorText } from '../bots/core/bot-failure-message'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
 import { mcpServerAdd, mcpServerPreviewPaste, type PhoneMcpServer } from './mcp-server-operations'
 
@@ -27,7 +28,6 @@ export type McpCustomPreset = {
 type Header = { id: string; key: string; value: string; prefix?: string }
 type Preview = { name: string; transport: 'http' | 'command'; detail: string }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const PREVIEW_DELAY_MS = 250
 
 /** What the host reads in the paste, once typing pauses; null until it answers for this text. */
@@ -63,6 +63,7 @@ export function MobileMcpCustomServerPage(props: {
   online: boolean
   banner?: ReactNode
   onCancel: () => void
+  onUnsavedChange: (unsaved: boolean) => void
   onAdded: (servers: PhoneMcpServer[]) => void
 }) {
   const t = useMobileTranslation()
@@ -79,6 +80,7 @@ export function MobileMcpCustomServerPage(props: {
   )
   // The headers page, then one header on it (null index: a new one).
   const [editing, setEditing] = useState<{ index: number | null } | 'list' | null>(null)
+  const [headerEdited, setHeaderEdited] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useBackClaim(() => {
@@ -91,8 +93,17 @@ export function MobileMcpCustomServerPage(props: {
     }
     return true
   })
+  const { onUnsavedChange, preset, taken } = props
+  const presetKeys = (preset?.headers ?? []).map((header) => header.key)
+  const unsaved =
+    headerEdited ||
+    (source !== '' && source !== (preset?.source ?? '')) ||
+    headers.some(({ key, value }) => value !== '' || !presetKeys.includes(key))
+  useLayoutEffect(() => {
+    onUnsavedChange(unsaved)
+    return () => onUnsavedChange(false)
+  }, [onUnsavedChange, unsaved])
   const typed = source.trim()
-  const { preset, taken } = props
   const servers = usePastePreview(props.client, typed) ?? []
   const one = servers.length === 1 ? servers[0] : null
   // Headers go with a plain URL; a pasted block carries its own.
@@ -142,7 +153,7 @@ export function MobileMcpCustomServerPage(props: {
       })
       .catch((caught: unknown) => {
         setSaving(false)
-        setError(messageOf(caught))
+        setError(toolChangeErrorText(caught))
       })
   }
   const back = {
@@ -155,6 +166,7 @@ export function MobileMcpCustomServerPage(props: {
     const prefixLabel = row?.prefix?.trim()
     return (
       <MobileBotToolValuePage
+        onUnsavedChange={setHeaderEdited}
         title={t('mcpServers.header', 'Header')}
         initial={[row?.key ?? '', row?.value ?? '']}
         fields={() => [

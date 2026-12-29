@@ -11,7 +11,7 @@ import {
 import {
   BOT_REQUEST_DROP_REASONS,
   type BotRequestNoticeWhy
-} from '../../../../../bots/bot-request-view'
+} from '../../../../../bots/requests/bot-request-view'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
 
 type FailureWords = {
@@ -77,15 +77,15 @@ export async function botQuestionNotices(
   messageIds: readonly string[],
   readChat?: ChatStateReader
 ): Promise<QuestionNoticeWriter> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   await ensureSenderRecords(
     runtime,
-    messageIds.map((id) => db.getMessageById(id))
+    messageIds.map((id) => db.inbox.getMessageById(id))
   )
   const words = await noticeWords(taker, readChat)
   const outcome = taker.startsWith('dropped:') ? 'dropped' : 'unanswered'
   return ({ messageId }) => {
-    const message = db.getMessageById(messageId)
+    const message = db.inbox.getMessageById(messageId)
     if (!message) {
       return 'told'
     }

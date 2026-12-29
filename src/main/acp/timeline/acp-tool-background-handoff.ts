@@ -1,13 +1,10 @@
 // Tracks ACP tool calls handed off to background tasks (either in-turn or at turn end).
 
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type {
-  ProviderTimelineEvent,
-  ProviderTimelineJoin
-} from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import { AcpBackgroundTaskAliases } from './acp-background-task-aliases'
 import {
   parseBackgroundCommand,
   PendingAgentTaskKills,
@@ -24,6 +21,8 @@ export { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS }
 export type AcpToolBackgroundOptions = {
   executeOnly?: boolean
   include?: (call: { name: string }) => boolean
+  /** Calls it refuses close without a task. */
+  detaches?: (call: { name: string }) => boolean
   liveInTurn?: boolean
   liveExecuteOnly?: boolean
   unverifiable?: boolean
@@ -37,17 +36,14 @@ export class AcpToolBackgroundHandoff {
   private readonly active = new Map<string, ActiveBackgroundedCall>()
   // Kept after settlement: the row is still Orca's inference, and settled verdicts latch.
   private readonly settled = new BoundedMap<string, SettledBackgroundedCall>({ maxEntries: 128 })
-  /** Maps external background ids (e.g. OpenCode shellID) to handed-off call ids; active never evict. */
-  private readonly aliases = new Map<string, string>()
-  private readonly settledAliases = new BoundedMap<string, string>({ maxEntries: 128 })
+  private readonly aliases = new AcpBackgroundTaskAliases()
   private readonly agentKills = new PendingAgentTaskKills()
 
-  /** Close a running call as launched and record its matching background task. */
+  /** Record the background task that continues a call closed as launched. */
   handoff(
     callId: string,
     body: AgentJournalToolCallItem,
     input: unknown,
-    join: ProviderTimelineJoin,
     options?: {
       turn?: string
       liveInTurn?: boolean
@@ -55,7 +51,7 @@ export class AcpToolBackgroundHandoff {
       startedAt?: number
       at?: number
     }
-  ): { event: ProviderTimelineEvent; task: AcpBackgroundTaskUpdate } {
+  ): AcpBackgroundTaskUpdate {
     const command = parseBackgroundCommand(input)
     const fallbackKind: 'command' | 'unknown' = command ? 'command' : 'unknown'
     const baseTask = {
@@ -64,12 +60,6 @@ export class AcpToolBackgroundHandoff {
       fallbackLabel: command ?? body.name,
       fallbackKind,
       ...(options?.startedAt === undefined ? {} : { startedAt: options.startedAt })
-    }
-    const event: ProviderTimelineEvent = {
-      type: 'item.close',
-      item: `tool:${callId}`,
-      body: { ...body, input, state: 'completed' },
-      join: { ...join, scopeItems: [`tool:${callId}`] }
     }
     if (options?.unverifiable === true) {
       const now = options.at ?? Date.now()
@@ -87,7 +77,7 @@ export class AcpToolBackgroundHandoff {
         liveInTurn: false,
         holdUntil: now + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
-      return { event, task }
+      return task
     }
     const liveInTurn = options?.liveInTurn === true
     const at = options?.at ?? Date.now()
@@ -101,7 +91,7 @@ export class AcpToolBackgroundHandoff {
             holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
           }
     )
-    return { event, task: { ...baseTask, state: 'working' } }
+    return { ...baseTask, state: 'working' }
   }
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
@@ -142,18 +132,9 @@ export class AcpToolBackgroundHandoff {
     return this.pruneExpiredUnverified(now)
   }
 
-  private retireAliases(taskId: string): void {
-    for (const [ext, target] of this.aliases) {
-      if (target === taskId) {
-        this.aliases.delete(ext)
-        this.settledAliases.set(ext, target)
-      }
-    }
-  }
-
   private settleTask(taskId: string, update: AcpBackgroundTaskUpdate, liveInTurn: boolean): void {
     this.active.delete(taskId)
-    this.retireAliases(taskId)
+    this.aliases.retire(taskId, update.state === 'unverifiable')
     this.settled.set(taskId, { state: 'settled', update, liveInTurn })
   }
 
@@ -171,15 +152,14 @@ export class AcpToolBackgroundHandoff {
     }
   }
 
-  alias = (externalId: string): string | undefined =>
-    this.aliases.get(externalId) ?? this.settledAliases.peek(externalId)
+  alias = (externalId: string): string | undefined => this.aliases.resolve(externalId)
 
   /** Record external settlement (e.g. reactive wake or shell receipt) so late call frames stay consistent. */
-  settleExternal(update: AcpBackgroundTaskUpdate): void {
+  settleExternal(update: AcpBackgroundTaskUpdate, aliased = false): void {
     const latched = this.settled.get(update.taskId)
     const active = this.active.get(update.taskId)
     if (
-      (!active && !latched) ||
+      (!active && !latched && !aliased) ||
       (latched && latched.update.state !== 'unverifiable') ||
       (update.state === 'unverifiable' && active?.state === 'unverifiable')
     ) {
@@ -230,7 +210,7 @@ export class AcpToolBackgroundHandoff {
         return latched.update
       }
       if (runningId) {
-        this.aliases.set(runningId, normalized.toolCallId)
+        this.aliases.link(runningId, normalized.toolCallId)
         if (held?.state === 'running' && !held.liveInTurn) {
           const { holdUntil: _expired, ...rest } = held
           this.active.set(normalized.toolCallId, { ...rest, liveInTurn: true })
@@ -333,7 +313,6 @@ export class AcpToolBackgroundHandoff {
     this.active.clear()
     this.settled.clear()
     this.aliases.clear()
-    this.settledAliases.clear()
     this.agentKills.reset()
   }
 }

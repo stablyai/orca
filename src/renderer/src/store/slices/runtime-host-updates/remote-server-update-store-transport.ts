@@ -1,5 +1,7 @@
 import type { AppState } from '../../types'
-import type { RemoteServerUpdaterSnapshot } from '../../../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
@@ -18,7 +20,9 @@ import {
 import {
   forceUpdateMessage,
   managedServerOutcomeLabel
-} from '@/components/settings/runtime-environments/managed-servers/managed-server-copy'
+} from '@/runtime/hosts/updates/managed-server-copy'
+
+type UpdaterMethod = Extract<TypedReplyMethod, `updater.${string}`>
 
 /**
  * With `pairings`, the host refuses updater calls for a server re-paired since they were read.
@@ -36,13 +40,13 @@ export function createTransport(
     }
     return window.api.runtimeEnvironments
   }
-  const callUpdater = async <TResult>(
+  const callUpdater = async <Method extends UpdaterMethod>(
     environmentId: string,
-    method: string,
-    params?: unknown,
+    method: Method,
+    params?: RpcSendParams<Method>,
     timeoutMs = 15_000,
     pinRuntimeId?: string
-  ): Promise<TResult> => {
+  ): Promise<RpcResultByMethod[Method]> => {
     try {
       return await host()
         .call({
@@ -53,7 +57,10 @@ export function createTransport(
           expectedEnvironmentPairingRevision: pairings?.get(environmentId),
           ...(pinRuntimeId ? { expectedEnvironmentRuntimeId: pinRuntimeId } : {})
         })
-        .then((response) => unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>))
+        .then((response) =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge answers `unknown`; the host replies to this method with its RpcResultByMethod row.
+          unwrapRuntimeRpcResult(response as RuntimeRpcResponse<RpcResultByMethod[Method]>)
+        )
     } catch (error) {
       if (
         pinRuntimeId &&
@@ -75,24 +82,20 @@ export function createTransport(
       throw new Error(readIpcErrorDetail(error) ?? String(error))
     }
   }
-  const callPinned = <TResult>(environmentId: string, method: string, params?: unknown) =>
-    callUpdater<TResult>(environmentId, method, params, undefined, expectedRuntimeId)
+  const callPinned = <Method extends UpdaterMethod>(
+    environmentId: string,
+    method: Method,
+    params?: RpcSendParams<Method>
+  ) => callUpdater(environmentId, method, params, undefined, expectedRuntimeId)
   return {
     getRuntimeStatus: async (environmentId, timeoutMs, options) =>
       host()
         .getStatus({ selector: environmentId, timeoutMs, ...options })
         .then((response) => unwrapRuntimeRpcResult<RuntimeStatus>(response)),
     getUpdaterStatus: (environmentId, timeoutMs) =>
-      callUpdater<RemoteServerUpdaterSnapshot>(
-        environmentId,
-        'updater.getStatus',
-        undefined,
-        timeoutMs
-      ),
-    check: (environmentId, options) =>
-      callPinned<RemoteServerUpdaterSnapshot>(environmentId, 'updater.check', options),
-    download: (environmentId) =>
-      callPinned<RemoteServerUpdaterSnapshot>(environmentId, 'updater.download'),
+      callUpdater(environmentId, 'updater.getStatus', undefined, timeoutMs),
+    check: (environmentId, options) => callPinned(environmentId, 'updater.check', options),
+    download: (environmentId) => callPinned(environmentId, 'updater.download'),
     install: (environmentId, options) => callPinned(environmentId, 'updater.install', options),
     wait: (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds)),
     describeError: remoteServerUpdateErrorMessage,

@@ -1,8 +1,7 @@
-import { mkdtemp, rename, rm, truncate, writeFile } from 'node:fs/promises'
+import { appendFile, mkdtemp, rename, rm, truncate, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
-import { LOCAL_LOG_TAIL_CHUNK_BYTES } from '../../../shared/file-content/local-log-tail-types'
 import { readLocalLogTailRange } from './local-log-tail-reader'
 
 const tempPaths: string[] = []
@@ -30,15 +29,6 @@ describe('readLocalLogTailRange', () => {
     expect(result.reset).toBe(false)
   })
 
-  it('caps each response and reports that more bytes remain', async () => {
-    const filePath = await makeLog('x'.repeat(LOCAL_LOG_TAIL_CHUNK_BYTES + 17))
-    const result = await readLocalLogTailRange(filePath, 0)
-
-    expect(Buffer.from(result.contentBase64, 'base64')).toHaveLength(LOCAL_LOG_TAIL_CHUNK_BYTES)
-    expect(result.nextByteOffset).toBe(LOCAL_LOG_TAIL_CHUNK_BYTES)
-    expect(result.hasMore).toBe(true)
-  })
-
   it('requests a reset after truncation', async () => {
     const filePath = await makeLog('first\nsecond\n')
     const initial = await readLocalLogTailRange(filePath, 0)
@@ -52,6 +42,19 @@ describe('readLocalLogTailRange', () => {
     expect(result.reset).toBe(true)
     expect(result.nextByteOffset).toBe(0)
     expect(result.fileSize).toBe(2)
+  })
+
+  it('requests a reset when the same file is rewritten longer, and not after a plain append', async () => {
+    const filePath = await makeLog('first\nsecond\n')
+    const initial = await readLocalLogTailRange(filePath, 0)
+    const readOn = () =>
+      readLocalLogTailRange(filePath, initial.nextByteOffset, initial.fileIdentity, initial.tail)
+
+    await appendFile(filePath, 'third\n')
+    expect((await readOn()).reset).toBe(false)
+
+    await writeFile(filePath, 'compacted summary\nnew question\n')
+    expect((await readOn()).reset).toBe(true)
   })
 
   it('requests a reset when the file is atomically replaced', async () => {

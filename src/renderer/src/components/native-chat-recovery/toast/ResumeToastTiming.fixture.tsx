@@ -33,17 +33,14 @@ function Report({ id }: { id: string }): React.JSX.Element {
     toast.dismiss(id)
   }, [id])
   const root = useRef<HTMLDivElement>(null)
-  const { onDetailsOpened } = useResumeToastAutoDismiss(true, close, root)
+  useResumeToastAutoDismiss(true, close, root)
   return (
     <div ref={root}>
       <NativeChatResumeToast
         view={view}
-        listedAt={1}
         nameFor={(_id, fallback) => fallback}
         onResume={noop}
-        onRowAction={noop}
-        onOpenSettings={noop}
-        onDetailsOpened={onDetailsOpened}
+        onOpen={noop}
         onClose={close}
       />
     </div>
@@ -74,7 +71,7 @@ function Timing(): React.JSX.Element {
 const render = (): React.JSX.Element => <Timing />
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const reportShown = (frame: HTMLElement): boolean =>
-  frame.querySelector('[role=status]')?.textContent?.includes('Resumed 20 agents') === true
+  frame.querySelector('[role=status]')?.textContent?.includes('20 agents resumed') === true
 
 function expectReport(frame: HTMLElement, shown: boolean, why: string): void {
   if (reportShown(frame) !== shown) {

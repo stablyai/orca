@@ -1,5 +1,10 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import type { Page } from '@stablyai/playwright-test'
+import {
+  filterUserWslDistros,
+  parseWslDistros
+} from '../../../../src/main/wsl/discovery/wsl-distro-list-output'
 import { buildWslExecArgs } from '../../../../src/shared/shell/wsl/wsl-login-shell-command'
 
 /** A WSL-only path makes the stub marker proof that the pane ran in the distro. */
@@ -41,7 +46,7 @@ const BACKUP_EXISTING_STUB_SCRIPT =
 // The marker is written first so stale-lock recovery only removes a stub this helper wrote.
 const STAGE_SCRIPT =
   `mkdir -p /usr/local/bin && : > ${WSL_STUB_STAGED_MARKER} && ` +
-  `printf '#!/bin/sh\\nif [ "$1" = app-server ]; then echo "error: unrecognized subcommand app-server" >&2; exit 2; fi\\necho GOLDEN_STUB_AGENT_READY\\nexec sleep 3600\\n' > ${WSL_STUB_PATH} && ` +
+  `printf '#!/bin/sh\\ncase " $* " in *" app-server "*) echo "error: unrecognized subcommand app-server" >&2; exit 2;; esac\\necho GOLDEN_STUB_AGENT_READY\\nexec sleep 3600\\n' > ${WSL_STUB_PATH} && ` +
   `chmod 0755 ${WSL_STUB_PATH}`
 
 // The marker is written before the link so a crashed run over-reports rather than leaks a link.
@@ -77,12 +82,59 @@ function runInWslAsRoot(distro: string, script: string): string {
   )
 }
 
+/** The distro Orca will list first, read without Orca; none on a computer without WSL. */
+function readFirstWslDistro(): string | undefined {
+  try {
+    const list = execFileSync('wsl.exe', ['--list', '--quiet'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true
+    })
+    // UTF-16, unless WSL_UTF8 is set.
+    const text = list.toString(list.includes(0) ? 'utf16le' : 'utf8')
+    return filterUserWslDistros(parseWslDistros(text))[0]
+  } catch {
+    return undefined
+  }
+}
+
+/** Starts the distro the test will use and keeps it up until the returned call. */
+export async function keepFirstWslDistroRunning(): Promise<() => Promise<void>> {
+  const distro = readFirstWslDistro()
+  if (!distro) {
+    return async () => {}
+  }
+  // Closing its input ends the guest process, so the distro may stop again.
+  const guest = spawn(
+    'wsl.exe',
+    buildWslExecArgs(distro, ['sh', '-c', 'echo up; exec cat >/dev/null']),
+    // Longer than the test may take, so a stuck wsl.exe ends too.
+    { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, timeout: 150_000 }
+  )
+  const ended = new Promise<void>((resolve) => {
+    guest.once('error', () => resolve())
+    guest.once('close', () => resolve())
+  })
+  guest.stdin.on('error', () => {})
+  const isUp = await Promise.race([once(guest.stdout, 'data').then(() => true), ended])
+  console.log(`[e2e] ${distro} ${isUp ? 'is up before the app' : 'did not start'}`)
+  return async () => {
+    guest.stdin.end()
+    await ended
+  }
+}
+
 export async function getFirstWslDistro(page: Page): Promise<string | null> {
-  const wsl = await page.evaluate(async () => ({
-    available: await window.api.wsl.isAvailable(),
-    distros: await window.api.wsl.listDistros()
-  }))
-  return wsl.available ? (wsl.distros[0] ?? null) : null
+  const [available, distros] = await page.evaluate(() =>
+    Promise.all([
+      window.api.runtime.call({ method: 'host.wsl.isAvailable' }),
+      window.api.runtime.call({ method: 'host.wsl.listDistros' })
+    ])
+  )
+  if (!available.ok || !distros.ok) {
+    throw new Error('This computer did not say which WSL distros it has')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: host.wsl.listDistros answers string[].
+  return available.result === true ? ((distros.result as string[])[0] ?? null) : null
 }
 
 export type WslGoldenStubAgentStage = {

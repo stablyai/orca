@@ -1,19 +1,32 @@
 import { createHash } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { dirname, join, resolve as resolvePath } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { envWithPathRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  getSystemCodexHomePath,
+  resolveOrcaManagedCodexHomePath
+} from '../../configuration/homes/codex-home-paths'
 import {
   getTomlSections,
   isRuntimeProjectTomlSection,
   joinTomlBlocks
 } from '../../configuration/toml/config-toml-runtime-owned-sections'
+import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
 import { findProjectTrustLevelEntries } from '../../trust/toml/config-toml-project-trust-level'
+import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
+import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 
-let lastConfig: { raw: string; digest: string } | undefined
+const configDigestCache = new BoundedMap<string, string>({ maxEntries: 8 })
 
 export function isolatedCatalogConfigDigest(bytes: Buffer): string {
   const raw = createHash('sha256').update(bytes).digest('hex')
-  if (lastConfig?.raw === raw) {
-    return lastConfig.digest
+  const cached = configDigestCache.get(raw)
+  if (cached !== undefined) {
+    return cached
   }
   try {
     const config = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
@@ -41,7 +54,7 @@ export function isolatedCatalogConfigDigest(bytes: Buffer): string {
       }
     }
     const digest = createHash('sha256').update(joinTomlBlocks(blocks)).digest('hex')
-    lastConfig = { raw, digest }
+    configDigestCache.set(raw, digest)
     return digest
   } catch {
     return raw
@@ -63,4 +76,84 @@ export async function codexProjectConfigIsolationArgs(dir: string): Promise<stri
     .map((folder) => `${JSON.stringify(folder)}={trust_level="untrusted"}`)
     .join(',')
   return ['-c', `projects={${table}}`]
+}
+
+export async function createCodexCatalogInputStamper(input: {
+  command: string
+  prefixArgs: readonly string[]
+  cwd?: string
+  listIn?: string
+  launchDirectory?: string
+  env: Record<string, string>
+  environment?: NodeJS.ProcessEnv
+  accountHomePath: string
+  accountKind?: string
+}) {
+  const { accountHomePath } = input
+  const isSharedMirror =
+    normalizeRuntimePathForComparison(accountHomePath) ===
+    normalizeRuntimePathForComparison(resolveOrcaManagedCodexHomePath())
+  const isManagedAccount = !isSharedMirror && input.accountKind === 'managed'
+  const systemHome = getSystemCodexHomePath()
+  const systemConfigPath = join(
+    isSharedMirror || isManagedAccount ? systemHome : accountHomePath,
+    'config.toml'
+  )
+  const configFiles = isManagedAccount
+    ? [...new Set([systemConfigPath, join(accountHomePath, 'config.toml')])]
+    : [systemConfigPath]
+  const stampEnv = input.launchDirectory
+    ? envWithPathRelativeTo(input.env, input.launchDirectory)
+    : input.env
+  const credentialFiles = (
+    isSharedMirror ? [...new Set([systemHome, accountHomePath])] : [accountHomePath]
+  ).map((home) => join(home, 'auth.json'))
+  const compute = async (): Promise<{ stamp: string; systemConfig: Buffer | null }> => {
+    let systemConfig: Buffer | null = null
+    const stamp = await agentModelCatalogInputStamp({
+      command: input.command,
+      prefixArgs: input.prefixArgs,
+      cwd: input.listIn ?? process.cwd(),
+      env: stampEnv,
+      configFiles,
+      ...(input.cwd && input.listIn === input.cwd
+        ? { configDigest: isolatedCatalogConfigDigest }
+        : {}),
+      onConfigFileRead: (file, bytes) => {
+        if (file === systemConfigPath) {
+          systemConfig = bytes
+        }
+      },
+      // Codex resolves model_catalog_json against config.toml's folder (~ is profile on Windows).
+      referencedFileFor: (bytes, file) => {
+        const path = readCodexTopLevelString(bytes.toString('utf8'), 'model_catalog_json')
+        const home =
+          process.platform === 'win32' ? homedir() : (input.environment?.HOME ?? homedir())
+        return path ? resolvePath(dirname(file), expandLeadingHomePath(path, home)) : undefined
+      },
+      credentialFiles,
+      inspectInstallPackage: true
+    })
+    return { stamp, systemConfig }
+  }
+  const initial = await compute()
+  return {
+    isManagedAccount,
+    initialStamp: initial.stamp,
+    stampAfterPrepare: async (): Promise<string | null> => {
+      const next = await compute()
+      if (initial.systemConfig === null && next.systemConfig === null) {
+        const present = await stat(systemConfigPath).then(
+          () => true,
+          (error: NodeJS.ErrnoException) => error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR'
+        )
+        return present ? null : next.stamp
+      }
+      const unchanged =
+        initial.systemConfig !== null &&
+        next.systemConfig !== null &&
+        initial.systemConfig.equals(next.systemConfig)
+      return unchanged ? next.stamp : null
+    }
+  }
 }
