@@ -148,8 +148,6 @@ it('ignores a nested shared link but blocks review creation for an untracked sib
 
   const options = { sharedLinks: { repoPath: primary, paths: [sharedPath] } }
   expect(await hasUncommittedChanges(repoPath, 'local', options)).toBe(false)
-  const primaryOptions = { sharedLinks: { repoPath, paths: [sharedPath] } }
-  expect(await hasUncommittedChanges(join(repoPath, '/'), 'local', primaryOptions)).toBe(true)
 
   writeFileSync(join(local, 'notes.txt'), 'user work')
   expect(await hasUncommittedChanges(repoPath, 'local', options)).toBe(true)

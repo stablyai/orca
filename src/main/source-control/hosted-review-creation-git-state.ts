@@ -31,7 +31,6 @@ import { resolveDefaultBaseRefViaExec } from '#shared/git/refs/git-default-base-
 import { readCachedRemoteVerbose } from '../git/remotes/remote-verbose-cache'
 import { isUnmappedRemoteBranch } from '../git/remotes/unmapped-remote-branch'
 import { getUpstreamStatus } from '../git/source-control/upstream/upstream'
-import { areWorktreePathsEqual } from '../git/worktrees/catalog/worktree-path-comparison'
 import {
   findExistingWorktreeSymlinkPaths,
   getSafeRelativePath
@@ -380,11 +379,7 @@ async function anyRecordIsUserDirt(
   options: HostedReviewExecutionOptions
 ): Promise<boolean> {
   const links = options.sharedLinks
-  if (
-    !links?.paths.length ||
-    areWorktreePathsEqual(worktreePath, links.repoPath) ||
-    records.some((record) => record.xy !== '??')
-  ) {
+  if (!links?.paths.length || records.some((record) => record.xy !== '??')) {
     return true
   }
   // Tracked or ignored links are absent from these rows and must not invalidate a clean sibling.
