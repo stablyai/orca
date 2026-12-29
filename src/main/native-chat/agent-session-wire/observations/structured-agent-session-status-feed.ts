@@ -7,7 +7,7 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal
 import { createStructuredAgentSessionStatusReader } from './structured-agent-session-status-reader'
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
-  structuredAgentSessionNamingSnapshot,
+  emitNamingSnapshot,
   notifyStructuredStatusObservers,
   notifyStructuredStatusPublication,
   type StatusFeedSession,
@@ -67,7 +67,7 @@ export class StructuredAgentSessionStatusFeed {
   subscribe(subscriber: StructuredAgentSessionStatusSubscriber): () => void {
     // Naming completion must be observable even if a held journal cannot be read.
     if (this.deps.namingActiveSessionIds || this.deps.listConversations) {
-      this.subscriptions.emit(subscriber, structuredAgentSessionNamingSnapshot(this.deps))
+      emitNamingSnapshot(this.deps, (e) => this.subscriptions.emit(subscriber, e))
     }
     // Reproject before registering: existing readers get changes; the new reader gets one snapshot.
     for (const [sessionId] of this.deps.sessions) {
@@ -142,7 +142,7 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Naming activity is published even when the chat has no retained status row. */
   publishConversationName(sessionId: string): void {
-    this.broadcast(structuredAgentSessionNamingSnapshot(this.deps, sessionId))
+    emitNamingSnapshot(this.deps, this.broadcast, sessionId)
     this.publishRecordNotes(sessionId)
   }
 
