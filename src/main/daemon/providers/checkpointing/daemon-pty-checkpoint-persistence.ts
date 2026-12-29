@@ -209,7 +209,7 @@ export class DaemonPtyCheckpointPersistence {
           : await this.buildDurableHistorySnapshot(sessionId, take.snapshot, take.drainedRecords, {
               isFirstTake: take.seq === 1,
               ...(opts.requireContinuityProof === true &&
-              !(take.seq === 1 && this.parts.needs.seededFromFiles.has(sessionId))
+              !(take.seq === 1 && this.parts.needs.seeded.has(sessionId))
                 ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
                 : {})
             })

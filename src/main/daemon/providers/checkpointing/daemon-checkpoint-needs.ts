@@ -9,8 +9,8 @@ export class CheckpointNeeds {
   readonly full = new Set<string>()
   readonly live = new Set<string>()
   readonly continuity = new Set<string>()
-  /** Running shells that began on the old rows the files hold; a first take has all their output since. */
-  readonly seededFromFiles = new Set<string>()
+  /** Running shells that began on their old rows; until a first take the files hold nothing newer. */
+  readonly seeded = new Set<string>()
   readonly lastFullAt = new Map<string, number>()
   /** Damaged tabs whose files a save has not replaced yet. */
   readonly sleptScreens = new Map<string, SleptScreen>()
@@ -31,7 +31,7 @@ export class CheckpointNeeds {
     this.full.delete(sessionId)
     this.live.delete(sessionId)
     this.continuity.delete(sessionId)
-    this.seededFromFiles.delete(sessionId)
+    this.seeded.delete(sessionId)
     this.lastFullAt.delete(sessionId)
     this.sleptScreens.delete(sessionId)
   }
@@ -45,7 +45,7 @@ export class CheckpointNeeds {
     this.full.clear()
     this.live.clear()
     this.continuity.clear()
-    this.seededFromFiles.clear()
+    this.seeded.clear()
     this.sleptScreens.clear()
   }
 }

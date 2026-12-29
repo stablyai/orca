@@ -312,7 +312,8 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     const unsaved = Array.from({ length: appDies ? 1500 : 0 }, (_row, i) => `NEW-${i}-`)
     print(unsaved.map((row) => `${row}\r\n`).join(''))
     if (appDies) {
-      await crashApp().spawn(pane)
+      // The app first attaches like this to a terminal that still runs.
+      await crashApp().spawn({ ...pane, attachOnly: true })
     }
     print('LATE-OUTPUT\r\n')
     // No snapshot first: reading one would itself save.

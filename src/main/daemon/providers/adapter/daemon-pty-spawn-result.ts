@@ -317,8 +317,8 @@ export class DaemonPtySpawnResult {
         // Prior adapters may have drained unpersisted records; prove continuity on the first compaction.
         needs.full.add(sessionId)
         needs.continuity.add(sessionId)
-        if (result.historySeeded === true && context.runningShellHistory) {
-          needs.seededFromFiles.add(sessionId)
+        if (result.historySeeded === true) {
+          needs.seeded.add(sessionId)
         }
         needs.lastFullAt.delete(sessionId)
       }
