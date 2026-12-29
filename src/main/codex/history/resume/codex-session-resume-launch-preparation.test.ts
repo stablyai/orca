@@ -138,6 +138,18 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
 }
 
 describe('R1490 real-start Codex resume routing', () => {
+  it('can finish a missing rollout lookup after account discovery goes offline', async () => {
+    const env = await setupSeededHomes({ automaticAccountSwitching: false })
+    await rm(env.rolloutA)
+    env.runtimeHome.getHostCodexHomePathsForSessionDiscovery = () => {
+      env.runtimeHome.getHostCodexHomePathsForSessionDiscovery = () => {
+        throw new Error('account storage offline')
+      }
+      return [env.homeA]
+    }
+    expect(await env.prepare(env.args)).toMatchObject({ outcome: 'fresh' })
+  })
+
   it('refuses a removed account on wake but moves shared history on explicit Restart', async () => {
     const env = await setupSeededHomes({ automaticAccountSwitching: false })
     await rename(join(env.homeA, 'sessions'), join(env.systemHome, 'sessions'))
