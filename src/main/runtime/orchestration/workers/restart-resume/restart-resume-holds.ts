@@ -8,7 +8,6 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import { noteQuestionEdge } from '../../db/messages/question-edges'
 import {
   isWorkerRestartResumeOpen,
-  offerClaimedWorkerRestart,
   rebindRestartedWorkerTerminal,
   type WorkerRestartResumeClaim
 } from '../../db/worker-dispatch/worker-restart-resume'
@@ -274,16 +273,15 @@ export abstract class RestartResumeHolds {
   /** New work was paused after an automatic resume claimed this worker: a person decides, as for
    *  one lost under the pause. A person's own Resume, and a replaced pane, go on. */
   private offerIfPaused(dispatchId: string, worker: HeldWorker): boolean {
-    const db = this.deps.getDb()
-    if (worker.answer || worker.replaced || this.deps.resumeWorkOnRestart() || !db) {
-      return false
-    }
-    const offered = offerClaimedWorkerRestart(db, dispatchId)
-    if (offered) {
-      this.deps.offersChanged()
-    }
-    return offered
+    return (
+      !worker.answer &&
+      !worker.replaced &&
+      !this.deps.resumeWorkOnRestart() &&
+      this.offer(dispatchId, true)
+    )
   }
+
+  protected abstract offer(dispatchId: string, givenBack?: boolean): boolean
 
   protected async bind(
     dispatchId: string,
