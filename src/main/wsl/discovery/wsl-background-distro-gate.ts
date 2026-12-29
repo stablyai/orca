@@ -36,6 +36,9 @@ export {
 
 // Background work must not boot stopped distros: old WSL idle-stop can erase VM-wide WSLInterop (microsoft/WSL#13885).
 
+// A burst of callers that name no start time shares one list this recent.
+const RUNNING_LIST_SHARE_MS = 1_000
+
 let unsubscribeStops: (() => void) | null = null
 let unsubscribeObserved: (() => void) | null = null
 
@@ -175,13 +178,17 @@ export async function settledWslRunningReadAnchor(
 ): Promise<number | undefined> {
   ensureStopSubscription()
   const floor = settledRunningFloor(distro)
+  if (startedAfter === undefined && floor === -Infinity) {
+    return undefined
+  }
   // Further ahead than a settle window is the wrong clock (say, Date.now()) and would never be reached.
+  // Unnamed: the floor alone would accept every list since that stop or wake, however old.
   const requested =
     startedAfter === undefined
-      ? undefined
+      ? performance.now() - RUNNING_LIST_SHARE_MS
       : Math.min(startedAfter, performance.now() + WSL_STOP_SETTLE_MS)
-  const anchor = floor === -Infinity ? requested : Math.max(requested ?? -Infinity, floor)
-  await sleepUntilPerformanceTime(anchor ?? -Infinity)
+  const anchor = Math.max(requested, floor)
+  await sleepUntilPerformanceTime(anchor)
   return anchor
 }
 
