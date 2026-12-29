@@ -183,7 +183,11 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     if (!session || session.fence !== input.fence) {
       return { cancelled: false }
     }
-    return session.cancelTurn()
+    const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.openTurnId
+    if (input.turnId !== undefined && input.turnId !== liveTurnId) {
+      return { cancelled: false, refusal: { turnNotRunning: true } }
+    }
+    return session.cancelTurn(liveTurnId ?? undefined)
   }
 
   stopBackgroundTasks: NonNullable<StructuredAgentSessionAdapter['stopBackgroundTasks']> = async (
@@ -224,6 +228,10 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     }
     await session.answerPrompt(input)
   }
+
+  routePromptCancel: NonNullable<StructuredAgentSessionAdapter['routePromptCancel']> = () => ({
+    kind: 'dismiss'
+  })
 
   dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = async (input) => {
     const session = this.sessions.get(input.sessionId)
