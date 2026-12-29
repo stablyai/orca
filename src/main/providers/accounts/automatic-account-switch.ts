@@ -127,7 +127,7 @@ export async function switchAccountAfterLimit(
   let paused = readPausedAccountIds(settings, provider)
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
-  const { onward, pending } = filterManagedSwitchCuts(
+  const { onward, pending, capped, stopOnly } = filterManagedSwitchCuts(
     cuts,
     after,
     now,
@@ -191,7 +191,13 @@ export async function switchAccountAfterLimit(
     if (!next) {
       return stop?.('person_or_newer_work')
     }
-    settings = next
+    if (stopOnly) {
+      return reasonResult('no-other-account')
+    }
+    if (capped.length) {
+      reasonResult('no-other-account', capped.filter(isCurrent))
+    }
+    settings = capped.length ? deps.settings() : next
     accounts = deps.lane.accounts(settings) ?? []
     paused = readPausedAccountIds(settings, provider)
   }

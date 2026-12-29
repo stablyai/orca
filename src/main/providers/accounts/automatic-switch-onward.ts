@@ -125,7 +125,7 @@ export const resolveOnwardHostAccount = (
     cutId,
     selectedId,
     accountCount,
-    { maxHops: provider === 'antigravity' ? Infinity : 3 }
+    { maxHops: Infinity }
   )
     ? selectedId
     : undefined
