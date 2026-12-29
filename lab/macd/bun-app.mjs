@@ -1112,6 +1112,8 @@ function shellsNow() {
 }
 /** RULE.txt LEFTOVER. */
 async function leftover() {
+  // Tabs get a new shell after "Restart terminals" only in a window that is shown, as for users and in takeover.
+  const shown = { ORCA_BACKGROUND_LAUNCH: '' }
   m.serveHelper('')
   for (const [from, to, kind] of [['1.4.326', '1.4.326', 'node'], ['1.4.326', '1.4.326', 'bun'], ['1.4.324', '1.4.326', 'node'], ['1.4.327', '1.4.327', 'node'], ['1.4.327', '1.4.327', 'bun'], ['1.4.326', '1.4.327', 'bun']]) {
     const why = `${from === to ? to : `${from} to ${to}`} on ${kind}`
@@ -1120,14 +1122,14 @@ async function leftover() {
     m.install(from)
     await m.profile()
     m.policy(1000, kind === 'node', kind === 'node')
-    await m.open()
+    await m.open(shown)
     project()
     await m.term('a')
     await m.term('b')
     if (from !== to) {
       await m.quit()
       m.install(to)
-      await m.open()
+      await m.open(shown)
       await m.same(why)
     }
     if (kind === 'bun') {
@@ -1139,8 +1141,9 @@ async function leftover() {
       if (end === 'restart') {
         await m.restart()
         await delay(5000)
+        say(`shells before the quit, ${why}:`, JSON.stringify(shellsNow()))
       } else {
-        await m.open()
+        await m.open(shown)
         await delay(5000)
         await closeAll()
       }

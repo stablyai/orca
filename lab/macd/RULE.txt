@@ -144,6 +144,9 @@ LEFTOVER  Added after run 52586736135 (arm64 takeover) had FAILED "no process is
           v1.4.327 failing where v1.4.326 passes, or Bun where Node passes = no-go, told at once. Both failing alike = reported as old.
           Run 52628425773 (arm64) gave no verdict: with no terminal host running, the shell lookup matched process 0 and so every shell of the
           machine, and the script hung up its own step. Lookup repaired, rules unchanged, the whole part rerun, both runs reported.
+          Run 52630334186 (arm64): FAILED "the service left by Restart terminals runs on ..." 6 of 6, because none was left: the window was hidden, where tabs
+          get no new shell. It says nothing about the leftover. Intel run 52631956365 had the same fault and was stopped unread. Now the window is shown as in
+          takeover. Rules unchanged, whole part rerun on both chips, all runs reported.
 
 FROZEN CONTROL  Added after v1.4.327 FAILED "frozen" on both chips in 52586736135 and before this run. The same script, checks and chips with published
           v1.4.326 as NEW (switch v4). The part also notes, unjudged, what the window says. v1.4.326 passing "the old daemon is gone" on a chip means v1.4.327
