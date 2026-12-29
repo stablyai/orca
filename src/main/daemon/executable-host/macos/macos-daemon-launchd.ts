@@ -172,6 +172,9 @@ export async function launchMacDaemonJob(
     }
     if (isBun) {
       await removeUnreadyMacDaemonPidFile(options.pidPath, options.launchNonce)
+      if (reason === 'deadline') {
+        await removeBunDaemonRun(options.runtimeDir, options.launchNonce)
+      }
     }
     macBundle.releaseMacDaemonCopy(bundle.directory)
     // A late job without its program would hold the label; with it, it sees the taken endpoint and exits.
