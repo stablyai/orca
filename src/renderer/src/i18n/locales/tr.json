@@ -4687,7 +4687,8 @@
       "composerCreateHandoff": {
         "reopen": "Yeniden aç",
         "preparationTimedOut": "Worktree hazırlığı zaman aşımına uğradı.",
-        "needsInput": "Ek bilgi gerektiği için worktree oluşturulmadı."
+        "needsInput": "Ek bilgi gerektiği için worktree oluşturulmadı.",
+        "needsSetupChoice": "{{project}} için çalışma alanı oluşturulmadı. Projeyi yeniden seçin ve kurulumun çalıştırılıp çalıştırılmayacağını belirleyin."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Dosyalar çalışma dizinine alınıyor… {{percent}}%",
