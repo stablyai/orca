@@ -27210,6 +27210,9 @@
           "threads": "扁平的代理程式清單",
           "workspaces": "依 git worktree 分組的代理程式",
           "example": "範例",
+          "exampleRedirectTask": "修正重新導向迴圈",
+          "exampleTestsTask": "新增登入測試",
+          "exampleThemeTask": "更新佈景主題色彩",
           "done": "完成"
         }
       }

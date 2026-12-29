@@ -26511,6 +26511,9 @@
           "threads": "Lista plana de agentes",
           "workspaces": "Agentes agrupados por worktree de git",
           "example": "Ejemplo",
+          "exampleRedirectTask": "Corregir el bucle de redirección",
+          "exampleTestsTask": "Añadir pruebas de inicio de sesión",
+          "exampleThemeTask": "Actualizar los colores del tema",
           "done": "Listo"
         }
       }

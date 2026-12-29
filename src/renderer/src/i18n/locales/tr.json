@@ -462,7 +462,7 @@
         "settingPath": "Ayarlar › Deneysel › Birleşik kenar çubuğu",
         "close": "Kapat",
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin.",
-        "laterTitle": "İstediğiniz zaman deneyin"
+        "laterTitle": "İleti dizileri görünümünü istediğiniz zaman deneyin"
       }
     }
   },
@@ -27181,6 +27181,9 @@
           "threads": "Düz ajan listesi",
           "workspaces": "Git worktree'ye göre gruplanmış ajanlar",
           "example": "Örnek",
+          "exampleRedirectTask": "Yönlendirme döngüsünü düzelt",
+          "exampleTestsTask": "Oturum açma testleri ekle",
+          "exampleThemeTask": "Tema renklerini güncelle",
           "done": "Bitti"
         }
       }
