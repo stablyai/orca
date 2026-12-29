@@ -143,9 +143,13 @@ async function continueUnreadMail(
       outcome = plan
     }
   } catch (error) {
+    const claimed = plan?.kind === 'start' ? getFollowUpDispatch(db, plan.latest.id) : undefined
+    if (!claimed && unreadFollowUpMail(db, dispatchId).length === 0) {
+      // The worker read it meanwhile, as with `ask --resume`.
+      return clearFollowUpMail(db, dispatchId)
+    }
     // The mail stays unread and marked, so the next start, report replay or send retries it.
     noticeUnreadMailNotContinued(runtime, db, dispatchId, errorMessage(error))
-    const claimed = plan?.kind === 'start' ? getFollowUpDispatch(db, plan.latest.id) : undefined
     if (claimed) {
       markUnreadFollowUpMail(db, claimed.id)
     }

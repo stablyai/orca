@@ -67,6 +67,12 @@ export class WorkerStartStore extends OrchestrationStore {
               params.answersDispatch
             )
           }
+          const mailbox = params.takesMailOf && `dispatch:${params.takesMailOf}`
+          if (mailbox && this.orchestration.inbox.getUnreadMessages(mailbox).length === 0) {
+            // The worker read it while its follow-up was placed, as with `ask --resume`.
+            const why = `${mailbox} has no unread mail left.`
+            throw new OrchestrationError('dispatch_inactive', why, { effectsApplied: false })
+          }
         }
         const retained = params.retainedChat
         if (retained) {

@@ -10,8 +10,26 @@ import { reserveRemotePlacement } from '../../../../orchestration/db/remote-owne
 import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
 import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
 import { workerAskNotices } from './worker-ask-notices'
+import { createOrchestrationRpcHarness } from '../rpc-test-harness'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { HOST_TEST_LOCATION } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
-afterEach(() => vi.restoreAllMocks())
+const chatHarness = createOrchestrationRpcHarness()
+let chatRig: QueuedMessageTestRig | undefined
+
+afterEach(async () => {
+  setStructuredAgentSessionHost(null)
+  await chatRig?.dispose()
+  chatRig = undefined
+  chatHarness.cleanup()
+  vi.restoreAllMocks()
+})
 
 const ANSWER = 'Use the staging bucket.'
 
@@ -533,4 +551,220 @@ it('continues the worker as the older sender when the answering coordinator is n
   } finally {
     db.close()
   }
+})
+
+/** A worker that reported, is talked to again and asks. */
+async function finishedWorkerAsking() {
+  const fixture = createWorkerReleaseFixture()
+  const { taskId, dispatchId } = await fixture.startWorker()
+  await fixture.call('orchestration.send', {
+    from: 'term_worker',
+    subject: 'Completed',
+    type: 'worker_done',
+    payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
+  })
+  const { db, call } = fixture
+  const ask = (timeoutMs: number, resume?: string) =>
+    call('orchestration.ask', {
+      from: 'term_worker',
+      timeoutMs,
+      ...(resume ? { resume } : { question: 'Which bucket?' })
+    })
+  const questionId = () =>
+    String(db.db.prepare('SELECT message_id FROM question_threads').get()?.message_id)
+  return {
+    ...fixture,
+    dispatchId,
+    ask,
+    questionId,
+    answer: (body = ANSWER) =>
+      call('orchestration.reply', { from: 'term_coord', id: questionId(), body }),
+    /** Every mailbox the worker reads, once whatever the answer started has settled. */
+    settledMail: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      const followUp = getFollowUpDispatch(db, dispatchId)
+      return {
+        followUp,
+        second: followUp && getFollowUpDispatch(db, followUp.id),
+        unread: db.inbox
+          .getUnreadMessages(`dispatch:${followUp?.id ?? dispatchId}`)
+          .map(({ body }) => body)
+      }
+    }
+  }
+}
+
+it('continues a finished worker with the answer that came after its ask stopped waiting', async () => {
+  const { db, ask, answer, settledMail } = await finishedWorkerAsking()
+  try {
+    expect(await ask(20)).toMatchObject({ timedOut: true })
+    await answer()
+    await answer()
+
+    const { followUp, second, unread } = await settledMail()
+    expect(followUp).toBeDefined()
+    expect(second).toBeUndefined()
+    expect(unread).toEqual([ANSWER])
+  } finally {
+    db.close()
+  }
+})
+
+it('gives the answer once, to the ask still waiting', async () => {
+  const { db, ask, answer, settledMail } = await finishedWorkerAsking()
+  try {
+    const waiting = ask(5_000)
+    await vi.waitFor(() =>
+      expect(db.db.prepare('SELECT 1 AS n FROM question_threads').get()).toBeDefined()
+    )
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await answer()
+
+    expect(await waiting).toMatchObject({ answer: ANSWER })
+    expect(await settledMail()).toEqual({ followUp: undefined, second: undefined, unread: [] })
+  } finally {
+    db.close()
+  }
+})
+
+it('gives an answer sent as the wait ends to the ask or to one follow-up, never to both', async () => {
+  for (const offset of [-1, 0, 1]) {
+    const { db, ask, answer, settledMail } = await finishedWorkerAsking()
+    try {
+      const asked = ask(40)
+      const [result] = await Promise.all([
+        asked,
+        new Promise((resolve) => setTimeout(resolve, 40 + offset)).then(() => answer())
+      ])
+      const byAsk = result && typeof result === 'object' && 'answer' in result && result.answer
+      const { second, unread } = await settledMail()
+      expect([...(byAsk ? [byAsk] : []), ...unread]).toEqual([ANSWER])
+      expect(second).toBeUndefined()
+    } finally {
+      db.close()
+    }
+  }
+})
+
+it('starts nothing for an answer that `ask --resume` takes first', async () => {
+  const { db, ask, answer, questionId, settledMail } = await finishedWorkerAsking()
+  try {
+    await ask(20)
+    const [, resumed] = await Promise.all([answer(), ask(5_000, questionId())])
+
+    expect(resumed).toMatchObject({ answer: ANSWER })
+    expect(await settledMail()).toEqual({ followUp: undefined, second: undefined, unread: [] })
+    expect(
+      db.db
+        .prepare("SELECT 1 FROM messages WHERE subject = 'Mail did not reach the finished worker'")
+        .get()
+    ).toBeUndefined()
+  } finally {
+    db.close()
+  }
+})
+
+it('starts one follow-up for two late answers sent together', async () => {
+  const { db, ask, answer, settledMail } = await finishedWorkerAsking()
+  try {
+    await ask(20)
+    await Promise.all([answer(), answer('Use slot B.')])
+
+    const { followUp, second, unread } = await settledMail()
+    expect(followUp).toBeDefined()
+    expect(second).toBeUndefined()
+    expect(unread).toEqual([ANSWER, 'Use slot B.'])
+  } finally {
+    db.close()
+  }
+})
+
+const WORKER_CHAT = testOrcaSessionId('finished-worker')
+const SENDER_CHAT = testOrcaSessionId('new-work-sender')
+const chatCaller = (sessionId: typeof WORKER_CHAT): OrchestrationSessionCaller => ({
+  sessionId,
+  orcaSessionId: sessionId,
+  address: `orca_session_id:${sessionId}`,
+  terminalHandle: null,
+  paneKey: null,
+  workspaceId: HOST_TEST_LOCATION.workspaceId
+})
+
+/** A finished worker chat whose question went to the chat that gave it new work. */
+async function chatAskedAnotherChat() {
+  const rig = await createQueuedMessageTestRig({ sessionId: WORKER_CHAT })
+  chatRig = rig
+  setStructuredAgentSessionHost(rig.host)
+  await rig.store.setSessionTabVisibility(WORKER_CHAT, true)
+  const { db, runtime, ctx } = chatHarness.setup(false)
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([])
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  const run = db.runs.createRun({
+    objective: 'Deploy',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  })
+  const task = db.tasks.createTask({ spec: 'Plan a deployment', runId: run.id })
+  const worker = chatCaller(WORKER_CHAT)
+  const dispatch = createRootDispatch(db, task.id, worker.address)
+  db.dispatchCompletion.completeDispatch(dispatch.id)
+  const { message } = db.questions.createQuestion({
+    runId: run.id,
+    dispatchId: dispatch.id,
+    askerHandle: worker.address,
+    question: 'Which bucket?',
+    to: `orca_session_id:${SENDER_CHAT}`,
+    outsideRun: true
+  })
+  return {
+    db,
+    rig,
+    questionId: message.id,
+    answer: () =>
+      chatHarness.call(
+        'orchestration.reply',
+        { id: message.id, body: ANSWER },
+        { ...ctx, orchestrationCaller: chatCaller(SENDER_CHAT) }
+      ),
+    resume: (timeoutMs: number) =>
+      chatHarness.call(
+        'orchestration.ask',
+        { from: worker.address, resume: message.id, timeoutMs },
+        { ...ctx, orchestrationCaller: worker }
+      ),
+    /** How often the answer was handed to the worker's chat, once deliveries have settled. */
+    handedOver: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return rig.dispatch.mock.calls.filter((args) => JSON.stringify(args).includes(ANSWER)).length
+    }
+  }
+}
+
+it('hands another chat’s late answer to the finished worker’s own chat once', async () => {
+  const { answer, handedOver } = await chatAskedAnotherChat()
+  await answer()
+  await answer()
+  expect(await handedOver()).toBe(1)
+})
+
+it.each(['while', 'as'] as const)(
+  'gives another chat’s answer only to an ask resumed %s it comes',
+  async (when) => {
+    const { answer, resume, handedOver } = await chatAskedAnotherChat()
+    const [resumed] = await (when === 'while'
+      ? Promise.all([
+          resume(5_000),
+          new Promise((resolve) => setTimeout(resolve, 20)).then(() => answer())
+        ])
+      : Promise.all([answer(), resume(5_000)]).then(([, taken]) => [taken]))
+    expect(resumed).toMatchObject({ answer: ANSWER })
+    expect(await handedOver()).toBe(0)
+  }
+)
+
+it('refuses another chat’s answer when the finished worker’s chat is gone', async () => {
+  const { db, rig, questionId, answer } = await chatAskedAnotherChat()
+  await rig.store.setSessionTabVisibility(WORKER_CHAT, false)
+  await expect(answer()).rejects.toMatchObject({ code: 'session_caller_not_live' })
+  expect(db.questions.getQuestion(questionId)?.status).toBe('pending')
 })
