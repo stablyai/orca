@@ -12,6 +12,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
 import type { Worktree } from '#shared/worktree/types'
 import type { BrowserTabCreateRequest } from '#shared/browser/workspaces/browser-tab-create-request'
@@ -51,13 +52,19 @@ export function thisDeviceTargetForSelector(
   const name = thisDeviceSelector.startsWith('id:')
     ? thisDeviceSelector.slice(3)
     : thisDeviceSelector
+  const namedPath = normalizeRuntimePathForComparison(
+    name.startsWith('path:') ? name.slice('path:'.length) : name
+  )
   // By host and id: one host's row can be listed twice.
   const matches = new Map<string, ThisDeviceTarget>()
   if (worktreeId) {
     matches.set(LOCAL_EXECUTION_HOST_ID, { worktreeId })
   }
   const addNamed = (hostId: ExecutionHostId, id: string, path: string, keys: string[]): void => {
-    if ([id, path, `path:${path}`, ...keys.map((key) => `identity:${key}`)].includes(name)) {
+    if (
+      [id, ...keys.map((key) => `identity:${key}`)].includes(name) ||
+      normalizeRuntimePathForComparison(path) === namedPath
+    ) {
       matches.set(`${hostId} ${id}`, { worktreeId: id, executionHostId: hostId })
     }
   }
@@ -96,11 +103,11 @@ export function assertThisDeviceTarget(
     ...(target.executionHostId ? { hostId: target.executionHostId } : {})
   })
   const authority = owner.kind === 'resolved' ? owner.owner : null
-  // An SSH host's page may browse through that host, which is not this device.
+  // An SSH host's page may browse through that host, also when a paired computer owns it.
   if (
     !isOwnWorkspaceKey(target.worktreeId) ||
     owner.kind === 'ambiguous' ||
-    (authority?.endpoint.kind === 'self' && authority.at !== LOCAL_EXECUTION_HOST_ID)
+    (authority && authority.at !== LOCAL_EXECUTION_HOST_ID)
   ) {
     throw new Error(
       translate(

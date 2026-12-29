@@ -111,5 +111,7 @@ export async function resolveTabCreateWorkspace(
     return { onThisDevice: true }
   }
   const { workspace, selector } = await resolveWorkspaceForThisDevice(host, worktree)
+  // The window can close during the lookup; without one the page would open unseen.
+  assertOpensOnThisDevice(host, isPairedOrRemoteCaller)
   return { onThisDevice: true, worktree: workspace, thisDeviceSelector: selector }
 }

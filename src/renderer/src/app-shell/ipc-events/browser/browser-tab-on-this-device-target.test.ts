@@ -31,6 +31,7 @@ describe('the workspace a tab on this device opens in', () => {
     expect(target('identity:wt2:local:i1')).toEqual({ worktreeId: ID, executionHostId: UBUNTU })
     expect(() => target(`id:${ID}`, ID)).toThrow('selector_ambiguous')
     expect(() => target('path:/home/u/other')).toThrow('selector_not_found')
+    expect(target('path:/home/u/app/')).toEqual({ worktreeId: ID, executionHostId: UBUNTU })
 
     useAppStore.setState({ worktreesByRepo: { r1: [row(UBUNTU), row(COPY)] } })
     expect(() => target(`id:${ID}`)).toThrow('selector_ambiguous')

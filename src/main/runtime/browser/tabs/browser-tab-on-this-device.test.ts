@@ -4,7 +4,10 @@ import {
   MOVED_REPO,
   seedRecordedWslMove
 } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
-import { resolveWorkspaceForThisDevice } from './browser-tab-on-this-device'
+import {
+  resolveTabCreateWorkspace,
+  resolveWorkspaceForThisDevice
+} from './browser-tab-on-this-device'
 import { RuntimeBrowserTabCreation } from './browser-tab-creation'
 
 // A page on this device reaches this computer's localhost, so only its own user's command may ask.
@@ -32,6 +35,24 @@ describe('a browser tab on this device', () => {
 
   it('is taken from this computer', async () => {
     await expect(create()).rejects.toThrow('reached the workspace')
+  })
+
+  it('is refused when the window closes while the workspace is looked up', async () => {
+    let windowId: number | null = 1
+    const host = {
+      getAvailableAuthoritativeWindowId: () => windowId,
+      resolveBrowserWorkspace: async () => {
+        windowId = null
+        return { id: 'w' }
+      }
+    }
+    await expect(
+      resolveTabCreateWorkspace(
+        host,
+        { placement: { kind: 'thisDevice' }, worktree: 'id:w' },
+        false
+      )
+    ).rejects.toThrow('needs an Orca desktop window')
   })
 
   it('never opens in the workspace a recorded move left on this computer', async () => {

@@ -95,6 +95,13 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         '--on-this-device opens the tab in the Orca desktop on this computer; leave out --headless, --environment and --pairing-code.'
       )
     }
+    // Not by cwd: a Windows shell in a \\wsl.localhost folder is on this computer.
+    if (onThisDevice && getWslCallerDistro('')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        "--on-this-device uses Windows' network, not this WSL distro's. Run the command from a Windows shell."
+      )
+    }
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
