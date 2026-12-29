@@ -40,7 +40,13 @@ import {
 
 export type WslMoveSleptBuffer = { path: string; sha256: string; byteLength: number }
 
-export type WslMoveSleptHistoryProblem = { exportReason: WslMoveExportReason; text: string }
+export type WslMoveSleptHistoryProblem = {
+  exportReason: WslMoveExportReason
+  text: string
+  /** Both absent when no one pane is the cause. */
+  paneKey?: string
+  workspaceId?: string
+}
 
 export type WslMoveSleptScrollback = {
   /** Each pane's `terminal-history` document, keyed by pane key. */
@@ -89,8 +95,9 @@ export async function readSleptScrollback(
 }
 
 /**
- * For the preview: what a start would refuse for panes slept already, said before the user starts.
- * A running pane is read too, and a read between two of its writes looks damaged: read once more.
+ * Before the pause: which panes' saved history a move could not carry.
+ * A running pane is read too, and a read between two of its writes looks damaged: only
+ * a pane both reads complain about counts as damaged.
  */
 export async function unreadableSleptHistory(
   deps: Pick<WslMoveDriverDeps, 'sleptScrollback'> & {
@@ -117,7 +124,11 @@ export async function unreadableSleptHistory(
     return problems
   }
   await (deps.quiesce.wait ?? sleep)(HISTORY_REREAD_MS)
-  return read()
+  const before = new Set(problems.map(({ paneKey }) => paneKey))
+  return (await read()).filter(
+    ({ paneKey, exportReason }) =>
+      exportReason !== 'history_unreadable' || !paneKey || before.has(paneKey)
+  )
 }
 
 /** For the export: the panes whose history travels as a blob, so no snapshot also paints it. */
@@ -228,7 +239,9 @@ export async function readWslMoveSleptScrollbackFromHistory(
       if (detection.status === 'unreadable' || detection.hasUnreadableRecovery) {
         problems.push({
           exportReason: 'history_unreadable',
-          text: `saved terminal history Orca could not fully read for the tab ${tabName(leaf.tabId)}`
+          text: `saved terminal history Orca could not fully read for the tab ${tabName(leaf.tabId)}: close this tab, or open it if it is asleep, then check again`,
+          paneKey: pane.paneKey,
+          workspaceId: pane.workspaceId
         })
         continue
       }
@@ -247,7 +260,9 @@ export async function readWslMoveSleptScrollbackFromHistory(
       if (bytes.length > MAX_HISTORY_BYTES) {
         problems.push({
           exportReason: 'history_too_large',
-          text: `more saved terminal history than one move carries for the tab ${tabName(leaf.tabId)}`
+          text: `more saved terminal history than one move carries for the tab ${tabName(leaf.tabId)}: open and clear this tab, or close it, then check again`,
+          paneKey: pane.paneKey,
+          workspaceId: pane.workspaceId
         })
         continue
       }
@@ -325,7 +340,7 @@ export function listWslMoveSleptSessionPanes(
       const bindings = session.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {}
       for (const [leafId, sessionId] of Object.entries(bindings)) {
         if (isTerminalLeafId(leafId) && sessionId) {
-          panes.push({ paneKey: makePaneKey(tab.id, leafId), sessionId })
+          panes.push({ paneKey: makePaneKey(tab.id, leafId), sessionId, workspaceId })
         }
       }
     }
@@ -339,7 +354,7 @@ export function listWslMoveSleptSessionPanes(
       collectLeafIds(session.terminalLayoutsByTabId[key.tabId]?.root).includes(key.leafId) &&
       parsePtySessionId(pane.sessionId).worktreeId === workspaceId
     ) {
-      panes.push({ paneKey: pane.paneKey, sessionId: pane.sessionId })
+      panes.push({ paneKey: pane.paneKey, sessionId: pane.sessionId, workspaceId })
     }
   }
   return withSleptSessionPanes([], panes)
