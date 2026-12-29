@@ -21,7 +21,10 @@ import {
   buildDefaultTerminalOptions
 } from './pane-terminal-options'
 import { shouldFocusTerminalFromPanePointerDown } from './pane-focus/pane-pointer-focus'
-import { ENABLE_WEBGL_RENDERER } from './terminal-rendering/pane-webgl-renderer'
+import {
+  ENABLE_WEBGL_RENDERER,
+  shouldFitPaneAsWebgl
+} from './terminal-rendering/pane-webgl-renderer'
 import { installGuardedLinkProviderRegistration } from './terminal-input/terminal-link-provider-guard'
 import { installWindowsCtrlAltChordRepair } from './terminal-protocol/terminal-windows-ctrl-alt-chord-classification'
 import { installTerminalMouseEncodingTracker } from './terminal-protocol/terminal-mouse-encoding-tracker'
@@ -72,9 +75,7 @@ export function createPaneDOM(
   installWindowsCtrlAltChordRepair(terminal)
   // Why here: the tracker must see every byte, including the first snapshot replay.
   const mouseEncodingTrackerDisposable = installTerminalMouseEncodingTracker(terminal)
-  const fitAddon = new StableCellFitAddon(
-    () => pane.webglAttachmentDeferred && pane.lastFitUsedWebgl
-  )
+  const fitAddon = new StableCellFitAddon(() => shouldFitPaneAsWebgl(pane))
   const unicode11Addon = new Unicode11Addon()
   // Lazily instantiate SearchAddon and SerializeAddon on first access so idle panes skip addon setup.
   let loadedSearchAddon: SearchAddon | null = null
