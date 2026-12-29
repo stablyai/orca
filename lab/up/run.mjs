@@ -16,12 +16,11 @@ const text = (f) => {
 /** Numbered lines of one kind: which are absent, repeated or out of order between the first and the last kept one. */
 const lines = (all, tag) => {
   const n = all
-    .map((l) => new RegExp(`^${tag}(\\d+)# abcdefghijklmnopqrstuvwxyz0123456789$`).exec(l)?.[1])
+    .map((l) => new RegExp(`^${tag}(\\d+)# abcdefghijklmnopqrstuvwxyz$`).exec(l)?.[1])
     .filter(Boolean)
     .map(Number)
   const other = all.filter(
-    (l) =>
-      l.trim() && !new RegExp(`^${tag}\\d+# [a-z]+\\d+$`).test(l) && !l.startsWith(`${tag}-END`)
+    (l) => l.trim() && !new RegExp(`^${tag}\\d+# [a-z]+$`).test(l) && !l.startsWith(`${tag}-END`)
   ).length
   const seen = new Set(n),
     first = Math.min(...n),
@@ -45,7 +44,7 @@ const lines = (all, tag) => {
 }
 {
   // The checker must see one lost and one doubled line.
-  const g = Array.from({ length: 50 }, (_, i) => `P${i + 1}# abcdefghijklmnopqrstuvwxyz0123456789`)
+  const g = Array.from({ length: 50 }, (_, i) => `P${i + 1}# abcdefghijklmnopqrstuvwxyz`)
   need(
     lines(g, 'P').missing === 0 &&
       lines(g.toSpliced(20, 1), 'P').missing === 1 &&
@@ -451,13 +450,13 @@ async function session(kind) {
           ...w,
           written: last.n,
           atQuit: n.atQuit[name],
-          coversSwitch: w.first <= n.atQuit[name]
+          coversSwitch: w.first <= (name === 'heavy' ? n.heavyDrawn : n.atQuit[name])
         }
       }
       const bad = Object.values(n.lines).some(
         (w) => w.missing || w.repeated || w.backward || w.last !== w.written || w.end !== w.written
       )
-      need(!bad && n.lines.paced.coversSwitch, j(n.lines))
+      need(!bad && n.lines.paced.coversSwitch && n.lines.heavy.coversSwitch, j(n.lines))
       return n.lines
     })
     await step('the old contents are there', async () => {

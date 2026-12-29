@@ -285,6 +285,10 @@ export class Orca {
     const m = this.meta(),
       e = m.transports.find((t) => t.kind === 'named-pipe' || t.kind === 'unix')
     need(e, `transports ${j(m.transports)}`)
+    // What the CLI adds to a call that changes something.
+    const keyed = /^(orchestration\.|agent\.send)/.test(method)
+      ? { orchestrationContractVersion: 1, orchestrationRequestId: randomUUID() }
+      : {}
     const r = await new Promise((ok, no) => {
       const s = createConnection(e.endpoint)
       let b = ''
@@ -292,7 +296,7 @@ export class Orca {
       const end = (err, v) => (clearTimeout(t), s.destroy(), err ? no(err) : ok(v))
       s.on('connect', () =>
         s.write(
-          `${JSON.stringify({ id: randomUUID(), authToken: m.authToken, method, params, ...(method.startsWith('orchestration.') ? { orchestrationContractVersion: 1 } : {}) })}\n`
+          `${JSON.stringify({ id: randomUUID(), authToken: m.authToken, method, params, ...keyed })}\n`
         )
       )
       s.on('error', end)

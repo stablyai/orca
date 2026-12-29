@@ -4,7 +4,7 @@ OLD: published v1.4.326. NEW: published hourly build v1.4.327-hourly.20261229000
 
 One round has three sessions, each with a fresh profile: control (1.4.326 -> 1.4.326), upgrade (1.4.326 -> NEW, then NEW closed
 and opened again) and reverse (NEW -> 1.4.326, then closed and opened again). Order rotates. Five rounds for each system.
-At the switch a terminal prints without pause, one on screen prints 1,000 lines a second, another 120, two shells are idle and a chat exists.
+At the switch a terminal prints without pause, one on screen prints 1,000 lines a second, another 40, two shells are idle and a chat exists.
 Rounds numbered 0 are trials of the script and count for nothing.
 
 BLOCKING for a system, if it happens in any upgrade or reverse session and in no control session there:

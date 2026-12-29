@@ -3,7 +3,7 @@ const fs = require('node:fs'),
   { join } = require('node:path')
 const [kind, dir, lines, mark = ''] = process.argv.slice(2),
   tag = kind[0].toUpperCase()
-const pad = 'abcdefghijklmnopqrstuvwxyz0123456789'
+const pad = 'abcdefghijklmnopqrstuvwxyz'
 let n = 0
 const stop = () => fs.existsSync(join(dir, `${kind}.stop`))
 const line = () => `${tag}${++n}# ${pad}\r\n`
@@ -21,8 +21,8 @@ if (kind === 'fixed') {
 }
 fs.writeFileSync(join(dir, `${kind}.pid`), String(process.pid))
 if (kind === 'paced' || kind === 'heavy') {
-  // paced: 120 lines a second; heavy: 1000, so 5,000 kept rows cover the last five seconds.
-  const [per, every] = kind === 'paced' ? [12, 100] : [50, 50]
+  // paced: 40 lines a second; heavy: 1000, so 5,000 kept rows cover the last five seconds.
+  const [per, every] = kind === 'paced' ? [4, 100] : [50, 50]
   const t = setInterval(() => {
     if (stop()) {
       clearInterval(t)
