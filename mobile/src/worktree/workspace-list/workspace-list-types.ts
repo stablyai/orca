@@ -56,6 +56,8 @@ export type WorktreeRowView = WorktreeHostContextView & {
   inFolderScanGroup?: boolean
   lineageChildCount?: number
   lineageCollapsed?: boolean
+  /** Newest activity among the rows this row's collapse hides in its section. */
+  hiddenActivityAt?: number
   /** The collapse key the shared builder gave this row's children; set only on a feed-built list. */
   lineageGroupKey?: string
   isLastLineageChild?: boolean

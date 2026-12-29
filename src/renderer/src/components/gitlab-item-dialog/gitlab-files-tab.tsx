@@ -19,6 +19,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
   const t = useTranslate()
   const {
     details,
+    error,
     inlineCommentBody,
     inlineCommentFilePath,
     inlineCommentLine,
@@ -47,7 +48,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
         <div className="flex items-center justify-center py-12">
           <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
         </div>
-      ) : details?.files?.length ? (
+      ) : error && !details ? null : details?.files?.length ? (
         <>
           <div className="rounded-md border border-border/50 bg-muted/20 p-3">
             <div className="grid grid-cols-[minmax(0,1fr)_80px] gap-2">
