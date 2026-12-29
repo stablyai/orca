@@ -8,7 +8,6 @@ import {
   type RefObject
 } from 'react'
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,6 +18,7 @@ import {
 } from 'react-native'
 import { Check } from 'lucide-react-native'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { RouteModal } from '../../navigation/route-modal'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -166,7 +166,7 @@ export function PullDownMenu({
       : null
   )
   return (
-    <Modal visible={presented} transparent animationType="none" onRequestClose={onClose}>
+    <RouteModal visible={presented} transparent animationType="none" onRequestClose={onClose}>
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}
@@ -267,7 +267,7 @@ export function PullDownMenu({
           </View>
         </PullDownMenuPanel>
       ) : null}
-    </Modal>
+    </RouteModal>
   )
 }
 

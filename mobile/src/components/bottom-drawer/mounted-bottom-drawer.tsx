@@ -5,7 +5,6 @@ import {
   useWindowDimensions,
   ScrollView,
   Keyboard,
-  Modal,
   Platform,
   type ScrollViewInstance
 } from 'react-native'
@@ -28,6 +27,7 @@ import {
 } from './bottom-drawer-modal-host-scope'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
+import { RouteModal } from '../../navigation/route-modal'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import {
   currentSoftKeyboardHeight,
@@ -396,8 +396,14 @@ export function MountedBottomDrawer({
   }
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={dismiss}>
+    <RouteModal
+      visible
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={dismiss}
+    >
       {overlay}
-    </Modal>
+    </RouteModal>
   )
 }
