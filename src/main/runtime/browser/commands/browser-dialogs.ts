@@ -1,5 +1,5 @@
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
-import type { BrowserDialogAnswer } from '../../../browser/agent-browser/commands/agent-browser-bridge-page-commands'
+import type { BrowserDialogAnswer } from '../../../browser/agent-browser/commands/agent-browser-dialog-commands'
 import type {
   BrowserCommandTargetParams,
   BrowserAnswerAdmission

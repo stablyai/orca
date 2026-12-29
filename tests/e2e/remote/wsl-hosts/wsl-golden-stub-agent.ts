@@ -41,7 +41,7 @@ const BACKUP_EXISTING_STUB_SCRIPT =
 // The marker is written first so stale-lock recovery only removes a stub this helper wrote.
 const STAGE_SCRIPT =
   `mkdir -p /usr/local/bin && : > ${WSL_STUB_STAGED_MARKER} && ` +
-  `printf '#!/bin/sh\\nif [ "$1" = app-server ]; then echo "error: unrecognized subcommand app-server" >&2; exit 2; fi\\necho GOLDEN_STUB_AGENT_READY\\nexec sleep 3600\\n' > ${WSL_STUB_PATH} && ` +
+  `printf '#!/bin/sh\\ncase " $* " in *" app-server "*) echo "error: unrecognized subcommand app-server" >&2; exit 2;; esac\\necho GOLDEN_STUB_AGENT_READY\\nexec sleep 3600\\n' > ${WSL_STUB_PATH} && ` +
   `chmod 0755 ${WSL_STUB_PATH}`
 
 // The marker is written before the link so a crashed run over-reports rather than leaks a link.
@@ -78,11 +78,17 @@ function runInWslAsRoot(distro: string, script: string): string {
 }
 
 export async function getFirstWslDistro(page: Page): Promise<string | null> {
-  const wsl = await page.evaluate(async () => ({
-    available: await window.api.wsl.isAvailable(),
-    distros: await window.api.wsl.listDistros()
-  }))
-  return wsl.available ? (wsl.distros[0] ?? null) : null
+  const [available, distros] = await page.evaluate(() =>
+    Promise.all([
+      window.api.runtime.call({ method: 'host.wsl.isAvailable' }),
+      window.api.runtime.call({ method: 'host.wsl.listDistros' })
+    ])
+  )
+  if (!available.ok || !distros.ok) {
+    throw new Error('This computer did not say which WSL distros it has')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: host.wsl.listDistros answers string[].
+  return available.result === true ? ((distros.result as string[])[0] ?? null) : null
 }
 
 export type WslGoldenStubAgentStage = {

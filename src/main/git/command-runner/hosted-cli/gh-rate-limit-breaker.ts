@@ -56,12 +56,12 @@ const GH_RATE_LIMIT_BLOCK_MAX_ENTRIES = 1024
 const blockedUntilMsByScopeAndBucket = new Map<string, number>()
 let resetProbe: ((bucket: GhRateLimitBucket, scope: string) => void) | null = null
 
-function breakerKey(bucket: GhRateLimitBucket, scope = DEFAULT_SCOPE): string {
-  return `${scope}\0${bucket}`
+function breakerKey(bucket: GhRateLimitBucket, scope = DEFAULT_SCOPE, route?: string): string {
+  return route === undefined ? `${scope}\0${bucket}` : `${scope}\0${bucket}\0${route}`
 }
 
 // gh api flags that take a separate value, so the endpoint arg can be found.
-const GH_API_VALUE_FLAGS = new Set([
+export const GH_API_VALUE_FLAGS = new Set([
   '--cache',
   '--jq',
   '-q',
@@ -81,13 +81,45 @@ const GH_API_VALUE_FLAGS = new Set([
   '-p'
 ])
 
-function findGhApiEndpoint(args: readonly string[]): string | null {
+const GH_API_SHORT_VALUE_FLAGS = new Set(['X', 'f', 'F', 'H', 'q', 't', 'p'])
+
+/** Parses spf13/pflag short clusters (e.g. `-iXPOST`, `-if`, `-HX-Foo:1`) into the first value flag and optional inline value. */
+export function parseGhApiShortValueFlag(
+  arg: string
+): { flag: string; inlineValue?: string } | null {
+  if (!arg.startsWith('-') || arg.startsWith('--') || arg.length < 2) {
+    return null
+  }
+  for (let j = 1; j < arg.length; j++) {
+    const ch = arg[j]
+    if (ch === '=') {
+      return null
+    }
+    if (GH_API_SHORT_VALUE_FLAGS.has(ch)) {
+      if (j + 1 === arg.length) {
+        return { flag: ch }
+      }
+      return { flag: ch, inlineValue: arg[j + 1] === '=' ? arg.slice(j + 2) : arg.slice(j + 1) }
+    }
+  }
+  return null
+}
+
+export function findGhApiEndpoint(args: readonly string[]): string | null {
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
+    if (arg === '--') {
+      return args[i + 1] ?? null
+    }
     if (!arg.startsWith('-')) {
       return arg
     }
     if (GH_API_VALUE_FLAGS.has(arg)) {
+      i++
+      continue
+    }
+    const shortFlag = parseGhApiShortValueFlag(arg)
+    if (shortFlag && shortFlag.inlineValue === undefined) {
       i++
     }
   }
@@ -126,6 +158,23 @@ export function classifyGhRateLimitBucket(args: readonly string[]): GhRateLimitB
   return 'core'
 }
 
+/** The endpoint family of a call. One token can have several quota windows per bucket, split by endpoint. */
+export function ghRateLimitRoute(args: readonly string[]): string {
+  const endpoint = args[0] === 'api' ? findGhApiEndpoint(args) : null
+  if (!endpoint) {
+    return args.slice(0, 2).join(' ')
+  }
+  const segments = endpoint.replace(/^\//, '').split('?')[0].split('/')
+  const [kind, item, sub] = segments[0] === 'repos' ? segments.slice(3) : segments
+  if (!kind || kind === 'contents') {
+    return kind ?? 'repos'
+  }
+  // Run and job ids follow the actions family, so they must not split its cooldown.
+  return kind === 'actions'
+    ? [kind, item].filter(Boolean).join('/')
+    : [kind, item && '*', sub].filter(Boolean).join('/')
+}
+
 /** Never block rate_limit: it refines the breaker's reset time. */
 export function isGhRateLimitProbe(args: readonly string[]): boolean {
   if (args[0] !== 'api') {
@@ -149,9 +198,10 @@ export function isGhPrimaryRateLimitStderr(stderr: string): boolean {
 export function recordGhPrimaryRateLimit(
   bucket: GhRateLimitBucket,
   blockedUntilMs: number,
-  scope = DEFAULT_SCOPE
+  scope = DEFAULT_SCOPE,
+  route?: string
 ): void {
-  const key = breakerKey(bucket, scope)
+  const key = breakerKey(bucket, scope, route)
   const existing = blockedUntilMsByScopeAndBucket.get(key) ?? 0
   // Bound pasted-host state and refresh insertion order so one-off failures cannot grow the map forever.
   blockedUntilMsByScopeAndBucket.delete(key)
@@ -172,31 +222,28 @@ export function clearGhRateLimitBlock(bucket: GhRateLimitBucket, scope = DEFAULT
 export function getGhRateLimitBlockedUntilMs(
   bucket: GhRateLimitBucket,
   nowMs: number = Date.now(),
-  scope = DEFAULT_SCOPE
+  scope = DEFAULT_SCOPE,
+  route?: string
 ): number | null {
   for (const [key, blockedUntil] of blockedUntilMsByScopeAndBucket) {
     if (blockedUntil <= nowMs) {
       blockedUntilMsByScopeAndBucket.delete(key)
     }
   }
-  const key = breakerKey(bucket, scope)
-  const blockedUntil = blockedUntilMsByScopeAndBucket.get(key)
-  if (blockedUntil === undefined) {
-    return null
+  let latest: number | null = null
+  for (const key of [
+    breakerKey(bucket, scope),
+    ...(route === undefined ? [] : [breakerKey(bucket, scope, route)])
+  ]) {
+    const blockedUntil = blockedUntilMsByScopeAndBucket.get(key)
+    if (blockedUntil !== undefined) {
+      // Refresh active scopes so one-off hosts evict colder blocks first.
+      blockedUntilMsByScopeAndBucket.delete(key)
+      blockedUntilMsByScopeAndBucket.set(key, blockedUntil)
+      latest = Math.max(latest ?? 0, blockedUntil)
+    }
   }
-  if (blockedUntil <= nowMs) {
-    blockedUntilMsByScopeAndBucket.delete(key)
-    return null
-  }
-  // Refresh active scopes so one-off hosts evict colder blocks first.
-  blockedUntilMsByScopeAndBucket.delete(key)
-  blockedUntilMsByScopeAndBucket.set(key, blockedUntil)
-  return blockedUntil
-}
-
-/** @internal — cache-bound tests only. */
-export function _getGhRateLimitBlockCount(): number {
-  return blockedUntilMsByScopeAndBucket.size
+  return latest
 }
 
 /** Register the GitHub prober's callback to refine reset times after a breaker trip. */
@@ -206,8 +253,17 @@ export function registerGhRateLimitResetProbe(
   resetProbe = probe
 }
 
-export function notifyGhPrimaryRateLimit(bucket: GhRateLimitBucket, scope = DEFAULT_SCOPE): void {
-  recordGhPrimaryRateLimit(bucket, Date.now() + FALLBACK_BLOCK_MS[bucket], scope)
+export function notifyGhPrimaryRateLimit(
+  bucket: GhRateLimitBucket,
+  scope = DEFAULT_SCOPE,
+  route?: string
+): void {
+  const blockedUntilMs = Date.now() + FALLBACK_BLOCK_MS[bucket]
+  recordGhPrimaryRateLimit(bucket, blockedUntilMs, scope)
+  if (route !== undefined) {
+    // The probe can read a healthy window other than the refused one; it clears only the bucket's block.
+    recordGhPrimaryRateLimit(bucket, blockedUntilMs, scope, route)
+  }
   try {
     resetProbe?.(bucket, scope)
   } catch {}

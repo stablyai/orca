@@ -26,6 +26,8 @@ export const retiredGuests = new Map<
   { pageId: string; rendererId: number; guest: Electron.WebContents }
 >()
 
+export const browserMemoryGeneration = (pageId: string) => pages.get(pageId)?.generation
+
 export function renewHeldThrottle(page: Page): void {
   if (page.claim.held && page.guest && !page.guest.isDestroyed() && !page.releaseThrottle) {
     page.releaseThrottle = rendererPublicationThrottle.acquire(page.guest)

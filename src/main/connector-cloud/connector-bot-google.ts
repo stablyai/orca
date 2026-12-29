@@ -1,10 +1,10 @@
 // Which shared bots' Google works, as `orca bot connectors` reads it (botGoogleConnectState), kept for the
 // hello, which is said without reading credentials: a teammate's invite lists Google for them.
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
-import type { Bot } from '../../shared/bot-types'
-import { botGoogleConnectState } from '../../shared/google/google-bot-connect-state'
-import type { GoogleAccountView } from '../../shared/google/google-connect-types'
-import { SerialRerun } from '../../shared/concurrency/serial-rerun'
+import type { Bot } from '#shared/bot-types'
+import { botGoogleConnectState } from '#shared/google/google-bot-connect-state'
+import type { GoogleAccountView } from '#shared/google/google-connect-types'
+import { SerialRerun } from '#shared/concurrency/serial-rerun'
 
 export type ConnectorBotGoogleDeps = {
   bots: () => readonly Pick<Bot, 'id' | 'shares' | 'google' | 'googleAccounts'>[]

@@ -1,6 +1,4 @@
-// Fenced code block and inline code span parsing for Telegram formatting; fence lines keep any indentation.
-import { createRawMarkdownCodeSpanScanner } from '../../shared/markdown/markdown-code-span-runs'
-import { skipMarkdownBacktickRun } from '../../shared/markdown/markdown-code-span-scanner'
+// Fenced code block parsing for Telegram formatting; fence lines keep any indentation.
 
 type FencedCodeBlock = {
   lang: string
@@ -8,7 +6,7 @@ type FencedCodeBlock = {
   nextLine: number
 }
 
-type CodeFence = { char: string; length: number; lang: string }
+type CodeFence = { char: string; length: number; lang: string; indent: number }
 
 const OPENING_FENCE_RE = /^(`{3,}|~{3,})(.*)$/s
 const CLOSING_FENCE_RE = /^(`{3,}|~{3,})$/
@@ -22,7 +20,12 @@ function parseOpeningFence(line: string): CodeFence | null {
   if (!run || (char === '`' && (info.match(/`+/g)?.includes(run) ?? false))) {
     return null
   }
-  return { char, length: run.length, lang: FENCE_LANG_RE.exec(info.trim())?.[0] ?? '' }
+  return {
+    char,
+    length: run.length,
+    lang: FENCE_LANG_RE.exec(info.trim())?.[0] ?? '',
+    indent: line.search(/[^ ]/)
+  }
 }
 
 function isClosingFence(line: string, fence: CodeFence): boolean {
@@ -39,10 +42,11 @@ export function readFencedCodeBlock(
   if (!fence) {
     return null
   }
+  const fenceIndent = new RegExp(`^ {0,${fence.indent}}`)
   const codeLines: string[] = []
   let i = start + 1
   while (i < lines.length && !isClosingFence(lines[i] ?? '', fence)) {
-    codeLines.push(lines[i] ?? '')
+    codeLines.push((lines[i] ?? '').replace(fenceIndent, ''))
     i += 1
   }
   return {
@@ -50,32 +54,4 @@ export function readFencedCodeBlock(
     codeLines,
     nextLine: i + 1
   }
-}
-
-/** Replaces code spans delimited by equal-length backtick runs; unmatched runs stay literal. */
-export function replaceInlineCodeSpans(raw: string, onCodeSpan: (code: string) => string): string {
-  if (!raw.includes('`')) {
-    return raw
-  }
-  const codeSpans = createRawMarkdownCodeSpanScanner(raw)
-  const parts: string[] = []
-  let textPos = 0
-  for (let i = raw.indexOf('`'); i !== -1; i = raw.indexOf('`', i)) {
-    const openEnd = skipMarkdownBacktickRun(raw, i)
-    const spanEnd = codeSpans.findSpanEnd(i)
-    if (spanEnd === null) {
-      i = openEnd
-      continue
-    }
-    let code = raw.slice(openEnd, spanEnd - (openEnd - i))
-    // §6.1: one space of padding on both sides is stripped unless the span is only spaces.
-    if (code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)) {
-      code = code.slice(1, -1)
-    }
-    parts.push(raw.slice(textPos, i), onCodeSpan(code))
-    textPos = spanEnd
-    i = spanEnd
-  }
-  parts.push(raw.slice(textPos))
-  return parts.join('')
 }

@@ -5,7 +5,9 @@ import {
   pushSetupScriptImportUnsupportedField
 } from './setup-script-import-command-limits'
 import { SETUP_SCRIPT_IMPORT_MAX_COMMAND_PARTS } from './setup-script-import-limits'
-import { asRecord, collectPresentFields, parseYamlObject } from './setup-script-import-parsers'
+import { posixSetupStep, type ImportedStep } from './posix-setup-step'
+import { collectPresentFields, parseYamlObject } from './setup-script-import-parsers'
+import { asPlainRecord } from '../validation/plain-record'
 
 const COPILOT_SETUP_STEPS_PATH = '.github/workflows/copilot-setup-steps.yml'
 // The only job the agent runs; any other job in the file is ignored there too.
@@ -17,18 +19,23 @@ const GITHUB_WORKSPACE_REFERENCE = /\$\{GITHUB_WORKSPACE\}|\$GITHUB_WORKSPACE\b/
 const SAFE_WORKING_DIRECTORY = /^[A-Za-z0-9_@%+=:,./][A-Za-z0-9_@%+=:,./-]*$/
 
 type RunDefaults = { shell?: unknown; workingDirectory?: unknown }
-type ImportedStep = { run: string; workingDirectory?: string }
 
 export async function inspectCopilotSetupStepsConfig(
   readFile: SetupScriptImportFileRead
 ): Promise<SetupScriptImportCandidate | null> {
   const workflow = parseYamlObject(await readFile(COPILOT_SETUP_STEPS_PATH))
-  const job = asRecord(asRecord(workflow?.jobs)?.[COPILOT_SETUP_JOB])
+  const job = asPlainRecord(asPlainRecord(workflow?.jobs)?.[COPILOT_SETUP_JOB])
   if (!workflow || !job || !Array.isArray(job.steps)) {
     return null
   }
 
-  const unsupportedFields = collectPresentFields(job, ['services', 'env', 'container'])
+  // Workflow env reaches every step, so report it like job env.
+  const unsupportedFields = [
+    ...new Set([
+      ...collectPresentFields(job, ['services', 'env', 'container']),
+      ...collectPresentFields(workflow, ['env'])
+    ])
+  ]
   if (job.steps.length > SETUP_SCRIPT_IMPORT_MAX_COMMAND_PARTS) {
     return null
   }
@@ -36,7 +43,7 @@ export async function inspectCopilotSetupStepsConfig(
   const imported: ImportedStep[] = []
   for (let index = 0; index < job.steps.length; index++) {
     const step = stepToImported(
-      asRecord(job.steps[index]),
+      asPlainRecord(job.steps[index]),
       defaults,
       `steps.${index}`,
       unsupportedFields
@@ -45,7 +52,11 @@ export async function inspectCopilotSetupStepsConfig(
       imported.push(step)
     }
   }
-  const setup = joinSetupScriptImportCommands(imported.map((step) => stepToShell(step, imported)))
+  const commands = imported.map((step) => posixSetupStep(step, imported.length > 1))
+  if (imported.some((step) => step.pipefail)) {
+    commands.unshift('#!/usr/bin/env bash')
+  }
+  const setup = joinSetupScriptImportCommands(commands)
   if (!setup) {
     return null
   }
@@ -62,8 +73,8 @@ function resolveRunDefaults(
   workflow: Record<string, unknown>,
   job: Record<string, unknown>
 ): RunDefaults {
-  const workflowRun = asRecord(asRecord(workflow.defaults)?.run)
-  const jobRun = asRecord(asRecord(job.defaults)?.run)
+  const workflowRun = asPlainRecord(asPlainRecord(workflow.defaults)?.run)
+  const jobRun = asPlainRecord(asPlainRecord(job.defaults)?.run)
   return {
     shell: jobRun?.shell ?? workflowRun?.shell,
     workingDirectory: jobRun?.['working-directory'] ?? workflowRun?.['working-directory']
@@ -90,8 +101,9 @@ function stepToImported(
   if (!rawRun) {
     return null
   }
-  const shell = step.shell ?? defaults.shell
-  if (shell !== undefined && (typeof shell !== 'string' || !POSIX_SHELLS.has(shell.trim()))) {
+  const shellValue = step.shell ?? defaults.shell
+  const shell = typeof shellValue === 'string' ? shellValue.trim() : shellValue
+  if (shell !== undefined && (typeof shell !== 'string' || !POSIX_SHELLS.has(shell))) {
     pushSetupScriptImportUnsupportedField(unsupportedFields, `${prefix}.shell`)
     return null
   }
@@ -108,20 +120,12 @@ function stepToImported(
     return null
   }
   const workingDirectory = step['working-directory'] ?? defaults.workingDirectory
-  if (workingDirectory === undefined) {
-    return { run }
-  }
-  if (typeof workingDirectory !== 'string' || !SAFE_WORKING_DIRECTORY.test(workingDirectory)) {
+  if (
+    workingDirectory !== undefined &&
+    (typeof workingDirectory !== 'string' || !SAFE_WORKING_DIRECTORY.test(workingDirectory))
+  ) {
     pushSetupScriptImportUnsupportedField(unsupportedFields, `${prefix}.working-directory`)
     return null
   }
-  return { run, workingDirectory }
-}
-
-/** Each Actions step is its own process, so a subshell keeps one step's cd/exit/set from leaking. */
-function stepToShell(step: ImportedStep, allSteps: ImportedStep[]): string {
-  if (!step.workingDirectory) {
-    return allSteps.length === 1 ? step.run : `(\n${step.run}\n)`
-  }
-  return `(\ncd ${step.workingDirectory} || exit 1\n${step.run}\n)`
+  return { run, workingDirectory, pipefail: shell === 'bash' }
 }

@@ -1,7 +1,13 @@
+import {
+  selectWorktreesByRepo,
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
-import { revealFloatingWorkspacePanel } from '@/components/floating-terminal/workspace/floating-workspace-panel-reveal'
+import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
@@ -30,11 +36,20 @@ function getActivityThreadExecutionHostId(
 type ActivityThreadWorkspaceCatalog = Pick<
   AppState,
   'worktreesByRepo' | 'detectedWorktreesByRepo' | 'folderWorkspaces' | 'floatingWorkspacePath'
-> & { defaultHostId: ExecutionHostId }
+> &
+  Partial<Pick<AppState, 'repos' | 'projectGroups'>> & { defaultHostId: ExecutionHostId }
 
 function readActivityThreadWorkspaceCatalog(): ActivityThreadWorkspaceCatalog {
   const state = useAppStore.getState()
-  return { ...state, defaultHostId: getSettingsFocusedExecutionHostId(state.settings) }
+  return {
+    repos: state.repos,
+    projectGroups: state.projectGroups,
+    worktreesByRepo: selectWorktreesByRepo(state),
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
+    folderWorkspaces: selectFolderWorkspaces(state),
+    floatingWorkspacePath: state.floatingWorkspacePath,
+    defaultHostId: getSettingsFocusedExecutionHostId(state.settings)
+  }
 }
 
 export function hasActivityThreadWorkspace(
@@ -66,7 +81,7 @@ export function createActivityThreadActions({
   markThreadUnread: (thread: AgentPaneThread) => void
   markThreadsRead: (threads: readonly AgentPaneThread[]) => void
   markThreadsUnread: (threads: readonly AgentPaneThread[]) => void
-  selectThread: (thread: AgentPaneThread) => void
+  selectThread: (thread: AgentPaneThread) => ExecutionHostId | undefined
   jumpToWorkspace: (thread: AgentPaneThread) => void
   markAllThreadsRead: () => void
 } {
@@ -86,7 +101,11 @@ export function createActivityThreadActions({
 
   const markThreadUnread = (thread: AgentPaneThread): void => markThreadsUnread([thread])
 
-  const activateThreadTarget = (thread: AgentPaneThread): void => {
+  const selectThread = (thread: AgentPaneThread): ExecutionHostId | undefined => {
+    // A chat still opening from an earlier row must not take focus from this one, even one already shown.
+    cancelPendingChatOpen()
+    cancelPendingBotThreadOpen()
+    setSelectedPaneKey?.(thread.paneKey)
     const isFloatingTerminal = thread.worktree.id === FLOATING_TERMINAL_WORKTREE_ID
     const executionHostId = getActivityThreadExecutionHostId(
       thread,
@@ -110,13 +129,22 @@ export function createActivityThreadActions({
       activateStructuredAgentSessionTab({
         worktreeId: thread.worktree.id,
         tabId: thread.tab.id,
+        sessionId: chatSessionId ?? undefined,
+        target: chatSessionId
+          ? (structuredAgentSessionTargetForHost(executionHostId) ?? undefined)
+          : undefined,
         flashPane: true
       })
     ) {
       if (isFloatingTerminal) {
         revealFloatingWorkspacePanel(useAppStore.getState())
+        return
       }
-      return
+      const owner = useAppStore.getState().activeWorkspaceExecutionHostId
+      if (owner !== executionHostId) {
+        return
+      }
+      return owner
     }
     // Read post-activation: the tab this thread points at may have only just been revived.
     const activated = useAppStore.getState()
@@ -124,9 +152,12 @@ export function createActivityThreadActions({
     if (!liveTabs.some((tab) => tab.id === thread.tab.id)) {
       // A chat with no tab here (a bot's background run, a closed chat) opens as its history row does.
       if (chatSessionId && !isFloatingTerminal) {
-        void activateAiVaultStructuredSession({
+        // Opening a tabless chat is rare; its opener stays out of the sidebar's startup code.
+        openAiVaultSessionLazily({
           structuredSession: { workspaceId: thread.worktree.id, sessionId: chatSessionId },
           executionHostId
+        }).catch((error: unknown) => {
+          console.error('[activity] tabless chat open failed', error)
         })
       }
       // Retained threads may outlive their tab; keep the workspace activated without focusing an unrelated sibling.
@@ -143,14 +174,7 @@ export function createActivityThreadActions({
       parsed && parsed.tabId === thread.tab.id ? parsed.leafId : null,
       { flashFocusedPane: true, scrollToBottomIfOutputSinceLastView: true }
     )
-  }
-
-  const selectThread = (thread: AgentPaneThread): void => {
-    // A chat still opening from an earlier row must not take focus from this one, even one already shown.
-    cancelPendingChatOpen()
-    cancelPendingBotThreadOpen()
-    setSelectedPaneKey?.(thread.paneKey)
-    activateThreadTarget(thread)
+    return undefined
   }
 
   const jumpToWorkspace = (thread: AgentPaneThread): void => {

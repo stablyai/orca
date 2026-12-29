@@ -1,40 +1,54 @@
-import { OrcaRuntimeWithGetPtyRecordForPaneKey } from './terminal-pane-mail-routing'
 import type { OrchestrationMailboxTerminal } from './mailbox-owner'
-import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
+import type { TerminalIdentitySource } from '../../../terminal/identity/terminal-identity-source'
+import type {
+  RuntimeLeafRecord,
+  RuntimePtyWorktreeRecord
+} from '../../../terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+
+export type OrchestrationMailboxTerminalsHost = {
+  identity: Pick<
+    TerminalIdentitySource,
+    'ptys' | 'handles' | 'reverse' | 'incarnations' | 'leafHandles' | 'leaves'
+  >
+  getPtyForPaneKey(paneKey: string): RuntimePtyWorktreeRecord | null
+  getPtyForHandle(handle: string): RuntimePtyWorktreeRecord
+  getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
+  getLeafKey(tabId: string, leafId: string): string
+  paneKeyOf(pty: RuntimePtyWorktreeRecord): string | null
+}
 
 /** Which live terminal orchestration types mail into, and the handle it is known by. */
-export abstract class OrcaRuntimeWithMailboxTerminalIdentity extends OrcaRuntimeWithGetPtyRecordForPaneKey {
-  protected getMailboxTerminalForPaneKey(paneKey: string): OrchestrationMailboxTerminal | null {
-    const pty = this.getPtyRecordForPaneKey(paneKey)
-    return pty ? this.getOrchestrationMailboxTerminal(pty.ptyId) : null
+export class OrchestrationMailboxTerminals {
+  constructor(private readonly host: OrchestrationMailboxTerminalsHost) {}
+
+  forPaneKey(paneKey: string): OrchestrationMailboxTerminal | null {
+    const pty = this.host.getPtyForPaneKey(paneKey)
+    return pty ? this.forPty(pty.ptyId) : null
   }
 
   /** The terminal orchestration points at its mail, whether or not a window pane shows it. */
-  protected getOrchestrationMailboxTerminal(ptyId: string): OrchestrationMailboxTerminal | null {
-    const pty = this.ptysById.get(ptyId)
+  forPty(ptyId: string): OrchestrationMailboxTerminal | null {
+    const pty = this.host.identity.ptys.get(ptyId)
     // Never issue here: a PTY awaiting its handle inventory gets mail once the exported handle is adopted.
-    const handle = pty?.connected ? this.getTerminalHandleForPty(ptyId) : undefined
-    return pty && handle ? this.buildOrchestrationMailboxTerminal(handle, pty) : null
+    const handle = pty?.connected ? this.handleOf(ptyId) : undefined
+    return pty && handle ? this.build(handle, pty) : null
   }
 
-  protected getOrchestrationMailboxTerminalForHandle(
-    handle: string
-  ): OrchestrationMailboxTerminal | null {
+  forHandle(handle: string): OrchestrationMailboxTerminal | null {
     try {
-      const { pty } = this.getTerminalPtyForHandle(handle)
-      return pty.connected ? this.buildOrchestrationMailboxTerminal(handle, pty) : null
+      const pty = this.host.getPtyForHandle(handle)
+      return pty.connected ? this.build(handle, pty) : null
     } catch {
       return null
     }
   }
 
-  private buildOrchestrationMailboxTerminal(
+  private build(
     handle: string,
     pty: RuntimePtyWorktreeRecord
   ): OrchestrationMailboxTerminal | null {
-    const paneKeys = this.getMailboxPaneKeysForPty(pty)
+    const paneKeys = this.paneKeysOf(pty)
     const { ptyId, lastAgentStatus, lastAgentStatusObservedLive } = pty
     return paneKeys.length > 0
       ? { ptyId, handle, paneKeys, lastAgentStatus, lastAgentStatusObservedLive }
@@ -42,18 +56,23 @@ export abstract class OrcaRuntimeWithMailboxTerminalIdentity extends OrcaRuntime
   }
 
   /** The handle a terminal is known by: its own, else the one its window pane issued. */
-  private getTerminalHandleForPty(ptyId: string): string | undefined {
+  private handleOf(ptyId: string): string | undefined {
     const handle =
-      this.handleByPtyId.get(ptyId) ??
-      this.handleByPtyIncarnation.get(ptyId)?.handle ??
-      this.getLeavesForPty(ptyId)
-        .map((leaf) => this.handleByLeafKey.get(this.getLeafKey(leaf.tabId, leaf.leafId)))
+      this.host.identity.reverse.get(ptyId) ??
+      this.host.identity.incarnations.get(ptyId)?.handle ??
+      this.host
+        .getLeavesForPty(ptyId)
+        .map((leaf) =>
+          this.host.identity.leafHandles.get(this.host.getLeafKey(leaf.tabId, leaf.leafId))
+        )
         .find((leafHandle) => leafHandle !== undefined)
     // A reload clears records but not the PTY's own handle; naming it needs no record repair.
     const unrecordedOwn =
-      handle !== undefined && !this.handles.has(handle) && handle === this.handleByPtyId.get(ptyId)
+      handle !== undefined &&
+      !this.host.identity.handles.has(handle) &&
+      handle === this.host.identity.reverse.get(ptyId)
     try {
-      return handle && (unrecordedOwn || this.getTerminalPtyForHandle(handle).pty.ptyId === ptyId)
+      return handle && (unrecordedOwn || this.host.getPtyForHandle(handle).ptyId === ptyId)
         ? handle
         : undefined
     } catch {
@@ -63,24 +82,25 @@ export abstract class OrcaRuntimeWithMailboxTerminalIdentity extends OrcaRuntime
 
   /** The panes Runs and Dispatches bind this terminal by: every window pane showing it, else the
    *  pane it records, unless another terminal holds or shares that pane (then no mail is typed). */
-  private getMailboxPaneKeysForPty(pty: RuntimePtyWorktreeRecord): string[] {
-    const shownIn = this.getLeavesForPty(pty.ptyId)
+  private paneKeysOf(pty: RuntimePtyWorktreeRecord): string[] {
+    const shownIn = this.host.getLeavesForPty(pty.ptyId)
     if (shownIn.length > 0) {
       return shownIn.map((leaf) => `${leaf.tabId}:${leaf.leafId}`)
     }
-    const { paneKey } = this.paneOfPty(pty)
+    const paneKey = this.host.paneKeyOf(pty)
     const pane = parsePaneKey(paneKey ?? '')
-    if (!paneKey || (pane && this.leaves.get(this.getLeafKey(pane.tabId, pane.leafId))?.ptyId)) {
+    if (
+      !paneKey ||
+      (pane && this.host.identity.leaves.get(this.host.getLeafKey(pane.tabId, pane.leafId))?.ptyId)
+    ) {
       return []
     }
     // A retained predecessor and its replacement can both claim a pane no window shows.
     // Main-owned layout binds panes outside the record index, so only that build scans every PTY.
-    const candidates = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? this.ptysById.keys()
-      : this.terminalIdentity.paneCandidates.ptysForPane(paneKey)
+    const candidates = this.host.identity.ptys.keys()
     for (const otherId of candidates) {
-      const other = this.ptysById.get(otherId)
-      if (other && other !== pty && other.connected && this.paneOfPty(other).paneKey === paneKey) {
+      const other = this.host.identity.ptys.get(otherId)
+      if (other && other !== pty && other.connected && this.host.paneKeyOf(other) === paneKey) {
         return []
       }
     }

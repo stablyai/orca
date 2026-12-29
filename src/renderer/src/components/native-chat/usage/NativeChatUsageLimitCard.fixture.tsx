@@ -1,3 +1,4 @@
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { useRef, useState, type ReactNode } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { RealComposer } from '../tools/tasks/dock/worker-dock-stack-fixture'
@@ -35,6 +36,7 @@ function UsageLimitPanes({
               <NativeChatUsageLimitDock
                 messages={usageLimitFixtureMessages(block)}
                 agentName={state.agent}
+                model={state.window === 'weeklyModel' ? 'claude-fable-5-2' : undefined}
                 joinTo="composer"
               >
                 <RealComposer />
@@ -270,8 +272,7 @@ const ANTIGRAVITY_FIXTURE_AUTH = {
     method: 'oauth-personal' as const,
     googleSignIn: { personal: true, business: false },
     apiKey: { available: true, source: 'saved' as const },
-    adc: { available: false, project: null },
-    liveChats: 0
+    adc: { available: false, project: null }
   }
 }
 
@@ -338,3 +339,16 @@ export const mixedAndHistoricalRows = defineFixture({
     )
   }
 })
+
+const codexLimit = { agent: 'Codex', window: 'session', resetIn: 134, autoSwitch: true } as const
+const widths = [280, 520]
+export const codexAutoSwitch = fixture({ ...codexLimit, auto: 'off' }, { widths })
+export const codexAutoSwitchOn = defineFixture({
+  ...fixture({ ...codexLimit, auto: 'scheduled' }, { widths }),
+  store: { settings: { ...getDefaultSettings('/home/fixture'), automaticAccountSwitching: true } }
+})
+export const codexAutoSwitchReady = fixture({ ...codexLimit, resetIn: -1 }, { widths })
+export const codexAutoSwitchUnavailable = fixture(
+  { ...codexLimit, autoSwitch: false, auto: 'off' },
+  { widths }
+)

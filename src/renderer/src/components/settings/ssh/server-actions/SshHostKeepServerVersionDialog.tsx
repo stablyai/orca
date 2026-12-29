@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -52,7 +53,7 @@ export function SshHostKeepServerVersionDialog({
       onChanged()
     } catch (cause) {
       if (mountedRef.current) {
-        setError(cause instanceof Error ? cause.message : String(cause))
+        setError(readIpcErrorDetail(cause) ?? String(cause))
       }
     } finally {
       if (mountedRef.current) {

@@ -12,7 +12,7 @@ type NoteTarget = OrcadRemoteExecTarget & { remoteHome: string }
 const failures = new Map<string, string>()
 
 /** Null when the host can't name itself; a note must never replace the error it describes. */
-function noteKey(options: NoteTarget): string | null {
+function orcadActivationHostKey(options: NoteTarget): string | null {
   try {
     const target = options.conn.getTarget()
     const kind = 'kind' in target ? target.kind : 'ssh'
@@ -29,7 +29,7 @@ export function shortOrcadActivationFailureReason(error: unknown): string {
 }
 
 export function noteOrcadActivationFailure(options: NoteTarget, error: unknown): void {
-  const key = noteKey(options)
+  const key = orcadActivationHostKey(options)
   const reason = shortOrcadActivationFailureReason(error)
   if (key !== null && reason) {
     failures.set(key, reason)
@@ -37,13 +37,13 @@ export function noteOrcadActivationFailure(options: NoteTarget, error: unknown):
 }
 
 export function clearOrcadActivationFailure(options: NoteTarget): void {
-  const key = noteKey(options)
+  const key = orcadActivationHostKey(options)
   if (key !== null) {
     failures.delete(key)
   }
 }
 
 export function lastOrcadActivationFailure(options: NoteTarget): string | null {
-  const key = noteKey(options)
+  const key = orcadActivationHostKey(options)
   return key === null ? null : (failures.get(key) ?? null)
 }

@@ -51,7 +51,7 @@ export function NativeChatSubagentViewBar({
   const agentId = chain.at(-1)!
   const entry = entries.get(agentId)
   const state = entry ? normalizeSubagentState(entry.state) : null
-  const role = subagentRoleLabel(entry?.agentType)
+  const role = subagentRoleLabel(entry?.agentType, t)
   const runsOn = entry ? subagentEntryRunsOn(entry, sayOption) : null
   return (
     <div className="shrink-0 border-b border-border/60 bg-chat-pane px-3 sm:px-4">

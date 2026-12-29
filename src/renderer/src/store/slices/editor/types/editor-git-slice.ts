@@ -1,4 +1,5 @@
-import type { RemoteOpKind } from '@/components/right-sidebar/source-control/review/source-control-primary-action-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoteOpKind } from '@/lib/source-control/actions/source-control-primary-action-types'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import type {
   GitBranchChangeEntry,
@@ -8,6 +9,7 @@ import type {
   GitBranchLineTotal,
   GitConflictKind,
   GitConflictOperation,
+  GitPullResult,
   GitStatusEntry,
   GitStatusResult,
   GitUpstreamStatus,
@@ -28,7 +30,10 @@ export type EditorGitSlice = {
   setEditorCursorLine: (fileId: string, line: number) => void
 
   gitStatusByWorktree: Record<string, GitStatusEntry[]>
+  gitStatusHostByWorktree: Record<string, ExecutionHostId | null>
   gitStatusHeadByWorktree: Record<string, string>
+  /** True when the last successful Git status reported `core.ignorecase=true` for this checkout. */
+  gitStatusIgnoreCaseByWorktree: Record<string, true>
   gitRebaseIndexObservationByWorktree: Record<string, string | undefined>
   /** The paused operation's run identity from the last status read; Abort is bound to it. */
   gitOperationRunIdentityByWorktree: Record<string, string | null | undefined>
@@ -42,7 +47,11 @@ export type EditorGitSlice = {
   gitConflictOperationByWorktree: Record<string, GitConflictOperation>
   trackedConflictPathsByWorktree: Record<string, Record<string, GitConflictKind>>
   trackConflictPath: (worktreeId: string, path: string, conflictKind: GitConflictKind) => void
-  setGitStatus: (worktreeId: string, status: GitStatusResult) => void
+  setGitStatus: (
+    worktreeId: string,
+    status: GitStatusResult,
+    ownerHostId?: ExecutionHostId | null
+  ) => void
   // Why: clears stale Rebasing/Merging badges on non-active worktrees without a full git status poll.
   setConflictOperation: (worktreeId: string, operation: GitConflictOperation) => void
   remoteStatusesByWorktree: Record<string, GitUpstreamStatus>
@@ -78,13 +87,13 @@ export type EditorGitSlice = {
     connectionId?: string,
     pushTarget?: GitPushTarget,
     options?: GitRuntimeOperationOptions
-  ) => Promise<void>
+  ) => Promise<GitPullResult>
   syncBranch: (
     worktreeId: string,
     worktreePath: string,
     connectionId?: string,
     pushTarget?: GitPushTarget,
-    options?: GitRuntimeOperationOptions
+    options?: GitRuntimeOperationOptions & { reviewedPush?: () => Promise<void> }
   ) => Promise<void>
   rebaseFromBase: (
     worktreeId: string,

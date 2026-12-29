@@ -1,8 +1,6 @@
 import { useMemo } from 'react'
 import { useAppStore } from '../../../store/index'
-import '../../../lib/workspace/ownership/worktree-runtime-owner'
-import '../../../lib/files/access/file-owner-runtime-target'
-import '../../../lib/workspace/ownership/resolved-worktree-execution-host'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   wslHostDistroForTarget,
   accountOwnerFor,
@@ -32,8 +30,8 @@ export function useActiveAccountOwner(
           : { kind: 'local' },
     [ownerKey]
   )
-  const wslHostDistro = useAppStore((state) =>
-    ownerTarget ? wslHostDistroForTarget(ownerTarget, state.runtimeEnvironments) : null
+  const wslHostDistro = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    ownerTarget ? wslHostDistroForTarget(ownerTarget, runtimeEnvironments) : null
   )
   return useMemo(
     () => (ownerTarget ? accountOwnerFor(ownerTarget, wslHostDistro) : null),

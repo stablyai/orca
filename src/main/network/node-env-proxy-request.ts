@@ -15,7 +15,7 @@ const isStaleSocketError = (error: Error): boolean =>
   'code' in error &&
   (error.code === 'ECONNRESET' || error.code === 'EPIPE' || error.code === 'ECONNABORTED')
 
-function wrapDecodedStream(
+export function wrapDecodedStream(
   response: IncomingMessage,
   encoding: string | undefined
 ): { stream: Readable; decoded: boolean } {
@@ -151,9 +151,10 @@ export function sendProxiedHttpRequest(
     body: Uint8Array<ArrayBuffer> | undefined
     signal: AbortSignal | undefined
     rejectRedirect: boolean
+    ca?: readonly string[]
   }
 ): Promise<Response> {
-  const { method, headers, body, signal, rejectRedirect } = options
+  const { method, headers, body, signal, rejectRedirect, ca } = options
   if (signal?.aborted) {
     return Promise.reject(abortReason(signal))
   }
@@ -201,7 +202,7 @@ export function sendProxiedHttpRequest(
       const connectAbort = new AbortController()
       let req: ClientRequest
       try {
-        req = openProxiedRequest(proxyUrl, targetUrl, method, headers, connectAbort.signal)
+        req = openProxiedRequest(proxyUrl, targetUrl, method, headers, connectAbort.signal, ca)
       } catch (error) {
         destroyActive()
         fail(error)

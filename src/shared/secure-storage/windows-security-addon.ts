@@ -6,18 +6,27 @@ import { pathToFileURL } from 'node:url'
 import type * as WindowsSecurityModule from '@orca/windows-security'
 import { ORCAD_WINDOWS_SECURITY_FILENAME } from '../remote-runtime/orcad-distribution/orcad-artifacts'
 import { isBunCompiledExecutable } from '../runtime/bun-compiled-executable'
+import { installSiblingDir } from '../runtime/install-sibling-require'
+import { errorMessage } from '../errors/error-message'
 
 export type WindowsSecurityAddon = typeof WindowsSecurityModule
 /** Raw staged `.node` binaries omit `index.js`'s `hasNativeExport` wrapper, and stale builds may lack newer exports. */
 export type RawWindowsSecurityBinding = Omit<
   WindowsSecurityAddon,
-  'hasNativeExport' | 'compareAndWriteGenericCredential' | 'dpapiUnprotectData' | 'dpapiProtectData'
+  | 'hasNativeExport'
+  | 'compareAndWriteGenericCredential'
+  | 'driveConnectionsAsync'
+  | 'processResourcesAsync'
+  | 'dpapiUnprotectData'
+  | 'dpapiProtectData'
 > &
   Partial<
     Pick<
       WindowsSecurityAddon,
       | 'hasNativeExport'
       | 'compareAndWriteGenericCredential'
+      | 'driveConnectionsAsync'
+      | 'processResourcesAsync'
       | 'dpapiUnprotectData'
       | 'dpapiProtectData'
     >
@@ -37,7 +46,7 @@ export const WINDOWS_FILE_READ_EXECUTE = 0x1200a9
 
 const compiledExecutable = isBunCompiledExecutable()
 const nativeLookupDirectory = compiledExecutable
-  ? dirname(process.execPath)
+  ? installSiblingDir(dirname(process.execPath))
   : basename(__dirname) === 'secure-storage' &&
       (basename(__filename) === 'windows-security-addon.ts' ||
         basename(__filename) === 'windows-security-addon.js')
@@ -93,7 +102,7 @@ async function loadOnceAsync(): Promise<WindowsSecurity | { error: string }> {
       const modulePath = await candidate()
       return { ...prepare(requireFromHere(modulePath)), modulePath }
     } catch (error) {
-      failures.push(error instanceof Error ? error.message : String(error))
+      failures.push(errorMessage(error))
     }
   }
   return { error: failures.join('; ') }
@@ -130,7 +139,7 @@ function loadOnce(): WindowsSecurity | { error: string } {
       const modulePath = candidate()
       return { ...prepare(requireFromHere(modulePath)), modulePath }
     } catch (error) {
-      failures.push(error instanceof Error ? error.message : String(error))
+      failures.push(errorMessage(error))
     }
   }
   return { error: failures.join('; ') }
@@ -209,9 +218,23 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
       clearStdHandleInheritance: () => raw.clearStdHandleInheritance(),
       spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
         raw.spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),
+      spawnDetachedAppIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
+        raw.spawnDetachedAppIsolated(file, commandLine, cwd, environmentBlock, onExit),
       isolatedSpawnBreaksAwayFromJob: () => raw.isolatedSpawnBreaksAwayFromJob(),
       tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
         raw.tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
+      driveConnectionsAsync: async (letters) => {
+        if (typeof raw.driveConnectionsAsync !== 'function') {
+          throw new Error('driveConnectionsAsync is unavailable in windows-security')
+        }
+        return raw.driveConnectionsAsync(letters)
+      },
+      processResourcesAsync: async () => {
+        if (typeof raw.processResourcesAsync !== 'function') {
+          throw new Error('processResourcesAsync is unavailable in windows-security')
+        }
+        return raw.processResourcesAsync()
+      },
       // hasNativeExport catches a stale PACKAGE binary too: index.js always defines the forwarder,
       // so a plain typeof check would pass and the native call would throw a bare TypeError instead.
       dpapiUnprotectData: (blob) => {

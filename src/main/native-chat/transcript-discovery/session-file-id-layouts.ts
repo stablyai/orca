@@ -10,6 +10,7 @@ export type SessionIdLookupAgent =
   | 'copilot'
   | 'grok'
   | 'grok-agent-host'
+  | 'muse'
   | 'omp'
 
 export type SessionFileIdLayout = {
@@ -53,6 +54,12 @@ export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileId
       depth === 0 ||
       (depth === 1 && name === GROK_AGENT_TRANSCRIPTS_DIR) ||
       (depth === 2 && wanted(name))
+  },
+  // <root>/YYYY/MM/DD/<id>/session.jsonl; deeper subagent logs are pruned.
+  muse: {
+    fileMatchesId: (path, id) =>
+      win32.basename(path) === 'session.jsonl' && win32.basename(win32.dirname(path)) === id,
+    directoryPredicate: (name, depth, wanted) => depth < 3 || (depth === 3 && wanted(name))
   },
   omp: {
     fileMatchesId: (path, id) => {

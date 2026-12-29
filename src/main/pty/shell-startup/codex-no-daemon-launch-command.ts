@@ -1,12 +1,12 @@
 import { isAbsolute, win32 as pathWin32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { startupProgramTokenIndex } from '../../../shared/agent-launch/startup/powershell-call-operator'
-import { CODEX_EXECUTABLE } from '../../../shared/agent-launch/startup/codex-startup-image-command'
-import { resolveLocalWindowsAgentStartupShell } from '../../../shared/shell/launch/windows-terminal-shell'
+import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { startupProgramTokenIndex } from '#shared/agent-launch/startup/powershell-call-operator'
+import { CODEX_EXECUTABLE } from '#shared/agent-launch/startup/codex-startup-image-command'
+import { resolveLocalWindowsAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { resolveCachedWindowsTerminalShell } from './git-bash'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
-import { CODEX_NO_DAEMON_SKIP_ARGS } from '../../../shared/shell/launch/agents/codex-shell-function'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
+import { CODEX_NO_DAEMON_SKIP_ARGS } from '#shared/shell/launch/agents/codex-shell-function'
 
 const NO_DAEMON_SKIP_ARGS: ReadonlySet<string> = new Set(CODEX_NO_DAEMON_SKIP_ARGS)
 // A hung capability probe must not block pane creation indefinitely.

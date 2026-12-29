@@ -1,5 +1,5 @@
-import { isLocalHookConnectionId } from '../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { isAgentExecuting } from '../../shared/agent-status/lifecycle/agent-works-behind-question'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { isAgentExecuting } from '#shared/agent-status/lifecycle/agent-works-behind-question'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import type { AgentAwakeService } from './agent-awake-service'
 
@@ -30,6 +30,7 @@ export function bindAgentAwakeToHookStatus(
               receivedAt: row.receivedAt,
               observedInCurrentRuntime:
                 row.isReplay !== true && row.restoredUnconfirmed !== true && !row.paneSleep,
+              ...(row.structuredHost === 'owned' ? { untilReleased: true as const } : {}),
               ...(row.workingMode === 'monitoring' ? { monitoring: true } : {}),
               ...(row.worktreeId ? { worktreeId: row.worktreeId } : {}),
               ...(!isLocalHookConnectionId(row.connectionId) ? { isRemoteHost: true } : {})

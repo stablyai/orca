@@ -90,14 +90,14 @@ export async function probeAcpChildStops(
   return { subagents, backgroundTasks }
 }
 
-/** The reply only says the request arrived; the child's own report settles it. */
+/** Acknowledging `session/close` provisionally settles a started child; a later report refines it. */
 async function closeAcpChildSession(
   session: AcpStructuredSession,
   id: string
 ): Promise<ChildStopResult> {
   const { children } = session.lane.translator
   // Closing a child that has not started running interrupts nothing, so Stop stays available.
-  const started = children.started(id)
+  const run = children.executingRun(id)
   let answered = true
   try {
     await session.connection.closeSession(id)
@@ -107,10 +107,14 @@ async function closeAcpChildSession(
     }
     answered = false
   }
-  // An ending the child reported while the request was out also confirms the Stop.
-  return (answered && started) || !children.live().includes(id)
-    ? { cancelled: true }
-    : { cancelled: false, stillRunning: true }
+  // An ending the child reported while the request was out also confirms the Stop, even if it reran.
+  const ended =
+    !children.live().includes(id) || (run !== undefined && children.executingRun(id) !== run)
+  if (ended || (answered && run !== undefined)) {
+    session.lane.apply(children.acknowledgeStop(id, run))
+    return { cancelled: true, acknowledged: { taskId: id } }
+  }
+  return { cancelled: false, stillRunning: true }
 }
 
 /** A user's Stop also ends subagents that outlive the cancelled turn. */

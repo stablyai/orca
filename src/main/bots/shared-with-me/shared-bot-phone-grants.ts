@@ -11,8 +11,8 @@ import {
   type SharedBotPhoneShare,
   type SharedBotsPhoneList,
   type SharedBotsPhoneProvisionParams
-} from '../../../shared/bots/bot-share-phone'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/bots/sharing/bot-share-phone'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   sharedBotHostKey,
   type SharedBotHostEntry,

@@ -12,10 +12,17 @@ const MAX_ACTIVE_TOKENIZERS = 16
 
 export const MINIMAL_THEME: Theme = { name: 'monaco', appearance: 'dark', style: {} }
 
-type PierreRuntime = {
+export type PierreRuntime = {
   LiveTokenizer: typeof LiveTokenizer
   tokenNames: readonly string[]
 }
+
+export type PierreLineTokenReader = (
+  tokenizer: LiveTokenizer,
+  lineIndex: number,
+  line: string,
+  tokenNames: readonly string[]
+) => Monaco.languages.IToken[]
 
 let runtimePromise: Promise<PierreRuntime> | undefined
 
@@ -270,7 +277,8 @@ function readLineTokens(
 export function createPierreTokensProviderFromRuntime(
   runtime: PierreRuntime,
   lang: Lang,
-  mapTokenName: (tokenName: string) => string
+  mapTokenName: (tokenName: string) => string,
+  readTokens?: PierreLineTokenReader
 ): Monaco.languages.TokensProvider {
   const fallbackScope = mapTokenName('none')
   return {
@@ -289,11 +297,14 @@ export function createPierreTokensProviderFromRuntime(
           tokens: line ? [{ startIndex: 0, scopes: fallbackScope }] : []
         }
       }
-      const tokenizer = syncLine(runtime, prev.session, lineIndex, sanitize(line))
+      const sanitizedLine = sanitize(line)
+      const tokenizer = syncLine(runtime, prev.session, lineIndex, sanitizedLine)
       const tokens =
         line.length > MAX_TOKENIZED_LINE_LENGTH
           ? [{ startIndex: 0, scopes: fallbackScope }]
-          : readLineTokens(tokenizer, lineIndex, runtime.tokenNames, mapTokenName)
+          : readTokens
+            ? readTokens(tokenizer, lineIndex, sanitizedLine, runtime.tokenNames)
+            : readLineTokens(tokenizer, lineIndex, runtime.tokenNames, mapTokenName)
       return {
         endState: new PierreTokenizerState(prev.session, prev.session.lines[lineIndex]),
         tokens
@@ -305,15 +316,13 @@ export function createPierreTokensProviderFromRuntime(
 export async function createPierreTokensProvider(
   lang: Lang,
   mapTokenName?: (tokenName: string) => string,
-  prepareLine?: (line: string) => string
+  readTokens?: PierreLineTokenReader
 ): Promise<Monaco.languages.TokensProvider> {
   const runtime = await loadPierreRuntime()
-  const provider = createPierreTokensProviderFromRuntime(
+  return createPierreTokensProviderFromRuntime(
     runtime,
     lang,
-    mapTokenName ?? defaultPierreScopeMapper(lang)
+    mapTokenName ?? defaultPierreScopeMapper(lang),
+    readTokens
   )
-  return prepareLine
-    ? { ...provider, tokenize: (line, state) => provider.tokenize(prepareLine(line), state) }
-    : provider
 }

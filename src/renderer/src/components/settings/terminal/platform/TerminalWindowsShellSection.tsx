@@ -5,6 +5,8 @@ import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/Setti
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { ShellIcon } from '../../../terminal/shells/ShellIcon'
+import { Button } from '@/components/ui/button'
+import { openWslHostsSetting, wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type TerminalWindowsShellSectionProps = {
@@ -12,6 +14,10 @@ type TerminalWindowsShellSectionProps = {
   windowsShell: string
   usesPwsh: boolean
   gitBashAvailable: boolean
+  wslAvailable: boolean
+  /** WSL was the default shell at some point since Settings opened. */
+  offersWsl: boolean
+  hasLocalWslDistro: boolean
 }
 
 function windowsShellLabel(shell: string, label: string): React.JSX.Element {
@@ -27,14 +33,19 @@ export function TerminalWindowsShellSection({
   updateSettings,
   windowsShell,
   usesPwsh,
-  gitBashAvailable
+  gitBashAvailable,
+  wslAvailable,
+  offersWsl,
+  hasLocalWslDistro
 }: TerminalWindowsShellSectionProps): React.JSX.Element {
   const t = useTranslate()
   const powerShell = t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
   const powerShellLabel = usesPwsh ? `${powerShell} (pwsh)` : powerShell
   const showGitBashOption = gitBashAvailable || windowsShell === WINDOWS_GIT_BASH_SHELL
-  // New WSL choices need a distro; retain only existing WSL defaults here.
-  const showWslOption = windowsShell === 'wsl.exe'
+  const wslIsDefault = windowsShell === 'wsl.exe'
+  // New WSL work goes through a WSL host; only an existing WSL default stays offered.
+  const showWslOption = wslIsDefault || offersWsl
+  const showWslHostNote = !wslIsDefault && hasLocalWslDistro && wslHostsAvailable()
 
   return (
     <SettingsGroup
@@ -59,8 +70,26 @@ export function TerminalWindowsShellSection({
           label={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
           description={t(
             'auto.components.settings.TerminalPane.09bf02de9a',
-            'Shell used when opening a new terminal pane. Takes effect for new terminals.'
+            'Applies to new terminal panes.'
           )}
+          note={
+            showWslHostNote ? (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'settings.terminal.windows.wslHostNote',
+                  'To work in WSL, use a project on a WSL host.'
+                )}{' '}
+                <Button
+                  type="button"
+                  variant="link"
+                  size="inlineText"
+                  onClick={openWslHostsSetting}
+                >
+                  {t('auto.components.settings.wslHosts.title', 'WSL hosts')}
+                </Button>
+              </p>
+            ) : null
+          }
           control={
             <SettingsSegmentedControl
               size="sm"
@@ -108,7 +137,7 @@ export function TerminalWindowsShellSection({
                           t('auto.components.settings.TerminalPane.b637dd57a7', 'WSL')
                         ),
                         ariaLabel: t('auto.components.settings.TerminalPane.b637dd57a7', 'WSL'),
-                        disabled: true
+                        disabled: !wslAvailable
                       }
                     ]
                   : [])

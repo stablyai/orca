@@ -1,14 +1,50 @@
 import type { TabGroupLayoutNode } from '../tab-groups/tab-types'
 import type { LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
 
-export type LayoutClientVisibility = (tab: Pick<LayoutTab, 'kind'>) => boolean
+/** What a client that sees part of a layout draws. `group` is set for a window that holds some groups of
+ * a workspace: it hides that workspace's other groups, even empty ones a tab predicate cannot. */
+export type LayoutClientVisibility = {
+  readonly tab: (tab: Pick<LayoutTab, 'id' | 'kind'>) => boolean
+  readonly group?: (groupId: string) => boolean
+}
 
-export const withoutGitGraph: LayoutClientVisibility = (tab) => tab.kind !== 'git-graph'
+export const withoutGitGraph: LayoutClientVisibility = { tab: (tab) => tab.kind !== 'git-graph' }
+
+/** A window's share of `workspace`: these groups and their tabs; other workspaces stay whole. */
+export function layoutGroupsVisibility(
+  workspace: Pick<WorkspaceLayout, 'groups'>,
+  shownGroupIds: ReadonlySet<string>
+): LayoutClientVisibility {
+  const hiddenGroups = new Set<string>()
+  const hiddenTabs = new Set<string>()
+  for (const group of workspace.groups) {
+    if (!shownGroupIds.has(group.id)) {
+      hiddenGroups.add(group.id)
+      for (const id of group.tabOrder) {
+        hiddenTabs.add(id)
+      }
+    }
+  }
+  return { tab: (tab) => !hiddenTabs.has(tab.id), group: (id) => !hiddenGroups.has(id) }
+}
 
 export function visibleLayoutGroups(workspace: WorkspaceLayout, visible: LayoutClientVisibility) {
-  const ids = new Set(workspace.tabs.filter(visible).map((tab) => tab.id))
+  const ids = new Set(workspace.tabs.filter(visible.tab).map((tab) => tab.id))
   return workspace.groups.filter(
-    (group) => !group.tabOrder.length || group.tabOrder.some((id) => ids.has(id))
+    (group) =>
+      (!visible.group || visible.group(group.id)) &&
+      (!group.tabOrder.length || group.tabOrder.some((id) => ids.has(id)))
+  )
+}
+
+/** Whether the client sees every tab and group of `workspace`, so its commands need no translation. */
+export function seesWholeWorkspace(
+  workspace: WorkspaceLayout,
+  visible: LayoutClientVisibility
+): boolean {
+  return (
+    workspace.tabs.every(visible.tab) &&
+    (!visible.group || workspace.groups.every((group) => visible.group!(group.id)))
   )
 }
 
@@ -23,7 +59,7 @@ export function canonicalTabGap(
   if (!visible) {
     return Math.max(0, Math.min(index, order.length))
   }
-  const ids = new Set(tabs.filter(visible).map((tab) => tab.id))
+  const ids = new Set(tabs.filter(visible.tab).map((tab) => tab.id))
   const shown = order.filter((id) => id !== replacingTabId && ids.has(id))
   const next = shown[Math.max(0, Math.min(index, shown.length))]
   return next === undefined ? order.length : order.indexOf(next)

@@ -77,6 +77,7 @@ export class LogicalClientConnectionPath {
     return (
       this.relayHostReachability === 'credential-refused' ||
       this.relayHostReachability === 'host-offline' ||
+      this.relayHostReachability === 'host-unresponsive' ||
       this.relayHostReachability === 'signed-out'
     )
   }

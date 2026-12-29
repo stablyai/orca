@@ -1,3 +1,4 @@
+import { appStoreActions } from '@/store/actions'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Blocks,
@@ -10,6 +11,7 @@ import {
   Smartphone
 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
@@ -66,8 +68,12 @@ export function AppRail({
   const railListState = useAppStore(selectRailListState)
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
     decodeRailListState(railListState)
-  const settingsActive = useAppStore((s) => s.activeView === 'settings')
-  const workspaceBoardAvailable = useAppStore((s) => isWorkspaceBoardAvailable(s.settings))
+  const settingsActive = useAppStoreKey('activeView', (activeView) => activeView === 'settings')
+  const skillsPageAvailable = useAppStoreKey(
+    'settings',
+    (settings) => settings?.skillsPageAvailable === true
+  )
+  const workspaceBoardAvailable = useAppStoreKey('settings', isWorkspaceBoardAvailable)
   const autoHide = useAppStore(selectAppRailAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
@@ -105,7 +111,7 @@ export function AppRail({
         // Leaving or entering Workspaces adds or frees Reveal current's slot, which can swap More and Customize
         // (e.g. picking a folded page from More), so it is sampled like a Customize change.
         const shownChanged =
-          state.settings !== prev.settings &&
+          (state.settings !== prev.settings || state.appRailPreview !== prev.appRailPreview) &&
           selectShownRailDestinationsKey(state) !== selectShownRailDestinationsKey(prev)
         // Opening or closing the list (Mod+B) on Workspaces adds or frees that slot too. Elsewhere the list toggle moves
         // nothing on the rail, so it is not sampled (an unconsumed sample could later pull focus back to the rail).
@@ -270,9 +276,8 @@ export function AppRail({
     }
   }
   const shownDestinationSet = new Set<AppRailDestinationId>(shownDestinations)
-  // Every page but Workspaces, in rail order, shown or not.
   const customizeRows: AppRailCustomizeRow[] = APP_RAIL_DESTINATION_IDS.filter(
-    (id) => id !== 'plugins' || !isWebClientLocation()
+    (id) => (id !== 'plugins' || !isWebClientLocation()) && (id !== 'skills' || skillsPageAvailable)
   ).map((id) => ({
     id,
     label: destinationLabel(id),
@@ -289,7 +294,7 @@ export function AppRail({
     separatorBefore: true,
     onToggle: () => {
       trackAppRailAutoHideToggled(!autoHide, 'customize_menu')
-      void useAppStore.getState().updateSettings({ appRailAutoHide: !autoHide })
+      appStoreActions.updateAppRailPreferences({ appRailAutoHide: !autoHide })
     }
   })
   const openSettings = (): void => useAppStore.getState().openSettingsPage()

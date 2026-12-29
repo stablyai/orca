@@ -1,5 +1,5 @@
-import { mapSettledWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { codexSubagentPathLabel } from '../../../../shared/agent-hook-listener/providers/codex/codex-agent-path'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { codexSubagentPathLabel } from '#shared/agent-hook-listener/providers/codex/codex-agent-path'
 import type {
   CodexAppServerConnection,
   CodexThreadSpawnSource,
@@ -99,7 +99,7 @@ export async function discoverCodexLoadedSubtree(input: {
         return
       }
       visited.add(threadId)
-      const cached = input.spawnSources?.get(threadId)
+      const cached: CodexThreadSpawnSource | undefined = input.spawnSources?.get(threadId)
       if (cached === undefined) {
         frontier.push(threadId)
         return

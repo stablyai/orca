@@ -7,7 +7,11 @@ import {
   type TerminalDocumentStart,
   type TerminalViewportChange
 } from './document-host-seams'
-import { TERMINAL_DOCUMENT_MARKUP } from '../terminal-webview-html/document-markup'
+import { subscribeMobileUiLanguage, translate } from '../../i18n/mobile-i18n'
+import {
+  localizeTerminalSelectionMenu,
+  TERMINAL_DOCUMENT_MARKUP
+} from '../terminal-webview-html/document-markup'
 import { TERMINAL_DOCUMENT_ELEMENT_STYLE } from '../terminal-webview-html/document-style'
 import { scopeStyleToHost } from '../../style-scoping/document-style-scoping'
 import {
@@ -15,16 +19,12 @@ import {
   XTERM_ENGINE_CSS
 } from './terminal-webview-engine-css.generated'
 import terminalNerdFontUrl from '../../../assets/fonts/SymbolsNerdFontMono-Regular.woff2'
-import jetBrainsMonoLatinUrl from '../../../assets/fonts/JetBrainsMono-Latin.woff2'
-import jetBrainsMonoLatinExtUrl from '../../../assets/fonts/JetBrainsMono-LatinExt.woff2'
-import firaCodeLatinUrl from '../../../assets/fonts/FiraCode-Latin.woff2'
-import firaCodeLatinExtUrl from '../../../assets/fonts/FiraCode-LatinExt.woff2'
-import geistMonoLatinUrl from '../../../assets/fonts/GeistMono-Latin.woff2'
-import geistMonoLatinExtUrl from '../../../assets/fonts/GeistMono-LatinExt.woff2'
-import { terminalBundledFontCss, terminalNerdFontCss } from '../fonts/terminal-font-face-css.mjs'
+import { terminalNerdFontCss } from '../fonts/terminal-font-face-css.mjs'
+import { terminalPageFontCss } from '../fonts/terminal-page-font-css'
 import { createTerminalDocument } from './create-terminal-document'
 import { pageTextZoom, unzoomTerminalText, unzoomedTerminalTextStyle } from './terminal-text-unzoom'
 import type { TerminalWebViewCommand } from '../webview/terminal-webview-messages'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 // Mount the native document factory with page-owned seams and fresh scope so overlapping terminals cannot share state.
 
@@ -49,23 +49,8 @@ function ensureDocumentStyle() {
   const prefix = `.${HOST_CLASS}`
   const engine = scopeStyleToHost(XTERM_ENGINE_CSS, prefix)
   const elements = scopeStyleToHost(TERMINAL_DOCUMENT_ELEMENT_STYLE, prefix)
-  style.textContent = `${terminalNerdFontCss(terminalNerdFontUrl)}\n${TERMINAL_SYMBOLS_FONT_CSS}\n${bundledFontCss()}\n${engine}\n${elements}\n${hostFrameStyle(prefix)}\n${unzoomedTerminalTextStyle(prefix)}`
+  style.textContent = `${terminalNerdFontCss(terminalNerdFontUrl)}\n${TERMINAL_SYMBOLS_FONT_CSS}\n${terminalPageFontCss()}\n${engine}\n${elements}\n${hostFrameStyle(prefix)}\n${unzoomedTerminalTextStyle(prefix)}`
   document.head.appendChild(style)
-}
-
-// Browsers fetch a face only once text uses it, so the unpicked fonts cost nothing.
-function bundledFontCss() {
-  return [
-    terminalBundledFontCss('jetbrains-mono', {
-      latin: jetBrainsMonoLatinUrl,
-      latinExt: jetBrainsMonoLatinExtUrl
-    }),
-    terminalBundledFontCss('fira-code', { latin: firaCodeLatinUrl, latinExt: firaCodeLatinExtUrl }),
-    terminalBundledFontCss('geist-mono', {
-      latin: geistMonoLatinUrl,
-      latinExt: geistMonoLatinExtUrl
-    })
-  ].join('\n')
 }
 
 // Use the terminal host as overlay containing block; fixed positioning would include the app header.
@@ -82,7 +67,7 @@ function createPageWebglAddon(onFallback: (reason: string) => void) {
   try {
     return new WebglAddon()
   } catch (error) {
-    onFallback(error instanceof Error ? error.message : String(error))
+    onFallback(errorMessage(error))
     return null
   }
 }
@@ -96,8 +81,18 @@ export function mountTerminalWebDocument(
   ensureDocumentStyle()
   host.classList.add(HOST_CLASS)
   host.innerHTML = TERMINAL_DOCUMENT_MARKUP
+  const applyLocalizedLabels = () => {
+    localizeTerminalSelectionMenu(host)
+    const inputLabel = translate('session.terminal.inputLabel', 'Terminal input')
+    Terminal.strings.promptLabel = inputLabel
+    host
+      .querySelector<HTMLTextAreaElement>('textarea.xterm-helper-textarea')
+      ?.setAttribute('aria-label', inputLabel)
+  }
+  applyLocalizedLabels()
   const viewport = pageViewport(host)
   const started = startDocumentOrGiveTheHostBack(host, receive, start, viewport)
+  const unsubscribeLanguage = subscribeMobileUiLanguage(applyLocalizedLabels)
 
   return {
     send: (command) => {
@@ -105,6 +100,7 @@ export function mountTerminalWebDocument(
     },
     notifyViewport: viewport.notify,
     dispose: () => {
+      unsubscribeLanguage()
       started.stop()
       host.innerHTML = ''
       host.classList.remove(HOST_CLASS)
@@ -210,12 +206,14 @@ function startPageDocument(
 
     observeViewport: viewport.observe,
 
-    createTerminal: (options) =>
-      unzoomTerminalText(
+    createTerminal: (options) => {
+      Terminal.strings.promptLabel = translate('session.terminal.inputLabel', 'Terminal input')
+      return unzoomTerminalText(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape is xterm's own, except that `getCell` takes back the cell xterm allocated and the document declares only the members it reads on one.
         new Terminal(options) as unknown as TerminalDocumentTerminal,
         pageTextZoom(host.ownerDocument)
-      ),
+      )
+    },
     createUnicode11Addon: () => new Unicode11Addon(),
     createWebglAddon: () =>
       createPageWebglAddon((reason) =>

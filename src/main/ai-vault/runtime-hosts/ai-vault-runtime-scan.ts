@@ -20,6 +20,10 @@ export type RuntimeAiVaultScanOptions = {
   timeoutMs?: number
   responseTimeoutMs?: number
   signal?: AbortSignal
+  /** An automatic refresh: sent as a poll, so it never wakes or keeps awake an idle host. */
+  background?: boolean
+  /** A person's list of this one host: it may start the host if Orca stopped it idle. */
+  wake?: boolean
 }
 
 export type RuntimeAiVaultScanner = (
@@ -48,7 +52,8 @@ export async function scanRuntimeAiVaultSessions(args: {
       args.scanner(
         args.hostInfo.environmentId,
         runtimeScanArgs(args.hostInfo, args.listArgs),
-        args.options
+        // The renderer's automatic refreshes reach each host as polls, never as a use of it.
+        runtimeScanIntent(args.listArgs, args.options)
       ),
       signal
     )
@@ -91,6 +96,9 @@ function runtimeScanArgs(
   if (listArgs?.includeAntigravityIdeSessions === true) {
     scanArgs.includeAntigravityIdeSessions = true
   }
+  if (listArgs?.includeArchived === true) {
+    scanArgs.includeArchived = true
+  }
   return scanArgs
 }
 
@@ -103,4 +111,15 @@ function runtimeScanIssueResult(
     path: hostInfo.environmentId,
     message
   })
+}
+
+/** A poll never wakes the host; a person's list of it may. A poll wins over a wake. */
+function runtimeScanIntent(
+  listArgs: AiVaultListArgs | undefined,
+  options: RuntimeAiVaultScanOptions | undefined
+): RuntimeAiVaultScanOptions | undefined {
+  if (listArgs?.background === true) {
+    return { ...options, background: true }
+  }
+  return listArgs?.wake === true ? { ...options, wake: true } : options
 }

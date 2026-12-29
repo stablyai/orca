@@ -1,6 +1,6 @@
 import type * as Monaco from 'monaco-editor'
 
-export type JsonSchemaCatalog = { schemas: { url: string; fileMatch: string[] }[] }
+export type JsonSchemaCatalog = { schemas: { url: string; fileMatch: string[]; name?: string }[] }
 
 export function parseJsonSchemaCatalog(text: string): JsonSchemaCatalog {
   const parsed: unknown = JSON.parse(text)
@@ -28,7 +28,11 @@ export function parseJsonSchemaCatalog(text: string): JsonSchemaCatalog {
     ) {
       continue
     }
-    schemas.push({ url: entry.url, fileMatch: entry.fileMatch })
+    schemas.push({
+      url: entry.url,
+      fileMatch: entry.fileMatch,
+      ...(typeof entry.name === 'string' ? { name: entry.name } : {})
+    })
   }
   return { schemas }
 }
@@ -79,13 +83,19 @@ function normalizeCatalogPattern(raw: string): string | null {
   return cleaned.toLowerCase()
 }
 
-/** Returns specificity score if positive pattern matches `uriPath`, or `null`. */
-function matchPositivePattern(uriPath: string, positivePattern: string): number | null {
+function splitCatalogPath(uriPath: string): string[] {
+  return uriPath.replace(/\\/g, '/').toLowerCase().split('/').filter(Boolean)
+}
+
+/** Returns specificity score if positive pattern matches, or `null`. */
+function matchPositivePattern(
+  pathSegments: readonly string[],
+  positivePattern: string
+): number | null {
   const cleaned = normalizeCatalogPattern(positivePattern)
   if (!cleaned) {
     return null
   }
-  const pathSegments = uriPath.replace(/\\/g, '/').toLowerCase().split('/').filter(Boolean)
   if (pathSegments.length === 0) {
     return null
   }
@@ -112,13 +122,18 @@ export function matchesSchemaStorePattern(uriPath: string, rawPattern: string): 
   if (!trimmed || trimmed.startsWith('!')) {
     return false
   }
-  return matchPositivePattern(uriPath, trimmed) !== null
+  return matchPositivePattern(splitCatalogPath(uriPath), trimmed) !== null
 }
 
 /** Selects the highest-specificity SchemaStore URL for `uriPath`, honoring `!` exclusions. */
-export function matchCatalogSchemaUrl(catalog: JsonSchemaCatalog, uriPath: string): string | null {
+export function matchCatalogSchemaUrl(
+  catalog: JsonSchemaCatalog,
+  uriPath: string,
+  matchingNames?: Map<string, string>
+): string | null {
   let bestUrl: string | null = null
   let bestScore = -1
+  const pathSegments = splitCatalogPath(uriPath)
   for (const schema of catalog.schemas) {
     let excluded = false
     let schemaBest = -1
@@ -128,16 +143,19 @@ export function matchCatalogSchemaUrl(catalog: JsonSchemaCatalog, uriPath: strin
         continue
       }
       if (trimmed.startsWith('!')) {
-        if (matchPositivePattern(uriPath, trimmed.slice(1)) !== null) {
+        if (matchPositivePattern(pathSegments, trimmed.slice(1)) !== null) {
           excluded = true
           break
         }
         continue
       }
-      const score = matchPositivePattern(uriPath, trimmed)
+      const score = matchPositivePattern(pathSegments, trimmed)
       if (score !== null && score > schemaBest) {
         schemaBest = score
       }
+    }
+    if (!excluded && schemaBest >= 0 && schema.name) {
+      matchingNames?.set(schema.name, schema.url)
     }
     if (!excluded && schemaBest > bestScore) {
       bestScore = schemaBest

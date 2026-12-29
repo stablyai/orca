@@ -6,9 +6,9 @@ import { Collapse } from '@/components/ui/collapse'
 import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../shared/editor/markdown/rich-markdown-size-limit'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { MarkdownPreview, RichMarkdownEditor } from '../editor-lazy-views'
+import { extractFrontMatter } from '../../../../../shared/markdown/markdown-front-matter'
 import {
   byteOrderMarkRichEditing,
-  extractFrontMatter,
   frontMatterRichEditing,
   markdownFrontMatterInner
 } from '../markdown/source-scanning/markdown-frontmatter'
@@ -196,6 +196,7 @@ export function EditorMarkdownFileSurface({
             sourceRelativePath={activeFile.relativePath}
             sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
             scrollCacheKey={`${editorViewStateKey}:preview`}
+            focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
             initialAnchor={pendingAnchor?.anchor ?? null}
             onInitialAnchorSettled={settlePendingAnchor}
             showTableOfContents={showMarkdownTableOfContents}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, type RefObject } from 'react'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { BrowserPageInitializationAction } from '../../../../../shared/browser/client-hosting/browser-page-initialization-action'
 import type { BrowserGuestMetadata } from '../../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { ClientHostedBrowserPagePaneProps } from '../describe-page/browser-page-types'
@@ -22,8 +23,10 @@ export function useClientHostedPageInitialization(
     chromeShortcutScope,
     onUpdatePageState
   } = props
-  const presentation = useAppStore(
-    (state) => state.remoteBrowserPageHandlesByPageId[browserTab.id]?.initializationPresentation
+  const presentation = useAppStoreEntry(
+    'remoteBrowserPageHandlesByPageId',
+    browserTab.id,
+    (entry) => entry?.initializationPresentation
   )
   const ownedInitialization =
     presentation?.disposition === 'pending' || presentation?.disposition === 'stopped'

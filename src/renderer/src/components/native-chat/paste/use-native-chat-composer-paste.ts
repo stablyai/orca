@@ -5,7 +5,7 @@ import { useNativeChatPasteLifetime } from './use-native-chat-paste-lifetime'
 import { assertClipboardTextWithinLimit } from '../../../../../shared/clipboard/clipboard-text'
 import { setNativeChatPasteFailure } from '../composer/controls/native-chat-composer-notice'
 import { NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES } from './native-chat-context-paste-limit'
-import { isMacPlatform } from '../pane/routing/native-chat-shortcut'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   clipboardEventCopiedFilePaths,
@@ -21,11 +21,11 @@ import {
 } from '../attachments/intake/native-chat-attachment-notices'
 
 import { ownerAcceptsClipboardImage } from './native-chat-clipboard-image-save'
-import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../drafts/native-chat-draft-scope'
-import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
+import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
+import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 
 import type { UseNativeChatComposerPasteArgs } from './native-chat-composer-paste-options'
 
@@ -239,9 +239,8 @@ export function useNativeChatComposerPaste({
       return
     }
     setNotice(null)
-    const insertText = insertCapturedText
-    const attachFiles =
-      captureExternalPaths?.() ?? ((paths: string[]) => attachCopiedFiles(paths, { focus: false }))
+    const attachFiles = captureExternalPaths?.()
+    const gesture = attachFiles?.insertion
     const owner = resolveAttachmentOwner()
     void (async () => {
       // Desktop answers from the same snapshot; a browser read can prompt, so web probes beside text only after typing it.
@@ -258,12 +257,17 @@ export function useNativeChatComposerPaste({
       })
       if (read && read.copiedFilePaths.length > 0) {
         if (canComplete()) {
-          void attachFiles(read.copiedFilePaths)
+          if (attachFiles) {
+            await attachFiles(read.copiedFilePaths)
+          } else {
+            attachCopiedFiles(read.copiedFilePaths, { focus: false })
+          }
         }
         return
       }
       // Text belongs to the editor even when the attachment host is unavailable.
-      insertText(read?.text ?? '')
+      const besideText = gesture?.besideText ?? ((insert: () => void) => insert())
+      besideText(() => insertCapturedText(read?.text ?? ''))
       if (!ownerAcceptsClipboardImage(owner)) {
         if (read?.hasImage && canPaste()) {
           setNotice(
@@ -289,10 +293,11 @@ export function useNativeChatComposerPaste({
         return
       }
       // Ownership starts before saving; a thumbnail only supplies its preview.
-      const { id: pendingId, reveal } = startClipboardImageChip(owner)
+      const { id: pendingId, reveal } = startClipboardImageChip(owner, undefined, gesture)
+      gesture?.dispose()
       reveal()
       await saveClipboardImage(owner, pendingId, Boolean(read?.text))
-    })()
+    })().finally(() => gesture?.dispose())
   }, [
     attachCopiedFiles,
     captureExternalPaths,

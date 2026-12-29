@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compile patched N-API addon with Node headers for compiler-free relay hosts; arm64 cross-builds from Windows x64.
 // Published binaries predate the >1024-process fix, while remote npm rebuild needs Spectre libraries; ship patched output instead.
-// Usage: node config/scripts/build-windows-process-tree-addon.mjs --arch=arm64
+// Usage: node config/scripts/native-build/windows/build-windows-process-tree-addon.mjs --arch=arm64
 import { execFileSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -28,6 +28,7 @@ import {
   RELEASE_JOB_EXPORT,
   SNAPSHOT_CREATION_TIME_EXPORT,
   SPAWN_IN_JOB_EXPORT,
+  SPAWN_WITH_JOB_LIST_EXPORT,
   WINDOWS_PROCESS_TREE_PACKAGE_DIR as INSTALLED_PACKAGE_DIR
 } from './windows-process-tree-gyp-rebuild.mjs'
 
@@ -144,7 +145,9 @@ function assertPatchApplied() {
     ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`],
     // They start each agent suspended, outside the daemon's own job, in its own job.
     ['src/addon.cc', `exports.Set("${SPAWN_IN_JOB_EXPORT}"`],
-    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB']
+    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB'],
+    // Windows quota probes join their own job at creation, inside the caller's jobs.
+    ['src/addon.cc', `exports.Set("${SPAWN_WITH_JOB_LIST_EXPORT}"`]
   ]
   for (const [relativePath, expected] of requiredLauncherSources) {
     const filePath = join(PACKAGE_DIR, relativePath)
@@ -349,7 +352,7 @@ function applyWindowsProcessTreeBuildFixes() {
   }
   bindingGyp = bindingGyp.replace(
     '"include_dirs": []',
-    '"include_dirs": ["deps/node-addon-api"],\n          "defines": ["NAPI_CPP_EXCEPTIONS", "_HAS_EXCEPTIONS=1"]'
+    '"include_dirs": ["deps/node-addon-api"],\n          "defines": ["NAPI_CPP_EXCEPTIONS", "NODE_API_SWALLOW_UNTHROWABLE_EXCEPTIONS", "_HAS_EXCEPTIONS=1"]'
   )
   if (!bindingGyp.includes('"ExceptionHandling": 1')) {
     bindingGyp = bindingGyp.replace(

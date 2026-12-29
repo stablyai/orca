@@ -57,7 +57,7 @@ import {
   stopIncumbentBehindTerminalBarrier
 } from './orcad-rollback-terminal-barrier'
 import { withOrcadLogTail } from '../install/orcad-remote-log-tail'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 async function stateWritesSinceActivation(options: OrcadRollbackOptions): Promise<boolean | null> {
   const activatedAtSeconds = Math.floor(Date.parse(options.record.activatedAt ?? '') / 1000)
@@ -244,11 +244,14 @@ export async function rollbackOrcadLocked(
   await writeOrcadActivationTransaction(options, transaction)
 
   const targetDir = orcadSlotDir(options, safety.target)
-  const { verdict, launchError } = await launchAndJudgeOrcadSlot(options, {
-    remoteInstallDir: targetDir,
-    fullVersion: safety.target,
-    buildHash: options.targetBuildHash
-  })
+  const { verdict, launchError, launchOwnership, launchSpawnedPid } = await launchAndJudgeOrcadSlot(
+    options,
+    {
+      remoteInstallDir: targetDir,
+      fullVersion: safety.target,
+      buildHash: options.targetBuildHash
+    }
+  )
   if (verdict.decision === 'reject') {
     const reason =
       launchError === undefined
@@ -260,7 +263,9 @@ export async function rollbackOrcadLocked(
       transactionStartedAt: transaction.startedAt,
       incumbent,
       restoreState: rescueVerdict(transaction),
-      launchedFromState: rollbackStartingState(transaction)
+      launchedFromState: rollbackStartingState(transaction),
+      launchOwnership,
+      launchSpawnedPid
     })
     return {
       outcome: 'failed',

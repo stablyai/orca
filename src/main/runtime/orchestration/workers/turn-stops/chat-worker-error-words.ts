@@ -1,6 +1,9 @@
 // Read saved journal failures, not notification events, so every host supplies the same display sentence and provider detail.
 
 import { createHash } from 'node:crypto'
+import { tuiAgentDisplayName } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
 import type { AgentJournalSnapshot } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
@@ -16,6 +19,8 @@ export type ChatRequestError = {
   detail?: string
   /** The shared failure kind; absent on rows from hosts that predate typed failures. */
   kind?: string
+  /** Minimum CLI version from `modelUnavailableUpdate`, when the error already carries update advice. */
+  agentUpdate?: string
 }
 
 /** Sender rejections already reach the sender; typing into a worker chat must not page its coordinator. */
@@ -92,9 +97,15 @@ export function chatRequestError(
     row?.body.kind === 'status' && row.body.text
       ? failureRequestError(row.body.text, readAgentSessionFailureFact(row.body.failure))
       : related
-  return error && related && !error.detail && related.text !== error.text
-    ? { ...error, detail: related.detail ?? related.text }
-    : error
+  const agentUpdate = error?.agentUpdate ?? related?.agentUpdate
+  if (error && related && !error.detail && related.text !== error.text) {
+    return {
+      ...error,
+      detail: related.detail ?? related.text,
+      ...(agentUpdate ? { agentUpdate } : {})
+    }
+  }
+  return error && agentUpdate && !error.agentUpdate ? { ...error, agentUpdate } : error
 }
 
 /** A failure's sentence with the provider's own words beside it, unless the sentence quotes them. */
@@ -106,20 +117,22 @@ export function failureRequestError(
   return {
     text,
     ...(detail && !text.includes(quotedProviderDetail(detail)) ? { detail } : {}),
-    ...(fact ? { kind: fact.kind } : {})
+    ...(fact ? { kind: fact.kind } : {}),
+    ...(fact?.agentUpdate ? { agentUpdate: fact.agentUpdate } : {})
   }
 }
 
 export function buildChatWorkerRequestError(
   request: Pick<StructuredAgentSessionRequestFailure, 'sessionId' | 'agent' | 'outcome' | 'id'>,
-  error: { text: string; detail?: string; kind?: string },
+  error: { text: string; detail?: string; kind?: string; agentUpdate?: string },
   limit: WorkerRequestError['usageLimit'] | null
 ): WorkerRequestError {
-  const { text, detail, kind } = error
+  const { text, detail, kind, agentUpdate } = error
   return {
     text,
     ...(detail ? { detail } : {}),
     ...(kind ? { kind } : {}),
+    ...(agentUpdate ? { agentUpdate } : {}),
     ...(limit ? { usageLimit: limit } : {}),
     facts: {
       sessionId: request.sessionId,
@@ -149,3 +162,39 @@ export function chatWorkerErrorEscalationId(
     .digest('hex')
     .slice(0, 24)}`
 }
+
+/** CLI update guidance for async `modelUnavailable` failures when the error sentence doesn't already include one. */
+export function modelUnavailableCliWarningLines(error: WorkerRequestError): string[] {
+  if (
+    error.kind !== 'modelUnavailable' ||
+    error.agentUpdate ||
+    error.text.includes(' or later to keep it after a restart')
+  ) {
+    return []
+  }
+  const agent =
+    typeof error.facts.agent === 'string' && error.facts.agent.trim()
+      ? error.facts.agent
+      : undefined
+  const agentName = agent
+    ? toSafeDisplayLine(stripAnsiEscapeSequences(tuiAgentDisplayName(agent) ?? agent)) || undefined
+    : undefined
+  return [
+    agentName
+      ? `Warning: The user may need to update their ${agentName} CLI to use this model.`
+      : 'Warning: The user may need to update their CLI to use this model.'
+  ]
+}
+
+export function stopWarningLines(warning: string | undefined): string[] {
+  const safe = warning ? toSafeDisplayLine(stripAnsiEscapeSequences(warning)) : ''
+  return safe ? [`Warning: ${safe}`] : []
+}
+
+// A start that fails again with nothing new sent is the same news, however often the mailbox retries it.
+export const REPEATABLE_START_FAILURES: ReadonlySet<string> = new Set([
+  'providerStartFailed',
+  'startFailed',
+  'restartFailed',
+  'antigravityAuthUnreachable'
+])

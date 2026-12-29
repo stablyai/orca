@@ -1,11 +1,7 @@
 // Invariant: a request's reply waits for the writes it queued, never for another request's.
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { WorkspaceLifecycleQueue } from '../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
 import { afterRequestWrites, noteRequestWrite } from './request-write-scope'
-
-vi.mock('../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 function deferred() {
   let release!: () => void

@@ -132,7 +132,7 @@ function parseReferenceRoute(
       gitlab[3]
     )
   }
-  const azure = /^(\/.+\/_git\/[^/]+)\/pullrequest\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+  const azure = /^((?:\/.+)?\/_git\/[^/]+)\/pullrequest\/(\d+)(?:\/.*)?$/.exec(url.pathname)
   if (azure) {
     return numberedReference(url, 'azure-devops', 'pr', `${azure[1]}/pullrequest`, azure[2])
   }
@@ -140,7 +140,7 @@ function parseReferenceRoute(
   if (
     bitbucket &&
     (url.hostname === 'bitbucket.org' ||
-      /\/projects\/[^/]+\/repos\/[^/]+$/.test(bitbucket[1]) ||
+      /\/(?:projects|users)\/[^/]+\/repos\/[^/]+$/.test(bitbucket[1]) ||
       providerHint === 'bitbucket')
   ) {
     return numberedReference(url, 'bitbucket', 'pr', `${bitbucket[1]}/pull-requests`, bitbucket[2])

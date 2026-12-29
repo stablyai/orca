@@ -1,5 +1,5 @@
 import { wasPushDismissed } from '../dismissal/push-dismissal-watermarks'
-import { botAccessRequestIdOfNotice } from '../../../../src/shared/bots/bot-access-request'
+import { botAccessRequestIdOfNotice } from '../../../../src/shared/bots/access/bot-access-request'
 import { dismissPresentedPushNotification } from '../dismissal/push-tray-dismissal'
 import { shouldSuppressNotificationWhileViewing } from '../delivery-policy/notification-viewing-policy'
 import { loadPushNotificationsEnabled } from '../../storage/preferences'
@@ -58,15 +58,6 @@ export async function foregroundNotificationBehavior(notification: {
   }
 }): Promise<NotificationBehavior> {
   const { request } = notification
-  // The gateway's icon-count update carries no text and nothing to present.
-  if (isRemotePushTrigger(request.trigger) && !request.content.title && !request.content.body) {
-    return {
-      shouldShowBanner: false,
-      shouldShowList: false,
-      shouldPlaySound: false,
-      shouldSetBadge: foregroundBadgeBehavior()
-    }
-  }
   const data = readNativeNotificationData(request)
   const payload = readOrcaPushPayload(data)
   const preferences = await loadNotificationDeliveryPreferences()

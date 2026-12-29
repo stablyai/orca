@@ -1,36 +1,39 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { TaskPageLinearIssueToolbar } from './IssueToolbar'
 import { useTranslate } from '@/i18n/use-translate'
-import { TaskPageLinearIssueBoard } from './IssueBoard'
+import { TaskPageLinearIssueBoard, type TaskPageLinearIssueBoardGroups } from './IssueBoard'
 import { LinearCollectionNotice } from '@/components/task-page/linear/projects/linear-project-view-surfaces'
 import { PaginationBar } from '../../PaginationBar'
+export type TaskPageLinearIssueListGroups = Pick<
+  TaskPageGroups,
+  'listOptions' | 'linearProject' | 'linearCustomViews'
+> &
+  TaskPageLinearIssueBoardGroups
+
 export function TaskPageLinearIssueList({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: TaskPageLinearIssueListGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { linearIssues } = groups.linearIssueList
+  const { selectedLinearProject, linearProjectTab, linearProjectIssuesResult } =
+    groups.linearProject
+  const { selectedLinearCustomView, linearCustomViewIssuesResult } = groups.linearCustomViews
+  const { activeLinearIssueLoading, activeLinearIssueLoadingTargetPage } = groups.activeLinearList
   const {
-    linearIssues,
-    selectedLinearProject,
-    linearProjectTab,
-    linearProjectIssuesResult,
-    selectedLinearCustomView,
-    linearCustomViewIssuesResult,
-    activeLinearIssueLoading,
-    activeLinearIssueLoadingTargetPage,
     linearIssueTotalPages,
     visibleLinearIssuePage,
     showLinearIssuePagination,
     handleLinearIssuePageChange,
     showLinearEmptyFilteredLoadMore,
     handleLinearEmptyFilteredLoadMore
-  } = model
+  } = groups.linearListPage
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
-      <TaskPageLinearIssueToolbar model={model} />
+      <TaskPageLinearIssueToolbar groups={groups} />
 
-      <TaskPageLinearIssueBoard model={model} />
+      <TaskPageLinearIssueBoard groups={groups} />
       {selectedLinearProject && linearProjectTab === 'issues' ? (
         <>
           <LinearCollectionNotice

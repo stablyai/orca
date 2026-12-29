@@ -43,7 +43,11 @@ export type SessionOptionDescriptor = {
     | {
         type: 'select'
         currentValue?: string
+        /** Model row only: the model supplying controls when the chat has no confirmed selection. */
+        controlsModelId?: string
         choices: SessionOptionSelectChoice[]
+        /** Original list when choices also includes an unlisted current value for display. */
+        offeredChoices?: readonly SessionOptionSelectChoice[]
         /** Presentation when no value is known; never an input selection. */
         placeholder?: string
         /** What the running agent reports when currentValue delegates to it; presentation only. */
@@ -105,15 +109,30 @@ export type SessionOptionSetResult = {
   snapshot: SessionOptionDescriptor[]
 }
 
+type SavedSessionOptions = {
+  model?: string
+  valuesByModel?: Record<string, Record<string, SessionOptionValue>>
+}
+
+// Keep interactive picks separate from dormant model and effort records left by older releases.
 export type PersistedNativeChatSessionOptions = Partial<
   Record<
     string,
-    {
-      model?: string
-      valuesByModel?: Record<string, Record<string, SessionOptionValue>>
+    SavedSessionOptions & {
+      interactive?: SavedSessionOptions
+      interactiveByAccount?: Record<string, SavedSessionOptions>
     }
   >
 >
+
+/** Agents whose new interactive chats start on the last model and effort picked in a chat. */
+export const INTERACTIVE_PICK_AGENTS = ['codex', 'claude'] as const
+
+export function remembersInteractiveChatPicks(
+  agent: AgentType
+): agent is (typeof INTERACTIVE_PICK_AGENTS)[number] {
+  return INTERACTIVE_PICK_AGENTS.some((candidate) => candidate === agent)
+}
 
 export type NativeChatSessionOptionSettingsMutation =
   | {
@@ -149,6 +168,8 @@ export type SessionOptionsCliUpdate = {
 
 export type SessionOptionsSurface = {
   demandModelCatalog?: () => void
+  /** Asks the host whether the chat's own agent CLI is behind; a picker showing another agent asks for that one. */
+  checkCliUpdate?: () => void
   /** Absent for Orca's own CLI copy and a Command override, and while no listed model needs an update. */
   cliUpdate?: SessionOptionsCliUpdate
   /** Live local admission for a structured action, before consuming its composer trigger. */

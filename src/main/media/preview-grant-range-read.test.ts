@@ -4,17 +4,25 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Store } from '../persistence/loading-store/store'
+import type * as RemoteFilePreviewReader from './remote-file-preview-reader'
+
+const readRemotePreviewRange = vi.hoisted(() => vi.fn())
 
 vi.mock('electron', () => ({ protocol: { handle: vi.fn() } }))
-vi.mock('../ipc/filesystem/access/local-file-access-resolution', () => ({
+vi.mock('../filesystem/access/local-file-access-resolution', () => ({
   resolveLocalFileRequestPath: vi.fn(async (filePath: string) => filePath)
 }))
 vi.mock('../wsl/filesystem/wsl-unc-access-gate', () => ({
   guardWslUncPathAccess: vi.fn((_path: string, access: () => Promise<unknown>) => access())
 }))
+vi.mock('./remote-file-preview-reader', async (importOriginal) => ({
+  ...(await importOriginal<typeof RemoteFilePreviewReader>()),
+  readRemotePreviewRange
+}))
 
 import { readLocalFilePreview } from './media-preview-protocol'
 import { readPreviewGrantRange } from './preview-grant-range-read'
+import { mintPreviewUrl } from './preview-grant-registry'
 
 const ONE_BY_ONE_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -72,5 +80,37 @@ describe('readPreviewGrantRange', () => {
     await expect(readPreviewGrantRange(sender, pngUrl, 0, 16)).rejects.toThrow(
       'Preview is no longer available'
     )
+  })
+
+  // #52777: an unchanged file keeps its URL; only a failed read of that same URL may replace it.
+  it('replaces a preview URL after a failed read of it, but not of an older one', async () => {
+    const mintRemote = (mtime: number): string =>
+      mintPreviewUrl(
+        sender,
+        { remote: { environmentId: 'env', worktree: 'id:wt', relativePath: 'spec.pdf' } },
+        store,
+        { kind: 'pdf', mimeType: 'application/pdf' },
+        { size: 4096, mtime, ctime: 1 }
+      ).mediaUrl
+    const older = mintRemote(1)
+    expect(mintRemote(1)).toBe(older)
+
+    const started = Promise.withResolvers<void>()
+    const pending = Promise.withResolvers<Uint8Array>()
+    readRemotePreviewRange.mockImplementationOnce(() => {
+      started.resolve()
+      return pending.promise
+    })
+    const olderRead = readPreviewGrantRange(sender, older, 0, 16)
+    await started.promise
+    const newer = mintRemote(2)
+    expect(newer).not.toBe(older)
+    pending.reject(new Error('lost'))
+    await expect(olderRead).rejects.toThrow('lost')
+    expect(mintRemote(2)).toBe(newer)
+
+    readRemotePreviewRange.mockRejectedValueOnce(new Error('lost'))
+    await expect(readPreviewGrantRange(sender, newer, 0, 16)).rejects.toThrow('lost')
+    expect(mintRemote(2)).not.toBe(newer)
   })
 })

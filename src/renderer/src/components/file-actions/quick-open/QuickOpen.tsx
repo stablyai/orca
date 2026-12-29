@@ -1,6 +1,7 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useQuickOpenInteraction } from './use-quick-open-interaction'
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import {
@@ -16,8 +17,10 @@ import {
 } from '@/components/file-actions/file-path-cursor-tooltip'
 import {
   parseQuickOpenQueryTarget,
+  preferListedQuickOpenTarget,
   isQuickOpenAbsolutePath
 } from '../../../../../shared/quick-open/quick-open-query-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { openQuickOpenFile } from './quick-open-file-navigation'
 import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
@@ -51,7 +54,7 @@ function FooterKey({ children }: { children: React.ReactNode }): React.JSX.Eleme
 }
 
 export default function QuickOpen(): React.JSX.Element | null {
-  const visible = useAppStore((s) => s.activeModal === 'quick-open')
+  const visible = useAppStoreKey('activeModal', (activeModal) => activeModal === 'quick-open')
   const [lingering, setLingering] = useState(visible)
   useEffect(() => {
     if (visible) {
@@ -72,8 +75,8 @@ export default function QuickOpen(): React.JSX.Element | null {
 function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element {
   const t = useTranslate()
   const closeModal = appStoreActions.closeModal
-  const modalData = useAppStore((s) => s.modalData)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const modalData = useAppStoreKey('modalData')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const activeWorktree = useActiveWorktree()
 
   const inputRef = useRef<HTMLInputElement>(null)
@@ -89,13 +92,21 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   const [openError, setOpenError] = useState<string | null>(null)
   const { opening, invalidate, begin } = useQuickOpenInteraction(activeWorktreeId)
   const [selectedPath, setSelectedPath] = useState('')
-  const worktreePath = activeWorktree?.path ?? null
+  const worktreePath = workspaceFileRoot(activeWorktree)
   const history = useQuickOpenHistory(activeWorktreeId, worktreePath)
-  const { files, loading, loadError, truncated, recentError } = useRuntimeFileListForWorktree({
+  const {
+    files,
+    loading: listing,
+    loadError,
+    truncated,
+    recentError,
+    hostSearch
+  } = useRuntimeFileListForWorktree({
     enabled: visible && !absoluteQuery && !isSymbolMode && !isDeferredSymbolMode,
     worktreeId: activeWorktreeId,
     query: parsedTarget.pathQuery,
-    recentPaths: history
+    recentPaths: history,
+    whenCapped: 'search-host'
   })
   const workspaceSymbols = useQuickOpenWorkspaceSymbols({
     enabled: visible && isSymbolMode,
@@ -105,7 +116,9 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   })
 
   // Restore the opening surface because Radix trigger restoration is suppressed.
-  const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible)
+  const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible, {
+    preferCapturedElement: 'if-takes-typing'
+  })
 
   // Reset only on open; file-load/exclusion identity changes must not erase a typed query.
   const [previousVisible, setPreviousVisible] = useState(visible)
@@ -120,13 +133,10 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     }
   }
 
-  const effectiveTarget = useMemo(() => {
-    const trimmed = deferredQuery.trim()
-    if (parsedTarget.pathQuery === trimmed) {
-      return parsedTarget
-    }
-    return files.includes(trimmed) ? { pathQuery: trimmed } : parsedTarget
-  }, [files, deferredQuery, parsedTarget])
+  const effectiveTarget = useMemo(
+    () => preferListedQuickOpenTarget(deferredQuery, parsedTarget, files),
+    [files, deferredQuery, parsedTarget]
+  )
   const filtered = useMemo(() => {
     if (isSymbolMode) {
       return []
@@ -134,8 +144,12 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     if (absoluteQuery) {
       return [{ path: parsedTarget.pathQuery, score: 0 }]
     }
-    return rankQuickOpenFilesWithHistory(effectiveTarget.pathQuery, files, history, () =>
-      worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
+    return rankQuickOpenFilesWithHistory(
+      effectiveTarget.pathQuery,
+      files,
+      history,
+      () => worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath),
+      hostSearch?.matches
     )
   }, [
     isSymbolMode,
@@ -143,10 +157,17 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     parsedTarget.pathQuery,
     effectiveTarget.pathQuery,
     files,
+    hostSearch?.matches,
     history,
     activeWorktreeId,
     worktreePath
   ])
+  const loading = listing || (hostSearch?.pending === true && filtered.length === 0)
+
+  const closeForOpenedFile = useCallback(() => {
+    skipReturnFocus()
+    closeModal()
+  }, [closeModal, skipReturnFocus])
 
   const handleSelect = useCallback(
     async (selectedPath: string) => {
@@ -162,14 +183,12 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
           worktreePath,
           effectiveTarget,
           deferredQuery,
-          interaction.assertCurrent
+          interaction.assertCurrent,
+          closeForOpenedFile
         )
-        interaction.assertCurrent()
-        skipReturnFocus()
-        closeModal()
       } catch (error) {
         if (interaction.isCurrent()) {
-          setOpenError(error instanceof Error ? error.message : String(error))
+          setOpenError(errorMessage(error))
         }
       } finally {
         interaction.finish()
@@ -182,8 +201,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       deferredQuery,
       opening,
       begin,
-      closeModal,
-      skipReturnFocus
+      closeForOpenedFile
     ]
   )
 
@@ -193,10 +211,9 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         return
       }
       openWorkspaceSymbolHit(hit, activeWorktreeId, workspaceSymbols.runtimeEnvironmentId)
-      skipReturnFocus()
-      closeModal()
+      closeForOpenedFile()
     },
-    [activeWorktreeId, closeModal, skipReturnFocus, workspaceSymbols.runtimeEnvironmentId]
+    [activeWorktreeId, closeForOpenedFile, workspaceSymbols.runtimeEnvironmentId]
   )
 
   const handleOpenChange = useCallback(
@@ -255,6 +272,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       <CommandInput
         ref={inputRef}
         placeholder={t('quickOpen.goToFileOrSymbolPlaceholder', 'Go to file (or #symbol)...')}
+        aria-label={t('auto.components.QuickOpen.ec31e058f7', 'Go to file')}
         value={query}
         onValueChange={(value) => {
           invalidate()
@@ -264,92 +282,94 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         }}
         className="!h-9 !py-2"
       />
-      <CommandList className="p-2">
-        {!isSymbolMode && recentError ? (
-          <div role="status" className="wrap-anywhere px-3 py-2 text-xs text-muted-foreground">
-            {recentError}
-          </div>
-        ) : null}
-        {openError ? (
-          <div role="alert" className="wrap-anywhere px-3 py-2 text-xs text-destructive">
-            {openError}
-          </div>
-        ) : null}
-        {isSymbolMode ? (
-          <QuickOpenWorkspaceSymbolsList
-            query={symbolQuery}
-            symbols={workspaceSymbols.symbols}
-            loading={workspaceSymbols.loading}
-            error={workspaceSymbols.error}
-            disabled={opening}
-            onSelectSymbol={handleSelectSymbol}
-          />
-        ) : loading && !absoluteQuery ? (
-          <div className="py-6 text-center text-sm text-muted-foreground">
-            {t('auto.components.QuickOpen.722a21e1a8', 'Loading files...')}
-          </div>
-        ) : loadError && !absoluteQuery ? (
-          (() => {
-            const guidance = parseQuickOpenInstallRgGuidance(loadError)
-            return guidance ? (
-              <QuickOpenInstallRgGuidance
-                reason={guidance.reason}
-                command={guidance.command}
-                guidance={guidance.guidance}
-              />
-            ) : (
-              <div className="py-6 px-4 text-center text-sm text-muted-foreground whitespace-pre-wrap">
-                {loadError}
-              </div>
-            )
-          })()
-        ) : filtered.length === 0 ? (
-          <CommandEmpty>
-            {t('auto.components.QuickOpen.74e2e1b3e4', 'No matching files.')}
-          </CommandEmpty>
-        ) : (
-          filtered.map((item) => {
-            const { directory, filename } = splitTrailingSegment(item.path)
+      <CommandList>
+        <div className="p-2">
+          {!isSymbolMode && recentError ? (
+            <div role="status" className="wrap-anywhere px-3 py-2 text-xs text-muted-foreground">
+              {recentError}
+            </div>
+          ) : null}
+          {openError ? (
+            <div role="alert" className="wrap-anywhere px-3 py-2 text-xs text-destructive">
+              {openError}
+            </div>
+          ) : null}
+          {isSymbolMode ? (
+            <QuickOpenWorkspaceSymbolsList
+              query={symbolQuery}
+              symbols={workspaceSymbols.symbols}
+              loading={workspaceSymbols.loading}
+              error={workspaceSymbols.error}
+              disabled={opening}
+              onSelectSymbol={handleSelectSymbol}
+            />
+          ) : loading && !absoluteQuery ? (
+            <div className="py-6 text-center text-sm text-muted-foreground">
+              {t('auto.components.QuickOpen.722a21e1a8', 'Loading files...')}
+            </div>
+          ) : loadError && !absoluteQuery ? (
+            (() => {
+              const guidance = parseQuickOpenInstallRgGuidance(loadError)
+              return guidance ? (
+                <QuickOpenInstallRgGuidance
+                  reason={guidance.reason}
+                  command={guidance.command}
+                  guidance={guidance.guidance}
+                />
+              ) : (
+                <div className="py-6 px-4 text-center text-sm text-muted-foreground whitespace-pre-wrap">
+                  {loadError}
+                </div>
+              )
+            })()
+          ) : filtered.length === 0 ? (
+            <CommandEmpty>
+              {t('auto.components.QuickOpen.74e2e1b3e4', 'No matching files.')}
+            </CommandEmpty>
+          ) : (
+            filtered.map((item) => {
+              const { directory, filename } = splitTrailingSegment(item.path)
 
-            return (
-              <CommandItem
-                key={item.path}
-                value={item.path}
-                onSelect={() => {
-                  void handleSelect(item.path)
-                }}
-                disabled={opening}
-                // Why: CommandDialog's descendant rule otherwise adds 24px of vertical padding.
-                className="min-w-0 !p-0"
-              >
-                {/* Use an inner tooltip trigger: cmdk overwrites CommandItem’s onPointerMove after spreading props. */}
-                <FilePathCursorTooltip path={item.path}>
-                  <div className="flex w-full min-w-0 items-center gap-2 px-3 py-1">
-                    <FileTypeIcon
-                      filePath={item.path}
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                    />
-                    {/* Let the directory shrink before the filename. */}
-                    <span className="min-w-0 max-w-full shrink-0 truncate text-foreground">
-                      {filename}
-                    </span>
-                    {directory ? (
-                      <span className="min-w-0 truncate text-muted-foreground">{directory}</span>
-                    ) : null}
-                  </div>
-                </FilePathCursorTooltip>
-              </CommandItem>
-            )
-          })
-        )}
-        {!isSymbolMode && truncated && !loading && !loadError ? (
-          <div className="px-3 py-2 text-center text-xs text-muted-foreground">
-            {t(
-              'quickOpen.moreMatchesAvailable',
-              'More matches may be available. Refine your search to narrow the results.'
-            )}
-          </div>
-        ) : null}
+              return (
+                <CommandItem
+                  key={item.path}
+                  value={item.path}
+                  onSelect={() => {
+                    void handleSelect(item.path)
+                  }}
+                  disabled={opening}
+                  // Why: CommandDialog's descendant rule otherwise adds 24px of vertical padding.
+                  className="min-w-0 !p-0"
+                >
+                  {/* Use an inner tooltip trigger: cmdk overwrites CommandItem’s onPointerMove after spreading props. */}
+                  <FilePathCursorTooltip path={item.path}>
+                    <div className="flex w-full min-w-0 items-center gap-2 px-3 py-1">
+                      <FileTypeIcon
+                        filePath={item.path}
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                      />
+                      {/* Let the directory shrink before the filename. */}
+                      <span className="min-w-0 max-w-full shrink-0 truncate text-foreground">
+                        {filename}
+                      </span>
+                      {directory ? (
+                        <span className="min-w-0 truncate text-muted-foreground">{directory}</span>
+                      ) : null}
+                    </div>
+                  </FilePathCursorTooltip>
+                </CommandItem>
+              )
+            })
+          )}
+          {!isSymbolMode && truncated && !loading && !loadError ? (
+            <div className="px-3 py-2 text-center text-xs text-muted-foreground">
+              {t(
+                'quickOpen.moreMatchesAvailable',
+                'More matches may be available. Refine your search to narrow the results.'
+              )}
+            </div>
+          ) : null}
+        </div>
       </CommandList>
       <div className="flex items-center justify-end border-t border-border/60 px-3.5 py-2.5 text-[11px] text-muted-foreground/82">
         <div className="flex items-center gap-2">

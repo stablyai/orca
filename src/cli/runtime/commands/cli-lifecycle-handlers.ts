@@ -5,7 +5,6 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { formatCliStatus, formatCliStatus as formatStatus } from '../status/cli-status-format'
 import { printResult } from '../../output/command-result-output'
 import { RuntimeClientError } from '../connection/types'
-import { serveOrcaApp } from '../launch'
 import { getOptionalServeBind } from './serve-bind-flag'
 import { stripElectronRunAsNode } from '../orca-app-executable'
 import { resolveCliStatusCaller } from '../status/status-caller'
@@ -51,7 +50,7 @@ async function runClaudeAgentTeams(env: Record<string, string>, args: string[]):
 }
 
 export const CORE_HANDLERS: Record<string, CommandHandler> = {
-  'claude-teams': async ({ client, rawArgs }) => {
+  'claude-teams': async ({ client, rawArgs, cwd }) => {
     if (process.platform === 'win32') {
       throw new RuntimeClientError(
         'unsupported_platform',
@@ -66,11 +65,11 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const inheritedEnv = envRecord()
-    const response = await client.call<{
-      launch: { env: Record<string, string>; envToDelete?: string[] }
-    }>('agentTeams.prepareLaunch', {
+    const response = await client.call('agentTeams.prepareLaunch', {
       paneKey,
       env: inheritedEnv,
+      argv: rawArgs,
+      cwd,
       prepareAuth: true
     })
     for (const key of response.result.launch.envToDelete ?? []) {
@@ -84,9 +83,59 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       rawArgs ?? []
     )
   },
-  open: async ({ client, json }) => {
-    const result = await client.openOrca()
-    printResult(result, json, formatCliStatus)
+  open: async ({ flags, client, cwd, json }) => {
+    const newWindow = flags.get('new-window') === true
+    const hasTarget =
+      flags.has('target') ||
+      flags.has('project') ||
+      flags.has('worktree') ||
+      flags.has('bot') ||
+      flags.has('host')
+    if (!newWindow) {
+      if (hasTarget) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'Pass --new-window to open a project, workspace, or bot in a new window. Usage: orca open --new-window [<project|workspace> | --bot <bot>]'
+        )
+      }
+      const result = await client.openOrca()
+      printResult(result, json, formatCliStatus)
+      return
+    }
+    // Loaded before the wait below: an update can replace the app folder while Orca starts.
+    const { resolveOpenNewWindowClaim } = await import('../../windows/open-new-window-target.js')
+    const status = await client.getCliStatus()
+    if (!status.result.runtime.reachable) {
+      await client.openOrca()
+    }
+    const { claim, label } = await resolveOpenNewWindowClaim({ flags, client, cwd })
+    const claimed = await client.call('window.claim', {
+      item: claim,
+      target: 'new-window',
+      select: true
+    })
+    if (!claimed.result.ok) {
+      throw new RuntimeClientError(
+        claimed.result.code,
+        claimed.result.message ??
+          `Could not open ${claim.kind} "${label}" in a new window (${claimed.result.code}).`
+      )
+    }
+    const windowKey = claimed.result.windowKey
+    printResult(
+      {
+        ...claimed,
+        result: {
+          ok: true as const,
+          windowKey,
+          kind: claim.kind,
+          label,
+          claim
+        }
+      },
+      json,
+      (result) => `Opened ${result.kind} "${result.label}" in window ${result.windowKey}`
+    )
   },
   serve: async ({ flags, json }) => {
     if (flags.get('reclaim-stale-lock') === true) {
@@ -141,6 +190,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     const port = getOptionalServePort(flags)
     const pairingAddressValue = flags.get('pairing-address')
     reenterPackagedElectron()
+    const { serveOrcaApp } = await import('../launch.js')
     const exitCode = await serveOrcaApp({
       json,
       port,
@@ -159,7 +209,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     process.exitCode = exitCode
   },
   status: async ({ client, json }) => {
-    const result = await client.getCliStatus()
+    const result = await client.getCliStatus({ probe: true })
     if (!json && !result.result.runtime.reachable) {
       process.exitCode = 1
     }

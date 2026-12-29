@@ -1,19 +1,15 @@
-import type {
-  GitStatusEntry,
-  GitBranchLineTotal
-} from '../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry, GitBranchLineTotal } from '#shared/git/status/git-status-types'
 import {
   computeGitBranchLineTotal,
   readGitBranchLineTotalMergeBaseParam,
   GIT_BRANCH_LINE_TOTAL_TIMEOUT_MS
-} from '../../../../shared/git/status/git-branch-line-total'
+} from '#shared/git/status/git-branch-line-total'
 
 import {
   type GitRuntimeOptions,
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { resolveWorktreeFilesystemPath } from '../worktree-filesystem-path'
 import type { GetStatusOptions } from './get-status-options'
 
@@ -48,7 +44,6 @@ export function createBranchLineTotalInput(
             ...gitReadOptionsForWorktree(worktreePath, options),
             // The shared lease owns cancellation, not this individual caller.
             signal,
-            env: gitOptionalLocksDisabledEnv(),
             timeout: GIT_BRANCH_LINE_TOTAL_TIMEOUT_MS
           }).then((result) => result.stdout),
         ...(options.signal ? { signal: options.signal } : {})

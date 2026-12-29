@@ -15,7 +15,7 @@ import {
   registerLazyPluginMarketplaceHandlers,
   type PluginMarketplaceHandlerServicesSource
 } from './lazy-plugin-marketplaces-ipc'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 const PLUGIN_FRAME_ENTRY_IPC_CHANNELS = [
   'plugins:readPanelEntry',
@@ -64,17 +64,18 @@ import {
 export function registerPluginHandlers(
   store: Store,
   pluginService: PluginService,
-  marketplaceServices?: PluginMarketplaceHandlerServicesSource
+  marketplaceServices?: PluginMarketplaceHandlerServicesSource,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   // All handlers must await startup discovery to avoid returning a pre-discovery empty list.
-  ipcMain.handle('plugins:list', async () => listPluginsForClients(pluginService))
-  ipcMain.handle('plugins:takeRequiredPluginFailures', () => takeRequiredPluginFailures())
-  ipcMain.handle('plugins:getInstalledManifest', async (_event, args: unknown) => {
+  ipc.handle('plugins:list', async () => listPluginsForClients(pluginService))
+  ipc.handle('plugins:takeRequiredPluginFailures', () => takeRequiredPluginFailures())
+  ipc.handle('plugins:getInstalledManifest', async (_event, args: unknown) => {
     const { pluginKey } = logsArgsSchema.parse(args)
     return readInstalledPluginManifest(pluginService, pluginKey)
   })
   const handleContentPacks = (channel: string, read: (arg: unknown) => unknown): void => {
-    ipcMain.handle(channel, async (_event, arg: unknown) => {
+    ipc.handle(channel, async (_event, arg: unknown) => {
       await pluginService.whenReady()
       return read(arg)
     })
@@ -91,7 +92,7 @@ export function registerPluginHandlers(
   handleContentPacks('plugins:loadSyntax', (id) =>
     typeof id === 'string' ? contentPacks.syntaxes.load(id) : null
   )
-  ipcMain.handle('plugins:consent', async (_event, args: unknown) => {
+  ipc.handle('plugins:consent', async (_event, args: unknown) => {
     await pluginService.whenReady()
     const parsed = parsePluginConsentArgs(args)
     const { applyPluginConsent } = await import('../../plugins/activation/plugin-enablement')
@@ -105,7 +106,7 @@ export function registerPluginHandlers(
     return listPluginsForClients(pluginService)
   })
 
-  ipcMain.handle('plugins:setEnabled', async (_event, args: unknown) => {
+  ipc.handle('plugins:setEnabled', async (_event, args: unknown) => {
     await pluginService.whenReady()
     const parsed = setEnabledArgsSchema.parse(args)
     const { applyPluginEnablement } = await import('../../plugins/activation/plugin-enablement')
@@ -157,31 +158,47 @@ export function registerPluginHandlers(
       }
     })
   }
-  registerLazyIpcHandleGroup(PLUGIN_FRAME_ENTRY_IPC_CHANNELS, async (ipc) => {
-    const [, { registerPluginFrameEntryHandlers }] = await Promise.all([
-      ensurePluginFrameGuestsBound(),
-      import('./plugin-frame-entry-ipc')
-    ])
-    registerPluginFrameEntryHandlers(store, pluginService, ipc)
-  })
-  registerPluginPanelPushHandlers(pluginService)
-  registerPluginStatusBarHandlers(pluginService)
+  registerLazyIpcHandleGroup(
+    PLUGIN_FRAME_ENTRY_IPC_CHANNELS,
+    async (frameIpc) => {
+      const [, { registerPluginFrameEntryHandlers }] = await Promise.all([
+        ensurePluginFrameGuestsBound(),
+        import('./plugin-frame-entry-ipc')
+      ])
+      registerPluginFrameEntryHandlers(store, pluginService, frameIpc)
+    },
+    ipc
+  )
+  registerPluginPanelPushHandlers(pluginService, ipc)
+  registerPluginStatusBarHandlers(pluginService, ipc)
 
-  registerLazyIpcHandleGroup(PLUGIN_EDITOR_SAVE_HOOK_IPC_CHANNELS, async (ipc) => {
-    const { registerPluginEditorSaveHookHandler } = await import('./plugin-editor-save-hook-ipc')
-    registerPluginEditorSaveHookHandler(ipc)
-  })
-  registerLazyIpcHandleGroup(PLUGIN_SETTINGS_IPC_CHANNELS, async (ipc) => {
-    const { registerPluginSettingsHandlers } = await import('./plugin-settings-ipc')
-    registerPluginSettingsHandlers(pluginService, ipc)
-  })
-  registerLazyIpcHandleGroup(PLUGIN_MANAGEMENT_IPC_CHANNELS, async (ipc) => {
-    const { registerPluginManagementHandlers } = await import('./plugin-management-ipc')
-    registerPluginManagementHandlers(store, pluginService, ipc)
-  })
+  registerLazyIpcHandleGroup(
+    PLUGIN_EDITOR_SAVE_HOOK_IPC_CHANNELS,
+    async (hookIpc) => {
+      const { registerPluginEditorSaveHookHandler } = await import('./plugin-editor-save-hook-ipc')
+      registerPluginEditorSaveHookHandler(hookIpc)
+    },
+    ipc
+  )
+  registerLazyIpcHandleGroup(
+    PLUGIN_SETTINGS_IPC_CHANNELS,
+    async (settingsIpc) => {
+      const { registerPluginSettingsHandlers } = await import('./plugin-settings-ipc')
+      registerPluginSettingsHandlers(pluginService, settingsIpc)
+    },
+    ipc
+  )
+  registerLazyIpcHandleGroup(
+    PLUGIN_MANAGEMENT_IPC_CHANNELS,
+    async (mgmtIpc) => {
+      const { registerPluginManagementHandlers } = await import('./plugin-management-ipc')
+      registerPluginManagementHandlers(store, pluginService, mgmtIpc)
+    },
+    ipc
+  )
 
   // Renderer forwards frame host calls; main enforces capabilities and surfaces.
-  ipcMain.handle(
+  ipc.handle(
     'plugins:panelAction',
     async (event, args: unknown): Promise<PluginHostCallOutcome> => {
       await pluginService.whenReady()
@@ -193,7 +210,7 @@ export function registerPluginHandlers(
   )
 
   // Components panels' persisted atoms; desktop only, like the guests that write them.
-  ipcMain.handle('plugins:panelState', async (event, args: unknown) => {
+  ipc.handle('plugins:panelState', async (event, args: unknown) => {
     await pluginService.whenReady()
     const owner = rendererPanelOwner(event.sender.id)
     const { handlePluginPanelStateRequest } =
@@ -207,7 +224,7 @@ export function registerPluginHandlers(
     )
   })
 
-  ipcMain.handle('plugins:invokeCommand', async (_event, args: unknown) => {
+  ipc.handle('plugins:invokeCommand', async (_event, args: unknown) => {
     // Why before whenReady: the caller's deadline started when it asked, not when plugins loaded.
     const askedAt = Date.now()
     await pluginService.whenReady()
@@ -216,12 +233,12 @@ export function registerPluginHandlers(
     return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args, startBy)
   })
 
-  ipcMain.handle('plugins:getLogs', async (_event, args: unknown) => {
+  ipc.handle('plugins:getLogs', async (_event, args: unknown) => {
     const parsed = logsArgsSchema.parse(args)
     return pluginService.getLogs(parsed.pluginKey)
   })
 
-  ipcMain.handle('plugins:refresh', async () => {
+  ipc.handle('plugins:refresh', async () => {
     await pluginService.refresh()
     return listPluginsForClients(pluginService)
   })
@@ -239,7 +256,8 @@ export function registerPluginHandlers(
           reviewedFingerprint,
           decision: 'approve'
         })
-      }
+      },
+      ipc
     )
   }
 }

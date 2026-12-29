@@ -1,5 +1,6 @@
 use crate::protocol::WatcherSubscribeOptions;
-use regex::{Regex, RegexBuilder};
+use regex::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
@@ -8,13 +9,57 @@ const CASE_INSENSITIVE_PATHS: bool = true;
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 const CASE_INSENSITIVE_PATHS: bool = false;
 
+enum RegexMatcher {
+    Set(RegexSet),
+    Individual(Vec<Regex>),
+}
+
+impl RegexMatcher {
+    fn compile(
+        patterns: &[String],
+        case_insensitive: bool,
+        error_prefix: &str,
+    ) -> Result<Option<Self>, String> {
+        if patterns.is_empty() {
+            return Ok(None);
+        }
+        match RegexSetBuilder::new(patterns)
+            .case_insensitive(case_insensitive)
+            .build()
+        {
+            Ok(set) => Ok(Some(Self::Set(set))),
+            Err(regex::Error::CompiledTooBig(_)) => {
+                // Preserve per-pattern size budgets when an aggregate RegexSet exceeds the default limit.
+                let mut compiled = Vec::with_capacity(patterns.len());
+                for pattern in patterns {
+                    let re = RegexBuilder::new(pattern)
+                        .case_insensitive(case_insensitive)
+                        .build()
+                        .map_err(|err| format!("{error_prefix}: {err}"))?;
+                    compiled.push(re);
+                }
+                Ok(Some(Self::Individual(compiled)))
+            }
+            Err(err) => Err(format!("{error_prefix}: {err}")),
+        }
+    }
+
+    fn is_match(&self, text: &str) -> bool {
+        match self {
+            Self::Set(set) => set.is_match(text),
+            Self::Individual(regexes) => regexes.iter().any(|re| re.is_match(text)),
+        }
+    }
+}
+
 pub struct WatchFilter {
     root: PathBuf,
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     native_root: PathBuf,
     shallow: bool,
     ignore_paths: Vec<PathBuf>,
-    ignore_regexes: Vec<Regex>,
+    ignore_glob_set: Option<RegexMatcher>,
+    ignore_pattern_set: Option<RegexMatcher>,
     include_rel: HashSet<String>,
     include_paths: Vec<PathBuf>,
     shallow_subdirs: Vec<PathBuf>,
@@ -23,9 +68,9 @@ pub struct WatchFilter {
 /// On macOS, normalize strings to Unicode NFC via CoreFoundation so decomposed APFS/HFS+
 /// filenames (NFD) match precomposed include/ignore entries (NFC) identically.
 #[cfg(target_os = "macos")]
-fn normalize_macos_unicode(input: &str) -> String {
+fn normalize_macos_unicode(input: &str) -> Cow<'_, str> {
     if input.is_ascii() {
-        return input.to_string();
+        return Cow::Borrowed(input);
     }
     use std::ffi::c_void;
     type CFIndex = isize;
@@ -66,12 +111,12 @@ fn normalize_macos_unicode(input: &str) -> String {
             0,
         );
         if cf_str.is_null() {
-            return input.to_string();
+            return Cow::Borrowed(input);
         }
         let mutable = CFStringCreateMutableCopy(std::ptr::null(), 0, cf_str);
         CFRelease(cf_str);
         if mutable.is_null() {
-            return input.to_string();
+            return Cow::Borrowed(input);
         }
         CFStringNormalize(mutable, K_CF_STRING_NORMALIZATION_FORM_C);
         let len = CFStringGetLength(mutable);
@@ -95,16 +140,16 @@ fn normalize_macos_unicode(input: &str) -> String {
         if ok {
             let nul = out.iter().position(|&b| b == 0).unwrap_or(out.len());
             if let Ok(s) = std::str::from_utf8(&out[..nul]) {
-                return s.to_string();
+                return Cow::Owned(s.to_string());
             }
         }
     }
-    input.to_string()
+    Cow::Borrowed(input)
 }
 
 #[cfg(not(target_os = "macos"))]
-fn normalize_macos_unicode(input: &str) -> String {
-    input.to_string()
+fn normalize_macos_unicode(input: &str) -> Cow<'_, str> {
+    Cow::Borrowed(input)
 }
 
 fn strip_windows_verbatim(path: PathBuf) -> PathBuf {
@@ -312,13 +357,23 @@ pub fn canonicalize_clean(path: &Path) -> PathBuf {
 
 fn normalize_rel_key(rel: &Path) -> String {
     #[cfg(target_os = "windows")]
-    let raw = rel.to_string_lossy().replace('\\', "/");
+    {
+        let raw = rel.to_string_lossy().replace('\\', "/");
+        if CASE_INSENSITIVE_PATHS {
+            raw.to_lowercase()
+        } else {
+            raw
+        }
+    }
     #[cfg(not(target_os = "windows"))]
-    let raw = normalize_macos_unicode(&rel.to_string_lossy());
-    if CASE_INSENSITIVE_PATHS {
-        raw.to_lowercase()
-    } else {
-        raw
+    {
+        let lossy = rel.to_string_lossy();
+        let raw = normalize_macos_unicode(&lossy);
+        if CASE_INSENSITIVE_PATHS {
+            raw.to_lowercase()
+        } else {
+            raw.into_owned()
+        }
     }
 }
 
@@ -364,8 +419,10 @@ fn components_equal(a: Component<'_>, b: Component<'_>) -> bool {
     if a == b {
         return true;
     }
-    let a_str = normalize_macos_unicode(&a.as_os_str().to_string_lossy());
-    let b_str = normalize_macos_unicode(&b.as_os_str().to_string_lossy());
+    let a_lossy = a.as_os_str().to_string_lossy();
+    let b_lossy = b.as_os_str().to_string_lossy();
+    let a_str = normalize_macos_unicode(&a_lossy);
+    let b_str = normalize_macos_unicode(&b_lossy);
     a_str.eq_ignore_ascii_case(&b_str) || a_str.to_lowercase() == b_str.to_lowercase()
 }
 
@@ -495,7 +552,7 @@ impl WatchFilter {
             .iter()
             .map(|p| normalize_literal_ignore_path(Path::new(p), &requested_root, &canonical_root))
             .collect();
-        let mut ignore_regexes = Vec::with_capacity(opts.ignore_globs.len() + opts.ignore.len());
+        let mut ignore_glob_sources = Vec::with_capacity(opts.ignore.len());
 
         // Match `@parcel/watcher/wrapper.js`: glob entries in `opts.ignore` compile to anchored
         // glob regexes, while literal entries resolve relative to `root` into `ignore_paths`.
@@ -504,12 +561,7 @@ impl WatchFilter {
                 continue;
             }
             if is_glob_pattern(entry) {
-                let re_src = glob_to_regex_source(entry);
-                let re = RegexBuilder::new(&re_src)
-                    .case_insensitive(CASE_INSENSITIVE_PATHS)
-                    .build()
-                    .map_err(|err| format!("Invalid ignore glob '{entry}': {err}"))?;
-                ignore_regexes.push(re);
+                ignore_glob_sources.push(glob_to_regex_source(entry));
             } else {
                 let p = Path::new(entry);
                 let resolved = if p.is_absolute() {
@@ -524,6 +576,11 @@ impl WatchFilter {
                 ignore_paths.push(resolved);
             }
         }
+        let ignore_glob_set = RegexMatcher::compile(
+            &ignore_glob_sources,
+            CASE_INSENSITIVE_PATHS,
+            "Invalid ignore glob",
+        )?;
 
         // Mirror `withMacosProtectedWatchExclusions`: skip in shallow mode, check both $HOME and
         // OS account home, canonicalize Library directly, and exclude only when root is strict ancestor.
@@ -547,14 +604,13 @@ impl WatchFilter {
         }
 
         // Match Parcel `Glob.cc` (`std::regex_match`): whole-path anchored, case-sensitive by default.
-        for pattern in &opts.ignore_globs {
-            let anchored = format!("^(?:{pattern})$");
-            let re = RegexBuilder::new(&anchored)
-                .case_insensitive(false)
-                .build()
-                .map_err(|err| format!("Invalid ignoreGlob pattern '{pattern}': {err}"))?;
-            ignore_regexes.push(re);
-        }
+        let anchored_patterns: Vec<String> = opts
+            .ignore_globs
+            .iter()
+            .map(|pattern| format!("^(?:{pattern})$"))
+            .collect();
+        let ignore_pattern_set =
+            RegexMatcher::compile(&anchored_patterns, false, "Invalid ignoreGlob pattern")?;
 
         let mut include_rel = HashSet::new();
         let mut include_paths = Vec::new();
@@ -590,7 +646,8 @@ impl WatchFilter {
             native_root,
             shallow,
             ignore_paths,
-            ignore_regexes,
+            ignore_glob_set,
+            ignore_pattern_set,
             include_rel,
             include_paths,
             shallow_subdirs,
@@ -725,16 +782,24 @@ impl WatchFilter {
                 return true;
             }
         }
-        if !self.ignore_regexes.is_empty() {
+        if self.ignore_glob_set.is_some() || self.ignore_pattern_set.is_some() {
             let rel = strip_prefix_clean(path, &self.root).unwrap_or_else(|| path.to_path_buf());
             #[cfg(target_os = "windows")]
             let rel_text = rel.to_string_lossy().replace('\\', "/");
             #[cfg(not(target_os = "windows"))]
-            let rel_text = normalize_macos_unicode(&rel.to_string_lossy());
-            for re in &self.ignore_regexes {
-                if re.is_match(&rel_text) {
-                    return true;
-                }
+            let rel_lossy = rel.to_string_lossy();
+            #[cfg(not(target_os = "windows"))]
+            let rel_text = normalize_macos_unicode(&rel_lossy);
+            if self
+                .ignore_glob_set
+                .as_ref()
+                .is_some_and(|set| set.is_match(&rel_text))
+                || self
+                    .ignore_pattern_set
+                    .as_ref()
+                    .is_some_and(|set| set.is_match(&rel_text))
+            {
+                return true;
             }
         }
         false

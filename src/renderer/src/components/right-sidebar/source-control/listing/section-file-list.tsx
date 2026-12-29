@@ -14,7 +14,11 @@ import { getSourceControlDirectoryActionPaths } from './directory-action-paths'
 import { SourceControlTreeDirectoryRow } from './tree-directory-rows'
 import { SubmodulePlaceholderRow } from './submodule-placeholder-row'
 import { UncommittedEntryRow } from './uncommitted-entry-row'
-import { VirtualizedList } from '../../../ui/virtualized-list'
+import { SourceControlFileList } from './file-list'
+
+const getTreeRowKey = (node: RenderableSourceControlNode): string => node.key
+const getListRowKey = (row: RenderableSubmoduleListItem): string =>
+  row.type === 'submodule-placeholder' ? row.key : getSubmoduleExpansionKey(row.entry)
 
 export function SourceControlSectionFileList({
   sourceControlViewMode,
@@ -76,10 +80,12 @@ export function SourceControlSectionFileList({
   workingTreeAbsentPaths: ReadonlySet<string>
 }): React.JSX.Element {
   return sourceControlViewMode === 'tree' ? (
-    <VirtualizedList
+    <SourceControlFileList
+      worktreeId={currentWorktreeId}
+      connectionId={activeConnectionId}
       rows={treeRows}
       scrollElement={fileListScrollElement}
-      getRowKey={(node) => node.key}
+      getRowKey={getTreeRowKey}
       renderRow={(node) => {
         if (node.type === 'submodule-placeholder') {
           return (
@@ -126,7 +132,6 @@ export function SourceControlSectionFileList({
             onSelect={handleSelect}
             onContextMenu={handleContextMenu}
             onRevealInExplorer={revealInExplorer}
-            connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
             onStage={handleStage}
             onResolveConflict={handleResolveConflict}
@@ -141,12 +146,12 @@ export function SourceControlSectionFileList({
       }}
     />
   ) : (
-    <VirtualizedList
+    <SourceControlFileList
+      worktreeId={currentWorktreeId}
+      connectionId={activeConnectionId}
       rows={listRows}
       scrollElement={fileListScrollElement}
-      getRowKey={(row) =>
-        row.type === 'submodule-placeholder' ? row.key : `${row.entry.area}::${row.entry.path}`
-      }
+      getRowKey={getListRowKey}
       renderRow={(row) => {
         if (row.type === 'submodule-placeholder') {
           return (
@@ -159,7 +164,7 @@ export function SourceControlSectionFileList({
           )
         }
         const entry = row.entry
-        const key = `${entry.area}::${entry.path}`
+        const key = getListRowKey(row)
         const submoduleExpansion = isExpandableSubmoduleEntry(entry)
           ? {
               isExpanded: expandedSubmoduleKeys.has(getSubmoduleExpansionKey(entry)),
@@ -179,7 +184,6 @@ export function SourceControlSectionFileList({
             onSelect={handleSelect}
             onContextMenu={handleContextMenu}
             onRevealInExplorer={revealInExplorer}
-            connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
             onStage={handleStage}
             onResolveConflict={handleResolveConflict}

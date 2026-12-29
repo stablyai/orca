@@ -1,6 +1,9 @@
 import React, { useCallback } from 'react'
-import { Copy, ExternalLink, FolderOpen, Trash2 } from 'lucide-react'
+import { Check, Copy, ExternalLink, FolderOpen, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { cn } from '@/lib/class-names'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { copyPortText } from '@/components/right-sidebar/ports/copy-port-text'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
@@ -17,8 +20,8 @@ import {
 } from '@/lib/workspace-ports/workspace-port-browser-open'
 import type { WorkspacePortGroup } from '@/lib/workspace-ports/workspace-port-groups'
 import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
-import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
 import { useAppStore } from '@/store/index'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -26,12 +29,14 @@ import { appStoreActions } from '@/store/actions'
 
 function PortAction({
   label,
+  hostLabel,
   tooltipLabel = label,
   onClick,
   disabled,
   children
 }: {
   label: string
+  hostLabel?: string
   tooltipLabel?: string
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void
   disabled?: boolean
@@ -50,7 +55,7 @@ function PortAction({
       variant="ghost"
       size="icon-xs"
       className="size-5 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:text-muted-foreground/35"
-      aria-label={label}
+      aria-label={hostLabel ? `${label} · ${hostLabel}` : label}
       onClick={handleClick}
       disabled={disabled}
     >
@@ -73,12 +78,12 @@ function PortAction({
 /** One port row in the status-bar popover, with open/copy/stop actions on its owner host. */
 export function PortRow({
   port,
-  activeWorktreeId,
-  external
+  runtimeTarget,
+  hostLabel
 }: {
   port: WorkspacePort
-  activeWorktreeId: string | null
-  external?: boolean
+  runtimeTarget: RuntimeClientTarget
+  hostLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const localhostLabelRoute = useLocalhostLabelRouteForPort(port)
@@ -87,9 +92,6 @@ export function PortRow({
   const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
   const setWorkspacePortScanRefreshing = appStoreActions.setWorkspacePortScanRefreshing
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
-  const runtimeTarget = useWorktreeRuntimeTarget(
-    port.kind === 'workspace' ? port.owner.worktreeId : activeWorktreeId
-  )
   const processLabel =
     port.processName ??
     (port.pid
@@ -113,7 +115,6 @@ export function PortRow({
       })
       void openWorkspacePortInBrowser({
         port,
-        activeWorktreeId,
         runtimeTarget,
         createBrowserTab,
         setRemoteBrowserPageHandle,
@@ -132,7 +133,6 @@ export function PortRow({
       })
     },
     [
-      activeWorktreeId,
       createBrowserTab,
       localhostLabelRoute,
       port,
@@ -142,22 +142,15 @@ export function PortRow({
     ]
   )
 
-  const handleCopy = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      event.stopPropagation()
-      recordFeatureInteraction('ports')
-      const address = addressForPort(port)
-      void window.api.ui.writeClipboardText(address)
-      toast.success(
-        translate(
-          'auto.components.status.bar.ports.status.popover.rows.480d8f2347',
-          'Copied {{value0}}',
-          { value0: address }
-        )
-      )
-    },
-    [port, recordFeatureInteraction]
-  )
+  const address = addressForPort(port)
+  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(address, {
+    writeText: copyPortText
+  })
+  const handleCopy = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    recordFeatureInteraction('ports')
+    void copyText()
+  }
 
   const handleStop = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -232,8 +225,14 @@ export function PortRow({
               {processLabel}
             </TooltipContent>
           </Tooltip>
-          <div className="absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-md border border-border/40 bg-popover/95 px-0.5 can-hover:opacity-0 shadow-xs transition-opacity group-hover/port:opacity-100 group-focus-within/port:opacity-100">
+          <div
+            className={cn(
+              'absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-md border border-border/40 bg-popover/95 px-0.5 shadow-xs transition-opacity group-hover/port:opacity-100 group-focus-within/port:opacity-100',
+              copyStatus !== 'copied' && 'can-hover:opacity-0'
+            )}
+          >
             <PortAction
+              hostLabel={hostLabel}
               label={openBrowserLabel}
               tooltipLabel={getPortOpenBrowserTooltipLabel(openBrowserLabel)}
               onClick={handleOpen}
@@ -241,16 +240,30 @@ export function PortRow({
               <ExternalLink className="size-3" />
             </PortAction>
             <PortAction
+              hostLabel={hostLabel}
               label={t(
                 'auto.components.status.bar.ports.status.popover.rows.536d48a5dc',
                 'Copy {{value0}}',
-                { value0: addressForPort(port) }
+                { value0: address }
               )}
               onClick={handleCopy}
             >
-              <Copy className="size-3" />
+              {copyStatus === 'copied' ? (
+                <Check className="size-3 text-status-success" />
+              ) : (
+                <Copy className="size-3" />
+              )}
             </PortAction>
+            <span role="status" className="sr-only">
+              {copyStatus === 'copied' &&
+                t(
+                  'auto.components.status.bar.ports.status.popover.rows.480d8f2347',
+                  'Copied {{value0}}',
+                  { value0: address }
+                )}
+            </span>
             <PortAction
+              hostLabel={hostLabel}
               label={t(
                 'auto.components.status.bar.ports.status.popover.rows.0e72c8d9fb',
                 'Stop Process'
@@ -262,8 +275,9 @@ export function PortRow({
             </PortAction>
           </div>
         </div>
-        <div className="select-text truncate text-[10px] text-muted-foreground/70">
-          {external ? port.kind : addressForPort(port)}
+        <div className="select-text truncate text-3xs text-muted-foreground">
+          {hostLabel ? `${hostLabel} · ` : null}
+          {port.kind === 'workspace' ? address : port.kind}
         </div>
       </div>
     </div>
@@ -272,17 +286,16 @@ export function PortRow({
 
 export function WorkspaceGroupRows({
   group,
-  activeWorktreeId
+  hostLabel
 }: {
   group: WorkspacePortGroup
-  activeWorktreeId: string | null
+  hostLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const handleGoToWorkspace = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       event.stopPropagation()
-      const ownerPort = group.ports[0]
-      if (!ownerPort || !goToWorkspacePortOwner(ownerPort)) {
+      if (!goToWorkspacePortOwner(group)) {
         toast.error(
           translate(
             'auto.components.status.bar.ports.status.popover.rows.f2b813345f',
@@ -291,7 +304,7 @@ export function WorkspaceGroupRows({
         )
       }
     },
-    [group.ports]
+    [group]
   )
 
   return (
@@ -302,6 +315,7 @@ export function WorkspaceGroupRows({
         </span>
         <div className="flex shrink-0 items-center gap-1">
           <PortAction
+            hostLabel={hostLabel}
             label={t(
               'auto.components.status.bar.ports.status.popover.rows.a49ea79246',
               'Go to Worktree'
@@ -318,7 +332,12 @@ export function WorkspaceGroupRows({
       </div>
       <div className="px-1 pb-1">
         {group.ports.map((port) => (
-          <PortRow key={port.id} port={port} activeWorktreeId={activeWorktreeId} />
+          <PortRow
+            key={port.id}
+            port={port}
+            runtimeTarget={group.runtimeTarget}
+            hostLabel={hostLabel}
+          />
         ))}
       </div>
     </section>

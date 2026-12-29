@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   agentCliUpdateHostKey,
   agentCliUpdateHostTarget,
@@ -34,7 +35,9 @@ export function useAgentCliUpdate(
 ): AgentCliUpdateView {
   const key = target ? agentCliUpdateHostKey(target) : null
   const supported = agent !== undefined && isAgentCliUpdateAgent(agent) ? agent : null
-  const host = useAppStore((s) => (key === null ? undefined : s.agentCliUpdates.get(key)))
+  const host = useAppStoreKey('agentCliUpdates', (agentCliUpdates) =>
+    key === null ? undefined : agentCliUpdates.get(key)
+  )
   const start = useCallback(
     () =>
       key === null || supported === null

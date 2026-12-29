@@ -1,18 +1,7 @@
-import { randomUUID } from 'node:crypto'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { removeStaleDurableWriteTempFiles } from '../../filesystem/durable-file-write'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type {
-  WorkspaceSessionOperationListener,
-  WorkspaceSessionWriteListener
-} from './workspace-sessions/workspace-session-write-listeners'
-import type {
-  StateWriteListener,
-  WorktreeMetaWriteListener
-} from './profile-writing/write-scheduling'
-import type { PartitionHeldLayout } from './workspace-sessions/held-layouts'
-import type { ActiveViewPreference } from '../preferences/active-view-preference'
+import { ActiveViewPreference } from '../preferences/active-view-preference'
 import {
   getProfileTerminalScrollbackSnapshotRoot,
   type TerminalScrollbackSnapshotStorage
@@ -21,30 +10,103 @@ import { ProtectedSecretPersistence } from '../../credentials/protected-secret-p
 import { getDataFile, getGithubCacheFile } from './user-data-path'
 import { dirname, join } from 'node:path'
 import { STALE_DURABLE_WRITE_TEMP_AGE_MS } from '../tracking-repos/worktree-metadata-normalization'
-import type { ProjectGroupPersistenceOperations } from '../tracking-repos/project-group-operations'
-import type { FolderWorkspacePersistenceOperations } from '../restoring-sessions/folder-workspace-operations'
-import type { RepoOrderPersistenceOperations } from '../tracking-repos/repo-order-operations'
-import type { ProjectHostPersistenceOperations } from '../tracking-repos/project-host-operations'
-import type { RepoUpdatePersistenceOperations } from '../tracking-repos/repo-update-operations'
-import type { ProjectHostSetupPersistenceOperations } from '../tracking-repos/project-host-setup-update'
-import type {
-  AutomationListProjectionCache,
-  AutomationStorageAuthority
-} from '../scheduling-automations/automation-owner-projection'
+import type { AutomationStorageAuthority } from '../scheduling-automations/automation-owner-projection'
 import type { ProfileStatePersistenceAuthority } from './profile-writing/profile-state-authority'
+import { AutomationListCache } from './automation-state/automation-list-cache'
 import { AutomationRunsChangeTracker } from './automation-state/automation-runs-change-tracker'
 import { resolveNewPaneShellPath } from '../migrating-orcad-catalog/terminal-history/orcad-shell-history-installer'
 import { OrcadTerminalRestoreHintStore } from '../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
+import { RetainedMigrationScrollback } from '../migrating-orcad-catalog/source/scrollback/retained-migration-scrollback'
+import { GithubCachePersistence } from './github-cache/github-cache-persistence'
+import { ProfileLoadFindings } from './profile-loading/profile-load-findings'
+import { SettingsListeners } from './profile-preferences/settings-listeners'
+import { PendingProfileWork } from './profile-writing/pending-profile-work'
+import { ProfileSaveTimer } from './profile-writing/profile-save-timer'
+import { ProfileWriteAdmission } from './profile-writing/profile-write-admission'
+import { ProfileWriteListeners } from './profile-writing/profile-write-listeners'
+import { UnsavedProfileChanges } from './profile-writing/unsaved-profile-changes'
+import { PtyBindingGenerations } from './terminal-bindings/pty-binding-generations'
+import { HeldLayouts } from './workspace-sessions/held-layouts'
 
 export type DurableProfileStateMutation<T> = {
   value: T
   /** if-dirty fences prior changes without rewriting a durable generation. */
   persist?: boolean | 'if-dirty'
   rollback?: () => void
+  rollbackOnIndeterminate?: boolean
   /** Absent means any host may have changed; otherwise notify only listed partitions. */
   writtenHostIds?: readonly WorkspaceSessionPartitionId[]
   /** The workspaces a listed host's write changed; a listed host absent here may have changed any. */
   writtenWorkspaces?: ReadonlyMap<WorkspaceSessionPartitionId, ReadonlySet<string>>
+}
+
+/**
+ * Return type for opt-in batchable durable mutations (`{ batchable: true }`, without
+ * `keepOnWriteFailure`).
+ *
+ * Exact-reference rule: every mutating branch MUST provide a `rollback` that restores the exact
+ * object references this mutation replaced so reverse-order chunk rollback leaves memory identical
+ * to before the chunk. Non-mutating refusals (`persist: false`) and durability-only no-op fences
+ * (`persist: 'if-dirty'`) have nothing to roll back.
+ */
+export type BatchableDurableProfileStateMutation<T> =
+  | (DurableProfileStateMutation<T> & {
+      /** Must restore the exact object references this mutation replaced ("exact-reference rule"). */
+      rollback: () => void
+    })
+  | (DurableProfileStateMutation<T> & {
+      /** Reserved for non-mutating refusals (`false`) and non-mutating durability fences (`'if-dirty'`). */
+      persist: false | 'if-dirty'
+      rollback?: () => void
+    })
+
+export type BatchableDurableMutationOptions = {
+  /** Opt into main-owned group commit; requires exact-reference rollback on every mutating branch. */
+  batchable: true
+  keepOnWriteFailure?: false
+}
+
+export type KeepOnWriteFailureDurableMutationOptions = {
+  batchable?: boolean
+  /** Keep applied state on write failure (no rollback); batches only with other keepOnWriteFailure entries. */
+  keepOnWriteFailure: true
+}
+
+export type SoloDurableMutationOptions = {
+  batchable?: false
+  keepOnWriteFailure?: false
+  writeBehind?: false
+}
+
+export type WriteBehindDurableMutationOptions = {
+  /** Commit in memory and reply immediately; coalesce disk persistence on an ordered write-behind queue. */
+  writeBehind: true
+  batchable?: false
+  keepOnWriteFailure?: false
+}
+
+export type NonBatchableDurableMutationOptions =
+  | SoloDurableMutationOptions
+  | KeepOnWriteFailureDurableMutationOptions
+  | WriteBehindDurableMutationOptions
+
+export type DurableMutationOptions =
+  | BatchableDurableMutationOptions
+  | NonBatchableDurableMutationOptions
+
+export type RunDurableMutationFn = {
+  <T>(
+    mutate: () => BatchableDurableProfileStateMutation<T>,
+    options: BatchableDurableMutationOptions
+  ): Promise<T>
+  <T>(
+    mutate: () => DurableProfileStateMutation<T>,
+    options?: NonBatchableDurableMutationOptions
+  ): Promise<T>
+  <T>(
+    mutate: () => BatchableDurableProfileStateMutation<T>,
+    options?: DurableMutationOptions
+  ): Promise<T>
 }
 
 export type StoreRuntimeOptions = {
@@ -53,93 +115,54 @@ export type StoreRuntimeOptions = {
   profileStateAuthority?: ProfileStatePersistenceAuthority
   paneShellPath?: (defaultShell: string | undefined) => string
   protectedSecrets?: ProtectedSecretPersistence
+  /** A server sends no usage data and asks nobody, so its new profile stores no sharing choice. */
+  leaveUsageSharingUnset?: boolean
 }
 
+/** The loaded profile and the parts that every store operation shares; each part owns its own state. */
 export class StoreRuntimeState {
-  state!: PersistedState
   readonly dataFile: string
   readonly storageAuthority: AutomationStorageAuthority
-  readonly profileStateAuthority: ProfileStatePersistenceAuthority | undefined
   readonly paneShellPath: (defaultShell: string | undefined) => string
-  readonly deferredShellHistoryWorktreeIds = new Set<string>()
-  automationListProjectionCache: AutomationListProjectionCache | null = null
-  activeViewPreference!: ActiveViewPreference
+  readonly leaveUsageSharingUnset: boolean
+  readonly protectedSecrets: ProtectedSecretPersistence
   readonly terminalScrollbackSnapshotStorage: TerminalScrollbackSnapshotStorage
   readonly orcadMigrationBlobRoot: string
   readonly orcadTerminalRestoreHints: OrcadTerminalRestoreHintStore
-  /** Retain exported scrollback blobs until their in-flight migrations finish reading. */
-  readonly retainedScrollbackRefsByMigrationId = new Map<string, ReadonlySet<string>>()
-  writeTimer: ReturnType<typeof setTimeout> | null = null
-  pendingWrite: Promise<void> | null = null
-  pendingSnapshotFileWork: Promise<void> | null = null
-  writeGeneration = 0
-  writesFrozen = false
-  fatalMutationError: Error | null = null
-  durableMutationPhase: 'mutate' | 'rollback' | null = null
-  profileMaintenancePending = false
-  pendingProfileMaintenance: Promise<void> | null = null
-  readonly pendingProfileFlushes = new Set<Promise<void>>()
-  quitFlushStarted = false
-  quitFlushPromise: Promise<void> | null = null
-  lastWrittenStateHash: string | null = null
-  lastDurableWriteGeneration = -1
-  /** Required durable generation for locally committed migrations; disk-loaded receipts have no entry. */
-  readonly orcadMigrationCommitWriteGenerations = new Map<string, number>()
-  firstPendingSaveAt: number | null = null
-  /** Null requests complete-document fallback. */
-  dirtyProfileStateDomains: Set<string> | null = new Set()
-  /** Session domains whose loaded or last-committed snapshot is confirmed on disk when not dirty. */
-  readonly durableSessionDomains = new Set<string>()
-  readonly automationRunsChanges = new AutomationRunsChangeTracker()
-  githubCacheDirty = false
-  githubCachePersistedAt = Date.now()
-  githubCachePersistTimer: ReturnType<typeof setTimeout> | null = null
-  githubCacheRetryDelayMs = 0
-  /** Fingerprint of a sidecar the loaded cache imported or supersedes; retired once rows commit. */
-  githubCacheLegacyFileHash: string | null = null
-  /** The saved cache or an older build's sidecar was unreadable at load: save nothing this session. */
-  githubCachePersistenceDisabled = false
-  readonly githubCacheWriteListeners = new Set<() => void>()
   readonly staleGithubCacheTempCleanup: Promise<void>
   readonly staleProfileStateTempCleanup: Promise<void>
-  readonly gitUsernameCache = new Map<string, string>()
-  readonly protectedSecrets: ProtectedSecretPersistence
-  loadNeedsSave = false
-  originalExperimentalNativeChat?: { readonly experimentalNativeChat: unknown }
-  flushOrThrow!: () => void
-  runDurableMutation!: <T>(mutate: () => DurableProfileStateMutation<T>) => Promise<T>
-  settingsChangeListeners = new Set<
-    (
-      updates: Partial<GlobalSettings>,
-      settings: GlobalSettings,
-      originWebContentsId?: number
-    ) => void
-  >()
-  uiChangeListeners = new Set<(ui: PersistedState['ui']) => void>()
-  readonly workspaceSessionWriteListeners = new Set<WorkspaceSessionWriteListener>()
-  readonly workspaceSessionOperationListeners = new Set<WorkspaceSessionOperationListener>()
-  /** In-memory host/leaf binding generations; layout-owner builds only. */
-  readonly ptyBindingGenerations = new Map<string, number>()
-  /** In-memory editor views by partition; layout-owner builds only. */
-  readonly heldLayouts = new Map<WorkspaceSessionPartitionId, PartitionHeldLayout>()
-  readonly stateWriteListeners = new Set<StateWriteListener>()
-  readonly worktreeMetaWriteListeners = new Set<WorktreeMetaWriteListener>()
-  // This store's workspaceMetadata position: a new epoch per process, one seq per published record.
-  readonly workspaceMetadataCursor = { epoch: randomUUID(), seq: 0 }
-  projectHostOperations: ProjectHostPersistenceOperations | null = null
-  projectGroupOperations: ProjectGroupPersistenceOperations | null = null
-  folderWorkspaceOperations: FolderWorkspacePersistenceOperations | null = null
-  repoOrderOperations: RepoOrderPersistenceOperations | null = null
-  repoUpdateOperations: RepoUpdatePersistenceOperations | null = null
-  projectHostSetupOperations: ProjectHostSetupPersistenceOperations | null = null
+
+  readonly admission = new ProfileWriteAdmission()
+  readonly changes = new UnsavedProfileChanges()
+  readonly saveTimer = new ProfileSaveTimer()
+  readonly pendingWork = new PendingProfileWork()
+  readonly listeners = new ProfileWriteListeners()
+  readonly settingsListeners = new SettingsListeners()
+  readonly load = new ProfileLoadFindings()
+  readonly automationList = new AutomationListCache()
+  readonly automationRunsChanges = new AutomationRunsChangeTracker()
+  readonly ptyBindingGenerations = new PtyBindingGenerations()
+  readonly heldLayouts = new HeldLayouts()
+  readonly migrationScrollback = new RetainedMigrationScrollback()
+  readonly githubCache: GithubCachePersistence
+
+  private loadedState: PersistedState | undefined
+  private loadedActiveView: ActiveViewPreference | undefined
+  private authority: ProfileStatePersistenceAuthority | undefined
 
   constructor(options: StoreRuntimeOptions = {}) {
     this.dataFile = options.dataFile ?? getDataFile()
     this.storageAuthority = options.storageAuthority ?? 'desktop'
-    this.profileStateAuthority = options.profileStateAuthority
+    this.authority = options.profileStateAuthority
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath
+    this.leaveUsageSharingUnset = options.leaveUsageSharingUnset === true
     this.protectedSecrets = options.protectedSecrets ?? new ProtectedSecretPersistence()
-    this.staleProfileStateTempCleanup = this.profileStateAuthority
+    this.githubCache = new GithubCachePersistence(
+      this.dataFile,
+      this.admission,
+      () => this.state.githubCache
+    )
+    this.staleProfileStateTempCleanup = this.authority
       ? removeStaleDurableWriteTempFiles(this.dataFile, {
           minimumAgeMs: STALE_DURABLE_WRITE_TEMP_AGE_MS
         })
@@ -157,4 +180,35 @@ export class StoreRuntimeState {
     this.orcadMigrationBlobRoot = join(dirname(this.dataFile), 'orcad-migration-blobs')
     this.orcadTerminalRestoreHints = new OrcadTerminalRestoreHintStore(this.orcadMigrationBlobRoot)
   }
+
+  /** The profile in memory; operations edit it in place and then schedule its save. */
+  get state(): PersistedState {
+    return loaded(this.loadedState)
+  }
+
+  get activeViewPreference(): ActiveViewPreference {
+    return loaded(this.loadedActiveView)
+  }
+
+  get profileStateAuthority(): ProfileStatePersistenceAuthority | undefined {
+    return this.authority
+  }
+
+  /** Load only: each load repair hands over the state it produced. */
+  adoptLoadedState(state: PersistedState): void {
+    this.loadedState = state
+    this.loadedActiveView ??= new ActiveViewPreference(this.dataFile, state.ui?.activeView)
+  }
+
+  /** The worker authority could not run in this build, so saves continue on this one. */
+  replaceRetiredAuthority(next: ProfileStatePersistenceAuthority): void {
+    this.authority = next
+  }
+}
+
+function loaded<T>(value: T | undefined): T {
+  if (value === undefined) {
+    throw new Error('Profile state was read before it was loaded')
+  }
+  return value
 }

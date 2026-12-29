@@ -1,4 +1,4 @@
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActivityTerminalPortals } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { TerminalWorkspaceFoundation } from './use-terminal-workspace-foundation'
@@ -6,8 +6,8 @@ import { appStoreActions } from '@/store/actions'
 
 export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceFoundation) {
   const { activeView, renderedActiveWorktreeId } = controller
-  const activeTabId = useAppStore((state) => state.activeTabId)
-  const activeTabIdByWorktree = useAppStore((state) => state.activeTabIdByWorktree)
+  const activeTabId = useAppStoreKey('activeTabId')
+  const activeTabIdByWorktree = useAppStoreKey('activeTabIdByWorktree')
   const createTab = appStoreActions.createTab
   const closeTab = appStoreActions.closeTab
   const setActiveTab = appStoreActions.setActiveTab
@@ -15,33 +15,33 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
   const setTabCustomTitle = appStoreActions.setTabCustomTitle
   const setTabColor = appStoreActions.setTabColor
   const consumeSuppressedPtyExit = appStoreActions.consumeSuppressedPtyExit
-  const expandedPaneByTabId = useAppStore((state) => state.expandedPaneByTabId)
-  const workspaceSessionReady = useAppStore((state) => state.workspaceSessionReady)
-  const hydrationSucceeded = useAppStore((state) => state.hydrationSucceeded)
-  const terminalStartupRestorationReady = useAppStore(
-    (state) => state.terminalStartupRestorationReady
+  const expandedPaneByTabId = useAppStoreKey('expandedPaneByTabId')
+  const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
+  const hydrationSucceeded = useAppStoreKey('hydrationSucceeded')
+  const terminalStartupRestorationReady = useAppStoreKey('terminalStartupRestorationReady')
+  const startupWorktreeRefreshCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
+  const openFiles = useAppStoreKey('openFiles')
+  const activeFileId = useAppStoreKey('activeFileId')
+  const activeBrowserTabId = useAppStoreKey('activeBrowserTabId')
+  const activeTabType = useAppStoreKey('activeTabType')
+  const keybindings = useAppStoreKey('keybindings')
+  const terminalShortcutPolicy = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalShortcutPolicy ?? 'orca-first'
   )
-  const startupWorktreeRefreshCompleted = useAppStore(
-    (state) => state.startupWorktreeRefreshCompleted
-  )
-  const openFiles = useAppStore((state) => state.openFiles)
-  const activeFileId = useAppStore((state) => state.activeFileId)
-  const activeBrowserTabId = useAppStore((state) => state.activeBrowserTabId)
-  const activeTabType = useAppStore((state) => state.activeTabType)
-  const keybindings = useAppStore((state) => state.keybindings)
-  const terminalShortcutPolicy = useAppStore(
-    (state) => state.settings?.terminalShortcutPolicy ?? 'orca-first'
-  )
-  const mobileEmulatorEnabled = useAppStore(
-    (state) => state.settings?.mobileEmulatorEnabled !== false
+  const mobileEmulatorEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.mobileEmulatorEnabled !== false
   )
   const setActiveTabType = appStoreActions.setActiveTabType
   const setActiveFile = appStoreActions.setActiveFile
   const closeFile = appStoreActions.closeFile
   const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
   const pinFile = appStoreActions.pinFile
-  const activeWorktreeBrowserTabs = useAppStore((state) =>
-    renderedActiveWorktreeId ? state.browserTabsByWorktree[renderedActiveWorktreeId] : undefined
+  const activeWorktreeBrowserTabs = useAppStoreKey(
+    'browserTabsByWorktree',
+    (browserTabsByWorktree) =>
+      renderedActiveWorktreeId ? browserTabsByWorktree[renderedActiveWorktreeId] : undefined
   )
   const createBrowserTab = appStoreActions.createBrowserTab
   const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
@@ -49,13 +49,13 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
   const openNewTerminalTabInActiveWorkspace = appStoreActions.openNewTerminalTabInActiveWorkspace
   const closeBrowserTab = appStoreActions.closeBrowserTab
   const setActiveBrowserTab = appStoreActions.setActiveBrowserTab
-  const groupsByWorktree = useAppStore((state) => state.groupsByWorktree)
-  const layoutByWorktree = useAppStore((state) => state.layoutByWorktree)
-  const activeGroupIdByWorktree = useAppStore((state) => state.activeGroupIdByWorktree)
+  const groupsByWorktree = useAppStoreKey('groupsByWorktree')
+  const layoutByWorktree = useAppStoreKey('layoutByWorktree')
+  const activeGroupIdByWorktree = useAppStoreKey('activeGroupIdByWorktree')
   const ensureWorktreeRootGroup = appStoreActions.ensureWorktreeRootGroup
   const reconcileWorktreeTabModel = appStoreActions.reconcileWorktreeTabModel
-  const tabBarOrder = useAppStore((state) =>
-    renderedActiveWorktreeId ? state.tabBarOrderByWorktree[renderedActiveWorktreeId] : undefined
+  const tabBarOrder = useAppStoreKey('tabBarOrderByWorktree', (tabBarOrderByWorktree) =>
+    renderedActiveWorktreeId ? tabBarOrderByWorktree[renderedActiveWorktreeId] : undefined
   )
   const activityTerminalPortals: ActivityTerminalPortalTarget[] = useActivityTerminalPortals(
     activeView === 'activity'

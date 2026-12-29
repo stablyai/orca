@@ -56,6 +56,10 @@ export function isWslHostOrcadProcess(
   return env[ORCAD_WSL_HOST_ENV] === '1' && isWslGuestProcess(env, platform, interopRegistered)
 }
 
+export async function isWslHostOrcadProcessAsync(): Promise<boolean> {
+  return process.env[ORCAD_WSL_HOST_ENV] === '1' && (await isWslGuestProcessAsync())
+}
+
 /** Decode /proc/mounts octal escapes, including whitespace and backslashes. */
 function decodeMountField(field: string): string {
   return field.replace(/\\([0-7]{3})/g, (_match, octal: string) =>
@@ -111,7 +115,7 @@ export async function readGuestWindowsDriveMountsAsync(): Promise<readonly strin
     return cachedGuestMounts
   }
   let mounts: string[] = []
-  if (process.env[ORCAD_WSL_HOST_ENV] === '1' && (await isWslGuestProcessAsync())) {
+  if (await isWslHostOrcadProcessAsync()) {
     try {
       mounts = parseWindowsDriveMountPoints(await readFile('/proc/mounts', 'utf8'))
     } catch {
@@ -174,13 +178,14 @@ export function resolveGuestNativeProgram(
 export async function resolveGuestNativeProgramAsync(
   command: string,
   options: AsyncResolveCommandOptions,
-  mounts?: readonly string[]
+  mounts?: readonly string[],
+  resolve: typeof resolveCliCommandAsync = resolveCliCommandAsync
 ): Promise<string | null> {
   options.signal?.throwIfAborted()
   const resolvedMounts = mounts ?? (await readGuestWindowsDriveMountsAsync())
   options.signal?.throwIfAborted()
   if (resolvedMounts.length === 0) {
-    return resolveCliCommandAsync(command, options)
+    return resolve(command, options)
   }
   const pathValue = options.pathEnv ?? process.env.PATH ?? null
   const filteredPath =
@@ -189,7 +194,7 @@ export async function resolveGuestNativeProgramAsync(
   const mountsKey = JSON.stringify([...resolvedMounts].sort())
   const callerScope = options.lookupScope ?? null
   const callerInstallDirAllowed = options.installDirAllowed
-  const native = await resolveCliCommandAsync(command, {
+  const native = await resolve(command, {
     ...options,
     ...(filteredPath === undefined ? {} : { pathEnv: filteredPath }),
     installDirAllowed: (dir) =>
@@ -204,7 +209,7 @@ export async function resolveGuestNativeProgramAsync(
   }
   options.signal?.throwIfAborted()
   // Partition WSL opt-in lookups from generic resolveCliCommandAsync calls inside a refresh pass.
-  const windows = await resolveCliCommandAsync(command, {
+  const windows = await resolve(command, {
     ...options,
     ...(hasOpaqueFilter
       ? {}

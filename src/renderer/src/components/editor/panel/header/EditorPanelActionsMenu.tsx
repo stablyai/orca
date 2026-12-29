@@ -11,7 +11,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { EditableMonacoContext } from '../../monaco/editable-monaco-context'
 import { appStoreActions } from '@/store/actions'
 
@@ -56,7 +56,7 @@ export function EditorPanelActionsMenu({
   const t = useTranslate()
   const editor = useContext(EditableMonacoContext)?.editor
   const restoreEditorFocus = useRef(false)
-  const vimEnabled = useAppStore((s) => s.settings?.editorKeybindings === 'vim')
+  const vimEnabled = useAppStoreKey('settings', (settings) => settings?.editorKeybindings === 'vim')
   const updateSettings = appStoreActions.updateSettings
   const wordWrapChecked = isDiffSurface ? diffWordWrap : editorWordWrap
   const onToggleWordWrap = isDiffSurface ? onToggleDiffWordWrap : onToggleEditorWordWrap

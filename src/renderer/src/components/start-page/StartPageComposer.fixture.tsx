@@ -1,0 +1,313 @@
+import { defineFixture } from '../../component-fixtures/component-fixture'
+import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
+import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
+import { CONTACTS, REPO, SHOT } from './start-page-fixture-data'
+
+import {
+  FRAME,
+  MAIN,
+  MANY_WORKSPACES,
+  noop,
+  StartPage,
+  TASK,
+  WORKSPACES
+} from './start-page-fixture-form'
+
+const BUILD_BOX: NewWorkspaceComposerCardProps['projectHostSetupOptions'] = [
+  {
+    id: 'fixture-box',
+    kind: 'ready',
+    projectId: REPO.id,
+    hostId: 'ssh:build-box',
+    repoId: REPO.id,
+    label: 'build-box',
+    detail: '/srv/shop',
+    path: '/srv/shop'
+  }
+]
+const ON_BUILD_BOX: Partial<NewWorkspaceComposerCardProps> = {
+  projectHostSetupOptions: BUILD_BOX,
+  selectedProjectHostSetupId: 'fixture-box',
+  selectedRepoExecutionHostId: 'ssh:build-box'
+}
+const PICKED_BRANCH: Partial<NewWorkspaceComposerCardProps> = {
+  smartNameSelection: { kind: 'branch', label: 'feature/login' },
+  baseBranch: 'feature/login',
+  reuseEligibleBranch: 'feature/login',
+  canReuseSelectedBranch: true
+}
+const IN_TERMINAL = {
+  page: { modelPill: undefined },
+  agentPickerDraft: {
+    agent: 'claude' as const,
+    surface: 'terminal' as const,
+    choices: { model: 'claude-opus-5-6', options: { effort: 'high' } }
+  }
+}
+
+export const newWorkspace = defineFixture({ ...FRAME, render: () => <StartPage /> })
+export const newWorkspaceTyped = defineFixture({
+  ...FRAME,
+  render: () => <StartPage initialTask={TASK} />
+})
+export const noProject = defineFixture({
+  ...FRAME,
+  render: () => (
+    <StartPage
+      page={{
+        startsThread: true,
+        placement: null,
+        source: null,
+        noProject: { selected: true, onSelect: noop }
+      }}
+    />
+  )
+})
+const openWhere = async (keys: () => void = noop): Promise<void> => {
+  document.querySelector<HTMLElement>('[aria-label^="Where:"]')?.click()
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  keys()
+  await new Promise((resolve) => setTimeout(resolve, 200))
+}
+export const lastWorkspaceOpen = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[460px]">
+      <StartPage on={WORKSPACES[1]} page={{ showsHost: true }} {...ON_BUILD_BOX} />
+    </div>
+  ),
+  interact: () => openWhere()
+})
+export const manyWorkspacesOpen = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[540px]">
+      <StartPage workspaces={MANY_WORKSPACES} />
+    </div>
+  ),
+  interact: () => openWhere()
+})
+export const narrowHost = defineFixture({
+  ...FRAME,
+  width: 332,
+  render: () => <StartPage on={WORKSPACES[1]} page={{ showsHost: true }} {...ON_BUILD_BOX} />
+})
+export const changed = defineFixture({
+  ...FRAME,
+  render: () => (
+    <StartPage
+      initialTask={TASK}
+      baseBranch="origin/release/2.4"
+      note="Ship with 2.4.1"
+      page={{ showsHost: true }}
+      {...ON_BUILD_BOX}
+    />
+  )
+})
+export const whereSearch = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[420px]">
+      <StartPage />
+    </div>
+  ),
+  interact: async () => {
+    document.querySelector<HTMLElement>('[aria-label="Where: New workspace"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const input = document.querySelector<HTMLInputElement>('[cmdk-input]')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'docs')
+    input?.dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+})
+export const newWorktree = defineFixture({
+  ...FRAME,
+  render: () => <StartPage initialTask={TASK} page={{ threadListOnly: true }} />
+})
+export const newWorktreeTerminal = defineFixture({
+  ...FRAME,
+  render: () => <StartPage agent={null} page={{ threadListOnly: true }} />
+})
+export const withImage = defineFixture({
+  ...FRAME,
+  setup: () => {
+    FRAME.setup()
+    window.api.fs.readFile = async () => ({
+      content: SHOT,
+      isBinary: true,
+      isImage: true,
+      mimeType: 'image/svg+xml'
+    })
+  },
+  render: () => <StartPage withImage />
+})
+export const projectsOpen = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[420px]">
+      <StartPage />
+    </div>
+  ),
+  interact: async () => {
+    document.querySelector<HTMLElement>('[data-project-combobox-root]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+})
+export const pickerOpen = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[640px]">
+      <StartPage initialTask={TASK} />
+    </div>
+  ),
+  interact: async () => {
+    document
+      .querySelector('[data-agent-launch-picker-trigger]')
+      ?.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+      )
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+})
+export const pickerOpenNoBots = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[640px]">
+      <StartPage
+        initialTask={TASK}
+        page={{ contacts: { offered: true, list: [], pickedKey: null, onPick: noop } }}
+      />
+    </div>
+  ),
+  interact: async () => {
+    document
+      .querySelector('[data-agent-launch-picker-trigger]')
+      ?.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+      )
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+})
+export const onMain = defineFixture({
+  ...FRAME,
+  render: () => <StartPage on={MAIN} initialTask={TASK} />
+})
+export const terminal = defineFixture({
+  ...FRAME,
+  render: () => <StartPage on={MAIN} agent={null} />
+})
+export const agentInTerminal = defineFixture({
+  ...FRAME,
+  render: () => <StartPage {...IN_TERMINAL} />
+})
+export const agentInTerminalTooltip = defineFixture({
+  ...FRAME,
+  render: () => <StartPage {...IN_TERMINAL} />,
+  interact: async () => {
+    document
+      .querySelector('[data-agent-launch-picker-trigger] [data-slot="tooltip-trigger"]')
+      ?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    await new Promise((resolve) => setTimeout(resolve, 900))
+  }
+})
+export const agentInTerminalNarrow = defineFixture({
+  ...FRAME,
+  width: 332,
+  render: () => <StartPage {...IN_TERMINAL} />
+})
+export const optionsOpen = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[460px]">
+      <StartPage onParentWorktreeIdChange={noop} />
+    </div>
+  ),
+  interact: async () => {
+    await openWhere(() =>
+      document.querySelector<HTMLElement>('[aria-label="New workspace options"]')?.click()
+    )
+    // Nest under and Checkout load on their own.
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  }
+})
+export const optionsWithNote = defineFixture({
+  ...FRAME,
+  width: 332,
+  render: () => (
+    <div className="min-h-[460px]">
+      <StartPage
+        advancedOpen
+        note="Ship with 2.4.1"
+        baseBranch="origin/release/2.4"
+        onParentWorktreeIdChange={noop}
+      />
+    </div>
+  ),
+  interact: () => new Promise((resolve) => setTimeout(resolve, 600))
+})
+export const branchChoice = defineFixture({
+  ...FRAME,
+  render: () => (
+    <StartPage {...PICKED_BRANCH} onOpenSelectedBranchWorkspace={noop} initialTask={TASK} />
+  )
+})
+export const newBranch = defineFixture({
+  ...FRAME,
+  render: () => <StartPage {...PICKED_BRANCH} initialReuse={false} initialTask={TASK} />
+})
+export const folder = defineFixture({
+  ...FRAME,
+  render: () => <StartPage selectedRepoIsGit={false} />
+})
+export const problems = defineFixture({
+  ...FRAME,
+  render: () => (
+    <StartPage
+      selectedRepoRequiresConnection
+      selectedRepoConnectionId="fixture-ssh"
+      selectedRepoSshStatus="disconnected"
+      createDisabled
+      createError={formatWorkspaceCreateError(
+        new Error('Could not resolve a default base ref for this repository.')
+      )}
+    />
+  )
+})
+export const narrow = defineFixture({
+  ...FRAME,
+  width: 332,
+  render: () => <StartPage {...PICKED_BRANCH} initialReuse={false} initialTask={TASK} />
+})
+export const narrowName = defineFixture({ ...FRAME, width: 332, render: () => <StartPage /> })
+export const agentMenu = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[640px]">
+      <StartPage />
+    </div>
+  ),
+  interact: async () => {
+    document
+      .querySelector('[data-agent-launch-picker-trigger]')
+      ?.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+      )
+    await new Promise((resolve) => setTimeout(resolve, 600))
+  }
+})
+export const withBot = defineFixture({
+  ...FRAME,
+  render: () => (
+    <StartPage initialContact={CONTACTS[0]} page={{ startsThread: true, source: null }} />
+  )
+})
+export const withGroup = defineFixture({
+  ...FRAME,
+  render: () => (
+    <StartPage
+      initialContact={CONTACTS[3]}
+      initialTask="What is left before we ship 2.4?"
+      page={{ startsThread: true, source: null }}
+    />
+  )
+})

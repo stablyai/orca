@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from '../../../../../../shared/worktree/metadata/workspace-unread-raise-capability'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { AppState } from '../../../types'
 import { tryRuntimeTargetForWorktreeOwner } from './worktree-owner-target'
 
@@ -17,6 +18,10 @@ export async function ownerHostOwnsSidebarInputs(
   }
   if (target.kind === 'local') {
     return true
+  }
+  // Shared bot hosts keep owner-only read marks; teammates raise unread locally.
+  if (sharedBotHostFor(target) !== null) {
+    return false
   }
   // Why the cached answer first: a per-write probe would delay the flag past a screen arrival.
   const cached = readCachedRuntimeEnvironmentCapability(

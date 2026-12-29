@@ -1,13 +1,13 @@
+import { focusedWindow } from '../../window/app-window-registry'
+import { resolveSenderWindow } from '../../window/app-window-routing'
 import { translateMain } from '../../i18n/main-i18n'
-import {
-  PET_BUNDLE_DEFAULT_LABEL,
-  PetImportError
-} from '../../../shared/pets/pet-import-failure-copy'
-import { BrowserWindow, dialog } from 'electron'
+import { PET_BUNDLE_DEFAULT_LABEL, PetImportError } from '#shared/pets/pet-import-failure-copy'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { dialog } from 'electron'
 import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
-import type { CustomPet } from '../../../shared/pets/pet-types'
+import type { CustomPet } from '#shared/pets/pet-types'
 import { applyCodexPetDefaults, type ResolvedPetManifest } from './pet-bundle'
 import { PetManifestSchema, type PetManifest } from './pet-bundle-manifest-schema'
 import { buildBundleSprite } from './pet-bundle-sprite-metadata'
@@ -19,8 +19,7 @@ import { copyFileNoFollow, isSymlink } from './pet-symlink-safe-copy'
 export async function importPetBundle(
   event: Electron.IpcMainInvokeEvent
 ): Promise<CustomPet | null> {
-  const senderWindow =
-    BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow()
+  const senderWindow = resolveSenderWindow(event.sender) ?? focusedWindow()?.window ?? null
   // Finder may select pet.json inside the bundle; accept it and use its parent.
   const options: Electron.OpenDialogOptions = {
     title: translateMain('native.dialog.importPetBundle', 'Pick a .codex-pet bundle'),
@@ -62,7 +61,7 @@ export async function importPetBundle(
     if (Buffer.byteLength(raw, 'utf8') > MAX_MANIFEST_BYTES) {
       throw new Error('pet.json exceeded the manifest size limit.')
     }
-    manifest = applyCodexPetDefaults(PetManifestSchema.parse(JSON.parse(raw)))
+    manifest = applyCodexPetDefaults(PetManifestSchema.parse(parseJsonWithoutByteOrderMark(raw)))
   } catch (error) {
     throw new PetImportError(
       'manifestParseFailed',

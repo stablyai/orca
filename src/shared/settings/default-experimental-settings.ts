@@ -15,9 +15,12 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalActivityCenter: true,
   experimentalEphemeralVms: false,
   experimentalBunAotRuntime: false,
+  experimentalAnimationOffload: false,
   experimentalWslHosts: true,
   // Fresh profiles start past both one-shot WSL rollouts, so nothing in them reads as pre-rollout.
   experimentalWslHostsDefaultedOn: true,
   wslDriveLegacyGitRepoIds: [],
-  experimentalOrchestrationPanel: false
+  experimentalOrchestrationPanel: false,
+  experimentalSlackQuestionCards: false,
+  experimentalShallowCloneRepack: false
 } satisfies Partial<GlobalSettings>

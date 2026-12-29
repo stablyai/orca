@@ -16,7 +16,7 @@ const OFFER = {
   site: 'github.com',
   source: {
     browserFamily: 'chrome',
-    browserLabel: 'Chrome',
+    browserLabel: 'Google Chrome',
     profileDirectory: 'Profile 1',
     profileName: 'Work'
   }
@@ -82,6 +82,11 @@ export const offer = defineFixture({
   render: () => <Offer phase={{ kind: 'offer' }} />
 })
 
+export const compact = defineFixture({
+  width: 480,
+  render: () => <Offer phase={{ kind: 'offer' }} />
+})
+
 export const importing = defineFixture({
   width: 760,
   render: () => <Offer phase={{ kind: 'importing', showSpinner: true }} />
@@ -101,7 +106,7 @@ export const failed = defineFixture({
 })
 
 export const narrow = defineFixture({
-  width: 400,
+  width: 360,
   render: () => <Offer phase={{ kind: 'offer' }} />
 })
 

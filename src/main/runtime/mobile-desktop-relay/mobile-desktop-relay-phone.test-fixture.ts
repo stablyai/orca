@@ -1,4 +1,3 @@
-import { expect, vi } from 'vitest'
 import WebSocket from 'ws'
 import { z } from 'zod'
 import {
@@ -43,6 +42,8 @@ export async function connectPhone(
   const ws = new WebSocket(pairing.endpoint)
   const frames: Frame[] = []
   const binaries: Uint8Array[] = []
+  let arrival = Promise.withResolvers<void>()
+  ws.once('close', () => arrival.resolve())
   let authenticated = false
   const ready = new Promise<void>((resolve) => {
     ws.on('message', (data: Buffer, isBinary) => {
@@ -73,6 +74,8 @@ export async function connectPhone(
         return
       }
       frames.push(frame)
+      arrival.resolve()
+      arrival = Promise.withResolvers<void>()
     })
   })
   ws.once('open', () =>
@@ -113,11 +116,17 @@ export async function connectPhone(
         )
       )
     },
-    next: (id: string, predicate: (frame: Frame) => boolean = () => true) =>
-      vi.waitFor(() => {
+    async next(id: string, predicate: (frame: Frame) => boolean = () => true) {
+      for (;;) {
         const frame = frames.find((candidate) => candidate.id === id && predicate(candidate))
-        expect(frame).toBeDefined()
-        return frame!
-      })
+        if (frame) {
+          return frame
+        }
+        if (ws.readyState === WebSocket.CLOSED) {
+          throw new Error(`Relay closed before the expected frame for ${id}`)
+        }
+        await arrival.promise
+      }
+    }
   }
 }

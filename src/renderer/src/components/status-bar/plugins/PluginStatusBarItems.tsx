@@ -8,7 +8,7 @@ import {
   isRightSidebarAction,
   isRightSidebarActionUnavailable
 } from '@/lib/plugins/commands/plugin-command-right-sidebar-alias'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PluginDeclarativeIconGlyph } from '@/components/plugins/declarative/plugin-declarative-icons'
@@ -16,6 +16,7 @@ import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-exec
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { pluginCommandUnavailableReason } from '@/components/plugins/page/plugin-contribution-action-availability'
 import {
   usePluginStatusBarItems,
@@ -44,7 +45,7 @@ function PluginStatusBarItem({
   unavailableOnPage?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // Why: palette and shortcuts skip workspace commands with no workspace; pressing must too.
   const unavailable =
     item.command &&
@@ -102,7 +103,7 @@ function RightSidebarAliasStatusBarItem({
   const unavailableOnPage = useAppStore((state) =>
     isRightSidebarActionUnavailable(action, {
       activeView: state.activeView,
-      creationLayoutActive: selectWorktreeCreationSurfaceShown(state)
+      creationLayoutActive: selectPendingCreationShown(state)
     })
   )
   return <PluginStatusBarItem item={item} unavailableOnPage={unavailableOnPage} />

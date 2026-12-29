@@ -8,6 +8,8 @@ import { isWslUncPath } from '../../file-access/wsl-paths'
 const ROOT_RECONCILIATION_MS = 5_000
 
 type TranscriptWakeup<T> = {
+  key: string
+  inFlight: boolean
   value: T
   filePath?: string
   watcher?: TranscriptNativeWatcher
@@ -24,12 +26,15 @@ type TranscriptWakeup<T> = {
 /** One deadline timer; root-only sessions use targeted file events with a sparse safety probe. An async poll keeps one read in flight per key and schedules its next tick only after it settles. */
 export class AgentTranscriptPollScheduler<T> {
   private readonly entries = new Map<string, TranscriptWakeup<T>>()
-  private readonly inFlight = new Map<string, TranscriptWakeup<T>>()
   private readonly deadlines: CodexSubagentPollScheduler<TranscriptWakeup<T>>
 
   constructor(
     private readonly delayMs: number,
-    private readonly onDue: (key: string, value: T) => void | Promise<void>
+    private readonly onDue: (
+      key: string,
+      value: T,
+      owner: { readonly key: string }
+    ) => void | Promise<void>
   ) {
     this.deadlines = new CodexSubagentPollScheduler(delayMs, (key, entry) => {
       if (this.entries.get(key) !== entry) {
@@ -37,43 +42,44 @@ export class AgentTranscriptPollScheduler<T> {
       }
       entry.scheduled = false
       entry.eventPending = false
-      if (this.inFlight.has(key)) {
+      if (entry.inFlight) {
         entry.dueWhileInFlight = true
         return
       }
       entry.initialCheck = false
       let pending: void | Promise<void> = undefined
       try {
-        pending = this.onDue(key, entry.value)
+        pending = this.onDue(key, entry.value, entry)
       } finally {
         if (pending) {
-          this.inFlight.set(key, entry)
+          entry.inFlight = true
           void pending
             .catch((error: unknown) => {
               console.error('[agent-hooks] transcript poll failed:', error)
             })
-            .finally(() => this.settle(key, entry))
-        } else if (this.entries.get(key) === entry && !entry.scheduled) {
-          this.clear(key)
+            .finally(() => this.settle(entry))
+        } else if (this.entries.get(entry.key) === entry && !entry.scheduled) {
+          this.clear(entry.key)
         }
       }
     })
   }
 
-  private settle(key: string, entry: TranscriptWakeup<T>): void {
-    if (this.inFlight.get(key) === entry) {
-      this.inFlight.delete(key)
-    }
-    const current = this.entries.get(key)
-    if (current?.dueWhileInFlight) {
-      // A wake or newer hook came due mid-read; run again at the normal cadence instead of the sparse probe.
-      current.dueWhileInFlight = false
-      current.scheduled = true
-      current.delayMs = this.delayMs
-      this.deadlines.schedule(key, current, this.delayMs)
+  private settle(entry: TranscriptWakeup<T>): void {
+    const { key } = entry
+    if (this.entries.get(key) !== entry) {
       return
     }
-    if (current === entry && !entry.scheduled) {
+    entry.inFlight = false
+    if (entry.dueWhileInFlight) {
+      // A wake or newer hook came due mid-read; run again at the normal cadence instead of the sparse probe.
+      entry.dueWhileInFlight = false
+      entry.scheduled = true
+      entry.delayMs = this.delayMs
+      this.deadlines.schedule(key, entry, this.delayMs)
+      return
+    }
+    if (!entry.scheduled) {
       this.clear(key)
     }
   }
@@ -87,6 +93,8 @@ export class AgentTranscriptPollScheduler<T> {
     }
     if (!entry) {
       entry = {
+        key,
+        inFlight: false,
         value,
         filePath,
         watcherBound: false,
@@ -101,7 +109,7 @@ export class AgentTranscriptPollScheduler<T> {
       if (filePath && !isWslUncPath(filePath)) {
         const watchedEntry = entry
         const wake = (): void => {
-          if (this.entries.get(key) !== watchedEntry) {
+          if (this.entries.get(watchedEntry.key) !== watchedEntry) {
             return
           }
           if (watchedEntry.watcher?.needsRebind()) {
@@ -114,7 +122,7 @@ export class AgentTranscriptPollScheduler<T> {
           watchedEntry.eventPending = true
           watchedEntry.scheduled = true
           watchedEntry.delayMs = this.delayMs
-          this.deadlines.schedule(key, watchedEntry, this.delayMs)
+          this.deadlines.schedule(watchedEntry.key, watchedEntry, this.delayMs)
         }
         entry.watcher = createTranscriptNativeWatcher(
           filePath,
@@ -145,6 +153,20 @@ export class AgentTranscriptPollScheduler<T> {
     this.deadlines.schedule(key, entry, delay)
   }
 
+  move(from: string, to: string): void {
+    if (from === to) {
+      return
+    }
+    this.clear(to)
+    const entry = this.entries.get(from)
+    if (entry) {
+      this.entries.delete(from)
+      entry.key = to
+      this.entries.set(to, entry)
+      this.deadlines.move(from, to)
+    }
+  }
+
   peek(key: string): T | undefined {
     return this.entries.get(key)?.value
   }
@@ -155,14 +177,11 @@ export class AgentTranscriptPollScheduler<T> {
       return
     }
     this.entries.delete(key)
-    // A read that never settles must not stall the pane's next poll forever.
-    this.inFlight.delete(key)
     this.deadlines.clear(key)
     entry.watcher?.dispose()
   }
 
   clearAll(): void {
-    this.inFlight.clear()
     this.deadlines.clearAll()
     for (const entry of this.entries.values()) {
       entry.watcher?.dispose()

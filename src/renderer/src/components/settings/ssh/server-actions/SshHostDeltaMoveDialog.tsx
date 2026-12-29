@@ -5,6 +5,7 @@ import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -14,11 +15,8 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
-import {
-  conversionBlockerLabel,
-  managedServerOutcomeLabel
-} from '../../runtime-environments/managed-servers/managed-server-copy'
-import { deltaMoveRowLabel } from './ssh-host-delta-move-copy'
+import { conversionBlockerLabel } from '@/runtime/hosts/updates/managed-server-copy'
+import { deltaMoveRefusalLabel, deltaMoveRowLabel } from './ssh-host-delta-move-copy'
 
 type SshHostDeltaMoveDialogProps = {
   api: ManagedOrcadPreloadApi
@@ -71,9 +69,7 @@ export function SshHostDeltaMoveDialog({
         onClose()
         return
       }
-      setError(
-        result.blockers?.map(conversionBlockerLabel).join(' ') || managedServerOutcomeLabel(result)
-      )
+      setError(deltaMoveRefusalLabel(result, t))
     } catch (cause) {
       if (mountedRef.current) {
         setError(messageOf(cause))
@@ -164,5 +160,5 @@ export function SshHostDeltaMoveDialog({
 }
 
 function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
+  return readIpcErrorDetail(cause) ?? String(cause)
 }

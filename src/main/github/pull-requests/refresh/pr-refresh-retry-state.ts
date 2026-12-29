@@ -1,12 +1,12 @@
 import type {
   GitHubPRRefreshCandidate,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { lookupBackoffDelayMs } from '../../../source-control/hosted-review-refresh-pacing'
 import {
   getPRAutoRefreshCadence,
   type PRAutoRefreshCadence
-} from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/source-control/hosted-review/review-refresh-policy'
 import {
   aliasFromCandidate,
   refreshIntervalForCandidate,

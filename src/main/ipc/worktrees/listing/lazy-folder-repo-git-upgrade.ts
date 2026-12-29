@@ -1,15 +1,16 @@
 import type { BrowserWindow } from 'electron'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
-import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
+import { setFolderRepoGitUpgradeWakeListener } from '../../../workspaces/catalog/folder-repo-git-upgrade-wake'
 import type * as FolderRepoGitUpgradeModule from './folder-repo-git-upgrade'
+import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 
 const INITIAL_PROBE_DELAY_MS = 2_000
 const IDLE_BACKSTOP_MS = 30_000
@@ -24,6 +25,8 @@ let probeTimer: ReturnType<typeof setTimeout> | null = null
 export function isFolderRepoGitUpgradeCandidate(repo: Repo): boolean {
   return (
     isFolderRepo(repo) &&
+    !repo.keepFolderKind &&
+    !repo.linkedFolderProjectId &&
     !getRepoRoutingConnectionId(repo) &&
     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
     !isWslBackedPath(repo.path)
@@ -46,19 +49,18 @@ function scheduleProbe(delayMs: number): void {
   probeTimer.unref?.()
 }
 
-/** A closed window parks the desktop watch; a headless host drops it and keeps going. */
+/** A closed window parks the desktop watch unless another full window is live; a headless host drops it and keeps going. */
 export function isParkedOnClosedWindow(context: {
   mainWindow: BrowserWindow | null
   headless: boolean
 }): boolean {
-  if (!context.mainWindow?.isDestroyed()) {
+  if (context.headless) {
+    if (context.mainWindow?.isDestroyed()) {
+      context.mainWindow = null
+    }
     return false
   }
-  if (!context.headless) {
-    return true
-  }
-  context.mainWindow = null
-  return false
+  return !hasLiveFullWindowOrFallback(context.mainWindow)
 }
 
 function probeForCandidates(): void {
@@ -69,7 +71,10 @@ function probeForCandidates(): void {
   if (isParkedOnClosedWindow(activeContext)) {
     return
   }
-  if (!activeContext.store.getRepos().some(isFolderRepoGitUpgradeCandidate)) {
+  const windowless = !hasLiveFullWindowOrFallback(null)
+  const needsWatch = (repo: Repo): boolean =>
+    isFolderRepoGitUpgradeCandidate(repo) || (windowless && repo.gitRemoteIdentity === null)
+  if (!activeContext.store.getRepos().some(needsWatch)) {
     scheduleProbe(IDLE_BACKSTOP_MS)
     return
   }
@@ -99,7 +104,7 @@ export function startLazyFolderRepoGitUpgradeWatch(
   store: Store,
   mainWindow: BrowserWindow | null
 ): void {
-  if (mainWindow?.isDestroyed()) {
+  if (mainWindow !== null && !hasLiveFullWindowOrFallback(mainWindow)) {
     return
   }
   activeContext = {

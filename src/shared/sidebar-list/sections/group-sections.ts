@@ -1,3 +1,5 @@
+import { getRepoExecutionHostId } from '../../execution-host/execution-host'
+import { getHostContextLabel } from '../../worktree/row-display/host-context-labels'
 import type { Repo } from '../../repository/repo-types'
 import type { WorktreeOccurrencePlan } from '../lineage/worktree-occurrence-plan'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
@@ -41,8 +43,8 @@ export type SectionAppendContext = {
   defaultHostId: ExecutionHostId
   hostLabelById: ReadonlyMap<string, string> | undefined
   projectIndex: ProjectGroupingIndex | null
-  importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
-  newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
+  importedById: ReadonlyMap<string, ImportedWorktreesCardCandidate[]>
+  inboxById: ReadonlyMap<string, NewExternalWorktreesInboxCandidate[]>
   pendingByRepo: ReadonlyMap<string, PendingCreationRef[]>
   mixedWorktreeHostContextLabels: Map<string, string> | undefined
   noticeHostContextLabelByRepoId: Map<string, NoticeHostContext> | undefined
@@ -54,27 +56,14 @@ const EMPTY_REPOS: readonly Repo[] = []
 
 function getProjectHeaderHostScope(
   ctx: SectionAppendContext,
-  group: WorktreeGroupEntry
+  group: WorktreeGroupEntry,
+  noticeRepoOf: (repoId: string) => readonly Repo[]
 ): Pick<GroupHeaderRow, 'hostRepos' | 'hostWorktreeCounts' | 'hostWorktreeIds'> | undefined {
-  const hasNoticeRepos =
-    ctx.importedWorktreesByRepo.size > 0 || ctx.newExternalWorktreesInboxByRepo.size > 0
   const hostRepos = getProjectHeaderHostRepos({
     group,
     repoMap: ctx.repoMap,
     repoOf: ctx.repoOf,
-    noticeRepoOf: hasNoticeRepos
-      ? (repoId) => {
-          const imported = ctx.importedWorktreesByRepo.get(repoId)?.repo
-          const inbox = ctx.newExternalWorktreesInboxByRepo.get(repoId)?.repo
-          if (imported && inbox) {
-            return [imported, inbox]
-          }
-          if (imported) {
-            return [imported]
-          }
-          return inbox ? [inbox] : EMPTY_REPOS
-        }
-      : () => EMPTY_REPOS,
+    noticeRepoOf,
     hasPendingCreation:
       ctx.pendingByRepo.size > 0 ? (repoId) => ctx.pendingByRepo.has(repoId) : () => false,
     defaultHostId: ctx.defaultHostId
@@ -112,23 +101,27 @@ export function appendOrderedGroups(
     defaultHostId,
     hostLabelById,
     projectIndex,
-    importedWorktreesByRepo,
-    newExternalWorktreesInboxByRepo,
+    importedById,
+    inboxById,
     pendingByRepo,
     mixedWorktreeHostContextLabels,
     occurrencePlan
   } = ctx
-  const hasNoticesOrPending =
-    importedWorktreesByRepo.size > 0 ||
-    newExternalWorktreesInboxByRepo.size > 0 ||
-    pendingByRepo.size > 0
+  const hasNotices = importedById.size > 0 || inboxById.size > 0
+  const hasNoticesOrPending = hasNotices || pendingByRepo.size > 0
+  const noticeRepoOf = hasNotices
+    ? (repoId: string) =>
+        [...(importedById.get(repoId) ?? []), ...(inboxById.get(repoId) ?? [])].map(
+          ({ repo }) => repo
+        )
+    : () => EMPTY_REPOS
   for (const [key, group] of groupsToAppend) {
     const isCollapsed = collapsedGroups.has(key)
     const repo = group.repo
     const folderPairs = group.folderWorkspaces ?? []
     let header: GroupHeaderRow
     if (groupBy === 'repo') {
-      const hostScope = getProjectHeaderHostScope(ctx, group)
+      const hostScope = getProjectHeaderHostScope(ctx, group, noticeRepoOf)
       header = {
         type: 'header',
         key,
@@ -142,6 +135,8 @@ export function appendOrderedGroups(
         header.hostRepos = hostScope.hostRepos
         header.hostWorktreeCounts = hostScope.hostWorktreeCounts
         header.hostWorktreeIds = hostScope.hostWorktreeIds
+      } else if (isCollapsed) {
+        header.worktreeIds = group.items.map((worktree) => worktree.id)
       }
     } else if (groupBy === 'workspace-status') {
       const workspaceStatus =
@@ -181,26 +176,24 @@ export function appendOrderedGroups(
               : key.startsWith('repo:')
                 ? [key.slice('repo:'.length)]
                 : []
+        const noticeContext = (repo: Repo): NoticeHostContext | undefined => {
+          const context = ctx.noticeHostContextLabelByRepoId?.get(repo.id)
+          const hostId = getRepoExecutionHostId(repo)
+          if (context?.hostId === hostId) {
+            return context
+          }
+          return context || (header.hostRepos?.size ?? 0) > 1
+            ? { label: getHostContextLabel(hostId, { hostLabelById }), hostId }
+            : undefined
+        }
         for (const repoId of repoIds) {
-          const candidate = importedWorktreesByRepo.get(repoId)
-          if (candidate) {
-            result.push(
-              buildImportedWorktreesCardRow(
-                candidate,
-                ctx.noticeHostContextLabelByRepoId?.get(repoId)
-              )
-            )
+          for (const candidate of importedById.get(repoId) ?? []) {
+            result.push(buildImportedWorktreesCardRow(candidate, noticeContext(candidate.repo)))
           }
         }
         for (const repoId of repoIds) {
-          const candidate = newExternalWorktreesInboxByRepo.get(repoId)
-          if (candidate) {
-            result.push(
-              buildNewExternalWorktreesInboxRow(
-                candidate,
-                ctx.noticeHostContextLabelByRepoId?.get(repoId)
-              )
-            )
+          for (const candidate of inboxById.get(repoId) ?? []) {
+            result.push(buildNewExternalWorktreesInboxRow(candidate, noticeContext(candidate.repo)))
           }
         }
         // Place in-progress creates atop their own repo so the workspace appears where it will land.

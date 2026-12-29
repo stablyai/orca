@@ -2,11 +2,12 @@
 import * as z from 'zod'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
-  ConnectorBotSlackAppResponse,
   ConnectorBotSlackPostAsResponse,
   ConnectorBotSlackStateResponse,
+  ConnectorBotSlackViaOrcaResponse,
   ConnectorSlackGrantResponse,
-  sanitizeSlackRefusalDetail
+  sanitizeSlackRefusalDetail,
+  slackFailureCarriesDetail
 } from '../../../../src/shared/connector-bot-slack-contract'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -21,8 +22,9 @@ const hostRefusal = z
     detail: z.string().optional().catch(undefined)
   })
   .transform((reply): { ok: false; error: string; detail?: string; [key: string]: unknown } => {
-    const detail =
-      reply.error === 'slack_refused' ? sanitizeSlackRefusalDetail(reply.detail) : undefined
+    const detail = slackFailureCarriesDetail(reply.error)
+      ? sanitizeSlackRefusalDetail(reply.detail)
+      : undefined
     if (detail !== undefined) {
       return { ...reply, detail }
     }
@@ -72,7 +74,7 @@ function slackWrite<
 }
 
 export const slackSaveGrant = slackWrite('bots.slack.saveGrant', ConnectorSlackGrantResponse)
-export const slackSetUpApp = slackWrite('bots.slack.setUpApp', ConnectorBotSlackAppResponse)
+export const slackSetUpApp = slackWrite('bots.slack.setUpApp', ConnectorBotSlackViaOrcaResponse)
 // The host's success carries no value, which JSON drops.
 export const slackRemove = slackWrite('bots.slack.remove', z.unknown().optional())
 // A cancel answers nothing; a change answers the install link its installer approves.

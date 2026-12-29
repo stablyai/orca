@@ -24,16 +24,6 @@ export function getSelectedDeletableWorkspaceRows(
   )
 }
 
-export function getSelectedDeletableWorkspaceIds(
-  rows: readonly WorkspaceSpaceWorktree[],
-  selectedIdentities: ReadonlySet<string>,
-  isWorktreeDeleting: (row: WorkspaceSpaceWorktree) => boolean = () => false
-): string[] {
-  return getSelectedDeletableWorkspaceRows(rows, selectedIdentities, isWorktreeDeleting).map(
-    (row) => row.worktreeId
-  )
-}
-
 export function getVisibleDeletableWorkspaceIdentities(
   rows: readonly WorkspaceSpaceWorktree[],
   isWorktreeDeleting: (row: WorkspaceSpaceWorktree) => boolean = () => false

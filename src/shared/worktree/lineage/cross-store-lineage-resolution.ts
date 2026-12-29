@@ -5,6 +5,7 @@ import {
   type RuntimeEnvironmentStatus
 } from '../../remote-runtime/host-status/runtime-host-status'
 import type { WorkspaceKey } from '../../workspace/identity/workspace-scope'
+import { isRelayedThroughAny } from '../../remote-runtime/relay/relayed-wsl-host-id'
 import { isCrossStoreWorkspaceLineage, validCrossStoreLineage } from './cross-store-lineage-records'
 import { lineageInstanceIdOfRow, workspaceKeyOfRow } from './lineage-row-identity'
 import type { Worktree } from '../types'
@@ -37,6 +38,19 @@ export function lineageStoreKeyOfRow(row: LineageStoreRow): string | undefined {
   return host.kind === 'runtime' ? host.environmentId : OWN_LINEAGE_STORE_KEY
 }
 
+/** A removed machine's relayed WSL host goes with it. */
+export function isVisibleLineageStore(
+  environmentId: string,
+  entry: RuntimeEnvironmentStatus,
+  removedEnvironmentIds: ReadonlySet<string>
+): boolean {
+  return (
+    !removedEnvironmentIds.has(environmentId) &&
+    !isRelayedThroughAny(environmentId, removedEnvironmentIds) &&
+    !isRuntimeHostContactRevoked(entry)
+  )
+}
+
 /** Paired stores are identified by the installationId each server last reported. An offline server keeps
  * its last-known identity; a removed, retired or refusing one is left out, so it neither nests nor parents. */
 export function buildCrossStoreLineageView(args: {
@@ -47,7 +61,7 @@ export function buildCrossStoreLineageView(args: {
 }): CrossStoreLineageView {
   const view = new Map<string, LineageStoreView>([[OWN_LINEAGE_STORE_KEY, args.own]])
   for (const [environmentId, entry] of args.statusByEnvironmentId) {
-    if (args.removedEnvironmentIds.has(environmentId) || isRuntimeHostContactRevoked(entry)) {
+    if (!isVisibleLineageStore(environmentId, entry, args.removedEnvironmentIds)) {
       continue
     }
     view.set(environmentId, {

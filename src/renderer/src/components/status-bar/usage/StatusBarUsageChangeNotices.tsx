@@ -3,7 +3,7 @@ import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '@/components/ui/badge'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { StatusBarUsageChangeNoticeCard } from './StatusBarUsageChangeNoticeCard'
 import { useUsagePercentageDisplayChangeNotice } from './UsagePercentageDisplayChangeNotice'
 import { appStoreActions } from '@/store/actions'
@@ -16,12 +16,12 @@ export function StatusBarUsageChangeNotices({
   hasVisibleUsageMeters: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const ready = useAppStore((s) => s.persistedUIReady)
-  const dismissed = useAppStore((s) => s.statusBarCompactChangeNoticeDismissed)
+  const ready = useAppStoreKey('persistedUIReady')
+  const dismissed = useAppStoreKey('statusBarCompactChangeNoticeDismissed')
   const dismiss = appStoreActions.dismissStatusBarCompactChangeNotice
-  const mode = useAppStore((s) => s.statusBarUsageMode)
-  const visible = useAppStore((s) => s.statusBarVisible)
-  const modal = useAppStore((s) => s.activeModal)
+  const mode = useAppStoreKey('statusBarUsageMode')
+  const visible = useAppStoreKey('statusBarVisible')
+  const modal = useAppStoreKey('activeModal')
 
   const percentageNotice = useUsagePercentageDisplayChangeNotice(hasVisibleUsageMeters)
   const notice =

@@ -20,7 +20,7 @@ import type { AiVaultSearchScopeIdentity } from '../../../../../../shared/ai-vau
 import { resolveAiVaultSearchSettings } from '../../../../../../shared/ai-vault/search/ai-vault-search-settings'
 import { aiVaultSearchQueryHasWords } from '../../../../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAiVaultAssociationObservation } from '../scanning/ai-vault-association-observation'
 import { aiVaultSearchHitToSession } from './ai-vault-search-session'
 import { terminalSessionsNamed } from '@/lib/agent-session/history/session-names/terminal-session-name-search'
@@ -225,7 +225,7 @@ export function useAiVaultPanelSearch(
   executionHostScope: ExecutionHostScope,
   { sort, submitted }: { sort: AiVaultSearchSort; submitted: boolean }
 ) {
-  const settings = useAppStore((state) => state.settings?.aiVaultSearch)
+  const settings = useAppStoreKey('settings', (settings) => settings?.aiVaultSearch)
   const policy = resolveAiVaultSearchSettings({ aiVaultSearch: settings })
   const host = parseExecutionHostId(executionHostScope)?.id ?? null
   const scope: ExecutionHostScope | null =

@@ -6,13 +6,16 @@ import process from 'node:process'
 // TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
 import ts from 'typescript-api'
 import { isTestOnlySourcePath } from '../../static-analysis/process-boundaries/test-only-source-path.mjs'
+import { collectCachedCandidates } from './cached-localization-candidates.mjs'
 import { isVisibleObjectKey } from './localization-visible-object-keys.mjs'
 import {
   COPY_PRESERVING_BINARY_OPERATORS,
   expressionNameText,
   findAncestor,
   hasAncestorObjectPropertyName,
+  isDeferredScopeBoundary,
   isInsideConditionalConditionOrElementKey,
+  isSearchKeywordTupleText,
   nearestAncestorObjectPropertyName,
   nearestObjectPropertyName,
   propertyNameText
@@ -284,7 +287,8 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
       node,
       (ancestor) =>
         ts.isBinaryExpression(ancestor) &&
-        !COPY_PRESERVING_BINARY_OPERATORS.has(ancestor.operatorToken.kind)
+        !COPY_PRESERVING_BINARY_OPERATORS.has(ancestor.operatorToken.kind),
+      isDeferredScopeBoundary
     )
   ) {
     return undefined
@@ -370,10 +374,11 @@ export function collectLocalizationCandidates(
 
   function pushReport(node, kind, text, dynamic = false) {
     const value = compactText(text)
-    if (!hasHumanLanguageText(value) || isInsideLocalizationCall(node)) {
-      return
-    }
-    if (kind.startsWith('catalog-data:') && options.catalogEnglish?.has(value)) {
+    if (
+      !hasHumanLanguageText(value) ||
+      isInsideLocalizationCall(node) ||
+      isSearchKeywordTupleText(node)
+    ) {
       return
     }
     const position = lineAndColumn(sourceFile, node)
@@ -391,6 +396,11 @@ export function collectLocalizationCandidates(
   }
 
   function visit(node) {
+    if (ts.isExpressionWithTypeArguments(node)) {
+      visit(node.expression)
+      return
+    }
+
     if (ts.isTypeNode(node)) {
       return
     }
@@ -603,15 +613,17 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   for (const sourceRoot of options.sourceRoots) {
     files.push(...(await collectSourceFiles(root, path.resolve(root, sourceRoot))))
   }
-  const reports = []
   const catalogEnglish = await readCatalogEnglish(root)
-
-  for (const filePath of files) {
-    const sourceText = await fs.readFile(filePath, 'utf8')
-    reports.push(
-      ...collectLocalizationCandidates(filePath, sourceText, root, { ...options, catalogEnglish })
-    )
-  }
+  const candidates = await collectCachedCandidates(root, files, {
+    auditModule: import.meta.filename,
+    options,
+    collect: (filePath, sourceText) =>
+      collectLocalizationCandidates(filePath, sourceText, root, options)
+  })
+  // Filtered here, not while collecting, so an en.json edit keeps the cache.
+  const reports = candidates.filter(
+    ({ kind, text }) => !(kind.startsWith('catalog-data:') && catalogEnglish?.has(text))
+  )
 
   if (options.check) {
     const allowlist = await readAllowlist(root, options.allowlistPath)

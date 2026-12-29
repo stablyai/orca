@@ -1,6 +1,6 @@
 import { lstat } from 'node:fs/promises'
 import { basename, dirname, sep } from 'node:path'
-import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { isENOENT } from './local-file-io/filesystem-path-containment'
 
 // Follow the injected path flavor so Windows rules are testable on every host.

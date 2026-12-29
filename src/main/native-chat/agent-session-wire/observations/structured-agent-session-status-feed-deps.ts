@@ -1,4 +1,3 @@
-import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
 import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -6,9 +5,10 @@ import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { JournalObserverResult } from '../../agent-session-journal/journal-observer-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
+import type { JournalObserverResult } from '../../agent-session-journal/status/journal-observer-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   StructuredChatNamingFailure,
   StructuredAgentSessionEndedChild,
@@ -22,6 +22,7 @@ import type { StructuredAgentSessionStatusSink } from './structured-agent-sessio
 import { structuredSummaryConversationNaming } from './structured-agent-session-status-summary'
 
 export type StatusFeedSession = {
+  lastPlanWrite?: JournalWriterCommit['planWrite']
   journal: AgentSessionJournal | SqlAgentSessionJournal
   params: {
     location: AgentSessionConversationView['location']
@@ -39,6 +40,8 @@ export type StatusFeedSession = {
 export type StructuredAgentSessionStatusFeedDeps = {
   sessions: ReadonlyMap<string, StatusFeedSession>
   starting?: (sessionId: string) => boolean
+  /** The agent's live activity says it is compacting. */
+  compacting?: (sessionId: string) => boolean
   getConversation: (sessionId: string) => AgentSessionConversationView | null
   listConversations?: () => AgentSessionConversationView[]
   /** Reading a closed chat reopens it; true keeps its existing row updating but adds no new one. */
@@ -85,6 +88,7 @@ export type StructuredAgentSessionStatusFeedDeps = {
 export type StructuredAgentSessionStatusSubscriber = {
   id: string
   emit: (event: AgentSessionStatusEvent) => void
+  rowsOnly?: true
   /** Which agents' sessions the reader is shown; a `removed` frame names only those. Absent: every agent. */
   readsAgent?: (agent: string) => boolean
 }
@@ -99,28 +103,20 @@ export type StatusPublication = {
   work?: JournalObserverResult['work']
 }
 
-// Reserve headroom for the JSON-RPC stream envelope and E2EE framing below the 4 MiB outbound cap.
-export const STRUCTURED_STATUS_SNAPSHOT_MAX_BYTES =
-  REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - 64 * 1024
-
-function namingSnapshotEntries(deps: StructuredAgentSessionStatusFeedDeps, sessionId?: string) {
+/** Naming activity does not depend on any readable journal or retained summary. */
+export function structuredAgentSessionNamingSnapshot(
+  deps: StructuredAgentSessionStatusFeedDeps,
+  sessionId?: string
+): Extract<AgentSessionStatusEvent, { type: 'snapshot' }> {
   const record = sessionId === undefined ? null : deps.getConversation(sessionId)
   const records =
     sessionId === undefined ? (deps.listConversations?.() ?? []) : record ? [record] : []
-  return records.map((entry) => ({
+  const conversationNames = records.map((entry) => ({
     sessionId: entry.sessionId,
     conversationName: entry.conversationName ?? null,
     agent: entry.provider,
     ...structuredSummaryConversationNaming(entry, deps.namingFailure?.(entry.sessionId))
   }))
-}
-
-/** Naming activity does not depend on any readable journal or retained summary. */
-export function structuredAgentSessionNamingSnapshot(
-  deps: StructuredAgentSessionStatusFeedDeps,
-  sessionId?: string
-): AgentSessionStatusEvent {
-  const conversationNames = namingSnapshotEntries(deps, sessionId)
   return {
     type: 'snapshot',
     sessions: [],
@@ -129,64 +125,22 @@ export function structuredAgentSessionNamingSnapshot(
   }
 }
 
-/** Split the initial naming snapshot across frames so each JSON payload stays within `maxBytes`. */
-export function structuredAgentSessionNamingSnapshots(
-  deps: StructuredAgentSessionStatusFeedDeps,
-  maxBytes = STRUCTURED_STATUS_SNAPSHOT_MAX_BYTES
-): AgentSessionStatusEvent[] {
-  const baseEvent: Extract<AgentSessionStatusEvent, { type: 'snapshot' }> = {
-    type: 'snapshot',
-    sessions: [],
-    namingActiveSessionIds: deps.namingActiveSessionIds?.() ?? []
-  }
-  const conversationNames = namingSnapshotEntries(deps)
-  if (conversationNames.length === 0) {
-    return [baseEvent]
-  }
-  const baseBytes = Buffer.byteLength(
-    JSON.stringify({ ...baseEvent, conversationNames: [] }),
-    'utf8'
-  )
-  const chunks: AgentSessionStatusEvent[] = []
-  let chunk: typeof conversationNames = []
-  let chunkBytes = baseBytes
-  for (const entry of conversationNames) {
-    const entryBytes = Buffer.byteLength(JSON.stringify(entry), 'utf8')
-    if (baseBytes + entryBytes > maxBytes) {
-      deps.logger.warn('dropping oversized conversation name from status snapshot', {
-        scope: 'status-snapshot',
-        sessionId: entry.sessionId,
-        entryBytes,
-        maxBytes
-      })
-      continue
-    }
-    if (chunk.length > 0 && chunkBytes + 1 + entryBytes > maxBytes) {
-      chunks.push({ ...baseEvent, conversationNames: chunk })
-      chunk = []
-      chunkBytes = baseBytes
-    }
-    chunk.push(entry)
-    chunkBytes += (chunk.length === 1 ? 0 : 1) + entryBytes
-  }
-  if (chunk.length > 0) {
-    chunks.push({ ...baseEvent, conversationNames: chunk })
-  }
-  return chunks.length > 0 ? chunks : [baseEvent]
-}
+// Phones cancel a stream whose event exceeds 640 KiB; this many full-length names stay under it.
+const NAMES_PER_SNAPSHOT = 500
 
-export function emitNamingSnapshot(
-  deps: StructuredAgentSessionStatusFeedDeps,
-  emit: (event: AgentSessionStatusEvent) => void,
-  sessionId?: string
-): void {
-  if (sessionId !== undefined) {
-    emit(structuredAgentSessionNamingSnapshot(deps, sessionId))
-    return
+/** Every chat's name, over as many snapshots as it takes: readers merge them. */
+export function structuredAgentSessionNamingSnapshots(
+  deps: StructuredAgentSessionStatusFeedDeps
+): AgentSessionStatusEvent[] {
+  const snapshot = structuredAgentSessionNamingSnapshot(deps)
+  const names = snapshot.conversationNames ?? []
+  if (names.length <= NAMES_PER_SNAPSHOT) {
+    return [snapshot]
   }
-  for (const snapshot of structuredAgentSessionNamingSnapshots(deps)) {
-    emit(snapshot)
-  }
+  return Array.from({ length: Math.ceil(names.length / NAMES_PER_SNAPSHOT) }, (_, index) => ({
+    ...snapshot,
+    conversationNames: names.slice(index * NAMES_PER_SNAPSHOT, (index + 1) * NAMES_PER_SNAPSHOT)
+  }))
 }
 
 /** Activity observers remain separate from descriptive provider reports. */
@@ -204,7 +158,7 @@ export function notifyStructuredStatusObservers(
     return
   }
   try {
-    deps.onStatusChanged?.(summary, observation)
+    deps.onStatusChanged?.(summary, { ...observation, previousStatus: previous?.status })
   } catch (error) {
     deps.logger.warn('status observer failed', {
       scope: 'status-observer',

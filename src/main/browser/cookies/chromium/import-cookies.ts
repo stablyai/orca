@@ -1,7 +1,7 @@
 import { session } from 'electron'
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { existsSync } from 'node:fs'
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   diag,
   getDiagLogPath,
@@ -14,6 +14,7 @@ import { prepareChromiumCookieImport } from './prepare-import'
 import { scanChromiumCookieRows } from './scan-source-rows'
 import { finalizeChromiumCookieImport } from './finalize-import'
 import type { ChromiumImportContext } from './import-context'
+import { isTeamBrowserCookieImportBlocked } from '../../browser-team-policy'
 
 export async function importChromiumCookies(
   browser: DetectedBrowser,
@@ -50,6 +51,9 @@ export async function importChromiumCookies(
         }
         if (options.signal?.aborted) {
           return { ok: false, reason: 'Import was canceled.' }
+        }
+        if (isTeamBrowserCookieImportBlocked()) {
+          return browserCookieImportFailure('blockedByTeamPolicy')
         }
         if (options.shouldWrite && !options.shouldWrite()) {
           return browserCookieImportFailure('noRefreshSource')

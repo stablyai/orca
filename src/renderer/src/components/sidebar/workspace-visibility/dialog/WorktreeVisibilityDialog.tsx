@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
@@ -52,14 +53,14 @@ import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/worksp
 import { appStoreActions } from '@/store/actions'
 
 export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const updateRepo = appStoreActions.updateRepo
   const fetchWorktrees = appStoreActions.fetchWorktrees
   const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const [actionState, setActionState] = useState<NewExternalWorktreesInboxActionState | null>(null)
   const [busyPath, setBusyPath] = useState<string | null>(null)
   const [isToggling, setIsToggling] = useState(false)

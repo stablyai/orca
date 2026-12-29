@@ -1,4 +1,4 @@
-import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 import { readSwapVolumeFreeSpace } from './swap-volume-free-space'
 import { notePreGoneHostMemorySample } from './pre-gone-pty-tree-memory'
 import { buildLinuxOomKillDetails } from './linux-oom-kill-attribution'
@@ -178,10 +178,4 @@ export async function captureLinuxOomKillDetailsAtIncident(
   } catch {
     return {}
   }
-}
-
-export function resetLinuxOomKillBaselinesForTest(): void {
-  oomKillBaselines = []
-  oomKillReadInFlight = false
-  samplingGeneration += 1
 }

@@ -1,4 +1,5 @@
 import type { ExtraUsageBalance, ProviderRateLimits, RateLimitWindow } from './rate-limit-types'
+import { validResetAt } from './rate-limit-reset-format'
 
 export function overageCarriesTurns(extra: ExtraUsageBalance | null | undefined): boolean {
   if (!extra?.enabled) {
@@ -46,6 +47,76 @@ export function spentLimitWindowsUntil(
     until = Math.max(until ?? window.resetsAt, window.resetsAt)
   }
   return until
+}
+
+// By reset time, or by length when either reset is unknown: an unstarted 5h can't outlast a spent week.
+function lapsesBy(window: RateLimitWindow, spent: RateLimitWindow): boolean {
+  const at = validResetAt(window.resetsAt)
+  const until = validResetAt(spent.resetsAt)
+  return at !== null && until !== null
+    ? at <= until
+    : window.windowMinutes > 0 && window.windowMinutes <= spent.windowMinutes
+}
+
+// Orders spent windows for naming the blocker: unknown resets last, then by length.
+function compareFreesAt(a: RateLimitWindow, b: RateLimitWindow): number {
+  const at = validResetAt(a.resetsAt) ?? Number.POSITIVE_INFINITY
+  const bt = validResetAt(b.resetsAt) ?? Number.POSITIVE_INFINITY
+  return at === bt ? a.windowMinutes - b.windowMinutes : at < bt ? -1 : 1
+}
+
+/** Each window with no usable room until a spent window in its scope frees up, mapped to that spent
+ *  window. Scopes are the account-wide windows (not ZCode's MCP month) and each grouped pool. Fable
+ *  is a per-model cap under the account limits, so it can be blocked but never blocks. Nothing is
+ *  blocked while overage carries turns. */
+export function getBlockedUsageWindows(
+  limits: ProviderRateLimits
+): ReadonlyMap<RateLimitWindow, RateLimitWindow> {
+  const blocked = new Map<RateLimitWindow, RateLimitWindow>()
+  if (overageCarriesTurns(limits.extraUsage)) {
+    return blocked
+  }
+  const accountWide = [
+    limits.session,
+    limits.weekly,
+    limits.provider === 'zcode' ? null : limits.monthly,
+    limits.fableWeekly
+  ]
+  const scopes = new Map<string, (RateLimitWindow | null | undefined)[]>([['', accountWide]])
+  for (const bucket of limits.buckets ?? []) {
+    if (bucket.group) {
+      scopes.set(bucket.group, [...(scopes.get(bucket.group) ?? []), bucket])
+    }
+  }
+  for (const scope of scopes.values()) {
+    const windows = scope.filter((window): window is RateLimitWindow => window != null)
+    // Latest-freeing first, so each blocked window names that one; a spent window with neither a
+    // reset nor a length can't be placed.
+    const spent = windows
+      .filter(
+        (window) =>
+          window.usedPercent >= 100 &&
+          window !== limits.fableWeekly &&
+          (validResetAt(window.resetsAt) !== null || window.windowMinutes > 0)
+      )
+      .sort((a, b) => compareFreesAt(b, a))
+    for (const window of windows) {
+      const blocker = spent.find(
+        (other) =>
+          other !== window &&
+          lapsesBy(window, other) &&
+          // Two spent windows that lapse together: only the longer one stays undimmed.
+          (window.usedPercent < 100 ||
+            window === limits.fableWeekly ||
+            !lapsesBy(other, window) ||
+            window.windowMinutes < other.windowMinutes)
+      )
+      if (blocker) {
+        blocked.set(window, blocker)
+      }
+    }
+  }
+  return blocked
 }
 
 /** Whether the reading affirmatively shows turns can run: an account-wide window with room, or

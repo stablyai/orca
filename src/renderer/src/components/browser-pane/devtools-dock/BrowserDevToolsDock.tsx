@@ -5,9 +5,10 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ResizeHandle } from '@/components/pane-resize/PaneSplitResizeHandle'
 import { browserDevToolsDockFraction } from '../../../../../shared/browser/devtools/browser-devtools-dock'
-import { acquireWebviewsDragPassthrough } from '../host-guest/drag/webview-drag-passthrough'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
 import { useBrowserDevToolsDockBounds } from './use-browser-devtools-dock-bounds'
 import { useBrowserDevToolsDockPageFlex } from './browser-devtools-docked-pages'
 import { appStoreActions } from '@/store/actions'
@@ -43,7 +44,7 @@ export function BrowserDevToolsDock({
   browserPageId: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const layout = useAppStore((s) => s.browserDevToolsDock)
+  const layout = useAppStoreKey('browserDevToolsDock')
   const setLayout = appStoreActions.setBrowserDevToolsDock
   const [placeholder, setPlaceholder] = useState<HTMLDivElement | null>(null)
   const snapshot = useBrowserDevToolsDockBounds(browserPageId, placeholder)

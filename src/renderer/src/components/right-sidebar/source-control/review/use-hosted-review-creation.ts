@@ -56,13 +56,8 @@ export function useSourceControlHostedReviewCreation({
   worktreePath
 }: Pick<
   SourceControlCreateReviewComposer,
-  | 'prAiGenerationEnabled'
-  | 'prBase'
-  | 'prBody'
-  | 'prDraft'
   | 'prFieldRevisions'
   | 'prFieldsAreSeedPlaceholders'
-  | 'prTitle'
   | 'pullRequestFieldsInitialized'
   | 'handleGeneratePullRequestFields'
 > & {
@@ -78,7 +73,12 @@ export function useSourceControlHostedReviewCreation({
   hostedReviewCreation: SourceControlHostedReviewState['hostedReviewCreation']
   operationStore: SourceControlWorktreeOperationState['operationStore']
   prImageUploadPendingRef?: React.RefObject<boolean>
+  prAiGenerationEnabled: boolean
+  prBase: string
+  prBody: string
+  prDraft: boolean
   prGenerating: boolean
+  prTitle: string
   remoteStatus?: SourceControlWorktreeContext['remoteStatus']
   worktreePath: string | null
 }) {
@@ -275,10 +275,15 @@ export function useSourceControlHostedReviewCreation({
     ]
   )
 
+  const clearCreatePrIntentNotice = useCallback(
+    () => setCreatePrIntentNotice(operationStore, null),
+    [operationStore]
+  )
   const { handleCreatePullRequest: generateThenCreatePullRequest } =
     useGenerateBeforeCreatePullRequest({
       aiGenerationEnabled: prAiGenerationEnabled,
       canCreate: hostedReviewCreation?.canCreate === true,
+      clearCreateError: clearCreatePrIntentNotice,
       createPullRequest,
       fields: { base: prBase, title: prTitle, body: prBody, draft: prDraft },
       fieldRevisions: prFieldRevisions,

@@ -31,7 +31,7 @@ export function collapsedToolInputPrefix(input: string): string {
 /** Strip login-shell wrappers only when the entire remainder is one quoted shell word. Pipelines/unpaired quotes stay literal.
  * Run before clipping: the closing quote proves the wrapper and would be lost from a bounded prefix. */
 const LOGIN_SHELL_PREFIX =
-  /^\s*(?:[^'"]*[\\/])?(?:ba|z|k|da|fi)?sh(?:\.exe)?\s+-[a-zA-Z]*c\s+(?=['"])/
+  /^\s*(?:((?:[a-zA-Z]:[\\/]|\\\\(?:\?\\[a-zA-Z]:\\)?)(?:[^:'"\r\n|;&<>$`]|\$(?=[\\/]))*[\\/])|(?:\\[^'"\r\n]|[^\s'"\\|;&<>$`(){}])*[\\/]{1,2})?(?:ba|z|k|da|fi)?sh(?:\.exe)?\s+-[a-zA-Z]*c\s+(?=['"])/
 const DOUBLE_QUOTED_RUN = /[^"\\]+/y
 const DOUBLE_QUOTE_ESCAPABLE = '$`"\\\n'
 // Characters a POSIX argv join leaves bare; anything else bare is shell syntax, not a word.
@@ -39,8 +39,35 @@ const PLAIN_WORD_CHAR = /[\w@%+=:,./\]-]/
 
 export function unwrapLoginShellCommand(command: string): string {
   const prefix = LOGIN_SHELL_PREFIX.exec(command)
-  const words = prefix ? posixShellWords(command.slice(prefix[0].length).trimEnd()) : null
+  if (!prefix) {
+    return command
+  }
+  // A Windows directory can contain spaces. Keep a launcher followed by arguments visible.
+  const directory = prefix[1]
+  if (directory && /\.(?:exe|cmd|bat|com)\s|[^\\]\s(?:[\\/.~]|-\S|[\w=]+\s\w)/i.test(directory)) {
+    return command
+  }
+  const words = posixShellWords(command.slice(prefix[0].length).trimEnd())
   return words?.length === 1 ? words[0]! : command
+}
+
+const POWERSHELL_LAUNCH =
+  /^[ \t]*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'|;&<>]+))[ \t]+(?:-(?:NoLogo|NoProfile|NonInteractive)[ \t]+)*-(?:Command|c)[ \t]+/i
+const POWERSHELL_PROGRAM = /(?:^|[\\/])(?:pwsh|powershell)(?:\.exe)?$/i
+
+/** Codex joins the Windows launcher and its single script argument using POSIX quoting. */
+export function unwrapPowerShellCommand(command: string): string {
+  const launch = POWERSHELL_LAUNCH.exec(command)
+  if (!launch || !POWERSHELL_PROGRAM.test(launch[1] ?? launch[2] ?? launch[3]!)) {
+    return command
+  }
+  const script = command.slice(launch[0].length).trimEnd()
+  // A bare Windows path uses backslashes as separators, not POSIX escapes.
+  if (!/^['"]/.test(script) && script.includes('\\')) {
+    return command
+  }
+  const words = posixShellWords(script)
+  return words?.length === 1 && words[0]?.trim() && !words[0].startsWith('-') ? words[0] : command
 }
 
 /** The words of a POSIX-quoted argv, as agents join it: split at bare whitespace, with each word's

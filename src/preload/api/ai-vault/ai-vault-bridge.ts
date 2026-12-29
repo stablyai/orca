@@ -1,21 +1,25 @@
-import { createSessionSearchClient } from '../../../shared/ai-vault/search/ai-vault-search-client'
 import type {
   AiVaultSearchRequest,
+  AiVaultSearchResponse,
   AiVaultSearchStatus
 } from '../../../shared/ai-vault/search/ai-vault-search-types'
+import { redactForTransport } from '../../../shared/ai-vault/search/ai-vault-search-transport'
+import { unavailableSessionSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-unavailable-status'
 import type {
   ExecutionHostId,
   ExecutionHostScope
 } from '../../../shared/execution-host/execution-host'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   AiVaultDeleteSessionArgs,
   AiVaultDeleteSessionResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import type {
-  AiVaultFirstUserPromptArgs,
-  AiVaultListArgs,
-  AiVaultSubagentListArgs
+import {
+  AI_VAULT_AGENTS,
+  type AiVaultFirstUserPromptArgs,
+  type AiVaultListArgs,
+  type AiVaultSubagentListArgs
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultSessionTitlesArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { AiVaultPrepareSessionResumeRequest } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
@@ -28,25 +32,130 @@ import {
   type AiVaultScanProgress,
   type AiVaultScanProgressUpdate
 } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
-function searchClient(
-  executionHostScope?: ExecutionHostScope
-): ReturnType<typeof createSessionSearchClient> {
-  // Main negotiates and redacts every remote leg before answering this same-build IPC boundary.
-  return createSessionSearchClient(
-    (method, params) =>
-      method === 'aiVault.searchSessions'
-        ? ipcRenderer.invoke('aiVault:searchSessions', params, executionHostScope)
-        : ipcRenderer.invoke('aiVault:searchStatus', executionHostScope),
-    'ipc'
+function isUnknownSessionSearchMethod(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error)) {
+    return false
+  }
+  return error.code === -32601 || error.code === 'method_not_found'
+}
+
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
+function isValidSearchHit(value: unknown): boolean {
+  return (
+    isPlainRecord(value) && isPlainRecord(value.source) && typeof value.source.presence === 'string'
   )
+}
+
+const UNAVAILABLE_REASONS = new Set([
+  'disabled',
+  'not-ready',
+  'no-service',
+  'scope-unknown',
+  'unsupported-agent'
+])
+
+export function parseAiVaultSearchIpcResponse(
+  raw: unknown,
+  includeDebug: boolean
+): AiVaultSearchResponse {
+  if (!isPlainRecord(raw) || typeof raw.kind !== 'string') {
+    throw new Error('Invalid session search response.')
+  }
+  if (raw.kind === 'unavailable') {
+    if (typeof raw.reason !== 'string' || !UNAVAILABLE_REASONS.has(raw.reason)) {
+      throw new Error('Invalid session search response.')
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main validated AiVaultSearchResponseSchema and preload verified kind === 'unavailable' and reason.
+    return { kind: 'unavailable', reason: raw.reason } as AiVaultSearchResponse
+  }
+  if (raw.kind === 'malformed-cursor') {
+    return { kind: 'malformed-cursor' }
+  }
+  if (raw.kind === 'stale-cursor') {
+    if (
+      !isNonNegativeInt(raw.generation) ||
+      (raw.expectedGeneration !== undefined && !isNonNegativeInt(raw.expectedGeneration))
+    ) {
+      throw new Error('Invalid session search response.')
+    }
+    return {
+      kind: 'stale-cursor',
+      generation: raw.generation,
+      ...(Object.hasOwn(raw, 'expectedGeneration')
+        ? { expectedGeneration: raw.expectedGeneration }
+        : {})
+    }
+  }
+  if (raw.kind !== 'results' || !Array.isArray(raw.hits) || !raw.hits.every(isValidSearchHit)) {
+    throw new Error('Invalid session search response.')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main validated AiVaultSearchResponseSchema and preload verified kind === 'results' and hits shape.
+  const result = raw as Extract<AiVaultSearchResponse, { kind: 'results' }>
+  const { debug, ...fields } = result
+  return {
+    ...fields,
+    hits: result.hits.map((hit) => redactForTransport(hit, 'ipc')),
+    ...(includeDebug && debug ? { debug } : {})
+  }
+}
+
+// Main validates AiVaultSearchRequestSchema/ResponseSchema/StatusSchema on this same-build IPC boundary.
+async function searchSessionsViaIpc(
+  request: AiVaultSearchRequest,
+  executionHostScope?: ExecutionHostScope
+): Promise<AiVaultSearchResponse> {
+  let raw: unknown
+  try {
+    raw = await ipcRenderer.invoke(
+      'aiVault:searchSessions',
+      {
+        ...request,
+        supportedAgents: [...AI_VAULT_AGENTS],
+        supportsQoderHistory: true,
+        supportsJcodeHistory: true
+      },
+      executionHostScope
+    )
+  } catch (error) {
+    if (isUnknownSessionSearchMethod(error)) {
+      return { kind: 'unavailable', reason: 'no-service' }
+    }
+    throw error
+  }
+  return parseAiVaultSearchIpcResponse(raw, Boolean(request.debug))
+}
+
+async function searchStatusViaIpc(
+  executionHostScope?: ExecutionHostId
+): Promise<AiVaultSearchStatus> {
+  try {
+    const raw: unknown = await ipcRenderer.invoke('aiVault:searchStatus', executionHostScope)
+    if (
+      !isPlainRecord(raw) ||
+      typeof raw.enabled !== 'boolean' ||
+      !Array.isArray(raw.degradedRoots)
+    ) {
+      throw new Error('Invalid session search status.')
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main validated AiVaultSearchStatusSchema and preload verified required status fields.
+    return raw as AiVaultSearchStatus
+  } catch (error) {
+    if (isUnknownSessionSearchMethod(error)) {
+      return unavailableSessionSearchStatus()
+    }
+    throw error
+  }
 }
 
 export const aiVaultApi = {
   searchSessions: (request: AiVaultSearchRequest, executionHostScope?: ExecutionHostScope) =>
-    searchClient(executionHostScope).searchSessions(request),
-  searchStatus: (executionHostScope?: ExecutionHostId) =>
-    searchClient(executionHostScope).searchStatus(),
+    searchSessionsViaIpc(request, executionHostScope),
+  searchStatus: (executionHostScope?: ExecutionHostId) => searchStatusViaIpc(executionHostScope),
   setSearchEnabled: (
     executionHostId: ExecutionHostId,
     enabled: boolean
@@ -70,16 +179,14 @@ export const aiVaultApi = {
     ipcRenderer.invoke('aiVault:deleteSession', args),
   onWindowFocused: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('aiVault:windowFocused', listener)
-    return () => ipcRenderer.removeListener('aiVault:windowFocused', listener)
+    return subscribeToIpc('aiVault:windowFocused', listener)
   },
   getScanProgress: (scanKey: string): Promise<AiVaultScanProgress | null> =>
     ipcRenderer.invoke('aiVault:getScanProgress', scanKey),
   onScanProgress: (callback: (update: AiVaultScanProgressUpdate) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, update: AiVaultScanProgressUpdate) =>
       callback(update)
-    ipcRenderer.on(AI_VAULT_SCAN_PROGRESS_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(AI_VAULT_SCAN_PROGRESS_CHANNEL, listener)
+    return subscribeToIpc(AI_VAULT_SCAN_PROGRESS_CHANNEL, listener)
   },
   onScanPartialSessions: (
     callback: (update: AiVaultScanPartialSessionsUpdate) => void
@@ -88,7 +195,6 @@ export const aiVaultApi = {
       _event: Electron.IpcRendererEvent,
       update: AiVaultScanPartialSessionsUpdate
     ) => callback(update)
-    ipcRenderer.on(AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL, listener)
+    return subscribeToIpc(AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL, listener)
   }
 } satisfies PreloadApi['aiVault']

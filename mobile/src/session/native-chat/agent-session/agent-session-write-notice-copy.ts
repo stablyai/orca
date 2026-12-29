@@ -175,6 +175,10 @@ function baseWriteNoticeSentences(
       t('session.writeNotice.backgroundTasksRunning', 'Background tasks are still running.'),
     waitForBackgroundTasks: () =>
       t('session.writeNotice.waitForBackgroundTasks', 'Wait for the background tasks to finish.'),
+    workerTaskOpen: () =>
+      t('session.writeNotice.workerTaskOpen', 'This chat still has an open worker task.'),
+    waitForWorkerTask: () =>
+      t('session.writeNotice.waitForWorkerTask', 'Try again after that task ends.'),
     messagesUnsettled: () =>
       t('session.writeNotice.messagesUnsettled', "A message you sent earlier isn't confirmed yet."),
     settleEarlierMessage: () =>

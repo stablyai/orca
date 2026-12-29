@@ -1,8 +1,9 @@
 // Main pumps client-local attachment bytes into the paired server store; the renderer receives only server paths.
 
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { randomUUID } from 'node:crypto'
-import { basename } from 'node:path'
-import { lstat } from '../../filesystem/asar-transparent-fs'
+import type { CopyTranslate } from '#shared/i18n/english-translate'
+import { wslFileDistro, wslReader } from '../../wsl/filesystem/wsl-unc-read-limit'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
@@ -12,9 +13,8 @@ import {
   type AgentSessionAttachmentClipboardTarget,
   type AgentSessionAttachmentPathUploadResult,
   type AgentSessionAttachmentUploadCommitResult,
-  type AgentSessionAttachmentUploadStartResult,
   type AgentSessionAttachmentUploadTarget
-} from '../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import {
   AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
   AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW,
@@ -22,84 +22,42 @@ import {
   createAttachmentBatchSlotGate,
   createAttachmentChunkPipeline,
   type AttachmentBatchSlotGate
-} from '../../../shared/agent-session/agent-session-attachment-upload-pipeline'
-import { mapWithConcurrencyUntilFailure } from '../../../shared/concurrency/map-with-concurrency'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
-import {
-  isRuntimeEnvironmentManuallyDisconnected,
-  RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
-} from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
+} from '#shared/agent-session/agent-session-attachment-upload-pipeline'
+import { createHostUploadLimit } from '#shared/file-access/wsl-read-limit'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import { stageOneSourceForRuntimeUpload } from '../filesystem/imports/filesystem-runtime-upload-staging'
 import { streamExternalFileSlices } from '../runtime-transfers/runtime-upload-file-stream'
-import { formatByteCeiling } from '../runtime-transfers/runtime-import-limits'
 import {
   ATTACHMENT_STREAM_FRAME_BYTES,
   ATTACHMENT_STREAM_WINDOW_FRAMES
-} from '../../../shared/agent-session/agent-session-attachment-upload-stream'
+} from '#shared/agent-session/agent-session-attachment-upload-stream'
+import { errorMessage } from '#shared/errors/error-message'
+import { uploadOverLimitMessage } from './agent-session-attachment-upload-copy'
 import {
   streamAgentSessionAttachmentUpload,
   type AttachmentUploadBody
 } from './agent-session-attachment-upload-stream-client'
+import {
+  ATTACHMENT_CALL_TIMEOUT_MS,
+  environmentCall,
+  resolveAttachmentEnvironmentId,
+  streamedUploadContext,
+  type AgentSessionAttachmentCall
+} from './agent-session-attachment-environment-call'
 
-const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
+export type { AgentSessionAttachmentCall } from './agent-session-attachment-environment-call'
+export { resolveAttachmentEnvironmentId } from './agent-session-attachment-environment-call'
+
 const STREAM_FRAMES = {
   byteLength: ATTACHMENT_STREAM_FRAME_BYTES,
   window: ATTACHMENT_STREAM_WINDOW_FRAMES
 }
 
-// The stager reports a path it cannot read with its own reason.
-const isDirectory = (path: string): Promise<boolean> =>
-  lstat(path).then(
-    (s) => s.isDirectory(),
-    () => false
-  )
-
 type UploadContext = AgentSessionAttachmentUploadTarget & {
   userDataPath: string
   signal?: AbortSignal
+  translate?: CopyTranslate
   onProgress?: (progress: { sourcePath: string; sentBytes: number; totalBytes: number }) => void
-}
-
-export type AgentSessionAttachmentCallOptions = {
-  abort?: boolean
-  timeoutMs?: number
-  signal?: AbortSignal
-  onDispatched?: () => void
-}
-
-/** One `agentSessionAttachment.*` call on the store's host; `abort` is the cleanup call, sent even
- *  after the transfer's signal fired. */
-export type AgentSessionAttachmentCall = (
-  method: string,
-  params: unknown,
-  options?: AgentSessionAttachmentCallOptions
-) => Promise<unknown>
-
-function environmentCall(context: UploadContext): AgentSessionAttachmentCall {
-  return async (method, params, options) => {
-    if (isRuntimeEnvironmentManuallyDisconnected(context.environmentId)) {
-      throw new Error(RUNTIME_MANUALLY_DISCONNECTED_MESSAGE)
-    }
-    const response = await callRuntimeEnvironment(
-      context.userDataPath,
-      context.environmentId,
-      method,
-      params,
-      options?.timeoutMs ?? ATTACHMENT_CALL_TIMEOUT_MS,
-      context.expectedEnvironmentPairingRevision,
-      undefined,
-      {
-        expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId,
-        signal: options?.abort ? undefined : (options?.signal ?? context.signal),
-        onDispatched: options?.onDispatched
-      }
-    )
-    if (!response.ok) {
-      throw new Error(response.error.message || response.error.code)
-    }
-    return response.result
-  }
 }
 
 type AttachmentUploadOptions = {
@@ -126,12 +84,12 @@ async function uploadAttachment(
   })
   const controlTimeoutMs = concurrentBatch ? appendTimeoutMs : ATTACHMENT_CALL_TIMEOUT_MS
   const startUpload = async () =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadStart's handler returns this shape.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `call` asks the store's host for this method.
     (await call(
       'agentSessionAttachment.uploadStart',
       { ...agentSessionAttachmentUploadDestination(sessionId), ...file },
       { timeoutMs: controlTimeoutMs }
-    )) as AgentSessionAttachmentUploadStartResult
+    )) as RpcResultByMethod['agentSessionAttachment.uploadStart']
   const { uploadId } = await (options?.slotGate
     ? options.slotGate.acquire(startUpload, options.signal)
     : startUpload())
@@ -167,16 +125,17 @@ async function uploadAttachment(
     } else if (pipeline) {
       await writeBody(
         (bytes, offset) => pipeline.push(bytes.toString('base64'), offset),
-        options?.signal
+        pipeline.signal
       )
       await pipeline.flush()
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadCommit's handler returns this shape.
+    options?.signal?.throwIfAborted()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `call` asks the store's host for this method.
     return (await call(
       'agentSessionAttachment.uploadCommit',
       { uploadId },
       { timeoutMs: controlTimeoutMs }
-    )) as AgentSessionAttachmentUploadCommitResult
+    )) as RpcResultByMethod['agentSessionAttachment.uploadCommit']
   } catch (error) {
     pipeline?.cancel(error)
     await call('agentSessionAttachment.uploadAbort', { uploadId }, { abort: true }).catch(() => {})
@@ -213,7 +172,7 @@ export function uploadBufferWith(
   )
 }
 
-export const uploadBufferToAgentSessionAttachments = (
+const uploadBufferToAgentSessionAttachments = (
   context: UploadContext,
   name: string,
   buffer: Buffer
@@ -221,7 +180,7 @@ export const uploadBufferToAgentSessionAttachments = (
   uploadBufferWith(environmentCall(context), context.sessionId, name, buffer, {
     signal: context.signal,
     pipelinedChunks: context.pipelinedChunks === true,
-    streamedUpload: context.streamedUpload ? context : undefined
+    streamedUpload: streamedUploadContext(context)
   })
 
 export async function uploadPasteToAgentSessionAttachments(
@@ -229,22 +188,68 @@ export async function uploadPasteToAgentSessionAttachments(
   runtimeEnvironmentId: string,
   userDataPath: string,
   buffer: Buffer,
-  name: string = agentSessionPastedImageName(Date.now(), randomUUID())
+  name: string = agentSessionPastedImageName(Date.now(), randomUUID()),
+  translate?: CopyTranslate
 ): Promise<string> {
   const environmentId = await resolveAttachmentEnvironmentId(userDataPath, runtimeEnvironmentId)
   return (
     await uploadBufferToAgentSessionAttachments(
-      { ...target, environmentId, userDataPath },
+      { ...target, environmentId, userDataPath, translate },
       name,
       buffer
     )
   ).path
 }
 
-/** The id uploads go to: a selector resolves to its server's id, which the manual-disconnect check
- *  keys on. */
-export const resolveAttachmentEnvironmentId = async (userDataPath: string, selector: string) =>
-  (await resolveEnvironment(userDataPath, selector)).id
+async function mapAttachmentUploads<T>(
+  paths: readonly string[],
+  upload: (path: string, index: number) => Promise<T>
+): Promise<T[]> {
+  const limit = AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY
+  if (process.platform !== 'win32' || paths.length <= limit) {
+    return mapWithConcurrencyUntilFailure(paths, limit, upload)
+  }
+  type Source = { indexes: number[]; next: number; active: number }
+  const groups = new Map<string, Source>()
+  for (let i = 0; i < paths.length; i++) {
+    if (i > 0 && i % 512 === 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
+    const key = wslFileDistro(paths[i])?.toLowerCase() ?? ''
+    const group = groups.get(key) ?? { indexes: [], next: 0, active: 0 }
+    group.indexes.push(i)
+    groups.set(key, group)
+  }
+  if (groups.size === 1) {
+    return mapWithConcurrencyUntilFailure(paths, limit, upload)
+  }
+  // Visit idle sources in order before assigning another worker to a busy distro.
+  const ready = Array.from(groups.values())
+  const busy = new Set<Source>()
+  const results: T[] = []
+  let next = 0
+  let end = ready.length
+  await mapWithConcurrencyUntilFailure(paths, limit, async () => {
+    const group = next < end ? ready[next++ % ready.length] : busy.values().next().value!
+    const index = group.indexes[group.next++]
+    group.active++
+    busy.delete(group)
+    if (group.next < group.indexes.length) {
+      busy.add(group)
+    }
+    results[index] = await upload(paths[index], index)
+    if (--group.active === 0 && busy.delete(group)) {
+      ready[end++ % ready.length] = group
+    }
+  })
+  return results
+}
+
+// Preserve the original staged-plus-drop budget so concurrent pastes still fit the host.
+const withFileSlot = createHostUploadLimit(
+  2 * AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
+  AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY
+)
 
 /** Upload files concurrently while preserving input order; folders are unsupported. */
 export async function uploadExternalPathsToAgentSessionAttachments(
@@ -254,33 +259,38 @@ export async function uploadExternalPathsToAgentSessionAttachments(
   context.signal?.throwIfAborted()
   const result: AgentSessionAttachmentPathUploadResult = { uploaded: [], skipped: [], failed: [] }
   const slotGate = paths.length > 1 ? createAttachmentBatchSlotGate() : undefined
-  const record = await mapWithConcurrencyUntilFailure(
+  const record = await mapAttachmentUploads(
     paths,
-    AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
     async (sourcePath, sourceIndex): Promise<() => void> => {
       context.signal?.throwIfAborted()
-      // Reject folders before staging walks and opens their contents.
-      if (await isDirectory(sourcePath)) {
-        return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
-      }
-      const staged = await stageOneSourceForRuntimeUpload(sourcePath, 0, {
-        nameExtensionlessImages: true
+      const read = wslReader(sourcePath, context.signal)
+      const staged = await read(() =>
+        stageOneSourceForRuntimeUpload(sourcePath, 0, {
+          nameExtensionlessImages: true,
+          includeFolderEntries: false
+        })
+      ).catch((error: unknown) => {
+        context.signal?.throwIfAborted()
+        return { status: 'failed', reason: errorMessage(error) } as const
       })
       if (staged.status === 'skipped') {
         return () => result.skipped.push({ sourcePath, reason: staged.reason, sourceIndex })
       } else if (staged.status === 'failed') {
         return () => result.failed.push({ sourcePath, reason: staged.reason, sourceIndex })
       }
+      if (staged.kind === 'directory') {
+        return () => result.skipped.push({ sourcePath, reason: 'folder', sourceIndex })
+      }
       const entry = staged.entries[0]
-      if (staged.kind !== 'file' || entry?.kind !== 'file') {
+      if (entry?.kind !== 'file') {
         return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
       }
       if (entry.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-        const reason = `'${basename(sourcePath)}' is ${formatByteCeiling(entry.byteLength)}, over the ${formatByteCeiling(AGENT_SESSION_ATTACHMENT_MAX_BYTES)} chat attachment limit`
+        const reason = uploadOverLimitMessage(sourcePath, entry.byteLength, context.translate)
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
-      try {
-        const stored = await uploadAttachment(
+      const send = () =>
+        uploadAttachment(
           environmentCall(context),
           context.sessionId,
           { name: staged.name, byteLength: entry.byteLength },
@@ -298,19 +308,23 @@ export async function uploadExternalPathsToAgentSessionAttachments(
           {
             signal: context.signal,
             pipelinedChunks: context.pipelinedChunks === true,
-            streamedUpload: context.streamedUpload ? context : undefined,
+            streamedUpload: streamedUploadContext(context),
             slotGate,
             onProgress: context.onProgress
               ? (s, t) => context.onProgress?.({ sourcePath, sentBytes: s, totalBytes: t })
               : undefined
           }
         )
+      try {
+        const stored = await (process.platform === 'win32'
+          ? withFileSlot(context.environmentId, wslFileDistro(sourcePath), send, context.signal)
+          : send())
         return () => result.uploaded.push({ sourcePath, path: stored.path, sourceIndex })
       } catch (error) {
         if (context.signal?.aborted) {
           throw error
         }
-        const reason = error instanceof Error ? error.message : String(error)
+        const reason = errorMessage(error)
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
     }

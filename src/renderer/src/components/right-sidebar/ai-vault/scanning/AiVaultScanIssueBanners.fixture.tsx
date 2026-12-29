@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { aiVaultScanIssueText } from '../../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { AiVaultScanIssueBanners } from './AiVaultScanIssueBanners'
 
 const LONG_PATH =
@@ -23,6 +24,33 @@ export const longPathScanError = defineFixture({
             agent: 'claude',
             path: `${LONG_PATH}/session_transcript.jsonl`,
             message: `EACCES: permission denied, open '${LONG_PATH}/session_transcript.jsonl'`
+          }
+        ]
+      }}
+    />
+  )
+})
+
+// Duplicate notices from shared SQLite readers collapse to one dismissible row.
+export const dedupedDismissibleNotice = defineFixture({
+  width: 320,
+  render: () => (
+    <AiVaultScanIssueBanners
+      scanResult={{
+        sessions: [],
+        scannedAt: '2024-09-01T00:00:00.000Z',
+        issues: [
+          {
+            agent: 'opencode',
+            kind: 'scope',
+            path: '/home/dev/.local/share/opencode/opencode.db',
+            ...aiVaultScanIssueText('openCodeScannerUnavailable')
+          },
+          {
+            agent: 'opencode2',
+            kind: 'scope',
+            path: '/home/dev/.local/share/opencode/opencode-local.db',
+            ...aiVaultScanIssueText('openCodeScannerUnavailable')
           }
         ]
       }}

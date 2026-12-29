@@ -1,7 +1,7 @@
 import { useId, useState, useSyncExternalStore } from 'react'
-import { Check, Copy, ExternalLink, X } from 'lucide-react'
+import { ExternalLink, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import {
   cancelHostAccountSignIn,
   hasHostAccountSignIn,
@@ -14,24 +14,10 @@ import {
   type HostAccountSignInProvider
 } from '../../../../../../shared/agent-accounts/host-account-sign-in-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { Button } from '../../../ui/button'
 import { showHostCancelFailure } from './account-add-cancel-target'
 import { Input } from '../../../ui/input'
-
-function CopyButton(props: { text: string; label: string }): React.JSX.Element {
-  const t = useTranslate()
-  const { copyText, status } = useClipboardTextCopyFeedback(props.text)
-  return (
-    <Button variant="outline" size="xs" onClick={() => void copyText()}>
-      {status === 'copied' ? <Check /> : <Copy />}
-      {status === 'copied'
-        ? t('accounts.hostSignIn.copied', 'Copied')
-        : status === 'failed'
-          ? t('accounts.hostSignIn.copyFailed', 'Could not copy')
-          : props.label}
-    </Button>
-  )
-}
 
 function PastedCodeForm(props: {
   owner: RuntimeClientTarget
@@ -53,9 +39,7 @@ function PastedCodeForm(props: {
         }
         setPending(true)
         void submitHostAccountSignInCode(props.owner, props.provider, trimmed)
-          .catch((error: unknown) =>
-            setRefusal(error instanceof Error ? error.message : String(error))
-          )
+          .catch((error: unknown) => setRefusal(errorMessage(error)))
           .finally(() => setPending(false))
       }}
     >
@@ -108,7 +92,10 @@ export function HostAccountSignInPrompt(props: {
   const prompt = status?.phase === 'waiting' ? status.prompt : undefined
   const url = prompt && isHostAccountSignInPage(props.provider, prompt.url) ? prompt.url : null
   return (
-    <div className="space-y-2 rounded-md border border-border/70 bg-muted/30 px-3 py-2">
+    <div
+      data-account-sign-in=""
+      className="mb-3 space-y-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2"
+    >
       <div className="flex items-start justify-between gap-2">
         <p role="status" className="text-xs text-muted-foreground">
           {!status || status.phase === 'starting'
@@ -143,7 +130,12 @@ export function HostAccountSignInPrompt(props: {
           <span className="min-w-0 flex-1 truncate rounded bg-muted px-1.5 py-1 font-mono text-[11px] text-foreground/80">
             {url}
           </span>
-          <CopyButton text={url} label={t('accounts.hostSignIn.copyLink', 'Copy link')} />
+          <CopyTextButton
+            variant="outline"
+            size="icon-xs"
+            text={url}
+            label={t('accounts.hostSignIn.copyLink', 'Copy link')}
+          />
           <Button variant="ghost" size="xs" onClick={() => void window.api.shell.openUrl(url)}>
             <ExternalLink />
             {t('accounts.hostSignIn.open', 'Open')}
@@ -158,7 +150,9 @@ export function HostAccountSignInPrompt(props: {
           <span className="rounded bg-muted px-1.5 py-1 font-mono text-xs text-foreground">
             {prompt.userCode}
           </span>
-          <CopyButton
+          <CopyTextButton
+            variant="outline"
+            size="icon-xs"
             text={prompt.userCode}
             label={t('accounts.hostSignIn.copyCode', 'Copy code')}
           />

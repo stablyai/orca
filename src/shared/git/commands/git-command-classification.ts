@@ -9,13 +9,17 @@ const ALWAYS_READ_SUBCOMMANDS = new Set([
   'check-ignore',
   'describe',
   'diff',
+  'diff-files',
+  'diff-index',
   'diff-tree',
   'for-each-ref',
+  'grep',
   'log',
   'ls-files',
   'ls-tree',
   'merge-base',
   'name-rev',
+  'patch-id',
   'rev-list',
   'rev-parse',
   'show',
@@ -74,13 +78,15 @@ function hasBranchMutationFlag(args: readonly string[]): boolean {
 
 // Match actions only at the first non-flag argument; worktree remove list may delete a worktree named list.
 const READ_ACTION_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
+  'fsmonitor--daemon': new Set(['status']),
+  reflog: new Set(['show']),
   remote: new Set(['get-url']),
   submodule: new Set(['status']),
   worktree: new Set(['list'])
 }
 
-// Subcommands whose action-less form only lists (`git remote`, `git submodule`).
-const BARE_FORM_IS_READ = new Set(['remote', 'submodule'])
+// Subcommands whose action-less form only lists (`git reflog`, `git remote`, `git submodule`).
+const BARE_FORM_IS_READ = new Set(['reflog', 'remote', 'submodule'])
 
 export const GIT_GLOBAL_OPTIONS_WITH_VALUE: ReadonlySet<string> = new Set([
   '-c',
@@ -136,6 +142,26 @@ export function isWslDirectGitReadCommand(args: readonly string[]): boolean {
     return true
   }
   const rest = args.slice(subcommandIndex + 1)
+
+  if (subcommand === 'hash-object') {
+    for (let index = 0; index < rest.length; index += 1) {
+      const arg = rest[index]
+      if (arg === '--') {
+        break
+      }
+      if (arg === '-t' || arg === '--path') {
+        index += 1
+        continue
+      }
+      if (
+        arg === '-w' ||
+        (arg.startsWith('-') && !arg.startsWith('--') && !arg.startsWith('-t') && arg.includes('w'))
+      ) {
+        return false
+      }
+    }
+    return true
+  }
 
   if (subcommand === 'symbolic-ref') {
     if (rest.some((arg) => arg === '-d' || arg === '--delete' || arg === '-m')) {

@@ -1,6 +1,6 @@
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
-import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-ports'
+import type { RuntimeDesktopHostPorts } from '../host/runtime-desktop-host-ports'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
@@ -20,6 +20,8 @@ export type DesktopCoreNative = {
   openExternal(url: string): Promise<void>
   /** Power, presence, awake, telemetry and hang observers, started right after removal records load. */
   startObservers(): void
+  isOnBatteryPower(): boolean
+  subscribeBattery(listener: () => void): () => void
   getWorkingAgentCount(): number
   getMaintenanceActiveWorktreeIds?(): readonly (string | undefined)[]
   startUsageBackend(history: UsageWorktreeHistory): {
@@ -42,6 +44,7 @@ export type DesktopCoreComposition = {
   store: Store
   paths: DesktopCorePaths
   native: DesktopCoreNative
+  awaitLocalPtyProviderStartup?: () => Promise<void>
   /** Runs at process quit; the composing process decides when that is. */
   registerCleanup: (cleanup: () => void) => void
 }

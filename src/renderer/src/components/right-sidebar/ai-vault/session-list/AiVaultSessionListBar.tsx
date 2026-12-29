@@ -1,15 +1,17 @@
 import type React from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, ListFilter } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
+import type { AiVaultSessionKind } from '#shared/ai-vault/contracts/ai-vault-types'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AiVaultSortMenu } from '../scope/ai-vault-sort-options'
 
 /** Left-hand label while searching: how many hits the list is showing. */
@@ -39,34 +41,121 @@ export function aiVaultSessionCountLabel(
   })
 }
 
-/** Report the visible count and current sort together, with one sort control. */
+type SessionKindProps = {
+  sessionKind: AiVaultSessionKind
+  onSessionKindChange: (kind: AiVaultSessionKind) => void
+}
+
+export function EmptySessionKind({
+  sessionKind,
+  onSessionKindChange
+}: SessionKindProps): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-xs text-muted-foreground">
+      <ListFilter className="size-5" aria-hidden="true" />
+      <p role="status">
+        {sessionKind === 'main'
+          ? t('aiVault.noMainSessions', 'No main sessions in this list')
+          : t('aiVault.noSubagents', 'No sub-agents in this list')}
+      </p>
+      <Button variant="outline" size="xs" onClick={() => onSessionKindChange('all')}>
+        {t('aiVault.showAllSessions', 'Show all sessions')}
+      </Button>
+    </div>
+  )
+}
+
 export function AiVaultSessionListBar<Value extends string>({
-  label,
+  counts,
+  loaded,
+  sessionKind,
+  onSessionKindChange,
   value,
   menu,
   onChange
-}: {
-  label: string
+}: SessionKindProps & {
+  counts: Record<AiVaultSessionKind, number>
+  loaded?: number
   value: Value
   menu: AiVaultSortMenu<Value>
   onChange: (value: Value) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const selected = menu.options.find((option) => option.value === value)
+  const labels = {
+    all: t('aiVault.allSessions', 'All sessions'),
+    main: t('aiVault.mainSessions', 'Main sessions'),
+    subagents: t('aiVault.subagentSessions', 'Sub-agents')
+  }
+  const shown = counts[sessionKind]
+  const total = loaded ?? counts.all
+  const countLabel =
+    loaded === undefined
+      ? aiVaultResultCountLabel(shown, t)
+      : aiVaultSessionCountLabel(shown, loaded, t)
   return (
-    <div className="flex h-8 shrink-0 items-center gap-2 border-y border-sidebar-border bg-sidebar-accent/60 pl-3 pr-1.5">
-      <span className="min-w-0 flex-1 truncate text-xs font-semibold tabular-nums text-foreground">
-        {label}
-      </span>
+    <div className="flex h-8 shrink-0 items-center justify-between gap-1 border-b border-sidebar-border px-1.5">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
             size="xs"
-            className="shrink-0"
+            className="min-w-0 shrink"
+            aria-label={`${labels[sessionKind]}, ${countLabel}`}
+          >
+            <span className="truncate">{labels[sessionKind]}</span>
+            <span className="ml-1 shrink-0 text-2xs font-normal tabular-nums text-muted-foreground @max-[300px]/ai-vault:ml-0.5">
+              {shown}
+              {total !== shown ? (
+                <span className={total > 99 ? '@max-[310px]/ai-vault:hidden' : undefined}>
+                  /{total}
+                </span>
+              ) : null}
+            </span>
+            <ChevronDown className="size-3 text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="min-w-48">
+          <DropdownMenuLabel>{t('aiVault.sessionType', 'Session type')}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={sessionKind}
+            onValueChange={(next) => {
+              if (next === 'all' || next === 'main' || next === 'subagents') {
+                onSessionKindChange(next)
+              }
+            }}
+          >
+            {(['all', 'main', 'subagents'] as const).map((kind) => (
+              <DropdownMenuRadioItem value={kind} key={kind}>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex items-baseline justify-between gap-3">
+                    {labels[kind]}
+                    <span className="text-2xs tabular-nums text-muted-foreground">
+                      {counts[kind]}
+                    </span>
+                  </span>
+                  {kind === 'subagents' ? (
+                    <span className="pr-6 text-2xs text-muted-foreground">
+                      {t('aiVault.includesOrcaWorkers', 'Includes Orca workers')}
+                    </span>
+                  ) : null}
+                </span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost-muted"
+            size="xs"
+            className="min-w-0 max-w-[46%] shrink"
             aria-label={menu.ariaLabel(selected?.label ?? '')}
           >
-            {selected?.label}
-            <ChevronDown className="text-muted-foreground" />
+            <span className="truncate">{selected?.label}</span>
+            <ChevronDown className="size-3" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-0">

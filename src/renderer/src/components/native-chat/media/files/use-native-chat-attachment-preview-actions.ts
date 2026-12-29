@@ -1,5 +1,5 @@
 import { useCallback, useContext, useMemo } from 'react'
-import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
+import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import {
   getTerminalFileContext,
@@ -148,6 +148,7 @@ function buildPreviewMenuActions({
 export function useNativeChatAttachmentPreviewActions({
   path,
   isUnsavedPaste = false,
+  isClientFile = false,
   canEditInApp = true,
   target,
   runtimeContext,
@@ -155,6 +156,7 @@ export function useNativeChatAttachmentPreviewActions({
 }: {
   path: string
   isUnsavedPaste?: boolean
+  isClientFile?: boolean
   canEditInApp?: boolean
   target: RuntimeClientTarget | null
   runtimeContext?: RuntimeFileOperationArgs | null
@@ -187,10 +189,10 @@ export function useNativeChatAttachmentPreviewActions({
   const href = useMemo(() => createNativeChatFileHref(path, 'literal'), [path])
   const resolvedTarget = useMemo(
     () =>
-      !isUnsavedPaste && isAbsoluteChatPath(path) && fileLinkContext
+      !isUnsavedPaste && !isClientFile && isAbsoluteChatPath(path) && fileLinkContext
         ? resolveNativeChatFileLink(href, fileLinkContext)
         : null,
-    [fileLinkContext, href, isUnsavedPaste, path]
+    [fileLinkContext, href, isClientFile, isUnsavedPaste, path]
   )
 
   const hasMenu =

@@ -50,7 +50,7 @@ export async function startBrowserScreencast(
   const dbg = webContents.debugger
   let debuggerLease: ElectronDebuggerLease | null = null
   try {
-    debuggerLease = acquireElectronDebugger(webContents)
+    debuggerLease = acquireElectronDebugger(webContents, { screencast: true })
   } catch {
     throw new BrowserError(
       'browser_error',
@@ -73,7 +73,9 @@ export async function startBrowserScreencast(
   // Each lane encodes the page at its own budget; the stream's own session serves one of them.
   const lanes = new Set<BrowserScreencastLaneController>()
 
-  const deviceMetrics = createBrowserScreencastDeviceMetrics(webContents, dbg, options)
+  const deviceMetrics = createBrowserScreencastDeviceMetrics(webContents, dbg, options, () => {
+    void reemulateScheduler.reemulate('clamp').catch(() => {})
+  })
   const readZoomFactor = (): number =>
     webContents.isDestroyed() || deviceMetrics.emulatesMobile() ? 1 : webContents.getZoomFactor()
   const viewport = createBrowserScreencastEmulatedViewport({
@@ -115,6 +117,7 @@ export async function startBrowserScreencast(
       enqueue,
       readZoomFactor,
       applyDeviceMetricsOverride: viewport.applyDeviceMetricsOverride,
+      isDeviceMetricsApplied: viewport.isApplied,
       invalidateDeviceMetrics: deviceMetrics.invalidate,
       runExclusiveCapture,
       observeGuestViewSize: viewport.observeGuestViewSize,
@@ -137,8 +140,6 @@ export async function startBrowserScreencast(
     runDebuggerCommandWithTimeout(method, () =>
       sendGuestCdpCommand(webContents, method, params, sessionId)
     )
-  const rootLaneIsFree = (): boolean =>
-    !Array.from(lanes).some((lane) => lane.cdpSessionId === undefined)
   const openLane = async (
     budget: BrowserScreencastFrameBudget,
     viewers: BrowserScreencastLaneViewers
@@ -148,11 +149,11 @@ export async function startBrowserScreencast(
       if (closed || stopping) {
         throw new BrowserError('browser_error', 'Browser stream ended.')
       }
-      const cdpSessionId = rootLaneIsFree()
-        ? undefined
-        : await attachOrcaPageSession(webContents, (method, params, sessionId) =>
+      const cdpSessionId = [...lanes].some((lane) => lane.cdpSessionId === undefined)
+        ? await attachOrcaPageSession(webContents, (method, params, sessionId) =>
             sendGuestCdpCommand(webContents, method, params, sessionId)
           )
+        : undefined
       if (cdpSessionId !== undefined && (closed || stopping)) {
         // Stop already ended the lanes it knew of; this session would outlive the stream.
         await detachOrcaPageSession(webContents, sendPageCommand, cdpSessionId)
@@ -184,8 +185,12 @@ export async function startBrowserScreencast(
     getActiveLanes: () => Array.from(lanes).filter((lane) => !lane.isStopped())
   })
 
+  const stopWatchingHostScale = options.watchHostDeviceScaleFactor?.(
+    () => void reemulateScheduler.reemulate('clamp').catch(() => {})
+  )
   const firstLane = createLane(undefined, options, {
     onFrame: options.onFrame,
+    onLaneError: options.onLaneError,
     isViewerBacklogged: options.isViewerBacklogged
   })
   const handlePageEvent = createBrowserScreencastPageEventHandler({
@@ -219,6 +224,10 @@ export async function startBrowserScreencast(
     }
     if (!sessionId) {
       handlePageEvent(method, params)
+      // A live frame can cancel the navigation snapshot before the new document's viewport is read.
+      if (method === 'Page.loadEventFired' && options.mobile && options.fitMobileViewport) {
+        void reemulateScheduler.reemulate('clamp').catch(() => {})
+      }
     }
   }
 
@@ -235,6 +244,7 @@ export async function startBrowserScreencast(
     dbg.removeListener('detach', handleDetach as never)
     deviceMetrics.dispose()
     stopWatchingDialogs()
+    stopWatchingHostScale?.()
     debuggerLease?.release()
     debuggerLease = null
     // Release after the debugger lease and wait for preset restoration before allowing a replacement stream.

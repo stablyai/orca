@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { emptyCodexAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
+import {
+  readCodexAccountsIfSwitched,
+  selectCodexProviderAccount
+} from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { useProviderAccountList } from './use-provider-account-list'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -59,12 +62,12 @@ export function useCodexSwitcherController(
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const refreshCodexRateLimitsForTarget = appStoreActions.refreshCodexRateLimitsForTarget
   const fetchInactiveCodexAccountUsage = appStoreActions.fetchInactiveCodexAccountUsage
-  const settings = useAppStore((s) => getCodexSwitcherSettings(s.settings))
+  const settings = useAppStoreKey('settings', (settings) => getCodexSwitcherSettings(settings))
   const { target: runtimeTarget, wslHostDistro } = owner
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
-  const runtimeEnvironments = useAppStore((s) =>
-    hasActiveRuntimeEnvironment ? s.runtimeEnvironments : null
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    hasActiveRuntimeEnvironment ? runtimeEnvironments : null
   )
   const providerAccountHostLabel = hasActiveRuntimeEnvironment
     ? (runtimeEnvironments?.find((environment) => environment.id === activeRuntimeEnvironmentId)
@@ -76,7 +79,9 @@ export function useCodexSwitcherController(
     getWindowsTerminalCapabilityOwnerKey(activeRuntimeEnvironmentId),
     runtimeTarget
   )
-  const codexAccountSyncKey = useAppStore((s) => getCodexAccountSyncKey(s.settings))
+  const codexAccountSyncKey = useAppStoreKey('settings', (settings) =>
+    getCodexAccountSyncKey(settings)
+  )
   const {
     accounts,
     setAccounts,
@@ -129,7 +134,13 @@ export function useCodexSwitcherController(
         accountId,
         runtime: target.runtime,
         wslDistro: target.wslDistro
-      })
+      }).catch((error: unknown) =>
+        readCodexAccountsIfSwitched(
+          runtimeTarget,
+          error,
+          (accounts) => getCodexStatusActiveId(accounts, target) !== previousActiveAccountId
+        )
+      )
       recordFeatureInteraction('codex-account-switching')
       setAccounts(next)
       // Why: remote selections live on the server; local GlobalSettings are untouched, so refetching is pure churn.

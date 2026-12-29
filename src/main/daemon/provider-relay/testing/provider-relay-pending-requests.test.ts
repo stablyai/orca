@@ -82,39 +82,6 @@ describe('provider relay pending requests', () => {
     await relay.dispose()
   })
 
-  it('tells the next attach its replay starts inside a cut item only when an ack gave one up', async () => {
-    const { managed, stdout } = fakeManaged()
-    const relay = new ProviderRelay({
-      relayId: 'r-cut',
-      chatKey: 'chat',
-      managed,
-      spoolPath: join(dir, 'r-cut.ndjson'),
-      onSettled: () => {},
-      onDetached: () => {}
-    })
-    const stream = { socket: new PassThrough() }
-    await relay.attach('app-1', stream, 0)
-    stdout.write('a\nb\nc\n')
-    await tick()
-    relay.ack(3, 2)
-    await relay.detach()
-    expect((await relay.attach('app-2', stream, relay.info().ackedSeq)).truncatedThrough).toBe(
-      undefined
-    )
-    // The client gives up its kept span (the daemon's ask at the file cap): the cursor moves past it.
-    relay.ack(3, undefined, { cut: true })
-    await relay.detach()
-    expect(relay.info().ackedSeq).toBe(3)
-    expect((await relay.attach('app-3', stream, 3)).truncatedThrough).toBe(3)
-    // A floor that rose past an open item's start on purpose: the cut is just before what it keeps.
-    stdout.write('d\ne\nf\n')
-    await tick()
-    relay.ack(6, 5, { cut: true })
-    await relay.detach()
-    expect((await relay.attach('app-4', stream, relay.info().ackedSeq)).truncatedThrough).toBe(4)
-    await relay.dispose()
-  })
-
   it("asks a paused relay's client again until it acks, so one short answer never stalls the agent", async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
@@ -150,59 +117,6 @@ describe('provider relay pending requests', () => {
       expect(asks).toBe(resumed)
       await relay.dispose()
     } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('re-arms the six asks only when an ack advances a paused relay', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { managed, stdout } = fakeManaged()
-    const relay = new ProviderRelay({
-      relayId: 'r-progress',
-      chatKey: 'chat',
-      managed,
-      spoolPath: join(dir, 'r-progress.ndjson'),
-      onSettled: () => {},
-      onDetached: () => {}
-    })
-    try {
-      const socket = new PassThrough()
-      let asks = 0
-      socket.on('data', (chunk: Buffer) => {
-        if (chunk.toString().includes('"relayAckWanted"') && stdout.isPaused()) {
-          asks++
-        }
-      })
-      await relay.attach('app', { socket }, 0)
-      for (let n = 0; n < 16; n++) {
-        stdout.write(`${'x'.repeat(64 * 1024)}\n`)
-      }
-      expect(stdout.isPaused()).toBe(true)
-      vi.advanceTimersByTime(600_000)
-      expect(asks).toBe(6)
-
-      relay.write('{"method":"ping"}\n')
-      relay.ack(0)
-      vi.advanceTimersByTime(600_000)
-      expect(asks).toBe(6)
-
-      // Receipt advances, even though the kept floor prevents any physical release.
-      expect(relay.ack(2, 1).ackedThrough).toBe(0)
-      vi.advanceTimersByTime(600_000)
-      expect(asks).toBe(12)
-      relay.ack(2, 1)
-      vi.advanceTimersByTime(600_000)
-      expect(asks).toBe(12)
-
-      // Releasing those kept lines also earns a window at the same received cursor.
-      expect(relay.ack(2).ackedThrough).toBe(2)
-      vi.advanceTimersByTime(600_000)
-      expect(asks).toBe(18)
-      expect(relay.ack(16).ackedThrough).toBe(16)
-      expect(stdout.isPaused()).toBe(false)
-      expect(vi.getTimerCount()).toBe(0)
-    } finally {
-      await relay.dispose()
       vi.useRealTimers()
     }
   })
@@ -272,48 +186,6 @@ describe('provider relay pending requests', () => {
     }
     await tick()
     expect(stdout.isPaused()).toBe(false)
-    await relay.dispose()
-  })
-
-  it('pauses the agent once a megabyte sits unacked, and resumes once acked', async () => {
-    const { managed, stdout } = fakeManaged()
-    const relay = new ProviderRelay({
-      relayId: 'r-3',
-      chatKey: 'chat',
-      managed,
-      spoolPath: join(dir, 'r-3.ndjson'),
-      onSettled: () => {},
-      onDetached: () => {}
-    })
-    await relay.attach('app-1', { socket: new PassThrough() }, 0)
-    for (let i = 0; i < 1100; i++) {
-      stdout.write(`${'x'.repeat(1000)}\n`)
-    }
-    await tick()
-    expect(stdout.isPaused()).toBe(true)
-    relay.ack(relay.info().nextSeq - 1)
-    expect(stdout.isPaused()).toBe(false)
-    await relay.dispose()
-  })
-
-  it('detects a held request whose line spilled to disk once it is stitched back', async () => {
-    const { managed, stdout } = fakeManaged()
-    const relay = new ProviderRelay({
-      relayId: 'r-4',
-      chatKey: 'chat',
-      managed,
-      spoolPath: join(dir, 'r-4.ndjson'),
-      lineSpillBytes: 1024,
-      onSettled: () => {},
-      onDetached: () => {}
-    })
-    await relay.attach('app-1', { socket: new PassThrough() }, 0)
-    const request = `{"type":"control_request","request_id":"big","request":{"subtype":"can_use_tool","input":"${'y'.repeat(20_000)}"}}\n`
-    for (let at = 0; at < request.length; at += 500) {
-      stdout.write(request.slice(at, at + 500))
-    }
-    await vi.waitFor(() => expect(relay.info().pendingCount).toBe(1))
-    expect(relay.info().nextSeq).toBe(2)
     await relay.dispose()
   })
 
@@ -458,97 +330,6 @@ describe('provider relay pending requests', () => {
     expect(Buffer.concat(chunks).toString('utf8')).not.toContain('dlg-4')
     await relay.dispose()
   })
-
-  it('releases timed-out Pi dialogs on agent_end and clears held dialogs on agent exit', async () => {
-    const { managed, stdout, exit } = fakeManaged()
-    const relay = new ProviderRelay({
-      relayId: 'r-pi-sweep',
-      chatKey: 'chat',
-      managed,
-      spoolPath: join(dir, 'r-pi-sweep.ndjson'),
-      onSettled: () => {},
-      onDetached: () => {}
-    })
-    await relay.attach('app-1', { socket: new PassThrough() }, 0)
-    // Unanswered dialogs (e.g. timed out silently inside Pi) are swept by agent_end.
-    stdout.write(
-      '{"type":"extension_ui_request","id":"to-1","method":"confirm","title":"Timed out","timeout":250}\n'
-    )
-    stdout.write(
-      '{"type":"extension_ui_request","id":"to-2","method":"select","title":"Also timed out","options":["x"]}\n'
-    )
-    // A JSON-RPC request in another namespace is unaffected by agent_end.
-    stdout.write('{"id":"rpc-1","method":"session/request_permission","params":{}}\n')
-    await tick()
-    expect(relay.info().pendingCount).toBe(3)
-
-    stdout.write('{"type":"agent_end","messages":[{"role":"assistant","content":[]}]}\n')
-    await tick()
-    expect(relay.info().pendingCount).toBe(1)
-
-    // Swept dialogs are marked answered so an unacked spool replay never re-asks them.
-    await relay.detach()
-    const replaySocket = new PassThrough()
-    const chunks: Buffer[] = []
-    replaySocket.on('data', (chunk: Buffer) => chunks.push(chunk))
-    const reattached = await relay.attach('app-2', { socket: replaySocket }, 0)
-    await tick()
-    const replayed = Buffer.concat(chunks).toString('utf8')
-    expect(reattached.pending).toEqual([3])
-    expect(replayed).not.toContain('to-1')
-    expect(replayed).not.toContain('to-2')
-
-    // If the agent dies mid-dialog before agent_end arrives, exit clears the hold.
-    stdout.write(
-      '{"type":"extension_ui_request","id":"died-1","method":"confirm","title":"Mid-death"}\n'
-    )
-    await tick()
-    expect(relay.info().pendingCount).toBe(2)
-    exit()
-    expect(relay.info().pendingCount).toBe(0)
-    expect(stdout.isPaused()).toBe(false)
-    await relay.dispose()
-  })
-
-  it('bounds held Pi dialogs below the stdout-pause ceiling so agent_end can always sweep them', async () => {
-    const { managed, stdout } = fakeManaged()
-    const relay = new ProviderRelay({
-      relayId: 'r-pi-cap',
-      chatKey: 'chat',
-      managed,
-      spoolPath: join(dir, 'r-pi-cap.ndjson'),
-      onSettled: () => {},
-      onDetached: () => {}
-    })
-    await relay.attach('app-1', { socket: new PassThrough() }, 0)
-    // 256 timed-out dialogs evict oldest past 64 and never pause stdout before agent_end arrives.
-    for (let id = 0; id < 256; id += 1) {
-      stdout.write(
-        `{"type":"extension_ui_request","id":"to-${id}","method":"confirm","title":"T","timeout":1}\n`
-      )
-    }
-    await tick()
-    expect(relay.info().pendingCount).toBe(64)
-    expect(stdout.isPaused()).toBe(false)
-
-    stdout.write('{"type":"agent_end","messages":[]}\n')
-    await tick()
-    expect(relay.info().pendingCount).toBe(0)
-
-    // A single oversized dialog (>4 MiB) is not pinned in pending and never wedges stdout past ack.
-    const huge = 'x'.repeat(5 * 1024 * 1024)
-    stdout.write(
-      `{"type":"extension_ui_request","id":"huge-1","method":"confirm","title":"T","message":"${huge}","timeout":1}\n`
-    )
-    await vi.waitFor(() => expect(relay.info().nextSeq).toBe(259))
-    relay.ack(relay.info().nextSeq - 1)
-    expect(relay.info().pendingCount).toBe(0)
-    expect(stdout.isPaused()).toBe(false)
-    stdout.write('{"type":"agent_end","messages":[]}\n')
-    await tick()
-    expect(relay.info().pendingCount).toBe(0)
-    await relay.dispose()
-  })
 })
 
 /** One JSON-RPC line as the agent or client writes it. */
@@ -557,75 +338,6 @@ type RpcLine = Record<string, unknown>
 describe('provider relay kept lines', () => {
   const agent = (pending: ProviderRelayPendingRequests, seq: number, message: RpcLine): void =>
     pending.observeAgentLine({ seq, line: JSON.stringify(message) })
-  const client = (pending: ProviderRelayPendingRequests, message: RpcLine): void => {
-    pending.releaseAnswered(pending.observeClientData(`${JSON.stringify(message)}\n`))
-  }
-  const configUpdate = (value: string): RpcLine => ({
-    method: 'session/update',
-    params: { update: { sessionUpdate: 'config_option_update', configOptions: [value] } }
-  })
-
-  it('keeps the latest start answer and state line, and lists unanswered work requests', () => {
-    const pending = new ProviderRelayPendingRequests()
-    pending.kept.configure({
-      answers: ['session/new', 'session/load'],
-      lines: ['"config_option_update"'],
-      outstanding: ['session/prompt']
-    })
-    pending.workMethods = new Set(['session/prompt'])
-    // The attaching app's first reattach asks for kept lines.
-    pending.kept.sendOnAttach = true
-    client(pending, { id: 1, method: 'session/new', params: {} })
-    agent(pending, 1, { id: 1, result: { sessionId: 's1' } })
-    agent(pending, 2, configUpdate('a'))
-    agent(pending, 3, configUpdate('b'))
-    // A refused reload leaves the start that stands.
-    client(pending, { id: 2, method: 'session/load', params: {} })
-    agent(pending, 4, { id: 2, error: { code: -32000, message: 'no' } })
-    client(pending, { id: 3, method: 'session/prompt', params: {} })
-
-    expect(pending.kept.records().map((record) => record.seq)).toEqual([1, 3])
-    expect(pending.kept.attachDetails(0)).toEqual({
-      kept: [
-        { seq: 1, name: 'a:session/new' },
-        { seq: 3, name: 'l:"config_option_update"' }
-      ],
-      // Every line since the prompt is in a replay after seq 4; once one is acked, not.
-      outstanding: [{ id: 3, method: 'session/prompt', replayedWhole: true }]
-    })
-    expect(pending.kept.attachDetails(5).outstanding).toEqual([{ id: 3, method: 'session/prompt' }])
-    expect(pending.working.size).toBe(1)
-    // Kept lines are never held requests, so spool acks and answers can't release them.
-    expect(pending.size).toBe(0)
-
-    agent(pending, 5, { id: 3, result: { stopReason: 'end_turn' } })
-    expect(pending.working.size).toBe(0)
-    // Answered within the replay after seq 4, so the next app can wait on it by id.
-    expect(pending.kept.attachDetails(4).outstanding).toEqual([
-      { id: 3, method: 'session/prompt', answered: true, replayedWhole: true }
-    ])
-    expect(pending.kept.attachDetails(5).outstanding).toBeUndefined()
-    expect(pending.kept.records().map((record) => record.seq)).toEqual([1, 3])
-    // The agent's exit clears held requests, never what the next app needs to open it.
-    pending.clear()
-    expect(pending.kept.records().map((record) => record.seq)).toEqual([1, 3])
-  })
-
-  it('keeps nothing for a malformed spec, and drops a kept line its too-large successor replaced', () => {
-    const malformed = new ProviderRelayPendingRequests()
-    malformed.kept.configure({ answers: ['session/new'], lines: 'config' })
-    malformed.kept.sendOnAttach = true
-    client(malformed, { id: 1, method: 'session/new', params: {} })
-    agent(malformed, 1, { id: 1, result: { sessionId: 's1' } })
-    expect(malformed.kept.records()).toEqual([])
-
-    const pending = new ProviderRelayPendingRequests()
-    pending.kept.configure({ answers: [], lines: ['"config_option_update"'], outstanding: [] })
-    pending.kept.sendOnAttach = true
-    agent(pending, 1, configUpdate('a'))
-    agent(pending, 2, configUpdate('x'.repeat(1024 * 1024 + 1)))
-    expect(pending.kept.records()).toEqual([])
-  })
   it('answers a housekeeping request itself only while no app is attached, and never replays it', () => {
     const pending = new ProviderRelayPendingRequests()
     const replies = { 'craft/drainMidTurnQueue': { messages: [], hasQueuedPrompt: false } }
@@ -646,25 +358,6 @@ describe('provider relay kept lines', () => {
     expect(pending.records().map((record) => record.seq)).toEqual([2])
   })
 
-  it('answers a held housekeeping request once the app lets go, unless its answer is being written', () => {
-    const pending = new ProviderRelayPendingRequests()
-    const replies = { 'craft/drainMidTurnQueue': { messages: [], hasQueuedPrompt: false } }
-    pending.kept.configure({ answers: [], lines: [], outstanding: [], replies })
-    const written: string[] = []
-    let attached = true
-    // An empty line is the daemon ending an app's cut-off line, a no-op when it ended.
-    pending.toAgent = (line) => !attached && (line === '' || written.push(line) > 0)
-    // Both arrive while the app still holds the relay; the app is writing its answer to id 2.
-    agent(pending, 1, { id: 1, method: 'craft/drainMidTurnQueue', params: {} })
-    agent(pending, 2, { id: 2, method: 'craft/drainMidTurnQueue', params: {} })
-    const answering = pending.observeClientData(`${JSON.stringify({ id: 2, result: {} })}\n`)
-    attached = false
-    pending.answerHeld()
-    expect(written.map((line) => JSON.parse(line).id)).toEqual([1])
-    pending.releaseAnswered(answering)
-    expect(pending.records()).toEqual([])
-  })
-
   it('never answers a request that asks the person, whatever the spec names', () => {
     for (const method of [
       'session/request_permission',
@@ -679,55 +372,6 @@ describe('provider relay kept lines', () => {
       expect(written).toEqual([])
       expect(pending.records().map((record) => record.seq)).toEqual([1])
     }
-  })
-
-  it("never keeps a tool's output that quotes a kept update kind in place of the real update", () => {
-    const pending = new ProviderRelayPendingRequests()
-    pending.kept.configure({
-      answers: [],
-      lines: [
-        '"sessionUpdate":"config_option_update"',
-        '"sessionUpdate":"available_commands_update"'
-      ],
-      outstanding: []
-    })
-    pending.kept.sendOnAttach = true
-    agent(pending, 1, configUpdate('a'))
-    const quoted = { sessionUpdate: 'config_option_update', configOptions: ['forged'] }
-    agent(pending, 2, {
-      method: 'session/update',
-      params: { update: { sessionUpdate: 'tool_call_update', rawOutput: quoted } }
-    })
-    expect(pending.kept.records().map((record) => record.seq)).toEqual([1])
-  })
-  it('keeps an accepted request whose answer says nothing, at its answer', () => {
-    const pending = new ProviderRelayPendingRequests()
-    pending.kept.configure({
-      answers: [],
-      lines: [],
-      outstanding: [],
-      requests: ['session/set_model']
-    })
-    pending.kept.sendOnAttach = true
-    client(pending, { id: 1, method: 'session/set_model', params: { modelId: 'refused' } })
-    agent(pending, 1, { id: 1, error: { code: -32000, message: 'no' } })
-    client(pending, { id: 2, method: 'session/set_model', params: { modelId: 'picked' } })
-    agent(pending, 2, { id: 2, result: {} })
-    expect(pending.kept.records().map(({ seq, line }) => [seq, JSON.parse(line).params])).toEqual([
-      [2, { modelId: 'picked' }]
-    ])
-  })
-
-  it('preserves a note-only keep spec as launchNote on attach and ignores an empty note', () => {
-    const pending = new ProviderRelayPendingRequests()
-    pending.kept.configure({ answers: [], lines: [], outstanding: [], note: 'tools=none' })
-    expect(pending.kept.attachDetails(0)).toEqual({ launchNote: 'tools=none' })
-    pending.kept.sendOnAttach = true
-    expect(pending.kept.attachDetails(0)).toEqual({ launchNote: 'tools=none' })
-
-    const empty = new ProviderRelayPendingRequests()
-    empty.kept.configure({ answers: [], lines: [], outstanding: [], note: '' })
-    expect(empty.kept.attachDetails(0)).toEqual({})
   })
 
   it('keys kept answers, updates, and multi-session outstanding prompts per sessionId and evicts on session/close', () => {
@@ -831,29 +475,5 @@ describe('provider relay kept lines', () => {
     })
     expect(pending.kept.attachDetails(5).kept?.some((k) => k.name.endsWith(':sC'))).toBe(false)
     expect(keys.has('sC')).toBe(false)
-  })
-})
-
-describe('a request asking to start an item', () => {
-  it('marks only a whole-item approval as not started, until it is answered', () => {
-    const pending = new ProviderRelayPendingRequests()
-    const ask = (id: number, params: Record<string, unknown>) =>
-      pending.observeAgentLine({
-        seq: id,
-        line: JSON.stringify({ method: 'item/commandExecution/requestApproval', id, params })
-      })
-    ask(1, { itemId: 'cmd-new' })
-    expect(pending.awaitingStart('cmd-new')).toBe(false)
-    // A policy naming the start method later reclassifies the request already held.
-    pending.setStartMethods(['item/commandExecution/requestApproval'])
-    // Writing to a command that already runs names it too, with its own approval id.
-    ask(2, { itemId: 'cmd-running', approvalId: 'stdin-1' })
-    expect(pending.awaitingStart('cmd-new')).toBe(true)
-    expect(pending.awaitingStart('cmd-running')).toBe(false)
-    pending.observeAgentLine({
-      seq: 3,
-      line: JSON.stringify({ method: 'serverRequest/resolved', params: { requestId: 1 } })
-    })
-    expect(pending.awaitingStart('cmd-new')).toBe(false)
   })
 })

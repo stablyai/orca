@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -85,7 +86,7 @@ function mayDeleteMore(current: WorkspaceCleanupRules, next: WorkspaceCleanupRul
 export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const savedRules = useAppStore((state) => state.settings?.workspaceCleanupPolicy)
+  const savedRules = useAppStoreKey('settings', (settings) => settings?.workspaceCleanupPolicy)
   const current = useMemo(() => normalizeWorkspaceCleanupRules(savedRules), [savedRules])
   const [draft, setDraft] = useState<Draft>({ enabled: {} })
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())

@@ -50,7 +50,7 @@ export function createNormalizedAiVaultScopeCwdMatcher(
       return false
     }
     const normalized = cwd
-    const namespace = filePath ? sessionFileExecutionNamespace(filePath) : 'native'
+    let namespace: string | undefined
     return matchers.some(({ direct, wsl, linux, mounted }) => {
       if (direct(normalized)) {
         return true
@@ -59,9 +59,14 @@ export function createNormalizedAiVaultScopeCwdMatcher(
         return false
       }
       // Mounted host drives are shared; Linux home paths require distro proof.
-      return mounted
-        ? mounted(normalizeRuntimePathForComparison(toWindowsWslPath(cwd, wsl.distro)))
-        : namespace === `wsl:${wsl.distro.toLowerCase()}` && Boolean(linux?.(normalized))
+      if (mounted) {
+        return mounted(normalizeRuntimePathForComparison(toWindowsWslPath(cwd, wsl.distro)))
+      }
+      if (!linux?.(normalized)) {
+        return false
+      }
+      namespace ??= filePath ? sessionFileExecutionNamespace(filePath) : 'native'
+      return namespace === `wsl:${wsl.distro.toLowerCase()}`
     })
   }
 }

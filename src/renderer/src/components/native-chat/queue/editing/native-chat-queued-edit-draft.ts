@@ -4,8 +4,8 @@ import {
   releaseNativeChatReplyScope,
   restoreNativeChatReplyTarget,
   setNativeChatReplyTarget
-} from '../../composer/reply/native-chat-reply-target'
-import { withNativeChatReplyContext } from '../../composer/reply/native-chat-reply-quote'
+} from '@/store/native-chat/replies/native-chat-reply-target'
+import { withNativeChatReplyContext } from '@/store/native-chat/replies/native-chat-reply-quote'
 import { nativeChatQuotedPromptDocument } from './native-chat-queued-edit-quote'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { withoutImageReference } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
@@ -25,26 +25,26 @@ import {
   promptTextContent,
   seedPromptSkillReferences,
   withoutImageReferenceNodes
-} from '../../composer/editor/native-chat-prompt-document-text'
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import {
   appendToNativeChatComposerDraft,
   openNativeChatEditDraft,
   readNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   redirectNativeChatEditDraft,
   closeNativeChatEditDraft
-} from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   clearNativeChatPendingAttachments,
   moveNativeChatPendingAttachments,
   nativeChatPendingAttachmentSnapshot
-} from '../../attachments/chips/native-chat-pending-attachment-cache'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import {
   nativeChatPastedTextOperations,
   NATIVE_CHAT_PASTED_TEXT_TOKEN,
   nativeChatPastedTextId
-} from '../../paste/native-chat-pasted-text-reference'
+} from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 import {
   nativeChatPastedTextAdmission,
   resolveNativeChatPastedText
@@ -53,7 +53,7 @@ import { nativeChatQueuedEditValueKey, sameQueuedEditImage } from './native-chat
 import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
-} from '../../drafts/native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 export type NativeChatQueuedEditDraft = {
   scopeKey: string

@@ -59,13 +59,13 @@ export async function resolveRuntimeGitHubWorktreeBase(
       localGitOptions: localGhOptions,
       gitExec
     })
-  const fetchRemoteTrackingRef = (remote: string, branch: string): Promise<void> =>
-    fetchPrHeadTrackingRef(repo, remote, branch, { localGitExecOptions })
-  const fetchPullRequestHeadRef = (remote: string, prNumber: number): Promise<string> =>
-    fetchGitHubPullRequestHeadRef(repo, remote, prNumber, {
+  const fetchRemoteTrackingRef = (remote: string, branch: string, targetBranch: string) =>
+    fetchPrHeadTrackingRef(repo, remote, branch, targetBranch, { localGitExecOptions })
+  const fetchPullRequestHeadRef = (remote: string, prNumber: number, targetBranch: string) =>
+    fetchGitHubPullRequestHeadRef(repo, remote, prNumber, targetBranch, {
       localGitExecOptions
     })
-  // A paired client's push-target ensure asks unprompted; it must not start a stopped distro (E9).
+  // A paired client's push-target ensure asks unprompted; it must not start a stopped distro.
   return resolvePrStartPointUnlessWslStopped(
     { path: repo.path, wslDistro: localGitExecOptions.wslDistro },
     { wakeWslDistro: args.wakeWslDistro },

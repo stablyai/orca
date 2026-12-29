@@ -8,7 +8,7 @@ import type {
 import type { Automation } from '../automations/automation-definition'
 import type { AutomationRun } from '../automations/history/automation-run'
 import type { Bot } from '../bot-types'
-import type { BotShareStore } from '../bots/bot-share-store'
+import type { BotShareStore } from '../bots/sharing/bot-share-store'
 import type { MigrationUnsupportedPtyEntry } from '../agent-status/contracts/agent-status-ipc-payload'
 import type { FeatureInteractionTelemetryBucketState } from '../feature-education/interactions/feature-interactions'
 import type { CodexResetCreditAttemptLedger } from '../agent-accounts/codex/codex-reset-credit-attempt-ledger'
@@ -126,6 +126,8 @@ export type PersistedState = {
   bots?: Bot[]
   /** Bots on agents an older build cannot read, kept apart so a rollback's save leaves them be. */
   botsNewerAgents?: Bot[]
+  /** Original records that failed validation. Only a later successful parse can make them live. */
+  botsUnreadable?: unknown[]
   /** Ids of `bots` and `botsNewerAgents` in the order saved, which the two lists alone lose. */
   botOrder?: string[]
   /** Each agent's shares by agent id, kept off its record (`bot-share-store.ts`). */
