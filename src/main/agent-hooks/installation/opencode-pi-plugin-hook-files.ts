@@ -111,9 +111,10 @@ async function scanPlugins(locations: PluginHookLocations, remove: boolean) {
       results.push(entry)
     }
   }
-  for (const [agent, file] of Object.entries(openCodePlugins)) {
+  for (const agent of ['opencode', 'opencode2'] as const) {
+    const file = openCodePlugins[agent]
     const paths = openCodeConfigDirs.flatMap((dir) => openCodeCandidates(dir, file))
-    await scan(agent as PluginHookAgent, paths, OPENCODE_MARKER)
+    await scan(agent, paths, OPENCODE_MARKER)
   }
   for (const { agent, extensionDirs } of piAgentDirs) {
     const paths = extensionDirs.flatMap((dir) => PI_EXTENSION_FILES.map((file) => join(dir, file)))

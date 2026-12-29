@@ -22,14 +22,6 @@ function promptLaunch(
   })?.launchCommand
 }
 
-it('leaves Pi drafts for paste unless the local plan carries prefill', () => {
-  const args = { agent: 'pi', platform: 'linux', cmdOverrides: {}, draft: 'hello' } as const
-  expect(buildAgentDraftLaunchPlan(args)).toBeNull()
-  const local = { ...args, piPrefill: true }
-  expect(buildAgentDraftLaunchPlan({ ...local, isRemote: true })).toBeNull()
-  expect(buildAgentDraftLaunchPlan(local)?.env?.ORCA_PI_PREFILL).toBe('hello')
-})
-
 describe('argv prompt separator (#48072)', () => {
   it('ends option parsing so a trailing variadic flag cannot take the prompt', () => {
     expect(promptLaunch('--permission-mode auto --disallowedTools Agent', 'posix')).toBe(

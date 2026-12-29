@@ -1,11 +1,3 @@
-import { getAgentLaunchExecutableName } from '#shared/agent-launch/startup/agent-command-line-intent'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { writeOverlayOpenCodePluginAtomically } from '#shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
-import { isOverlayOpenCodePluginCurrent } from '#shared/agent-launch/plugins/opencode/opencode-installed-plugin'
-import { readOpenCodeInlineConfig } from '../../opencode/opencode-inline-config'
-import { getStatusPluginManagedXdgSource } from '../../opencode/status-hooks/plugin-source/status-plugin-managed-xdg-source'
 import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import { piTitlebarExtensionService as pi } from '../../pi/managed-extensions/titlebar-extension-service'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
@@ -57,32 +49,6 @@ export function captureOpenCodeSourceConfig(
   return { inheritedEnv, directory: isLegacyDirectory(directory) ? undefined : directory }
 }
 
-function addAccountShellPlugin(env: Record<string, string>, agent: string) {
-  const config = readOpenCodeInlineConfig(
-    env.OPENCODE_CONFIG_CONTENT ?? process.env.OPENCODE_CONFIG_CONTENT
-  )
-  if (!config || (config.plugin !== undefined && !Array.isArray(config.plugin))) {
-    return
-  }
-  const dir = join(getAppEnvironment().getPath('userData'), 'orca-opencode-shell')
-  const file = join(dir, 'server.js')
-  const source = [
-    ...getStatusPluginManagedXdgSource(),
-    'const server = async () => ({ "shell.env": async (_, output) => applyManagedDataAccountHostXdgShellEnvOverlay(output.env) });',
-    'async function setup(ctx) { const registration = await registerManagedDataAccountShellXdgHook(ctx.shell); return () => registration?.dispose?.(); }',
-    'export default process.env.ORCA_OPENCODE_PLUGIN_API === "v1" ? server : { id: "orca-opencode-shell", server, setup };'
-  ].join('\n')
-  if (!isOverlayOpenCodePluginCurrent(file, source)) {
-    writeOverlayOpenCodePluginAtomically(file, source)
-  }
-  const api = env.ORCA_OPENCODE_PLUGIN_API ?? (agent === 'opencode2' ? 'v2' : 'v1')
-  const url = pathToFileURL(api === 'v2' ? dir : file).href
-  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({
-    ...config,
-    plugin: [...new Set([...(config.plugin ?? []), url])]
-  })
-}
-
 export function applyOpenCodeStatusPluginEnv(
   id: string,
   env: Record<string, string>,
@@ -124,16 +90,6 @@ export function applyOpenCodeStatusPluginEnv(
     config.inheritedEnv
   )
   delete env.ORCA_OPENCODE_AGENT
-  if (
-    !selected &&
-    !options.isWsl &&
-    env.ORCA_DATA_ACCOUNT_PROVIDER === 'opencode' &&
-    env.ORCA_DATA_ACCOUNT_DATA_HOME &&
-    env.XDG_DATA_HOME === env.ORCA_DATA_ACCOUNT_DATA_HOME
-  ) {
-    addAccountShellPlugin(env, options.launchAgent ?? getAgentLaunchExecutableName(command))
-    return null
-  }
   if (!agent && (!options.pendingPlugins || config.directory)) {
     return null
   }

@@ -216,14 +216,6 @@ export class PiTitlebarExtensionService {
     return path ? { ORCA_OMP_STATUS_EXTENSION: path } : {}
   }
 
-  ompDraftExtension() {
-    const path = join(this.ompFallbackDir(), ORCA_PI_PREFILL_EXTENSION_FILE)
-    const source = withOrcaManagedExtensionMarker(getPiPrefillExtensionSource('omp'))
-    return this.writeManagedExtension(path, source) === 'written'
-      ? { ORCA_OMP_STATUS_EXTENSION: path }
-      : {}
-  }
-
   buildFreshOmpEnv(): Record<string, string> {
     return {
       ORCA_OMP_FRESH_CONFIG: materializeOmpFreshConfig(this.ompFallbackDir())

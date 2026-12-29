@@ -110,7 +110,6 @@ export function createTerminalStartControls(
     },
     {
       ...starts,
-      startupPrompts,
       launchRecords,
       agentTeams: orchestration.claudeAgentTeams,
       agentLaunches: agentLaunches.agentTerminalLaunches,

@@ -261,15 +261,6 @@ export function buildPtyHostEnv(
     delete baseEnv.ORCA_PRIME_AGENT_STATUS_EXTENSION
   }
 
-  if (
-    explicitPiAgentKind === 'omp' &&
-    baseEnv.ORCA_OMP_PREFILL &&
-    (!opts.agentStatusHooksEnabled ||
-      !isTuiAgentEnabled('omp', disabledTuiAgents) ||
-      allowLocalHook?.('omp') === false)
-  ) {
-    Object.assign(baseEnv, piTitlebarExtensionService.ompDraftExtension())
-  }
   if (wslHookRelay) {
     const distro = opts.wslDistro ?? null
     if (explicitPiAgentKind === 'pi') {
