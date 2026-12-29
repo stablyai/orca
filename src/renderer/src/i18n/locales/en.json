@@ -25520,7 +25520,13 @@
       },
       "workerDock": {
         "commandOutputPending": "No output yet.",
+        "commandUnavailable": "Command unavailable",
+        "copy": "Copy",
         "copyCommand": "Copy command",
+        "copyFailed": "Couldn't copy",
+        "loadingCommand": "Loading command",
+        "output": "Output",
+        "preview": "Preview",
         "notNow": "Not now",
         "retry": "Retry",
         "dismiss": "Dismiss",
