@@ -10,6 +10,7 @@ type Relays = {
   reattach: () => Promise<void>
   launch: (home: string) => Promise<void>
   seenRunning: () => Promise<void>
+  checkFails: () => Promise<void>
   bundle: (found: boolean) => void
 }
 
@@ -20,6 +21,14 @@ it.each<[string, string, (relays: Relays) => Promise<void>]>([
     'saved',
     async ({ reattach, seenRunning }) => {
       await reattach()
+      await seenRunning()
+    }
+  ],
+  [
+    'a failed running check, which starts nothing',
+    'saved',
+    async ({ checkFails, seenRunning }) => {
+      await checkFails()
       await seenRunning()
     }
   ],
@@ -50,6 +59,8 @@ it.each<[string, string, (relays: Relays) => Promise<void>]>([
   }
   const installed: string[] = []
   const checks: ((running: boolean) => void)[] = []
+  const deferred: (() => unknown)[] = []
+  const spawnRelay = vi.fn(() => createFakeChild().child)
   let bundleFound = true
   const manager = new WslHookRelayManager({
     platform: () => 'win32',
@@ -62,9 +73,13 @@ it.each<[string, string, (relays: Relays) => Promise<void>]>([
     bridgePtyPresence: { count: () => 1, onChange: () => () => {} },
     pluginSources: () => ({}),
     isDistroRunning: () => new Promise((resolve) => checks.push(resolve)),
+    deferUntilRunning: (_distro, _key, task) => {
+      deferred.push(task)
+      return () => {}
+    },
     warn: () => {},
     reportHookInstall: () => {},
-    spawnRelay: () => createFakeChild().child,
+    spawnRelay,
     waitForSentinel: async () => createFakeGuestTransport(['codex']).transport,
     installHooks: async () => [],
     installCodex: async (codexHome) => {
@@ -75,12 +90,19 @@ it.each<[string, string, (relays: Relays) => Promise<void>]>([
   await manager.ensureForDistro('Ubuntu', 'saved')
   manager.disposeAll({ permanent: false })
   installed.length = 0
+  spawnRelay.mockClear()
   manager.resumeStoppedRelays()
 
   await act({
     reattach: () => manager.ensureForDistro('Ubuntu'),
     launch: (newer) => manager.ensureForDistro('Ubuntu', newer),
+    checkFails: async () => {
+      checks.splice(0).forEach((resolve) => resolve(false))
+      await flush()
+      expect(spawnRelay).not.toHaveBeenCalled()
+    },
     seenRunning: async () => {
+      deferred.splice(0).forEach((task) => task())
       checks.splice(0).forEach((resolve) => resolve(true))
       await flush()
     },
@@ -89,5 +111,6 @@ it.each<[string, string, (relays: Relays) => Promise<void>]>([
   await flush()
 
   expect(installed).toEqual([home])
+  expect(spawnRelay).toHaveBeenCalledOnce()
   manager.disposeAll()
 })

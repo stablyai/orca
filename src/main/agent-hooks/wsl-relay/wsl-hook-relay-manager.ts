@@ -136,14 +136,16 @@ export class WslHookRelayManager {
     if (!distro || this.disposed) {
       return
     }
+    // Before the state check, so concurrent ensures still join one start. A passive restore's env
+    // prep ensures the relay before its hold (#35813): its wsl.exe must not start the distro.
+    const blocked = await this.deps.blockedForExec(distro)
     const key = wslHookRelayStateKey(distro)
+    // Read after the wait: hooks may have gone off meanwhile and saved an older home.
     const stopped = this.stoppedByHooksOff.get(key)
     if (stopped && requestedCodexHomePath) {
       stopped.codexHomePath = requestedCodexHomePath
     }
-    // Before the state check, so concurrent ensures still join one start. A passive restore's env
-    // prep ensures the relay before its hold (#35813): its wsl.exe must not start the distro.
-    if ((await this.deps.blockedForExec(distro)) || this.disposed) {
+    if (blocked || this.disposed) {
       return
     }
     this.idle.restoreParked(distro)
@@ -202,10 +204,7 @@ export class WslHookRelayManager {
       piAgentDir: existing?.piAgentDir,
       ompStatusExtension: existing?.ompStatusExtension,
       launchKinds: new Set(existing?.launchKinds ?? (launchKind ? [launchKind] : [])),
-      codexHomePath:
-        requestedCodexHomePath ??
-        this.stoppedByHooksOff.get(key)?.codexHomePath ??
-        existing?.codexHomePath,
+      codexHomePath: requestedCodexHomePath ?? stopped?.codexHomePath ?? existing?.codexHomePath,
       cooldownUntil: 0
     }
     this.states.set(key, state)
