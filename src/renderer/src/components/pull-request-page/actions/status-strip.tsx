@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
+import { getCheckCounts } from '@/components/github/pr-check-counts'
 import {
   getGitHubPRMergeChip,
   resolveGitHubPRMergeState,
@@ -125,13 +126,14 @@ export function PRStatusStrip({
       </>
     )
   } else {
+    const failingCount = getCheckCounts(checks).failing
     const presentation = presentGitHubPRMergeState(actionItem, t)
     const chip = getGitHubPRMergeChip(resolveGitHubPRMergeState(actionItem).kind, actionItem)
-    dotClass = DOT_TONE[brokenCount > 0 ? 'danger' : chip.tone]
+    dotClass = DOT_TONE[failingCount > 0 ? 'danger' : chip.tone]
     label =
-      brokenCount > 0
+      failingCount > 0
         ? t('auto.components.PullRequestPage.statusChecksFailing', '{{count}} checks failing', {
-            count: brokenCount,
+            count: failingCount,
             defaultValue_one: '{{count}} check failing'
           })
         : presentation.label
