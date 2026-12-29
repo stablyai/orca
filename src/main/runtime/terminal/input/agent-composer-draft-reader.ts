@@ -1,4 +1,5 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { RuntimeTerminalProjection } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import {
   antigravityComposerHoldsDraft,
@@ -253,7 +254,7 @@ export function verifyDeferredPointerOnProviderScreen(
 
 /** True when a provider snapshot (without a live whole-screen model) shows a user draft in the composer. */
 export function providerVisibleScreenHasComposerDraft(
-  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'> | null,
+  screen: RuntimeTerminalProjection | null,
   agent: TerminalAgent | null,
   isAntigravity: boolean,
   allowProjectedDraft: boolean
@@ -266,6 +267,10 @@ export function providerVisibleScreenHasComposerDraft(
       Boolean(readAntigravityComposerDraftFromLines(screen.lines)) &&
       !hasAntigravityIdleComposerBody(screen.lines)
     )
+  }
+  // A blanked prompt alone cannot rule out one typed glyph under a painted caret.
+  if (agent === 'claude' && screen.claudeSuggestion === 'confirmed' && screen.draft === undefined) {
+    return false
   }
   // Why gate projected draft on driving input: the painted composer can hold a Claude dim
   // suggestion on an untouched reattached pane (#38015).

@@ -35,6 +35,14 @@ it.each<{
   { agent: 'claude', holds: 'typed text', idleScreen: claude('/hel'), pastes: false },
   {
     agent: 'claude',
+    holds: 'a literal placeholder after Ctrl+A in a colored composer',
+    idleScreen: claude(
+      `\x1b[?25l${rightOfCursor('\x1b[7mT\x1b[27mry "fix lint errors"')}\x1b[38;5;245m`
+    ),
+    pastes: false
+  },
+  {
+    agent: 'claude',
     holds: 'a parked paste',
     idleScreen: claude('[Pasted text #1 +20 lines]'),
     pastes: false
