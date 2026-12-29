@@ -37,11 +37,11 @@ export function hideNativeChatCardKind(
               {settingsGroup === 'behavior'
                 ? translate(
                     'components.native-chat.cardKindHidden.behaviorSettingsLink',
-                    'Settings > Chat UI > Behavior'
+                    'Settings > Chat & voice > Chat UI > Behavior'
                   )
                 : translate(
                     'components.native-chat.cardKindHidden.settingsLink',
-                    'Settings > Chat UI > Turn activity'
+                    'Settings > Chat & voice > Chat UI > Turn activity'
                   )}
             </button>
           </p>
@@ -54,11 +54,11 @@ export function hideNativeChatCardKind(
         settingsGroup === 'behavior'
           ? translate(
               'components.native-chat.cardKindHidden.behaviorFailed',
-              "Couldn't save that. You can turn it off in Settings > Chat UI > Behavior."
+              "Couldn't save that. You can turn it off in Settings > Chat & voice > Chat UI > Behavior."
             )
           : translate(
               'components.native-chat.cardKindHidden.failed',
-              "Couldn't save that. You can turn it off in Settings > Chat UI > Turn activity."
+              "Couldn't save that. You can turn it off in Settings > Chat & voice > Chat UI > Turn activity."
             )
       )
   )
