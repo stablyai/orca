@@ -197,8 +197,13 @@ export function useGitLabDetailsEditing(
           setLabelDraft('')
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
         }
-      } else if (mountedRef.current) {
-        toast.error(codeHostErrorText(res))
+      } else {
+        if (res.bodyNotSent) {
+          editStart.unconfirmedUpdates = { ...updates, body: failedBody, unconfirmedBodies }
+        }
+        if (mountedRef.current) {
+          toast.error(codeHostErrorText(res))
+        }
       }
     } catch (error) {
       if (mountedRef.current) {

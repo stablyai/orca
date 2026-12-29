@@ -316,6 +316,11 @@ export type GitLabMRUpdate = {
   readyForReview?: true
 }
 
+export type GitLabMRUpdateResult =
+  | { ok: true }
+  /** `bodyNotSent`: GitLab cannot hold this body, so a retry need not allow for it; older hosts omit it. */
+  | { ok: false; error: string; bodyNotSent?: true }
+
 // Why: GitLab-native MR list filter replacing GitHub's search-DSL; 'all' maps to no state filter.
 export type MRListState = 'opened' | 'merged' | 'closed' | 'all'
 
