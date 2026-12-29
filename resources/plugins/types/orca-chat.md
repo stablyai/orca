@@ -74,7 +74,10 @@ export default function activate(orca: OrcaWorkerApi) {
         while (!life.signal.aborted) {
           const news = await call(`/events?since=${since}`, life.signal)
           for (const message of (await news.json()) as Message[]) {
-            if (message.from.id === me.id) continue // never the bot's own
+            if (message.from.id === me.id) {
+              since = message.time // never the bot's own
+              continue
+            }
             const isDirect = message.room.direct
             const isNamed = message.text.includes(`@${me.name}`)
             await chat.received({
