@@ -14,6 +14,7 @@ import {
   wslUncDrivePathToWindows,
   wslUncPathSubject
 } from '../../../../shared/file-access/wsl-paths'
+import { isUserWslDistro } from '#shared/wsl-move/wsl-bridge-distro-registration'
 import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-share-path'
 import { wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
@@ -201,6 +202,7 @@ export function wslBridgeOfflineFolderGroupRows(
  * `none`: moves are paused (serve-only or a block), so only Remove is offered.
  * `checking`: the registry's first read hasn't answered whether it is WSL 1.
  * `moving`: a move of the distro runs; a second one would be refused.
+ * `notInstalled`: the registry no longer lists the distro, so no host can run in it.
  * `finishRemoval`: its host's Remove didn't finish, and Move is refused until it does.
  */
 export type WslBridgeOfflineNextStep =
@@ -212,8 +214,19 @@ export type WslBridgeOfflineNextStep =
   | 'noDrivePath'
   | 'none'
   | 'checking'
+  | 'notInstalled'
   | 'moving'
   | 'finishRemoval'
+
+/** Only on a full answer: not for a distro the list leaves out, nor beside an entry without a name yet. */
+export function wslDistroNotInstalled(registry: WslBridgeDistroRegistry, distro: string): boolean {
+  return (
+    registry !== null &&
+    isUserWslDistro(distro) &&
+    !registry.registered.has('') &&
+    !registry.registered.has(wslMoveOrchestratorDistroKey(distro))
+  )
+}
 
 export function wslBridgeOfflineNextStep(args: {
   distro: string
@@ -238,6 +251,9 @@ export function wslBridgeOfflineNextStep(args: {
   }
   if (!args.registry && !args.registryChecked) {
     return 'checking'
+  }
+  if (wslDistroNotInstalled(args.registry, args.distro)) {
+    return 'notInstalled'
   }
   if (args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro))) {
     return 'convert'
