@@ -24,6 +24,7 @@ import {
   WorkItemDetails,
   WorkItemsList
 } from '../../../../../../shared/rpc-contract/source-control/gitlab-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const GITLAB_METHODS = [
   defineMethod({
@@ -102,7 +103,8 @@ export const GITLAB_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: GitLabRateLimit,
-    handler: async (params, { runtime }) => runtime.getGitLabRateLimit(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.rateLimit']> =>
+      runtime.getGitLabRateLimit(params)
   }),
   defineMethod({
     name: 'gitlab.listLabels',

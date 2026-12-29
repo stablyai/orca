@@ -8,7 +8,7 @@ export type TeamsSetupStep =
   | { kind: 'failed'; code: string }
   /** Nothing begun: the name and picture, then Microsoft's sign-in. */
   | { kind: 'prepare' }
-  | { kind: 'sign-in' }
+  | { kind: 'sign-in'; allowUrl?: string }
   | { kind: 'sign-in-failed'; code: string }
   | { kind: 'company'; company: ConnectorBotTeamsCompany }
 
@@ -19,7 +19,7 @@ export function teamsSetupStep(
   companyId: string | null
 ): TeamsSetupStep {
   if (signIn.status === 'waiting') {
-    return { kind: 'sign-in' }
+    return { kind: 'sign-in', allowUrl: signIn.allowUrl }
   }
   if (signIn.status === 'failed') {
     return { kind: 'sign-in-failed', code: signIn.error }

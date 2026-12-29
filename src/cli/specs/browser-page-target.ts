@@ -65,11 +65,27 @@ export function withBrowserPageTarget(specs: CommandSpec[]): CommandSpec[] {
       return spec
     }
     return {
-      ...spec,
+      path: spec.path,
+      aliases: spec.aliases,
+      retiredPaths: spec.retiredPaths,
+      argumentMode: spec.argumentMode,
+      destructive: spec.destructive,
+      hidden: spec.hidden,
+      summary: spec.summary,
+      rootHelp: spec.rootHelp,
+      usage: spec.usage,
+      allowedFlags: EXPECT_URL_COMMANDS.has(path)
+        ? [...spec.allowedFlags, 'expect-url']
+        : spec.allowedFlags,
+      repeatableFlags: spec.repeatableFlags,
+      booleanFlags: spec.booleanFlags,
+      valueFlags: spec.valueFlags,
+      positionalArgs: spec.positionalArgs,
+      variadicPositional: spec.variadicPositional,
+      examples: spec.examples,
+      notes: spec.notes,
       browserPageTarget: true,
-      ...(EXPECT_URL_COMMANDS.has(path)
-        ? { allowedFlags: [...spec.allowedFlags, 'expect-url'] }
-        : {})
+      identityFlagRoles: spec.identityFlagRoles
     }
   })
 }
