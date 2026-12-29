@@ -34,12 +34,15 @@ export function useVisibleThreadReviews(
       }
       publish([...ids])
     }
+    const observer = new ResizeObserver(update)
+    scrollers.forEach((area) => observer.observe(area))
     update()
     const stopVisibility = installWorktreeVisibleRefreshVisibilityListener(update)
     const stopScrolls = scrollers.map((area) =>
       installVisibleReviewCardScrollListener(area, update)
     )
     return () => {
+      observer.disconnect()
       stopVisibility()
       stopScrolls.forEach((stop) => stop())
     }

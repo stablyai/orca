@@ -14,14 +14,18 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 
-type HomePermissionRuntime = Pick<
-  OrcaRuntimeService,
-  'bots' | 'getExistingOrchestrationDbForReceipts' | 'requireStore'
-> &
-  ChatHostRuntime
+type HomePermissionRuntime = {
+  parts: {
+    bots: Pick<RuntimeBotsPart, 'records'>
+    host: Pick<RuntimeHostPart, 'requireStore'>
+    orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDbForReceipts'>
+  }
+} & ChatHostRuntime
 
 const permissionSyncQueues = new Map<string, Promise<void>>()
 const defaultPassQueue = new Map<string, Promise<void>>()
@@ -29,7 +33,7 @@ const defaultPassQueue = new Map<string, Promise<void>>()
 const syncRequests = new Map<string, number>()
 
 function botById(
-  bots: Pick<HomePermissionRuntime['bots'], 'list'>,
+  bots: Pick<HomePermissionRuntime['parts']['bots']['records'], 'list'>,
   botId: string
 ): Bot | undefined {
   return createBotLookupIndex(() => bots.list()).byId(botId)
@@ -41,7 +45,7 @@ function botById(
 export function syncBotHomePermission(runtime: HomePermissionRuntime, botId: string) {
   syncRequests.set(botId, (syncRequests.get(botId) ?? 0) + 1)
   return runKeyedSerializedOperation(permissionSyncQueues, botId, async () => {
-    const bot = botById(runtime.bots, botId)
+    const bot = botById(runtime.parts.bots.records, botId)
     if (!bot) {
       return
     }
@@ -74,7 +78,7 @@ async function applyBotPermission(
     ...(groupLookup.readable ? { activeGroupSessionIds: groupSessionIds } : {})
   }
   try {
-    const settings = bot.permissionMode ? null : runtime.requireStore().getSettings()
+    const settings = bot.permissionMode ? null : runtime.parts.host.requireStore().getSettings()
     const host: StructuredAgentSessionHost | null = followOnly
       ? getStructuredAgentSessionHost()
       : await (await import('../hosts/bot-structured-host')).requireStructuredHost(runtime)
@@ -143,11 +147,11 @@ async function applyBotPermission(
 }
 
 async function saveFollowed(
-  runtime: Pick<HomePermissionRuntime, 'bots'>,
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   changes: ReadonlyMap<string, BotHomeFollowChanges>
 ): Promise<void> {
   try {
-    await runtime.bots.setHomePermissionFollowed(changes)
+    await runtime.parts.bots.records.setHomePermissionFollowed(changes)
   } catch (error: unknown) {
     console.warn('[bots] could not record the Home chats and seats permission', error)
   }
@@ -162,9 +166,9 @@ export type NewBotGroupSeatPermissions = {
 
 /** Default bots' new seats record the mode each started on, as a new Home does, so they follow the
  *  default; one left unrecorded is adopted conservatively by the next pass. Never throws. */
-export function newBotGroupSeatPermissions(
-  runtime: Pick<HomePermissionRuntime, 'bots'>
-): NewBotGroupSeatPermissions {
+export function newBotGroupSeatPermissions(runtime: {
+  parts: { bots: Pick<RuntimeBotsPart, 'records'> }
+}): NewBotGroupSeatPermissions {
   const modes = new Map<string, BotHomeFollowChanges>()
   return {
     record(bot, sessionId) {
@@ -242,7 +246,10 @@ async function setChatMode(
 
 /** A Default bot's Home or seat picked in that chat, by anyone but the bot's own sync, keeps that mode. */
 export function noteBotPermissionPicked(
-  bots: Pick<HomePermissionRuntime['bots'], 'list' | 'setHomePermissionFollowed'>,
+  bots: Pick<
+    HomePermissionRuntime['parts']['bots']['records'],
+    'list' | 'setHomePermissionFollowed'
+  >,
   sessionId: string,
   callerKey: string,
   resolveGroupMemberBotId: (sessionId: string) => string | undefined
@@ -290,7 +297,7 @@ export function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): P
 }
 
 async function defaultPass(runtime: HomePermissionRuntime): Promise<void> {
-  const defaults = runtime.bots.list().filter((bot) => !bot.permissionMode)
+  const defaults = runtime.parts.bots.records.list().filter((bot) => !bot.permissionMode)
   if (defaults.length === 0) {
     return
   }
@@ -300,7 +307,7 @@ async function defaultPass(runtime: HomePermissionRuntime): Promise<void> {
       .filter((bot) => botHomes(bot).length > 0 || groupLookup.byBotId.has(bot.id))
       .map((listed) =>
         runKeyedSerializedOperation(permissionSyncQueues, listed.id, async () => {
-          const bot = botById(runtime.bots, listed.id)
+          const bot = botById(runtime.parts.bots.records, listed.id)
           if (!bot || bot.permissionMode) {
             return null
           }

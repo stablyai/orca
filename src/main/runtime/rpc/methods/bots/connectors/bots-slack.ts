@@ -30,21 +30,22 @@ import { UNREADABLE_ANSWER } from '../../../../../connector-cloud/connector-clou
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import { defineMethod, type RpcContext } from '../../../core'
 import { recordAddedSlack, recordSlack } from './slack-record'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** Runs `run` with this host's cloud client, as the host's own Orca account. */
 export function withHostCloudClient<T>(
   context: RpcContext,
   run: (client: BotsCloudClient) => Promise<BotSlackResult<T>>
 ): Promise<BotSlackResult<T>> {
-  context.runtime.bots.assertEnabled()
-  const cloud = context.runtime.getConnectorCloud()
+  context.runtime.parts.bots.records.assertEnabled()
+  const cloud = context.runtime.parts.bots.getConnectorCloud()
   // Every window and phone hears of a change made through this host's cloud, not only who asked.
   const telling: Pick<ConnectorCloud, 'call'> | null = cloud && {
     call: (path, body, schema, options) => {
       const answer = cloud.call(path, body, schema, options)
       return options?.method === 'GET'
         ? answer
-        : answer.finally(() => context.runtime.notifyConnectorStatusChanged())
+        : answer.finally(() => context.runtime.parts.bots.notifyConnectorStatusChanged())
     }
   }
   return withBotsCloudClient(telling, run)
@@ -58,7 +59,7 @@ async function setUpSlackApp(
   const { runtime } = context
   // The owner's approval of Orca adds bots only for the owner: a teammate gets the bot's own link.
   const mayUseOrca = viaOrca === true && botShareScopeOf(context) === null
-  const cloud = runtime.getConnectorCloud()
+  const cloud = runtime.parts.bots.getConnectorCloud()
   const accountChanged = { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
   const rejected = { ...UNREADABLE_ANSWER, ...accountChanged }
   if (
@@ -121,7 +122,10 @@ export const BOT_SLACK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotSlackGrant,
-    handler: async ({ refreshToken }, context) =>
+    handler: async (
+      { refreshToken },
+      context
+    ): Promise<RpcResultByMethod['bots.slack.saveGrant']> =>
       withHostCloudClient(context, (client) => client.saveSlackGrant(refreshToken))
   }),
   defineMethod({
@@ -130,11 +134,11 @@ export const BOT_SLACK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotSlackTeam,
-    handler: async ({ teamId }, context) => {
-      const cloud = context.runtime.getConnectorCloud()
+    handler: async ({ teamId }, context): Promise<RpcResultByMethod['bots.slack.forgetGrant']> => {
+      const cloud = context.runtime.parts.bots.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
       const accountChanged = (): boolean => (cloud?.knownAccount() ?? null) !== account
-      const affected = context.runtime.bots
+      const affected = context.runtime.parts.bots.records
         .list()
         .map((bot) => ({ botId: bot.id, expected: botSlackApps(bot), pending: bot.slackPending }))
         .filter(
@@ -179,10 +183,10 @@ export const BOT_SLACK_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackBot,
-    handler: async ({ botId, teamId }, context) => {
-      const cloud = context.runtime.getConnectorCloud()
+    handler: async ({ botId, teamId }, context): Promise<RpcResultByMethod['bots.slack.state']> => {
+      const cloud = context.runtime.parts.bots.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
-      const before = context.runtime.bots.list().find((bot) => bot.id === botId)
+      const before = context.runtime.parts.bots.records.list().find((bot) => bot.id === botId)
       const state = await withHostCloudClient(context, (client) => client.slackState(botId, teamId))
       await recordAddedSlack(
         context.runtime,
@@ -199,7 +203,8 @@ export const BOT_SLACK_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackSetUp,
-    handler: (params, context) => setUpSlackApp(context, params)
+    handler: (params, context): Promise<RpcResultByMethod['bots.slack.setUpApp']> =>
+      setUpSlackApp(context, params)
   }),
   // A separate method makes an older host refuse instead of dropping the account constraint.
   defineMethod({
@@ -208,7 +213,10 @@ export const BOT_SLACK_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackSetUpForAccount,
-    handler: ({ expectedAccountId, ...params }, context) =>
+    handler: (
+      { expectedAccountId, ...params },
+      context
+    ): Promise<RpcResultByMethod[typeof BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD]> =>
       setUpSlackApp(context, params, expectedAccountId)
   }),
   // Another signed-in Orca account (a paired desktop's own) creates the app with its grant; the code
@@ -219,8 +227,11 @@ export const BOT_SLACK_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackSetUp,
-    handler: async ({ botId, teamId }, context) => {
-      const cloud = context.runtime.getConnectorCloud()
+    handler: async (
+      { botId, teamId },
+      context
+    ): Promise<RpcResultByMethod['bots.slack.handOff']> => {
+      const cloud = context.runtime.parts.bots.getConnectorCloud()
       const handOff = () =>
         withHostCloudClient(context, (client) => client.handOffSlackApp(botId, teamId))
       return cloud ? cloud.withConnection(handOff) : handOff()
@@ -233,7 +244,10 @@ export const BOT_SLACK_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackSetUp,
-    handler: async ({ botId, teamId }, context) => {
+    handler: async (
+      { botId, teamId },
+      context
+    ): Promise<RpcResultByMethod['bots.slack.adoptApp']> => {
       const state = await withHostCloudClient(context, (client) => client.slackState(botId, teamId))
       if (!state.ok) {
         return state
@@ -254,11 +268,14 @@ export const BOT_SLACK_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackBot,
-    handler: async ({ botId, teamId }, context) => {
-      const cloud = context.runtime.getConnectorCloud()
+    handler: async (
+      { botId, teamId },
+      context
+    ): Promise<RpcResultByMethod['bots.slack.remove']> => {
+      const cloud = context.runtime.parts.bots.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
       const accountChanged = (): boolean => (cloud?.knownAccount() ?? null) !== account
-      const bot = context.runtime.bots.list().find((saved) => saved.id === botId)
+      const bot = context.runtime.parts.bots.records.list().find((saved) => saved.id === botId)
       const expected = bot ? botSlackApps(bot) : []
       const removed = await withHostCloudClient(context, async (client) => {
         if (teamId !== undefined && cloud?.cloudFeatures()?.has('slack.teams') !== true) {
@@ -309,7 +326,10 @@ export const BOT_SLACK_METHODS = [
     // Gated on bots.slack-post-as.v1; older hosts refuse it here.
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackPostAs,
-    handler: async ({ botId, ...request }, context) =>
+    handler: async (
+      { botId, ...request },
+      context
+    ): Promise<RpcResultByMethod['bots.slack.setPostAs']> =>
       withHostCloudClient(context, (client) => client.setSlackPostAs(botId, { v: 1, ...request }))
   }),
   defineMethod({
@@ -318,7 +338,10 @@ export const BOT_SLACK_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackMembers,
-    handler: async ({ botId, query, teamId }, context) =>
+    handler: async (
+      { botId, query, teamId },
+      context
+    ): Promise<RpcResultByMethod['bots.slack.members']> =>
       withHostCloudClient(context, (client) => client.slackMembers(botId, query, teamId))
   })
 ]

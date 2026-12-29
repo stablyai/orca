@@ -22,15 +22,27 @@ export function room(id = 'release'): BotGroup {
   }
 }
 
-export function setup({ parts, ...ports }: { parts?: object; [port: string]: unknown } = {}) {
+export function setup({
+  parts,
+  bots,
+  ...ports
+}: { parts?: object; bots?: object; [port: string]: unknown } = {}) {
   const db = new OrchestrationDb(':memory:')
   onTestFinished(() => db.close())
   const runtime = {
-    bots: { enabled: () => true, list: () => [{ id: 'scout', name: 'Scout' }] },
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDbForReceipts: () => db,
-    notifyBotGroupsChanged: () => {},
-    parts: { window: { windowOwnership: { isFrozenForQuit: () => false } }, ...parts },
+    parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: { enabled: () => true, list: () => [{ id: 'scout', name: 'Scout' }] },
+        ...bots
+      },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDbForReceipts: () => db
+      },
+      window: { windowOwnership: { isFrozenForQuit: () => false } },
+      ...parts
+    },
     ...ports
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tests supply only the room lifecycle and notification ports.

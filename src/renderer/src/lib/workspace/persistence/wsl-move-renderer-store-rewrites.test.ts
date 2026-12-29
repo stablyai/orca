@@ -68,6 +68,7 @@ beforeEach(() => {
     setItem: (key: string, value: string) => void values.set(key, value)
   })
   vi.stubGlobal('window', {
+    addEventListener: () => {},
     api: { wslMove: { listPendingRendererRewrites: async () => [move] } }
   })
 })

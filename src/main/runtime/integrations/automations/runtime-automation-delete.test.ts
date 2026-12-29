@@ -11,6 +11,7 @@ import type { AutomationCreateInput } from '../../../../shared/automations/autom
 import { AutomationService } from '../../../automations/automation-service'
 import { createAutomationLaunchGate } from '../../../automations/launch/automation-launch-gate'
 import { reuseAutomationChat } from '../../../automations/launch/automation-chat-session-reuse'
+import { cancelAutomationRun } from '../../../automations/run-history/automation-run-cancel'
 import { createBotAutomationDispatcher } from '../../../automations/bot-automation-launch'
 import { botAutomationSessions } from '../../../bots/runs/bot-automation-sessions'
 import { botChatSessions } from '../../../bots/chats/bot-chat-session'
@@ -203,8 +204,10 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
   const { store, automation } = await storeWith({ agentId: 'codex', reuseSession: true })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse only opens the chat store and host.
   const runtime = {
-    openAgentSessionRecordStore: async () => current.store,
     parts: {
+      host: {
+        openAgentSessionRecordStore: async () => current.store
+      },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       chats: {
         chatTabPersonOf: () => undefined,
@@ -223,18 +226,25 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
     return run
   }
   launched(1)
-  for (const at of [2, 3]) {
+  const queue = async (at: number) => {
+    const run = launched(at)
     await reuseAutomationChat(runtime, {
       automation,
-      run: launched(at),
+      run,
       target: { ok: true, cwd: '/repo', repo: store.getRepos()[0]! },
       runs: store.listAutomationRuns(automation.id),
       gate: createAutomationLaunchGate(() => true)
     })
+    return run.id
   }
+  await queue(2)
+  await queue(3)
+  const cancelled = await queue(4)
+  await cancelAutomationRun(new AutomationService(store), automation.id, cancelled)
   const page = await current.host.history({ sessionId: chatId, direction: 'tail' })
-  const [edited, untouched] = page.ok ? (page.page.queuedMessages ?? []) : []
-  expect(untouched).toBeDefined()
+  const queued = page.ok ? (page.page.queuedMessages ?? []) : []
+  expect(queued).toHaveLength(3)
+  const [edited] = queued
   const fields = {
     messageId: edited!.messageId,
     expectedBodyFingerprint: agentSessionSendBodyFingerprint(chatId, edited!.body),

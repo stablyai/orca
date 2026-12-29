@@ -5,7 +5,8 @@ import process from 'node:process'
 import { Worker } from 'node:worker_threads'
 
 const SNAPSHOT_VARIABLE = 'ORCA_RATCHET_TREE_SNAPSHOT'
-const SNAPSHOT_FILE = /\.(?:[cm]?[jt]sx?|json|css|ya?ml|md)$/
+// Checks repeatedly scan JS and TS. Read catalogs, docs and other occasional inputs on demand.
+const SNAPSHOT_FILE = /\.[cm]?[jt]sx?$/
 const MAX_FILE_BYTES = 4 * 1024 * 1024
 const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }
 
@@ -73,7 +74,7 @@ function readFileOrNull(file) {
 }
 
 /** The runner's snapshot of `root`, or null when there is none. */
-export function openTreeSnapshot(root) {
+export function openTreeSnapshot(root, { readMissing = readFileOrNull } = {}) {
   const directory = process.env[SNAPSHOT_VARIABLE]
   if (!directory) {
     return null
@@ -128,7 +129,7 @@ export function openTreeSnapshot(root) {
       try {
         for (const file of files) {
           const location = locations.get(file)
-          const bytes = location ? load(location) : readFileOrNull(path.join(root, file))
+          const bytes = location ? load(location) : readMissing(path.join(root, file))
           if (bytes && matches(bytes)) {
             yield [file, bytes.toString('utf8')]
           }

@@ -249,7 +249,9 @@ export async function readBotChatTreeParts(
     ? {
         ...built,
         chats: built.chats.map((chat) =>
-          chat.origin === 'home' && !chat.closed ? { ...chat, live: 'needs-you' as const } : chat
+          chat.origin === 'home' && !chat.closed
+            ? { ...chat, live: 'needs-you' as const, waitsOnBackground: undefined }
+            : chat
         )
       }
     : built
@@ -293,21 +295,22 @@ export function runtimeBotChatTreeHost(
       await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       return readAgentSessionRecordStore()
     },
-    db: () => runtime.getOrchestrationDb(),
+    db: () => runtime.parts.orchestration.getOrchestrationDb(),
     dispatchWorkers: async (dispatchIds) => {
       const { readDispatchWorkers } =
         await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
       return readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true })
     },
-    backgroundRuns: runtime.lookAround,
+    backgroundRuns: runtime.parts.bots.lookAround,
     unreadForTree: () => botChatUnreadForTree(runtime.parts.events),
-    ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
-    workerCache: runtime.botChatTreeWorkers,
-    pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
+    ...(runtime.parts.bots.botChatTreeIndex ? { index: runtime.parts.bots.botChatTreeIndex } : {}),
+    workerCache: runtime.parts.bots.botChatTreeWorkers,
+    pairedServerCards: (botId) =>
+      hasPairedServerCards(runtime.parts.orchestration.getOrchestrationDb(), botId),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
-    ...botNewChatOptions(() => runtime.requireStore().getSettings()),
+    ...botNewChatOptions(() => runtime.parts.host.requireStore().getSettings()),
     fellBackToAsk: (chatId) =>
       getStructuredAgentSessionHost()?.firstStartFellBackToAsk(chatId) ?? false
   }
@@ -318,13 +321,16 @@ export function runtimeBotChatTreeHost(
 export function runtimeBotChatTreeIndex(runtime: OrcaRuntimeService): BotChatTreeIndex {
   const activity = runtimeBotActivityHost(runtime)
   return createBotChatTreeIndex({
-    bots: () => runtime.bots.list(),
+    bots: () => runtime.parts.bots.records.list(),
     records: readAgentSessionRecordStore,
-    db: () => runtime.getOrchestrationDb(),
-    backgroundRuns: runtime.lookAround,
+    db: () => runtime.parts.orchestration.getOrchestrationDb(),
+    backgroundRuns: runtime.parts.bots.lookAround,
     inputs: (bot) => readBotChatInputs(activity, bot),
-    changed: (scope) => runtime.notifyBotsChanged(scope),
+    changed: (scope) => runtime.parts.bots.notifyBotsChanged(scope),
     // Full checks wait for a host with nothing working.
-    idle: () => !(runtime.getAgentStatusSnapshotFn?.() ?? []).some((row) => row.state === 'working')
+    idle: () =>
+      !(runtime.parts.host.getAgentStatusSnapshotFn?.() ?? []).some(
+        (row) => row.state === 'working'
+      )
   })
 }
