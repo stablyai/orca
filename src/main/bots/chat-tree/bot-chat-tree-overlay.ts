@@ -33,9 +33,7 @@ export function overlayBotChats(
         ...(chat.liveSessionId ? { liveSessionId: chat.liveSessionId } : {}),
         lastActiveAt: chat.lastActiveAt,
         unread: live.isUnread?.(chat.paneKey, status) ?? false,
-        ...(status?.state === 'done' &&
-        (status.quiet !== true || status.lastAssistantMessage !== undefined) &&
-        status.stateStartedAt
+        ...(status?.state === 'done' && status.stateStartedAt
           ? { turnDone: { paneKey: chat.paneKey, at: status.stateStartedAt } }
           : {}),
         closed: chat.closed,

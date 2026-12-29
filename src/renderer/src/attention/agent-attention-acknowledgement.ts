@@ -75,13 +75,9 @@ export function isAgentSubjectUnread(
   records: AgentAttentionTurnRecords,
   subjectKey: string
 ): boolean {
-  const entry = agentAttentionTurnEntry(records.liveTurns, subjectKey)
-  if (entry?.quiet === true && !entry.lastAssistantMessage) {
-    return false
-  }
   return isAgentTurnUnacknowledged(
     records.acknowledgedTurnStartedAt[subjectKey] ?? 0,
-    entry ? agentAttentionTurnAt(entry) : null
+    readAgentAttentionTurnStartedAt(records, subjectKey)
   )
 }
 

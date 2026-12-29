@@ -41,7 +41,6 @@ const PLAIN_FIELDS = [
   'sleptAt',
   'turnOutcome',
   'interruptedTurnKey',
-  'quiet',
   'stopping',
   'compacting',
   'awaitsAnswer',

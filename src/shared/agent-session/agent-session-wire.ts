@@ -262,8 +262,6 @@ export type AgentSessionStatusSummary = {
   turnOutcome?: AgentTurnOutcome
   /** Identifies the same interruption before and after durable settlement. */
   interruptedTurnKey?: string
-  /** The settled turn produced no new user-facing answer. Older hosts omit it and older clients ignore it. */
-  quiet?: true
   /** Host-derived, unpersisted Stop progress while working until its turn ends; clear a settled no-op Stop. Older hosts omit it and older clients ignore it. */
   stopping?: true
   /** The agent is compacting its conversation, while its turn or a send waits on it. Older hosts omit it. */
