@@ -2485,9 +2485,9 @@
       },
       "animationOffload": {
         "copy": "Los indicadores y pulsos siguen moviéndose sin despertar toda la ventana en cada fotograma. Esto consume menos CPU y batería mientras los agentes trabajan. Reinicia para aplicar.",
-        "killSwitched": "Orca lo desactivó para todos los usuarios debido a un problema conocido.",
-        "paused": "Desactivado para esta versión tras cierres inesperados de gráficos. Desactívalo y vuelve a activarlo para reintentar.",
-        "active": "Activo en esta sesión.",
+        "killSwitched": "Orca las ha pausado para todos los usuarios debido a un problema conocido.",
+        "paused": "En pausa para esta versión tras varios fallos gráficos. Desactívalas y vuelve a activarlas para intentarlo de nuevo.",
+        "active": "Activas en esta sesión.",
         "restartBanner": "Reinicia Orca para aplicar el cambio.",
         "restartNow": "Reiniciar ahora",
         "title": "Animaciones nativas",
@@ -30574,7 +30574,7 @@
     "restartWithoutAnimationOffload": {
       "restartButton": "Reiniciar",
       "title": "¿Reiniciar Orca sin las animaciones nativas?",
-      "detail": "Las animaciones nativas son experimentales y pueden ser la causa. Permanecen desactivadas desde el próximo inicio hasta que Orca se actualice o vuelvas a activarlas en Configuración."
+      "detail": "Las animaciones nativas son experimentales y pueden ser la causa. Permanecen desactivadas desde el próximo inicio hasta que Orca se actualice o vuelvas a activarlas en Ajustes."
     }
   },
   "profileState": {
