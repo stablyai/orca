@@ -67,8 +67,8 @@ export function useActivitySourceFilter(rows: readonly ActivityInboxEntry[], bot
     () => activitySourceChips(listed, hidden, level, naming),
     [listed, hidden, level, naming]
   )
-  // A pick whose chip is gone is dropped, so it can't narrow again later.
-  const selected = chips.some((chip) => chip.key === picked) ? picked : null
+  // A pick whose chip is gone, or shown no longer, is dropped, so it can't narrow unseen.
+  const selected = chips.length > 1 && chips.some((chip) => chip.key === picked) ? picked : null
   if (picked !== selected) {
     setSelected(null)
   }

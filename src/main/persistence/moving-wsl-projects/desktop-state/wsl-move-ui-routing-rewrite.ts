@@ -330,6 +330,7 @@ function moveHostHiddenSources(
   if (!hidden) {
     return null
   }
+  const present = new Set(hidden)
   let room = ACTIVITY_HIDDEN_SOURCES_LIMIT - hidden.length
   const moved = hidden.flatMap((key) => {
     const source = parseActivitySourceKey(key)
@@ -353,8 +354,8 @@ function moveHostHiddenSources(
       kind === 'workspace' ? scope.worktreeId(id) : id,
       scope.destinationHostId
     )
-    if (kind === 'group' && room > 0) {
-      room -= 1
+    if (kind === 'group' && (present.has(hostKey) || room > 0)) {
+      room -= present.has(hostKey) ? 0 : 1
       return [key, hostKey]
     }
     return [hostKey]

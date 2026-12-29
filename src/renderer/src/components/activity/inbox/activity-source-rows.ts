@@ -61,8 +61,8 @@ function terminalLeaves(state: AppState, tabId: string): readonly string[] {
 
 type SessionTab = { worktreeId: string; hostId: ExecutionHostId | undefined; name: string }
 
-function openSessionTabs(state: AppState): ReadonlyMap<string, SessionTab> {
-  const byId = new Map<string, SessionTab>()
+function openSessionTabs(state: AppState): ReadonlyMap<string, SessionTab[]> {
+  const byId = new Map<string, SessionTab[]>()
   for (const [worktreeId, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
     for (const tab of tabs) {
       const ids = isStructuredTab(tab)
@@ -71,13 +71,13 @@ function openSessionTabs(state: AppState): ReadonlyMap<string, SessionTab> {
           ? terminalLeaves(state, tab.entityId)
           : []
       for (const id of ids) {
-        if (!byId.has(id)) {
-          byId.set(id, {
-            worktreeId,
-            hostId: tab.executionHostId ?? undefined,
-            name: tab.customLabel ?? tab.label
-          })
-        }
+        const copies = byId.get(id) ?? []
+        copies.push({
+          worktreeId,
+          hostId: tab.executionHostId ?? undefined,
+          name: tab.customLabel ?? tab.label
+        })
+        byId.set(id, copies)
       }
     }
   }
@@ -90,7 +90,7 @@ export function hiddenActivitySourceRows(
   hidden: ReadonlySet<string>
 ): ActivitySourceRow[] {
   const read = activitySourceKeyReader(state)
-  let sessionTabs: ReadonlyMap<string, SessionTab> | null = null
+  let sessionTabs: ReadonlyMap<string, SessionTab[]> | null = null
   return Array.from(hidden).flatMap((key) => {
     const source = parseActivitySourceKey(key)
     if (source?.kind === 'workspace') {
@@ -102,22 +102,22 @@ export function hiddenActivitySourceRows(
       return []
     }
     sessionTabs ??= openSessionTabs(state)
-    const tab = sessionTabs.get(source.id)
-    if (!tab) {
-      return []
-    }
-    const copies = getIndexedWorktreesById(selectWorktreesByRepo(state), tab.worktreeId)
-    const worktree =
-      copies.find(
-        (entry) =>
-          (entry.hostId ?? LOCAL_EXECUTION_HOST_ID) === (tab.hostId ?? LOCAL_EXECUTION_HOST_ID)
-      ) ?? copies[0]
-    const keys = activitySourceKeys(state, bots, read, {
-      worktreeId: tab.worktreeId,
-      hostId: worktree?.hostId ?? tab.hostId,
-      runtimeOwnerEnvironmentId: worktree?.runtimeOwnerEnvironmentId,
-      session: source.id
-    })
-    return keys.path.at(-1) === key ? [{ ...keys, name: tab.name }] : []
+    return (sessionTabs.get(source.id) ?? [])
+      .flatMap((tab) => {
+        const copies = getIndexedWorktreesById(selectWorktreesByRepo(state), tab.worktreeId)
+        const worktree =
+          copies.find(
+            (entry) =>
+              (entry.hostId ?? LOCAL_EXECUTION_HOST_ID) === (tab.hostId ?? LOCAL_EXECUTION_HOST_ID)
+          ) ?? copies[0]
+        const keys = activitySourceKeys(state, bots, read, {
+          worktreeId: tab.worktreeId,
+          hostId: worktree?.hostId ?? tab.hostId,
+          runtimeOwnerEnvironmentId: worktree?.runtimeOwnerEnvironmentId,
+          session: source.id
+        })
+        return keys.path.at(-1) === key ? [{ ...keys, name: tab.name }] : []
+      })
+      .slice(0, 1)
   })
 }
