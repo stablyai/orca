@@ -128,6 +128,8 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
     }
   }, [capture])
 
+  const meter = useMobileDictationMeter(capture, status === 'recording')
+
   const run = useMemo<MobileDictationRun>(() => {
     const created: MobileDictationRun = {
       status: statusRef,
@@ -149,6 +151,7 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
       onAudioLimitReached: onAudioLimitReachedRef,
       worktreeId: worktreeIdRef,
       keptTranscript,
+      lastSpeechAt: meter.lastSpeechAt,
       applyStatus,
       showEngine,
       closeDictationAudio,
@@ -157,7 +160,7 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
         failActiveMobileDictation(created, dictationId, err)
     }
     return created
-  }, [applyStatus, closeDictationAudio, keptTranscript, reportError, showEngine])
+  }, [applyStatus, closeDictationAudio, keptTranscript, meter, reportError, showEngine])
 
   useMobileDictationAudioChunks(capture, run)
 
@@ -289,6 +292,6 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
     retry,
     stop,
     cancel,
-    meter: useMobileDictationMeter(capture, status === 'recording')
+    meter
   }
 }
