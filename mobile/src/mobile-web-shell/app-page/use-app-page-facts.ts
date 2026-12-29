@@ -8,7 +8,7 @@ import {
   useShown,
   useSignInKey
 } from '../../account/computers/use-account-computers'
-import { undismissedAppUpdate } from '../../app-update/app-update-checker'
+import { appUpdateDismissKey, undismissedAppUpdate } from '../../app-update/app-update-checker'
 import { isRetiredGithubAndroidApp, useAppUpdateState } from '../../app-update/app-update-runtime'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
 import {
@@ -129,7 +129,8 @@ export function useAppPageFacts(
 
   const settings = useAppSettingsFacts()
   const sent = useSentWorkspaces()
-  const version = isRetiredGithubAndroidApp ? undefined : update?.version
+  const version =
+    isRetiredGithubAndroidApp || !update ? undefined : appUpdateDismissKey(update) || undefined
   const facts = useMemo(
     (): BridgeAppFacts =>
       recomputeOn([connectionsTick], () => ({

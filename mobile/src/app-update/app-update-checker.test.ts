@@ -1,0 +1,202 @@
+// Regression tests for Play Store versionCode update checks, 6h cadence, dismissal/clear-on-install,
+// and openAppUpdate error propagation.
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('expo-constants', () => ({
+  default: { expoConfig: { version: '0.0.87', android: { versionCode: 51 } } }
+}))
+vi.mock('expo-linking', () => ({ openURL: vi.fn() }))
+vi.mock('react-native', () => ({
+  AppState: { addEventListener: () => ({ remove: () => {} }) },
+  Platform: { OS: 'android' }
+}))
+vi.mock('../../modules/orca-play-store-presence/src', () => ({
+  OrcaPlayStorePresence: null
+}))
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    multiGet: async () => [
+      ['orca:appUpdate:lastCheckedAt', null],
+      ['orca:appUpdate:latest', null],
+      ['orca:appUpdate:dismissedVersion', null]
+    ],
+    multiSet: async () => {},
+    setItem: async () => {},
+    getItem: async () => null
+  }
+}))
+
+import type { AppUpdatePreferences, KnownAppUpdate } from '../storage/app-update-preferences'
+import {
+  APP_UPDATE_CHECK_INTERVAL_MS,
+  appUpdateDismissKey,
+  createAppUpdateChecker,
+  undismissedAppUpdate
+} from './app-update-checker'
+import { openAppUpdate } from './app-update-runtime'
+import { createPlayStoreUpdateSource, GOOGLE_PLAY_LISTING_URL } from './play-store-update-source'
+
+const SIX_HOURS_MS = 6 * 60 * 60 * 1000
+
+function fakeTimerHandle(): ReturnType<typeof setTimeout> {
+  const handle = setTimeout(() => {}, 0)
+  clearTimeout(handle)
+  return handle
+}
+
+describe('createPlayStoreUpdateSource', () => {
+  it('returns an available versionless Play update only when availableVersionCode exceeds installed', async () => {
+    const controller = new AbortController()
+    const newer = createPlayStoreUpdateSource(async () => 52, 51)
+    expect(await newer.check('0.0.87', controller.signal)).toEqual({
+      kind: 'available',
+      version: '',
+      versionCode: 52,
+      url: GOOGLE_PLAY_LISTING_URL
+    })
+
+    const same = createPlayStoreUpdateSource(async () => 51, 51)
+    expect(await same.check('0.0.87', controller.signal)).toEqual({ kind: 'current' })
+
+    const older = createPlayStoreUpdateSource(async () => 50, 51)
+    expect(await older.check('0.0.87', controller.signal)).toEqual({ kind: 'current' })
+
+    const none = createPlayStoreUpdateSource(async () => null, 51)
+    expect(await none.check('0.0.87', controller.signal)).toEqual({ kind: 'current' })
+  })
+})
+
+describe('createAppUpdateChecker', () => {
+  it('uses a 6-hour cadence and rechecks on foreground once 6 hours have elapsed', async () => {
+    expect(APP_UPDATE_CHECK_INTERVAL_MS).toBe(SIX_HOURS_MS)
+
+    let clock = 1_000_000
+    const foregroundListeners: (() => void)[] = []
+    const scheduledDelays: number[] = []
+    const check = vi.fn(async () => ({ kind: 'current' as const }))
+
+    const checker = createAppUpdateChecker({
+      source: { check },
+      installedVersion: '0.0.87',
+      installedVersionCode: 51,
+      now: () => clock,
+      setTimer: (_run, delayMs) => {
+        scheduledDelays.push(delayMs)
+        return fakeTimerHandle()
+      },
+      clearTimer: () => {},
+      subscribeForeground: (cb) => {
+        foregroundListeners.push(cb)
+        return () => {
+          const index = foregroundListeners.indexOf(cb)
+          if (index !== -1) {
+            foregroundListeners.splice(index, 1)
+          }
+        }
+      },
+      loadPreferences: async () => ({
+        lastCheckedAt: clock,
+        latest: null,
+        dismissedVersion: null
+      }),
+      saveCheck: async () => {},
+      saveDismissedVersion: async () => {}
+    })
+
+    const stop = checker.start()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(scheduledDelays).toContain(SIX_HOURS_MS)
+    expect(check).not.toHaveBeenCalled()
+
+    clock += SIX_HOURS_MS - 1
+    for (const listener of foregroundListeners) {
+      listener()
+    }
+    await Promise.resolve()
+    expect(check).not.toHaveBeenCalled()
+
+    clock += 1
+    for (const listener of foregroundListeners) {
+      listener()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(check).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  it('keys Play dismissal on versionCode, re-offers newer versionCode, and clears once installed catches up', async () => {
+    let availableCode: number | null = 52
+    let stored: AppUpdatePreferences = {
+      lastCheckedAt: null,
+      latest: null,
+      dismissedVersion: null
+    }
+    const source = createPlayStoreUpdateSource(async () => availableCode, 51)
+
+    const makeChecker = (installedVersionCode: number) =>
+      createAppUpdateChecker({
+        source,
+        installedVersion: '0.0.87',
+        installedVersionCode,
+        now: () => 10_000,
+        setTimer: () => fakeTimerHandle(),
+        clearTimer: () => {},
+        subscribeForeground: () => () => {},
+        loadPreferences: async () => stored,
+        saveCheck: async (checkedAt, latest: KnownAppUpdate | null) => {
+          stored = { ...stored, lastCheckedAt: checkedAt, latest }
+        },
+        saveDismissedVersion: async (version) => {
+          stored = { ...stored, dismissedVersion: version }
+        }
+      })
+
+    const checker = makeChecker(51)
+    expect(await checker.checkNow()).toBe('available')
+    const first = undismissedAppUpdate(checker.getSnapshot())
+    expect(first).toEqual({ version: '', versionCode: 52, url: GOOGLE_PLAY_LISTING_URL })
+    expect(appUpdateDismissKey(first!)).toBe('52')
+
+    checker.dismiss(appUpdateDismissKey(first!))
+    await Promise.resolve()
+    expect(undismissedAppUpdate(checker.getSnapshot())).toBeNull()
+    expect(checker.getSnapshot().available).toEqual(first)
+
+    availableCode = 53
+    expect(await checker.checkNow()).toBe('available')
+    expect(undismissedAppUpdate(checker.getSnapshot())).toEqual({
+      version: '',
+      versionCode: 53,
+      url: GOOGLE_PLAY_LISTING_URL
+    })
+
+    // After installing versionCode 53, stored latest/dismissed clear on launch.
+    checker.dismiss('53')
+    await Promise.resolve()
+    const upgraded = makeChecker(53)
+    const stop = upgraded.start()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(upgraded.getSnapshot().available).toBeNull()
+    expect(upgraded.getSnapshot().dismissedVersion).toBeNull()
+    stop()
+  })
+})
+
+describe('openAppUpdate', () => {
+  it('returns true on success and returns false with a warning instead of swallowing rejections', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(await openAppUpdate(GOOGLE_PLAY_LISTING_URL, async () => {})).toBe(true)
+      expect(
+        await openAppUpdate(GOOGLE_PLAY_LISTING_URL, async () => {
+          throw new Error('cannot open url')
+        })
+      ).toBe(false)
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})

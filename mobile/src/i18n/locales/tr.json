@@ -3195,9 +3195,9 @@
   },
   "home": {
     "appUpdateCard": {
-      "dismissAccessibilityLabel": "Orca {{version}} güncellemesini gizle",
-      "title": "Orca {{version}} sürümü mevcut",
-      "updateAccessibilityLabel": "Orca {{version}} sürümü mevcut, güncellemek için dokunun",
+      "dismissAccessibilityLabel": "Güncelleme bildirimini gizle",
+      "title": "Güncelleme mevcut",
+      "updateAccessibilityLabel": "Güncelleme mevcut, güncellemek için dokunun",
       "update": "Güncelle"
     },
     "emptyState": {
@@ -5246,7 +5246,8 @@
       "lastCheckedMinutes_other": "Son kontrol: {{count}} dk önce",
       "neverChecked": "Hiçbir zaman",
       "upToDate": "Güncel",
-      "updateToVersion": "Orca {{version}} sürümüne güncelle"
+      "updateToVersion": "Orca {{version}} sürümüne güncelle",
+      "update": "Güncelle"
     },
     "appearance": {
       "language": {

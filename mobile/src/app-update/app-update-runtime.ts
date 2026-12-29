@@ -16,9 +16,15 @@ import {
   createGithubReleaseUpdateSource,
   RETIRED_ANDROID_RELEASE_TAG_PREFIX
 } from './github-release-update-source'
+import { createPlayStoreUpdateSource } from './play-store-update-source'
 
 // expoConfig is embedded binary manifest because app does not use expo-updates; SDK 55 removed nativeAppVersion. Revisit version source if adopting OTA updates.
 export const installedAppVersion: string | null = Constants.expoConfig?.version ?? null
+
+export const installedAppVersionCode: number | null =
+  Platform.OS === 'android' && typeof Constants.expoConfig?.android?.versionCode === 'number'
+    ? Constants.expoConfig.android.versionCode
+    : null
 
 /** With the native build id, which app.json holds as iOS buildNumber or Android versionCode. */
 export const installedAppVersionLabel = ((): string => {
@@ -41,7 +47,17 @@ export const isGooglePlayInstall =
 function resolveAppUpdateSource(): AppUpdateSource | null {
   if (Platform.OS === 'android') {
     if (isGooglePlayInstall) {
-      return null
+      const playPresence = OrcaPlayStorePresence
+      if (
+        typeof playPresence?.getAvailablePlayUpdateVersionCode !== 'function' ||
+        installedAppVersionCode === null
+      ) {
+        return null
+      }
+      return createPlayStoreUpdateSource(
+        () => playPresence.getAvailablePlayUpdateVersionCode(),
+        installedAppVersionCode
+      )
     }
     return createGithubReleaseUpdateSource(
       (input, init) => fetch(input, init),
@@ -62,6 +78,7 @@ export const canCheckForAppUpdates = appUpdateSource !== null
 export const appUpdateChecker = createAppUpdateChecker({
   source: appUpdateSource,
   installedVersion: installedAppVersion,
+  installedVersionCode: installedAppVersionCode,
   now: () => Date.now(),
   setTimer: (run, delayMs) => setTimeout(run, delayMs),
   clearTimer: (handle) => clearTimeout(handle),
@@ -82,7 +99,16 @@ export function useAppUpdateState(): AppUpdateState {
   return useSyncExternalStore(appUpdateChecker.subscribe, appUpdateChecker.getSnapshot)
 }
 
-/** Opens the update the check found: the GitHub release (Android) or App Store (iOS). */
-export function openAppUpdate(url: string): void {
-  void Linking.openURL(url).catch(() => {})
+/** Opens the update the check found: Google Play, GitHub release (Android) or App Store (iOS). */
+export async function openAppUpdate(
+  url: string,
+  openUrl: (target: string) => Promise<unknown> = (target) => Linking.openURL(target)
+): Promise<boolean> {
+  try {
+    await openUrl(url)
+    return true
+  } catch (error) {
+    console.warn('[app-update] could not open update URL', { url }, error)
+    return false
+  }
 }

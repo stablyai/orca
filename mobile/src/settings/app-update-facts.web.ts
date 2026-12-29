@@ -21,6 +21,6 @@ export async function checkForAppUpdate(): Promise<AppUpdateCheckOutcome> {
   return outcome === 'available' || outcome === 'up-to-date' ? outcome : 'failed'
 }
 
-export function openKnownAppUpdate(): void {
-  void askApp({ action: 'open-update' }).catch(() => {})
+export function openKnownAppUpdate(): Promise<boolean> {
+  return askApp({ action: 'open-update' }).catch(() => false)
 }

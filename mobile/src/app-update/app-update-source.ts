@@ -5,7 +5,7 @@ import {
 } from '../../../src/shared/app-lifecycle/identity/app-version'
 
 export type AppUpdateCheckResult =
-  | { kind: 'available'; version: string; url: string }
+  | { kind: 'available'; version: string; versionCode?: number; url: string }
   | { kind: 'current' }
 
 /** One install channel. Rejects when the channel could not be asked; never retries itself. */

@@ -3346,9 +3346,9 @@
   },
   "home": {
     "appUpdateCard": {
-      "dismissAccessibilityLabel": "Descartar atualização do Orca {{version}}",
-      "title": "Orca {{version}} está disponível",
-      "updateAccessibilityLabel": "Orca {{version}} está disponível, toque para atualizar",
+      "dismissAccessibilityLabel": "Descartar aviso de atualização",
+      "title": "Atualização disponível",
+      "updateAccessibilityLabel": "Atualização disponível, toque para atualizar",
       "update": "Atualizar"
     },
     "emptyState": {
@@ -5442,7 +5442,8 @@
       "lastCheckedMinutes_other": "Última verificação há {{count}} min",
       "neverChecked": "Nunca",
       "upToDate": "Atualizado",
-      "updateToVersion": "Atualizar para o Orca {{version}}"
+      "updateToVersion": "Atualizar para o Orca {{version}}",
+      "update": "Atualizar"
     },
     "appearance": {
       "language": {

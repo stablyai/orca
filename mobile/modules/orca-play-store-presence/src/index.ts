@@ -5,6 +5,8 @@ export type OrcaPlayStorePresenceModule = {
   isPlayStoreInstalled(): boolean
   /** Whether the Play Store installed this app, so Play delivers its updates. */
   isInstalledByPlayStore(): boolean
+  /** The newer Android versionCode Google Play offers, or null when up to date. */
+  getAvailablePlayUpdateVersionCode(): Promise<number | null>
 }
 
 /** Null off Android and in a binary built before the module existed. */

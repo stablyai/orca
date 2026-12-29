@@ -78,17 +78,21 @@ export function AppUpdateSettingsRows(props: {
   const colors = useMobileColors()
   const checkValue = checkRowValue(t, props.checkStatus, props.lastCheckedAt, props.now)
   const { available, onUpdate } = props
-  if (!available && !props.onCheck) {
+  if (available === null && !props.onCheck) {
     return null
   }
   return (
     <SettingsSection>
-      {available ? (
+      {available !== null ? (
         <ListRow
           key="update"
-          title={t('settings.appUpdateSettingsRows.updateToVersion', 'Update to Orca {{version}}', {
-            version: available
-          })}
+          title={
+            available
+              ? t('settings.appUpdateSettingsRows.updateToVersion', 'Update to Orca {{version}}', {
+                  version: available
+                })
+              : t('settings.appUpdateSettingsRows.update', 'Update')
+          }
           // Opens the store, so it ends in ↗ like Settings' other rows that leave the app.
           accessory={<ArrowUpRight size={15} color={colors.textMuted} strokeWidth={2.2} />}
           onPress={onUpdate}

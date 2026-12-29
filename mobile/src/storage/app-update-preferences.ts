@@ -6,7 +6,11 @@ const LAST_CHECKED_AT_KEY = 'orca:appUpdate:lastCheckedAt'
 const LATEST_KEY = 'orca:appUpdate:latest'
 const DISMISSED_VERSION_KEY = 'orca:appUpdate:dismissedVersion'
 
-export type KnownAppUpdate = { readonly version: string; readonly url: string }
+export type KnownAppUpdate = {
+  readonly version: string
+  readonly versionCode?: number
+  readonly url: string
+}
 
 export type AppUpdatePreferences = {
   readonly lastCheckedAt: number | null
@@ -20,7 +24,11 @@ export const EMPTY_APP_UPDATE_PREFERENCES: AppUpdatePreferences = {
   dismissedVersion: null
 }
 
-const knownAppUpdateSchema = z.object({ version: z.string(), url: z.string() })
+const knownAppUpdateSchema = z.object({
+  version: z.string(),
+  versionCode: z.number().int().positive().optional(),
+  url: z.string()
+})
 
 // Discard only the corrupt field; preserve adjacent check and dismissal state.
 function parseLatest(raw: string | null): KnownAppUpdate | null {

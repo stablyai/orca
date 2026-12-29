@@ -4,8 +4,7 @@ import type { AppUpdateSource } from './app-update-source'
 import { isNewerReleaseVersion } from './app-update-source'
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
-// Same cadence as the desktop updater (src/main/updater/updater-events.ts).
-export const APP_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
+export const APP_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 const APP_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
 const APP_UPDATE_CHECK_TIMEOUT_MS = 8000
 
@@ -21,16 +20,57 @@ export type AppUpdateState = {
   readonly checking: boolean
 }
 
-/** The update home should offer: dismissal hides only the version that was dismissed. */
+/** Stable identifier for dismissal: semantic version when known, else Google Play versionCode. */
+export function appUpdateDismissKey(update: KnownAppUpdate): string {
+  return update.version || (update.versionCode !== undefined ? String(update.versionCode) : '')
+}
+
+/** The update home should offer: dismissal hides only the release that was dismissed. */
 export function undismissedAppUpdate(state: AppUpdateState): KnownAppUpdate | null {
-  return state.available && state.available.version !== state.dismissedVersion
-    ? state.available
-    : null
+  if (!state.available) {
+    return null
+  }
+  const key = appUpdateDismissKey(state.available)
+  return key && key !== state.dismissedVersion ? state.available : null
+}
+
+function isNewerKnownAppUpdate(
+  latest: KnownAppUpdate,
+  installedVersion: string | null,
+  installedVersionCode: number | null
+): boolean {
+  if (latest.version) {
+    return installedVersion !== null && isNewerReleaseVersion(latest.version, installedVersion)
+  }
+  return (
+    latest.versionCode !== undefined &&
+    installedVersionCode !== null &&
+    latest.versionCode > installedVersionCode
+  )
+}
+
+function activeDismissedKey(
+  dismissed: string | null,
+  installedVersion: string | null,
+  installedVersionCode: number | null
+): string | null {
+  if (!dismissed) {
+    return null
+  }
+  if (/^\d+$/.test(dismissed)) {
+    return installedVersionCode !== null && Number(dismissed) <= installedVersionCode
+      ? null
+      : dismissed
+  }
+  return installedVersion !== null && !isNewerReleaseVersion(dismissed, installedVersion)
+    ? null
+    : dismissed
 }
 
 export type AppUpdateCheckerDeps = {
   source: AppUpdateSource | null
   installedVersion: string | null
+  installedVersionCode?: number | null
   now: () => number
   setTimer: (run: () => void, delayMs: number) => TimerHandle
   clearTimer: (handle: TimerHandle) => void
@@ -52,18 +92,21 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
 
   function buildSnapshot(): AppUpdateState {
     const latest = prefs.latest
-    // No source (a Play install): a release stored by an earlier GitHub install of this package is not ours to offer.
+    const installedVersionCode = deps.installedVersionCode ?? null
     const available =
       deps.source &&
       latest &&
-      deps.installedVersion &&
-      isNewerReleaseVersion(latest.version, deps.installedVersion)
+      isNewerKnownAppUpdate(latest, deps.installedVersion, installedVersionCode)
         ? latest
         : null
     return {
       lastCheckedAt: prefs.lastCheckedAt,
       available,
-      dismissedVersion: prefs.dismissedVersion,
+      dismissedVersion: activeDismissedKey(
+        prefs.dismissedVersion,
+        deps.installedVersion,
+        installedVersionCode
+      ),
       checking: inFlight !== null
     }
   }
@@ -129,8 +172,14 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
     try {
       const result = await Promise.race([source.check(installed, controller.signal), timedOut])
       const checkedAt = deps.now()
-      const latest =
-        result.kind === 'available' ? { version: result.version, url: result.url } : null
+      const latest: KnownAppUpdate | null =
+        result.kind === 'available'
+          ? {
+              version: result.version,
+              ...(result.versionCode !== undefined ? { versionCode: result.versionCode } : {}),
+              url: result.url
+            }
+          : null
       prefs = { ...prefs, lastCheckedAt: checkedAt, latest }
       schedule(checkedAt + APP_UPDATE_CHECK_INTERVAL_MS)
       await deps.saveCheck(checkedAt, latest).catch(() => {})
@@ -145,12 +194,12 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
 
   /** Runs now whatever the cadence says; joins a check already in flight. */
   function checkNow(): Promise<AppUpdateCheckOutcome> {
-    const { source, installedVersion } = deps
-    if (!source || !installedVersion) {
+    const { source, installedVersion, installedVersionCode = null } = deps
+    if (!source || (!installedVersion && installedVersionCode === null)) {
       return Promise.resolve('failed')
     }
     if (inFlight === null) {
-      inFlight = runCheck(source, installedVersion).finally(() => {
+      inFlight = runCheck(source, installedVersion ?? '').finally(() => {
         inFlight = null
         publish()
       })

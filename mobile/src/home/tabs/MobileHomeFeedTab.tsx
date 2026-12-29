@@ -1,6 +1,7 @@
 import { Settings } from 'lucide-react-native'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Animated as ScrollAnimated } from 'react-native'
+import { Animated as ScrollAnimated, View } from 'react-native'
+import { BOTTOM_SEARCH_BAR_FADE_HEIGHT } from '../../components/nav-bar/BottomSearchBar'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { rowWorks } from '../../agents/agent-list-rows'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
@@ -36,6 +37,7 @@ import { FeedSearch, type FeedSearchProps } from '../search/FeedSearch'
 export function MobileHomeFeedTab(
   props: FeedSearchProps & {
     bottomInset: number
+    suppressUpdateToast?: boolean
     onSeeAllAgents: () => void
     onSeeAllBots: () => void
     onSeeAllAsks: () => void
@@ -48,10 +50,12 @@ export function MobileHomeFeedTab(
   }
 ) {
   const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
   const [refreshing, setRefreshing] = useState(false)
+  const [updateToastHeight, setUpdateToastHeight] = useState(0)
   const animate = useFeedMotion(props.active)
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.feed', 'Feed')
@@ -142,15 +146,37 @@ export function MobileHomeFeedTab(
     void data.refreshFeed().finally(() => setRefreshing(false))
   }
   const hasBots = botsTotal > 0 || botPlaceholders > 0
+  const feedBottomInset =
+    updateToastHeight > 0
+      ? Math.max(props.bottomInset, spacing.sm + updateToastHeight - BOTTOM_SEARCH_BAR_FADE_HEIGHT)
+      : props.bottomInset
+  const updateToastBottom =
+    Math.max(0, props.barHeight - BOTTOM_SEARCH_BAR_FADE_HEIGHT) + spacing.sm
+  const updateToastOverlay =
+    props.barHeight > 0 ? (
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.updateToastSlot,
+          { bottom: updateToastBottom },
+          isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
+        ]}
+      >
+        <MobileHomeAppUpdateCard
+          hidden={props.suppressUpdateToast}
+          onHeightChange={setUpdateToastHeight}
+        />
+      </View>
+    ) : null
   return (
     <>
       {header}
-      <FeedSearch {...props}>
+      <FeedSearch {...props} overlay={updateToastOverlay}>
         <ScrollAnimated.ScrollView
           {...tabTitle.scrollProps}
           {...orderHold.scrollProps}
           contentContainerStyle={[
-            { paddingBottom: props.bottomInset + props.barHeight },
+            { paddingBottom: feedBottomInset + props.barHeight },
             isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
           ]}
           refreshControl={
@@ -234,9 +260,6 @@ export function MobileHomeFeedTab(
                 now={data.agentList.now}
                 onPairDesktop={props.onPairDesktop}
               />
-            </FeedSection>
-            <FeedSection>
-              <MobileHomeAppUpdateCard />
             </FeedSection>
           </FeedMotionContext>
         </ScrollAnimated.ScrollView>
@@ -327,5 +350,10 @@ const SIMPLE_ROW_HEIGHT = 63
 const COMPUTER_ROW_HEIGHT = 46
 
 const stylesSheet = themedStyleSheet(() => ({
-  content: { paddingHorizontal: spacing.lg }
+  content: { paddingHorizontal: spacing.lg },
+  updateToastSlot: {
+    position: 'absolute',
+    left: spacing.lg,
+    right: spacing.lg
+  }
 }))

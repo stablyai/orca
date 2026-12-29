@@ -2,6 +2,9 @@ package expo.modules.orcaplaystorepresence
 
 import android.content.pm.PackageManager
 import android.os.Build
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.install.model.UpdateAvailability
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -38,6 +41,19 @@ class OrcaPlayStorePresenceModule : Module() {
       } catch (_: PackageManager.NameNotFoundException) {
         false
       }
+    }
+
+    // The newer versionCode Google Play offers, or null when up to date.
+    AsyncFunction("getAvailablePlayUpdateVersionCode") { promise: Promise ->
+      val context = appContext.reactContext ?: error("The app is not active.")
+      AppUpdateManagerFactory.create(context).appUpdateInfo
+        .addOnSuccessListener { info ->
+          val available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
+          promise.resolve(if (available) info.availableVersionCode() else null)
+        }
+        .addOnFailureListener { error ->
+          promise.reject("ERR_PLAY_UPDATE", error.message, error)
+        }
     }
   }
 }
