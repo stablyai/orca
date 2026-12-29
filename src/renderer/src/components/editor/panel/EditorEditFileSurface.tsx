@@ -366,6 +366,7 @@ export function EditorEditFileSurface({
       runtimeEnvironmentId={activeFile.runtimeEnvironmentId}
       preferenceKey={pdfPreferenceKey}
       viewStateKey={`${editorViewStateKey}:csv`}
+      focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
       viewStateOwner={viewStateOwner}
       isDirty={activeFile.isDirty}
       onDirtyStateHint={activeFile.readOnly ? undefined : handleDirtyStateHint}
