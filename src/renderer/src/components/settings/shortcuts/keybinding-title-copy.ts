@@ -162,6 +162,10 @@ const STATIC_TITLE_COPY = {
   'terminal.clearPaneTitle': () => translate('keybindings.title.d286d1ab85', 'Clear pane title'),
   'terminal.copySessionId': () =>
     translate('keybindings.title.terminalCopySessionId', 'Copy Session ID'),
+  'terminal.scrollToPreviousPrompt': () =>
+    translate('keybindings.title.terminalScrollToPreviousPrompt', 'Scroll to previous prompt'),
+  'terminal.scrollToNextPrompt': () =>
+    translate('keybindings.title.terminalScrollToNextPrompt', 'Scroll to next prompt'),
   'terminal.closePane': () => translate('keybindings.title.terminalClosePane', 'Close active pane'),
   'terminal.splitRight': () =>
     translate('keybindings.title.terminalSplitRight', 'Split pane right'),

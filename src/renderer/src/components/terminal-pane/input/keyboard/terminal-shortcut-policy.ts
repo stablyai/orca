@@ -58,6 +58,7 @@ export type TerminalShortcutAction =
   | { type: 'closeActivePane' }
   | { type: 'splitActivePane'; direction: 'vertical' | 'horizontal' }
   | { type: 'scrollViewport'; position: 'top' | 'bottom' }
+  | { type: 'scrollToPrompt'; direction: 'previous' | 'next' }
   | {
       type: 'sendInput'
       data: string
@@ -75,7 +76,9 @@ const HELD_ACTION_BINDINGS: readonly ActionBinding[] = [
   ['terminal.switchInputSource', { type: 'switchInputSource' }],
   ['terminal.selectAll', { type: 'selectAll' }],
   ['terminal.copySelection', { type: 'copySelection' }],
-  ['terminal.copySessionId', { type: 'copySessionId' }]
+  ['terminal.copySessionId', { type: 'copySessionId' }],
+  ['terminal.scrollToPreviousPrompt', { type: 'scrollToPrompt', direction: 'previous' }],
+  ['terminal.scrollToNextPrompt', { type: 'scrollToPrompt', direction: 'next' }]
 ]
 
 // In precedence order: the first match wins.

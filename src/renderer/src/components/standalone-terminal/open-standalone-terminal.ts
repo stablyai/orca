@@ -18,6 +18,7 @@ import { installPreviewTerminalCompatibility } from './rendering/preview-termina
 import { createPreviewClipboardPaster } from './input/preview-terminal-paste'
 import { installPreviewImeBridge } from './input/preview-terminal-ime-bridge'
 import { installPreviewTerminalKeyHandler } from './input/preview-terminal-key-handler'
+import { trackShellCommands } from '@/components/terminal-pane/emulation/commands/terminal-prompt-jump'
 import { installPreviewTerminalAppMenuClipboard } from './input/preview-terminal-app-menu-clipboard'
 import { installPreviewTerminalRightClickPaste } from './input/preview-terminal-right-click-paste'
 
@@ -73,6 +74,7 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
     ...(args.linkHandlers ? { linkHandlers: args.linkHandlers } : {})
   })
   const disposeNativeCopyGutterTrim = installTerminalNativeCopyGutterTrim(terminal).dispose
+  trackShellCommands(terminal)
 
   let pendingUserInputSignals = 0
   const userInputDisposable = subscribeToTerminalUserInput(terminal, () => {

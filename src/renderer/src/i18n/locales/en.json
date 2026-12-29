@@ -30448,6 +30448,8 @@
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",
+      "terminalScrollToPreviousPrompt": "Scroll to previous prompt",
+      "terminalScrollToNextPrompt": "Scroll to next prompt",
       "terminalSplitRight": "Split pane right",
       "terminalSplitDown": "Split pane down",
       "terminalSwitchInputSource": "Switch input source / language (native)",

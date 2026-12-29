@@ -112,6 +112,40 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'terminal.scrollToPreviousPrompt',
+    title: 'Scroll to previous prompt',
+    group: 'Terminal Panes',
+    scope: 'terminal',
+    searchKeywords: [
+      'shortcut',
+      'terminal',
+      'scroll',
+      'jump',
+      'previous',
+      'prompt',
+      'command',
+      'message'
+    ],
+    defaultBindings: platformBindings([])
+  },
+  {
+    id: 'terminal.scrollToNextPrompt',
+    title: 'Scroll to next prompt',
+    group: 'Terminal Panes',
+    scope: 'terminal',
+    searchKeywords: [
+      'shortcut',
+      'terminal',
+      'scroll',
+      'jump',
+      'next',
+      'prompt',
+      'command',
+      'message'
+    ],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'terminal.closePane',
     title: 'Close active pane',
     group: 'Terminal Panes',
