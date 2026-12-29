@@ -1,4 +1,9 @@
-import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import {
+  captureRuntimeEnvironmentMachine,
+  captureRuntimeEnvironmentRequestRevision,
+  runtimeEnvironmentLifetime
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice } from '../browser-slice-contract'
 import type {
   BrowserSessionProfile,
@@ -35,9 +40,8 @@ export function createBrowserProfileListActions(
   'fetchBrowserSessionProfiles' | 'createBrowserSessionProfile' | 'deleteBrowserSessionProfile'
 > {
   // Why: change events can overlap fetches; only the latest listing per host may land, or an older one restores a deleted profile.
-  const latestListingByHost = new Map<ExecutionHostId, number>()
+  const latestListingByHost = new Map<ExecutionHostId, Set<string>>()
   const migratingDefaultProfileHosts = new Set<ExecutionHostId>()
-  let listingCount = 0
   const forgetDefaultProfileUnless = async (
     hostId: ExecutionHostId,
     isKept: (profileId: string) => boolean
@@ -106,6 +110,12 @@ export function createBrowserProfileListActions(
     await syncSaved(hostDefault)
   }
   const dropDeletedProfile = async (hostId: ExecutionHostId, profileId: string): Promise<void> => {
+    // A pending listing may also carry unrelated edits, so exclude only the deleted row.
+    for (const [host, deleted] of latestListingByHost) {
+      if (getBrowserProfileHostId(host) === hostId) {
+        deleted.add(profileId)
+      }
+    }
     set((s) =>
       profileListByHostUpdate(
         s,
@@ -120,13 +130,20 @@ export function createBrowserProfileListActions(
       const hostId = requestedHostId ?? getBrowserSettingsHostId(get())
       const profileHostId = getBrowserProfileHostId(hostId)
       const defaultProfileEpoch = getDefaultBrowserProfileEpoch(profileHostId)
-      const listing = ++listingCount
-      latestListingByHost.set(hostId, listing)
-      const isLatest = (): boolean => latestListingByHost.get(hostId) === listing
+      const deleted = new Set<string>()
+      latestListingByHost.set(hostId, deleted)
+      const isLatest = (): boolean => latestListingByHost.get(hostId) === deleted
+      const remaining = (rows: BrowserSessionProfile[]) =>
+        deleted.size ? rows.filter((row) => !deleted.has(row.id)) : rows
       const parsedHostId = parseExecutionHostId(hostId)
       const runtimeEnvironmentId =
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       if (runtimeEnvironmentId) {
+        const pairingId = runtimeEnvironmentPairingId(runtimeEnvironmentId)
+        const lifetime = pairingId ? runtimeEnvironmentLifetime(pairingId) : null
+        const stillPaired = () =>
+          !lifetime?.signal.aborted &&
+          !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
         try {
           const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
           const result = await callRuntimeRpc(
@@ -139,12 +156,15 @@ export function createBrowserProfileListActions(
           const clientImportSources = await window.api.browser
             .sessionClientRouteImportSources?.({ environmentId: runtimeEnvironmentId })
             .catch((): Record<string, BrowserSessionProfileSource> => ({}))
-          const profiles = result.profiles.map((profile) =>
+          if (!stillPaired()) {
+            return
+          }
+          const profiles = remaining(result.profiles).map((profile) =>
             !profile.source && clientImportSources?.[profile.id]
               ? { ...profile, source: clientImportSources[profile.id] }
               : profile
           )
-          if (isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
+          if (isLatest()) {
             await landListing(hostId, profiles, result.defaultProfileId, defaultProfileEpoch)
           }
           return {
@@ -156,8 +176,12 @@ export function createBrowserProfileListActions(
           }
         } catch {
           // A host removed while its listing was out keeps no empty list behind.
-          if (isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
+          if (isLatest() && stillPaired() && !deleted.size) {
             set((s) => profileListByHostUpdate(s, [], hostId))
+          }
+        } finally {
+          if (isLatest()) {
+            latestListingByHost.delete(hostId)
           }
         }
         return
@@ -178,10 +202,14 @@ export function createBrowserProfileListActions(
           ? localProfiles.map((profile) => ({ ...profile, source: sshSources[profile.id] ?? null }))
           : localProfiles
         if (isLatest()) {
-          await landListing(hostId, profiles, hostDefaultProfileId, defaultProfileEpoch)
+          await landListing(hostId, remaining(profiles), hostDefaultProfileId, defaultProfileEpoch)
         }
       } catch {
         /* best-effort — stale profile list is preferable to a crash */
+      } finally {
+        if (isLatest()) {
+          latestListingByHost.delete(hostId)
+        }
       }
       return undefined
     },
@@ -237,17 +265,18 @@ export function createBrowserProfileListActions(
     deleteBrowserSessionProfile: async (profileId, remote) => {
       if (remote) {
         try {
+          const { environmentId } = remote.target
+          const pairingId = runtimeEnvironmentPairingId(environmentId)
+          const machine = pairingId ? captureRuntimeEnvironmentMachine(pairingId) : null
           const result = await callRuntimeRpc(
             remote.target,
             'browser.profileDelete',
             { profileId },
             { timeoutMs: 15_000 }
           )
-          if (result.deleted && remote.isCurrent()) {
-            await dropDeletedProfile(
-              toRuntimeExecutionHostId(remote.target.environmentId),
-              profileId
-            )
+          // A verified re-pair keeps the same machine and its cached profiles.
+          if (result.deleted && (remote.isCurrent() || machine?.isProven())) {
+            await dropDeletedProfile(toRuntimeExecutionHostId(environmentId), profileId)
           }
           return result.deleted
         } catch {
