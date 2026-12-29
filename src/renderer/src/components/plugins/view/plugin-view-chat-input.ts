@@ -23,8 +23,10 @@ export async function insertPluginChatInput(
       PLUGIN_VIEW_NO_CHAT_INPUT_CODE,
       'No single chat is in front with a message box that takes input.'
     )
+  // Past it the plugin has been told the call failed, so nothing may go in any more.
+  const inTime = (): boolean => Date.now() < request.answerBy
   const front = nativeChatComposerInFront()
-  if (!front) {
+  if (!front || !inTime()) {
     return noChat()
   }
   const { handle, element, scopeKey } = front
@@ -40,7 +42,7 @@ export async function insertPluginChatInput(
     // A new chat's draft can be renamed meanwhile; it is still the same chat.
     return now?.element === element && now.scopeKey === (scopeKey && currentDraftScope(scopeKey))
   }
-  const inserted = await handle.insertSkill?.(request.skill, stillInFront)
+  const inserted = await handle.insertSkill?.(request.skill, () => inTime() && stillInFront())
   if (!inserted) {
     return stillInFront()
       ? fail('action_failed', `The chat in front lists no skill named ${request.skill}.`)

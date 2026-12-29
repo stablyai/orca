@@ -26,6 +26,8 @@ const DESKTOP_FRAME_RATE_LIMIT = {
 /** The same backstop for clicks that open nothing. */
 const CHAT_INPUT_RATE_LIMIT = { ...DESKTOP_FRAME_RATE_LIMIT, maxMessages: 20 }
 const CHAT_INPUT_TIMEOUT_MS = 5_000
+/** Why shorter: an insert at the last moment still has to be answered before the timeout. */
+const CHAT_INPUT_ANSWER_MS = 4_000
 
 // Every main window that hosts plugin frames; a call is honoured only from one of them.
 const hostWindows = new Set<BrowserWindow>()
@@ -252,7 +254,7 @@ export function installPluginDesktopFrameServices(
       scope.assertActive()
       const reply = await requestPluginViewFromRenderer(
         window.webContents,
-        { kind: 'insert-chat-input', ...input },
+        { kind: 'insert-chat-input', answerBy: Date.now() + CHAT_INPUT_ANSWER_MS, ...input },
         CHAT_INPUT_TIMEOUT_MS
       )
       if (!reply.ok) {

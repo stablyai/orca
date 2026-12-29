@@ -104,8 +104,9 @@ export type PluginViewRequestBody =
       workspaceId: string
       wslHosts: readonly PluginViewWslHost[] | null
     }
-  /** A frame's `chat.insertInput`: exactly one of `text` and `skill`, never sent. */
-  | ({ kind: 'insert-chat-input' } & PluginChatInput)
+  /** A frame's `chat.insertInput`: exactly one of `text` and `skill`, never sent. Nothing goes in
+   *  after `answerBy` (epoch ms), when the caller stops waiting. */
+  | ({ kind: 'insert-chat-input'; answerBy: number } & PluginChatInput)
 
 /** What `chat.insertInput` puts in the chat in front. */
 export type PluginChatInput = { text: string } | { skill: string }
