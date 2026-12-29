@@ -91,7 +91,12 @@ export function BranchPicker({
                 openedAt={picker.openedAt}
                 disabled={picker.pending || picker.isBlocked(row)}
                 onSelect={picker.select}
-                // Without the button the row is disabled, so a search for another branch highlights its first match.
+                // Otherwise disabled, so a search for another branch highlights its first match.
+                exactCurrentMatch={
+                  row.current === true &&
+                  picker.branchQuery !== '' &&
+                  picker.branchQuery === row.label
+                }
                 showCopy={row.current && showCopyBranch && (!searched || searched === row.label)}
               />
             ))}
@@ -108,6 +113,7 @@ const BranchRow = memo(function BranchRow({
   openedAt,
   disabled,
   onSelect,
+  exactCurrentMatch,
   showCopy
 }: {
   row: BranchPickerRow
@@ -115,6 +121,7 @@ const BranchRow = memo(function BranchRow({
   openedAt: number
   disabled: boolean
   onSelect: (row: BranchPickerRow) => Promise<void>
+  exactCurrentMatch: boolean
   showCopy?: boolean
 }) {
   const t = useTranslate()
@@ -126,7 +133,7 @@ const BranchRow = memo(function BranchRow({
       data-current={row.current ? 'true' : undefined}
       selection="palette"
       // A disabled item swallows pointer events, so a row carrying the copy button stays enabled; select ignores it.
-      disabled={(row.current && !showCopy) || (!row.current && disabled)}
+      disabled={row.current ? !showCopy && !exactCurrentMatch : disabled}
       onSelect={() => void onSelect(row)}
     >
       <span className={cn('min-w-0 flex-1 truncate', row.searching && 'text-muted-foreground')}>
