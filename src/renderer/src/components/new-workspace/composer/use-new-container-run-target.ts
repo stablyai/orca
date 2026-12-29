@@ -1,3 +1,4 @@
+import { useTranslate } from '@/i18n/use-translate'
 import { getProjectHostSetupSelectionKey } from '@/lib/workspace/creation/project-host-setup-options'
 import { isHomeProject } from '@/runtime/hosts/container/move-project-to-container'
 import { useContainerHostsAvailable } from '@/runtime/hosts/container/use-container-hosts-available'
@@ -7,7 +8,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { NewContainerRow } from '../run-target/WorkspaceRunTargetCombobox'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
-/** The "New container" row of Run on. The container starts when the user creates the workspace. */
+/** The "Container" row of Run on. The container starts when the user creates the workspace. */
 export function useNewContainerRunTarget({
   noProjectRunOn,
   selectedRepo,
@@ -19,6 +20,7 @@ export function useNewContainerRunTarget({
   onProjectHostSetupChange,
   onNestedDialogOpenChange
 }: NewWorkspaceComposerCardProps): NewContainerRow | undefined {
+  const t = useTranslate()
   const available = useContainerHostsAvailable()
   const projects = useAppStoreKey('projects')
   const confirmContainer = useConfirmContainer()
@@ -29,8 +31,11 @@ export function useNewContainerRunTarget({
   if (!available || !(noProjectRunOn || local)) {
     return undefined
   }
-  if (noProjectRunOn || !local || !project || !selectedRepo || isHomeProject(selectedRepo)) {
-    return {}
+  if (noProjectRunOn || !local || !project || !selectedRepo) {
+    return { unavailable: t('startPage.hostNeedsProject', 'Needs a project') }
+  }
+  if (isHomeProject(selectedRepo)) {
+    return { unavailable: t('containerHost.homeUnavailable', 'Unavailable for Home') }
   }
   const onSelect = async (): Promise<void> => {
     if (newContainerSelected) {

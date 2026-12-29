@@ -44,7 +44,7 @@ function Preview({ vmSelected }: { vmSelected: boolean }): React.JSX.Element {
         onAddRemoteServer={() => {}}
         onConnectHost={async () => {}}
         onSetLocation={() => {}}
-        newContainer={vmSelected ? {} : { onSelect: () => {} }}
+        newContainer={vmSelected ? { unavailable: 'Unavailable for Home' } : { onSelect: () => {} }}
       />
     </div>
   )

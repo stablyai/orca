@@ -16,8 +16,9 @@ import { ConnectHostButton, NeedsSetupHostIcon, SetLocationButton } from './RunT
 import type { EphemeralVmRecipeOption, RunTargetHostOption } from './run-target-options'
 import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
-/** Without `onSelect`, the row tells what the project needs. */
-export type NewContainerRow = { selected?: boolean; onSelect?: () => void }
+export type NewContainerRow =
+  | { selected?: boolean; onSelect: () => void; unavailable?: undefined }
+  | { selected?: undefined; onSelect?: undefined; unavailable: string }
 
 const NEW_CONTAINER_ID = 'new-container'
 
@@ -126,23 +127,23 @@ export default function WorkspaceRunTargetCombobox({
     }
   })
   if (newContainer) {
-    const needs = t('containerHost.needsProject', 'Pick another project')
+    const { unavailable } = newContainer
     options.push({
       id: NEW_CONTAINER_ID,
       hostId: LOCAL_EXECUTION_HOST_ID,
-      label: t('containerHost.newContainer', 'New container'),
+      label: t('containerHost.newContainer', 'Container'),
       detail: t(
         'containerHost.newContainerDetail',
         'Runs this project in a Linux container that sees only the files of this project.'
       ),
-      available: Boolean(newContainer.onSelect),
+      available: !unavailable,
       group: 'ready',
       icon: <Box className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />,
-      description: newContainer.onSelect ? undefined : needs,
+      description: unavailable,
       onSelect: newContainer.onSelect,
-      trailing: newContainer.onSelect
-        ? undefined
-        : () => <span className="ml-2 shrink-0 text-xs text-muted-foreground">{needs}</span>
+      trailing: unavailable
+        ? () => <span className="ml-2 shrink-0 text-xs text-muted-foreground">{unavailable}</span>
+        : undefined
     })
   }
 

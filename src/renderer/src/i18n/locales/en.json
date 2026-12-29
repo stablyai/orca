@@ -37878,9 +37878,9 @@
     "cancelled": "The start was cancelled.",
     "stillLocal": "The container works, but the project still runs on this Mac too. Remove it from this Mac in the project settings.",
     "starting": "Starting the container… The first start takes a few minutes.",
-    "newContainer": "New container",
+    "newContainer": "Container",
     "newContainerDetail": "Runs this project in a Linux container that sees only the files of this project.",
-    "needsProject": "Pick another project",
+    "homeUnavailable": "Unavailable for Home",
     "confirmOldWorkspaces": "Orca does not show the old workspaces there, but their files and branches stay."
   }
 }
