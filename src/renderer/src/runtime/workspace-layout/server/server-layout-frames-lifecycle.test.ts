@@ -197,6 +197,11 @@ describe('paired server layout frames lifecycle', () => {
     const [first, second] = ['web-terminal-host-tab-1', 'web-terminal-host-tab-2']
     expect(tabs()).toEqual([first, second])
 
+    store.setState({
+      wslHostStatuses: {
+        [ENV]: { environmentId: ENV, distro: 'Ubuntu', state: 'idle' }
+      }
+    })
     // The tab shown next asks to start its terminal; that refusal draws the workspace again.
     const answer = Promise.withResolvers<void>()
     store.getState().closeTab(first, { reason: 'user', remoteCloseOwnedByHost: true })
@@ -223,6 +228,37 @@ describe('paired server layout frames lifecycle', () => {
     }
     await settle()
     expect(tabs()).toEqual([first, second])
+  })
+
+  it('drops a browser tab closed on a running host with the frame that comes before the answer', async () => {
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    const sender = mainLayoutFrameSender()
+    const terminal = serverTerminalTab('host-tab-1', LEAF_ID, 'pty-1')
+    const page: PublishedTab = {
+      id: 'web-1',
+      kind: 'browser',
+      entityId: 'web-1',
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    }
+    const tabs = (): string[] | undefined => store.getState().groupsByWorktree[WT]?.[0]?.tabOrder
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminal, page]) }, 1))
+    await settle()
+    expect(tabs()).toHaveLength(2)
+
+    const answer = Promise.withResolvers<void>()
+    const close = { worktreeId: WT, tabId: tabs()![1]!, reason: 'user' }
+    const sent = whileFrameDrawnCloseIsUnanswered(ENV, close, () => answer.promise)
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminal]) }, 2))
+    await settle()
+    expect(tabs()).toEqual(['web-terminal-host-tab-1'])
+    answer.resolve()
+    await sent
   })
 
   it.each<[string, Record<string, PublishedWorkspaceLayout>, boolean]>([

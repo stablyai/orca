@@ -1,6 +1,9 @@
-// A server's frames list a tab until the server takes its close; drawn again, it would come back.
+// A stopped host's last frames still list a tab the user closed; drawn again, it would come back.
 import type { AppState } from '@/store/types'
-import { toHostSessionTabId } from '#shared/workspace-layout/terminal-surface-id'
+import {
+  isWebTerminalSurfaceTabId,
+  toHostSessionTabId
+} from '#shared/workspace-layout/terminal-surface-id'
 import { redrawServerLayoutWorkspace } from '../../workspace-layout/server/server-layout-apply-routes'
 
 const unanswered = new Set<string>()
@@ -35,18 +38,32 @@ export function showFrameDrawnTabAgain(
   redrawServerLayoutWorkspace(environmentId, worktreeId)
 }
 
-/** Closed by the user, and the server has not taken it yet or never received it. */
-export function isUserCloseUndecided(
-  state: Pick<AppState, 'pairedTerminalTabCloseIntentsByEnvironment'>,
+/** A terminal tab the user closed on a stopped host, or whose close never arrived; a running host's
+ *  own frames decide. */
+export function isClosedTerminalAwaitingHost(
+  state: Pick<
+    AppState,
+    'pairedTerminalTabCloseIntentsByEnvironment' | 'tabsByWorktree' | 'wslHostStatuses'
+  >,
   environmentId: string,
   worktreeId: string,
   tabId: string
 ): boolean {
+  if (
+    !isWebTerminalSurfaceTabId(tabId) ||
+    (state.tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === tabId)
+  ) {
+    return false
+  }
+  const hostState = state.wslHostStatuses[environmentId]?.state
+  if (
+    (hostState === 'idle' || hostState === 'distro-stopped') &&
+    unanswered.has(closeKey(environmentId, worktreeId, tabId))
+  ) {
+    return true
+  }
   const hostTabId = toHostSessionTabId(tabId)
-  return (
-    unanswered.has(closeKey(environmentId, worktreeId, tabId)) ||
-    (state.pairedTerminalTabCloseIntentsByEnvironment[environmentId] ?? []).some(
-      (intent) => intent.worktreeId === worktreeId && intent.hostTabIds.includes(hostTabId)
-    )
+  return (state.pairedTerminalTabCloseIntentsByEnvironment[environmentId] ?? []).some(
+    (intent) => intent.worktreeId === worktreeId && intent.hostTabIds.includes(hostTabId)
   )
 }
