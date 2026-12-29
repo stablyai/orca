@@ -189,13 +189,31 @@ async function boot(v) {
   const startCpu = +readFileSync(`/proc/${c.pid}/stat`, 'utf8').split(') ')[1].split(' ')[11] * 10
   const m = JSON.parse(readFileSync(join(u, 'orca-runtime.json'))),
     ep = m.transports.find((t) => t.kind === 'unix').endpoint
-  const rpc = (method, params = null) =>
+  // Every message with its time: [sent, kind, ms until the answer, name].
+  const sent = [],
+    noted = (kind, name, began) =>
+      sent.push([
+        began,
+        kind,
+        +(performance.timeOrigin + performance.now() - began).toFixed(2),
+        name
+      ]),
+    clock = () => +(performance.timeOrigin + performance.now()).toFixed(2)
+  const rpc = async (method, params = null, poll = false) => {
+    const began = clock()
+    try {
+      return await ask(method, params, poll ? { idlePassive: true } : {})
+    } finally {
+      noted(poll ? 'poll' : 'use', method, began)
+    }
+  }
+  const ask = (method, params, tags) =>
     new Promise((ok, no) => {
       const s = createConnection(ep)
       let b = ''
       s.on('error', no)
       s.on('connect', () =>
-        s.write(`${JSON.stringify({ id: '1', authToken: m.authToken, method, params })}\n`)
+        s.write(`${JSON.stringify({ id: '1', authToken: m.authToken, method, params, ...tags })}\n`)
       )
       s.on('data', (d) => {
         b += d
@@ -237,6 +255,10 @@ async function boot(v) {
     daemon,
     c,
     rpc,
+    sent,
+    noted,
+    clock,
+    t0: Date.now(),
     pair,
     cpu: () => [stat(c.pid), stat(daemon)],
     note: {
@@ -326,6 +348,7 @@ async function attach(x) {
       s = { un: 0, t: null },
       snapped = new Promise((r) => (s.snap = r))
     streams.set(id, s)
+    x.noted('use', 'subscribe', x.clock())
     x.mux.sendBinary(
       C.encodeTerminalStreamFrame({
         opcode: 9,
@@ -341,7 +364,8 @@ async function attach(x) {
       })
     )
     await Promise.race([snapped, sleep(5000)])
-    s.type = (t) =>
+    s.type = (t) => {
+      x.noted('key', 'input', x.clock())
       x.mux.sendBinary(
         C.encodeTerminalStreamFrame({
           opcode: 7,
@@ -350,6 +374,7 @@ async function attach(x) {
           payload: C.encodeTerminalStreamText(t)
         })
       )
+    }
     s.handle = terminal
     s.until = (needle, ms = 60000) => {
       const t0 = performance.now()

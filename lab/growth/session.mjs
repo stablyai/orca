@@ -1,4 +1,4 @@
-// LAB ONLY. FAMILY=ssh-node|serve-node ARMS=a,b node session.mjs <memory|delay|overlap> <shape> <out.jsonl>   see RULE.md
+// LAB ONLY. FAMILY=ssh-node|serve-node ARMS=a,b node session.mjs <replay|overlap> <cell>-<clients> <out.jsonl>   see RULE.md
 import * as fs from 'node:fs'
 import { cpus } from 'node:os'
 import { join } from 'node:path'
@@ -45,59 +45,6 @@ const errands = async (x) => {
   }
   await say(x)
 }
-const SHAPES = {
-  scripted: {
-    begin: async (x) => {
-      await say(x)
-      await say(x)
-    },
-    more: errands
-  },
-  chats: {
-    begin: async (x) => {
-      while (x.chats.length < 6) {
-        await openChat(x)
-      }
-    },
-    more: async (x) => {
-      for (const id of x.chats) {
-        await say(x, id)
-      }
-    }
-  },
-  // A log that never stops, about 100 lines a second.
-  steady: {
-    begin: async (x) => {
-      const log = await x.term()
-      log.type(
-        'while :; do seq -f "build step %g finished without a warning" 1 20; sleep 0.2; done\r'
-      )
-      await say(x)
-    },
-    more: errands
-  },
-  many: {
-    begin: async (x) => {
-      x.places = []
-      for (let i = 0; i < 20; i++) {
-        const made = await x.rpc('worktree.create', { repo: x.repoId, name: `place-${i}` }),
-          sel = `id:${made.worktree.id}`,
-          t = await x.term(sel)
-        x.places.push({ sel, t })
-        await output(x, t, 5000)
-        await visit(x, sel)
-      }
-    },
-    more: async (x) => {
-      for (const { sel, t } of x.places) {
-        await output(x, t, 20000)
-        await visit(x, sel)
-      }
-      await say(x)
-    }
-  }
-}
-
 // Each arm's own clock of keys and requests; every sample keeps when it began.
 const probe = (x, on, gapKey, gapAsk) => {
   const keys = [],
@@ -144,51 +91,108 @@ const oneByOne = async (run) => {
     await run(S[v], v)
   }
 }
-async function session() {
-  const from = performance.now(),
-    until = (m) => sleep(Math.max(0, m * MIN - (performance.now() - from)))
+// lab/growth/RULE.md: the cell's work on the server while a recording's messages arrive at their recorded times.
+const CELLS = {
+  quiet: { answers: [0, 1] },
+  chat: { answers: [6, 6] },
+  steady: { answers: [0, 1], log: true },
+  many: { answers: [0, 0], places: 8 },
+  bursts: { answers: [0, 0] }
+}
+async function replay() {
+  const [act, clients] = SHAPE.split('-'),
+    cell = CELLS[act],
+    line = JSON.parse(read(join(import.meta.dirname, process.env.TIMELINE))),
+    ends = +(process.env.END ?? 60)
   let on = true
-  const watch = (async () => {
-    while (on) {
-      for (const v of shuffle(V)) {
-        const x = S[v]
-        put({
-          op: 'at',
-          v,
-          min: +((performance.now() - from) / MIN).toFixed(2),
-          server: usage(x.c.pid),
-          daemon: usage(x.daemon),
-          cpu: x.cpu()
-        })
-      }
-      await sleep(MIN / 2)
-    }
-  })()
-  const mark = (op) =>
-    oneByOne((x, v) =>
-      put({ op, v, server: usage(x.c.pid), daemon: usage(x.daemon), cpu: x.cpu() })
-    )
-  await until(4)
-  await mark('start')
-  await oneByOne(attach)
-  const probes = KIND === 'delay' ? V.map((v) => [v, probe(S[v], () => on, 300, 300)]) : []
-  await oneByOne(SHAPES[SHAPE].begin)
-  await mark('chat now')
-  await until(26)
-  await mark('chat')
-  await oneByOne(SHAPES[SHAPE].more)
-  await mark('work now')
-  await until(48)
-  await mark('work')
-  await until(70)
-  await mark('long')
-  on = false
-  await watch
-  for (const [v, p] of probes) {
-    await p.end()
-    put({ op: 'delays', v, keys: p.keys, asks: p.asks })
+  const mark = (op, v) => {
+    const x = S[v]
+    put({
+      op,
+      v,
+      min: +((Date.now() - x.t0) / MIN).toFixed(3),
+      at: Date.now(),
+      server: usage(x.c.pid),
+      daemon: usage(x.daemon),
+      cpu: x.cpu()
+    })
   }
-  await each((x, v) => put({ op: 'trims', v, list: trims(x) }))
+  const one = async (x, v) => {
+    const until = (m) => sleep(Math.max(0, x.t0 + m * MIN - Date.now())),
+      watch = (async () => {
+        for (let i = 0; on && i <= ends * 4; i++) {
+          await until(i / 4)
+          mark('at', v)
+        }
+      })(),
+      waiting = []
+    await attach(x)
+    if (cell.log) {
+      const log = await x.term()
+      log.type(
+        'while :; do seq -f "build step %g finished without a warning" 1 20; sleep 0.2; done\r'
+      )
+    }
+    const typed = await x.term()
+    typed.type('cat >/dev/null\r')
+    const messages = (async () => {
+      let keyed = Promise.resolve()
+      for (const [ms, kind] of line) {
+        const due = x.t0 + (ms * MIN) / 60000
+        // The connecting desktop's own messages came before this one's terminals exist.
+        if (due < Date.now() - 1000) {
+          continue
+        }
+        await sleep(Math.max(0, due - Date.now()))
+        if (kind === 'key') {
+          keyed = keyed.then(async () => {
+            const w = typed.until('k', 30000),
+              began = x.clock()
+            typed.type('k')
+            await w
+            put({ op: 'key', v, at: began, ms: +(x.clock() - began).toFixed(2) })
+          })
+          waiting.push(keyed)
+        } else {
+          waiting.push(
+            kind === 'poll' ? x.rpc('status.get', null, true) : x.rpc('worktree.list', {})
+          )
+        }
+      }
+    })()
+    const work = async (turn) => {
+      for (let c = 0; c < +clients; c++) {
+        if (turn === 0 && c > 0) {
+          await openChat(x)
+        }
+        for (let i = 0; i < cell.answers[turn]; i++) {
+          await say(x, x.chats[c])
+        }
+      }
+      for (let i = 0; i < (cell.places ?? 0); i++) {
+        const made =
+          turn === 0 ? await x.rpc('worktree.create', { repo: x.repoId, name: `place-${i}` }) : null
+        x.places = [...(x.places ?? []), ...(made ? [`id:${made.worktree.id}`] : [])]
+        if (made) {
+          await output(x, await x.term(x.places[i]), 5000)
+        }
+        await visit(x, x.places[i])
+      }
+    }
+    await until(4)
+    await work(0)
+    await until(24)
+    await work(1)
+    await until(ends)
+    await messages
+    await Promise.all(waiting)
+    on = false
+    await watch
+    put({ op: 'sent', v, list: x.sent })
+    put({ op: 'trims', v, list: trims(x) })
+    put({ op: 'over', v, t0: x.t0 })
+  }
+  await each(one)
 }
 // Forced hand-backs after real garbage, or a sham moment, while keys and requests run without a pause.
 async function overlap() {
@@ -237,7 +241,7 @@ try {
     const x = await boot(v)
     put({ op: 'up', v, ...x.note, code: x.code, pid: x.c.pid, dpid: x.daemon })
   }
-  await (KIND === 'overlap' ? overlap() : session())
+  await (KIND === 'overlap' ? overlap() : replay())
 } catch (e) {
   console.log('FAILED', e.stack.slice(0, 600))
   put({ op: 'failed', v: 'all', err: e.message.slice(0, 300) })
