@@ -141,6 +141,18 @@ async function refreshHostAccessRequests(hostId: ExecutionHostId): Promise<void>
   }
 }
 
+export async function findAccessRequest(
+  bot: { readonly id: string; readonly hostId: ExecutionHostId },
+  requestId: string
+): Promise<HostAccessRequest | null> {
+  const matches = (entry: HostAccessRequest): boolean =>
+    entry.requestId === requestId && entry.botId === bot.id && entry.hostId === bot.hostId
+  if (!requests.some(matches)) {
+    await refreshHostAccessRequests(bot.hostId)
+  }
+  return requests.find(matches) ?? null
+}
+
 /** Reads every listed host's waiting requests. */
 export async function refreshAccessRequests(): Promise<void> {
   await forEachBotHost(({ hostId }) => refreshHostAccessRequests(hostId))

@@ -11,7 +11,7 @@ import { translate } from '@/i18n/i18n'
 import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { openBotChatTab, startAndOpenBotChat } from '@/components/bots/chats/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/lib/bots/settings/bot-settings-open'
-import { readRequests, reviewAccessRequest } from '@/lib/bot-access-requests'
+import { findAccessRequest, reviewAccessRequest } from '@/lib/bot-access-requests'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import {
   openBotItemNumber,
@@ -210,14 +210,9 @@ export async function applyBotOpenRequest(
       runFromOwnerRouting(() => openBotSettings(bot, target.place))
       return
     case 'accessRequest': {
-      const request = readRequests().find(
-        (entry) =>
-          entry.requestId === target.requestId &&
-          entry.botId === bot.id &&
-          entry.hostId === bot.hostId
-      )
+      const pending = await findAccessRequest(bot, target.requestId)
       runFromOwnerRouting(() =>
-        request ? reviewAccessRequest(request) : openBotSettings(bot, 'who-can-ask')
+        pending ? reviewAccessRequest(pending) : openBotSettings(bot, 'who-can-ask')
       )
       return
     }
