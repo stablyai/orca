@@ -80,27 +80,13 @@ const RICH_MARKDOWN_BLOCK_RULES = {
   blockquote: requireListText(gfmBlockRules.blockquote)
 }
 
-// In a mixed list Tiptap reads only the first line of `raw` as a task's text, so join its wrapped lines onto that line.
-function joinWrappedTaskText(item: Tokens.ListItem): string {
-  const text = item.tokens.find(({ type }) => type !== 'checkbox')
-  if (!item.task || (text?.type !== 'text' && text?.type !== 'paragraph')) {
-    return item.raw
-  }
-  // Marked reads blocks indented as deep as the task's text as text, but Tiptap dedents these lines and opens them.
-  const [firstLine, ...nextLines] = text.raw.trim().split('\n')
-  const sharedIndent = nextLines.reduce(
-    (indent, line) => (line.trim() ? Math.min(indent, line.search(/\S/)) : indent),
-    Infinity
-  )
-  const dedented = nextLines.map((line) => line.slice(sharedIndent)).join('\n')
-  const paragraph =
-    RICH_MARKDOWN_BLOCK_RULES.paragraph.exec(`${firstLine}\n${dedented.trimStart()}`)?.[0] ?? ''
-  let breaks = paragraph.trim().split('\n').length - 1
-  return item.raw.replace(/\n/g, (lineBreak) => (breaks-- > 0 ? WRAPPED_TASK_LINE : lineBreak))
-}
+const TASK_MARKER = /^\s*[-+*]\s+\[[ xX]\]\s+/
+
+const countVisible = (source: string): number => source.replace(/\s/g, '').length
 
 class RichMarkdownTokenizer extends Tokenizer {
   private paragraphEnd: ParagraphEnd | undefined
+  private findingTaskTextEnd = false
   private readonly envelopePrefix: string
   private readonly targetEnvelope: RegExp
   private readonly urlBeforeEnvelope: RegExp
@@ -144,11 +130,65 @@ class RichMarkdownTokenizer extends Tokenizer {
       : super.lheading(source.slice(0, source.length - headingFromTail))
   }
 
+  // In a mixed list Tiptap reads only the first line of `raw` as a task's text, so join its wrapped lines onto that line.
+  private joinWrappedTaskText(raw: string): string {
+    const [taskLine, ...nextLines] = raw.split('\n')
+    // The end is searched per task, so searching again inside nested lists would double the work at each level.
+    if (this.findingTaskTextEnd || !TASK_MARKER.test(taskLine) || !nextLines[0]?.trim()) {
+      return raw
+    }
+    const taskText = taskLine.replace(TASK_MARKER, '')
+    const wrap = RICH_MARKDOWN_BLOCK_RULES.paragraph.exec(
+      `${taskText}\n${nextLines[0].trimStart()}`
+    )
+    if (!wrap?.[0].trimEnd().includes('\n')) {
+      return raw
+    }
+    // Tiptap dedents these lines together, and the first one fully, before it opens blocks in them.
+    const sharedIndent = nextLines.reduce(
+      (indent, line) => (line.trim() ? Math.min(indent, line.search(/\S/)) : indent),
+      Infinity
+    )
+    const lines = [
+      taskText,
+      nextLines[0].trimStart(),
+      ...nextLines.slice(1).map((line) => line.slice(sharedIndent))
+    ]
+    const paragraph = this.readFirstBlock(lines.join('\n'))
+    if (paragraph?.type !== 'paragraph') {
+      return raw
+    }
+    // An extension start can clip the paragraph inside a line, which must then stay with the block it opens.
+    let unread = countVisible(paragraph.raw) - countVisible(lines[0])
+    let breaks = 0
+    while (unread > 0) {
+      unread -= countVisible(lines[breaks + 1])
+      breaks += unread >= 0 ? 1 : 0
+    }
+    return raw.replace(/\n/g, (lineBreak) => (breaks-- > 0 ? WRAPPED_TASK_LINE : lineBreak))
+  }
+
+  // Lexes with the registered extensions, such as math, and drops what that queues or defines.
+  private readFirstBlock(source: string): Token | undefined {
+    const { inlineQueue, tokens } = this.lexer
+    const { links } = tokens
+    this.findingTaskTextEnd = true
+    this.lexer.inlineQueue = []
+    tokens.links = {}
+    try {
+      return this.lexer.blockTokens(source, [])[0]
+    } finally {
+      this.findingTaskTextEnd = false
+      this.lexer.inlineQueue = inlineQueue
+      tokens.links = links
+    }
+  }
+
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
     for (const item of token?.items ?? []) {
-      item.raw = joinWrappedTaskText(item).replace(BARE_CHECKBOX_BULLET, '')
+      item.raw = this.joinWrappedTaskText(item.raw).replace(BARE_CHECKBOX_BULLET, '')
     }
     if (token || !TIPTAP_LIST_ITEM.test(source)) {
       return token

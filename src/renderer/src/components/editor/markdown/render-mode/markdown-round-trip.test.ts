@@ -114,6 +114,15 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(markdown)).toBe(markdown)
   })
 
+  it('keeps the formula of an over-indented math block below a wrapped task', () => {
+    // Why: joined onto the task's text, the formula was saved with its underscores and stars escaped.
+    expect(
+      roundTripMarkdown(
+        '- note\n\n- [ ] prove\n  this\n      $$\n      a_1 * b_{2}\n      + c\\,d\n      $$'
+      )
+    ).toBe('- note\n\n- [ ] prove\n  this\n  $$\n  a_1 * b_{2}\n  + c\\,d\n  $$')
+  })
+
   it.each([
     ['./Setup Guide.md', './Setup%20Guide.md'],
     ['./Setup Guide).md', './Setup%20Guide\\).md'],
