@@ -14,8 +14,13 @@ import type { CodexAccountSelectionTarget } from '../../../../../../shared/agent
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { collectScopedCodexPanes, scanCodexPanes } from './codex-pane-scan'
 import type { CodexPaneScanResult } from './codex-pane-scan'
+import type { CodexRestartNoticeAccount } from '@/store/terminals/pty/codex-restart-notice-account-identity'
 
-type ActiveAccountSwitchPass = { seq: number; isLaneInScope: (laneKey: string) => boolean }
+type ActiveAccountSwitchPass = {
+  seq: number
+  isLaneInScope: (laneKey: string) => boolean
+  launchAccounts: ReadonlyMap<string, CodexRestartNoticeAccount>
+}
 let nextAccountSwitchPassSeq = 0
 let inFlightAccountSwitchPasses = 0
 const registeredAccountSwitchPasses: ActiveAccountSwitchPass[] = []
@@ -24,6 +29,13 @@ function isAccountSwitchPassSupersededForLane(passSeq: number, laneKey: string):
   return registeredAccountSwitchPasses.some(
     (entry) => entry.seq > passSeq && entry.isLaneInScope(laneKey)
   )
+}
+
+/** A terminal keeps its launch account, so what the earliest running switch noted still holds. */
+function notedLaunchAccount(ptyId: string, laneKey: string): CodexRestartNoticeAccount | undefined {
+  return registeredAccountSwitchPasses
+    .find((pass) => pass.isLaneInScope(laneKey) && pass.launchAccounts.has(ptyId))
+    ?.launchAccounts.get(ptyId)
 }
 
 /** Prompt only panes affected by the written machine/runtime selection; unrelated panes would lose input to a needless notice. */
@@ -46,7 +58,16 @@ export async function markLiveCodexSessionsForRestart(args: {
   })
   const passSeq = ++nextAccountSwitchPassSeq
   inFlightAccountSwitchPasses += 1
-  registeredAccountSwitchPasses.push({ seq: passSeq, isLaneInScope })
+  const state = useAppStore.getState()
+  // Before the invalidation below: it drops the notice of a pane that is back on its launch account.
+  const launchAccounts = new Map(
+    collectScopedCodexPanes(state, null).map(({ ptyId }) => {
+      const notice = state.codexRestartNoticeByPtyId[ptyId]
+      const { previousAccountId: id, previousAccountLabel: label } = notice ?? args
+      return [ptyId, { id, label }]
+    })
+  )
+  registeredAccountSwitchPasses.push({ seq: passSeq, isLaneInScope, launchAccounts })
   // Synchronously drop stale bulk consent and retarget unanswered notices before async inspection begins.
   useAppStore.getState().invalidateCodexNoticesForAccountChange({
     isLaneInScope,
@@ -105,6 +126,10 @@ async function publishLiveCodexSessionRestartNotices(
       if (!scan.eligible || isAccountSwitchPassSupersededForLane(passSeq, scan.laneKey)) {
         return []
       }
+      const launch = notedLaunchAccount(scan.ptyId, scan.laneKey)
+      if (!launch) {
+        return []
+      }
       if (authoritativeStaleByPtyId && scan.laneSource === 'recorded') {
         const stalePane = authoritativeStaleByPtyId.get(scan.ptyId)
         if (!stalePane) {
@@ -113,7 +138,7 @@ async function publishLiveCodexSessionRestartNotices(
         return [
           {
             ptyId: scan.ptyId,
-            previousAccountLabel: args.previousAccountLabel,
+            previousAccountLabel: launch.label,
             nextAccountLabel: args.nextAccountLabel,
             previousAccountId: stalePane.launchAccountId,
             nextAccountId: stalePane.activeAccountId,
@@ -124,11 +149,9 @@ async function publishLiveCodexSessionRestartNotices(
       return [
         {
           ptyId: scan.ptyId,
-          previousAccountLabel: args.previousAccountLabel,
+          previousAccountLabel: launch.label,
           nextAccountLabel: args.nextAccountLabel,
-          ...(args.previousAccountId === undefined
-            ? {}
-            : { previousAccountId: args.previousAccountId }),
+          ...(launch.id === undefined ? {} : { previousAccountId: launch.id }),
           ...(args.nextAccountId === undefined ? {} : { nextAccountId: args.nextAccountId }),
           laneKey: scan.laneKey
         }
