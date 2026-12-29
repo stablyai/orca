@@ -81,7 +81,7 @@ export const SESSION_TAB_METHODS = [
       // Safe without a version check: any other release of this key runs our cleanup first, which latches `released`.
       const release = (): void => {
         if (!released && subscriptionId) {
-          runtime.cleanupSubscription(subscriptionId)
+          runtime.parts.events.subscriptions.cleanup(subscriptionId)
         } else {
           released = true
           stopReprojecting()
@@ -98,7 +98,7 @@ export const SESSION_TAB_METHODS = [
           ORCA_SIDEBAR_INPUTS_IS_MAIN && clientKind === 'mobile' && !watching
             ? runtime.parts.sidebar.sidebarFacts?.readAndHoldPhoneSession(worktreeId, callerScope)
             : undefined
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           subscriptionId,
           () => {
             if (released) {
