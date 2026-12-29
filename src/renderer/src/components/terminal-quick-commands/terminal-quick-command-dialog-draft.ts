@@ -68,6 +68,23 @@ export function rememberTerminalQuickCommandDialogDraft(
   }
 }
 
+/** Whether closing loses anything typed, also in the action that is not on screen. */
+export function hasUnsavedTerminalQuickCommandDraft(
+  command: TerminalQuickCommand,
+  draft: TerminalQuickCommand,
+  memory: TerminalQuickCommandDialogDraftMemory,
+  fallbackAgent: TuiAgent
+): boolean {
+  const entered = (value: TerminalQuickCommand, from: TerminalQuickCommandDialogDraftMemory) =>
+    JSON.stringify([
+      value.label,
+      getTerminalQuickCommandScope(value),
+      rememberTerminalQuickCommandDialogDraft(from, value)
+    ])
+  const saved = createTerminalQuickCommandDialogDraftMemory(command, fallbackAgent)
+  return entered(draft, memory) !== entered(command, saved)
+}
+
 export function switchTerminalQuickCommandDialogAction(
   draft: TerminalQuickCommand,
   action: TerminalQuickCommandDialogAction,

@@ -22,7 +22,6 @@ import {
 import { Label } from '@/components/ui/label'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { isSelectAllShortcut } from '@/lib/text-input/focus/editable-target'
 import { TerminalQuickCommandActionToggle } from './TerminalQuickCommandActionToggle'
 import type { RepoMarkRepo } from '@/components/repo/RepoMark'
@@ -32,6 +31,7 @@ import { TerminalQuickCommandDialogFooter } from './TerminalQuickCommandDialogFo
 import { TerminalQuickCommandLabelField } from './TerminalQuickCommandLabelField'
 import {
   createTerminalQuickCommandDialogDraftMemory,
+  hasUnsavedTerminalQuickCommandDraft,
   switchTerminalQuickCommandDialogAction
 } from './terminal-quick-command-dialog-draft'
 import { useTranslate } from '@/i18n/use-translate'
@@ -217,9 +217,19 @@ export function TerminalQuickCommandDialog({
         className="flex max-h-[min(90dvh,52rem)] w-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden sm:max-w-4xl"
         showCloseButton={false}
         busy={saving}
-        onInteractOutside={preventOutsideDismissWhenDirty(
-          () => JSON.stringify(draft) !== JSON.stringify(command)
-        )}
+        onInteractOutside={(event) => {
+          // As `preventOutsideDismissWhenDirty`, which may not be handed a ref while rendering.
+          if (
+            hasUnsavedTerminalQuickCommandDraft(
+              command,
+              draft,
+              draftMemoryRef.current,
+              fallbackAgent
+            )
+          ) {
+            event.preventDefault()
+          }
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <div className="px-4 pt-4">
