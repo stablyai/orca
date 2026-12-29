@@ -21,7 +21,9 @@ export function addressForPort(port: WorkspacePort): string {
   if (port.kind === 'workspace' && port.advertisedUrl) {
     try {
       const url = new URL(port.advertisedUrl)
-      return url.host || `${hostForLocalAction(port.connectHost)}:${port.port}`
+      if (url.hostname) {
+        return `${url.hostname}:${url.port || port.port}`
+      }
     } catch {
       // Fall through to OS-derived address.
     }
@@ -172,7 +174,8 @@ export function forwardedTargetForRemoteUrl(
 }
 
 export function addressForPortForwardEntry(entry: PortForwardEntry): string {
-  return new URL(browserUrlForPortForwardEntry(entry)).host
+  const { hostname } = new URL(browserUrlForPortForwardEntry(entry))
+  return `${hostname}:${entry.localPort}`
 }
 
 export function advertisedBrowserUrlForForwardedRow(entry: PortForwardEntry): string | null {
