@@ -158,8 +158,6 @@ export class DaemonPtySessionExits {
       this.parts.readRunningWslDistros,
       () => this.parts.sessions.wslBootIdentity.rebootedSinceSpawn(sessionId, wslDistro)
     )
-    // Lost, or booted again since the spawn, keeps the tab; an unanswered check reads as an exit.
-    // The code shows a verify run which codes a terminate yields.
     const probeMs = Math.round(performance.now() - exitAt)
     logWslPaneDiagnostic(
       'wsl.bridge-exit',
@@ -172,7 +170,14 @@ export class DaemonPtySessionExits {
     if (!claimExit()) {
       return
     }
-    if (verdict !== 'lost' && verdict !== 'rebooted') {
+    // Windows can terminate wsl.exe before session-end arrives and leave the distro check unanswered.
+    const interruptedByWindows =
+      verdict === 'unavailable' &&
+      process.platform === 'win32' &&
+      exit.code === 0x40010004 &&
+      isUnrequestedExit(exit) &&
+      !(exit.cause?.kind === 'exited' && exit.cause.wslShellReportedExit)
+    if (verdict !== 'lost' && verdict !== 'rebooted' && !interruptedByWindows) {
       this.finishExit(sessionId, exit)
       return
     }
