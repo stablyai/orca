@@ -47,6 +47,8 @@ const DIFF_TRUNCATED_LINE: NativeChatDiffLine = {
 }
 
 const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/
+const BEGIN_PATCH = /^\*\*\* Begin Patch\r?$/
+const PATCH_FILE_HEADER = /^\*\*\* (?:Add|Update|Delete) File: \s*\S/
 /** Exclude ---/+++ from section markers: inside hunks they can be removed/added content (e.g. -- comment). Use isFileHeaderPair outside hunks. */
 export const FILE_SECTION_START =
   /^(?:diff |index |old mode |new mode |new file mode |deleted file mode |similarity index |dissimilarity index |rename |copy |Binary files )/
@@ -56,7 +58,7 @@ const BARE_RULE = /^(?:-{3,}|\+{3,})$/
 type DiffStructure = {
   /** Lines that are structure rather than content, so they never count as add/del. */
   metaIndices: Set<number>
-  /** The text carries a hunk header or `diff --git`, so it is provably a diff. */
+  /** The text has a unified diff header or a patch opener and file header. */
   isStructuredDiff: boolean
 }
 
@@ -73,7 +75,7 @@ function scanDiffStructure(
   headerLineIndices: ReadonlyMap<number, SectionBody>
 ): DiffStructure {
   const metaIndices = new Set<number>()
-  let isStructuredDiff = false
+  let isStructuredDiff = BEGIN_PATCH.test(lines[0] ?? '') && PATCH_FILE_HEADER.test(lines[1] ?? '')
   let inHunk = false
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? ''
