@@ -31348,6 +31348,7 @@
       "tooLargeRunHistory": "El historial de ejecución de automatizaciones de estos proyectos es demasiado grande para moverlo en un solo paso ({{size}}, límite {{limit}}).",
       "tooLargeProjects_one": "El estado guardado de este proyecto es demasiado grande para moverlo en un solo paso ({{size}}, límite {{limit}}).",
       "tooLargeProjects_other": "El estado guardado de estos {{count}} proyectos es demasiado grande para moverlos en un solo paso ({{size}}, límite {{limit}}).",
+      "tooLargeProjects_many": "El estado guardado de estos {{count}} proyectos es demasiado grande para moverlos en un solo paso ({{size}}, límite {{limit}}).",
       "tooLargeMostlyRunHistory": "La mayor parte es el historial de ejecución de automatizaciones.",
       "tooLargeRunHistoryStep": "Mueve menos proyectos a la vez o elimina las automatizaciones que ya no necesites: su historial de ejecución se eliminará con ellas.",
       "tooLargeDetailsStep": "La mayor parte son detalles del espacio de trabajo, como notas y comentarios de revisión. Mueve menos proyectos a la vez o elimina primero los espacios de trabajo que ya no necesites.",
