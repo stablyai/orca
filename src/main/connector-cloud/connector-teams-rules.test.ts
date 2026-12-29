@@ -8,6 +8,12 @@ import { wontFireNote } from '#shared/bot-event-sources'
 import type { ConnectorTrigger } from '#shared/connectors/connector-cloud-contract'
 import { AutomationEventTriggers } from '#shared/rpc-contract/automation-bot-params'
 import type { Automation } from '#shared/automations/automation-definition'
+import { AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import { WEB_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/web-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
+import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../runtime/client/desktop-renderer-runtime-capabilities'
+import { automationForClient } from '../runtime/rpc/automation-rules-for-client'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { automationRunPrompt } from '../automations/automation-event-prompt'
 import { withPlaceRefs } from '../automations/bot-automation-place-refs'
@@ -116,6 +122,25 @@ it('saves the places as refs and people by the names on Who can ask', async () =
   // A name is no place: it would be saved and never match.
   const named = { ...inChannels, in: ['Harbor walk'] }
   await expect(withPlaceRefs(null, 'heron', { on: [named] })).rejects.toThrow(/Harbor walk/)
+})
+
+it('gives an older client the automation without these rules, and every app of today all of it', () => {
+  const slack = { id: 't1', source: 'slack', event: 'message' } as const
+  const saved = { name: 'Boat count', on: [slack, rule] }
+  const teamsRules: RuntimeCapability = AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY
+  const clients: readonly (readonly RuntimeCapability[])[] = [
+    DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
+    WEB_RUNTIME_CLIENT_CAPABILITIES,
+    remoteRuntimeClientCapabilities()
+  ]
+  for (const clientCapabilities of clients) {
+    expect(automationForClient(saved, { clientCapabilities })).toEqual(saved)
+    const older = clientCapabilities.filter((capability) => capability !== teamsRules)
+    expect(automationForClient(saved, { clientCapabilities: older })).toEqual({
+      name: 'Boat count',
+      on: [slack]
+    })
+  }
 })
 
 it('names the message a run came from as orca teams read takes it, and only by ids of Teams', () => {

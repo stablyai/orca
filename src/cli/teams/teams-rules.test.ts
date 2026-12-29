@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 import {
   formatAutomationEventTrigger,
   parseAutomationEventTrigger
@@ -7,6 +8,7 @@ import {
   formatAutomationTriggerOptions,
   parseAutomationEventSource
 } from '../automations/automation-trigger-options'
+import { CLI_CLIENT_CAPABILITIES } from '../runtime/connection/websocket-transport'
 
 const COMPANY = '11111111-1111-4111-8111-111111111111'
 const CHANNEL = `teams:${COMPANY}:19%3Aharbor%40thread.tacv2`
@@ -37,4 +39,8 @@ it('reads a rule about a channel and one thread in it, and writes it the same wa
   expect(rule).toMatchObject({ source: 'teams', event: 'message', in: [CHANNEL] })
   expect(formatAutomationEventTrigger(rule)).toBe(written)
   expect(() => parseAutomationEventTrigger('teams.reaction')).toThrow(/Unknown event/)
+})
+
+it('tells a paired host that it reads these rules, which are left out of the list otherwise', () => {
+  expect(CLI_CLIENT_CAPABILITIES).toContain(AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY)
 })

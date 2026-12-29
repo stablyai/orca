@@ -185,8 +185,10 @@ export function subjectPhrase(rule: Rule): string | null {
       : translate('automations.botEvents.slackThreadUnnamed', 'in a thread in a Slack channel')
   }
   if (rule.source === 'teams') {
+    // A thread has no name of its own; its rule may name the channel it is in.
+    const channel = rule.in?.find((place) => rule.subject?.startsWith(`${place}:`))
     return translate('automations.botEvents.slackThread', 'in a thread in {{channel}}', {
-      channel: name ?? unnamedPlaces(rule.source, 1)
+      channel: name ?? (channel && nameOf(rule, channel)) ?? unnamedPlaces(rule.source, 1)
     })
   }
   if (rule.source === 'telegram') {
