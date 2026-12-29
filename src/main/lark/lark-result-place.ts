@@ -35,10 +35,13 @@ export async function larkResultPlace(
   written: string
 ): Promise<LocalResultPlace> {
   const [, chatOnly] = SHORT_CHAT_REF.exec(written.trim()) ?? []
-  const { value: ref } = await larkTriggerRef(runtime, bot, 'place', chatOnly ?? written)
+  // "#" looks among groups alone, so people of that name don't count.
+  const named = chatOnly ?? written.trim()
+  const groupsOnly = /^(?:lark:|#)/.test(named) ? named : `#${named}`
+  const { value: ref } = await larkTriggerRef(runtime, bot, 'place', groupsOnly)
   const dest = parseLarkRef(ref)
   const host = await resolveLarkHost(runtime)
-  if (!host || dest?.kind !== 'chat') {
+  if (!host || dest?.kind !== 'chat' || (chatOnly && dest.chatId !== chatOnly)) {
     throw new Error(`Results go to one Feishu / Lark group, by its name or ref, not "${written}".`)
   }
   const { appId, chatId } = dest
