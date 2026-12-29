@@ -86,23 +86,25 @@ export function BotWorkIntroHost({
     }
   }
   // Staying on a bot page that asked first keeps the card.
-  const openSettings = async (): Promise<void> => {
+  const openSettings = (): void => {
     // A second click would ask the page's question twice.
     if (openingSettings.current) {
       return
     }
     openingSettings.current = true
-    try {
-      if (await openBotWorkSettings(cardHost.current ?? LOCAL_EXECUTION_HOST_ID)) {
-        close()
-      }
-    } finally {
-      openingSettings.current = false
-    }
+    void openBotWorkSettings(cardHost.current ?? LOCAL_EXECUTION_HOST_ID)
+      .then((left) => {
+        if (left) {
+          close()
+        }
+      })
+      .finally(() => {
+        openingSettings.current = false
+      })
   }
   return (
     <Suspense fallback={null}>
-      <BotWorkIntroCard onDismiss={close} onOpenSettings={() => void openSettings()} />
+      <BotWorkIntroCard onDismiss={close} onOpenSettings={openSettings} />
     </Suspense>
   )
 }
