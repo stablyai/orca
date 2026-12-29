@@ -36,20 +36,20 @@ export type WaitCancelRuntime = {
     id: string,
     expectedOwner?: AutomationOwnerPrecondition
   ) => Promise<{ removed: boolean; id: string }>
-  botItems: { waitEnded: (ended: ItemWaitEnded) => Promise<void> }
   parts: {
     bots: {
       records: {
         update: (botId: string, updates: { cancelledWait: BotCancelledWait }) => Promise<unknown>
       }
+      botItems: { waitEnded: (ended: ItemWaitEnded) => Promise<void> }
+      /** Serializes removals and identifies a run still waiting on its precheck. */
+      inAutomationLane: <T>(
+        automationId: string,
+        operation: (precheckingRunId?: string) => Promise<T>
+      ) => Promise<T>
     }
     host: { openAgentSessionRecordStore: Parameters<typeof deleteWithdrawsRunPrompt>[0] }
   }
-  /** Serializes removals and identifies a run still waiting on its precheck. */
-  inAutomationLane: <T>(
-    automationId: string,
-    operation: (precheckingRunId?: string) => Promise<T>
-  ) => Promise<T>
 }
 
 type DeletedWait =
@@ -112,10 +112,13 @@ export async function deleteAutomationRecordingCancelledWait(
   id: string,
   expectedOwner: AutomationOwnerPrecondition | undefined
 ): Promise<{ removed: boolean; id: string }> {
-  const { wait, result } = await runtime.inAutomationLane(id, async (precheckingRunId) => ({
-    wait: await waitEndingOnDelete(runtime, id, precheckingRunId),
-    result: await runtime.deleteAutomation(id, expectedOwner)
-  }))
+  const { wait, result } = await runtime.parts.bots.inAutomationLane(
+    id,
+    async (precheckingRunId) => ({
+      wait: await waitEndingOnDelete(runtime, id, precheckingRunId),
+      result: await runtime.deleteAutomation(id, expectedOwner)
+    })
+  )
   if (wait && result.removed) {
     if (wait.kind === 'cancelled') {
       const at = Date.now()
@@ -127,9 +130,12 @@ export async function deleteAutomationRecordingCancelledWait(
             console.warn('[bots] could not record a cancelled wait', error)
           )
       }
-      await runtime.botItems.waitEnded({ ...wait.facts, ending: { kind: 'cancelled', at } })
+      await runtime.parts.bots.botItems.waitEnded({
+        ...wait.facts,
+        ending: { kind: 'cancelled', at }
+      })
     } else {
-      await runtime.botItems.waitEnded(wait.ended)
+      await runtime.parts.bots.botItems.waitEnded(wait.ended)
     }
   }
   return result
