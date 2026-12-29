@@ -56,7 +56,9 @@ export function usePluginFrameHost(options: {
   // Why a ref: main rotates sessions without replacing the document or its in-flight calls.
   const sessionTokenRef = useRef(sessionToken)
   const visibleRef = useRef(visible)
+  const frameKeyRef = useRef(frameKey)
   useLayoutEffect(() => {
+    frameKeyRef.current = frameKey
     onUnresponsiveRef.current = options.onUnresponsive
     onGuestGoneRef.current = options.onGuestGone
     sessionTokenRef.current = sessionToken
@@ -172,6 +174,10 @@ export function usePluginFrameHost(options: {
       return
     }
     return subscribe(sessionToken, (raw) => {
+      // Why: between a new document's commit and this cleanup the ref already points at it.
+      if (frameKeyRef.current !== frameKey) {
+        return
+      }
       const push = pluginPanelPushSchema.safeParse(raw)
       if (push.data?.kind === 'reveal' && loadedFrameKeyRef.current !== frameKey) {
         heldReveal.current = { frameKey, push: push.data }
