@@ -117,6 +117,19 @@ export function findIpynbCellIndex(
   return id && matches.length === 1 ? matches[0] : null
 }
 
+/** The visible cell whose JSON holds a character of the notebook's text; -1 when none does. */
+export function findIpynbCellAtOffset(notebook: ParsedIpynb, offset: number): number {
+  let raw = -1
+  let end = 0
+  editIpynbJson(notebook, [], (cells) => {
+    raw = cells.findIndex((cell) => {
+      end = notebook.sourceText.indexOf(cell, end) + cell.length
+      return end > offset
+    })
+  })
+  return notebook.visibleIndices.indexOf(raw)
+}
+
 /** A cell taken out of a notebook, with what is needed to put it back. */
 export type DeletedIpynbCell = {
   /** Its exact text in the file, so that numbers and outputs come back unchanged. */

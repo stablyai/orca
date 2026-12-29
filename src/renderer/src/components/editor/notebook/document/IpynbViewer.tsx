@@ -23,8 +23,10 @@ import { useIpynbCellExecution } from '../kernel/useIpynbCellExecution'
 import { resolveNotebookExecutionHost } from '../kernel/ipynb-execution-host'
 import { IpynbRunConfirmation } from './IpynbRunConfirmation'
 import { useIpynbImageContext } from './useIpynbImageContext'
+import { useIpynbLineReveal } from './useIpynbLineReveal'
 import { useIpynbScrollRestoration } from './useIpynbScrollRestoration'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import { MarkdownPreviewImageContext } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
 
 type IpynbViewerProps = {
@@ -33,6 +35,7 @@ type IpynbViewerProps = {
   filePath: string
   worktreeId: string
   scrollCacheKey: string
+  reveal?: PendingEditorReveal | null
   onContentChange: (content: string) => void
   onDirtyStateHint: (dirty: boolean) => void
   onSave: (content: string) => Promise<boolean>
@@ -44,6 +47,7 @@ export default function IpynbViewer({
   filePath,
   worktreeId,
   scrollCacheKey,
+  reveal = null,
   onContentChange,
   onDirtyStateHint,
   onSave
@@ -110,6 +114,7 @@ export default function IpynbViewer({
     applyContent
   })
   useIpynbScrollRestoration(rootRef, scrollCacheKey, parsed.notebook !== null)
+  useIpynbLineReveal(rootRef, parsed.notebook, reveal)
   const fontSize = computeEditorFontSize(13, editorFontZoomLevel)
 
   const saveNotebook = useCallback(async (): Promise<void> => {
