@@ -93,7 +93,9 @@ export function createRuntimeRunTerminalRetention(
           sleep.livePtyIds.length === 0 ||
           (sleep.stoppedPtyIds.includes(ptyId) && !sleep.remainingLivePtyIds?.includes(ptyId)) ||
           // Another live terminal keeps the workspace awake: only the run's own terminal sleeps.
+          // A sole terminal the sleep refused (its agent can't resume) stays as it is.
           (sleep.stoppedPtyIds.length === 0 &&
+            sleep.livePtyIds.length > 1 &&
             sleep.livePtyIds.includes(ptyId) &&
             (await runtime.parts.stops.sleepTerminalBesideOthers(
               worktree,

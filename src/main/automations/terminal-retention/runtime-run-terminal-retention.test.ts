@@ -11,24 +11,28 @@ import { createRuntimeRunTerminalRetention } from './runtime-run-terminal-retent
 
 const PROVIDER_SESSION = { key: 'session_id', id: '0bc9e9f8-192c-4bd4-beb8-8b745c59c8b0' } as const
 
-/** A finished run in its own workspace, beside a terminal someone else opened there. */
+/** A finished run in its own workspace, beside a terminal someone else opened there unless `others` is 0. */
 async function finishedRunBesideAnotherTerminal({
   stopRunTerminal = () => true,
   providerSession = PROVIDER_SESSION,
-  probePresence = () => null
+  probePresence = () => null,
+  others = 1,
+  agentType = 'codex'
 }: {
   stopRunTerminal?: () => boolean
   providerSession?: typeof PROVIDER_SESSION | null
   probePresence?: (ptyId: string) => AgentProcessVerdict | null
+  others?: 0 | 1
+  agentType?: AgentStatusIpcPayload['agentType']
 } = {}) {
   const rows: AgentStatusIpcPayload[] = []
-  const { runtime, store, terminals } = await setupTerminals(2, {
+  const { runtime, store, terminals } = await setupTerminals(1 + others, {
     getAgentProviderSessionRowsForPane: (paneKey) => rows.filter((row) => row.paneKey === paneKey),
     checkHookAgentPresence: async () => probePresence(ptyId)
   })
   const [runTerminal, other] = terminals
   const pane = parsePaneKey(runTerminal?.paneKey ?? '')
-  if (!runTerminal?.ptyId || !runTerminal.paneKey || !other?.ptyId || !pane) {
+  if (!runTerminal?.ptyId || !runTerminal.paneKey || !pane || (others && !other?.ptyId)) {
     throw new Error('the fixture bound no terminals')
   }
   const { ptyId, paneKey } = runTerminal
@@ -41,7 +45,7 @@ async function finishedRunBesideAnotherTerminal({
   rows.push({
     paneKey,
     worktreeId: WORKTREE_ID,
-    agentType: 'codex',
+    agentType,
     ...(providerSession ? { providerSession } : {}),
     prompt: '',
     state: 'done',
@@ -49,7 +53,8 @@ async function finishedRunBesideAnotherTerminal({
     stateStartedAt: 1,
     connectionId: null
   })
-  const live = new Set([ptyId, other.ptyId])
+  const otherPtyId = other?.ptyId
+  const live = new Set(otherPtyId ? [ptyId, otherPtyId] : [ptyId])
   runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
@@ -98,7 +103,7 @@ async function finishedRunBesideAnotherTerminal({
       store.getWorkspaceSession().terminalLayoutsByTabId[pane.tabId]?.ptyIdsByLeafId?.[pane.leafId],
     resume: store.getWorkspaceSession().sleepingAgentSessionsByPaneKey?.[paneKey]?.providerSession
   })
-  return { runtime, retention, run, live, savedPane, ptyId, paneKey, otherPtyId: other.ptyId }
+  return { runtime, retention, run, live, savedPane, ptyId, paneKey, otherPtyId }
 }
 
 it('sleeps only a finished run beside another live terminal and keeps it resumable', async () => {
@@ -142,6 +147,18 @@ it('leaves a run with no conversation to resume running, without probing its pro
   expect([...live]).toEqual([ptyId, otherPtyId])
   expect(run.terminalPtyId).toBe(ptyId)
   expect(probes).toBe(0)
+})
+
+it('keeps a sole run terminal alive when its agent has no resumable session type', async () => {
+  const { retention, run, live, ptyId } = await finishedRunBesideAnotherTerminal({
+    others: 0,
+    agentType: 'amp'
+  })
+
+  expect(await retention.drain()).toBe(0)
+
+  expect([...live]).toEqual([ptyId])
+  expect(run.terminalPtyId).toBe(ptyId)
 })
 
 it('leaves a run running when the probe finds its agent has exited', async () => {
