@@ -13,7 +13,7 @@ import { PI_THINKING_LEVELS } from '../../../../shared/agent-session/options/rec
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentSessionCommandsResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import { piRpcStateSchema } from '../rpc-protocol'
+import { piRpcIdle, piRpcStateSchema, type PiRpcState } from '../rpc-protocol'
 import type { PiRpcModel } from './rpc-model-schema'
 
 const stateSchema = piRpcStateSchema.safeExtend({
@@ -102,9 +102,15 @@ export class PiRpcOptionObservations {
 
   prepareState(report: (current: AgentSessionOptionsResult['current']) => void) {
     const observe = this.prepare()
-    return (state: Parameters<typeof piRpcStateOptions>[0]) => {
+    return (state: PiRpcState) => {
       const current = piRpcStateOptions(state)
       if (observe({ ...this.observed, current })) {
+        const applied = this.proof.current.get('model')
+        // Pi can fall back to another model during a turn. Its idle state supersedes the
+        // previous model write and the effort applied to that model.
+        if (applied && current.model && current.model !== applied && piRpcIdle(state)) {
+          this.proof.current.clear()
+        }
         report(current)
       }
     }
