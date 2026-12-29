@@ -339,6 +339,7 @@ const AgentBranch = React.memo(function AgentBranch({
           }
           cacheTimerActive={timerActive}
           onArchive={archive.onArchive}
+          archiveRunning={archive.dismissAs === 'running'}
         />
       ) : (
         <DashboardAgentRow

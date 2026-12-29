@@ -73,7 +73,10 @@ export default function IpynbViewer({
   const [editing, setEditing] = useState(() =>
     retainedIpynbEditingCell(parsed.notebook, scrollCacheKey)
   )
-  const deactivateEditor = useCallback((): void => setEditing(null), [])
+  const editCell = useCallback(
+    (key: string | null): void => setEditing(key === null ? null : { key }),
+    []
+  )
   const {
     rootRef,
     setRootRef,
@@ -92,7 +95,7 @@ export default function IpynbViewer({
     notebook: parsed.notebook,
     onContentChange,
     onDirtyStateHint,
-    onDeactivateEditor: deactivateEditor
+    onEditCell: editCell
   })
   const { cellEditorRef, rememberCellOnFocusLeave } = useIpynbEditingCellRetention({
     editing,
