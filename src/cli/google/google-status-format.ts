@@ -42,12 +42,15 @@ export function formatGoogleAccount(
   return [`  ${name}: connected`, ...serviceLines(account)]
 }
 
-export function clientLine(client: GoogleClientView | null): string {
-  if (!client) {
-    return `Google client: none yet. Add your team’s Desktop app client with \`${resolveInvokedCliCommand()} google client import <file>\`.`
+export function clientLine(client: GoogleClientView | null, unreadable?: string): string {
+  if (client) {
+    const project = client.projectId ? ` in project ${client.projectId}` : ''
+    return `Google client: ${client.clientId}${project}${client.source === 'team' ? ' (your team’s)' : ''}`
   }
-  const project = client.projectId ? ` in project ${client.projectId}` : ''
-  return `Google client: ${client.clientId}${project}${client.source === 'team' ? ' (your team’s)' : ''}`
+  if (unreadable) {
+    return `Google client: unreadable. ${unreadable} Import it again with \`${resolveInvokedCliCommand()} google client import <file>\`.`
+  }
+  return `Google client: none yet. Add your team’s Desktop app client with \`${resolveInvokedCliCommand()} google client import <file>\`.`
 }
 
 export function formatGoogleStatus(view: GoogleStatusView): string {
@@ -56,7 +59,7 @@ export function formatGoogleStatus(view: GoogleStatusView): string {
       `${bot.name} (${!bot.accounts ? 'every account' : bot.accounts.length > 0 ? bot.accounts.join(', ') : 'no Google accounts chosen'})`
   )
   return [
-    clientLine(view.client),
+    clientLine(view.client, view.clientUnreadable),
     view.accounts.length > 0
       ? 'Accounts on this computer:'
       : 'No Google account is connected on this computer.',
