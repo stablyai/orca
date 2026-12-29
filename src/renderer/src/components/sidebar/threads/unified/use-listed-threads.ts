@@ -430,7 +430,7 @@ export function useListedThreads(
   )
   // A thread without a project has no heading to find it under, so its open tabs keep it listed.
   const offlinePlaces = useOfflineWslPlaces(repos, projectGroups, openWorkspaces)
-  const offlineWorkspaces = useUnlistedOfflineWorkspaces({
+  const { offlineWorkspaces, offlineCopies } = useUnlistedOfflineWorkspaces({
     places: offlinePlaces,
     groupBy,
     workspaces: openWorkspaces,
@@ -451,10 +451,11 @@ export function useListedThreads(
     () => [
       ...new Set([
         ...placeholders.filter((worktree) => !isThreadHomeWorktree(worktree)),
+        ...offlineCopies,
         ...shownWorkspaces
       ])
     ],
-    [placeholders, shownWorkspaces]
+    [placeholders, offlineCopies, shownWorkspaces]
   )
   const visibleWorktrees = useMemo(
     () => [...activeWorkspaces.values(), ...workspaces],
@@ -485,6 +486,7 @@ export function useListedThreads(
     workspaces: listedWorkspaces,
     shownWorkspaces,
     offlinePlaces,
+    offlineCopies,
     namesHomeHosts,
     visibleWorktrees,
     emptyRepoIds,

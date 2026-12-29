@@ -99,6 +99,32 @@ export function useOfflineWslPlaces(
   }, [offline, shares, projectGroups])
 }
 
+/** Per project, one of `offline` to list, unless a thread or the open workspace stands for it. */
+function unlistedOfflineWorkspaces(
+  offline: readonly Worktree[],
+  active: ReadonlyMap<string, Worktree>,
+  current: Worktree | undefined
+): readonly Worktree[] {
+  if (offline.length === 0) {
+    return NO_WORKSPACES
+  }
+  const listed = new Set(
+    offline
+      .filter((worktree) => worktree === current || active.has(getWorktreeHostIdentity(worktree)))
+      .map(({ repoId }) => repoId)
+  )
+  const byProject = new Map<string, Worktree>()
+  for (const worktree of offline) {
+    if (
+      !listed.has(worktree.repoId) &&
+      (worktree.isMainWorktree || !byProject.has(worktree.repoId))
+    ) {
+      byProject.set(worktree.repoId, worktree)
+    }
+  }
+  return [...byProject.values()]
+}
+
 /** One workspace for each offline project without a thread or a row, which would look lost. */
 export function useUnlistedOfflineWorkspaces({
   places,
@@ -115,39 +141,33 @@ export function useUnlistedOfflineWorkspaces({
   /** The workspaces that have a thread, by host-qualified identity. */
   active: ReadonlyMap<string, Worktree>
   current: Worktree | undefined
-}): readonly Worktree[] {
-  const offline = useMemo(() => {
-    if (!places) {
-      return NO_WORKSPACES
+}): {
+  offlineWorkspaces: readonly Worktree[]
+  /** Those that need a row only where another copy of their project has the heading. */
+  offlineCopies: readonly Worktree[]
+} {
+  const { rows, copies } = useMemo(() => {
+    const rows: Worktree[] = []
+    const copies: Worktree[] = []
+    for (const worktree of places ? workspaces : NO_WORKSPACES) {
+      const repo = repoOf(worktree)
+      const place = isThreadHomeWorktree(worktree) ? null : places?.of(worktree, repo)
+      if (place === 'row' || (place === 'heading' && groupBy !== 'repo')) {
+        rows.push(worktree)
+      } else if (place === 'heading' && repo) {
+        copies.push(worktree)
+      }
     }
-    const found = workspaces.filter((worktree) => {
-      const place = isThreadHomeWorktree(worktree) ? null : places.of(worktree, repoOf(worktree))
-      return place === 'row' || (place === 'heading' && groupBy !== 'repo')
-    })
-    return found.length > 0 ? found : NO_WORKSPACES
+    return { rows, copies }
   }, [places, workspaces, repoOf, groupBy])
-  return useShallow((items: readonly Worktree[]) => items)(
-    useMemo(() => {
-      if (offline.length === 0) {
-        return NO_WORKSPACES
-      }
-      const listed = new Set(
-        offline
-          .filter(
-            (worktree) => worktree === current || active.has(getWorktreeHostIdentity(worktree))
-          )
-          .map(({ repoId }) => repoId)
-      )
-      const byProject = new Map<string, Worktree>()
-      for (const worktree of offline) {
-        if (
-          !listed.has(worktree.repoId) &&
-          (worktree.isMainWorktree || !byProject.has(worktree.repoId))
-        ) {
-          byProject.set(worktree.repoId, worktree)
-        }
-      }
-      return [...byProject.values()]
-    }, [offline, active, current])
-  )
+  const keep = useShallow((items: readonly Worktree[]) => items)
+  const keepCopies = useShallow((items: readonly Worktree[]) => items)
+  return {
+    offlineWorkspaces: keep(
+      useMemo(() => unlistedOfflineWorkspaces(rows, active, current), [rows, active, current])
+    ),
+    offlineCopies: keepCopies(
+      useMemo(() => unlistedOfflineWorkspaces(copies, active, current), [copies, active, current])
+    )
+  }
 }

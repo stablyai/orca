@@ -56,6 +56,7 @@ import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
 import { ThreadListMoreLine, ThreadListWorkspaceRow } from './UnifiedThreadListLines'
 import {
+  isUnderAnotherCopy,
   splitSectionRows,
   workspaceRowKey,
   type ThreadListHeader,
@@ -255,10 +256,35 @@ function Threads({
     doneScroller,
     visible && (view.reviews || byReview) ? rows : null
   )
+  // Only offline marks ask which heading a row is under.
+  const headingOf = useMemo(() => {
+    if (!offlinePlaces) {
+      return null
+    }
+    const byRow = new Map<string, ThreadListHeader>()
+    let heading: ThreadListHeader | undefined
+    for (const row of listed) {
+      if (row.kind === 'header') {
+        heading = row
+      } else if (heading) {
+        byRow.set(row.key, heading)
+      }
+    }
+    return byRow
+  }, [offlinePlaces, listed])
   /** Offline, with no project heading above that says so. */
-  const marksOffline = (worktree: Worktree, repo: Repo | null | undefined, apart = false) => {
+  const marksOffline = (
+    key: string,
+    worktree: Worktree,
+    repo: Repo | null | undefined,
+    apart = false
+  ) => {
     const place = offlinePlaces?.of(worktree, repo)
-    return place === 'row' || (place === 'heading' && (apart || !byProject))
+    return (
+      place === 'row' ||
+      (place === 'heading' &&
+        (apart || !byProject || isUnderAnotherCopy(headingOf?.get(key), worktree)))
+    )
   }
   const headingOffline = ({ repo, projectGroup }: ThreadListHeader): boolean => {
     if (!offlinePlaces) {
@@ -292,7 +318,7 @@ function Threads({
             namesHomeHosts={namesHomeHosts}
             selected={marksCurrent && row.worktree === currentWorkspace}
             revealed={row.key === revealedKey}
-            offline={marksOffline(row.worktree, repoOf(row.worktree))}
+            offline={marksOffline(row.key, row.worktree, repoOf(row.worktree))}
             ungrouped={!byProject}
           />
         )
@@ -307,6 +333,7 @@ function Threads({
             selected={row.key === frontKey && marksCurrent}
             revealed={row.key === revealedKey}
             offline={marksOffline(
+              row.key,
               row.thread.worktree,
               row.thread.repo,
               row.archived || row.snoozed

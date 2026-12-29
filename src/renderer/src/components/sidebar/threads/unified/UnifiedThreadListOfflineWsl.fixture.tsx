@@ -40,6 +40,19 @@ const worktreesByRepo: Record<string, Worktree[]> = Object.fromEntries(
   ])
 )
 
+const inSameProject = (repo: Repo): Repo =>
+  repo.id === 'long'
+    ? repo
+    : {
+        ...repo,
+        kind: 'git',
+        gitRemoteIdentity: {
+          canonicalKey: 'github.com/acme/shop',
+          remoteName: 'origin',
+          remoteUrl: 'https://github.com/acme/shop.git'
+        }
+      }
+
 /** The fixtures' own thread, in this file's copy of its workspace. */
 const placed = (thread: SidebarThread): SidebarThread => ({
   ...thread,
@@ -51,7 +64,7 @@ const placed = (thread: SidebarThread): SidebarThread => ({
 
 function list(
   view: Partial<UnifiedSidebarView>,
-  { threads = false, offline = true, width = 300 } = {}
+  { threads = false, offline = true, width = 300, sameRemote = false } = {}
 ) {
   const open = OPEN_THREADS.filter(({ tab }) =>
     threads ? ['totals', 'cards'].includes(tab.id) : tab.id === 'totals'
@@ -62,7 +75,7 @@ function list(
       stubBots([])
       const front = worktreesByRepo.orca[0]
       useAppStore.setState({
-        repos,
+        repos: sameRemote ? repos.map(inSameProject) : repos,
         worktreesByRepo,
         projectGroups: [{ ...FOLDER_GROUP, parentPath: `${WSL}\\billing` }],
         folderWorkspaces: [{ ...FOLDER, folderPath: `${WSL}\\billing` }],
@@ -112,6 +125,9 @@ function list(
   })
 }
 
+/** The same GitHub repo on C:, which has the heading, and inside the distro. */
+export const twoCopies = list({}, { threads: true, sameRemote: true })
+export const twoCopiesNoWslThread = list({}, { sameRemote: true })
 export const ungrouped = list({ threadGroupBy: 'none' })
 export const ungroupedWithThread = list({ threadGroupBy: 'none' }, { threads: true })
 export const ungroupedOnline = list({ threadGroupBy: 'none' }, { offline: false })
