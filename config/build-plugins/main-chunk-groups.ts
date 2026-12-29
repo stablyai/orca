@@ -11,6 +11,7 @@ import {
   ORCHESTRATION_DB_ROOT_SUFFIXES,
   WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES,
   TERMINAL_EMULATION_ROOT_SUFFIXES,
+  BACKEND_AFTER_PAINT_ROOT_SUFFIXES,
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
   DESKTOP_BOOT_ROOT_SUFFIXES,
   DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES,
@@ -62,9 +63,9 @@ export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +2 backend after paint).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  59 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  61 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -186,6 +187,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         // Tiny pre-whenReady leaf helpers stay isolated from controller/menu backend-ready chunks.
         mainPreReadyLeafStaticIds: staticClosureForSuffixes(PRE_READY_LEAF_ROOT_SUFFIXES),
         // Backend-owned desktop boot (`ORCA_DESKTOP_CORE_OWNER=backend`) stays separate from main's desktop core.
+        mainBackendAfterPaintStaticIds: staticClosureForSuffixes(BACKEND_AFTER_PAINT_ROOT_SUFFIXES),
         mainBackendReadyStaticIds: staticClosureForSuffixes(BACKEND_READY_BOOT_ROOT_SUFFIXES),
         // Normal desktop post-whenReady boot static closure; dynamic imports stay in lazy domain chunks.
         mainBootStaticIds: staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES),

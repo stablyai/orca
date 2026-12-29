@@ -48,14 +48,18 @@ test(
     let activeApp: ElectronApplication | undefined
     try {
       const issues: string[] = []
+      let updaterReady = false
       let stderrBuffer = ''
       const inspectStderrLine = (line: string): void => {
+        if (line.includes('[startup] updater-setup-done')) {
+          updaterReady = true
+        }
         if (UNANSWERED_BACKEND_HANDLER_RE.test(line) || line.includes(DROPPED_HOST_PUSH_MARKER)) {
           issues.push(line.trim())
         }
       }
       const backendLaunch = await session.launch({
-        extraEnv: { ORCA_DESKTOP_CORE_OWNER: 'backend' },
+        extraEnv: { ORCA_DESKTOP_CORE_OWNER: 'backend', ORCA_STARTUP_DIAGNOSTICS: '1' },
         beforeFirstWindow: async (app) => {
           watchStartupHealth(app, issues)
         },
@@ -70,6 +74,17 @@ test(
       })
       activeApp = backendLaunch.app
       const { page } = backendLaunch
+      // Updater setup runs after paint, with a 15s fallback for a slow renderer.
+      await expect.poll(() => updaterReady, { timeout: 30_000 }).toBe(true)
+      const loaded = await backendLaunch.app.evaluate(() => {
+        const { createRequire } = process.getBuiltinModule('node:module')
+        return Object.keys(createRequire(process.execPath).cache)
+      })
+      expect(
+        loaded.filter((file) =>
+          /[/\\]packed-backend-(?:lazy-.+|(?:deferred-)?[\w-]{8})\.js$/.test(file)
+        )
+      ).toEqual([])
       await attachRepoAndOpenTerminal(page, repoPath)
 
       const probe = await page.evaluate(async () => {

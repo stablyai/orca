@@ -16,6 +16,7 @@ export type MainChunkGraphSets = {
   rawMainStaticIds: Set<string>
   mainPreReadyLeafStaticIds: Set<string>
   mainBackendReadyStaticIds: Set<string>
+  mainBackendAfterPaintStaticIds: Set<string>
   mainBootStaticIds: Set<string>
   mainDeferredStartupStaticIds: Set<string>
   mainPluginStartupStaticIds: Set<string>
@@ -269,6 +270,10 @@ export function classifyMainBuildModule(
     if (sets.mainBackendReadyStaticIds.has(id)) {
       return 'packed-backend-ready'
     }
+    if (sets.mainBackendAfterPaintStaticIds.has(id)) {
+      // Normal boot already needs the shared leaves, but must not load the updater.
+      return sets.mainBootStaticIds.has(id) ? 'packed-backend-ready' : 'packed-backend-after-paint'
+    }
     if (sets.mainBootStaticIds.has(id)) {
       return 'packed-backend'
     }
@@ -307,6 +312,9 @@ export function classifyMainBuildModule(
   }
   if (sets.mainBootStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}boot`
+  }
+  if (sets.mainBackendAfterPaintStaticIds.has(id)) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}backend-after-paint`
   }
   if (sets.mainDeferredStartupStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}deferred`

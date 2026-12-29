@@ -6,6 +6,11 @@ export const PRE_READY_LEAF_ROOT_SUFFIXES = [
 
 export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-backend.ts',
+  '/src/main/window/tcc-prompt-notice-handlers.ts',
+  '/src/main/ipc/dashboard/dashboard-popout.ts',
+  // Profile listing and the pending bot link check run on every restored window.
+  '/src/main/orca-profiles/profile-ui-scope.ts',
+  '/src/main/bots/access/bot-team-policy.ts',
   '/src/main/startup/main-window/main-window-controller.ts',
   '/src/main/startup/main-window/main-process-i18n-menu.ts',
   '/src/main/core-desktop/desktop-core-startup-failure.ts',
@@ -85,11 +90,26 @@ export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/plugins/plugin-list-rpc.ts'
 ] as const
 
-// Post-first-paint startup maintenance, recovery, and push helpers stay isolated from heavy lazy domains.
-export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
-  // Diagnostics and restart hooks can run without ever opening a browser.
+export const BACKEND_AFTER_PAINT_ROOT_SUFFIXES = [
+  // Updater setup runs after first paint, even when no check is due.
+  '/src/main/updater/updater-service.ts',
+  '/src/main/updater/lifecycle/electron-updater-proxy-session.ts',
+  '/src/main/updater/releases/updater-emergency-policy.ts',
+  '/src/main/updater/releases/updater-release-policy.ts',
+  '/src/main/keybindings/keybindings-broadcast.ts',
+  '/src/main/ipc/keybindings.ts',
   '/src/main/crash-reporting/capture/gpu-crash-diagnostics.ts',
   '/src/main/crash-reporting/process-exits/process-gone-recorder.ts',
+  // Clipboard cleanup runs on its own timer even when no clipboard IPC is called.
+  '/src/main/window/clipboard/clipboard-remote-file-copy.ts',
+  '/src/main/ipc/cli.ts',
+  '/src/main/ipc/crash-reporting/crash-reporting.ts',
+  '/src/main/perf-notices/hidden-browser-pages.ts'
+] as const
+
+// Post-first-paint startup maintenance, recovery, and push helpers stay isolated from heavy lazy domains.
+export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
+  ...BACKEND_AFTER_PAINT_ROOT_SUFFIXES,
   '/src/main/crash-reporting/minidumps/minidump-file-source.ts',
   '/src/main/crash-reporting/minidumps/minidump-crash-signature.ts',
   '/src/main/providers/accounts/agent-auth-restart-preservation.ts',
@@ -105,7 +125,6 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/updater/windows-bridge-onehop/config.ts',
   '/src/main/startup/wsl-startup/wsl-cli-reconciliation-startup-barrier.ts',
   '/src/main/host/serve-keychain-guard.ts',
-  '/src/main/window/clipboard/clipboard-remote-file-copy.ts',
   '/src/main/computer/macos-permissions/macos-permission-status-leftover-reap.ts',
   '/src/main/cli/appimage/appimage-copy-pre-extraction.ts',
   '/src/main/runtime/push/desktop-push-service.ts',
@@ -153,11 +172,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/jira/client.ts',
   '/src/main/ipc/pty/ipc/pty-management.ts',
   '/src/main/ipc/ephemeral-vm/ephemeral-vm.ts',
-  '/src/main/ipc/crash-reporting/crash-reporting.ts',
   '/src/main/ipc/rate-limits.ts',
-  '/src/main/ipc/keybindings.ts',
   '/src/main/ipc/onboarding.ts',
-  '/src/main/ipc/cli.ts',
   '/src/main/ipc/source-control/github-account-handlers.ts',
   '/src/main/ipc/worktrees/metadata/register-worktree-metadata-handlers.ts',
   '/src/main/ipc/memory.ts',
@@ -183,11 +199,6 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts',
   '/src/main/ipc/source-control/hosted-review-for-branch.ts',
   '/src/main/gitlab/projects/gitlab-project-slug.ts',
-  // Updater setup runs after first paint, even when no check is due.
-  '/src/main/updater/updater-service.ts',
-  '/src/main/updater/lifecycle/electron-updater-proxy-session.ts',
-  '/src/main/updater/releases/updater-emergency-policy.ts',
-  '/src/main/updater/releases/updater-release-policy.ts',
   // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
   '/src/shared/concurrency/coalescing-keyed-runner.ts',
   // Chat status lines the Google setup cards share with lazy-bots and orchestration-db cards.
@@ -262,6 +273,8 @@ export const FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES = [
 // Controller, menu, backend-ready, desktop-core, and desktop-boot modules that pre-ready leaf helpers must never reach.
 export const FORBIDDEN_PRE_READY_MODULE_SUFFIXES = [
   '/src/main/startup/main-process-ready-backend.ts',
+  '/src/main/window/tcc-prompt-notice-handlers.ts',
+  '/src/main/ipc/dashboard/dashboard-popout.ts',
   '/src/main/startup/main-window/main-window-controller.ts',
   '/src/main/startup/main-window/main-process-i18n-menu.ts',
   '/src/main/core-desktop/desktop-core-composition.ts',

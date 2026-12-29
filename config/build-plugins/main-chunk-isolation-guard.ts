@@ -1,5 +1,7 @@
 import type { Rollup } from 'vite'
 import {
+  BACKEND_AFTER_PAINT_ROOT_SUFFIXES,
+  BACKEND_READY_BOOT_ROOT_SUFFIXES,
   DESKTOP_BOOT_ROOT_SUFFIXES,
   FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES,
   FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES,
@@ -53,8 +55,14 @@ const DESKTOP_STARTUP_CHUNK_NAMES = new Set([
   'packed-backend-deferred'
 ])
 
+const BACKEND_AFTER_PAINT_CHUNKS = new Set([
+  `${PACKED_LAZY_CHUNK_PREFIX}backend-after-paint`,
+  'packed-backend-after-paint'
+])
+
 const PLUGIN_EXCLUDED_CHUNK_NAMES = new Set([
   ...DESKTOP_STARTUP_CHUNK_NAMES,
+  ...BACKEND_AFTER_PAINT_CHUNKS,
   'main-startup',
   `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`,
   `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
@@ -91,6 +99,7 @@ const isStartupForbiddenChunk = (name: string): boolean =>
 
 const PRE_READY_FORBIDDEN_CHUNKS = new Set([
   ...DESKTOP_STARTUP_CHUNK_NAMES,
+  ...BACKEND_AFTER_PAINT_CHUNKS,
   `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
   'packed-backend-ready'
 ])
@@ -208,11 +217,8 @@ export function assertDeferredPluginAndBackendReadyIsolation(
   ) => {
     const leakedDesktopCore = staticClosure.find(
       (dep) =>
-        dep.name === 'packed-backend' ||
-        dep.name === 'packed-backend-deferred' ||
-        dep.name.startsWith('packed-backend-lazy-') ||
-        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}boot` ||
-        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}deferred` ||
+        DESKTOP_STARTUP_CHUNK_NAMES.has(dep.name) ||
+        dep.name.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX) ||
         dep.name === `${PACKED_LAZY_CHUNK_PREFIX}misc`
     )
     if (leakedDesktopCore) {
@@ -256,7 +262,14 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
   }
 
-  // Locate pre-ready leaf, backend-ready, and plugin-startup roots by module ID so folding into another chunk never escapes.
+  // Count each emitted file once even when several dynamic startup roots share it.
+  const backendStartup = new Set<OutputChunk>()
+  const includeStartup = (closure: readonly OutputChunk[]): void => {
+    for (const dep of closure) {
+      backendStartup.add(dep)
+    }
+  }
+  const backendRoots = [...BACKEND_READY_BOOT_ROOT_SUFFIXES, ...BACKEND_AFTER_PAINT_ROOT_SUFFIXES]
   for (const chunk of byFileName.values()) {
     const normalizedIds = Object.keys(chunk.modules).map(normalizeModulePath)
     for (const leafSuffix of PRE_READY_LEAF_ROOT_SUFFIXES) {
@@ -267,13 +280,14 @@ export function assertDeferredPluginAndBackendReadyIsolation(
               `"${PACKED_LAZY_CHUNK_PREFIX}pre-ready", found in "${chunk.fileName}".`
           )
         }
-        assertPreReadyIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
+        const closure = collectChunkClosure(chunk, byFileName, false)
+        assertPreReadyIsolated(chunk, closure)
+        includeStartup(closure)
       }
     }
-    if (
-      normalizedIds.some((id) => id.endsWith('/src/main/startup/main-process-ready-backend.ts'))
-    ) {
+    if (backendRoots.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
       const closure = collectChunkClosure(chunk, byFileName, false)
+      includeStartup(closure)
       assertBackendReadyIsolated(chunk, closure)
       assertNoPluginLeak(chunk, closure)
     }
@@ -290,7 +304,19 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     assertNoPluginLeak(entry, staticClosure)
     if (entry.name === 'index') {
       assertPreReadyIsolated(entry, staticClosure)
+      includeStartup(staticClosure)
     }
+  }
+
+  const startupBytes = [...backendStartup].reduce(
+    (sum, dep) => sum + Buffer.byteLength(dep.code),
+    0
+  )
+  const budget = 8_500_000
+  if (startupBytes > budget) {
+    throw new Error(
+      `[main-chunk-budget-guard] backend-mode main startup is ${startupBytes} bytes (budget ${budget})`
+    )
   }
 
   for (const chunk of allMainChunks) {
@@ -311,7 +337,8 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
     if (
       chunk.name === `${PACKED_LAZY_CHUNK_PREFIX}backend-ready` ||
-      chunk.name === 'packed-backend-ready'
+      chunk.name === 'packed-backend-ready' ||
+      BACKEND_AFTER_PAINT_CHUNKS.has(chunk.name)
     ) {
       assertBackendReadyIsolated(chunk, staticClosure)
     }
