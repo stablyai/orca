@@ -9,6 +9,7 @@ import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
 import { ompTranscriptProfileArgs } from '../../agent-launch/startup/omp-profile'
 import { hermesStateDbProfileArgs } from '../../agent-launch/startup/hermes-profile'
 import { TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
+import { withoutCodexResumeLast } from '../../agent-launch/startup/agent-resume-launch-command'
 import {
   clearEnvCommand,
   commandSeparator,
@@ -59,7 +60,12 @@ export function buildAiVaultResumeCommand(args: {
   const resumeCommand =
     isAntigravityReferenceSession({ agent, filePath: referencePath }) && referencePath
       ? `${baseCommand} --prompt-interactive ${quoteResumeArg(antigravityTranscriptReferencePrompt(referencePath), platform, shell)}`
-      : buildAgentResumeInvocation(agent, [baseCommand, ...profileArgs].join(' '), sessionArg)
+      : buildAgentResumeInvocation(
+          agent,
+          [baseCommand, ...profileArgs].join(' '),
+          sessionArg,
+          shell ?? (platform === 'win32' ? 'cmd' : 'posix')
+        )
 
   const kiroHome = agent === 'kiro' ? kiroHomeFromSessionFilePath(referencePath) : null
   const dshHome = agent === 'dsh' ? dshHomeFromSessionFilePath(referencePath) : null
@@ -216,11 +222,12 @@ function defaultAiVaultResumeCommandBase(agent: AiVaultAgent): string {
 function buildAgentResumeInvocation(
   agent: AiVaultAgent,
   baseCommand: string,
-  sessionArg: string
+  sessionArg: string,
+  shell: AgentStartupShell
 ): string {
   switch (agent) {
     case 'codex':
-      return `${baseCommand} resume ${sessionArg}`
+      return `${withoutCodexResumeLast(baseCommand, shell)} resume ${sessionArg}`
     case 'rovo':
       // Why: the base is the full launch command, as a settings override is.
       return `${baseCommand} --restore ${sessionArg}`
