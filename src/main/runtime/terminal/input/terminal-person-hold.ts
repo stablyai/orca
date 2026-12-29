@@ -74,6 +74,8 @@ export async function readTerminalPersonHold(
   ) {
     await screens.trustedScreens.catchUp(ptyId)
   }
+  // Read before the checks below: a permission request can arrive while it fetches the screen.
+  const menuOpen = await inputHolds.readMenuOpen(ptyId)
   const hook = readHook()
   const unanswered =
     agent === 'claude'
@@ -91,7 +93,7 @@ export async function readTerminalPersonHold(
     unanswered ||
     inputHolds.isAwaitingUserInput(ptyId) ||
     guards.refusesOnPermission(handle, ptyId) ||
-    (await inputHolds.readMenuOpen(ptyId))
+    menuOpen
   ) {
     return 'agent-interactive-prompt'
   }
