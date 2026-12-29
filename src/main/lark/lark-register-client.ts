@@ -221,7 +221,8 @@ async function pollLarkRegistrationOnce(
   session: LarkRegistrationSession,
   options?: LarkRegisterOptions
 ): Promise<LarkRegistrationPollResult> {
-  if ((options?.now ?? Date.now)() >= session.expiresAt) {
+  const isExpired = (): boolean => (options?.now ?? Date.now)() >= session.expiresAt
+  if (isExpired()) {
     return { status: 'expired' }
   }
 
@@ -232,7 +233,8 @@ async function pollLarkRegistrationOnce(
   )
 
   const earlyError = asLarkString(body.error)
-  if (earlyError === 'expired_token') {
+  // Also after the answer: by then the window offers a new code.
+  if (earlyError === 'expired_token' || isExpired()) {
     return { status: 'expired' }
   }
   if (earlyError === 'access_denied') {
@@ -250,14 +252,17 @@ async function pollLarkRegistrationOnce(
   const ownerName = asLarkString(userInfo?.name)
   const tenantName = asLarkString(userInfo?.tenant_name) ?? asLarkString(body.tenant_name)
 
-  if (earlyError && !['authorization_pending', 'slow_down'].includes(earlyError)) {
-    return { status: 'error', error: earlyError, message: errorDesc }
+  const isWaiting = earlyError === 'authorization_pending' || earlyError === 'slow_down'
+  const code = asLarkNumber(body.code) ?? 0
+  if (!isWaiting && (earlyError || status >= 400 || code !== 0)) {
+    const error = earlyError ?? (status >= 400 ? `http_${status}` : `code_${code}`)
+    return { status: 'error', error, message: errorDesc }
   }
   if (detectedBrand === 'lark' && session.pollRegion === 'feishu') {
     // Lark's server has the login: one that comes with this answer is not used.
     return { status: 'domain_switched', region: 'lark', nextIntervalSec: session.intervalSec }
   }
-  if (!earlyError && status < 400 && clientId && clientSecret) {
+  if (!isWaiting && clientId && clientSecret) {
     const region = detectedBrand ?? session.region
     // The app secret goes to the server of this region next, so it has to be the one that answered.
     if (region !== session.pollRegion) {
@@ -273,11 +278,7 @@ async function pollLarkRegistrationOnce(
       tenantName
     }
   }
-  if (earlyError === 'slow_down') {
-    return { status: 'pending', region: session.region, nextIntervalSec: session.intervalSec + 5 }
-  }
   // Also an answer that says nothing yet, as Lark's own tools take it.
-  return earlyError || status < 400
-    ? { status: 'pending', region: session.region, nextIntervalSec: session.intervalSec }
-    : { status: 'error', error: `http_${status}`, message: errorDesc }
+  const nextIntervalSec = session.intervalSec + (earlyError === 'slow_down' ? 5 : 0)
+  return { status: 'pending', region: session.region, nextIntervalSec }
 }

@@ -161,6 +161,8 @@ export function BotLarkSetupDialog(p: {
           const left = Math.max(0, expiresAtRef.current - Date.now())
           setRemainingMs(left)
           if (left === 0) {
+            // Else a scan of the last moment connects behind the offer of a new code.
+            cancelActiveQr()
             dispatch({ type: 'qr_expired' })
           }
         } else if (watch?.kind === 'pending-admin' || watch?.kind === 'pending-enable') {
@@ -170,7 +172,7 @@ export function BotLarkSetupDialog(p: {
         }
       }
     })
-  }, [bot.hostId, open, qrActive, watch])
+  }, [bot.hostId, cancelActiveQr, open, qrActive, watch])
 
   useEffect(() => {
     if (!qrActive || !qrSessionId || poll.seq === 0) {

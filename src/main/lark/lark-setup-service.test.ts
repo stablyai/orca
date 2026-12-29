@@ -1,11 +1,11 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { LarkRegion } from '#shared/connector-bot-lark-contract'
 import { pollLarkQrSession, startLarkQrSession } from './lark-setup-service'
 
 const wire = vi.hoisted(() => {
   const asked: string[] = []
   const polls: [number, object][] = []
-  return { asked, redirects: new Set<unknown>(), begun: '', polls }
+  return { asked, redirects: new Set<unknown>(), begun: '', polls, pollMs: 0 }
 })
 vi.mock('../network/main-session-fetch', () => ({
   mainSessionFetch: async (address: string, init: RequestInit) => {
@@ -22,6 +22,7 @@ vi.mock('../network/main-session-fetch', () => ({
     if (action !== 'poll') {
       return Response.json({ device_code: 'device-1', verification_uri_complete: wire.begun })
     }
+    vi.setSystemTime(Date.now() + wire.pollMs)
     const [status, body] = wire.polls.shift()!
     return Response.json(body, { status })
   }
@@ -32,10 +33,14 @@ const IS_ON = (tenant_brand: string) => ({ user_info: { open_id: 'ou_1', tenant_
 const PENDING = { error: 'authorization_pending' }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  wire.pollMs = 0
   wire.asked.length = 0
   wire.redirects.clear()
   wire.begun = 'https://open.feishu.cn/page/launcher?user_code=ABCD-1234'
 })
+
+afterEach(() => vi.useRealTimers())
 
 /** What Orca asks and what the window hears, from the first look after the scan on. */
 async function scan(region: LarkRegion, polls: [number, object][]) {
@@ -117,6 +122,24 @@ it('sends the app secret only to the server of the side that the person is on', 
     ],
     // Not a login, though it looks like one.
     ['feishu', [[500, LOGIN]], [feishu]],
+    ['feishu', [[200, { ...LOGIN, code: 10014 }]], [feishu]],
+    // Nor is it a word about whose side somebody is on.
+    [
+      'lark',
+      [
+        [500, IS_ON('lark')],
+        [200, LOGIN]
+      ],
+      [feishu]
+    ],
+    [
+      'lark',
+      [
+        [200, { ...IS_ON('lark'), code: 10014 }],
+        [200, LOGIN]
+      ],
+      [feishu]
+    ],
     ['feishu', [[200, { ...LOGIN, error: 'server_error' }]], [feishu]],
     ['feishu', [[200, { ...LOGIN, ...IS_ON('lark'), error: 'server_error' }]], [feishu]]
   ]
@@ -143,4 +166,25 @@ it('goes on with Lark when Lark does not have the login yet', async () => {
     'accounts.larksuite.com poll',
     'accounts.larksuite.com poll'
   ])
+})
+
+it('waits longer when Lark asks for it in its first answer', async () => {
+  wire.polls = [
+    [200, IS_ON('lark')],
+    [400, { error: 'slow_down' }]
+  ]
+  const started = await startLarkQrSession({ id: 'bot-1', name: 'Scout' }, 'lark')
+  const sessionId = started.ok ? started.value.sessionId : ''
+  expect(await pollLarkQrSession(null, async () => {}, sessionId)).toEqual({
+    ok: true,
+    value: { status: 'domain_switched', region: 'lark', nextIntervalSec: 10 }
+  })
+})
+
+// The window offers a new code by then, and a second scan would make a second app.
+it('takes no login that arrives after the code ran out', async () => {
+  wire.pollMs = 600_000
+  const { asked, heard } = await scan('feishu', [[200, LOGIN]])
+  expect(heard).toEqual(['expired'])
+  expect(asked).toEqual(['accounts.feishu.cn poll'])
 })

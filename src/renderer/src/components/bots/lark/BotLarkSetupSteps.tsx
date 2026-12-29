@@ -208,7 +208,7 @@ export function LarkRegionAndQrSteps(
     const expired = p.step.expired || (p.step.session !== null && p.remainingMs <= 0)
     const dead = expired || p.step.error !== null
     const countdown = dead || !p.step.session ? null : formatQrCountdown(p.remainingMs)
-    const retry = (
+    const retry = canQr && (
       <Button type="button" variant="link" size="inlineText" disabled={p.busy} onClick={p.onShowQr}>
         {t('bots.lark.setup.getNewCode', 'Get a new code')}
       </Button>
