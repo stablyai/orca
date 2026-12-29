@@ -66,10 +66,7 @@ export function ManageSessionsTable({
           <span className="text-xs font-medium text-muted-foreground">
             {t('auto.components.settings.ManageSessionsSection.a795a9552a', 'Sessions')}
             {hasLoadedOnce && (sessionCount > 0 || !listingIncomplete) ? (
-              <span className="ml-1 tabular-nums">
-                ({sessionCount}
-                {listingIncomplete ? '+' : ''})
-              </span>
+              <span className="ml-1 tabular-nums">({sessionCount})</span>
             ) : null}
           </span>
           <Button
