@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
+import { silent } from './silent.mjs'
 const PROOF = 'config/scripts/runtime-verification/macos-launchd-daemon'
 const LAST = ['start restart works']
 const ROWS = {
@@ -140,6 +141,10 @@ export async function hang({ root, LAB, app, version, say, verdict, commits }) {
       }
     }
     verdict(!wrong.length, r.label, wrong.join('; ') || `${counted ? 'counted' : 'not counted'}, ${runtime}`)
+  }
+  if (process.env.PART === 'silent') {
+    silent({ one, say, verdict })
+    return
   }
   const extra = process.env.HANG_EXTRA === '1'
   for (const [name, steps] of Object.entries(ROWS)) {

@@ -184,3 +184,17 @@ WHODEADLINE  Added before any run, read-only questions to macOS on test Macs, ma
           signed v1.4.327. Same identifier and designated requirement; the same probe in a terminal of each gives the same 22 decisions, with the app open and
           after it is gone; no permission question asked, no entry added or changed. The same probe outside Orca must differ. The responsible
           process of each is reported as seen, not judged. One difference = told at once.
+
+SILENT  Added before any run. The PR that lets one confirmation restart a terminal service already known to be silent (FIX) against its parent, which has #93677 (BASE).
+          Same runner, app and limits as HANG: the bundled code of the PR inside signed v1.4.327 in Node mode, not the full app. Questions are answered as the window
+          does. Both chips, Node and Bun. BASE one round; FIX three for S, Q, T6, T8, P, one for T2, T4. "ended" = the service or any process below it.
+          S silent      frozen, app opened, Restart. FIX: one question, one 5 s try, on Bun a second one, not three; ended; at most 20 s to the result; Node afterwards;
+                        Bun counted once with ended_by_restart. BASE must show two questions and over 30 s, else the test does not show the fault.
+          Q             thawed after the question, before the answer. FIX: nothing ended when the second question comes, nothing counted, same runtime afterwards.
+          T2 T4 T6 T8   thawed 2, 4, 6, 8 s after the answer; T6 and T8 only on Bun, whose second try runs then. As Q.
+          P             the silent process killed by the test and another service started by a second app start before the answer. FIX: a second question comes and the
+                        other service is alive until then. The strike for the killed one is reported, not judged.
+          U             the PID record has no launch nonce. FIX same questions and outcome as BASE.
+          O, E          frozen with the app open; healthy. FIX same questions and outcome as BASE, not over 1.5 s slower (best of the rounds).
+          Every row: Restart succeeds in the end, a new terminal works, exactly one service runs.
+          Panes, box and pictures are checked apart in a signed full build of the PR, on Node only because no Bun file can be built for it before a merge.

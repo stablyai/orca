@@ -322,7 +322,7 @@ say(
 )
 if (what === 'identity') {
   identity()
-} else if (what === 'hang') {
+} else if (what === 'hang' || what === 'silent') {
   const good = join(LAB, 'assets-hang', 'good')
   mkdirSync(good, { recursive: true })
   for (const f of [asset, `${asset}.sha256`]) {

@@ -1,4 +1,5 @@
 // One app start per process: the real start, Restart, switch and marker code around the signed terminal services.
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
@@ -34,7 +35,7 @@ const wanted = process.env.HANG_RUNTIME as Runtime
 profile.userData = process.env.HANG_PROFILE ?? ''
 profile.version = JIT_VERSION
 const statePath = join(profile.userData, 'hang-state.json')
-const state: { pid: number; ids: string[] } = existsSync(statePath)
+const state: { pid: number; ids: string[]; shells?: number[] } = existsSync(statePath)
   ? JSON.parse(readFileSync(statePath, 'utf8'))
   : { pid: 0, ids: [] }
 const say = (what: string, row: unknown) => console.log(`HANG ${JSON.stringify([what, row])}`)
@@ -176,6 +177,86 @@ async function restart(thawAfterMs?: number): Promise<void> {
   pressedAt = 0
   say('restart', { result, askedAfterMs, tookMs, thawedAtMs, endedAtMs, attempts: [...attempts], ...now() })
 }
+/** Every process below a service, so an ended terminal shows. */
+function below(pid: number): number[] {
+  const all = run('/bin/ps', ['axww', '-o', 'pid=,ppid=']).split('\n').map((l) => l.trim().split(/\s+/).map(Number))
+  const found = [pid]
+  for (const p of found) {
+    found.push(...all.filter(([, parent]) => parent === p).map(([child]) => child!))
+  }
+  return found.slice(1)
+}
+type Answer = { success: boolean; reason?: string; adoptedNonce?: string }
+/** What the window does, question by question. `when`: do that before the first answer, or that many ms after it. */
+async function ask(when?: string): Promise<void> {
+  const old = state.pid
+  const made = createDaemonRestartHandler() as never as
+    | ((e: null, token?: string) => Promise<Answer>)
+    | { restart: (e: null, token?: string) => Promise<Answer>; confirmSilent: () => string | null }
+  const press = typeof made === 'function' ? made : made.restart
+  attempts.length = 0
+  pressedAt = performance.now()
+  const at = () => Math.round(performance.now() - pressedAt)
+  let endedAtMs: number | null = null
+  let thawedAtMs: number | null = null
+  const watch = setInterval(() => {
+    if (endedAtMs === null && !isAlive(old)) {
+      endedAtMs = at()
+    }
+  }, 10)
+  const questions: unknown[] = []
+  let other = 0
+  const question = (kind: string) =>
+    questions.push({
+      kind,
+      atMs: at(),
+      oldAlive: isAlive(old),
+      shellsAlive: (state.shells ?? []).filter(isAlive).length,
+      other,
+      otherAlive: other ? isAlive(other) : null
+    })
+  const thaw = () => {
+    if (isAlive(old)) {
+      process.kill(old, 'SIGCONT')
+      thawedAtMs = at()
+    }
+  }
+  let token = typeof made === 'function' ? undefined : (made.confirmSilent() ?? undefined)
+  question(token ? 'silent' : 'plain')
+  if (when === 'thaw') {
+    thaw()
+    await delay(3000)
+  } else if (when === 'other') {
+    process.kill(old, 'SIGKILL')
+    const r = spawnSync(process.execPath, process.argv.slice(1), {
+      encoding: 'utf8',
+      env: { ...process.env, HANG_STEPS: 'start open:1' }
+    })
+    other = servicePid()
+    say('other', { status: r.status, other, old, out: r.stdout.slice(-600) })
+  } else if (when !== undefined) {
+    void delay(Number(when)).then(thaw)
+  }
+  const confirmedAtMs = at()
+  let result = await press(null, token)
+  for (let i = 0; i < 4 && !result.success; i++) {
+    if (result.reason === 'stale') {
+      question('plain')
+      result = await press(null)
+    } else if (result.adoptedNonce) {
+      question('adopted')
+      token = result.adoptedNonce
+      result = await press(null, token)
+    } else {
+      break
+    }
+  }
+  const tookMs = at()
+  clearInterval(watch)
+  pressedAt = 0
+  state.shells = undefined
+  say('ask', { result, questions, confirmedAtMs, tookMs, thawedAtMs, endedAtMs, attempts: [...attempts], other, otherAlive: other ? isAlive(other) : null, ...now() })
+}
 async function main(): Promise<void> {
   for (const step of (process.env.HANG_STEPS ?? '').split(' ')) {
     const [name, value] = step.split(':')
@@ -194,6 +275,7 @@ async function main(): Promise<void> {
       if (!commandLine(state.pid).includes(profile.userData)) {
         throw new Error('not our service')
       }
+      state.shells = below(state.pid)
       process.kill(state.pid, 'SIGSTOP')
     } else if (name === 'thaw') {
       process.kill(state.pid, 'SIGCONT')
@@ -201,6 +283,13 @@ async function main(): Promise<void> {
       await delay(Number(value))
     } else if (name === 'restart') {
       await restart(value === undefined ? undefined : Number(value))
+    } else if (name === 'ask') {
+      await ask(value)
+    } else if (name === 'anonymous') {
+      // As a record written by an app version without launch nonces.
+      const file = getDaemonPidPath(getDaemonRuntimeDir())
+      const { launchNonce: _dropped, ...record } = JSON.parse(readFileSync(file, 'utf8'))
+      writeFileSync(file, JSON.stringify(record))
     } else if (name === 'works') {
       await works()
     }
