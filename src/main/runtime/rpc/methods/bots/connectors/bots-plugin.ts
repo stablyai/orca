@@ -193,16 +193,13 @@ export const BOT_PLUGIN_METHODS = [
     params: BotPluginPeople,
     handler: ({ botId, accountId, query }, ctx) =>
       pluginRpc.withHost<ConnectorTelegramPeopleResult>(ctx, async (host) => {
-        const wanted = query.trim().toLowerCase()
-        const people = (await host.people(botId, accountId))
-          .map(({ id, name, bot }) => ({
+        const people = (await host.people(botId, accountId, query)).map(
+          ({ id, name, handle, bot }) => ({
             userId: id,
-            name: name || id,
+            name: handle && name ? `${name} (${handle})` : name || handle || id,
             ...(bot ? { app: true as const } : {})
-          }))
-          .filter((person) =>
-            [person.name, person.userId].some((text) => text.toLowerCase().includes(wanted))
-          )
+          })
+        )
         return { ok: true, value: { people } }
       })
   })

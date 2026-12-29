@@ -18,12 +18,24 @@ export const CHAT_WORKER_METHODS = {
   busy: 'chat.busy',
   download: 'chat.download',
   history: 'chat.history',
+  openDirect: 'chat.openDirect',
+  find: 'chat.find',
+  canSee: 'chat.canSee',
   /** Also answers for a connect that failed or was given up: afterwards nothing of it is left. */
   close: 'chat.close'
 } as const
 
 /** The functions of a connection that a plugin may leave out. */
-export const CHAT_OPTIONAL_CALLS = ['edit', 'remove', 'busy', 'download', 'history'] as const
+export const CHAT_OPTIONAL_CALLS = [
+  'edit',
+  'remove',
+  'busy',
+  'download',
+  'history',
+  'openDirect',
+  'find',
+  'canSee'
+] as const
 /** What a chat app may show besides the simple text. */
 const CHAT_RICH_TEXT = ['tables', 'headings'] as const
 export type ChatOptionalCall = (typeof CHAT_OPTIONAL_CALLS)[number]
@@ -55,6 +67,7 @@ export const OWNER_TEXT_MAX_LENGTH = 1_000
 export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
 const HISTORY_TEXT_MAX_LENGTH = 2_000
 const MOST_EARLIER = 100
+const MOST_FOUND = 50
 const QUOTE_TEXT_MAX_LENGTH = 32 * 1024
 
 /** Refused, not cleaned: two ids that differ only in what Orca took out would become one. */
@@ -85,6 +98,7 @@ export const chatPersonSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
     name: label().optional(),
+    handle: label().optional(),
     bot: z.boolean().optional()
   })
 )
@@ -260,7 +274,8 @@ const chatConnectedSchema = lazyZodSchema(() =>
         mentions: z.boolean().optional()
       }),
       files: z.object({ maxBytes: z.number().int().positive() }).optional(),
-      buttons: z.object({ max: z.number().int().positive() }).optional()
+      buttons: z.object({ max: z.number().int().positive() }).optional(),
+      writesFirst: z.boolean().optional()
     })
   })
 )
@@ -289,6 +304,14 @@ const historySchema = lazyZodSchema(() =>
   )
 )
 
+/** What a search found; one that Orca cannot read is left out. */
+const found = <T>(schema: () => z.ZodType<T>) =>
+  z
+    .array(z.unknown())
+    .transform((entries) =>
+      entries.slice(0, MOST_FOUND).flatMap((entry) => schema().safeParse(entry).data ?? [])
+    )
+
 const sendResultSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({
@@ -297,7 +320,15 @@ const sendResultSchema = lazyZodSchema(() =>
       id: id().optional().catch(undefined),
       thread: id().optional().catch(undefined),
       sentAt: time().optional().catch(undefined),
-      messages: historySchema.optional().catch(undefined)
+      messages: historySchema.optional().catch(undefined),
+      chat: id().optional().catch(undefined),
+      sees: z.boolean().optional().catch(undefined),
+      people: found(() => chatPersonSchema)
+        .optional()
+        .catch(undefined),
+      chats: found(() => placeSchema)
+        .optional()
+        .catch(undefined)
     }),
     z.object({ kind: z.literal('later'), afterMs: time().optional().catch(undefined) }),
     z.object({

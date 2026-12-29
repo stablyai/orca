@@ -6,6 +6,8 @@ import {
   installLocalConnectorHost,
   type InstalledLocalConnectorHost
 } from '../../connector-cloud/local-connector-host-lifecycle'
+import type { OwnerPlaceTarget } from '../../local-connectors/admission'
+import { registerLocalChatActions } from '../../local-connectors/chat-actions'
 import { onPluginRemoving } from '../installation/plugin-removal-events'
 import {
   ChatAppAccountStore,
@@ -14,6 +16,7 @@ import {
 } from './chat-app-account-store'
 import { onChatAppPluginsChanged } from './chat-app-plugin-slot'
 import { ChatAppSignIns, type ChatAppSignInInput } from './chat-app-sign-ins'
+import type { ChatAppActions } from './chat-app-actions'
 import type { ChatAppInboxDeps } from './chat-app-inbox'
 import type { ChatAppOutbox, ChatAppOutboxDeps } from './chat-app-outbox'
 import type {
@@ -36,6 +39,8 @@ export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnection
   /** Something waits in the shared outbox. */
   repliesFilled: () => void
   filesTo: ChatAppOutbox['filesTo']
+  /** Where a post to the owner of a bot goes; null when none of its chat apps lets it write first. */
+  ownerPlace: (botId: string) => Promise<OwnerPlaceTarget | null>
 }
 
 /** Loads the keeper only once an account is saved or being connected, as Telegram and Lark do. */
@@ -52,6 +57,7 @@ export function installChatAppHost(options: {
   const credentialFilePath = () => chatAppAccountsPath(userDataPath)
   let running: ChatAppConnectionKeeper | null = null
   let posts: ChatAppOutbox | null = null
+  let actions: ChatAppActions | null = null
   const clearPluginData = async (pluginKey: string, account: string): Promise<void> => {
     const [{ PluginKvStore }, { getPluginsDataDir }] = await Promise.all([
       import('../storage/plugin-storage-store'),
@@ -68,6 +74,7 @@ export function installChatAppHost(options: {
     createService: async () => {
       // The plugin system stays out of the connectors' own start.
       const [
+        { ChatAppActions },
         { ChatAppConnectionKeeper },
         { ChatAppInbox },
         { ChatAppOutbox },
@@ -76,6 +83,7 @@ export function installChatAppHost(options: {
         { ChatAppStateStore, chatAppStatePath },
         { ChatAppWorkingPosts }
       ] = await Promise.all([
+        import('./chat-app-actions'),
         import('./chat-app-connection-keeper'),
         import('./chat-app-inbox'),
         import('./chat-app-outbox'),
@@ -95,6 +103,7 @@ export function installChatAppHost(options: {
         drained: (account) => working.clean(account)
       })
       posts = outbox
+      actions = new ChatAppActions({ state, outbox })
       const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
       const questions = new ChatAppQuestions({ ...deps, state, outbox, working })
       return new ChatAppConnectionKeeper({
@@ -131,6 +140,22 @@ export function installChatAppHost(options: {
   // Open pages ask again when a plugin brings, changes or takes a chat app.
   const stopWatching = onChatAppPluginsChanged(() => deps.onStateChanged?.())
   const signIns = new ChatAppSignIns<ChatAppConnectInput>()
+  const startedActions = async (): Promise<ChatAppActions | null> =>
+    (await installed.startIfConfigured()) ? actions : null
+  const unregisterActions = PLUGIN_CHAT_APPS_ENABLED
+    ? registerLocalChatActions({
+        source: 'plugin',
+        // `orca bot connectors` lists them by the names of their apps.
+        places: async () => [],
+        capabilities: async () => null,
+        act: async (input, context) =>
+          (await (await startedActions())?.act(input, context)) ?? {
+            ok: false,
+            refusal: 'not_connected',
+            message: 'No chat app of a plugin is connected on this computer. Nothing sent.'
+          }
+      })
+    : () => undefined
   return {
     ...installed,
     forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
@@ -139,10 +164,15 @@ export function installChatAppHost(options: {
     signIns,
     repliesFilled: () => running?.repliesFilled(),
     filesTo: (externalId) => posts?.filesTo(externalId) ?? null,
+    ownerPlace: async (botId) => {
+      const bot = deps.bot(botId)
+      return (bot && (await (await startedActions())?.ownerPlace(bot))) ?? null
+    },
     stop: () => {
       stopRemoving()
       stopWatching()
       signIns.close()
+      unregisterActions()
       installed.stop()
     }
   }

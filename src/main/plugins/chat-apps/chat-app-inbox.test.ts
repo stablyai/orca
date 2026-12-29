@@ -326,7 +326,7 @@ it('keeps the words of others in memory only, until somebody who may ask asks', 
   const saved = readFileSync(state, 'utf8')
   expect(saved).toContain('ben')
   expect(saved).not.toMatch(/vault|lunch|broke/)
-  expect((await keeper.people('bot-1', ACCOUNT)).map(({ id }) => id)).toEqual(['maya', 'ben'])
+  expect((await keeper.people('bot-1', ACCOUNT, '')).map(({ id }) => id)).toEqual(['maya', 'ben'])
   await keeper.disconnectListed('bot-1', ACCOUNT)
   await expect.poll(() => readFileSync(state, 'utf8')).not.toContain(ACCOUNT)
 })
