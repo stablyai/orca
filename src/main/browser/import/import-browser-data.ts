@@ -6,6 +6,7 @@ import type {
   BrowserDataImportResult,
   BrowserExtensionsImportCategoryResult
 } from '#shared/browser/import/browser-data-import-types'
+import { translateMain as t } from '../../i18n/main-i18n'
 import type { importBrowserExtensionsFromProfile } from './browser-extensions-import'
 import type { ExtensionsImportOptions } from './browser-extensions-staged-install'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
@@ -88,6 +89,13 @@ export async function importBrowserDataFromBrowser(
     return { ok: false, reason: 'Import was canceled.' }
   }
 
+  if (
+    request.browserFamily === 'folder' &&
+    (passwords || cookies || request.sshTargetId || request.sites)
+  ) {
+    return { ok: false, reason: 'Invalid browser folder import.' }
+  }
+
   const categories: BrowserDataImportCategoryResults = {}
   const passwordsBlocked = passwords && isTeamBrowserPasswordImportBlocked()
   const cookiesBlocked = cookies && isTeamBrowserCookieImportBlocked()
@@ -122,6 +130,41 @@ export async function importBrowserDataFromBrowser(
   inFlightImports.add(flightKey)
 
   try {
+    if (request.browserFamily === 'folder') {
+      const { preparedImportFolder } = await import('./browser-import-folder')
+      const source = preparedImportFolder(deps.renderer, request.profileId, request.browserProfile)
+      if (
+        !source ||
+        (history && !source.history?.entries.length) ||
+        (extensions && !source.extensions.length)
+      ) {
+        return {
+          ok: false,
+          reasonCode: 'importSourceExpired',
+          reason: t('browser.import.folder.expired', 'Choose the profile folder again to continue.')
+        }
+      }
+      if (deps.signal?.aborted) {
+        return { ok: false, reason: 'Import was canceled.' }
+      }
+      if (history && source.history) {
+        categories.history = {
+          status: 'success',
+          importedCount: source.history.entries.length,
+          skippedCount: source.history.skippedCount,
+          entries: source.history.entries
+        }
+      }
+      if (extensions) {
+        categories.extensions = await importExtensionsCategory(
+          { family: 'folder', label: source.name, extensions: source.extensions },
+          request.profileId,
+          extensionOptions
+        )
+      }
+      return { ok: true, browserFamily: 'folder', browserLabel: source.name, categories }
+    }
+
     let browser = await detectInstalledBrowserByFamily(request.browserFamily, {
       requireCookies: false
     })

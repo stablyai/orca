@@ -26897,7 +26897,10 @@
       "passwordsUndecryptableCsvHint": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUndecryptableCsvHint_one": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
-      "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。"
+      "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。",
+      "folder": {
+        "expired": "请重新选择配置文件夹以继续。"
+      }
     },
     "passkey": {
       "notice": {
@@ -30326,7 +30329,8 @@
       "importGhosttyConfig": "导入 Ghostty 配置",
       "importKittyConfig": "导入 Kitty 配置",
       "pickAppIcon": "选择应用程序图标",
-      "appIconImage": "应用程序图标图片"
+      "appIconImage": "应用程序图标图片",
+      "browserProfileFolder": "选择浏览器配置文件夹"
     },
     "pet": {
       "openOrca": "打开 Orca",

@@ -1035,7 +1035,10 @@
         "count_one": "已選擇 {{count}} 個網站。",
         "cookieCount_one": "{{count}} 個 Cookie"
       },
-      "detectFailed": "無法尋找已安裝的瀏覽器。"
+      "detectFailed": "無法尋找已安裝的瀏覽器。",
+      "folder": {
+        "expired": "請重新選取設定檔資料夾以繼續。"
+      }
     },
     "passkey": {
       "notice": {
@@ -30574,7 +30577,8 @@
       "pickPet": "選擇寵物",
       "repoIconImages": "存放庫圖示圖片",
       "spaceTitle": "Orca 空間 Beta",
-      "warpThemeYaml": "Warp 主題 YAML"
+      "warpThemeYaml": "Warp 主題 YAML",
+      "browserProfileFolder": "選擇瀏覽器設定檔資料夾"
     },
     "pet": {
       "openOrca": "開啟 Orca",

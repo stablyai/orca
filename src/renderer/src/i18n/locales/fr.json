@@ -606,7 +606,10 @@
       "passwordsUndecryptableCsvHint_one": "{{count}} mot de passe enregistré n'a pas pu être déchiffré. Exportez un fichier CSV depuis {{browser}} pour l'importer.",
       "passwordsUndecryptableCsvHint_many": "{{count}} mots de passe enregistrés n'ont pas pu être déchiffrés. Exportez un fichier CSV depuis {{browser}} pour les importer.",
       "passwordsUndecryptableCsvHint_other": "{{count}} mots de passe enregistrés n'ont pas pu être déchiffrés. Exportez un fichier CSV depuis {{browser}} pour les importer.",
-      "passwordsUnsupportedBrowser": "Les mots de passe ne peuvent pas être importés directement depuis {{browser}}."
+      "passwordsUnsupportedBrowser": "Les mots de passe ne peuvent pas être importés directement depuis {{browser}}.",
+      "folder": {
+        "expired": "Sélectionnez à nouveau le dossier du profil pour continuer."
+      }
     },
     "passkey": {
       "notice": {
@@ -31190,7 +31193,8 @@
       "importGhosttyConfig": "Importer la configuration Ghostty",
       "importKittyConfig": "Importer la configuration Kitty",
       "pickAppIcon": "Choisir l'icône de l'application",
-      "appIconImage": "Image de l'icône de l'application"
+      "appIconImage": "Image de l'icône de l'application",
+      "browserProfileFolder": "Choisir un dossier de profil de navigateur"
     },
     "pet": {
       "openOrca": "Ouvrir Orca",

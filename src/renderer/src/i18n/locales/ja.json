@@ -27053,7 +27053,10 @@
       "passwordsFailedShort": "パスワードをインポートできませんでした",
       "passwordsUndecryptableCsvHint": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
-      "passwordsUnsupportedBrowser": "{{browser}} からパスワードを直接インポートすることはできません。"
+      "passwordsUnsupportedBrowser": "{{browser}} からパスワードを直接インポートすることはできません。",
+      "folder": {
+        "expired": "続けるにはプロファイルフォルダをもう一度選択してください。"
+      }
     },
     "passkey": {
       "notice": {
@@ -30606,7 +30609,8 @@
       "importGhosttyConfig": "Ghostty 設定のインポート",
       "importKittyConfig": "Kitty 設定のインポート",
       "pickAppIcon": "アプリアイコンを選択",
-      "appIconImage": "アプリアイコン画像"
+      "appIconImage": "アプリアイコン画像",
+      "browserProfileFolder": "ブラウザのプロファイルフォルダを選択"
     },
     "pet": {
       "openOrca": "Orca を開く",

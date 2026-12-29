@@ -1079,7 +1079,10 @@
         "cookieCount_one": "{{count}} cookie",
         "cookieCount_other": "{{count}} cookies"
       },
-      "detectFailed": "Couldn't look for installed browsers."
+      "detectFailed": "Couldn't look for installed browsers.",
+      "folder": {
+        "expired": "Choose the profile folder again to continue."
+      }
     },
     "docPreview": {
       "permissionRequired": "This file needs permission before the preview can read it."
@@ -31091,7 +31094,8 @@
       "importGhosttyConfig": "Import Ghostty Config",
       "importKittyConfig": "Import Kitty Config",
       "pickAppIcon": "Choose app icon",
-      "appIconImage": "App icon image"
+      "appIconImage": "App icon image",
+      "browserProfileFolder": "Choose a browser profile folder"
     },
     "pet": {
       "openOrca": "Open Orca",
