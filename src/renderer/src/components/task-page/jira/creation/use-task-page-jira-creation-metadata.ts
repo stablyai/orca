@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { useEffect } from 'react'
 import { jiraListIssueTypes, jiraListCreateFields } from '@/runtime/jira/runtime-jira-client'
-import { withoutUnofferedJiraChoices } from '@/components/task-page/jira/creation/task-page-jira-create-fields'
+import { keepOfferedJiraChoices } from '@/components/task-page/jira/creation/task-page-jira-create-fields'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
@@ -98,7 +98,7 @@ export function useTaskPageJiraCreationMetadata(
       .then((fields) => {
         if (!cancelled) {
           setJiraCreateFields(fields)
-          setNewJiraIssueCustomFieldValues((values) => withoutUnofferedJiraChoices(fields, values))
+          setNewJiraIssueCustomFieldValues((values) => keepOfferedJiraChoices(fields, values))
         }
       })
       .catch(() => {
