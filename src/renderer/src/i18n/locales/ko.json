@@ -26469,10 +26469,10 @@
     },
     "request": {
       "pairedServerWorkspace": "이 워크스페이스는 페어링된 서버에서 실행됩니다. 해당 서버의 브라우저 탭을 사용하세요.",
-      "pairedServerWorkspaceCreate": "이 작업 공간은 페어링된 서버에서 실행됩니다. 해당 서버의 브라우저 탭을 사용하거나 --on-this-device를 전달하여 이 컴퓨터의 네트워크에서 페이지를 여세요.",
-      "wslHostNotRunning": "이 작업 공간의 WSL 호스트가 실행 중이 아닙니다. Orca에서 작업 공간을 열어 시작하세요.",
-      "notOnThisDevice": "이 작업 공간은 이 장치에서 탭을 열 수 없습니다. --on-this-device를 빼고 자체 브라우저 설정을 사용하세요.",
-      "noWorkspaceForWslFolder": "{{folder}}을(를) 포함하는 작업 공간이 없습니다. --worktree를 전달하여 작업 공간을 지정하세요.",
+      "pairedServerWorkspaceCreate": "이 워크스페이스는 페어링된 서버에서 실행됩니다. 해당 서버의 브라우저 탭을 사용하거나 --on-this-device를 전달하여 이 컴퓨터의 네트워크에서 페이지를 여세요.",
+      "wslHostNotRunning": "이 워크스페이스의 WSL 호스트가 실행 중이 아닙니다. Orca에서 워크스페이스를 열어 시작하세요.",
+      "notOnThisDevice": "이 워크스페이스는 이 기기에서 탭을 열 수 없습니다. --on-this-device를 빼고 자체 브라우저 설정을 사용하세요.",
+      "noWorkspaceForWslFolder": "{{folder}}을(를) 포함하는 워크스페이스가 없습니다. --worktree를 전달하여 워크스페이스를 지정하세요.",
       "floatingWorkspaceDisabled": "이 데스크톱에서는 플로팅 워크스페이스가 비활성화되어 있습니다."
     },
     "newTab": {
@@ -30768,7 +30768,7 @@
       "tooLargeProjects_other": "이 {{count}}개 프로젝트의 저장 상태가 너무 커서 한 번에 이동할 수 없습니다({{size}}, 제한 {{limit}}).",
       "tooLargeMostlyRunHistory": "대부분은 자동화 실행 기록입니다.",
       "tooLargeRunHistoryStep": "한 번에 이동할 프로젝트 수를 줄이거나 더 이상 필요 없는 자동화를 삭제하세요. 실행 기록도 함께 삭제됩니다.",
-      "tooLargeDetailsStep": "대부분은 메모와 리뷰 댓글 같은 작업 공간 세부 정보입니다. 한 번에 이동할 프로젝트 수를 줄이거나 더 이상 필요 없는 작업 공간을 먼저 삭제하세요.",
+      "tooLargeDetailsStep": "대부분은 메모와 리뷰 댓글 같은 워크스페이스 세부 정보입니다. 한 번에 이동할 프로젝트 수를 줄이거나 더 이상 필요 없는 워크스페이스를 먼저 삭제하세요.",
       "tooLargeTabsStep": "한 번에 이동할 프로젝트 수를 줄이거나, 먼저 사용하지 않는 탭을 닫고 오래된 터미널 기록을 지우세요.",
       "tooLargeStep": "한 번에 이동할 프로젝트 수를 줄이세요."
     },
