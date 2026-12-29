@@ -1,0 +1,100 @@
+/**
+ * Workspaces gone from the distro: their folder is missing, and Git doesn't list it as there. Only
+ * a move that is too large leaves their saved rows on this computer. Whatever can't be read moves.
+ */
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { wslMoveSourcePathToLinux } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMoveDriverDeps, WslMoveHost } from '../execution/wsl-move-driver-ports'
+import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
+import type { WslMovePlan } from './wsl-move-delta-plan'
+import type { WslMoveDriveWorkspaces } from './wsl-move-drive-workspaces'
+
+const REPOS_AT_ONCE = 4
+// The move record reads back no list longer than this.
+const MAX_UNMOVED_PATHS = 10_000
+
+type Gone = { repoId: string; linuxPath: string; spellings: string[] }
+
+/** `driveWorkspaces` with the vanished ones added to those that stay; null when none has vanished. */
+export async function withVanishedWslMoveWorkspacesStaying(
+  deps: Pick<
+    WslMoveDriverDeps,
+    'readCatalog' | 'driveWorkspaces' | 'workspacesThatMustTravel' | 'foldersPresent'
+  >,
+  plan: WslMovePlan,
+  host: Pick<WslMoveHost, 'environmentId'>,
+  driveWorkspaces: WslMoveDriveWorkspaces
+): Promise<WslMoveDriveWorkspaces | null> {
+  const { driveWorkspaces: ports } = deps
+  const mustTravel = deps.workspacesThatMustTravel?.()
+  if (!ports || !mustTravel) {
+    return null
+  }
+  const moving = new Set(plan.repoIds)
+  const repos = deps
+    .readCatalog()
+    .repos.filter((repo) => moving.has(repo.id) && isLocalWslMoveRow(repo) && !isFolderRepo(repo))
+  const toLinux = (path: string): string | null =>
+    wslMoveSourcePathToLinux(path, plan.distro, plan.mappedDrives)
+  const savedIds = Map.groupBy(
+    new Set(ports.savedWorktreeIds()),
+    (id) => splitWorktreeIdForFilesystem(id)?.repoId
+  )
+  const unlisted = await mapWithConcurrency(repos, REPOS_AT_ONCE, async (repo): Promise<Gone[]> => {
+    const root = toLinux(repo.path)
+    const byFolder = Map.groupBy(savedIds.get(repo.id) ?? [], (id) =>
+      toLinux(splitWorktreeIdForFilesystem(id)?.worktreePath ?? '')
+    )
+    // One folder saved under several spellings stays or moves whole.
+    const candidates = [...byFolder].flatMap(([linuxPath, ids]) =>
+      linuxPath && linuxPath !== root && !/[\r\n]/.test(linuxPath) && !ids.some(mustTravel)
+        ? [{ repoId: repo.id, linuxPath, spellings: ids.flatMap(pathOf) }]
+        : []
+    )
+    const guest =
+      root && candidates.length > 0
+        ? await ports.guestWorktrees(plan.distro, root, []).catch(() => null)
+        : null
+    if (!guest) {
+      return []
+    }
+    const kept = new Set(
+      guest.worktrees.filter((row) => row.exists || row.locked).map((row) => row.path)
+    )
+    return candidates.filter(({ linuxPath }) => !kept.has(linuxPath))
+  })
+  const asked = unlisted.flat()
+  if (asked.length === 0) {
+    return null
+  }
+  const present = await deps
+    .foldersPresent(
+      host.environmentId,
+      plan.distro,
+      asked.map(({ linuxPath }) => linuxPath)
+    )
+    .catch(() => null)
+  const gone = present ? asked.filter(({ linuxPath }) => !present.has(linuxPath)) : []
+  const count = gone.flatMap(({ spellings }) => spellings).length
+  if (gone.length === 0 || count + (plan.unmovedPaths?.length ?? 0) > MAX_UNMOVED_PATHS) {
+    return null
+  }
+  const staying = new Map(driveWorkspaces)
+  for (const [repoId, rows] of Map.groupBy(gone, (row) => row.repoId)) {
+    const project = staying.get(repoId) ?? { driveFolders: [], unmovedPaths: [], settledPaths: [] }
+    if ('unmovedPaths' in project) {
+      staying.set(repoId, {
+        ...project,
+        unmovedPaths: [...project.unmovedPaths, ...rows.flatMap(({ spellings }) => spellings)]
+      })
+    }
+  }
+  return staying
+}
+
+function pathOf(worktreeId: string): string[] {
+  const path = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+  return path ? [path] : []
+}

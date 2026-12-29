@@ -15,6 +15,7 @@ printf '%s\\n' "$list" | while IFS= read -r line; do
     'worktree '*)
       path=\${line#worktree }
       if [ -d "$path" ]; then printf 'here %s\\n' "$path"; else printf 'missing %s\\n' "$path"; fi ;;
+    locked|'locked '*) echo locked ;;
   esac
 done
 echo end`
@@ -25,13 +26,19 @@ export function parseGuestWorktrees(output: string): WslGuestWorktrees | null {
   if (lines.pop() !== 'end') {
     return null
   }
-  const worktrees: { path: string; exists: boolean }[] = []
+  const worktrees: { path: string; exists: boolean; locked?: true }[] = []
   const mounts = new Map<string, string>()
   for (const line of lines) {
     const row = /^(here|missing) (\/.*)$/.exec(line)
     const mount = /^mount ([A-Z]) (\/.*)$/.exec(line)
     if (row) {
       worktrees.push({ path: row[2], exists: row[1] === 'here' })
+    } else if (line === 'locked') {
+      // Git says so after the worktree's own line.
+      const last = worktrees.at(-1)
+      if (last) {
+        last.locked = true
+      }
     } else if (mount) {
       mounts.set(mount[1], mount[2].replace(/(.)\/+$/, '$1'))
     }
