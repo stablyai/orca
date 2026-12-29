@@ -1,5 +1,5 @@
 {
   "main": "cecfebbeed08e74fdf85b506ac29c6aabf1a811f",
   "fix": "884d641db0b6921b5aea2331632acded26d2d383",
-  "os": ["windows-2025"]
+  "os": ["macos-15"]
 }

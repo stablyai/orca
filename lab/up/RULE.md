@@ -123,3 +123,6 @@ First counted lot, set before any of it ran. The rule above is unchanged.
 - Windows: rounds 4701-4810, t-mup, t-fup, t-frev and tu-fup, 20 of each.
 - Main moved 152 commits past the builds (eaefb224cf6). None changes a file the fix edits, the numbering, the reattach reply or the queue,
   so the builds of cecfebbeed0 and 884d641db0b are used as they are.
+
+arm64 Mac, 40 of each (52497555474): prev 18, upgrade 14, reverse 16, before 20 with a repeat; no line missing; median 300, 300, 250 and
+275 lines. upgrade - prev -10.0 points (-27.0 to +7.8), reverse - prev -5.0 (-22.4 to +12.8): not blocking, and no doubling is due.
