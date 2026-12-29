@@ -3,6 +3,7 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
+  APPROVAL_WORDS_DRAFT_SCOPE_PREFIX,
   BOT_GROUP_DRAFT_SCOPE_PREFIX,
   BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
   STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX,
@@ -36,10 +37,17 @@ export function questionAnswerDraftScopeKey(sessionId: string): string {
   return `${QUESTION_ANSWER_DRAFT_SCOPE_PREFIX}${sessionId}`
 }
 
-export function questionAnswerSessionIdOfDraftScope(scopeKey: string): string | null {
-  return scopeKey.startsWith(QUESTION_ANSWER_DRAFT_SCOPE_PREFIX)
-    ? scopeKey.slice(QUESTION_ANSWER_DRAFT_SCOPE_PREFIX.length)
-    : null
+/** The unsent words on a structured chat's open approval, kept apart from its question's answer. */
+export function approvalWordsDraftScopeKey(sessionId: string): string {
+  return `${APPROVAL_WORDS_DRAFT_SCOPE_PREFIX}${sessionId}`
+}
+
+/** The conversation whose open question or approval a draft belongs to, or null for other drafts. */
+export function promptDraftSessionIdOfDraftScope(scopeKey: string): string | null {
+  const prefix = [QUESTION_ANSWER_DRAFT_SCOPE_PREFIX, APPROVAL_WORDS_DRAFT_SCOPE_PREFIX].find(
+    (candidate) => scopeKey.startsWith(candidate)
+  )
+  return prefix ? scopeKey.slice(prefix.length) : null
 }
 
 /** Whether a draft scope stages client-local attachments and uploads them in the background. */
