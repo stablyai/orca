@@ -4,6 +4,7 @@ import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   BOT_MAX_LINKED_PROJECTS,
+  BotLinkedProjectSchema,
   botLinkedProjectFromProject,
   isFolderProject,
   matchProjectsBySelector,
@@ -134,7 +135,14 @@ export async function linkBotFolderProject(
       `${project.displayName} is not a Folder Project. Only registered Folder Projects can be linked.`
     )
   }
-  const reference = botLinkedProjectFromProject(project, catalog, LOCAL_EXECUTION_HOST_ID)
+  const built = botLinkedProjectFromProject(project, catalog, LOCAL_EXECUTION_HOST_ID)
+  const checked = BotLinkedProjectSchema.safeParse(built)
+  if (!checked.success) {
+    throw new InvalidArgumentError(
+      `${project.displayName} cannot be linked: ${checked.error.issues[0]?.message ?? 'invalid project reference'}.`
+    )
+  }
+  const reference = checked.data
   if (!reference.folders?.length) {
     throw new InvalidArgumentError(
       `${project.displayName} has no registered folder to link on this computer.`

@@ -28,6 +28,13 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
   ) => void
   /** The launch's linked-skills section; `delivered` when its instructions carried it. */
   linkedSkillsLaunched: (sessionId: string, section: string | null, delivered: boolean) => void
+  /** The linked Folder Projects section this launch gave, keyed by the bot's link state. */
+  linkedProjectsLaunched?: (
+    sessionId: string,
+    key: string,
+    section: string | null,
+    delivered: boolean
+  ) => void
 }
 
 export type BotFirstRun = {

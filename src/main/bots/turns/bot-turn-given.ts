@@ -15,6 +15,8 @@ import {
   botTurnFingerprint as fingerprint
 } from '../soul-memory/bot-turn-memory-update'
 import { type BotTurnSkills, skillsAfterCompaction } from '../skills/bot-turn-linked-skills'
+import type { BotTurnProjectContextState } from './bot-turn-project-context'
+import { botProjectContextAfterCompaction } from './bot-turn-project-context'
 import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from '../soul-memory/bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
@@ -72,6 +74,8 @@ export type BotTurnGiven = BotTurnSkills & {
   untaggedEpoch: number | null
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
+  /** Linked Folder Projects context the launch gave and the links it reflects. */
+  projectContext?: BotTurnProjectContextState
 }
 
 export function runningBotTurn(turnEpoch: number) {
@@ -178,7 +182,10 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
-    }
+    },
+    ...(entry.projectContext
+      ? { projectContext: botProjectContextAfterCompaction(entry.projectContext) }
+      : {})
   }
 }
 

@@ -11,7 +11,11 @@ import { botSessionPreamble, type BotRulesOwner } from '../turns/bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotTurnContext } from '../turns/bot-turn-context'
 import type { BotProjectRuntimeEnvStore } from '../workspaces/bot-project-runtime-env'
-import { appendBotBoundProjectInstructions } from '../workspaces/bot-project-session-context'
+import {
+  appendBotBoundProjectInstructions,
+  botLinkedProjectsKey,
+  buildBotLinkedFolderProjectsInstructions
+} from '../workspaces/bot-project-session-context'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerSession } from '../../runtime/orchestration/addressing/orchestration-party'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
@@ -75,7 +79,10 @@ export function isWorkerSession(
 /** A session's instructions by role: a worker in a bot's home gets only its linked skills and Bound
  *  Project; a bot chat gets the preamble too, bound to its turn context and live iMessage pairing. */
 export function createBotSessionInstructionsResolver(
-  context: Pick<BotTurnContext, 'launched' | 'workerLaunched' | 'linkedSkillsLaunched'>,
+  context: Pick<
+    BotTurnContext,
+    'launched' | 'workerLaunched' | 'linkedSkillsLaunched' | 'linkedProjectsLaunched'
+  >,
   deps: {
     store: () => BotProjectRuntimeEnvStore
     imessageBotId?: () => string | null
@@ -119,6 +126,14 @@ export function createBotSessionInstructionsResolver(
       launchDirectory,
       linkedSkills
     )
+    if (bot && instructions !== null) {
+      context.linkedProjectsLaunched?.(
+        record.sessionId,
+        botLinkedProjectsKey(bot),
+        await buildBotLinkedFolderProjectsInstructions(bot, deps.store()),
+        instructionsEachStart || record.providerHandleChain.length === 0
+      )
+    }
     return appendBotBoundProjectInstructions(instructions, bot, deps.store())
   }
 }

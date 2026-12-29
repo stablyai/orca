@@ -20,6 +20,12 @@ import {
 } from '../skills/bot-turn-linked-skills'
 import { withBotWorkerSkills } from '../skills/bot-worker-turn-skills'
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
+import {
+  type BotTurnProjectContextProvider,
+  botProjectContextUpdate,
+  launchedBotProjectContext,
+  relinkedBotProjectContext
+} from './bot-turn-project-context'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import {
   botLaunchedInstructions,
@@ -76,7 +82,9 @@ export function createBotTurnContext(
   currentBot: (botId: string) => BotRulesOwner | null = () => null,
   turnEndWaitMs?: number,
   /** Current connected chat apps, so connection changes refresh an already-running chat on its next turn. */
-  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
+  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null,
+  /** Linked Folder Projects context, refreshed when the bot's links change. */
+  projectContext?: BotTurnProjectContextProvider
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -116,11 +124,20 @@ export function createBotTurnContext(
   }
   /** A project linked or unlinked since launch makes the list the agent should have now. */
   const relinked = async (sessionId: string, entry: Given): Promise<Given> => {
-    const next = await relinkedSkills(linkedSkills, sessionId, entry)
-    if (next) {
-      update(sessionId, next)
+    const nextSkills = await relinkedSkills(linkedSkills, sessionId, entry)
+    if (nextSkills) {
+      update(sessionId, nextSkills)
     }
-    return given.get(sessionId) ?? entry
+    const latest = given.get(sessionId) ?? entry
+    const nextProject = await relinkedBotProjectContext(
+      projectContext,
+      latest.botId,
+      latest.projectContext
+    )
+    if (nextProject) {
+      update(sessionId, { projectContext: nextProject })
+    }
+    return given.get(sessionId) ?? latest
   }
   /** Orca's Tools and Rules, under the bot's current name and connected chat apps, go first. */
   const withOrcaRules = (
@@ -174,6 +191,7 @@ export function createBotTurnContext(
     const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn)
     update(sessionId, home.atStart)
     const skillsNow = skillsUpdate(entry)
+    const projectNow = botProjectContextUpdate(entry.projectContext)
     const rules = carriesBotFirstRunRules(message)
       ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul ?? null)
       : null
@@ -188,7 +206,15 @@ export function createBotTurnContext(
         current.lists === entry.lists
       )
     }
-    const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
+    const text = [
+      rules,
+      ...home.updates,
+      skillsNow?.text,
+      projectNow?.text,
+      lists?.text,
+      work,
+      unanswered?.text
+    ]
     const said = text.filter(Boolean)
     if (said.length === 0 && !unanswered) {
       return withOrcaRules(sessionId, entry, held, null, id)
@@ -210,6 +236,7 @@ export function createBotTurnContext(
         if (!isCurrent()) {
           return
         }
+        const projectAtGiven = given.get(sessionId)?.projectContext
         update(sessionId, {
           ...home.given(),
           ...(rules ? { firstRunRulesGiven: true } : {}),
@@ -217,6 +244,17 @@ export function createBotTurnContext(
           ...(skillsNow ? { skills: skillsNow.skills } : {}),
           ...keys.noteKeys
         })
+        if (
+          projectNow &&
+          projectAtGiven &&
+          entry.projectContext &&
+          projectAtGiven.key === entry.projectContext.key &&
+          projectAtGiven.section === entry.projectContext.section
+        ) {
+          update(sessionId, {
+            projectContext: { ...projectAtGiven, held: projectNow.held }
+          })
+        }
       })
     }
     return withOrcaRules(sessionId, entry, held, plan, id)
@@ -263,6 +301,8 @@ export function createBotTurnContext(
     },
     linkedSkillsLaunched: (sessionId, section, delivered) =>
       update(sessionId, launchedLinkedSkills(section, delivered)),
+    linkedProjectsLaunched: (sessionId, key, section, delivered) =>
+      update(sessionId, { projectContext: launchedBotProjectContext(key, section, delivered) }),
     // A worker's report or an attachment starts turns too; outside changes to the bot's files and the
     // skills replacement must not wait for a person's words.
     launchedInstructions: (sessionId) => {

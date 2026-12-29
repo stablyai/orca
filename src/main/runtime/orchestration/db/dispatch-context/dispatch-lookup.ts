@@ -131,6 +131,17 @@ export class DispatchLookupStore extends OrchestrationStore {
     )
   }
 
+  /** The newest Dispatch a structured session ran, for tracing its creator when the session is a worker. */
+  getLatestDispatchForAssigneeSession(session: string): DispatchContextRow | undefined {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every column of DispatchContextRow.
+    return this.db
+      .prepare(
+        `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
+        WHERE assignee_orca_session_id = ? ORDER BY rowid DESC LIMIT 1`
+      )
+      .get(session) as DispatchContextRow | undefined
+  }
+
   /** Each session's latest Dispatch, unless it is still active; one index seek per session. */
   latestSettledAssignments(sessions: readonly string[]): SettledAssignment[] {
     const rows = this.db.prepare(LATEST_SETTLED_ASSIGNMENTS_SQL).all(JSON.stringify(sessions))

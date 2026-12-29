@@ -2,6 +2,7 @@
 // own private skill folders, selected memory/ files and linked Folder Projects. Nothing here reads
 // sessions, browser profiles or tool credentials.
 import { randomUUID } from 'node:crypto'
+import type { Dirent } from 'node:fs'
 import {
   chmod,
   mkdir,
@@ -30,6 +31,7 @@ import {
   type BotDefinitionSkillFile,
   type BotPortableDefinition
 } from '#shared/bots/projects/bot-portable-definition'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
 import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
 import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
@@ -190,6 +192,14 @@ async function readOwnSkills(
   requested: readonly string[] | undefined
 ): Promise<{ names: string[]; skills: BotPortableDefinition['skills'] }> {
   const own = await readBotOwnSkills(home)
+  const unsupported = own.skills
+    .filter((skill) => !validPartName(skill.entry))
+    .map((skill) => skill.entry)
+  if (requested === undefined && unsupported.length > 0) {
+    throw new InvalidArgumentError(
+      `Skill folders cannot be backed up unless their names use lowercase letters, digits and dashes: ${unsupported.map((name) => `skills/${name}`).join(', ')}. Rename them or choose skills explicitly.`
+    )
+  }
   const available = new Map(
     own.skills
       .filter((skill) => validPartName(skill.entry))
@@ -236,7 +246,15 @@ async function readOwnMemory(
   }
   const available = new Set<string>()
   if (folder) {
-    const entries = await readdir(folder.own, { withFileTypes: true }).catch(() => [])
+    let entries: Dirent[]
+    try {
+      entries = await readdir(folder.own, { withFileTypes: true })
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+      entries = []
+    }
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith('.md')) {
         continue

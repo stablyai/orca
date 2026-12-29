@@ -1,7 +1,11 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
-import { resolveBotLinkedProjects } from '#shared/bots/projects/bot-linked-projects'
+import {
+  matchProjectsBySelector,
+  resolveBotLinkedProjects,
+  resolveProjectFolders
+} from '#shared/bots/projects/bot-linked-projects'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -279,8 +283,13 @@ export async function buildBotBoundProjectInstructions(
   return sections.join('\n\n')
 }
 
+/** A stable key for the bot's linked project references; changes on link, unlink or relink. */
+export function botLinkedProjectsKey(bot: Pick<Bot, 'linkedProjects'>): string {
+  return JSON.stringify(bot.linkedProjects ?? [])
+}
+
 /** Linked Folder Projects: their resolved folders, reusable worker workspaces and project instructions. */
-async function buildBotLinkedFolderProjectsInstructions(
+export async function buildBotLinkedFolderProjectsInstructions(
   bot: Pick<Bot, 'linkedProjects'>,
   store: BotProjectRuntimeEnvStore | undefined
 ): Promise<string | null> {
@@ -315,14 +324,19 @@ async function buildBotLinkedFolderProjectsInstructions(
       )
       continue
     }
+    const project = projectById.get(link.projectId)
+    const uniqueAlias =
+      project !== undefined &&
+      matchProjectsBySelector(link.displayName, catalog.projects).length === 1 &&
+      resolveProjectFolders(project, catalog).filter((folder) => folder.kind === 'folder')
+        .length === 1
     const singleFolder = folders.length === 1
     const lines = folders.map((folder) =>
       folder.workspaceSelector
-        ? `- ${folder.displayName}: \`${folder.path}\` — run workers with \`--worktree ${folder.workspaceSelector}\`${singleFolder ? ` (or \`--worktree project:${link.displayName}\`)` : ''}`
+        ? `- ${folder.displayName}: \`${folder.path}\` — run workers with \`--worktree ${folder.workspaceSelector}\`${singleFolder && uniqueAlias ? ` (or \`--worktree project:${link.displayName}\`)` : ''}`
         : `- ${folder.displayName}: \`${folder.path}\` — no reusable folder workspace on this computer`
     )
     sections.push(`### ${link.displayName}\n${lines.join('\n')}`)
-    const project = projectById.get(link.projectId)
     const instructionsPath = project?.config?.instructionsPath?.trim()
     const primaryFolder = folders.find((folder) => folder.hostId === LOCAL_EXECUTION_HOST_ID)
     if (instructionsPath && primaryFolder && instructionBudget > 0) {

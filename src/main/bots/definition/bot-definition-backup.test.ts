@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -323,6 +331,25 @@ it('keeps host-qualified folder registrations apart and rejects remote-only link
     )
   ).rejects.toThrow(/no registered folder to link on this computer/i)
 
+  const longProject: Project = {
+    ...remoteProject,
+    id: 'repo:long',
+    displayName: 'x'.repeat(201),
+    sourceRepoIds: ['long']
+  }
+  const longRepo: Repo = { ...localRepo, id: 'long', path: localPath }
+  await expect(
+    linkBotFolderProject(
+      linksRuntime({
+        listProjects: () => [longProject],
+        listRepos: () => [longRepo],
+        listSetups: () => []
+      }),
+      bot.id,
+      longProject.id
+    )
+  ).rejects.toThrow(/cannot be linked/)
+
   const docsA = tempDir('orca-bot-docs-a-')
   const docsB = tempDir('orca-bot-docs-b-')
   store.addRepo({
@@ -353,3 +380,46 @@ it('keeps host-qualified folder registrations apart and rejects remote-only link
   const unlinked = await unlinkBotFolderProject(storeRuntime, bot.id, 'Delivery')
   expect(unlinked.projects.map((project) => project.projectId)).toEqual(['repo:docs-a'])
 })
+
+it('refuses unsupported skill folder names by default but allows explicit selections', async () => {
+  const runtime = linksRuntime()
+  const bot = await bots.create({ name: 'Lister' })
+  const home = join(botsRootFolder(), bot.folder)
+  mkdirSync(join(home, 'skills', 'Reports'), { recursive: true })
+  writeFileSync(
+    join(home, 'skills', 'Reports', 'SKILL.md'),
+    '---\nname: reports\ndescription: Reports\n---\n'
+  )
+  const backupDir = tempDir('orca-bot-backup-skill-name-')
+  await expect(
+    exportBotDefinition(runtime, { botId: bot.id, directory: backupDir, memory: [] })
+  ).rejects.toThrow(/skills\/Reports/)
+  const exported = await exportBotDefinition(runtime, {
+    botId: bot.id,
+    directory: backupDir,
+    skills: [],
+    memory: []
+  })
+  expect(exported.skills).toEqual([])
+})
+
+it.skipIf(process.platform === 'win32')(
+  'aborts backup when the memory folder cannot be listed',
+  async () => {
+    const runtime = linksRuntime()
+    const bot = await bots.create({ name: 'Note keeper' })
+    const home = join(botsRootFolder(), bot.folder)
+    const memoryDir = join(home, 'memory')
+    mkdirSync(memoryDir, { recursive: true })
+    writeFileSync(join(memoryDir, 'clients.md'), 'Client notes\n')
+    const backupDir = tempDir('orca-bot-backup-memory-')
+    chmodSync(memoryDir, 0o111)
+    try {
+      await expect(
+        exportBotDefinition(runtime, { botId: bot.id, directory: backupDir })
+      ).rejects.toThrow(/EACCES|permission/)
+    } finally {
+      chmodSync(memoryDir, 0o700)
+    }
+  }
+)

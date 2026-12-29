@@ -5,8 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { agentSessionRecordFixture } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { Bot } from '../../../shared/bot-types'
+import type { Project } from '../../../shared/project/project-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
@@ -75,51 +79,82 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true })
 })
 
-async function launch(orchestrationDb = () => db) {
+const defaultRepos = (): Repo[] => [
+  {
+    id: 'repo-1',
+    path: join(home, 'repo'),
+    displayName: 'Example repo',
+    badgeColor: '',
+    addedAt: 0
+  }
+]
+const defaultProjects = (): Project[] => [
+  {
+    id: 'proj-1',
+    displayName: 'Example',
+    badgeColor: '',
+    sourceRepoIds: [],
+    createdAt: 0,
+    updatedAt: 0
+  }
+]
+
+async function launch(
+  orchestrationDb = () => db,
+  options: {
+    bot?: () => Bot
+    repos?: () => readonly Repo[]
+    projects?: () => Project[]
+    workspaceId?: string
+    sessionRecords?: () => {
+      getRecord: (sessionId: string) => ReturnType<typeof agentSessionConversationView> | null
+    }
+  } = {}
+) {
+  const currentBot = options.bot ?? (() => bot)
   const wiring = botStructuredSessionWiring({
     store: () => ({
-      getBots: () => [bot],
-      getRepos: () => [
-        {
-          id: 'repo-1',
-          path: join(home, 'repo'),
-          displayName: 'Example repo',
-          badgeColor: '',
-          addedAt: 0
-        }
-      ],
-      getProjects: () => [
-        {
-          id: 'proj-1',
-          displayName: 'Example',
-          badgeColor: '',
-          sourceRepoIds: [],
-          createdAt: 0,
-          updatedAt: 0
-        }
-      ]
+      getBots: () => [currentBot()],
+      getRepos: options.repos ?? defaultRepos,
+      getProjects: options.projects ?? defaultProjects
     }),
     bots: {
       endFirstRun: async () => {},
       memory: createBotMemoryRecord(localBotHomeFilesystem),
-      setHome: async () => bot,
+      setHome: async () => currentBot(),
       homeCleared: async () => {}
     },
     chats: NO_BOT_CHAT_JOURNAL,
     work: { turnNote: async () => null, handedOver: () => {}, turnEnded: () => {} },
     lookAround: { botOfLook: () => null, botOfTidyUp: () => null, lookTurnIsQuiet: () => false },
     turnReplied: () => {},
-    orchestrationDb
+    orchestrationDb,
+    ...(options.sessionRecords ? { sessionRecords: options.sessionRecords } : {})
   })
   const record = agentSessionRecordFixture()
   record.sessionId = SESSION
   record.provider = 'codex'
   record.providerHandleChain = []
-  record.location.workspaceId = workspaceId
+  record.location.workspaceId = options.workspaceId ?? workspaceId
   const linked = await wiring.resolveSessionLinkedSkills(record)
   const section = linkedSkillsSection(linked, [])
   const instructions = await wiring.resolveSessionInstructions(record, home, section, false)
-  return { wiring, linked, instructions }
+  return { wiring, linked, instructions, record }
+}
+
+function linkWorkerToCreator(creatorSession: ReturnType<typeof testOrcaSessionId>): void {
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'work' })
+  const dispatchId = db.workerStarts.createStartingWorkerDispatch({
+    creator: { kind: 'session', orcaSessionId: creatorSession },
+    maxDepth: 10,
+    taskId: task.id,
+    startOptions: {}
+  }).dispatch.id
+  db.db
+    .prepare(
+      'UPDATE dispatch_contexts SET assignee_orca_session_id = ?, process_incarnation = ? WHERE id = ?'
+    )
+    .run(SESSION, processIncarnation, dispatchId)
 }
 
 function recordDispatch(): string {
@@ -225,4 +260,125 @@ it('leaves a linked project in a stopped WSL distro unread, and lists its skills
   distro.stopped = false
   const listed = await turnContext.plan(SESSION, TASK, null, 'send-2')
   expect(listed?.text).toContain('- Example repo: demo')
+})
+
+it('gives a worker in a linked folder its project instructions and skills, without a non-unique alias', async () => {
+  const linkedFolder = join(home, 'linked-project')
+  await mkdir(linkedFolder, { recursive: true })
+  await writeFile(join(linkedFolder, 'AGENTS.md'), 'Linked project rules marker\n')
+  const linkedWorkspaceId = folderWorkspaceKey('linked-workspace')
+  structuredWorkerIdentities.register({
+    handle: mintStructuredWorkerHandle(),
+    sessionId: SESSION,
+    agent: 'claude',
+    paneKey: mintStructuredWorkerPaneKey(SESSION),
+    processIncarnation,
+    worktreeId: linkedWorkspaceId,
+    hostScope
+  })
+  const creatorSession = testOrcaSessionId('00000000-0000-4000-8000-000000000004')
+  linkWorkerToCreator(creatorSession)
+  const creatorRecord = agentSessionRecordFixture()
+  creatorRecord.sessionId = creatorSession
+  creatorRecord.location.workspaceId = workspaceId
+  const linkedRepo: Repo = {
+    id: 'linked-repo',
+    path: linkedFolder,
+    displayName: 'Linked Repo',
+    badgeColor: '',
+    addedAt: 0,
+    kind: 'folder'
+  }
+  const duplicateRepo: Repo = {
+    ...linkedRepo,
+    path: join(home, 'remote-linked'),
+    displayName: 'Remote Linked',
+    executionHostId: 'ssh:box'
+  }
+  const linkedProject: Project = {
+    id: 'proj-linked',
+    displayName: 'Linked',
+    badgeColor: '',
+    kind: 'folder',
+    sourceRepoIds: ['linked-repo'],
+    config: { instructionsPath: 'AGENTS.md' },
+    createdAt: 0,
+    updatedAt: 0
+  }
+  const linkedBot = makeTestBot({
+    id: 'bot-1',
+    projectId: 'proj-1',
+    skillProjects: ['repo-1'],
+    linkedProjects: [
+      { projectId: 'proj-linked', displayName: 'Linked', folders: [{ path: linkedFolder }] }
+    ]
+  })
+  const { instructions, wiring } = await launch(undefined, {
+    bot: () => linkedBot,
+    repos: () => [...defaultRepos(), linkedRepo, duplicateRepo],
+    projects: () => [...defaultProjects(), linkedProject],
+    workspaceId: linkedWorkspaceId,
+    sessionRecords: () => ({
+      getRecord: (sessionId) =>
+        sessionId === creatorSession ? agentSessionConversationView(creatorRecord) : null
+    })
+  })
+  expect(instructions).toContain('## Linked Folder Projects')
+  expect(instructions).toContain('Linked project rules marker')
+  expect(instructions).toContain('--worktree id:linked-repo::')
+  expect(instructions).not.toContain('--worktree project:Linked')
+  expect(instructions).toContain('Skills from Example repo')
+  expect(wiring.turnContext.launchedInstructions?.(SESSION)).toBeNull()
+})
+
+it('refreshes linked-project context on the next Home Chat turn after links change', async () => {
+  const linkedFolder = join(home, 'linked-chat-project')
+  await mkdir(linkedFolder, { recursive: true })
+  await writeFile(join(linkedFolder, 'AGENTS.md'), 'Linked chat rules marker\n')
+  const linkedRepo: Repo = {
+    id: 'linked-chat-repo',
+    path: linkedFolder,
+    displayName: 'Linked Chat',
+    badgeColor: '',
+    addedAt: 0,
+    kind: 'folder'
+  }
+  const linkedProject: Project = {
+    id: 'proj-linked-chat',
+    displayName: 'Linked Chat',
+    badgeColor: '',
+    kind: 'folder',
+    sourceRepoIds: ['linked-chat-repo'],
+    config: { instructionsPath: 'AGENTS.md' },
+    createdAt: 0,
+    updatedAt: 0
+  }
+  let currentBot = makeTestBot({ id: 'bot-1', linkedProjects: [] })
+  const { wiring, instructions } = await launch(undefined, {
+    bot: () => currentBot,
+    repos: () => [linkedRepo],
+    projects: () => [linkedProject]
+  })
+  expect(instructions).not.toContain('Linked chat rules marker')
+
+  currentBot = {
+    ...currentBot,
+    linkedProjects: [
+      {
+        projectId: 'proj-linked-chat',
+        displayName: 'Linked Chat',
+        folders: [{ path: linkedFolder }]
+      }
+    ]
+  }
+  const linked = await wiring.turnContext.plan(SESSION, TASK, null, 'send-1')
+  expect(linked?.text).toContain('Linked chat rules marker')
+  expect(linked?.text).toContain('replaces any earlier Linked Folder Projects')
+  linked?.given({ instructionsRecorded: false })
+  const settled = await wiring.turnContext.plan(SESSION, TASK, null, 'send-2')
+  expect(settled?.text ?? '').not.toContain('Linked chat rules marker')
+
+  currentBot = { ...currentBot, linkedProjects: [] }
+  const unlinked = await wiring.turnContext.plan(SESSION, TASK, null, 'send-3')
+  expect(unlinked?.text).toContain('no linked Folder Projects now')
 })
