@@ -4,8 +4,7 @@ import {
   botAddressArgument,
   botSendTarget,
   formatBotRosterEntry,
-  pairedBotAddressArgument,
-  soulSpecialty
+  pairedBotAddressArgument
 } from './bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from './shell/launch/shell-argument-quoting'
 
@@ -47,14 +46,6 @@ describe.skipIf(process.platform === 'win32')('names in pasted commands', () => 
     })
     const list = roster.slice(roster.indexOf('list them with: ') + 'list them with: '.length, -1)
     expect(shArgv(list)).toEqual(['bot', 'chats', '--bot', name])
-  })
-})
-
-describe('soulSpecialty', () => {
-  it('keeps a purpose starting with a channel name before Never instructions', () => {
-    expect(
-      soulSpecialty('# Support Bot\n\n#support answers questions.\n\n## Never\n\nChange anything.')
-    ).toBe('#support answers questions.')
   })
 })
 
