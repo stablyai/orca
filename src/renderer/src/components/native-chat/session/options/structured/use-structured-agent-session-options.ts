@@ -1,3 +1,5 @@
+import { useChatMemberLimits } from '@/lib/bots/use-bot-member-limit'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -86,14 +88,19 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const lockSnapshotRef = useRef(
     (snapshot: ReturnType<typeof structuredAgentSessionOptionSnapshot>) => snapshot
   )
+  const limits = useChatMemberLimits(target, sessionId)
   const lockSnapshot = (snapshot: ReturnType<typeof structuredAgentSessionOptionSnapshot>) =>
-    acceptsPicks && !appliesOnAttach
+    (acceptsPicks && !appliesOnAttach
       ? snapshot
       : snapshot.flatMap((row) =>
           appliesOnAttach && PICKED_IDS.has(row.id)
             ? row
             : lockedStructuredAgentSessionOptionSnapshot([row])
         )
+    ).map((row) => {
+      const said = row.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID ? limits.bot : limits.chat
+      return said ? { ...row, settable: false, disabledReason: { said } } : row
+    })
   useLayoutEffect(() => {
     interactionReadyRef.current = acceptsPicks
     lockSnapshotRef.current = lockSnapshot

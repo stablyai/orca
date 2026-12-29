@@ -2169,20 +2169,14 @@
       "blankTerminal": "空白终端"
     },
     "newWorktreeFormSheet": {
-      "agent": "智能体",
-      "connectTarget": "连接目标主机",
-      "options": "选项",
       "startFrom": "创建起点",
       "loadingProjects": "正在加载项目…",
-      "connectTargetFirst": "请先连接目标主机",
       "noProjectsFound": "未找到项目",
       "note": "备注",
       "notePlaceholder": "写备注",
-      "workspaceName": "工作区名称",
-      "newWorkspace": "新建工作区",
-      "create": "创建",
       "branchChoiceNeedsNewerOrca": "选择分支需要更新的版本。",
-      "noProjectsYet": "还没有项目"
+      "noProjectsYet": "还没有项目",
+      "connectTargetFirst": "请先连接目标主机"
     },
     "newWorktreeModal": {
       "remoteRepository": "远程仓库",
@@ -2190,17 +2184,11 @@
       "agentDetectionPending": "正在检查已安装的智能体…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "智能体",
-      "project": "项目",
       "runOn": "运行于",
       "addProject": "添加项目…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "项目",
-      "runOn": "运行于",
-      "selectProject": "选择项目",
-      "selectRunTarget": "选择运行目标",
-      "where": "位置"
+      "selectProject": "选择项目"
     },
     "prSidebar": {
       "loading": "正在加载 PR…",
@@ -2277,7 +2265,7 @@
       "branchName": "分支名称",
       "derivedFromName": "根据名称生成",
       "name": "名称",
-      "workspaceName": "工作区名称"
+      "automaticName": "自动"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "连接仓库以搜索来源",
@@ -2292,8 +2280,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "打开所选来源",
-      "searchPlaceholder": "输入名称或搜索来源",
-      "optionalLabel": "可选",
       "clearSelectedSource": "清除所选来源"
     },
     "smartWorkspaceSourceRow": {
@@ -3240,9 +3226,6 @@
       "removeComputerMessage": "要移除“{{name}}”吗？之后可重新配对",
       "sameNetworkOnly": "仅能在同一 Wi-Fi 或 Tailscale 下连接。如需随时随地连接，请在电脑上登录 Orca 并重新配对"
     },
-    "bottomBar": {
-      "newWorkspace": "新建工作区"
-    },
     "sections": {
       "tasks": "任务"
     },
@@ -3331,19 +3314,20 @@
     "search": {
       "placeholder": "搜索或新建",
       "start": "新建",
-      "newWorkspace": "新建工作区",
       "newBot": "新建 Bot",
       "workspaces": "工作区",
       "agents": "智能体",
       "noResults": "没有与“{{query}}”匹配的 bots、工作区或智能体。",
-      "hint": "搜索所有电脑上的 bots、工作区和智能体。"
+      "hint": "搜索所有电脑上的 bots、工作区和智能体。",
+      "newThreadOrWorkspace": "新建对话或工作区"
     },
     "start": {
       "title": "新建",
       "sideChatWith": "发起支线聊天",
       "allBots": "所有 bots",
       "search": "搜索",
-      "noBots": "没有 bots"
+      "noBots": "没有 bots",
+      "hold": "长按可查看 bots"
     },
     "more": {
       "tasksNeedsComputer": "连接电脑后即可查看该电脑上的任务",
@@ -3375,6 +3359,9 @@
         "useTool": "想使用 {{tool}}"
       },
       "moreWaiting": "还有 {{count}} 个在等你"
+    },
+    "bottomBar": {
+      "new": "新建"
     }
   },
   "hooks": {
@@ -3640,7 +3627,7 @@
       "activeFilters_one": "工作区选项（已启用 {{count}} 个筛选条件）",
       "activeFilters_other": "工作区选项（已启用 {{count}} 个筛选条件）",
       "search": "搜索",
-      "newWorkspace": "新建工作区"
+      "new": "新建"
     },
     "identity": {
       "hostNotFound": "未找到主机"
@@ -3687,9 +3674,6 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "选择创建工作区的主机"
-    },
     "loadingDrawer": {
       "downloadProgress": "正在下载… {{progress}}",
       "downloading": "正在下载",
@@ -3715,6 +3699,57 @@
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
+    },
+    "hostPicker": {
+      "startOn": "启动位置"
+    },
+    "launcher": {
+      "draftLoadFailed": "无法加载草稿",
+      "taskUnconfirmed": "Orca 无法确认任务是否已发送。请先检查工作区，再决定是否重新发送。",
+      "draftSaveFailed": "无法保存草稿更改。再次发送前请先检查工作区。",
+      "draftKept": "重新打开“新建工作区”即可查看草稿。",
+      "promptNeedsUpdate": "请更新那台电脑上的 Orca，以便在启动时发送任务。",
+      "taskNotSent": "任务未发送。重新打开“新建工作区”即可查看草稿。",
+      "newWorkspace": "新建工作区",
+      "messageBot": "给 {{name}} 发消息",
+      "terminalTakesNoTask": "打开空白终端",
+      "prompt": "描述任务",
+      "promptOrBot": "描述任务，或用 @ 选择 bot",
+      "allProjects": "所有项目",
+      "placeGone": "选择工作区",
+      "noteTag": "备注：{{note}}",
+      "placeGoneNotice": "该工作区已不存在。请选择从哪里开始。",
+      "searchProjects": "搜索项目",
+      "searchWorkspaces": "搜索工作区",
+      "projectLabel": "项目：{{name}}",
+      "runsOn": "在 {{name}} 上运行",
+      "startIn": "开始位置：{{name}}",
+      "detailsChanged": "工作区设置，已更改",
+      "details": "工作区设置",
+      "removeTag": "移除 {{name}}",
+      "add": "添加文件、议题等",
+      "gitlab": "GitLab 议题和 MR",
+      "branches": "分支",
+      "attachmentHostChanged": "这些文件在另一台电脑上。请切回原来的电脑，或移除附件后重新添加。",
+      "agent": "智能体和模型：{{name}}",
+      "setupAsk": "运行设置脚本？",
+      "setupRun": "运行",
+      "setupSkip": "跳过",
+      "defaultBranch": "默认分支",
+      "bot": "Bot",
+      "searchModelsAndBots": "搜索模型和 bots",
+      "searchModels": "搜索模型",
+      "bots": "Bots",
+      "defaultModel": "默认模型",
+      "noAgent": "无智能体",
+      "noMatches": "没有与“{{query}}”匹配的结果",
+      "mainCheckout": "主检出目录",
+      "projectFolder": "项目文件夹",
+      "messageABot": "给 bot 发消息",
+      "threadNeedsNewerOrca": "在现有工作区中启动智能体需要更新的版本。",
+      "botGone": "该 bot 已不可用。请选择由谁来完成。",
+      "mayHaveOpened": "它可能已经打开。重试前请先检查该工作区。",
+      "start": "开始"
     }
   },
   "notifications": {

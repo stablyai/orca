@@ -2238,20 +2238,14 @@
       "blankTerminal": "ブランクターミナル"
     },
     "newWorktreeFormSheet": {
-      "agent": "Agent",
-      "connectTarget": "接続先に接続",
-      "options": "オプション",
       "startFrom": "作成元",
       "loadingProjects": "プロジェクトを読み込み中…",
-      "newWorkspace": "新規ワークスペース",
-      "create": "作成",
-      "connectTargetFirst": "先に接続先へ接続",
       "noProjectsFound": "プロジェクトが見つかりません",
       "note": "メモ",
       "notePlaceholder": "メモを書く",
-      "workspaceName": "ワークスペース名",
       "branchChoiceNeedsNewerOrca": "ブランチを選ぶには新しいバージョンが必要です。",
-      "noProjectsYet": "まだプロジェクトがありません"
+      "noProjectsYet": "まだプロジェクトがありません",
+      "connectTargetFirst": "先に接続先へ接続"
     },
     "newWorktreeModal": {
       "remoteRepository": "リモートリポジトリ",
@@ -2259,17 +2253,11 @@
       "agentDetectionPending": "インストール済みの Agent を確認中…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "Agent",
-      "project": "プロジェクト",
       "runOn": "実行先",
       "addProject": "プロジェクトを追加…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "プロジェクト",
-      "runOn": "実行先",
-      "selectProject": "プロジェクトを選択",
-      "selectRunTarget": "実行先を選択",
-      "where": "場所"
+      "selectProject": "プロジェクトを選択"
     },
     "prSidebar": {
       "loading": "PR を読み込み中…",
@@ -2346,7 +2334,7 @@
       "branchName": "ブランチ名",
       "derivedFromName": "名前から生成",
       "name": "名前",
-      "workspaceName": "ワークスペース名"
+      "automaticName": "自動"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "作成元を検索するには、リポジトリを接続してください。",
@@ -2361,8 +2349,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "選択した作成元を開く",
-      "searchPlaceholder": "名前を入力、または作成元を検索",
-      "optionalLabel": "任意",
       "clearSelectedSource": "選択した作成元をクリア"
     },
     "smartWorkspaceSourceRow": {
@@ -3308,9 +3294,6 @@
       "removeComputerMessage": "「{{name}}」を削除しますか？後で再度ペアリングできます。",
       "sameNetworkOnly": "同じ Wi-Fi または Tailscale でのみ接続できます。どこからでも接続するには、コンピュータで Orca にサインインしてから、もう一度ペアリングしてください。"
     },
-    "bottomBar": {
-      "newWorkspace": "新規ワークスペース"
-    },
     "sections": {
       "tasks": "タスク"
     },
@@ -3399,19 +3382,20 @@
     "search": {
       "placeholder": "検索または新規作成",
       "start": "新規作成",
-      "newWorkspace": "新規ワークスペース",
       "newBot": "新規ボット",
       "workspaces": "ワークスペース",
       "agents": "Agent",
       "noResults": "「{{query}}」に一致する Bots、ワークスペース、Agent はありません。",
-      "hint": "すべてのコンピュータの Bots、ワークスペース、Agent を検索します。"
+      "hint": "すべてのコンピュータの Bots、ワークスペース、Agent を検索します。",
+      "newThreadOrWorkspace": "新規スレッドまたはワークスペース"
     },
     "start": {
       "title": "新規作成",
       "sideChatWith": "サイドチャットを始める",
       "allBots": "すべての Bots",
       "search": "検索",
-      "noBots": "ボットはありません"
+      "noBots": "ボットはありません",
+      "hold": "長押しでボットを表示"
     },
     "more": {
       "tasksNeedsComputer": "コンピュータに接続すると、そのタスクを確認できます",
@@ -3443,6 +3427,9 @@
         "useTool": "{{tool}} を使おうとしています"
       },
       "moreWaiting": "あと {{count}} 件が待機中"
+    },
+    "bottomBar": {
+      "new": "新規"
     }
   },
   "hooks": {
@@ -3708,7 +3695,7 @@
       "activeFilters_one": "ワークスペースのオプション（{{count}} 個のフィルターが有効）",
       "activeFilters_other": "ワークスペースのオプション（{{count}} 個のフィルターが有効）",
       "search": "検索",
-      "newWorkspace": "新規ワークスペース"
+      "new": "新規"
     },
     "identity": {
       "hostNotFound": "ホストが見つかりません"
@@ -3755,9 +3742,6 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "ワークスペースの作成先ホスト"
-    },
     "loadingDrawer": {
       "downloadProgress": "ダウンロード中… {{progress}}",
       "downloading": "ダウンロード中",
@@ -3783,6 +3767,57 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} 台のホストを設定済み"
+    },
+    "hostPicker": {
+      "startOn": "開始する場所"
+    },
+    "launcher": {
+      "draftLoadFailed": "下書きを読み込めませんでした",
+      "taskUnconfirmed": "タスクの送信を確認できませんでした。再送する前にワークスペースを確認してください。",
+      "draftSaveFailed": "下書きの変更を保存できませんでした。再送信する前にワークスペースを確認してください。",
+      "draftKept": "「新規ワークスペース」をもう一度開くと下書きが表示されます。",
+      "promptNeedsUpdate": "起動時にタスクを送信するには、そのコンピュータの Orca を更新してください。",
+      "taskNotSent": "タスクは送信されませんでした。「新規ワークスペース」をもう一度開くと下書きが表示されます。",
+      "newWorkspace": "新規ワークスペース",
+      "messageBot": "{{name}} にメッセージ",
+      "terminalTakesNoTask": "ブランクターミナルを開きます",
+      "prompt": "タスクを入力",
+      "promptOrBot": "タスクを入力、または @ でボットを指定",
+      "allProjects": "すべてのプロジェクト",
+      "placeGone": "ワークスペースを選択",
+      "noteTag": "メモ: {{note}}",
+      "placeGoneNotice": "そのワークスペースはもう存在しません。開始する場所を選択してください。",
+      "searchProjects": "プロジェクトを検索する",
+      "searchWorkspaces": "ワークスペースを検索",
+      "projectLabel": "プロジェクト: {{name}}",
+      "runsOn": "{{name}} で実行",
+      "startIn": "開始する場所: {{name}}",
+      "detailsChanged": "ワークスペースの設定、変更あり",
+      "details": "ワークスペースの設定",
+      "removeTag": "{{name}} を削除",
+      "add": "ファイルや Issue などを追加",
+      "gitlab": "GitLab Issue と MR",
+      "branches": "ブランチ",
+      "attachmentHostChanged": "ファイルは別のコンピュータにあります。元に戻すか、削除して再度添付してください。",
+      "agent": "Agent とモデル: {{name}}",
+      "setupAsk": "セットアップスクリプトを実行しますか？",
+      "setupRun": "実行",
+      "setupSkip": "スキップ",
+      "defaultBranch": "デフォルトブランチ",
+      "bot": "ボット",
+      "searchModelsAndBots": "モデルとボットを検索",
+      "searchModels": "モデルを検索",
+      "bots": "ボット",
+      "defaultModel": "デフォルトのモデル",
+      "noAgent": "Agent なし",
+      "noMatches": "「{{query}}」に一致するものはありません",
+      "mainCheckout": "メインのチェックアウト",
+      "projectFolder": "プロジェクトフォルダー",
+      "messageABot": "ボットにメッセージ",
+      "threadNeedsNewerOrca": "既存のワークスペースで Agent を起動するには新しいバージョンが必要です。",
+      "botGone": "そのボットは利用できなくなりました。誰に任せるか選択してください。",
+      "mayHaveOpened": "すでに開いている可能性があります。再試行する前にそのワークスペースを確認してください。",
+      "start": "開始"
     }
   },
   "notifications": {

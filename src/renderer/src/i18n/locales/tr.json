@@ -4659,6 +4659,7 @@
         "provisioningVm": "Sanal makine hazırlanıyor…",
         "settingUpWorkspace": "Çalışma alanınız kuruluyor…",
         "preparingWorkspace": "Çalışma alanı hazırlanıyor…",
+        "creatingNewWorkspace": "Yeni çalışma alanı oluşturuluyor",
         "creatingWorktree": "Worktree oluşturuluyor…",
         "fetchingBaseBranch": "Temel branch getiriliyor…",
         "checkingVmEnvironment": "Sanal makine ortamı denetleniyor…",
@@ -4979,7 +4980,8 @@
           "branch": "önceki: {{branch}}",
           "mr": "önceki: MR !{{number}}",
           "pr": "önceki: PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "Kurulum betiği veya çalıştırma ayarı başka bir yerde değiştirildi. Kontrol edin, ardından yeniden oluşturun."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Bırakılan dosyalar yüklenemedi.",
@@ -9424,10 +9426,6 @@
           "openTerminalWarning_one": "Bu projedeki {{count}} açık terminal kapatılacak.",
           "openTerminalWarning_other": "Bu projedeki {{count}} açık terminal kapatılacak."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Kenar çubuğundan gizle",
-          "88d402b71d": "Başlangıç kontrol listesi"
-        },
         "SetupScriptPromptCard": {
           "ff1e819a11": "Kurulum betiği ekle",
           "70715947fb": "Kurulum betiği boş olamaz",
@@ -10696,8 +10694,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Orca'yı paralel ajan çalışması için kullanışlı hale getiren temel iş akışlarını tamamlayın.",
-            "48a9e5ef2d": "Başlarken",
-            "f3b5ffb2a6": "Kontrol listesini gizle"
+            "48a9e5ef2d": "Başlarken"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value1}} kurulum adımından {{value0}} tanesi tamamlandı"
@@ -11732,7 +11729,7 @@
           "nestedWorkerDepthDescription": "Kaç düzey işçi çalışabileceğini belirleyin. 1 olduğunda yalnızca koordinatör işçi başlatabilir.",
           "7bc082f4de": "Kurulum komutunu kopyala",
           "workerAutoReleaseTitle": "Tamamlanan çalışanları otomatik kapat",
-          "workerAutoReleaseDescription": "Açık tut seçeneğini seçmezseniz işçinin terminalini veya sohbetini tamamlandıktan 2 dakika sonra kapatın. Yeni iş süreyi sıfırlar.",
+          "workerAutoReleaseDescription": "Açık tut seçeneğini seçmezseniz Orca, işçinin terminalini veya sohbetini iş bittikten 2 dakika sonra kapatır. Yeni iş süreyi sıfırlar.",
           "workerAutoReleaseKeywordClose": "kapat",
           "workerAutoReleaseKeywordRelease": "serbest bırak",
           "coordinatorApprovalsTitle": "Koordinatörlerin işçi izinlerini onaylamasına izin ver",
@@ -15291,7 +15288,7 @@
           "reconsent": "Onayınızdan bu yana değişti",
           "instructionalWarning": "Komutları sizin adınıza veya ajanlarınız adına işlem yapabilir",
           "mcpServersWarning": "Ajanlarınıza kendi MCP sunucularını verir; bu sunucular program başlatabilir ve ajanlar adına işlem yapabilir",
-          "declarativeWarning": "Bu eklenti yalnızca doğrulanmış içerik sağlar. Arka plan işçisi çalıştırmaz veya Orca'nın API'sine erişim almaz.",
+          "declarativeWarning": "Yalnızca içerik sağlar. Hiçbir kod çalıştırılmaz.",
           "enable": "Eklentiyi etkinleştir",
           "capability": {
             "workspaceRead": "Çalışma alanı adlarını, branch'lerini ve terminallerini okur",
@@ -15342,7 +15339,7 @@
           "gitUrlRequired": "Bir repository URL'si girin.",
           "gitUrlInvalid": "https://github.com/owner/repo, owner/repo veya bir SSH URL'si gibi bir depo bağlantısı kullanın.",
           "title": "Eklenti yükle",
-          "description": "Yükleme, eklentiyi Orca'ya kopyalar ve incelenmesi için izinlerini gösterir. Siz etkinleştirene kadar hiçbir eklenti kodu çalışmaz.",
+          "description": "Siz etkinleştirene kadar hiçbir şey çalışmaz.",
           "source": "Yükleme kaynağı",
           "localTab": "Yerel klasör",
           "gitTab": "Git URL'si",
@@ -24427,13 +24424,11 @@
         "percentLabel": "Bağlamın %{{percent}} kadarı kullanıldı",
         "title": "Bağlam",
         "estimated": "Son yanıta göre tahmin edilmiştir.",
-        "deferredNote": "İhtiyaç olduğunda yüklenir. Kullanılan toplama dahil değildir.",
+        "onDemand": "Gerektikçe, sayılmaz",
         "categories": {
           "systemPrompt": "Sistem istemi",
           "systemTools": "Sistem araçları",
-          "deferredSystemTools": "Sistem araçları (gerektikçe)",
           "mcpTools": "MCP araçları",
-          "deferredMcpTools": "MCP araçları (gerektikçe)",
           "mcpInstructions": "MCP talimatları",
           "customAgents": "Özel ajanlar",
           "memoryFiles": "Bellek dosyaları",
@@ -25698,7 +25693,10 @@
         "updateHostToSwitchAgents": "Geçiş yapmak için {{host}} üzerinde daha yeni bir sürüm gerekiyor",
         "hostOff": "{{host}} üzerinde henüz ajan değiştirilemiyor",
         "serverOff": "Bu sunucuda henüz ajan değiştirilemiyor",
-        "hostUnreachable": "{{host}} ile bağlantı kurulamadığı için şu anda ajan değiştirilemiyor"
+        "hostUnreachable": "{{host}} ile bağlantı kurulamadığı için şu anda ajan değiştirilemiyor",
+        "clearUnconfirmed": "Orca, bekleyen ajan geçişinin temizlendiğini doğrulayamadı. Sohbeti kontrol edin.",
+        "clearFailed": "Bekleyen ajan geçişi temizlenmedi.",
+        "saveFailed": "Ajan geçişi kaydedilemedi. Yeniden deneyin."
       },
       "attachment": {
         "preview": "Eki önizle"
@@ -26288,6 +26286,7 @@
         "bareGitHubReferencesSearchPreview": "önizleme"
       },
       "voice": {
+        "setupFailed": "Dikte ayarlanamadı.",
         "dictationLanguage": {
           "unsupported": "{{model}} {{language}} dilini desteklemiyor, bu yüzden dili kendisi algılar.",
           "auto": "Otomatik algıla",
@@ -26351,6 +26350,7 @@
             "parakeetV3": "Hızlı. {{languages}} Avrupa dili.",
             "parakeetV2": "Hızlı. Yalnızca İngilizce, bunda en doğrusu.",
             "parakeetUnifiedEn": "Yalnızca İngilizce. Kelimeler siz konuşurken görünür.",
+            "qwen3Asr": "Kantonca ve Hintçe dahil olmak üzere {{languages}} dili otomatik olarak algılar.",
             "whisperTiny": "En küçük indirme. Dikteyi denemek için iyi.",
             "whisperTurbo": "En çok dil, yaklaşık 100. GPU olmadan yavaş.",
             "senseVoice": "Hızlı. Çince, Japonca ve Korece için.",
@@ -26588,7 +26588,7 @@
           "automationRuns": "Tamamlanmış otomasyonların çalışma alanlarını sil",
           "automationRunsDescription": "Otomasyon tamamlanınca silinir.",
           "orchestrationWorkers": "Serbest bırakılan işçi çalışma alanlarını sil",
-          "orchestrationWorkersDescription": "Orkestrasyon koordinatörü işçiyi serbest bırakınca silin.",
+          "orchestrationWorkersDescription": "Orkestrasyon koordinatörü işçiyi serbest bırakınca silinir.",
           "inactiveDescription_one": "1 gündür etkinlik yok.",
           "inactiveDescription_other": "{{count}} gündür etkinlik yok.",
           "checking": "Hangi çalışma alanlarının eşleştiği denetleniyor…",
@@ -26813,7 +26813,7 @@
           "cliConfirmTitle": "Silinmiş çalışma alanlarına ait Claude Code ve Codex geçmişi silinsin mi?",
           "cliConfirmDescription": "Orca, bugün ve daha önce silinenler dâhil, artık var olmayan çalışma alanlarına ait Claude Code ve Codex sohbetlerini silecek. Mevcut çalışma alanlarınızdaki sohbetler korunacak. Silinen sohbetler kurtarılamaz.",
           "cliTitle": "Çalışma alanlarıyla birlikte Claude Code ve Codex sohbetlerini sil",
-          "cliDescription": "Bir çalışma alanını sildiğinizde Claude Code ve Codex dökümlerini kalıcı olarak silin.",
+          "cliDescription": "Bir çalışma alanını sildiğinizde Claude Code ve Codex dökümlerini Orca kalıcı olarak siler.",
           "orcaTitle": "Çalışma alanlarıyla birlikte Orca sohbetlerini sil",
           "orcaDescription": "Bir çalışma alanını sildiğinizde Orca sohbetleri kalıcı olarak silinir.",
           "legacyTitle": "Çalışma alanlarıyla birlikte ajan sohbetlerini sil",
@@ -30709,7 +30709,11 @@
       "autoMovedNoticeSkipped_other": "{{count}} proje, klasörleri WSL ana makinesinde zaten bir proje olduğu için bu bilgisayarda kaldı. İhtiyacınız olmayan kopyayı kaldırın. Bunun yerine bu bilgisayardaki kopyayı tutmak için önce {{distro}} ana makinesindeki projeyi kaldırın, ardından Ayarlar’da o ana makine için Projeleri taşı seçeneğini kullanın.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} proje, klasörü WSL ana makinesinde zaten bir proje olduğu için bu bilgisayarda kaldı: {{names}}. İhtiyacınız olmayan kopyayı kaldırın. Bunun yerine bu bilgisayardaki kopyayı tutmak için önce {{distro}} ana makinesindeki projeyi kaldırın, ardından Ayarlar’da o ana makine için Projeleri taşı seçeneğini kullanın.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} proje, klasörleri WSL ana makinesinde zaten bir proje olduğu için bu bilgisayarda kaldı: {{names}}. İhtiyacınız olmayan kopyayı kaldırın. Bunun yerine bu bilgisayardaki kopyayı tutmak için önce {{distro}} ana makinesindeki projeyi kaldırın, ardından Ayarlar’da o ana makine için Projeleri taşı seçeneğini kullanın.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} ve {{others}} tane daha"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} ve {{others}} tane daha",
+      "autoMovedNoticeChats_one": "Açık sohbetiniz hâlâ bu bilgisayarda. Kenar çubuğunda WSL ana makinelerine taşınanlar altında bulabilirsiniz.",
+      "showChats_one": "Sohbeti göster",
+      "autoMovedNoticeChats_other": "Açık sohbetleriniz hâlâ bu bilgisayarda. Kenar çubuğunda WSL ana makinelerine taşınanlar altında bulabilirsiniz.",
+      "showChats_other": "Sohbetleri göster"
     },
     "bridgePrompt": {
       "label": "Projeleri {{distro}} ana bilgisayarına taşı",
@@ -33829,7 +33833,8 @@
         "settingUp": "Kuruluyor",
         "reconnectAccount": "{{email}} hesabını yeniden bağla",
         "chooseAccounts": "Hesapları seç…",
-        "accounts": "Hesaplar"
+        "accounts": "Hesaplar",
+        "whoNoteOwner": "{{name}} botuna istekte bulunabilen herkes, {{owner}} adlı kişinin e-postalarını, takvimini ve dosyalarını bota okutabilir veya bunları bot aracılığıyla gönderebilir."
       },
       "copied": "Kopyalandı. Google yöneticinize gönderin.",
       "share": {
@@ -35762,6 +35767,11 @@
         "ask": "{{owner}} adlı kişiden Microsoft’ta bir kez oturum açmasını isteyin. O zamana kadar {{name}} Teams’te yanıt veremez.",
         "unnamed": "Bu botun sahibi Microsoft’ta bir kez oturum açmalı. O zamana kadar {{name}} Teams’te yanıt veremez."
       }
+    },
+    "member": {
+      "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
+      "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
+      "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz."
     }
   },
   "plugins": {
@@ -35891,7 +35901,6 @@
     "contactGroup": "Bot grubu",
     "contactBot": "Bot",
     "reasoning": "Akıl yürütme",
-    "openInTerminal": "Terminalde aç",
     "commandNotRunnable": "Komut çalıştırılamıyor",
     "otherAgents": "Diğer ajanlar",
     "terminalIgnoresModel": "{{agent}} terminalde kendi modelini kullanır. Seçiminiz sohbetler için geçerlidir.",
@@ -36797,8 +36806,7 @@
     "orcaFail": "Orca güncellenemedi",
     "prep": "Hazırlanıyor…",
     "ready": "Orca hazır",
-    "readyTitle": "Orca v{{v}} hazır",
-    "restart": "Yeniden başlat"
+    "readyTitle": "Orca v{{v}} hazır"
   },
   "window": {
     "workspaceHeader": {
@@ -37010,6 +37018,14 @@
     "stopUnconfirmed": "Ajanın durduğu doğrulanamadı. “İleti dizisini sil” işlemini yeniden deneyin.",
     "closeError": "İleti dizisi kapatılamadı.",
     "deleteError": "İleti dizisi silinemedi.",
+    "deleteMenu": "İleti Dizisini Sil",
+    "deleteCountMenu": "{{count}} İleti Dizisini Sil",
+    "deleteCount": "{{count}} ileti dizisini sil",
+    "deleteCountTitle": "{{count}} ileti dizisi silinsin mi?",
+    "deleteWorkspace": "Tüm sekmeler kapatılır, çalışan görevler durdurulur ve gönderilmemiş mesajlar silinir. Kayıtlı oturumlar korunur.",
+    "filesKept": "Burada oluşturulan dosyalar korunur.",
+    "showFiles": "Dosyaları göster",
+    "filesStayOnHost": "{{hosts}} üzerindeki dosyalar korunur.",
     "doneError": "İleti dizisinin durumu kaydedilemedi.",
     "closed": "Kapalı",
     "open": "Açık",
@@ -37260,16 +37276,20 @@
     "noProject": "Proje yok",
     "command": "Çalıştırılacak komut",
     "commandPlaceholder": "Çalıştırılacak komut (isteğe bağlı)",
+    "openBrowser": "Tarayıcıyı aç",
+    "newFile": "Yeni dosya",
     "disconnected": "{{name}} bağlantısı kesildi.",
     "branchInUse": "Bir çalışma alanında zaten {{branch}} var.",
     "taskPlaceholder": "Bir görev açıklayın, beceriler için /, dosyalar için @",
     "taskPlaceholderFiles": "Bir görev açıklayın, dosyalar için @",
     "baseBranchLookupFailedHelp": "Yeniden deneyin veya Seçenekler bölümünde başlanacak başka bir branch seçin.",
     "missingBaseBranchHelp": "İlk commit'i oluşturun (örneğin main üzerinde) veya Seçenekler bölümünde başlanacak başka bir branch seçip yeniden deneyin.",
+    "moreProjects": "+{{count}} tane daha",
     "projectOrFolder": "Proje veya klasör",
     "clearProject": "Proje olmadan çalış",
     "startFrom": "Şuradan başla",
     "whereSearch": "Çalışma alanlarında ara",
+    "recentPlaces": "Son kullanılanlar",
     "namedPlace": "{{place}} “{{name}}”",
     "findSource": "Sorun, PR ve branch ara",
     "findGroupSource": "Sorun ve PR ara",
@@ -37309,6 +37329,16 @@
     "noMatchesHelp": "Daha az kelime deneyin veya bir bağlantı yapıştırın.",
     "showClosedIssues": "Kapatılan sorunları göster",
     "showClosedPullRequests": "Birleştirilenleri ve kapatılanları göster",
-    "noTypedSources": "Henüz sorun veya pull request yok"
+    "noTypedSources": "Henüz sorun veya pull request yok",
+    "alwaysStartNew": "Her zaman yeni bir çalışma alanında başlansın mı?",
+    "alwaysStartLast": "Her zaman son çalışma alanında başlansın mı?"
+  },
+  "tabMove": {
+    "busy": "Bu sekme hâlâ başlatılıyor. Birazdan yeniden deneyin.",
+    "stays": "Bu sekme kendi çalışma alanına ait.",
+    "unsaved": "Başka bir pencereye taşımadan önce bu dosyayı kaydedin.",
+    "alreadyOpen": "Bu dosya o çalışma alanında zaten açık.",
+    "failed": "Sekme o çalışma alanına taşınamadı.",
+    "otherHost": "Sekmeler yalnızca aynı ana makinedeki çalışma alanları arasında taşınabilir."
   }
 }

@@ -2173,20 +2173,14 @@
       "blankTerminal": "Boş Terminal"
     },
     "newWorktreeFormSheet": {
-      "agent": "Ajan",
-      "connectTarget": "Hedefe bağlan",
-      "connectTargetFirst": "Önce hedefe bağlanın",
       "noProjectsFound": "Proje bulunamadı",
       "note": "Not",
       "notePlaceholder": "Bir not yazın",
-      "workspaceName": "Çalışma alanı adı",
-      "options": "Seçenekler",
       "startFrom": "Başlangıç noktası",
       "loadingProjects": "Projeler yükleniyor…",
-      "newWorkspace": "Yeni çalışma alanı",
-      "create": "Oluştur",
       "branchChoiceNeedsNewerOrca": "Dal seçmek daha yeni bir sürüm gerektirir.",
-      "noProjectsYet": "Henüz proje yok"
+      "noProjectsYet": "Henüz proje yok",
+      "connectTargetFirst": "Önce hedefe bağlanın"
     },
     "newWorktreeModal": {
       "remoteRepository": "Uzak repository",
@@ -2194,17 +2188,11 @@
       "agentDetectionPending": "Yüklü ajanlar kontrol ediliyor…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "Ajan",
-      "project": "Proje",
       "runOn": "Çalıştırma yeri",
       "addProject": "Proje ekle…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "Proje",
-      "runOn": "Çalıştırma yeri",
-      "selectProject": "Bir proje seçin",
-      "selectRunTarget": "Çalıştırma yerini seçin",
-      "where": "Nerede"
+      "selectProject": "Bir proje seçin"
     },
     "prSidebar": {
       "loading": "Pull request yükleniyor…",
@@ -2281,7 +2269,7 @@
       "branchName": "Branch adı",
       "derivedFromName": "Addan türetilir",
       "name": "Ad",
-      "workspaceName": "Çalışma alanı adı"
+      "automaticName": "Otomatik"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "Kaynakları aramak için repository'yi bağlayın.",
@@ -2296,8 +2284,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "Seçili kaynağı aç",
-      "searchPlaceholder": "Bir ad yazın veya kaynak arayın",
-      "optionalLabel": "İsteğe bağlı",
       "clearSelectedSource": "Seçili kaynağı temizle"
     },
     "smartWorkspaceSourceRow": {
@@ -3276,9 +3262,6 @@
       "addAccountsOnComputer": "Bilgisayarınızdaki Orca’da Ayarlar → AI Sağlayıcı Hesapları bölümünden hesap ekleyin.",
       "openComputerAccountsHint": "Bu bilgisayarın hesaplarını açar"
     },
-    "bottomBar": {
-      "newWorkspace": "Yeni çalışma alanı"
-    },
     "sections": {
       "tasks": "Görevler"
     },
@@ -3332,19 +3315,20 @@
     "search": {
       "placeholder": "Ara veya yeni başlat",
       "start": "Başlat",
-      "newWorkspace": "Yeni çalışma alanı",
       "newBot": "Yeni bot",
       "workspaces": "Çalışma alanları",
       "agents": "Ajanlar",
       "noResults": "“{{query}}” ile eşleşen Bots, çalışma alanı veya ajan yok.",
-      "hint": "Tüm bilgisayarlarda Bots, çalışma alanları ve ajanlar arasında arama yapın."
+      "hint": "Tüm bilgisayarlarda Bots, çalışma alanları ve ajanlar arasında arama yapın.",
+      "newThreadOrWorkspace": "Yeni ileti dizisi veya çalışma alanı"
     },
     "start": {
       "title": "Başlat",
       "sideChatWith": "Yan sohbet başlat",
       "allBots": "Tüm Bots",
       "search": "Ara",
-      "noBots": "Bot yok"
+      "noBots": "Bot yok",
+      "hold": "Botlar için basılı tutun"
     },
     "more": {
       "tasksNeedsComputer": "Görevlerini görmek için bir bilgisayar bağlayın",
@@ -3376,6 +3360,9 @@
         "useTool": "{{tool}} kullanmak istiyor"
       },
       "moreWaiting": "{{count}} tane daha bekliyor"
+    },
+    "bottomBar": {
+      "new": "Yeni"
     }
   },
   "hooks": {
@@ -3647,7 +3634,7 @@
       "activeFilters_one": "Çalışma alanı seçenekleri ({{count}} etkin filtre)",
       "activeFilters_other": "Çalışma alanı seçenekleri ({{count}} etkin filtre)",
       "search": "Ara",
-      "newWorkspace": "Yeni çalışma alanı"
+      "new": "Yeni"
     },
     "identity": {
       "hostNotFound": "Sunucu bulunamadı"
@@ -3688,9 +3675,6 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "Çalışma Alanı İçin Sunucu"
-    },
     "loadingDrawer": {
       "downloadProgress": "İndiriliyor… {{progress}}",
       "downloading": "İndiriliyor",
@@ -3716,6 +3700,57 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} ana makine yapılandırıldı"
+    },
+    "hostPicker": {
+      "startOn": "Başlatılacak yer"
+    },
+    "launcher": {
+      "draftLoadFailed": "Taslağınız yüklenemedi",
+      "taskUnconfirmed": "Orca görevin gönderildiğini doğrulayamadı. Yeniden göndermeden önce çalışma alanını kontrol edin.",
+      "draftSaveFailed": "Taslak değişiklikleri kaydedilemedi. Yeniden göndermeden önce çalışma alanını kontrol edin.",
+      "draftKept": "Taslağınızı bulmak için “Yeni çalışma alanı”nı yeniden açın.",
+      "promptNeedsUpdate": "Başlatırken görev göndermek için o bilgisayardaki Orca’yı güncelleyin.",
+      "taskNotSent": "Görev gönderilmedi. Taslağınızı bulmak için “Yeni çalışma alanı”nı yeniden açın.",
+      "newWorkspace": "Yeni çalışma alanı",
+      "messageBot": "{{name}} için mesaj yazın",
+      "terminalTakesNoTask": "Boş bir terminal açar",
+      "prompt": "Bir görev tanımlayın",
+      "promptOrBot": "Bir görev tanımlayın veya @ ile bot seçin",
+      "allProjects": "Tüm projeler",
+      "placeGone": "Bir çalışma alanı seçin",
+      "noteTag": "Not: {{note}}",
+      "placeGoneNotice": "Bu çalışma alanı artık yok. Nerede başlayacağınızı seçin.",
+      "searchProjects": "Proje ara",
+      "searchWorkspaces": "Çalışma alanlarında ara",
+      "projectLabel": "Proje: {{name}}",
+      "runsOn": "{{name}} üzerinde çalışır",
+      "startIn": "Başlangıç yeri: {{name}}",
+      "detailsChanged": "Çalışma alanı ayarları, değiştirildi",
+      "details": "Çalışma alanı ayarları",
+      "removeTag": "{{name}} öğesini kaldır",
+      "add": "Dosya, sorun ve daha fazlasını ekle",
+      "gitlab": "GitLab issue'ları ve MR'ları",
+      "branches": "Branch'ler",
+      "attachmentHostChanged": "Bu dosyalar başka bir bilgisayarda. Önceki bilgisayara dönün veya ekleri kaldırıp yeniden ekleyin.",
+      "agent": "Ajan ve model: {{name}}",
+      "setupAsk": "Kurulum betiği çalıştırılsın mı?",
+      "setupRun": "Çalıştır",
+      "setupSkip": "Atla",
+      "defaultBranch": "Varsayılan branch",
+      "bot": "Bot",
+      "searchModelsAndBots": "Model ve bot ara",
+      "searchModels": "Modelleri ara",
+      "bots": "Botlar",
+      "defaultModel": "Varsayılan model",
+      "noAgent": "Ajan yok",
+      "noMatches": "“{{query}}” ile eşleşen sonuç yok",
+      "mainCheckout": "Ana checkout",
+      "projectFolder": "Proje klasörü",
+      "messageABot": "Bir bota mesaj gönder",
+      "threadNeedsNewerOrca": "Mevcut bir çalışma alanında ajan başlatmak daha yeni bir sürüm gerektirir.",
+      "botGone": "Bu bot artık kullanılamıyor. Bunu kimin yapacağını seçin.",
+      "mayHaveOpened": "Açılmış olabilir. Yeniden denemeden önce o çalışma alanını kontrol edin.",
+      "start": "Başlat"
     }
   },
   "notifications": {
