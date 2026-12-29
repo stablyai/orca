@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
 import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
