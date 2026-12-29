@@ -10,6 +10,7 @@ import { useSourceControlGitHistory } from '../sync/use-git-history'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { useSourceControlFileProjection } from './use-file-projection'
 import { useSourceControlRowOpening } from './use-row-opening'
+import { useHideTestFilesState } from './use-hide-test-files'
 import type { SourceControlWorktreeContext } from './use-worktree-context'
 import {
   changeScopeKey,
@@ -88,6 +89,12 @@ export function useSourceControlFileListing({
       activeRepoTarget,
       entries
     })
+  const scopeCommitOid = changeScope.kind === 'commit' ? changeScope.commit.id : null
+  const { hide, activeOpenFileSignature } = useHideTestFilesState(
+    activeWorktreeId,
+    branchSummary,
+    scopeCommitOid
+  )
   const {
     grouped,
     fileFilterState,
@@ -96,6 +103,8 @@ export function useSourceControlFileListing({
     displaySections,
     unfilteredDisplaySectionsById,
     filteredBranchEntries,
+    hiddenBranchTestCount,
+    hasTestFiles,
     visibleTreeRowsBySection,
     visibleListRowsBySection,
     visibleBranchTreeRows,
@@ -111,6 +120,7 @@ export function useSourceControlFileListing({
         ? commitScopeFiles.entries
         : null,
     filterQuery,
+    ...hide,
     sourceControlGroupOrder,
     activeWorktreeId,
     worktreePath,
@@ -150,7 +160,6 @@ export function useSourceControlFileListing({
     return entries
   }, [visibleSelectionEntries])
 
-  const scopeCommitOid = changeScope.kind === 'commit' ? changeScope.commit.id : null
   const visibleBranchPaths = useMemo(() => {
     const paths = new Set<string>()
     if (collapsedSections.has(scopeCommitOid ? 'commit' : 'branch')) {
@@ -185,7 +194,7 @@ export function useSourceControlFileListing({
       flatEntriesByKey,
       visibleBranchPaths,
       branchSummary,
-      scopeCommitOid
+      activeOpenFileSignature
     })
 
   const shouldOpenAsSplit = useSplitModifier(isMac)
@@ -268,6 +277,8 @@ export function useSourceControlFileListing({
     expandedSubmoduleKeys,
     fileFilterState,
     filteredBranchEntries,
+    hiddenBranchTestCount,
+    hasTestFiles,
     flatEntriesByKey,
     gitHistoryContextKey,
     gitHistoryState,

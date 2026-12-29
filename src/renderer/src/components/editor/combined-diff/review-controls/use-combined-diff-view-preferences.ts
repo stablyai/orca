@@ -67,7 +67,13 @@ export function useCombinedDiffViewPreferences({
   const setAllSectionsCollapsed = useCallback(
     (collapsed: boolean) => {
       combinedDiffViewPreferences.collapsed = collapsed
-      setSections((prev) => prev.map((section) => ({ ...section, collapsed })))
+      setSections((prev) =>
+        prev.map((section) => ({
+          ...section,
+          collapsed,
+          collapsedByHide: collapsed ? undefined : section.collapsedByHide
+        }))
+      )
       if (!collapsed) {
         const initialIndices = getInitialCombinedDiffSectionLoadIndices({
           sectionCount: sectionsRef.current.length,

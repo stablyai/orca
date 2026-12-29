@@ -53,6 +53,38 @@ function useActiveOpenRowKeys(
   )
 }
 
+export function useActiveOpenFileSignature(
+  activeWorktreeId: string | null,
+  branchSummary: GitBranchCompareSummary | null,
+  scopeCommitOid: string | null
+): string | null {
+  const placementId = useSourceControlScope()?.placementWorkspaceId ?? activeWorktreeId
+  // Use a primitive signature so unrelated store writes do not rerender; return null for non-editor tabs.
+  return useSourceControlState((s) => {
+    if (
+      !activeWorktreeId ||
+      s.activeTabTypeByWorktree?.[placementId ?? activeWorktreeId] !== 'editor'
+    ) {
+      return null
+    }
+    const activeFileId = s.activeFileIdByWorktree?.[placementId ?? activeWorktreeId]
+    if (!activeFileId) {
+      return null
+    }
+    const activeFile = openFileIndex(s.openFiles).get(activeFileId)
+    return activeFile?.worktreeId === activeWorktreeId
+      ? buildActiveOpenFileSignature(
+          diffIdentitySource(activeFile.diffSource, activeFile.stagedInSubmodule),
+          activeFile.relativePath,
+          activeFile.branchCompare,
+          branchSummary,
+          activeFile.commitCompare?.commitOid,
+          scopeCommitOid
+        )
+      : null
+  })
+}
+
 export function useSourceControlRowOpening({
   isMac,
   activeWorktreeId,
@@ -60,7 +92,7 @@ export function useSourceControlRowOpening({
   flatEntriesByKey,
   visibleBranchPaths,
   branchSummary,
-  scopeCommitOid
+  activeOpenFileSignature
 }: {
   isMac: boolean
   activeWorktreeId: string | null
@@ -68,7 +100,7 @@ export function useSourceControlRowOpening({
   flatEntriesByKey: ReadonlyMap<string, FlatEntry>
   visibleBranchPaths: ReadonlySet<string>
   branchSummary: GitBranchCompareSummary | null
-  scopeCommitOid: string | null
+  activeOpenFileSignature: string | null
 }) {
   const scope = useSourceControlScope()
   const executionHostId = scope?.executionHostId
@@ -97,30 +129,6 @@ export function useSourceControlRowOpening({
     [placementId, activeWorktreeId, isMac]
   )
 
-  // Use a primitive signature so unrelated store writes do not rerender; return null for non-editor tabs.
-  const activeOpenFileSignature = useSourceControlState((s) => {
-    if (
-      !activeWorktreeId ||
-      s.activeTabTypeByWorktree?.[placementId ?? activeWorktreeId] !== 'editor'
-    ) {
-      return null
-    }
-    const activeFileId = s.activeFileIdByWorktree?.[placementId ?? activeWorktreeId]
-    if (!activeFileId) {
-      return null
-    }
-    const activeFile = openFileIndex(s.openFiles).get(activeFileId)
-    return activeFile?.worktreeId === activeWorktreeId
-      ? buildActiveOpenFileSignature(
-          diffIdentitySource(activeFile.diffSource, activeFile.stagedInSubmodule),
-          activeFile.relativePath,
-          activeFile.branchCompare,
-          branchSummary,
-          activeFile.commitCompare?.commitOid,
-          scopeCommitOid
-        )
-      : null
-  })
   const activeOpenRowKeys = useActiveOpenRowKeys(
     activeOpenFileSignature,
     flatEntriesByKey,
