@@ -5,23 +5,23 @@ import { join } from 'node:path'
 import { MessageChannel } from 'node:worker_threads'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BackendRuntimeControlInvokeParamsSchema
-} from '../../../shared/backend/backend-control-lane'
+} from '#shared/backend/backend-control-lane'
 import {
   BackendPortRpc,
   type BackendPort,
   type BackendPortRpcCallOptions
-} from '../../../shared/backend/backend-port-rpc'
+} from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
   BackendRuntimeCoreIpcInvokeParamsSchema
-} from '../../../shared/backend/backend-runtime-contract'
-import { OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL } from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/backend/backend-runtime-contract'
+import { OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL } from '#shared/window-ownership/window-ownership-contracts'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import { registerBackendDesktopCoreCalls } from '../../backend/backend-desktop-core-ipc-registration'
 import { createBackendDesktopCapabilities } from '../../backend-desktop/backend-desktop-capabilities'

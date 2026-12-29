@@ -1,8 +1,8 @@
 // Guards #69242 (STA-28505): switching a bot's agent updates following automations in one batched write, flush, and publish.
 import { describe, expect, it } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   updateAutomation,
   updateAutomations

@@ -21,18 +21,9 @@ export function useComposerSourceContextState(
     'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection'
   >
 ) {
-  const {
-    initialLinkedWorkItem,
-    initialName,
-    initialPrompt,
-    initialNote,
-    initialTaskSourceContext,
-    newWorkspaceDraft,
-    persistDraft,
-    onRepoIdOverrideChange,
-    projects
-  } = groups.composerTargetStore
-  const { selectedProjectGroup, setInternalRepoId, setPendingInitialWorkspaceTarget } =
+  const { initialLinkedWorkItem, initialName, initialNote, initialTaskSourceContext, projects } =
+    groups.composerTargetStore
+  const { selectedProjectGroup, setPendingInitialWorkspaceTarget, setRequestedRepoId } =
     groups.initialTargetState
   const {
     folderSourceRepos,
@@ -47,43 +38,16 @@ export function useComposerSourceContextState(
   const setRepoId = useCallback(
     (value: string) => {
       setPendingInitialWorkspaceTarget(null)
-      if (onRepoIdOverrideChange) {
-        onRepoIdOverrideChange(value)
-      } else {
-        setInternalRepoId(value)
-      }
+      setRequestedRepoId(value)
     },
-    [onRepoIdOverrideChange, setInternalRepoId, setPendingInitialWorkspaceTarget]
+    [setPendingInitialWorkspaceTarget, setRequestedRepoId]
   )
 
-  const [name, setName] = useState<string>(
-    persistDraft ? (newWorkspaceDraft?.name ?? initialName) : initialName
-  )
+  const [name, setName] = useState<string>(initialName)
 
-  const [agentPrompt, setAgentPrompt] = useState<string>(
-    persistDraft ? (newWorkspaceDraft?.prompt ?? initialPrompt) : initialPrompt
-  )
-
-  const [note, setNote] = useState<string>(
-    persistDraft ? (newWorkspaceDraft?.note ?? initialNote ?? '') : (initialNote ?? '')
-  )
-
-  const [attachmentPaths, setAttachmentPaths] = useState<string[]>(
-    persistDraft ? (newWorkspaceDraft?.attachments ?? []) : []
-  )
+  const [note, setNote] = useState<string>(initialNote)
 
   const normalizedInitialLinkedWorkItem = normalizeGitHubLinkedWorkItem(initialLinkedWorkItem)
-
-  const normalizedDraftLinkedWorkItem = persistDraft
-    ? normalizeGitHubLinkedWorkItem(newWorkspaceDraft?.linkedWorkItem)
-    : null
-
-  const draftLinkedTaskSourceContext = persistDraft
-    ? getMatchingLinkedTaskSourceContext(
-        normalizedDraftLinkedWorkItem,
-        newWorkspaceDraft?.linkedTaskSourceContext ?? newWorkspaceDraft?.taskSourceContext
-      )
-    : null
 
   const initialLinkedTaskSourceContext = getMatchingLinkedTaskSourceContext(
     normalizedInitialLinkedWorkItem,
@@ -97,27 +61,16 @@ export function useComposerSourceContextState(
       ? null
       : normalizedInitialLinkedWorkItem
 
-  const draftLinkedWorkItemSeed =
-    normalizedDraftLinkedWorkItem &&
-    getWorkspaceSourceProvider(normalizedDraftLinkedWorkItem) === 'jira' &&
-    !draftLinkedTaskSourceContext
-      ? null
-      : normalizedDraftLinkedWorkItem
-
-  const linkedWorkItemSeed = persistDraft
-    ? (draftLinkedWorkItemSeed ?? initialLinkedWorkItemSeed)
-    : initialLinkedWorkItemSeed
-
-  const linkedWorkItemSeedIdentity = getGitHubLinkedWorkItemIdentity(linkedWorkItemSeed)
+  const linkedWorkItemSeedIdentity = getGitHubLinkedWorkItemIdentity(initialLinkedWorkItemSeed)
 
   const [linkedWorkItem, setLinkedWorkItem] = useState<LinkedWorkItemSummary | null>(
-    () => linkedWorkItemSeed
+    () => initialLinkedWorkItemSeed
   )
 
-  const initialLinearBranchName = getLinearLinkedWorkItemBranchName(linkedWorkItemSeed)
+  const initialLinearBranchName = getLinearLinkedWorkItemBranchName(initialLinkedWorkItemSeed)
 
   const [linkedTaskSourceContext, setLinkedTaskSourceContext] = useState<TaskSourceContext | null>(
-    () => draftLinkedTaskSourceContext ?? initialLinkedTaskSourceContext
+    () => initialLinkedTaskSourceContext
   )
 
   const derivedGitHubTaskSourceContext = useMemo(() => {
@@ -210,14 +163,9 @@ export function useComposerSourceContextState(
     setRepoId,
     name,
     setName,
-    agentPrompt,
-    setAgentPrompt,
     note,
     setNote,
-    attachmentPaths,
-    setAttachmentPaths,
     initialLinkedWorkItemSeed,
-    draftLinkedWorkItemSeed,
     linkedWorkItemSeedIdentity,
     linkedWorkItem,
     setLinkedWorkItem,

@@ -35,7 +35,8 @@ function save(key: string, change: PromptDraft, startedAt: number | null = null)
   setBoundedScopeCacheEntry(drafts, key, {
     ...draft,
     ...change,
-    startedAt: startedAt ?? draft?.startedAt
+    // An answer edited while the start is unknown belongs to the wait on screen, not the earlier one.
+    startedAt: startedAt ?? ('saved' in change ? null : draft?.startedAt)
   })
 }
 
@@ -107,6 +108,14 @@ export function retireMobileNativeChatPromptDrafts(
   if (held.length > 0) {
     const open = new Set(openKeys())
     held.filter((key) => !open.has(key)).forEach((key) => drafts.delete(key))
+  }
+}
+
+/** A draft edited while the start was unknown belongs to the wait on screen once its start arrives. */
+export function claimMobileNativeChatPromptDraft(key: string, startedAt: number): void {
+  const draft = drafts.get(key)
+  if (draft && (draft.startedAt ?? null) === null) {
+    save(key, {}, startedAt)
   }
 }
 

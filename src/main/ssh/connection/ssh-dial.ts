@@ -1,4 +1,4 @@
-import type { SshConnectionStatus, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   explicitSshUsername,
   isOpenSshConfigBackedTarget

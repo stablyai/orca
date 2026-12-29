@@ -15,12 +15,16 @@ import {
   WslDriveProjectBlockers,
   wslDriveProjectBlockerRepairable
 } from './WslDriveProjectBlockers'
+import { WslDriveMoveWorktreesFirst } from './WslDriveMoveWorktreesFirst'
+import {
+  looksInDistro,
+  withoutRepair,
+  withoutWorktrees,
+  worktreesInDistro
+} from './wsl-worktrees-in-distro'
 import { useHoldWslSidebarAsk } from '../wsl-move/wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
-import {
-  reportWslWorktreeRepair,
-  reportWslWorktreeRepairThrew
-} from '../wsl-move/wsl-worktree-repair-feedback'
+import { repairWslDriveWorktrees } from './repair-wsl-drive-worktrees'
 import {
   answerWslDriveRuntimeAsk,
   askSaveFailedToast,
@@ -119,17 +123,8 @@ export function WslDriveRuntimeProjectAsk({
   }
   // Git for Windows rewrites the WSL-made links, then the project is checked again.
   const repairWorktrees = async (repoId: string): Promise<void> => {
-    try {
-      const result = await window.api.wslDriveProject.repairWorktrees({
-        projectId,
-        repoId,
-        target: 'windows'
-      })
-      if (reportWslWorktreeRepair(result, t)) {
-        await check()
-      }
-    } catch {
-      reportWslWorktreeRepairThrew(t)
+    if (await repairWslDriveWorktrees({ projectId, repoId, target: 'windows' }, t)) {
+      await check()
     }
   }
   const clone = (): void => {
@@ -156,6 +151,13 @@ export function WslDriveRuntimeProjectAsk({
     )
   }
   const preview = step.kind === 'review' || step.kind === 'converting' ? step.preview : null
+  const toMove = preview ? worktreesInDistro(projectId, preview.blockers) : null
+  // On WSL Git, the move also takes those on a drive.
+  const blockers =
+    toMove && !runsWindowsGit
+      ? withoutRepair(preview?.blockers ?? [])
+      : withoutWorktrees(preview?.blockers ?? [], looksInDistro(projectId))
+  const needsRepair = blockers.some(wslDriveProjectBlockerRepairable)
   const offersLineEndings = preview?.repos.some(
     (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null
   )
@@ -176,7 +178,7 @@ export function WslDriveRuntimeProjectAsk({
         runsWindowsGit={runsWindowsGit}
         cloneOffer={preview === null ? (hostId ? 'now' : 'later') : null}
       />
-      {preview?.blockers.some(wslDriveProjectBlockerRepairable) ? (
+      {needsRepair && !runsWindowsGit ? (
         <p className="text-muted-foreground">
           {t(
             'wslDriveRuntimeAsk.project.repairOneWay',
@@ -184,9 +186,14 @@ export function WslDriveRuntimeProjectAsk({
           )}
         </p>
       ) : null}
-      {preview && preview.blockers.length > 0 ? (
-        <WslDriveProjectBlockers blockers={preview.blockers} onRepair={repairWorktrees} />
+      {blockers.length > 0 ? (
+        <WslDriveProjectBlockers
+          blockers={blockers}
+          onRepair={repairWorktrees}
+          afterConversion={runsWindowsGit}
+        />
       ) : null}
+      {toMove && !needsRepair ? <WslDriveMoveWorktreesFirst distro={distro} {...toMove} /> : null}
       {preview && preview.blockers.length === 0 ? (
         <>
           <p className="text-muted-foreground">

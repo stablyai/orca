@@ -1,4 +1,4 @@
-import type { RuntimeReferenceFindParams } from '../../../../shared/workspace-attachments/runtime-reference-contracts'
+import type { RuntimeReferenceFindParams } from '#shared/workspace-attachments/runtime-reference-contracts'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkspaceReferenceQueries } from '../../runtime-workspace-reference-queries'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'

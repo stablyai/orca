@@ -5,6 +5,16 @@ import type { HostedReviewInfo } from '../hosted-review/hosted-review-contracts'
 /** The branch's PR or MR, as far as choosing a base needs it. */
 export type SourceControlReviewBase = Pick<HostedReviewInfo, 'state' | 'baseRefName'>
 
+/** A workspace opened on an existing branch saves that branch as its base; nothing is ahead of itself. */
+export function worktreeBaseRefForBranch(
+  worktreeBaseRef: string | null | undefined,
+  branch: string | null | undefined
+): string | null {
+  const saved = worktreeBaseRef?.trim() || null
+  const shortName = (ref: string): string => ref.replace(/^refs\/heads\//, '')
+  return saved && branch && shortName(saved) === shortName(branch) ? null : saved
+}
+
 /** A saved base wins; a commit pinned from a review follows that review's base instead. */
 export function reviewSetsSourceControlBaseRef(input: {
   worktreeBaseRef?: string | null

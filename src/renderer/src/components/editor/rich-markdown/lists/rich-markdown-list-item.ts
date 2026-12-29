@@ -1,7 +1,19 @@
+import type { JSONContent } from '@tiptap/core'
 import { ListItem } from '@tiptap/extension-list'
 import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
 
 const DASH_ONLY_FIRST_LINE = /^-[- ]*(?:\n|$)/
+const NUMBER_READ_AS_TEXT = /^(?!1\. *\S)\d+\. /
+
+/** Directly under text, `- ` or `---` makes a heading, and only a list starting `1. x` is read as a list. */
+export function separateFromText(markdown: string, previous?: JSONContent): string {
+  const followsText = previous?.type === 'paragraph' && previous.content?.length
+  const numberReadAsText =
+    (followsText || previous?.type === 'blockquote') && NUMBER_READ_AS_TEXT.test(markdown)
+  return numberReadAsText || (followsText && DASH_ONLY_FIRST_LINE.test(markdown))
+    ? `\n${markdown}`
+    : markdown
+}
 
 export const RichMarkdownListItem = ListItem.extend({
   parseMarkdown(token, helpers) {
@@ -44,16 +56,8 @@ export const RichMarkdownListItem = ListItem.extend({
       context?.parentType === 'orderedList' ? encodeEdgeSpaces(markdown) : markdown
     const renderChildren: typeof helpers.renderChildren = (nodes, separator) =>
       encodeEdges(helpers.renderChildren(nodes, separator))
-    const renderItemChild: typeof renderChild = (child, index) => {
-      const markdown = encodeEdges(renderChild(child, index))
-      const previous = node.content?.[index - 1]
-      // Why: directly under text, an empty bullet's `- ` or a `---` rule is a setext underline that makes the text a heading.
-      return previous?.type === 'paragraph' &&
-        previous.content?.length &&
-        DASH_ONLY_FIRST_LINE.test(markdown)
-        ? `\n${markdown}`
-        : markdown
-    }
+    const renderItemChild: typeof renderChild = (child, index) =>
+      separateFromText(encodeEdges(renderChild(child, index)), node.content?.[index - 1])
     return ListItem.config.renderMarkdown.call(
       this,
       node,

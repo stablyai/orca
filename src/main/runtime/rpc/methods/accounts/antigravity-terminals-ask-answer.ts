@@ -3,7 +3,7 @@ import type { getAntigravityAccountService } from '../../../../antigravity/accou
 import type {
   AntigravityAccountSelectResult,
   AntigravityAccountTarget
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { withAntigravityChatBackend } from './antigravity-chat-backend'
 
 /** Answers the Ask a switch to `accountId` left on the host's agy terminals. It selects nothing, so

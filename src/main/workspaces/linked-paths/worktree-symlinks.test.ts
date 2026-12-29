@@ -5,6 +5,7 @@ import {
   statSync,
   lstatSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   existsSync
@@ -12,8 +13,10 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { copyWorktreeIncludedFiles } from '../../runtime/workspaces/task-folder/task-folder-include-copy'
 import {
   createWorktreeCopiedPaths,
+  createWorktreeLinkedPaths,
   createWorktreeSharedPaths,
   removeWorktreeSymlinks
 } from './worktree-symlinks'
@@ -148,5 +151,48 @@ describe('removeWorktreeSymlinks', () => {
     writeFileSync(join(root, 'outside-file'), 'DO_NOT_DELETE')
     await removeWorktreeSymlinks(worktree, ['../outside-file'])
     expect(existsSync(join(root, 'outside-file'))).toBe(true)
+  })
+
+  it('blocks writes, mkdir, and unlinks through symlinked parent folders pointing outside the worktree', async () => {
+    const outside = join(root, 'outside')
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    mkdirSync(join(primary, 'config', 'deep'), { recursive: true })
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(primary, 'config', '.env'), 'SECRET=1\n')
+    writeFileSync(join(primary, 'config', 'deep', '.env'), 'SECRET=2\n')
+    symlinkSync(outside, join(worktree, 'config'), linkType)
+
+    await createWorktreeCopiedPaths(primary, worktree, ['config/.env', 'config/deep/.env'])
+    await createWorktreeLinkedPaths(primary, worktree, ['config/.env', 'config/deep/.env'])
+    await createWorktreeSharedPaths(primary, worktree, ['config/deep'])
+    expect(
+      await copyWorktreeIncludedFiles(primary, worktree, ['config/.env', 'config/deep/.env'])
+    ).toEqual([])
+    expect(readdirSync(outside)).toEqual([])
+
+    symlinkSync(primary, join(outside, 'keep-link'), linkType)
+    await removeWorktreeSymlinks(worktree, ['config/keep-link'])
+    expect(readdirSync(outside)).toEqual(['keep-link'])
+  })
+
+  it('allows symlinked parent folders that stay inside the worktree and skips dangling parents', async () => {
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    mkdirSync(join(primary, 'config', 'deep'), { recursive: true })
+    mkdirSync(join(worktree, 'real'), { recursive: true })
+    writeFileSync(join(primary, 'config', '.env'), 'INSIDE=1\n')
+    writeFileSync(join(primary, 'config', 'deep', '.env'), 'INSIDE=2\n')
+    symlinkSync(join(worktree, 'real'), join(worktree, 'config'), linkType)
+
+    await createWorktreeCopiedPaths(primary, worktree, ['config/.env'])
+    expect(readFileSync(join(worktree, 'real', '.env'), 'utf8')).toBe('INSIDE=1\n')
+    expect(await copyWorktreeIncludedFiles(primary, worktree, ['config/deep/.env'])).toEqual([
+      'config/deep/.env'
+    ])
+    expect(readFileSync(join(worktree, 'real', 'deep', '.env'), 'utf8')).toBe('INSIDE=2\n')
+
+    symlinkSync(join(root, 'does-not-exist'), join(worktree, 'dangling'), linkType)
+    mkdirSync(join(primary, 'dangling'), { recursive: true })
+    writeFileSync(join(primary, 'dangling', '.env'), 'SKIP=1\n')
+    expect(await copyWorktreeIncludedFiles(primary, worktree, ['dangling/.env'])).toEqual([])
   })
 })

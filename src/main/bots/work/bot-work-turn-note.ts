@@ -2,14 +2,14 @@
 import {
   sessionWorkerIsRunning,
   type OrchestrationSessionWorkerState
-} from '../../../shared/orchestration-session-workers'
+} from '#shared/orchestration-session-workers'
 import { BOT_ORCA_CLI } from '../turns/bot-orca-cli-command'
 import {
   quotePosixDoubleQuotedUnlessPlain,
   quotePosixShellUnlessPlain
-} from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/shell/launch/shell-argument-quoting'
 import type { BotWorkCheck } from './bot-work-types'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const STATE_WORDS: Record<OrchestrationSessionWorkerState, string> = {
   working: 'still working',

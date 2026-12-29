@@ -1,8 +1,5 @@
-import {
-  abortSignalReason,
-  throwIfSignalAborted
-} from '../../shared/concurrency/abort-signal-reason'
-import { PromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
+import { abortSignalReason, throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import { PromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import type { ManagedRuntime, ManagedRuntimePin } from './managed-runtime-release'
 
 const REFRESH_MS = 60 * 60_000

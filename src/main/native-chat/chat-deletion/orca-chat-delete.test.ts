@@ -25,9 +25,11 @@ const deletingRuntime = () =>
     ensureStructuredAgentSessionHost: async () => {},
     reconcileStructuredQuestionAttention: () => {},
     bots: { list: () => [] },
-    chatTabPeople: () => [],
     // Only the host's list holds the chat here.
-    parts: { tabClose: { closeChatTabs: async () => ({ hostList: true }) } },
+    parts: {
+      chats: { chatTabPeople: () => [] },
+      tabClose: { closeChatTabs: async () => ({ hostList: true }) }
+    },
     getExistingOrchestrationDb: () => null
   }) as unknown as OrcaRuntimeService
 

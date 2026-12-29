@@ -1,19 +1,19 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { refusedRepoKey, refusedRepos } from './workspace-cleanup-refused-repo-rows'
 import { scanWorkspaceCleanup } from './scan/workspace-cleanup-scan'
 import type { WorkspaceCleanupCatalogCheck } from './scan/workspace-cleanup-progress-emitter'
 import {
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
   type WorkspaceCleanupCandidate
-} from '../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
-import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { WorkspaceCleanupEvaluationInput } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-automation-index'
 import { cleanupInputWithoutGit } from './workspace-cleanup-host-evidence'
 

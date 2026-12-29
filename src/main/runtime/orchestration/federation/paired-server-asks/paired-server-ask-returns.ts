@@ -1,7 +1,7 @@
 // Replies and notices this computer's agents owe asks from a paired server's agents wait in its
 // relay queue; it hands them back as soon as one is queued, since the server can't pull from here.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { FederationRelayItemRow } from '../../db/orchestration-records'
 import type { PairedServerAsks } from './paired-server-asks-pull'

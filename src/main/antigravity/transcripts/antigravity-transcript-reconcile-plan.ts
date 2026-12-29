@@ -3,9 +3,9 @@
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { compareAgentJournalItems } from '../../../shared/agent-session/journal/agent-session-journal-position'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,

@@ -1,6 +1,6 @@
 import { link, mkdir, readdir, readlink, rename, rm } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
 import { linkCodexSessionFileAsync } from '../rollouts/codex-session-link'
 import { settleLegacySessionCopyName } from './codex-legacy-session-copy'

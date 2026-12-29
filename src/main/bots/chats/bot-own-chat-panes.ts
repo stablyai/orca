@@ -1,18 +1,12 @@
 // `bots.chats.own`: each bot's own side chats as its row's line reads them, and every piece of its work
 // that is someone else's, so each status surface counts only its reader's own. One read for every bot
 // on the host (or the bots a notice named); its database reads are batched across all of them.
-import type { BotRowLineChat } from '../../../shared/bots/sidebar/bot-row-line'
-import type {
-  BotOthersWork,
-  BotOthersWorkspace
-} from '../../../shared/bots/sharing/bot-others-work'
-import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
-import { sameBotHome, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
-import {
-  folderWorkspaceKey,
-  workspaceKeyOfRow
-} from '../../../shared/workspace/identity/workspace-scope'
-import type { Bot } from '../../../shared/bot-types'
+import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
+import type { BotOthersWork, BotOthersWorkspace } from '#shared/bots/sharing/bot-others-work'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { sameBotHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import { folderWorkspaceKey, workspaceKeyOfRow } from '#shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
 import {
   buildBotChatBase,
   readBotChatInputs,
@@ -20,10 +14,10 @@ import {
   type BotChatInputs
 } from '../chat-tree/bot-chat-tree-base'
 import type { BotChatTreeHost } from '../chat-tree/bot-chat-tree-host'
-import type { BotChatTreeDispatch } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
+import type { BotChatTreeDispatch } from '#shared/bots/chat-tree/bot-chat-tree-model'
 import { isBotOwnChat } from './bot-own-chat'
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { readSessionParties } from '../../runtime/orchestration/addressing/session-party-reader'
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { BotConversationActsForSources } from '../access/bot-conversation-acts-for'

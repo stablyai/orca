@@ -160,8 +160,23 @@ export function transformWithPlainSlackMentions(
 
 /** A mention in the drawn form: a link to this marker, which the chat draws as a mention. */
 export const SLACK_MENTION_HREF = 'orca-mention:'
-// The asker's own text never forms the marker: a zero-width joiner breaks it, in the drawn form only.
-const TYPED_MARKER = /orca-mention:/gi
+// Each character as typed, or as the escape or character reference markdown decodes to it.
+const TYPED_MARKER = new RegExp(
+  Array.from(SLACK_MENTION_HREF, (char) => {
+    const code = char.charCodeAt(0)
+    const spelled = `\\\\?${char}|&#0*${code};|&#x0*${code.toString(16)};`
+    return char === ':' ? `(${spelled}|&colon;)` : `(?:${spelled})`
+  }).join(''),
+  'gi'
+)
+
+/** The asker's own text never forms the marker: a zero-width joiner breaks it, in the drawn form only. */
+function breakTypedMarker(typed: string): string {
+  return typed.replace(
+    TYPED_MARKER,
+    (marker, colon: string) => `${marker.slice(0, -colon.length)}\u200d${colon}`
+  )
+}
 
 const LANGUAGE_LINE = /^[\w+#.-]*[ \t]*\n/
 const LAST_LINE_BLANK = /\n[ \t]*$/
@@ -273,15 +288,23 @@ export function slackMarkupShownText(text: string): { text: string; markdown: st
           : segment.text
     )
     .join('')
-  const drawn = segments.map((segment) =>
-    segment.kind === 'text'
-      ? segment.text.replace(TYPED_MARKER, 'orca-mention\u200d:')
-      : segment.kind === 'link'
+  const drawn: string[] = []
+  // Text and unlinked labels join into one run, so a marker split across them is found too.
+  let typed = ''
+  for (const segment of segments) {
+    if (segment.kind === 'text' || segment.kind === 'plain') {
+      typed += segment.kind === 'text' ? segment.text : escapeMarkdown(segment.text)
+      continue
+    }
+    drawn.push(
+      breakTypedMarker(typed),
+      segment.kind === 'link'
         ? linkMarkdown(segment.url, segment.text)
-        : segment.kind === 'mention'
-          ? `[${escapeMarkdown(segment.text)}](<${SLACK_MENTION_HREF}>)`
-          : escapeMarkdown(segment.text)
-  )
+        : `[${escapeMarkdown(segment.text)}](<${SLACK_MENTION_HREF}>)`
+    )
+    typed = ''
+  }
+  drawn.push(breakTypedMarker(typed))
   const markdown = fencesOnOwnLines(drawn.join(''))
   return readable === text && markdown === text ? null : { text: readable, markdown }
 }

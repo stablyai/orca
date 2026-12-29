@@ -72,7 +72,8 @@ export function readTrackedSourcesMatching(root, pathspecs, needles, include = (
   if (snapshot) {
     return snapshot.read(listTrackedFiles(root, pathspecs).filter(include), uniqueNeedles)
   }
-  const args = ['grep', '-l', '-F', '-z', '-a']
+  // A developer's color.grep=always would put colour codes in the paths, so none could be read.
+  const args = ['grep', '--no-color', '-l', '-F', '-z', '-a']
   for (const needle of uniqueNeedles) {
     args.push('-e', needle)
   }

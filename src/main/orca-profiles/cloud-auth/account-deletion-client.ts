@@ -3,12 +3,12 @@ import type {
   AccountDeletionBlockerReason,
   AccountDeletionPreview,
   AccountDeletionTeamBlocker
-} from '../../../shared/orca-profiles/account-deletion'
+} from '#shared/orca-profiles/account-deletion'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import { OrcaCloudRequestError } from './profile-cloud-client'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const ACCOUNT_DELETION_PATH = '/v1/desktop/account/deletion'
 const ACCOUNT_DELETION_PREVIEW_TIMEOUT_MS = 30_000

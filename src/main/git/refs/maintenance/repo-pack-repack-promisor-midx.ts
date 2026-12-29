@@ -1,4 +1,4 @@
-import { RefMaintenanceInterrupted } from '../../../../shared/git/maintenance/repo-ref-maintenance-policy'
+import { RefMaintenanceInterrupted } from '#shared/git/maintenance/repo-ref-maintenance-policy'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { acquireGitCatFileBatchPoolSuspension } from '../../source-control/diffs/git-cat-file-batch-pool'
 import { PACK_INDEX_TIMEOUT_MS, probeRepoPackIndexDirectory } from './repo-pack-index-state'

@@ -100,7 +100,8 @@ export function pendingQueueSendsOnTheirWay(
   }
   return pending.filter(
     (entry) =>
-      entry.phase === 'sending' &&
+      // The host's reply lands before the list that holds its card: keep this one drawn until then.
+      (entry.phase === 'sending' || entry.recordedDisposition === 'queued') &&
       entry.uploadState === undefined &&
       entry.delivery === 'queue-if-active' &&
       !recorded.has(entry.clientMessageId)

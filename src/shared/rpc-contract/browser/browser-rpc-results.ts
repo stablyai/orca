@@ -1,4 +1,9 @@
 import type {
+  AgentBrowserConsoleOutput,
+  AgentBrowserDragOutput,
+  AgentBrowserNetworkOutput
+} from '../../browser/automation/agent-browser-output'
+import type {
   BrowserExtensionReloadResult,
   BrowserExtensionSummaryListResult
 } from '../../browser/extensions/browser-extension-types'
@@ -64,6 +69,7 @@ import type { GoogleCookieClearResult } from '../../browser/cookies/browser-goog
 import type { BrowserPageSiteDisplay } from '../../browser/site-settings/browser-site-display'
 import type { BrowserCertificateProceedResult } from '../../browser/workspaces/browser-workspace-types'
 
+// Older hosts answer an `AgentBrowser*Output`: what the browser helper printed, not yet converted.
 export type BrowserRpcResults = {
   'browser.back': BrowserBackResult
   'browser.capture.start': BrowserCaptureStartResult
@@ -72,11 +78,11 @@ export type BrowserRpcResults = {
   'browser.check': BrowserCheckResult
   'browser.clear': BrowserClearResult
   'browser.click': BrowserClickResult
-  'browser.console': BrowserConsoleResult
+  'browser.console': BrowserConsoleResult | AgentBrowserConsoleOutput
   'browser.cookie.delete': BrowserCookieDeleteResult
   'browser.cookie.get': BrowserCookieGetResult
   'browser.cookie.set': BrowserCookieSetResult
-  'browser.drag': BrowserDragResult
+  'browser.drag': BrowserDragResult | AgentBrowserDragOutput
   // A headless server answers the evaluated value; the app answers it as text.
   'browser.eval': { result: unknown }
   'browser.extensionList': BrowserExtensionSummaryListResult
@@ -94,7 +100,7 @@ export type BrowserRpcResults = {
   'browser.intercept.enable': BrowserInterceptEnableResult
   'browser.intercept.list': BrowserInterceptListResult
   'browser.keypress': BrowserKeypressResult
-  'browser.network': BrowserNetworkLogResult
+  'browser.network': BrowserNetworkLogResult | AgentBrowserNetworkOutput
   'browser.openUrl': { browserPageId: string }
   'browser.pdf': BrowserPdfResult
   'browser.profileClearCookies': BrowserProfileClearDefaultCookiesResult

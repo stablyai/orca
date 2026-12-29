@@ -6,11 +6,29 @@ const DIFF_TIMEOUT_MS = 50
 
 export const UNCOMMITTED_LINE = -1
 
-/** Split like Monaco does: its lines hold no BOM, and `\r` is ignored so CRLF checkouts don't read as edits. */
-export function splitBlameLines(text: string): string[] {
-  return withoutByteOrderMark(text)
-    .split('\n')
-    .map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line))
+type BlameHeadLines = { lines: string[]; gitLines?: Int32Array }
+
+export function splitBlameLines(text: string): BlameHeadLines {
+  const source = withoutByteOrderMark(text)
+  if (!source.includes('\r')) {
+    return { lines: source.split('\n') }
+  }
+  const lines = source.split(/\r\n?|\n/)
+  if (!/\r(?!\n)/.test(source)) {
+    return { lines }
+  }
+
+  // Git splits only at LF. Keep Monaco's empty final row outside the last blame range.
+  const gitLines = new Int32Array(lines.length)
+  let row = 0
+  let gitLine = 0
+  for (const ending of source.matchAll(/\r\n?|\n/g)) {
+    if (ending[0] !== '\r' || ending.index === source.length - 1) {
+      gitLine++
+    }
+    gitLines[++row] = gitLine
+  }
+  return { lines, gitLines }
 }
 
 /**
@@ -18,10 +36,10 @@ export function splitBlameLines(text: string): string[] {
  * added or changed since HEAD. Returns null when the diff gave up.
  */
 export function mapBufferLinesToHead(
-  headLines: string[],
+  { lines, gitLines }: BlameHeadLines,
   bufferLines: string[]
 ): Int32Array | null {
-  const changes = diffArrays(headLines, bufferLines, { timeout: DIFF_TIMEOUT_MS })
+  const changes = diffArrays(lines, bufferLines, { timeout: DIFF_TIMEOUT_MS })
   if (!changes) {
     return null
   }
@@ -37,7 +55,8 @@ export function mapBufferLinesToHead(
       bufferLine += count
     } else {
       for (let i = 0; i < count; i++) {
-        mapping[bufferLine++] = headLine++
+        mapping[bufferLine++] = gitLines?.[headLine] ?? headLine
+        headLine++
       }
     }
   }

@@ -10,9 +10,9 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { foldWorktreeSessionDestination } from '../../../persistence/tracking-repos/worktree-identity-session-merge'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import {
   closeTestStores,
   createStore,

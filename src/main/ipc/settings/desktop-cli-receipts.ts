@@ -1,11 +1,11 @@
-import { isTeammateViewOwner } from '../../../shared/workspace/identity/teammate-view-owner-name'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
-import { evaluateRuntimeCompat } from '../../../shared/remote-runtime/protocol/protocol-compat'
+import { evaluateRuntimeCompat } from '#shared/remote-runtime/protocol/protocol-compat'
 import {
   MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
   RUNTIME_PROTOCOL_VERSION
-} from '../../../shared/remote-runtime/protocol/protocol-version'
+} from '#shared/remote-runtime/protocol/protocol-version'
 import {
   DesktopReceiptInbox,
   notSent,

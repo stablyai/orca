@@ -4,8 +4,8 @@ import {
   registerBrowserSessionFramePreload,
   unregisterBrowserSessionFramePreload
 } from '../../sessions/browser-session-frame-preloads'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
 import { retireBrowserExtensionProfileStorage } from '../profile-storage/browser-extension-retired-profile-storage'

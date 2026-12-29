@@ -1,18 +1,18 @@
-import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
-} from '../../../shared/native-chat/native-chat-types'
-import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/native-chat-agent-support'
+} from '#shared/native-chat/native-chat-types'
+import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { nativeChatDecodedMessages, type NativeChatDecodedLine } from './transcript-decoded-line'
 import { decodeClaudeTurnLifecycle, decodeCodexTurnLifecycle } from './transcript-turn-lifecycle'
 import {
   claudeMessageWithoutSyntheticText,
   isClaudeTranscriptErrorRow
-} from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+} from '#shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 export type NativeChatTurnEvidence = {
   state: 'working' | 'completed'

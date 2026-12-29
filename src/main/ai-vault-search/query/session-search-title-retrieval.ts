@@ -7,8 +7,8 @@ import {
   aiVaultTitleTermStartsWords,
   closerAiVaultTitleFit,
   type AiVaultTitleFit
-} from '../../../shared/ai-vault/search/ai-vault-search-title-match'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/ai-vault/search/ai-vault-search-title-match'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   SESSION_SEARCH_QUERY_MAX_LENGTH,
   type SessionSearchRequest

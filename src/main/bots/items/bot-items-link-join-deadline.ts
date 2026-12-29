@@ -1,5 +1,5 @@
-import type { BotItemPullRequest } from '../../../shared/bots/items/bot-items'
-import { awaitWithinDeadline } from '../../../shared/concurrency/promise-timeout-fallback'
+import type { BotItemPullRequest } from '#shared/bots/items/bot-items'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import { workspaceReader, type BotWorkRuntime } from '../work/bot-work-runtime'
 import type { LinkedWorkerStates, LinkedWorkerState } from './bot-items-linked-worker-states'
@@ -286,10 +286,13 @@ async function runAttempt(
   }
   const withinBudget = () =>
     attempt < 1 && performance.now() - startedAt < STALE_RETRY_BUDGET_MS && !isExpired()
-  const retry = budget
-    ? withinBudget() && (await stale()) && withinBudget()
-    : (await stale()) && attempt < MAX_STALE_RETRIES
-  if (retry) {
+  const canRetry = () => (budget ? withinBudget() : attempt < MAX_STALE_RETRIES)
+  const retry = (!budget || withinBudget()) && (await stale()) && canRetry()
+  if (isExpired()) {
+    scheduleKeep(snapshot)
+    return new Map()
+  }
+  if (retry || (snapshot.publish(reads) && canRetry())) {
     return runAttempt(deps, unique, options, attempt + 1, startedAt, budget)
   }
   scheduleKeep(snapshot)

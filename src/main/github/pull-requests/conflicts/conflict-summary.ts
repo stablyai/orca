@@ -1,10 +1,10 @@
-import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '../../../../shared/git/commands/git-command-timeout'
-import type { PRConflictSummary } from '../../../../shared/github/pull-requests/pull-request-types'
+import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '#shared/git/commands/git-command-timeout'
+import type { PRConflictSummary } from '#shared/github/pull-requests/pull-request-types'
 import {
   isUnsupportedMergeTreeMergeBaseError,
   isUnsupportedMergeTreeWriteTreeError
-} from '../../../../shared/git/branches/git-merge-tree-capability'
-import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
+} from '#shared/git/branches/git-merge-tree-capability'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import { findGitHubRemoteNameForRepository } from '../../repositories/github-api-repository-remote-probe'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../../git/command-runner/git-environment/git-process-env'
@@ -13,7 +13,7 @@ import {
   type GitRuntimeOptions
 } from '../../../git/command-runner/git-runtime-options'
 import { createLocalGitObjectQuarantine } from '../../../git/objects/local-git-object-quarantine'
-import { exitedWithStatus } from '../../../../shared/git/objects/git-object-quarantine'
+import { exitedWithStatus } from '#shared/git/objects/git-object-quarantine'
 import { RuntimeRemoteFetchController } from '../../../runtime/repositories/runtime-remote-fetch-controller'
 import { withLocalGitCapabilityCacheForExecution } from '../../../git/command-runner/host-routing/git-capability-state'
 import {

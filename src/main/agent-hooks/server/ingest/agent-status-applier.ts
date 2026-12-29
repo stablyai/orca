@@ -254,7 +254,8 @@ export class AgentStatusApplier {
       previous,
       origin === 'hook',
       !!previous && sameAgentStatusTerminalOwner(previous, stateReconciledPayload),
-      rootContext.returningProviderSession
+      rootContext.returningProviderSession,
+      statusAdmissionSession
     )
     const identityResolvedPayload = resolvedHookAgentType(
       rootContextPreservingPayload,

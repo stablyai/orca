@@ -51,16 +51,18 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       return
     }
     // Fit overrides remeasure all panes; suppress the cascade so background full-width measurements cannot resize PTYs.
-    if (runtime?.isResizeSuppressed()) {
+    if (runtime?.parts.views.isResizeSuppressed()) {
       return
     }
     // Enforce viewer-owned geometry in main too; renderer presence state lags by one IPC hop.
     const mobileOwnsResize =
-      runtime?.getDriver(args.id).kind === 'mobile' || !!runtime?.getTerminalFitOverride(args.id)
-    const remoteDesktopOwnsResize = runtime?.isRemoteDesktopResizeDriven?.(args.id) === true
+      runtime?.parts.views.getDriver(args.id).kind === 'mobile' ||
+      !!runtime?.parts.views.getTerminalFitOverride(args.id)
+    const remoteDesktopOwnsResize =
+      runtime?.parts.views.isRemoteDesktopResizeDriven(args.id) === true
     if (mobileOwnsResize || remoteDesktopOwnsResize) {
       if (remoteDesktopOwnsResize) {
-        runtime?.recordRemoteDesktopHostReclaimTarget(args.id, args.cols, args.rows)
+        runtime?.parts.views.recordRemoteDesktopHostReclaimTarget(args.id, args.cols, args.rows)
       }
       return
     }
@@ -78,7 +80,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     if (previousSize && (previousSize.cols !== args.cols || previousSize.rows !== args.rows)) {
       invalidateHiddenRendererPtyTail(session, args.id)
     }
-    runtime?.onExternalPtyResize(args.id, args.cols, args.rows)
+    runtime?.parts.views.onExternalPtyResize(args.id, args.cols, args.rows)
   })
 
   // Measurement-only reports update desktop restore geometry while viewer-owned resizing is blocked.
@@ -91,7 +93,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     ) {
       return
     }
-    runtime?.recordRendererGeometry(args.id, args.cols, args.rows)
+    runtime?.parts.views.recordRendererGeometry(args.id, args.cols, args.rows)
   })
 
   // Painted-restore acknowledgement clears daemon cold-restore cache without a response.

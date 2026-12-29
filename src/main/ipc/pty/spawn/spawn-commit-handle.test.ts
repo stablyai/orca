@@ -18,7 +18,7 @@ import {
 } from '../../../runtime/orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { storeOf } from '../../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { clearProviderPtyState } from '../provider/state-cleanup'
@@ -45,7 +45,7 @@ it('lists a new terminal under its own handle while its pane binding is still sa
     }
   })
   const listedHandle = async (): Promise<unknown> => {
-    const { tabs } = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+    const { tabs } = await runtime.parts.tabs.listMobileSessionTabs(`id:${WORKTREE_ID}`)
     const tab = tabs.find((row) => row.type === 'terminal' && row.parentTabId === TAB_ID)
     return tab?.type === 'terminal' ? tab.terminal : undefined
   }

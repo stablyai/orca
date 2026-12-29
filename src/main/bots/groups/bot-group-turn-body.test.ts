@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AutomationRunMessage } from '../../../shared/automations/automation-run-message'
-import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
 import { ownerChatLines } from '../soul-memory/bot-memory-tidy-up'
 import { botGroupTurnBody } from './bot-group-turn-body'
 

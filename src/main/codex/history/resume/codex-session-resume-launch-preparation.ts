@@ -136,7 +136,8 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       systemCodexHomePath: systemHomePath,
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
       resolveVerifiedResumeHome: async (sessionSource) => {
-        if (args.accountRestart) {
+        const posixRestart = process.platform !== 'win32' ? args.accountRestart : undefined
+        if (args.accountRestart && !posixRestart) {
           if (automaticSwitching && isHomeBlocked(targetHome)) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
@@ -192,12 +193,14 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             return oldHome
           }
         }
-        if (effectiveUseSelectedAccount && automaticSwitching) {
+        if (automaticSwitching && args.accountRestart?.pinDestination && !posixRestart) {
+          requireEligibleAutomaticAccount = true
+        } else if (effectiveUseSelectedAccount && automaticSwitching) {
           const resolved = await resolveEligibleSelectedCodexTarget({
             sourceHome: sessionSource.homePath,
             transcriptPath: sessionSource.transcriptPath,
             systemHomePath,
-            canAdvance: !args.accountRestart,
+            canAdvance: !args.accountRestart || Boolean(posixRestart),
             getSettings: deps.getSettings,
             resolveSelectedHome: () =>
               runtimeHome.resolveSelectedHostAccountCodexHomePathForResume(),
@@ -206,8 +209,15 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             now
           })
           ;({ selectedAccountCodexHome, targetHome } = resolved)
-          expectedSelectedAccountId = resolved.owner
+          expectedSelectedAccountId = posixRestart ? undefined : resolved.owner
           requireEligibleAutomaticAccount = true
+        }
+        if (posixRestart) {
+          const current = runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
+          if (current !== selectedAccountCodexHome) {
+            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+          }
+          await posixRestart.stop()
         }
         let migrated = { useRealCodexHome: false }
         try {

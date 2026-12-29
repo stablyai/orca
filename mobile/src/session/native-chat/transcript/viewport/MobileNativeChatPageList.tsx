@@ -81,6 +81,8 @@ type Props = {
   emptyStateView: ReactElement | null
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   onNearTop?: () => void
+  /** The loaded rows don't fill the screen. */
+  onUnderfilled?: () => void
   /** The turn a send pinned is still running. */
   pinnedTurn?: () => boolean
   onSendPinned?: () => void
@@ -107,6 +109,7 @@ export function MobileNativeChatPageList({
   emptyStateView,
   onScroll,
   onNearTop,
+  onUnderfilled,
   pinnedTurn,
   onSendPinned,
   onSentRowGone
@@ -177,6 +180,7 @@ export function MobileNativeChatPageList({
   const scrollMotion = useRef<chatWindow.ScrollMotion>({ scope: '', top: 0, dir: 'idle', width: 0 })
   chatWindow.syncScrollMotion(scrollMotion.current, rowKeys.scope)
   const ask = useRef(onNearTop)
+  const askToFill = useRef(onUnderfilled)
   // Read latest committed geometry from event handlers between renders.
   const { heights } = rowHeights
   const commit = { first, last, opening, n, rows, keys, indexOf, layoutKey, rowKeys, heights }
@@ -184,6 +188,7 @@ export function MobileNativeChatPageList({
   useLayoutEffect(() => {
     latest.current = { ...commit, rowHeights, resolveRow: resolve }
     ask.current = onNearTop
+    askToFill.current = onUnderfilled
   })
 
   const write = useCallback((s: MobileNativeChatScrollNode, to: number) => {
@@ -233,6 +238,8 @@ export function MobileNativeChatPageList({
       }
       if (step.shouldFetchOlder) {
         ask.current?.()
+      } else if (step.underfilled) {
+        askToFill.current?.()
       }
     },
     [isFollowing, redraw, resting, rowBox, stepGate]

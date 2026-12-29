@@ -1,10 +1,10 @@
 // Prefer an extracted generation: FUSE teardown cannot invalidate its mapped daemon pages.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
-import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '../../../../shared/desktop-distribution/appimage/appimage-node-runtime'
-import { ORCA_APP_RESOURCES_PATH_ENV } from '../../../../shared/runtime/desktop-bun-aot-runtime'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '#shared/desktop-distribution/appimage/appimage-node-runtime'
+import { ORCA_APP_RESOURCES_PATH_ENV } from '#shared/runtime/desktop-bun-aot-runtime'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { openAppImageRuntimeIdentity } from '../../../updater/linux-package/appimage-runtime-identity'
 import {
   isAppImageExtractionComplete,

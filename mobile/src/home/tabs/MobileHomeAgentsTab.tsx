@@ -30,6 +30,7 @@ import { recomputeOn } from '../../hooks/recompute-on'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import { useHomeWorkspaceView } from '../workspaces/use-home-workspace-view'
 import { MobileHomeWorkspaces } from '../workspaces/MobileHomeWorkspaces'
+import { useHomeWorkspaceSheets } from '../workspaces/use-home-workspace-sheets'
 import type { HomeSessionsSegment } from './use-home-sessions-segment'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
 import { spacing } from '../../theme/mobile-theme'
@@ -86,6 +87,8 @@ export function MobileHomeAgentsTab(props: {
   const [pickedHost, setPickedHost] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
+  const listShown = props.active && props.segment === 'workspaces'
+  const { sheets, ...rowPresses } = useHomeWorkspaceSheets(data, listShown, barHeight)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshes, setRefreshes] = useState(0)
   const [settledQuery, setSettledQuery] = useState('')
@@ -360,6 +363,7 @@ export function MobileHomeAgentsTab(props: {
           contentContainerStyle={listContentStyle}
           onCoveredHeightChange={onBarHeight}
           onNewWorkspace={props.onNewWorkspace}
+          rowPresses={rowPresses}
         />
       ) : (
         <MobileAgentSectionList
@@ -394,6 +398,7 @@ export function MobileHomeAgentsTab(props: {
         onClose={() => setMenuOpen(false)}
       />
       {picker}
+      {sheets}
     </>
   )
 }

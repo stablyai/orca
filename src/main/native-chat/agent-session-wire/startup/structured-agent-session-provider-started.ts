@@ -212,6 +212,10 @@ function settleReady(
       )
       // A pick saved while the child started wasn't handed to it; it goes ahead of queued sends.
       if (sourceChild?.permissionMode !== undefined) {
+        const unless =
+          event.startupPermissionMode === 'unconfirmed'
+            ? undefined
+            : (event.startupPermissionMode ?? sourceChild.permissionMode)
         applyStructuredAgentSessionPermissionPick(
           context,
           {
@@ -220,7 +224,7 @@ function settleReady(
             publish: () => context.publishStatus?.(event.sessionId),
             logger: context.deps.logger
           },
-          sourceChild.permissionMode
+          unless
         )
       }
       void context.wakeDelivery(event.sessionId)

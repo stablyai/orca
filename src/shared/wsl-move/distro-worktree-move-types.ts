@@ -4,6 +4,7 @@
  */
 
 import type { WslDriveProjectBlocker } from './wsl-drive-project-types'
+import type { WslWorktreeRepairBlockedRecord } from './wsl-worktree-repair-types'
 import type { WslMoveBlocker } from './wsl-move-driver-types'
 
 /** Why a worktree stays where it is. Paths are relative to it unless said otherwise. */
@@ -37,8 +38,8 @@ export type DistroWorktreeMoveBlocker =
   /** New worktrees of this project don't go to a Windows drive. */
   | { kind: 'target-not-on-windows-drive' }
   | { kind: 'no-free-folder' }
-  /** A check didn't finish, so nothing is known. */
-  | { kind: 'check-failed' }
+  /** A check didn't finish, so nothing is known. `gitMessage` is one line the distro's Git printed. */
+  | { kind: 'check-failed'; gitMessage?: string }
 
 export type DistroWorktreeMoveCheck = {
   /** The worktree folder as the distro names it. */
@@ -78,6 +79,13 @@ export type DistroWorktreeMovePlan =
       chats: DistroWorktreeChat[] | null
       /** Other checkouts Orca knows inside one of these folders; they stay there. */
       nestedCheckouts: string[]
+      /** Workspaces WSL Git made on the drive, as it names them; absent when there are none. */
+      onDrive?: {
+        /** The move switches these to Git for Windows as well. */
+        paths: string[]
+        /** Git for Windows can't take these over, so nothing can move. */
+        blocked: WslWorktreeRepairBlockedRecord[]
+      }
     }
   /** The distro isn't running, or may not be; it is never started for this. */
   | { outcome: 'distro-stopped' | 'distro-unverifiable'; distro: string }
@@ -89,7 +97,7 @@ export type DistroWorktreeMovePlan =
   /** Not a WSL-runtime project with its repos on a Windows drive. */
   | { outcome: 'not-applicable' }
 
-/** A move Orca took back except here: a folder was changed meanwhile, so it touched neither. */
+/** A move Orca took back, but not completely here, because a folder was changed meanwhile. */
 export type LeftDistroWorktree = {
   /** The old folder as the distro names it. */
   path: string
@@ -97,6 +105,8 @@ export type LeftDistroWorktree = {
   branch: string | null
   /** False when Orca had removed the new folder again. */
   hasNewFolder: boolean
+  /** The old folder has its branch; only the new folder stayed, with files that aren't Orca's. */
+  branchIsBack?: true
 }
 
 /** What a move left behind, until the user dismisses it. */
@@ -114,6 +124,10 @@ export type FinishedDistroWorktreeMoveNotice = {
     targetPath: string
     onlyInOldFolder: { names: string[]; total: number }
   }[]
+  /** The user asked for `core.autocrlf` in the repos, and it couldn't be written. */
+  lineEndingsNotSet?: boolean
+  /** Those repos' folders, when known. */
+  lineEndingsNotSetIn?: string[]
 }
 
 /** What the user confirmed, as the check reported it. */
@@ -145,6 +159,8 @@ export type DistroWorktreeMoveResult =
   | { outcome: 'changed'; worktrees: DistroWorktreeMoveCheck[] }
   /** Git for Windows couldn't take the project over even with these worktrees moved. */
   | { outcome: 'project-blocked'; blockers: WslDriveProjectBlocker[] }
+  /** The same, for workspaces WSL Git made on the drive. */
+  | { outcome: 'drive-worktrees-blocked'; records: WslWorktreeRepairBlockedRecord[] }
   /**
    * An agent runs or sleeps there, or a chat is open: it could not go on in another folder. The
    * folders say where, since it may be a folder project inside a listed worktree.

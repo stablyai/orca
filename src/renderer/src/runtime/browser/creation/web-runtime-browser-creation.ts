@@ -86,7 +86,8 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         placement = await window.api.runtimeEnvironments.prepareBrowserClientHostPlacement({
           selector: environmentId,
           expectedPairingRevision: context.intentOwner.pairingRevision,
-          preference: placementPreference
+          preference: placementPreference,
+          openingTab: true
         })
       } catch (error) {
         console.warn(

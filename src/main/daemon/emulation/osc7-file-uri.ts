@@ -1,7 +1,7 @@
-import { parseWslUncPath, toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
-import { extractUncShareHost, isSameUncHost } from '../../../shared/file-access/unc-host'
-import { escapeLiteralPercent } from '../../../shared/file-links/file-uri-path'
-import { hasNulCharacter } from '../../../shared/terminal/output/osc7-path-text'
+import { parseWslUncPath, toWindowsWslPath } from '#shared/file-access/wsl-paths'
+import { extractUncShareHost, isSameUncHost } from '#shared/file-access/unc-host'
+import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
+import { hasNulCharacter } from '#shared/terminal/output/osc7-path-text'
 
 export type ParsedFileUriPath = {
   path: string

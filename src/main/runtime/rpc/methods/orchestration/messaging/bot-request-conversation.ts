@@ -98,7 +98,7 @@ async function showConversationTab(
   bot: Bot,
   sessionId: string
 ): Promise<void> {
-  await showBotSessionTab(runtime, bot, sessionId).catch((error: unknown) =>
+  await showBotSessionTab(runtime.parts.chats, bot, sessionId).catch((error: unknown) =>
     console.warn('[bots] could not show a new chat tab', error)
   )
 }

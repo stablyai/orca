@@ -16,7 +16,7 @@ export function useNativeChatHistoryRetention({
   NativeChatLiveSession,
   'retainHistory' | 'trimHistory' | 'initialHistoryAutoLoad'
 >) {
-  const { protectSelection, deferTrim, cancelTrim } = useNativeChatSelectedHistory({
+  const { protectSelection, deferTrim, cancelTrim, selecting } = useNativeChatSelectedHistory({
     root,
     retainHistory,
     trimHistory,
@@ -90,6 +90,7 @@ export function useNativeChatHistoryRetention({
     leaveEnd,
     resumeLive,
     returnToEnd,
+    reading: selecting || (history.sourceKey === sourceKey && history.mode === 'browsing'),
     autoLoadHistory:
       history.sourceKey === sourceKey && history.mode !== 'initial'
         ? history.mode === 'browsing'

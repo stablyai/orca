@@ -1,7 +1,7 @@
 // What google.status answers a caller: the owner sees every account; a bot (or a teammate reading as
 // the shared bot) sees only its own.
 import type { GoogleConnect } from '../../../../google/google-connect'
-import type { GoogleStatusView } from '../../../../../shared/google/google-connect-types'
+import type { GoogleStatusView } from '#shared/google/google-connect-types'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { botOfToken } from '../../../../bots/access/bot-of-caller'
 import { readGoogleDefaultAccount } from '../../../../google/google-credential-store'
@@ -10,7 +10,7 @@ import {
   botGoogleAccountFilter,
   botGoogleDefault,
   type BotGoogleAccess
-} from '../../../../../shared/google/google-bot-accounts'
+} from '#shared/google/google-bot-accounts'
 
 async function statusView(
   runtime: OrcaRuntimeService,

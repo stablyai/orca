@@ -336,6 +336,7 @@ export type LayoutCommandResult = {
   pageId?: string
   /** A window's drag-out: the terminal the moved pane shows, null when unbound. */
   ptyId?: string | null
+  keptOldAccount?: true
   tabClosed?: boolean
   alreadyClosed?: boolean
   closed?: string[]
@@ -363,7 +364,13 @@ export type LayoutApplyReply = (
   | LayoutApplyOutcome
   | {
       ok: false
-      code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' | 'window_not_owned'
+      code:
+        | 'host_not_owned'
+        | 'other_partition'
+        | 'wsl_move_in_progress'
+        | 'window_not_owned'
+        | 'codex_windows_shared_history_restart_unavailable'
+        | 'codex_windows_shared_history_restart_unavailable:kept'
     }
 ) & { frameSeq?: number }
 

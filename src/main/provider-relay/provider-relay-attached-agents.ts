@@ -5,7 +5,7 @@ import {
 } from './provider-relay-detach-policy-for'
 export { policyFor, type ProviderRelayOpenWork }
 import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   RELAYED_CHILD_DAEMON_DETACHED,
   RELAYED_CHILD_HANDED_OFF,

@@ -13,7 +13,21 @@ import {
 const RENDERER_ROOT = 'src/renderer/src'
 const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
-const CLI_DOMAINS = new Set(['browser', 'computer'])
+const CLI_DOMAINS = new Set([
+  'bots',
+  'browser',
+  'computer',
+  'folderWorkspace',
+  'google',
+  'jira',
+  'linear',
+  'projectGroup',
+  'repo',
+  'terminal',
+  'worktree'
+])
+/** Not in the map: its row type requires fields that hosts before v1.4.96 omit. */
+const CLI_UNMAPPED_METHODS = new Set(['worktree.ps'])
 const RESULT_MAPS = 'src/shared/rpc-contract/*-rpc-results.ts'
 const RENDERER_CALL = /^callRuntimeRpc(?:Response)?$/
 
@@ -79,7 +93,7 @@ function takesReplyFromMap(type, method) {
 }
 
 /** Calls with a hand-written reply type; `<unknown>` claims nothing about the reply. */
-export function countHandTypedReplies(text, file, domains) {
+export function countHandTypedReplies(text, file, domains, unmappedMethods = new Set()) {
   const kind = file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind)
   let count = 0
@@ -94,8 +108,8 @@ export function countHandTypedReplies(text, file, domains) {
         method &&
         !takesReplyFromMap(node.typeArguments[0], method) &&
         !namesCalledMethod(node.typeArguments[0], method) &&
-        [...method.getText(source).matchAll(/['"`](\w+)\./g)].some(([, domain]) =>
-          domains.has(domain)
+        [...method.getText(source).matchAll(/['"`]((\w+)\.[\w.]*)/g)].some(
+          ([, name, domain]) => domains.has(domain) && !unmappedMethods.has(name)
         )
       ) {
         count += 1
@@ -123,7 +137,9 @@ function collect(root) {
       ...readTrackedSourcesMatching(root, [CLI_ROOT], ['.call'], isProductTypeScriptPath)
     ]),
     (text, file) =>
-      countHandTypedReplies(text, file, file.startsWith(`${CLI_ROOT}/`) ? CLI_DOMAINS : domains)
+      file.startsWith(`${CLI_ROOT}/`)
+        ? countHandTypedReplies(text, file, CLI_DOMAINS, CLI_UNMAPPED_METHODS)
+        : countHandTypedReplies(text, file, domains)
   )
 }
 

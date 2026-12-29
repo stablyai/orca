@@ -1,7 +1,7 @@
+import { isAbsolute, relative, resolve } from 'node:path'
 import { parseCLI } from 'vitest/node'
 import {
   listUnitTestFiles,
-  matchesRunFilter,
   UNIT_ROOT,
   walkUnitRoots
 } from '../sqlite-admission/vitest-sqlite-runtime-scan.mjs'
@@ -53,6 +53,36 @@ export function parseRunFilters(args) {
   }
 }
 
+// Normalize paths once per filter. A changed run can pass hundreds of paths against thousands of tests.
+function createRunFilter(filters) {
+  const cwd = process.cwd()
+  const substrings = new Set()
+  const absolutePrefixes = []
+  for (const raw of filters) {
+    // Vitest accepts both a literal filename and a :line suffix.
+    for (const filter of new Set([raw, raw.replace(/(?::\d+)+$/, '')])) {
+      const slashed = filter.replaceAll('\\', '/')
+      if (isAbsolute(filter)) {
+        absolutePrefixes.push(slashed)
+      }
+      substrings.add(slashed.toLowerCase())
+      substrings.add(relative(cwd, filter).replaceAll('\\', '/').toLowerCase())
+    }
+  }
+  const needles = [...substrings]
+  return (file) => {
+    const testFile = file.toLowerCase()
+    if (needles.some((needle) => testFile.includes(needle))) {
+      return true
+    }
+    if (absolutePrefixes.length === 0) {
+      return false
+    }
+    const absolute = resolve(UNIT_ROOT, file).replaceAll('\\', '/')
+    return absolutePrefixes.some((prefix) => absolute.startsWith(prefix))
+  }
+}
+
 /**
  * Unit test files this process's own command line can select, or undefined for all of them.
  * May include extra files, since Vitest filters again; it must never miss one.
@@ -71,7 +101,7 @@ export function selectedUnitFiles(argv = process.argv) {
   if (paths.some((path) => path.endsWith('/') || DOT_PATH_TEST.test(path))) {
     return undefined
   }
-  const files = listUnitTestFiles(paths).filter((file) => matchesRunFilter(file, filters))
+  const files = listUnitTestFiles(paths).filter(createRunFilter(filters))
   // Selected paths become include patterns, so none may hold a glob metacharacter.
   return files.every((file) => /^[\w./-]+$/.test(file)) ? files : undefined
 }

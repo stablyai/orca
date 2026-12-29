@@ -15,6 +15,7 @@ import type { ShowNestedRepoReviewArgs } from '../nested-import/useAddRepoNested
 import { createNestedRepoScanId } from './add-repo-dialog-types'
 import { confirmNonGitFolderAdd } from './non-git-folder-confirmation'
 import { translate } from '@/i18n/i18n'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import type { CompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
 import { addRepoBusyLabels } from './add-repo-busy-labels'
@@ -68,20 +69,38 @@ export function useAddRepoLocalFolderFlow({
   offerWslHost?: OfferWslHost
 }): {
   handleBrowse: () => Promise<void>
-  resetLocalFolderFlow: () => void
+  resetLocalFolderFlow: (hostChosen?: boolean) => void
   handleAddLocalPath: (path: string, source: AddRepoExistingWorkspaceSource) => Promise<unknown>
 } {
   const localAddGenRef = useRef(0)
   const droppedLocalPathHandledRef = useRef<string | null>(null)
   const pickedLocalPathsHandledRef = useRef<readonly string[] | null>(null)
+  const scanningPathRef = useRef<string | null>(null)
 
-  const resetLocalFolderFlow = useCallback((): void => {
+  // Handled paths stay handled until close: a host change must not add them here again.
+  const resetLocalFolderFlow = useCallback((hostChosen = false): void => {
     localAddGenRef.current++
-    droppedLocalPathHandledRef.current = null
-    pickedLocalPathsHandledRef.current = null
+    const scanningPath = scanningPathRef.current
+    scanningPathRef.current = null
+    if (hostChosen && scanningPath) {
+      toast.info(
+        translate(
+          'auto.components.sidebar.useAddRepoLocalFolderFlow.stoppedByHostChange',
+          '“{{folder}}” wasn’t added because you chose another host.',
+          { folder: getRuntimePathBasename(scanningPath) || scanningPath }
+        )
+      )
+    }
   }, [])
 
-  useLayoutEffect(() => resetLocalFolderFlow, [resetLocalFolderFlow])
+  useLayoutEffect(
+    () => () => {
+      resetLocalFolderFlow()
+      droppedLocalPathHandledRef.current = null
+      pickedLocalPathsHandledRef.current = null
+    },
+    [resetLocalFolderFlow]
+  )
 
   const clearNestedScanState = useCallback((): void => {
     setNestedScanInProgress(false)
@@ -135,6 +154,7 @@ export function useAddRepoLocalFolderFlow({
             })
           setActiveNestedScanId(scanId, activeRuntimeEnvironmentId ?? null)
           setNestedScanInProgress(true)
+          scanningPathRef.current = path
           const scan = await appStoreActions.scanNestedRepos(path, undefined, {
             scanId,
             runtimeEnvironmentId: activeRuntimeEnvironmentId ?? null,
@@ -155,6 +175,7 @@ export function useAddRepoLocalFolderFlow({
           if (gen !== localAddGenRef.current) {
             return { status: 'cancelled' }
           }
+          scanningPathRef.current = null
           clearNestedScanState()
           track(
             'add_repo_nested_scan_result',
@@ -214,6 +235,7 @@ export function useAddRepoLocalFolderFlow({
         },
         () => {
           if (gen === localAddGenRef.current) {
+            scanningPathRef.current = null
             clearNestedScanState()
           }
         }

@@ -14,6 +14,7 @@ import {
 import { limitQuickOpenSearchReplyBySerializedBytes } from '../../../../../shared/quick-open/quick-open-transport-budget'
 import {
   FileOpen,
+  FileRead,
   WorktreeSelector
 } from '../../../../../shared/rpc-contract/filesystem/files-target-params'
 import { FILE_TERMINAL_ARTIFACT_METHODS } from './files-terminal-artifact-methods'
@@ -37,6 +38,7 @@ import {
 import { FILE_SEARCH_METHODS } from './files-search-methods'
 
 type FileOpenParams = z.infer<typeof FileOpen>
+type FileReadParams = z.infer<typeof FileRead>
 
 function projectFolderLinkOptions(context: RpcContext): { allowProjectFolderLinks: boolean } {
   return { allowProjectFolderLinks: folderConfinedTeammateOf(context) === null }
@@ -130,13 +132,12 @@ export const FILE_METHODS = [
       phoneTaskFiles: true,
       teammate: { class: 'scoped', hostWindow: 'none' }
     },
-    params: FileOpen,
-    handler: confinedFolderRead(async (params: FileOpenParams, context) =>
-      context.runtime.readMobileFile(
-        params.worktree,
-        params.relativePath,
-        projectFolderLinkOptions(context)
-      )
+    params: FileRead,
+    handler: confinedFolderRead(async (params: FileReadParams, context) =>
+      context.runtime.readMobileFile(params.worktree, params.relativePath, {
+        ...projectFolderLinkOptions(context),
+        forSave: params.forSave
+      })
     )
   }),
   defineMethod({
@@ -193,7 +194,8 @@ export const FILE_METHODS = [
         params.terminal ?? null,
         params.crossWorkspace === true,
         params.nativeChatContext ?? null,
-        params.existenceOnly === true
+        params.existenceOnly === true,
+        params.forSave
       )
   }),
   ...FILE_TERMINAL_ARTIFACT_METHODS,

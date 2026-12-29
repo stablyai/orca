@@ -24,6 +24,7 @@ export const BRIDGE_RELAY_HOST_REACHABILITIES = [
   'connecting',
   'signed-out',
   'host-offline',
+  'host-unresponsive',
   'credential-refused',
   'unreachable'
 ] as const satisfies readonly RelayHostReachability[]

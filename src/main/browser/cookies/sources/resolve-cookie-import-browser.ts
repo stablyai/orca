@@ -1,7 +1,7 @@
 import {
   browserCookieImportFailure,
   type BrowserCookieImportFailure
-} from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+} from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { detectInstalledBrowserByFamily, selectBrowserProfile } from './browser-cookie-detection'
 import type { DetectedBrowser } from './browser-cookie-source-profiles'
 

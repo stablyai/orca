@@ -24,7 +24,8 @@ export type DurableDraftRowOwner = {
   backend: () => DurableDraftRowBackend
   // What the row should hold now; null removes it.
   snapshot: () => unknown
-  saved?: () => void
+  needsWrite?: () => boolean
+  saved?: (unchanged?: boolean) => void
   // Hands back what the row held; the owner puts it back only where the input is still untouched.
   restore: (saved: unknown) => void
 }
@@ -229,9 +230,9 @@ async function write(row: Row, claim?: () => AbortSignal): Promise<void> {
     return
   }
   row.editedSinceWrite = false
-  const changed = serialized !== row.latestSnapshot
+  const changed = serialized !== row.latestSnapshot || row.owner.needsWrite?.() === true
   if (!changed && !row.writeFailed) {
-    row.owner.saved?.()
+    row.owner.saved?.(true)
     return
   }
   row.latestSnapshot = serialized

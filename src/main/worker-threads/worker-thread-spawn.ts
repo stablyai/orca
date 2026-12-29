@@ -9,7 +9,7 @@ import {
   isBunAotExecutable,
   isBunCompiledExecutable,
   isBunVirtualPath
-} from '../../shared/runtime/bun-compiled-executable'
+} from '#shared/runtime/bun-compiled-executable'
 import { ensureWorkerSendLedger, releaseWorkerSendLedgerSlot } from './worker-send-ledger'
 import type { WorkerThreadRole } from './worker-thread-roles'
 

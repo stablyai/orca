@@ -252,7 +252,7 @@ export function NativeChatTurnActivityLine({
       ? 'min-w-0 truncate tabular-nums text-chat-foreground'
       : 'min-w-0 truncate text-chat-foreground'
   return (
-    <Collapsible open={open} onOpenChange={disclosure.setOpen}>
+    <Collapsible data-native-chat-activity-line="" open={open} onOpenChange={disclosure.setOpen}>
       {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
       <div
         className="group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"

@@ -324,7 +324,7 @@ export async function registerSecondPane(
 }
 
 export async function driveToLiveIdle(runtime: OrcaRuntimeService): Promise<void> {
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 1)
   // Await the model's write chain so the chunk is parsed.
   await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)

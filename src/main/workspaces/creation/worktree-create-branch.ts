@@ -1,8 +1,8 @@
 import { getStoredRepoExecutionHostId } from '../execution-host/repo-execution-host'
-import type { BranchPrefixStrategy } from '../../../shared/ui-chrome/ui-chrome-types'
+import type { BranchPrefixStrategy } from '#shared/ui-chrome/ui-chrome-types'
 import { isPosixAbsolutePath } from '#shared/file-access/cross-platform-path'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
   resolveEffectiveWorktreeBase,

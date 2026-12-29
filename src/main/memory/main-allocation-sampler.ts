@@ -2,7 +2,7 @@ import { ipcMain, webContents } from 'electron'
 import type { HeapProfiler } from 'node:inspector'
 import { Session } from 'node:inspector/promises'
 import { types } from 'node:util'
-import type { CrashReportDetailValue } from '../../shared/crash-reporting/crash-reporting'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 
 // Names what main allocates in a spike, for one bounded window; records hold names only, never arguments or paths.
 

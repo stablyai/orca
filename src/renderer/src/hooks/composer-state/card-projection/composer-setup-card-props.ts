@@ -4,12 +4,15 @@ import type { ComposerGroups } from '../composer-groups'
 export function composerSetupCardProps(
   groups: Pick<
     ComposerGroups,
-    'runtimeTargetSelection' | 'asyncComposerState' | 'providerRuntimeSync' | 'derivedComposerState'
+    | 'runtimeTargetSelection'
+    | 'asyncComposerState'
+    | 'setupAgentStartupPolicy'
+    | 'derivedComposerState'
   >
 ) {
   const { isProjectGroupTarget } = groups.runtimeTargetSelection
-  const { setupDecision, setSetupDecision, setupAgentStartupPolicy } = groups.asyncComposerState
-  const { handleSetupAgentStartupPolicyChange } = groups.providerRuntimeSync
+  const { setupDecision, setSetupDecision } = groups.asyncComposerState
+  const { policy, changePolicy } = groups.setupAgentStartupPolicy
   const {
     groupSetup,
     setupConfig,
@@ -31,12 +34,10 @@ export function composerSetupCardProps(
         ? null
         : getDefaultSetupDecision(Boolean(setupConfig), setupPolicy),
     onSetupDecisionChange: isProjectGroupTarget ? groupSetup.setDecision : setSetupDecision,
-    setupAgentStartupPolicy: isProjectGroupTarget
-      ? groupSetup.startupPolicy
-      : setupAgentStartupPolicy,
+    setupAgentStartupPolicy: isProjectGroupTarget ? groupSetup.startupPolicy : policy,
     onSetupAgentStartupPolicyChange: isProjectGroupTarget
       ? groupSetup.setStartupPolicy
-      : handleSetupAgentStartupPolicyChange,
+      : changePolicy,
     shouldWaitForSetupCheck: isProjectGroupTarget
       ? groupSetup.shouldWaitForSetupCheck
       : shouldWaitForSetupCheck,

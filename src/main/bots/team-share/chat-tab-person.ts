@@ -1,10 +1,10 @@
 // Whose tab a chat is, read from what was recorded when it, or the work it does, was started. A
 // worker's tab is its Run's starter's (`starter_person`, stamped once as the Run starts). Only a
 // shared agent's Home has more than one list; everywhere else a worker's tab is the host's.
-import type { Bot } from '../../../shared/bot-types'
-import { botShareUsable } from '../../../shared/bots/sharing/bot-team-shares'
-import { botHomeKey, botHomeOpenable, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
+import { botHomeKey, botHomeOpenable, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { DispatchContextRow } from '../../runtime/orchestration/db/orchestration-records'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {

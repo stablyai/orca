@@ -1,6 +1,6 @@
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import type { Store } from '../../persistence/loading-store/store'
-import type { BackendBootstrap } from '../../../shared/backend/backend-service-contract'
+import type { BackendBootstrap } from '#shared/backend/backend-service-contract'
 
 export const ONBOARDING_SETTLE_LAUNCHES = 2
 export const ONBOARDING_SETTLE_MS = 24 * 60 * 60 * 1000

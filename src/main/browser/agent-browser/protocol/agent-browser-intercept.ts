@@ -3,7 +3,7 @@ import type {
   BrowserInterceptedRequest,
   BrowserInterceptListResult
 } from '#shared/browser/runtime/runtime-browser-contracts'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { BrowserError } from '../../browser-error'
 import {
   BATCH_OPTIONS,

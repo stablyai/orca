@@ -30,6 +30,7 @@ import {
 } from './markdown-linkify-prose-boundary'
 import { mobileMarkdownUnknownTags, splitTagLines, showTags } from './mobile-markdown-unknown-tags'
 import { mobileMarkdownGitHubStrikethrough } from './mobile-markdown-strikethrough'
+import { mobileMarkdownCodexFileCitations } from './mobile-markdown-codex-file-citations'
 import { mobileMarkdownWindowsPaths } from './mobile-markdown-windows-paths'
 import { withLastBlockClosed, type MarkdownRead } from './mobile-markdown-forming-tail'
 
@@ -40,6 +41,7 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .use(cjkFriendly)
   .use(mobileMarkdownMath)
   .use(mobileMarkdownWindowsPaths)
+  .use(mobileMarkdownCodexFileCitations)
   .use(mobileMarkdownUnknownTags)
   .use(mobileMarkdownGitHubStrikethrough)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.

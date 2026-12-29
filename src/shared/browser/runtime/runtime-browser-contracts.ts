@@ -291,8 +291,9 @@ export type BrowserGeolocationResult = {
 }
 
 export type BrowserInterceptedRequest = {
-  /** Older hosts omit it. */
+  /** Older hosts omit it and send only `requestId`. */
   id?: string
+  requestId?: string
   url: string
   method: string
   headers: Record<string, string>

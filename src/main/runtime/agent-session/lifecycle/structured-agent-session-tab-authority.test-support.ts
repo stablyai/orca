@@ -235,7 +235,7 @@ export async function physicalReload(rig: AuthorityRig, options: { restore?: fal
   const profile = createStore()
   const fresh = await openAuthorityRuntime({ ...rig, profile }, new AuthorityRuntime(profile))
   if (options.restore !== false) {
-    await fresh.runtime.restoreStructuredAgentSessionTabs()
+    await fresh.runtime.parts.chats.restoreStructuredAgentSessionTabs()
   }
   await chatTabCommandsSettled()
   return fresh

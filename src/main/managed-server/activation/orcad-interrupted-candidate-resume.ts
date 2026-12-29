@@ -10,7 +10,7 @@ import { orcadLivenessProvenExited } from '../install/orcad-remote-launch'
 import {
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
   type OrcadManagedRefusal
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   ensureOrcadSlotServing,
   orcadSlotDir,
@@ -19,6 +19,7 @@ import {
   type OrcadSlotOptions
 } from './orcad-recovery-slot'
 import type { OrcadIncumbentRecoveryOptions } from './orcad-incumbent-recovery'
+import { clearOrcadFailedStarts } from './orcad-failed-starts'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
 import { readOrcadSlotProcess, waitOutInterruptedStart } from './orcad-interrupted-start'
 import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
@@ -128,4 +129,5 @@ export async function commitReadyOrcadCandidate(
     withOrcadActivationCandidateReady(transaction, recordAfter, now)
   )
   await writeOrcadActivationRecord(options, recordAfter)
+  await clearOrcadFailedStarts(options)
 }

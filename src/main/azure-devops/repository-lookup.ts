@@ -3,7 +3,11 @@ import {
   type ReviewPushRepoArgs
 } from '../source-control/review-push-repo-names'
 import { requestAzureDevOpsJson } from './azure-devops-api-request'
-import { parseAzureDevOpsRepoRef, type AzureDevOpsRepoRef } from './repository-ref'
+import {
+  parseAzureDevOpsRepoRef,
+  resolveAzureDevOpsRepoRef,
+  type AzureDevOpsRepoRef
+} from './repository-ref'
 
 type RawAzureDevOpsRepository = {
   id?: string | null
@@ -41,7 +45,14 @@ export async function readPushRepositoryIds(
 ): Promise<readonly string[] | null> {
   const urls = await readReviewPushRepoNames(
     args,
-    (url) => parseAzureDevOpsRepoRef(url)?.webBaseUrl ?? null
+    async (url) =>
+      (
+        await resolveAzureDevOpsRepoRef(url, {
+          repoPath: args.repoPath,
+          connectionId: args.connectionId,
+          wslDistro: args.localGitOptions.wslDistro
+        })
+      )?.webBaseUrl ?? null
   )
   if (!urls) {
     return null

@@ -24,7 +24,8 @@ export function useMobileDictationCancelDrop(
   return useCallback(
     (event: GestureResponderEvent) => {
       const target = cancelRef?.current
-      const { pageX, pageY } = event.nativeEvent
+      // React Native Web passes the keyup event itself when the mic has keyboard focus.
+      const { pageX, pageY } = event.nativeEvent ?? {}
       if (!target || !onCancel || typeof pageX !== 'number' || typeof pageY !== 'number') {
         onRelease?.()
         return

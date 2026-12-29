@@ -27,9 +27,9 @@ export const WORKTREE_ARCHIVE_METHODS = [
         runtime,
         params.worktree,
         hostId,
-        () => runtime.resolveWorktreeRemovalTarget(params.worktree, hostId),
+        () => runtime.parts.workspaces.resolveWorktreeRemovalTarget(params.worktree, hostId),
         (target, selectedHost) =>
-          runtime.archiveManagedWorktree(`id:${target.id}`, {
+          runtime.parts.workspaces.archiveManagedWorktree(`id:${target.id}`, {
             ...(selectedHost ? { hostId: selectedHost } : {}),
             resolvedTarget: target
           })
@@ -49,7 +49,7 @@ export const WORKTREE_ARCHIVE_METHODS = [
         params.hostId
       )
       return queueWorkspaceRestore(runtime, params.worktree, hostId, () =>
-        runtime.restoreArchivedWorktree(params.worktree, {
+        runtime.parts.workspaces.restoreArchivedWorktree(params.worktree, {
           ...(hostId ? { hostId } : {}),
           ...(params.setupDecision ? { setupDecision: params.setupDecision } : {})
         })

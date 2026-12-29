@@ -71,10 +71,11 @@ export function wireStructuredAgentSessionQueuedMessages(
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record)
       // Handing a card over after an approval mode pick would cancel the running turn.
-      const queueBoundary =
+      const approvalModeDiffers =
         live.steering.kind === 'codex' && live.steering.approvalModeDiffers
-          ? undefined
-          : ctx.deps.adapter.queueBoundaryState?.(sessionId)
+      const queueBoundary = approvalModeDiffers
+        ? undefined
+        : ctx.deps.adapter.queueBoundaryState?.(sessionId)
       const saved =
         record && isBotGroupMemberSession(sessionId)
           ? ctx.deps.resolveDefaultTargetSelection?.(record)?.agent
@@ -85,8 +86,9 @@ export function wireStructuredAgentSessionQueuedMessages(
         // One writing its answer gets it at the turn's next step, unless it is urgent.
         mailJoinsTurn:
           !record ||
-          ((ctx.deps.adapter.steeringMode?.(sessionId) ??
-            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
+          (!approvalModeDiffers &&
+            (ctx.deps.adapter.steeringMode?.(sessionId) ??
+              ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
             (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),

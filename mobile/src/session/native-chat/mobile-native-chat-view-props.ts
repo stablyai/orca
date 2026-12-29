@@ -63,7 +63,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     streaming: string | null
     hasMore?: boolean
     olderPages?: OlderPagePhase
-    onLoadEarlier?: () => void
+    onLoadEarlier?: (maxPages?: number) => void
     // Fence send completion by route identity after tab/view switches.
     sendSurfaceId: string
     /** The structured session this chat shows, where its cards' answers go; null before it has one. */

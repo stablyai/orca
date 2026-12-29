@@ -2,9 +2,9 @@ import {
   AGENT_HOOK_BIRTH_ADMISSION,
   readAgentHookAdmissionPhase,
   type AgentHookAdmission
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { OnboardingState } from '../../../shared/onboarding/onboarding-state-types'
+} from '#shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 import type {

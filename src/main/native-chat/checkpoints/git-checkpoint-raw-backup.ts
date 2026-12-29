@@ -15,7 +15,7 @@ import {
   type BackupEntry,
   type EntryLocation
 } from './git-checkpoint-raw-backup-rollback'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export type ApprovedDirectorySnapshot = {
   rootIdentity: string

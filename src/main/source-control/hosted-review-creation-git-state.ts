@@ -3,11 +3,11 @@ import {
   isRemoteHeadRef,
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
-} from '../../shared/source-control/hosted-review/hosted-review-refs'
-import { isSafeGitRefName } from '../../shared/git/status/git-status-upstream-ref'
-import type { GitUpstreamStatus } from '../../shared/git/status/git-status-types'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
-import { isShowRefNoMatchError } from '../../shared/git/refs/git-show-ref-no-match'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import { probeExactRefsViaForEachRef } from '../git/refs/resolution/exact-ref-probe'
 import {
   resolveConfiguredRemoteBranchName,
@@ -17,21 +17,21 @@ import {
   parsePorcelainV1Records,
   type PorcelainV1Record
 } from '../git/source-control/status/porcelain-v1-records'
-import { resolveDefaultBaseRefViaExec } from '../../shared/git/refs/git-default-base-ref'
+import { resolveDefaultBaseRefViaExec } from '#shared/git/refs/git-default-base-ref'
 import { isUnmappedRemoteBranch } from '../git/remotes/unmapped-remote-branch'
 import { getUpstreamStatus } from '../git/source-control/upstream/upstream'
 import {
   findExistingWorktreeSymlinkPaths,
   getSafeRelativePath
 } from '../git/worktrees/content-paths/worktree-symlink-detection'
-import { isAtOrInsideLink } from '../../shared/git/paths/git-shared-link-rows'
+import { isAtOrInsideLink } from '#shared/git/paths/git-shared-link-rows'
 import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
-import { iterateLines } from '../../shared/text/line-iteration'
+import { iterateLines } from '#shared/text/line-iteration'
 
 export function stripRefPrefix(ref: string): string {
   return normalizeHostedReviewHeadRef(ref)

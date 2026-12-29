@@ -1,4 +1,4 @@
-import { BACKEND_DESKTOP_CORE_CHANNEL } from '../../shared/backend/backend-control-lane'
+import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
 import {
   BackendDesktopCoreCallSchema,
   GetSshTargetResultSchema,
@@ -7,7 +7,7 @@ import {
   type GetSshTargetResult,
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
-} from '../../shared/backend/backend-desktop-core-contract'
+} from '#shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'

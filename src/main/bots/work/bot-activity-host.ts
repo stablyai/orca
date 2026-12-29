@@ -1,32 +1,32 @@
 // A bot's Activity, built on its execution host from the host's own facts, so every client reads the same rows.
 import { selectedSavedAccount } from '../../providers/accounts/selected-saved-account'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { Bot } from '../../../shared/bot-types'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_ACTIVITY_COMPLETED_LIMIT,
   buildBotActivity,
   type BotActivityStatus,
   type BotRecordedWorker,
   type BotWorkerObservation
-} from '../../../shared/bots/work/bot-activity-model'
+} from '#shared/bots/work/bot-activity-model'
 import { worktreesUnderHomes } from './bot-handed-workspaces'
 import { readLocalWorkspaceOriginChats } from '../workspaces/bot-workspace-origin-chats'
 import { readPairedHandedAgents } from './bot-paired-handed-agents'
-import type { BotHandedAgentObservation } from '../../../shared/bots/work/bot-activity-handed-agents'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { latestLiveAgentStatusRowsByPaneKey } from '../../../shared/agent-status/live-agent-status-rows'
+import type { BotHandedAgentObservation } from '#shared/bots/work/bot-activity-handed-agents'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { latestLiveAgentStatusRowsByPaneKey } from '#shared/agent-status/live-agent-status-rows'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { BotUpNext } from '../../../shared/bots/look-around/bot-look-around'
+import type { BotUpNext } from '#shared/bots/look-around/bot-look-around'
 import { lookAroundUpNext } from '../look-around/bot-look-around-up-next'
 import { lookAroundDueAt, lookAroundNextAt } from '../look-around/bot-look-around-schedule'
 import { createSharedBotBuilds } from '../shared-with-me/shared-bot-builds'
-import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
-import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import type { BotActivityRead } from '#shared/bots/work/bot-activity-schema'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { recordedAutomationChatNames } from '../automations/bot-chat-automation-origin'
@@ -256,7 +256,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
     externalConversations: (folderWorkspaceId) =>
       runtime.listFolderWorkspaces().find((folder) => folder.id === folderWorkspaceId)
         ?.externalConversations ?? [],
-    chatTabs: async (workspaceId) => runtime.listChatSessionTabs(workspaceId),
+    chatTabs: async (workspaceId) => runtime.parts.chats.listChatSessionTabs(workspaceId),
     statusRows: () => runtime.getAgentStatusSnapshotFn?.() ?? [],
     orchestrationByPaneKey: () => runtime.agentOrchestrationByPaneKey(),
     pairedHandedAgents: (bot) => readPairedHandedAgents(runtime, bot),

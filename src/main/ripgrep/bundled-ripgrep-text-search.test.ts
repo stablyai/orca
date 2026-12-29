@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -160,6 +161,19 @@ it('applies a typed (NFC) include or exclude to a folder name stored decomposed 
     ).files.map((file) => file.relativePath.normalize('NFC'))
   expect(await files('café')).toEqual(['café/menu.txt'])
   expect(await files(undefined, 'café')).toEqual(['unix.txt', 'win.txt'])
+
+  mkdirSync(join(root, '.git'))
+  writeFileSync(join(root, '.gitignore'), 'generated.txt\n')
+  writeFileSync(join(root, folder, 'generated.txt'), 'a = 1;\n')
+  expect(await files('./café')).toEqual(['café/menu.txt'])
+
+  const composed = join(root, 'café')
+  if (!existsSync(composed)) {
+    mkdirSync(composed)
+    writeFileSync(join(composed, 'own.txt'), 'a = 1;\n')
+    expect(await files('./café')).toEqual(['café/own.txt'])
+    expect(await files(`./${folder}`)).toEqual(['café/menu.txt'])
+  }
 })
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

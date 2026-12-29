@@ -210,6 +210,7 @@ it.each([
   { who: 'a Discord guest', source: 'discord', role: 'member', hearsOwnerChats: false },
   { who: 'a Telegram guest', source: 'telegram', role: 'member', hearsOwnerChats: false },
   { who: 'a GitHub guest', source: 'github', role: 'member', hearsOwnerChats: false },
+  { who: 'another app', source: 'lark', role: null, hearsOwnerChats: false },
   { who: 'the owner on Slack', source: 'slack', role: 'owner', hearsOwnerChats: true },
   {
     who: 'a linked Slack teammate',

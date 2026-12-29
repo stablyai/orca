@@ -57,6 +57,7 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     activeRepoWorktreeBaseRef: activeRepo?.worktreeBaseRef,
     activeWorktreeBaseRef: activeWorktree?.baseRef,
     activeWorktreeId,
+    branchName,
     hostedReview,
     isBranchVisible,
     isFolder,

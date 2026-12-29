@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -53,6 +61,29 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(repo, { recursive: true, force: true })
 })
+
+// Git for Windows can lack both the inode and change time needed to detect this replacement.
+it.skipIf(process.platform === 'win32')(
+  'keeps a same-size local edit hidden by minimal stat checks when switching branches',
+  async () => {
+    const file = join(repo, 'config.txt')
+    const past = new Date('2020-01-01T00:00:00Z')
+    writeFileSync(file, 'base\n')
+    utimesSync(file, past, past)
+    git('add', 'config.txt')
+    git('commit', '-qm', 'add config on main')
+    const replacement = join(repo, 'config.txt.next')
+    writeFileSync(replacement, 'mine\n')
+    utimesSync(replacement, past, past)
+    renameSync(replacement, file)
+    git('config', 'core.checkStat', 'minimal')
+    git('config', 'core.trustctime', 'false')
+
+    await expect(switchToFeat()).rejects.toThrow()
+    expect(git('branch', '--show-current')).toBe('main')
+    expect(readFileSync(file, 'utf8')).toBe('mine\n')
+  }
+)
 
 describe('switching to a branch that tracks a path ignored here', () => {
   it.each([

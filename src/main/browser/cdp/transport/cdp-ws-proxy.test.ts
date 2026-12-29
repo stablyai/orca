@@ -52,4 +52,35 @@ describe('CdpWsProxy', () => {
     expect(JSON.stringify(response)).not.toContain('discovery-secret')
     client.close()
   })
+
+  it('reports an active client only after an admitted non-version command on an open socket', async () => {
+    expect(proxy.hasActiveClient()).toBe(false)
+
+    const client = await connect(endpoint)
+    expect(proxy.hasActiveClient()).toBe(false)
+
+    await sendAndReceive(client, { id: 1, method: 'Browser.getVersion' })
+    expect(proxy.hasActiveClient()).toBe(false)
+
+    const refused = await sendAndReceive(client, { id: 2, method: 'Network.clearBrowserCookies' })
+    expect(refused).toHaveProperty('error')
+    expect(proxy.hasActiveClient()).toBe(false)
+
+    await sendAndReceive(client, { id: 3, method: 'Target.getTargets' })
+    expect(proxy.hasActiveClient()).toBe(true)
+
+    const closed = new Promise<void>((resolve) => client.once('close', () => resolve()))
+    client.close()
+    await closed
+    expect(proxy.hasActiveClient()).toBe(false)
+
+    const replacement = await connect(endpoint)
+    expect(proxy.hasActiveClient()).toBe(false)
+    await sendAndReceive(replacement, { id: 4, method: 'Target.getTargets' })
+    expect(proxy.hasActiveClient()).toBe(true)
+
+    await proxy.stop()
+    expect(proxy.hasActiveClient()).toBe(false)
+    replacement.close()
+  })
 })

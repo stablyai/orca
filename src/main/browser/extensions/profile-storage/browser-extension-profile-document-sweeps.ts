@@ -1,6 +1,6 @@
 import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isChromeExtensionId } from '../../../../shared/browser/extensions/browser-extension-url'
+import { isChromeExtensionId } from '#shared/browser/extensions/browser-extension-url'
 
 /** Files a forget removes; queued with the writes so an older write can never land after it. */
 export type SweepScope =

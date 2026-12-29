@@ -2,7 +2,7 @@ import type Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import {
@@ -12,7 +12,7 @@ import {
   turnEndStopMayDecide
 } from '../context-epochs/journal-stop-turn-end'
 import { boundRunningToolOutput } from '../item-lifecycle/journal-payload-bounds'
-import { isAdmissibleAgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage-schema'
+import { isAdmissibleAgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage-schema'
 
 export function journalDomainLatestStop(
   db: Database.Database,

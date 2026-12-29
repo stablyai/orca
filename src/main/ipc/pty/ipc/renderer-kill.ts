@@ -240,7 +240,7 @@ async function stopFencedRendererPty(
       return { outcome: 'refused', reason: 'unsupported' }
     }
     // Main attaches what it spawns, so only main sees viewers; best-effort, a later viewer sees the confirmed End.
-    if (args.requireUnattached && deps.runtime?.hasTerminalViewer(args.id)) {
+    if (args.requireUnattached && deps.runtime?.parts.views.hasTerminalViewer(args.id)) {
       return { outcome: 'refused', reason: 'attached' }
     }
     // Without a runtime to ask about viewers, keep the daemon's attached check.

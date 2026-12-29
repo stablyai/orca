@@ -1,10 +1,10 @@
 import { defineMethod } from '../../../core'
-import { LiveTextShownParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-subscribe-params'
+import { LiveTextShownParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-subscribe-params'
 import {
   liveTextViewerKey,
   setLiveTextViewerShown
 } from './structured-agent-session-live-text-viewers'
-import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_SESSION } from '#shared/bots/sharing/bot-share-rpc-methods'
 
 /** A live-text viewer says it is shown or hidden; its streams of the chat follow, whichever
  *  connection carries them (a remote desktop's streams ride their own sockets). */

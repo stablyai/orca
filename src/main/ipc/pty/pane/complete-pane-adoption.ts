@@ -68,7 +68,7 @@ export async function completePaneAdoption(
   runtime?.parts.ptyHost.ptyExecutionContexts.prepare(owner.ptyId, null, {
     preserveExisting: true
   })
-  const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
+  const beforeAttach = runtime?.parts.output.getPtyOutputSequence(owner.ptyId) ?? 0
   const initial = args.connectionId ? undefined : args.store?.getSettings?.()
   let incarnationId = owner.incarnationId
   try {
@@ -95,7 +95,7 @@ export async function completePaneAdoption(
     assertClaim()
     assertSpawnReplyWasLive(result)
     runtime?.parts.registry.assertPtyRegistrationAllowed(result.id, result.incarnationId)
-    const beforeReconcile = runtime?.getPtyOutputSequence?.(result.id) ?? 0
+    const beforeReconcile = runtime?.parts.output.getPtyOutputSequence(result.id) ?? 0
     const continuedSnapshotSeq = result.providerSequence
       ? runtime?.parts.screens.resolveProviderSnapshotSequence(
           result.id,

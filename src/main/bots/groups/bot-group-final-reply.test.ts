@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { GroupJournal } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutdown-state'
@@ -10,7 +11,11 @@ import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-late
 import { runtimeBotGroups } from './bot-group-runtime'
 import { groupTurnSnapshot as snapshot } from '../chats/bot-journal-submission.test-fixture'
 
-const journal = vi.hoisted(() => vi.fn())
+const journal = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ snapshot: GroupJournal }> => ({
+    snapshot: { items: [], submissions: [] }
+  }))
+)
 const operationSent = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('../hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),

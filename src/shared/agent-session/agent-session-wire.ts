@@ -57,6 +57,8 @@ export type AgentSessionLatestTurn = {
   /** Host clock at the record's creation, as on its own row; a revision does not move it. */
   observedAt: number
   turn: AgentJournalTurnLifecycle
+  /** Client-only: the turn this one replaced, whose record was above the loaded rows. */
+  unloadedPrevious?: AgentSessionLatestTurn
 }
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512

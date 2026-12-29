@@ -156,7 +156,12 @@ export function setMobileNativeChatDraftText(
     // An answer isn't saved, and must not count as an edit to the chat's words still loading.
     if (owner === null) {
       const edited = kind === 'edit' || kind === 'set'
-      saveMobileNativeChatDraft(draftKey, next === '' ? 'immediate' : 'deferred', edited)
+      saveMobileNativeChatDraft(
+        draftKey,
+        next === '' ? 'immediate' : 'deferred',
+        edited,
+        next === ''
+      )
     }
     notifyDrafts()
   }
@@ -218,7 +223,7 @@ function retireTabText(scope: string): boolean {
   retireMobileNativeChatInFlightSends(scope)
   dropMobileNativeChatOfflineSends(scope)
   if (text) {
-    saveMobileNativeChatDraft(scope, 'immediate', true)
+    saveMobileNativeChatDraft(scope, 'immediate', true, true)
   }
   return changed
 }

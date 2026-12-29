@@ -33,7 +33,7 @@ async function splitTab(exited: number) {
   await runtime.parts.launches.splitTerminal(first.handle, { direction: 'horizontal' })
   await showInWindow(tabId)
   const panes = async () =>
-    (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals.map(
+    (await runtime.parts.queries.listTerminals(`id:${WORKTREE_ID}`)).terminals.map(
       ({ handle, leafId, ptyId }) => ({ handle, paneKey: `${tabId}:${leafId}`, ptyId })
     )
   const started = await panes()
@@ -83,7 +83,8 @@ async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
   store.parts.sessionSnapshots.setWorkspaceSession(saved)
   runtime.parts.graph.attachWindow(1)
   await runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
-  const panes = async () => (await runtime.listTerminals(`id:${worktreeId}`)).terminals
+  const panes = async () =>
+    (await runtime.parts.queries.listTerminals(`id:${worktreeId}`)).terminals
   const listed = await panes()
   if (listed.length !== count || listed.some(({ ptyId }) => ptyId !== null)) {
     throw new Error('the saved panes are not listed as ended')

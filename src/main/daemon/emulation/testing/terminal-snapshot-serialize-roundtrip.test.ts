@@ -79,6 +79,23 @@ describe('SGR intensity round-trip (addon patch)', () => {
   })
 })
 
+it('preserves overlapping OSC 8 fallback order without relinking a separate overwritten row', () => {
+  const emulator = new HeadlessEmulator({ cols: 10, rows: 5 })
+  const first = { row: 0, startCol: 0, endCol: 3, uri: 'mailto:a@example.org' }
+  const hidden = { ...first, uri: 'https://example.org/older' }
+  const separate = { row: 1, startCol: 0, endCol: 3, uri: 'https://example.org/other' }
+  try {
+    emulator.writeSync(
+      `\x1b]8;;${first.uri}\x07DOC\x1b]8;;\x07\r\n\x1b]8;;${separate.uri}\x07LOG\x1b]8;;\x07`
+    )
+    emulator.setRestoredOscLinks([first, separate, hidden])
+    emulator.writeSync('\x1b[Hnew\r\nnew')
+    expect(emulator.getSnapshot().oscLinks).toEqual([first, hidden])
+  } finally {
+    emulator.dispose()
+  }
+})
+
 describe('cursor restore after wrap-pending replay (absolute-cursor hardening)', () => {
   const REPRO = '0123456789\x1b[3;5H'
 
@@ -192,6 +209,19 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
       expect([restored.buffer.active.cursorX, restored.buffer.active.cursorY]).toEqual(cursor)
     })
   }
+
+  it.each([
+    ['normal screen', '', '\x1b[0m'],
+    ['alternate screen', '\x1b[?1049h', '\x1b[0m'],
+    ['alternate screen with a colored pen', '\x1b[?1049h', '']
+  ])('keeps rows painted below a full last line on the %s', async (_name, enter, pen) => {
+    const { terminal, addon } = createTerminal(10, 5)
+    await write(terminal, `${enter}\x1b[44m\x1b[2J\x1b[H0123456789${pen}`)
+    const restored = await replay(addon.serialize())
+    expect([1, 2, 3, 4].map((row) => cellAt(restored, row, 9).getBgColor())).toEqual([4, 4, 4, 4])
+    await write(restored, 'X')
+    expect(visibleText(restored).slice(0, 2)).toEqual(['0123456789', 'X'])
+  })
 
   it('keeps a style saved at home separate from the live style', async () => {
     const restored = await replayWithSavedCursor('\x1b[1;32m\x1b7\x1b[0m\x1b[3;1H\x1b[31mLOG')

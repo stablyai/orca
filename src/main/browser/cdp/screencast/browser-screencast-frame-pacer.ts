@@ -2,7 +2,7 @@ import {
   BrowserScreencastOpcode,
   encodeBrowserScreencastFrame,
   type BrowserScreencastFrameMetadata
-} from '../../../../shared/browser/screencast/browser-screencast-protocol'
+} from '#shared/browser/screencast/browser-screencast-protocol'
 import { createCleanMarkWaiters } from './browser-screencast-clean-frame'
 import {
   isDuplicateDecodedScreencastFrame,

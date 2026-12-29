@@ -6,7 +6,7 @@ import {
   ConnectorConnectRedeemParams,
   ConnectorConnectStart,
   ConnectorConnectWait
-} from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import {
   cancelConnectorConnect,
   redeemConnectorFallback
@@ -17,7 +17,7 @@ import {
 } from '../../../../../connector-cloud/connector-connect-trips'
 import { keepConnectedLinearLogin } from '../../../../../linear/accounts/linear-login-store'
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '../../../../../../../cloud/packages/connector-contract/src/connect-messages'
-import type { ConnectorConnectSource } from '../../../../../../shared/connectors/connector-cloud-contract'
+import type { ConnectorConnectSource } from '#shared/connectors/connector-cloud-contract'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { requireTeamSharing } from '../access/caller-gates'
 import { withHostCloudClient } from './bots-slack'

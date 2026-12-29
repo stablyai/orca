@@ -2,7 +2,7 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import {
   PeerMailRelayPayload,
   PeerMailReturnParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   clientEnvironmentParts,
   isClientEnvironment

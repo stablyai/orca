@@ -73,7 +73,7 @@ export function parsePluginGitInstallInput(input: string): PluginGitInstallInput
     return { ok: false, reason: parsed.reason }
   }
   // Why the page ref wins: a copied page link can carry an unrelated anchor such as #readme.
-  const ref = parsed.ref || fragment
+  const ref = parsed.ref || (isGitHubFileTabAnchor(value, fragment) ? '' : fragment)
   // Why both: a URL the lockfile refuses would fail only after the download.
   if (!isSafePluginGitUrl(parsed.url) || !isAllowedPluginGitUrl(parsed.url)) {
     return { ok: false, reason: 'invalid-git-url' }
@@ -82,6 +82,15 @@ export function parsePluginGitInstallInput(input: string): PluginGitInstallInput
     return { ok: false, reason: 'invalid-git-ref' }
   }
   return { ok: true, url: parsed.url, ref }
+}
+
+const GITHUB_FILE_TAB =
+  /^https:\/\/(?:www\.)?github\.com\/[^?]*\?(?:.*&)?tab=([\w.-]+-ov-file)(?:&|$)/i
+
+/** The anchor GitHub adds with a file tab, `?tab=readme-ov-file#readme`, which names no version. */
+function isGitHubFileTabAnchor(pageUrl: string, fragment: string): boolean {
+  const tab = GITHUB_FILE_TAB.exec(pageUrl)?.[1]
+  return tab !== undefined && (fragment === tab || `${fragment}-ov-file` === tab)
 }
 
 function parseUrlInput(

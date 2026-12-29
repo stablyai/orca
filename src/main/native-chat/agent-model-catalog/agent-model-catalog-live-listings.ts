@@ -148,6 +148,8 @@ export function createAgentModelCatalogLiveListings(
       if (
         !record ||
         !deps.drivesRecord(record) ||
+        // DSH can retain a workspace's earlier .env. Only discovery can populate its shared list.
+        record.provider === 'dsh' ||
         record.provider === 'pi' ||
         independentAgentModelCatalog(record.provider)
       ) {

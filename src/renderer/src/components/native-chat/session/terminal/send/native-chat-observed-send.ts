@@ -1,4 +1,5 @@
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
 import { enqueueNativeChatPtySend } from './native-chat-pty-send-queue'
 import {
   clearConfirmDurationMs,
@@ -8,7 +9,8 @@ import {
 } from './native-chat-input-clear'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 
-/** `afterPasteOf`: hold this write (Enter) until the input line shows that pasted message. */
+/** `afterPasteOf`: this write submits that pasted message. It waits until the input line shows the
+ *  message, then sends the agent's own submit key in place of Enter. */
 export type NativeChatObservedWrite = {
   data: string
   delayBeforeMs: number
@@ -34,6 +36,9 @@ export function sendNativeChatObservedWrites(
       let reportedUnconfirmed = false
       let acknowledged = true
       let lineWasEmpty = false
+      const submitInput = writes.some((write) => write.afterPasteOf !== undefined)
+        ? readRuntimePtySubmitInput(ptyId, options.owner)
+        : null
       const whenReady = (write: NativeChatObservedWrite, send: () => void): void =>
         write.afterPasteOf !== undefined
           ? afterNativeChatPasteLands({
@@ -61,12 +66,13 @@ export function sendNativeChatObservedWrites(
           }
           return
         }
-        const send = (): void => {
-          if (isCancelled()) {
+        const send = async (): Promise<void> => {
+          const data = write.afterPasteOf === undefined ? write.data : await submitInput
+          if (data === null || isCancelled()) {
             return
           }
           markWriteStarted()
-          void sendRuntimePtyInputVerified(ptyId, write.data, 'driving', {
+          void sendRuntimePtyInputVerified(ptyId, data, 'driving', {
             ...writeOptions,
             isCancelled,
             onAdmitted:

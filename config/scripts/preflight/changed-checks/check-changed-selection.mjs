@@ -55,6 +55,7 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
 const RATCHET_INPUTS = {
   'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
+  'check-compat-tag-ratchet.mjs': ['src/', 'mobile/', 'cloud/'],
   'check-daemon-blocking-call-ratchet.mjs': ['src/main/'],
   'check-e2e-typecheck-ratchet.mjs': ['tests/', 'config/tsconfig.e2e.json'],
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
@@ -474,6 +475,7 @@ const MAIN_BLOCKING_RATCHET_SCRIPTS = [
 ]
 
 const FILE_COUNT_RATCHETS = [
+  'check-daemon-blocking-call-ratchet.mjs',
   'check-layout-writer-ratchets.mjs',
   'check-render-path-translate-ratchet.mjs'
 ]

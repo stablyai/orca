@@ -94,7 +94,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         size: { cols: 120, rows: 40 }
       })
       try {
-        await runtime.listTerminals()
+        await runtime.parts.queries.listTerminals()
         runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 1)
         await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(4_000)
@@ -134,7 +134,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       size: { cols: 120, rows: 40 }
     })
     try {
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 1)
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
@@ -190,7 +190,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
     })
     try {
       await registerSecondPane(runtime)
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       runtime.parts.ingestion.onPtyData(PTY_ID, composer('agy'), 1)
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       runtime.parts.ingestion.onPtyData(

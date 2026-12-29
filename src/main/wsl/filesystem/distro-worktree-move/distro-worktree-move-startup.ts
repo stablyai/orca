@@ -13,7 +13,12 @@ import {
   wslDriveUncConversionStores,
   type WslDriveUncConversionStore
 } from '../wsl-drive-unc-conversion-stores'
-import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
+import { applyWslDriveUncWorktreeLinks, type WorktreeLinkIo } from '../wsl-drive-unc-worktree-links'
+import {
+  alignWslDriveProjectLineEndings,
+  LineEndingsNotSetError,
+  type WindowsGitRunner
+} from '../wsl-drive-project-windows-git'
 import {
   listDistroWorktreeMoves,
   writeDistroWorktreeMove,
@@ -62,7 +67,11 @@ export async function runPendingDistroWorktreeMoves(paths: StartupPaths): Promis
 }
 
 export async function finishDistroWorktreeMoves(
-  deps: StartupPaths & { git: WindowsGitRunner; stores: readonly WslDriveUncConversionStore[] }
+  deps: StartupPaths & {
+    git: WindowsGitRunner
+    stores: readonly WslDriveUncConversionStore[]
+    worktreeLinkIo?: WorktreeLinkIo
+  }
 ): Promise<void> {
   await settleDistroWorktreeMoves(deps, deps.profileId)
   for (const move of listDistroWorktreeMoves(deps.userDataPath)) {
@@ -79,6 +88,34 @@ export async function finishDistroWorktreeMoves(
       await followBranch(deps, move)
     } catch (error) {
       console.warn('[distro-worktree-move] Saved state can not follow yet:', errorMessage(error))
+    }
+  }
+}
+
+/** 'failed' is what the notice tells; the move itself goes on. */
+async function writeLineEndings(
+  git: WindowsGitRunner,
+  { lineEndings, projectId }: DistroWorktreeMove,
+  { state }: DistroWorktreesRekey
+): Promise<Pick<DistroWorktreeMove, 'lineEndings' | 'lineEndingsNotSetIn'>> {
+  if (lineEndings !== 'asked') {
+    return { lineEndings: undefined }
+  }
+  try {
+    await alignWslDriveProjectLineEndings(
+      {
+        getProjects: () => state.projects,
+        getRepos: () => state.repos,
+        runWindowsGit: git
+      },
+      projectId
+    )
+    return { lineEndings: undefined }
+  } catch (error) {
+    console.warn('[distro-worktree-move] Could not align line endings:', errorMessage(error))
+    return {
+      lineEndings: 'failed',
+      ...(error instanceof LineEndingsNotSetError && { lineEndingsNotSetIn: error.repoPaths })
     }
   }
 }
@@ -115,7 +152,10 @@ async function followBranch(
           worktreeIds: [...new Map([...move.worktreeIds, ...ids])]
         })
     )
-    update({ phase: 'profile-rewritten' })
+    // One it can't write now, such as on a missing drive, is left to Repair in the project's settings.
+    await applyWslDriveUncWorktreeLinks(move.driveLinks ?? [], deps.worktreeLinkIo)
+    const lineEndings = rekeyed ? await writeLineEndings(deps.git, move, rekeyed) : {}
+    update({ phase: 'profile-rewritten', lineEndings: undefined, ...lineEndings })
   }
   const failed = await runRekeyStores(
     deps,

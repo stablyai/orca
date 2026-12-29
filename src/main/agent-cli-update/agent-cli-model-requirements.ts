@@ -1,13 +1,13 @@
 // The CLI version each model on Orca's list needs, read from Orca's repo at most hourly.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type {
   AgentCliModelRequirement,
   AgentCliUpdateAgent
-} from '../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import bundled from './agent-cli-model-requirements.json'
 import { createAgentCliCachedLookup } from './agent-cli-cached-lookup'
 

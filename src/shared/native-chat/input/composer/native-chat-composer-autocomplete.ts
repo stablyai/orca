@@ -9,6 +9,7 @@ import type {
 import {
   buildNativeChatPickerItems,
   type NativeChatPickerItem,
+  type ScannedPickerSkill,
   type NativeChatSkillDiscoverySnapshot
 } from './native-chat-picker-items'
 import {
@@ -177,16 +178,19 @@ function deriveSlashAutocomplete(
   }
 }
 
-/** Scanned names take the agent's prefix so they match the names its session reports. */
+/** Match the invocation names used in the agent's session report. */
 export function nativeChatPickerScannedSkills(
   profile: NativeChatAgentProfile | null,
   skills: readonly DiscoveredSkill[]
-): readonly DiscoveredSkill[] {
+): readonly ScannedPickerSkill[] {
   if (!profile) {
     return []
   }
   const namePrefix = profile.skillNamePrefix ?? ''
   return skills.map((skill) => {
+    if (skill.invocationName) {
+      return { ...skill, name: skill.invocationName, displayName: skill.name }
+    }
     const name = `${namePrefix}${pluginSkillName(skill) ?? skill.name}`
     return name === skill.name ? skill : { ...skill, name }
   })
@@ -302,6 +306,14 @@ export function mentionLead(draft: string, from: number): string {
   return from > 0 && !/\s/.test(draft[from - 1]) ? ' ' : ''
 }
 
+export function spacedMention(token: string): string {
+  return token.endsWith('\t') ? token : `${token} `
+}
+
+export function mentionReplaceEnd(draft: string, to: number, token: string): number {
+  return draft[to] === ' ' || (token.endsWith('\t') && draft[to] === '\t') ? to + 1 : to
+}
+
 /** Puts a picked reference over `draft[from, to)`, after its `mentionLead`. */
 export function replaceMentionRange(
   draft: string,
@@ -309,8 +321,8 @@ export function replaceMentionRange(
   to: number,
   token: string
 ): { draft: string; caret: number } {
-  const before = `${draft.slice(0, from)}${mentionLead(draft, from)}${token} `
-  return { draft: before + draft.slice(to).replace(/^ /, ''), caret: before.length }
+  const before = `${draft.slice(0, from)}${mentionLead(draft, from)}${spacedMention(token)}`
+  return { draft: before + draft.slice(mentionReplaceEnd(draft, to, token)), caret: before.length }
 }
 
 export function applyMentionSuggestion(

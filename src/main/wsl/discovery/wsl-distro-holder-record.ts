@@ -5,8 +5,8 @@ import {
   removeStaleDurableWriteTempFiles,
   writeFileDurable
 } from '../../filesystem/durable-file-write'
-import { isPositiveSafeInteger } from '../../../shared/validation/positive-safe-integer'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isPositiveSafeInteger } from '#shared/validation/positive-safe-integer'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 /** Per-distro record intentionally survives Orca quit so the next launch can re-adopt the surviving holder. */
 export type WslDistroHolderRecord = {

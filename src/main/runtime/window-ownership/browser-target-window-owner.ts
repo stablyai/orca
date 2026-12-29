@@ -1,22 +1,23 @@
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { personWorkspacePartition } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-claims'
+import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type { BrowserOwnerWindowTarget } from '../browser/commands/browser-command-contracts'
+import type { SessionTabListsPart } from '../session-tabs/publication/session-tab-lists-part'
 import type { WorkspaceLayouts } from '../workspace-layout/workspace-layouts-contract'
 import type { WindowOwnershipService } from './window-ownership'
 
@@ -32,10 +33,9 @@ export type BrowserTargetWindowOwnerRuntime = {
   >
   readonly parts: {
     readonly layout: Pick<WorkspaceLayouts, 'remoteServerLayouts' | 'workspaceLayoutReads'>
+    readonly tabs: Pick<SessionTabListsPart, 'findWorkspaceForBrowserPage' | 'findWorkspaceForTab'>
   }
   resolveWorkspaceIdentity(worktreeId: string, hostHint?: ExecutionHostId | null): WorkspaceIdentity
-  findWorkspaceForBrowserPage(browserPageId: string): WorkspaceIdentity | null
-  findWorkspaceForTab(tabId: string): WorkspaceIdentity | null
 }
 
 type OwnershipRef = BrowserTargetWindowOwnerRuntime['windowOwnership']
@@ -170,7 +170,7 @@ export function resolveBrowserTargetOwnerWindowKey(
   if (pageId) {
     const ws = resolveScoped(
       (l) => l.browserTabs?.some((t) => t.id === pageId || t.pageIds?.includes(pageId)) === true,
-      () => runtime.findWorkspaceForBrowserPage(pageId)
+      () => runtime.parts.tabs.findWorkspaceForBrowserPage(pageId)
     )
     if (ws) {
       return groups.ownerOfBrowserPage(ws, pageId)
@@ -179,7 +179,7 @@ export function resolveBrowserTargetOwnerWindowKey(
   if (tabId) {
     const ws = resolveScoped(
       (l) => l.tabs.some((t) => t.id === tabId),
-      () => runtime.findWorkspaceForTab(tabId)
+      () => runtime.parts.tabs.findWorkspaceForTab(tabId)
     )
     if (ws) {
       return groups.ownerOfTab(ws, tabId)

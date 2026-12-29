@@ -110,6 +110,7 @@ export function NativeChatWorkingStatus({
       <NativeChatTimelineRightSlot
         kind="chevron"
         open={expanded}
+        revealOnHover={false}
         className="ms-0 size-3.5 text-current group-hover/timeline-row:text-current"
       />
     ) : null
@@ -187,7 +188,7 @@ export function NativeChatWorkingStatus({
     >
       {line}
       {actions ? (
-        <div className="col-start-2 row-start-1 flex items-center gap-1 @[18em]/turn:pl-2">
+        <div className="col-start-2 row-start-1 flex items-center gap-1 self-start @[18em]/turn:pl-2">
           {actions}
         </div>
       ) : null}

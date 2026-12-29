@@ -2,27 +2,28 @@
 import type { DistroWorktreeMovePlan } from '#shared/wsl-move/distro-worktree-move-types'
 import type {
   WslDriveProjectBlocker,
-  WslDriveProjectPreview
+  WslDriveProjectPreview,
+  WslDriveProjectTarget
 } from '#shared/wsl-move/wsl-drive-project-types'
+import { looksInDistro, withoutRepair, withoutWorktrees } from './wsl-worktrees-in-distro'
 
 export type WslDriveProjectCheck = {
   preview: WslDriveProjectPreview
-  /** Blockers besides the workspaces in the distro, which `worktreeMoves` speaks for. */
+  /** Blockers besides the workspaces `worktreeMoves` speaks for. */
   otherBlockers: WslDriveProjectBlocker[]
   worktreeMoves: DistroWorktreeMovePlan | null
 }
 
-// Only a guess where the distro mounts drives; a running distro gives the real answer.
-const looksInDistro = (path: string): boolean => !/^\/mnt\/[a-z](\/|$)/i.test(path)
-
 /** `startDistro`: the user asked for it; the look itself never starts one. */
 export async function checkWslDriveProject(
   projectId: string,
-  startDistro: boolean
+  startDistro: boolean,
+  { target, runsWindowsGit }: { target: WslDriveProjectTarget; runsWindowsGit: boolean }
 ): Promise<WslDriveProjectCheck> {
-  const preview = await window.api.wslDriveProject.preview(projectId)
+  const preview = await window.api.wslDriveProject.preview(projectId, target)
   const isAsked = preview.blockers.some(
-    (blocker) => blocker.kind === 'wsl-authored-worktrees' && blocker.paths.some(looksInDistro)
+    (blocker) =>
+      blocker.kind === 'wsl-authored-worktrees' && blocker.paths.some(looksInDistro(projectId))
   )
   const plan = isAsked
     ? await window.api.wslDriveProject.checkWorktreeMoves({ projectId, startDistro })
@@ -37,17 +38,14 @@ export async function checkWslDriveProject(
   const inDistro =
     plan.outcome === 'checked'
       ? (path: string) => plan.worktrees.some((worktree) => worktree.path === path)
-      : looksInDistro
+      : looksInDistro(projectId)
   return {
     preview,
-    otherBlockers: preview.blockers.flatMap((blocker): WslDriveProjectBlocker[] => {
-      if (blocker.kind !== 'wsl-authored-worktrees') {
-        // The card says it itself.
-        return plan.outcome === blocker.kind ? [] : [blocker]
-      }
-      const paths = blocker.paths.filter((path) => !inDistro(path))
-      return paths.length > 0 ? [{ ...blocker, paths }] : []
-    }),
+    // The card says its own outcome. On WSL Git, the move also takes those on a drive.
+    otherBlockers: (runsWindowsGit
+      ? withoutWorktrees(preview.blockers, inDistro)
+      : withoutRepair(preview.blockers)
+    ).filter((blocker) => blocker.kind !== plan.outcome),
     worktreeMoves: plan
   }
 }

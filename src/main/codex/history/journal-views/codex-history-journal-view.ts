@@ -1,8 +1,8 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
-import type { AgentJournalPosition } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnLifecycle } from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
+import type { AgentJournalPosition } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   captureHistoryCatchUpView,
   type HistoryCatchUpJournalView

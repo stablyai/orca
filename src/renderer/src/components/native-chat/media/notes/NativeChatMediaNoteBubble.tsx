@@ -18,8 +18,8 @@ type BubbleProps = {
   /** Where the picture is, and the window's size: the box moves with them. */
   view: { scale: number; offset: { x: number; y: number } } | null
   viewport: { width: number; height: number } | null
-  /** Focus goes back to the media once the note closes. */
-  onClosed: () => void
+  /** Focus goes to the saved note's number, or to the media once the note is gone. */
+  onClosed: (id?: string) => void
 }
 
 /** The open note, but never over a playing video or in a captured frame. */
@@ -51,12 +51,12 @@ function NoteBubble({
   const adding = editor.pending?.id === note.id
   const bubble = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
-  const { mark, number } = note
+  const { number } = note
   useLayoutEffect(() => {
     if (bubble.current) {
-      placeNativeChatNoteBox(bubble.current, mark)
+      placeNativeChatNoteBox(bubble.current, note)
     }
-  }, [editor, mark, view, viewport])
+  }, [editor, note, view, viewport])
   useEffect(() => {
     const text = field.current
     if (text) {
@@ -67,7 +67,7 @@ function NoteBubble({
   const canSave = editor.draftText.trim() !== ''
   const save = (): void => {
     if (canSave && editor.commit()) {
-      onClosed()
+      onClosed(note.id)
     }
   }
   // Undo brings the note back, with its words as they were typed.
@@ -88,6 +88,7 @@ function NoteBubble({
   return (
     <div
       ref={bubble}
+      data-native-chat-note-box=""
       role="group"
       aria-label={heading}
       className="absolute z-30 flex w-[260px] max-w-[calc(100%-1.5rem)] flex-wrap items-end justify-end gap-1.5 rounded-xl border border-media-paper-border bg-media-paper p-2 text-media-paper-foreground shadow-floating"
@@ -165,7 +166,7 @@ export function NativeChatMediaReadNote({
   useLayoutEffect(() => {
     const box = bubble.current
     if (box) {
-      placeNativeChatNoteBox(box, note.mark)
+      placeNativeChatNoteBox(box, note)
       const words = box.firstElementChild
       box.toggleAttribute('data-more', Boolean(words && words.scrollHeight > words.clientHeight))
     }

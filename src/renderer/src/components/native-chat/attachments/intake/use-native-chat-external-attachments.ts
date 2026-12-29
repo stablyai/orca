@@ -217,11 +217,21 @@ export function useNativeChatExternalAttachments({
         draftScopeKey && !draftScopeKey.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX)
           ? wslChatAccess(owner, capturedWorktreeId)
           : null
+      const sameOwner = (): boolean => {
+        const current = resolveAttachmentOwner()
+        // A file picked during launch can finish reading after the same chat opens.
+        if (owner.kind === 'local' && owner.stagingScope && current.kind === 'runtime-session') {
+          return (
+            owner.stagingScope === draftScopeKey && owner.structuredSessionId === current.sessionId
+          )
+        }
+        return nativeChatAttachmentOwnerUnchanged(owner, current)
+      }
       const ownerStillCurrent = (): boolean =>
         (destination ? destination.active : destinationIsCurrent()) &&
         isSameComposerWorkspace(capturedWorkspace, workspaceRef.current) &&
         capturedWorktreeId === currentWorktreeId() &&
-        nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner())
+        sameOwner()
       const refusal = (count: number): string | null => {
         if (destination ? !destination.active : !destinationIsCurrent()) {
           return nativeChatAttachmentOwnerChangedNotice()
@@ -336,6 +346,9 @@ export function useNativeChatExternalAttachments({
           return
         }
         const reserved = reserveNativeChatAttachmentChips(chips, paths, serverOwned, insertion)
+        if (reserved.length === 1) {
+          dropOptions?.onImageReserved?.(reserved[0].chipId)
+        }
         if (reserved.length && options?.focus !== false) {
           insertion?.focusIfUnchanged()
         }

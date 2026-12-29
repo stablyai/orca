@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
-import { buildWindowsDispatchBriefPointer } from '../../../../shared/orchestration/workers/dispatch-brief-pointer'
+import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '#shared/orchestration/workers/orca-dispatch-status-prompt'
+import { buildWindowsDispatchBriefPointer } from '#shared/orchestration/workers/dispatch-brief-pointer'
 import { sendAgentTurn, type TerminalTurn } from '../../orchestration/turn-delivery/send-agent-turn'
 
 const PTY = 'pty-claude'
@@ -68,7 +68,7 @@ async function sendBrief(
   await screens.headlessTerminals.get(PTY)!.writeChain
   const send = sendAgentTurn({
     kind: 'terminal',
-    runtime,
+    input: runtime.parts.input,
     handle,
     turn: { purpose, body, operationId: 'req-1' },
     withholdSubmitOnDialog,

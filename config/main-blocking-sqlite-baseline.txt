@@ -46,7 +46,7 @@
 2 src/main/persistence/profile-state/automation-runs/profile-state-automation-runs.ts
 4 src/main/persistence/profile-state/database/profile-state-database-snapshot.ts
 5 src/main/persistence/profile-state/database/profile-state-database-validation.ts
-12 src/main/persistence/profile-state/database/profile-state-database.ts
+13 src/main/persistence/profile-state/database/profile-state-database.ts # +1: zero-row write probe on retry open after SQLITE_READONLY (never runs on healthy opens)
 3 src/main/persistence/profile-state/database/profile-state-read-snapshot.ts
 4 src/main/persistence/profile-state/database/profile-state-revision.ts
 3 src/main/persistence/profile-state/database/profile-state-write-transaction.ts
@@ -97,7 +97,7 @@
 14 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
 22 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-links-by-id.ts
-14 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
+12 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-presentation.ts
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-progress.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-starters.ts

@@ -1,7 +1,7 @@
 // Allows a chat's own attachment Reads (#53896) where the CLI was not given their folders.
 import { lstat, realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
-import { isAgentSessionAttachmentStorePath } from '../../../../shared/agent-session/agent-session-attachments'
+import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
 import { parseAgentSessionAttachmentStorePath } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'

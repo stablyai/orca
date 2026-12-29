@@ -123,7 +123,11 @@ export function RepositoryWindowsRuntimeSection({
           onMoveResultCleared={() => setNoticeReads((reads) => reads + 1)}
         />
       ) : null}
-      <WslDriveWorktreeMoveNotices key={`${project.id}:${noticeReads}`} projectId={project.id} />
+      <WslDriveWorktreeMoveNotices
+        key={`${project.id}:${noticeReads}`}
+        projectId={project.id}
+        runsWindowsGit={projectRunsWindowsGit(project)}
+      />
       {d1cAvailable && repo ? <WslDriveUncConversionRow repo={repo} /> : null}
     </SearchableSetting>
   )

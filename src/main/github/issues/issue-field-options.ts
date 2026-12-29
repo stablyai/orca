@@ -70,8 +70,8 @@ export async function listLabels(
       .trim()
       .split('\n')
       .filter((l) => l.length > 0)
-  } catch {
-    return []
+  } catch (error) {
+    throw new Error('Failed to load labels', { cause: error })
   } finally {
     release()
   }

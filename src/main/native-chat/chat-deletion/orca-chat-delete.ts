@@ -178,7 +178,7 @@ async function stopChat(
     if (
       host.hasSession(sessionId) ||
       host.tabs.isSessionTabVisible(sessionId) ||
-      runtime.chatTabPeople(sessionId).length > 1
+      runtime.parts.chats.chatTabPeople(sessionId).length > 1
     ) {
       if (record.provider === 'codex') {
         const rootThreadIds = codexRootThreadIds(host.deps.store.getRecord(sessionId) ?? record)

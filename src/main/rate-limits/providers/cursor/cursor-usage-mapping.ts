@@ -1,14 +1,14 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   CURSOR_MODELS_BUCKET_NAME,
   CURSOR_ON_DEMAND_BUCKET_NAME,
   CURSOR_OTHER_MODELS_BUCKET_NAME
-} from '../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+} from '#shared/agent-usage/rate-limits/cursor-usage-buckets'
 import type {
   RateLimitBucket,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { parseUsageNumber } from '../usage-number'
 
 const MONTHLY_WINDOW_MINUTES = 43_200

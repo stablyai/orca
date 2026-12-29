@@ -1,9 +1,6 @@
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type {
-  CrossStoreInferredSource,
-  CrossStoreParentRef
-} from '../../shared/worktree/lineage-types'
+import type { CrossStoreParentRef } from '../../shared/worktree/lineage-types'
 import type { WorkspaceBotOwner } from '../../shared/worktree/types'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
@@ -162,14 +159,7 @@ async function inferCallerCrossStoreParent(
       return notNested(`${serverLabel(client)} needs an Orca update to nest across machines.`)
     }
     const resolved = (
-      await local.call<
-        | {
-            parent: CrossStoreParentRef
-            source: CrossStoreInferredSource
-            botOwner?: WorkspaceBotOwner
-          }
-        | { reason: string }
-      >(
+      await local.call(
         'worktree.resolveCallerParent',
         {
           ...context,
@@ -204,16 +194,10 @@ async function resolveRemoteExplicitParentBotOwner(
   }
   const ms = CALLER_PARENT_INFERENCE_BUDGET_MS
   const local = new RuntimeClient(client.userDataPath, ms, null, null)
-  const resolved = await local
-    .call<{ parent: CrossStoreParentRef; botOwner?: WorkspaceBotOwner } | { reason: string }>(
-      'worktree.resolveCallerParent',
-      ctx,
-      { timeoutMs: ms }
-    )
-    .then(
-      (res) => res.result,
-      () => null
-    )
+  const resolved = await local.call('worktree.resolveCallerParent', ctx, { timeoutMs: ms }).then(
+    (res) => res.result,
+    () => null
+  )
   if (!resolved || 'reason' in resolved || !resolved.botOwner) {
     return undefined
   }
@@ -241,16 +225,10 @@ async function resolveRemoteNoParentBotOwner(
   }
   const ms = CALLER_PARENT_INFERENCE_BUDGET_MS
   const local = new RuntimeClient(client.userDataPath, ms, null, null)
-  const r = await local
-    .call<{ botOwner?: WorkspaceBotOwner } | { reason: string }>(
-      'worktree.resolveCallerParent',
-      ctx,
-      { timeoutMs: ms }
-    )
-    .then(
-      (res) => res.result,
-      () => null
-    )
+  const r = await local.call('worktree.resolveCallerParent', ctx, { timeoutMs: ms }).then(
+    (res) => res.result,
+    () => null
+  )
   if (!r || 'reason' in r || !r.botOwner) {
     return {}
   }

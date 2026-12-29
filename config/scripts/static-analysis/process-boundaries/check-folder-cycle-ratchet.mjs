@@ -6,6 +6,7 @@ import {
   isProductTypeScriptPath,
   readTrackedSources
 } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { commentSpans } from '../ratchet-baseline/strip-comments.mjs'
 import { isTestOnlySourcePath } from './test-only-source-path.mjs'
 
 // Two folders that import each other cannot be read, tested or moved apart.
@@ -32,20 +33,42 @@ function isCheckedSource(file) {
   )
 }
 
+/** Never false inside a comment, but may be true outside one: a glob or URL in a string looks the same. */
+function mayBeInComment(text, index) {
+  const lineStart = text.lastIndexOf('\n', index) + 1
+  const blockStart = text.lastIndexOf('/*', index)
+  return (
+    text.slice(lineStart, index).includes('//') ||
+    (blockStart !== -1 && !text.slice(blockStart + 2, index).includes('*/'))
+  )
+}
+
+/** What a file imports from other folders of its tree, as `{ edge, specifier, index }`. */
+function findFolderImports(file, text, { folder }) {
+  const from = folder.exec(file)?.[1]
+  if (!from) {
+    return []
+  }
+  const imports = [...text.matchAll(IMPORT)].flatMap(({ index, 2: specifier }) => {
+    const to = folder.exec(`${sourceImportPath(file, specifier) ?? ''}/index`)?.[1]
+    return to && to !== from ? [{ edge: `${from} -> ${to}`, specifier, index }] : []
+  })
+  // Only a parse tells for sure, and parsing every file would make this check several times slower.
+  if (!imports.some(({ index }) => mayBeInComment(text, index))) {
+    return imports
+  }
+  const comments = commentSpans(text, file)
+  return imports.filter(
+    ({ index }) => !comments.some(({ start, end }) => start <= index && index < end)
+  )
+}
+
 /** `{ 'bots -> git': ['src/main/bots/x.ts imports ../git/y', ...] }` for each folder of a tree that imports another. */
-function collectFolderImports(sources, { folder }) {
+function collectFolderImports(sources, tree) {
   const imports = new Map()
   for (const [file, text] of sources) {
-    const from = folder.exec(file)?.[1]
-    if (!from) {
-      continue
-    }
-    for (const [, , specifier] of text.matchAll(IMPORT)) {
-      const to = folder.exec(`${sourceImportPath(file, specifier) ?? ''}/index`)?.[1]
-      if (to && to !== from) {
-        const edge = `${from} -> ${to}`
-        imports.set(edge, [...(imports.get(edge) ?? []), `${file} imports ${specifier}`])
-      }
+    for (const { edge, specifier } of findFolderImports(file, text, tree)) {
+      imports.set(edge, [...(imports.get(edge) ?? []), `${file} imports ${specifier}`])
     }
   }
   return imports

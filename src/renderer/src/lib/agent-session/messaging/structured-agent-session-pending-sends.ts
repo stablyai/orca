@@ -37,6 +37,8 @@ export type StructuredAgentSessionPendingSend = {
   afterSequence?: number
   /** Its request went out, so it may have reached the host. */
   issued: boolean
+  /** The chat owns this input until it is issued. Launch reservations have their own recovery. */
+  returnOnPageHide?: true
   /** A sender outside the chat keeps its own copy, so nothing goes to the chat's composer. */
   callerKeepsText?: true
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */

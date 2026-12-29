@@ -4,6 +4,7 @@ import {
   findDunderEnd,
   indexCodeSpans,
   matchAngleToken,
+  matchDelimiters,
   resolveDelimiters,
   type InlineToken
 } from './markdown-plain-delimiters'
@@ -121,13 +122,39 @@ function headingMarkEnd(text: string, index: number): number {
   return end
 }
 
-export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string>, depth = 0) {
-  if (!source) {
-    return ''
+export function stripInlineMarkdown(
+  source: string,
+  refDefs?: ReadonlySet<string>,
+  depth = 0
+): string {
+  return source ? resolveDelimiters(inlineTokens(source, refDefs, depth)) : ''
+}
+
+/** End of the outermost code or emphasis span crossing a proposed cut, or zero. */
+export function inlineMarkdownSpanEnd(source: string, cut: number): number {
+  const spans = indexCodeSpans(source)
+  let codeEnd = 0
+  for (const [start, end] of spans) {
+    if (start >= cut) {
+      break
+    }
+    if (end > cut) {
+      codeEnd = end
+    }
   }
+  const emphasisEnd = matchDelimiters(inlineTokens(source, undefined, 0, spans), cut)
+  return Math.max(codeEnd, emphasisEnd)
+}
+
+function inlineTokens(
+  source: string,
+  refDefs?: ReadonlySet<string>,
+  depth = 0,
+  spans?: ReadonlyMap<number, number>
+): InlineToken[] {
   // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
   const text = source.includes('\n') ? source.split('\n').join(' ') : source
-  const codeSpans = indexCodeSpans(text)
+  const codeSpans = spans ?? indexCodeSpans(text)
   const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
   const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
   const { closeBracket } = links
@@ -222,7 +249,7 @@ export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string
     tokens.push(ch)
     index += 1
   }
-  return resolveDelimiters(tokens)
+  return tokens
 }
 
 function trimTrailingEmphasisMarks(value: string): string {

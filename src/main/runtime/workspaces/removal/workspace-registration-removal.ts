@@ -37,6 +37,7 @@ import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
 import { teardownStops } from './owned-session-teardown-policy'
+import type { RuntimeWorkspaces } from '../runtime-workspaces-contract'
 import type { WorkspaceRemoval } from './workspace-removal-contract'
 import type { BeforeCallerStop } from './reply-before-caller-stop'
 
@@ -45,13 +46,13 @@ export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
     OrcaRuntimeService,
     | 'getLocalProvider'
     | 'onPtyStopped'
-    | 'clearOptimisticReconcileToken'
     | 'invalidateResolvedWorktreeCache'
     | 'invalidateWorktreeScanCacheForRepo'
   > & {
     parts: {
       commands: Pick<RuntimeCommands, 'acquireFileWatcherRemoval'>
       events: Pick<RuntimeEvents, 'notifyWorktreesChanged'>
+      workspaces: Pick<RuntimeWorkspaces, 'clearOptimisticReconcileToken'>
     }
   }
 
@@ -133,7 +134,7 @@ export async function removeOrphanOrFolderWorktree({
         .then((gate) => gate.finish(false))
         .catch(() => {})
     }
-    runtime.clearOptimisticReconcileToken(removalTarget.id)
+    runtime.parts.workspaces.clearOptimisticReconcileToken(removalTarget.id)
     await removal.removeWorktreeMetadataAndHistory(
       store,
       removalTarget.id,

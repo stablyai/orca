@@ -1,6 +1,6 @@
 import { lstat, readlink, realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
 import { isCaseVariantGitAttributesPath, isGitAttributesPath } from './git-checkpoint-lfs-filters'
 import {
@@ -10,7 +10,7 @@ import {
   toHostFsPath
 } from './git-checkpoint-path-containment'
 import { resolveCheckpointGitCommonDir } from './git-checkpoint-repo-probe'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export const MAX_SYMLINK_EXPANSIONS = 40
 const PATH_SEP_RE = process.platform === 'win32' ? /[\\/]+/ : /\/+/

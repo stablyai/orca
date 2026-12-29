@@ -1,10 +1,7 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
-import { normalizeTagToVersion } from '../../../../shared/updater/release-channel'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
 import {
   claimReadyMacDaemonCopy,
   describeMacDaemonCopy,

@@ -6,7 +6,7 @@ import {
   PluginShotEditorParams,
   PluginShotParams,
   PluginShotReplayParams
-} from '../../../../../shared/rpc-contract/plugins/plugins-params'
+} from '#shared/rpc-contract/plugins/plugins-params'
 
 import { resolvePluginViewForRpc, setPluginViewForRpc } from './plugin-rpc-slots'
 

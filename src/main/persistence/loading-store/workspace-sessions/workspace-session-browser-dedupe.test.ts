@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../shared/workspace-session/workspace-session-browser-dedupe'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { dedupeWorkspaceSessionBrowserWorkspaces } from '#shared/workspace-session/workspace-session-browser-dedupe'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { parseWorkspaceSessionsByHostId } from './workspace-session-partitions'
 
 const WT = 'folder:555ad402-d19d-41c0-8bd5-f440de57d16b'

@@ -81,7 +81,7 @@ export function readTerminalPromptBindingHash(
   handle: string
 ): string | null {
   try {
-    return hashCanonical(runtime.getTerminalPromptRequestBinding(handle))
+    return hashCanonical(runtime.parts.input.getTerminalPromptRequestBinding(handle))
   } catch {
     return null
   }

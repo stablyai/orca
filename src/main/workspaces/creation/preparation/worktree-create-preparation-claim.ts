@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { worktreeBaseRefFamily } from '../../../../shared/worktree/base-refs/base-ref'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { worktreeBaseRefFamily } from '#shared/worktree/base-refs/base-ref'
 import {
   WORKTREE_CREATE_PREPARATION_DIRECTORY,
   createWorktreePreparationLockReason
-} from '../../../../shared/worktree/creation/create-preparation'
-import type { PreparedCheckoutMissReason } from '../../../../shared/worktree/creation/create-timing-vocabulary'
+} from '#shared/worktree/creation/create-preparation'
+import type { PreparedCheckoutMissReason } from '#shared/worktree/creation/create-timing-vocabulary'
 import type { AddWorktreeOptions } from '../../../git/worktrees/worktree-operation-options'
 import type { WorktreePreparationOperation } from '../../../git/worktrees/creation/worktree-preparation-operation'
 import type { PreparationActivity } from './worktree-create-preparation-activity'

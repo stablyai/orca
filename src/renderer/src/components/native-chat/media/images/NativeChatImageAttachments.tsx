@@ -398,8 +398,8 @@ export function NativeChatImageAttachments({
         <NativeChatImageTile
           key={key}
           viewed={viewed}
-          className={viewed ? 'h-40 w-56 max-w-full' : undefined}
-          imageClassName={viewed ? 'size-full object-contain' : undefined}
+          className={viewed ? 'mb-5 h-40 min-w-0 max-w-56 shrink grow basis-40' : undefined}
+          imageClassName="size-full object-contain"
           preview={{ key, register }}
           block={image}
           runtimeContext={contextOf(image)}

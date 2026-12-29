@@ -70,7 +70,7 @@ export function registerAgentHookHandlers(
       ownsPty: createAgentPaneAuthorityOwnership({
         getPtyIdForPaneKey: dependencies.getPtyIdForPaneKey,
         getRuntimeTerminalHandleForPaneKey: (paneKey) =>
-          runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
+          runtime?.parts.agents.getAgentStatusTerminalHandleForPaneKey(paneKey)
       })
     },
     ipc

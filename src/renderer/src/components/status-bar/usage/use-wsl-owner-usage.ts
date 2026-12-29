@@ -22,15 +22,21 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
-import { isSetUpHere, type OwnerUsageState } from './owner-usage-rate-limits'
+import { isFirstReadingPending, isSetUpHere, type OwnerUsageState } from './owner-usage-rate-limits'
 import {
   isChatBillingOnlyPush,
   useWslAntigravityOwnerUsage
 } from './use-wsl-antigravity-owner-usage'
-import { wslOwnerRateLimits, type WslProviderState } from './wsl-owner-rate-limits'
+import {
+  wslOwnerRateLimits,
+  type WslProviderState,
+  type WslReadProvider
+} from './wsl-owner-rate-limits'
 
 // Why: a timer firing a hair early must still find the reading due.
 const EXPIRY_SLACK_MS = 50
+const WSL_READ_PROVIDERS = ['claude', 'codex', 'antigravity', 'copilot', 'grok'] as const
+const NO_PROVIDERS: readonly WslReadProvider[] = []
 
 function isDistroTarget(target: RateLimitRuntimeTarget | undefined, distro: string): boolean {
   return target?.runtime === 'wsl' && target.wslDistro?.toLowerCase() === distro.toLowerCase()
@@ -102,6 +108,8 @@ export function useWslOwnerUsage(
   options?: { includeAntigravity?: boolean }
 ): {
   state: OwnerUsageState | null
+  /** Providers the distro has not answered for yet; the rest are settled. */
+  pendingProviders: readonly ProviderRateLimits['provider'][]
   refresh: (
     displayedAccounts?: readonly RuntimeTargetUsageProvider[],
     refreshProvider?: ProviderRateLimits['provider']
@@ -221,11 +229,15 @@ export function useWslOwnerUsage(
     return () => clearTimeout(timer)
   }, [distro, selection, retryAt])
 
-  const state = useMemo<OwnerUsageState | null>(() => {
+  const { state, pendingProviders } = useMemo<{
+    state: OwnerUsageState | null
+    pendingProviders: readonly WslReadProvider[]
+  }>(() => {
     if (!distro) {
-      return null
+      return { state: null, pendingProviders: NO_PROVIDERS }
     }
-    const providers = {
+    const providers: Partial<Record<WslReadProvider, WslProviderState>> &
+      Record<'claude' | 'codex' | 'antigravity', WslProviderState> = {
       claude:
         claudeOAuthUsageOff && !claudeLive
           ? { kind: 'value' as const, reading: null }
@@ -247,9 +259,18 @@ export function useWslOwnerUsage(
     )
     const copy = { ownerLabel, notShown }
     return {
-      kind: 'remote',
-      ownerLabel,
-      rateLimits: wslOwnerRateLimits(local, distro, providers, copy, t, antigravity.accounts)
+      state: {
+        kind: 'remote',
+        ownerLabel,
+        rateLimits: wslOwnerRateLimits(local, distro, providers, copy, t, antigravity.accounts)
+      },
+      pendingProviders: WSL_READ_PROVIDERS.filter((id) => {
+        const provider = providers[id]
+        return (
+          provider?.kind === 'pending' ||
+          (provider?.kind === 'value' && isFirstReadingPending(provider.reading))
+        )
+      })
     }
   }, [
     distro,
@@ -337,5 +358,5 @@ export function useWslOwnerUsage(
     ]
   )
 
-  return { state, refresh }
+  return { state, pendingProviders, refresh }
 }

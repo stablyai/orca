@@ -12,7 +12,12 @@ import {
   type ClaudeTurnEnd
 } from './claude-turn-lifecycle-item'
 import type { ClaudeCommandTurn } from './claude-command-turn'
-import { createClaudeTurnOpener, type ClaudeTurnSource } from './claude-turn-opening'
+import {
+  createClaudeTurnOpener,
+  mergeClaudeOriginCalls,
+  type ClaudeTurnOrigin,
+  type ClaudeTurnSource
+} from './claude-turn-opening'
 import {
   claudeQuotaTurnEndResolution,
   refineClaudeQuotaTurnEnd
@@ -226,10 +231,23 @@ export class ClaudeOpenTurn {
     frame: Record<string, unknown>,
     source: ClaudeTurnSource | null,
     observedAt: number,
-    origin?: string
+    origin?: ClaudeTurnOrigin
   ): void {
     this.opener.noteOrigin(origin)
     this.opener.ensureOpen(frame, source, observedAt)
+  }
+
+  /** Other work reported while a notice's turn is open, so the reply may answer it too. */
+  addOriginCalls(callIds: readonly string[]): void {
+    const turn = this.current
+    if (!turn?.originTurnItemId) {
+      return
+    }
+    const merged = mergeClaudeOriginCalls(turn.originCallIds, callIds)
+    if (merged.length !== turn.originCallIds?.length) {
+      turn.originCallIds = merged
+      this.publish(turn)
+    }
   }
 
   /** Settle activity and context facts in the same turn revision. */

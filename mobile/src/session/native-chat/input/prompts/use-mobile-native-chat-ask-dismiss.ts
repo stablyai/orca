@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import {
+  claimMobileNativeChatPromptDraft,
   mobileNativeChatPromptDraftKey,
   retireMobileNativeChatPromptDrafts
 } from './mobile-native-chat-prompt-drafts'
@@ -31,7 +32,7 @@ export function useMobileNativeChatAskDismiss(args: {
     [args.ask]
   )
   const dismiss = useMobileNativeChatPromptDismiss({ ...args, kind: 'ask', card })
-  const { observing, scopeKey, sessionId, statusKnown } = args
+  const { observing, scopeKey, sessionId, startedAt, statusKnown } = args
   const { content } = dismiss
   useEffect(() => {
     if (observing && scopeKey !== null && (statusKnown || content !== null)) {
@@ -40,6 +41,14 @@ export function useMobileNativeChatAskDismiss(args: {
       )
     }
   }, [observing, statusKnown, scopeKey, sessionId, content])
+  useEffect(() => {
+    if (observing && scopeKey !== null && content !== null && startedAt !== null) {
+      claimMobileNativeChatPromptDraft(
+        mobileNativeChatPromptDraftKey(scopeKey, sessionId, content),
+        startedAt
+      )
+    }
+  }, [observing, scopeKey, sessionId, content, startedAt])
   return {
     askKey: args.ask?.replyAsMessage
       ? JSON.stringify([args.scopeKey, args.sessionKey, dismiss.content])

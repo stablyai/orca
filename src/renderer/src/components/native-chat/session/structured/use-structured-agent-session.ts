@@ -121,7 +121,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   // Harnesses whose steer cancels the active turn always queue plain follow-ups instead of interrupting.
   const queue = {
     capability: queueCapability,
-    followUpsQueue: queueFollowUps || options.sessionSupport.steerInterrupts,
+    followUpsQueue: queueFollowUps || options.agentSteerInterrupts,
     isWorking,
     stopping: stopControl.stopping,
     session: transportState,

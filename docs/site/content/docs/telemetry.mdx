@@ -11,7 +11,7 @@ This page describes optional product-usage telemetry in packaged Orca desktop bu
 
 - **Pseudonymous identifiers.** Product telemetry uses random installation and session identifiers. Some usage summaries use a pseudonymous conversation identifier. These identifiers can link events from the same installation, session, or conversation, so they are pseudonymous rather than anonymous. Accounts and other hosted features keep their own records.
 - **Content boundaries.** Product telemetry is designed to exclude file contents, prompts, agent responses, terminal output, repo names, branch names, URLs, free-form local paths, and commit messages. This does not describe content you send through an enabled hosted feature or to an AI provider you configure.
-- **Opt-out controls.** `DO_NOT_TRACK=1` or `ORCA_TELEMETRY_DISABLED=1` disables product telemetry for supported launches. You can also turn it off in Settings → Privacy.
+- **Opt-out controls.** `DO_NOT_TRACK=1` or `ORCA_TELEMETRY_DISABLED=1` disables product telemetry for supported launches. You can also turn it off in Settings → Privacy & security.
 
 ## What product telemetry contains
 
@@ -69,11 +69,11 @@ Turning off optional product telemetry does not turn off processing needed for s
 
 Any one of these controls is sufficient to disable product telemetry for the applicable desktop launch. Common CI environment markers, such as `CI`, also disable it:
 
-1. **In the app.** Settings → Privacy → turn "Share anonymous usage data" off. The stored preference persists across launches. Turning it off immediately clears unflushed remote operation counts from memory and discards summaries Orca is holding until the PostHog SDK starts. Orca may send one final event recording the opt-out. Under the standard opt-out behavior, batches the SDK already queued may still be sent, including remote summaries.
+1. **In the app.** Settings → Privacy & security → turn "Share anonymous usage data" off. The stored preference persists across launches. Turning it off immediately clears unflushed remote operation counts from memory and discards summaries Orca is holding until the PostHog SDK starts. Orca may send one final event recording the opt-out. Under the standard opt-out behavior, batches the SDK already queued may still be sent, including remote summaries.
 
 <ImagePlaceholder
   src="/docs/privacy-toggle.png"
-  caption="Settings → Privacy — turn usage-data sharing off to disable product telemetry."
+  caption="Settings → Privacy & security — turn usage-data sharing off to disable product telemetry."
 />
 
 2. **`DO_NOT_TRACK=1`** — disables product telemetry for that launch. Removing it restores your stored preference on the next launch.

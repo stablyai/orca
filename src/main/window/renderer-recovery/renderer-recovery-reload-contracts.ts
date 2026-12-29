@@ -57,7 +57,9 @@ export type RecoveryReload = {
 
 export type RecoveryReloadSeed = Pick<RecoveryReload, 'attempt' | 'details' | 'recentRecoveryCount'>
 /** Breaker escalation has no load attempt, only the crash that exhausted recovery. */
-export type RecoveryPromptSubject = Pick<RecoveryReload, 'details' | 'recentRecoveryCount'>
+export type RecoveryPromptSubject = Pick<RecoveryReload, 'details' | 'recentRecoveryCount'> & {
+  launchState?: () => 'exhausted' | 'recovered' | 'superseded'
+}
 
 export type ReloadWatchdogOptions = {
   /** True when a renderer death has already queued its own recovery, which then owns the next load. */

@@ -128,6 +128,7 @@ function read(
     case 'operation-sent':
     case 'accepted-send-of-row':
     case 'first-submitted-prompt':
+    case 'usage-limited-workflows':
       return readJournalDomainConsumer(scope, operation)
     case 'bot-asks':
       return { kind: operation.kind, asks: readJournalDomainBotAsks(scope, operation.limit) }

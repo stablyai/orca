@@ -7,6 +7,8 @@ import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh
 export type EditingTarget = {
   label: string
   configHost: string
+  /** HostName the picked SSH config alias resolved to; unset when no alias was picked. */
+  configHostname?: string
   host: string
   port: string
   username: string
@@ -62,6 +64,7 @@ export function getEditingTargetFromSshConfigHost(host: SshConfigHostResolution)
     ...EMPTY_FORM,
     label: host.alias,
     configHost,
+    configHostname: host.hostname,
     // Absent HostName must retain the alias so OpenSSH resolves config User/Port/Identity.
     host: host.hostname,
     port: String(host.port),
