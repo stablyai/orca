@@ -200,14 +200,9 @@ export function useBundledSkillInstall(options: {
               return stop()
             }
           }
-          const result = await executeBundledSkillsOnTarget(
-            target,
-            planned.plan,
-            request,
-            () => {
-              submittedHome = planned.plan.homeDirectory
-            }
-          )
+          const result = await executeBundledSkillsOnTarget(target, planned.plan, request, () => {
+            submittedHome = planned.plan.homeDirectory
+          })
           next = {
             kind: 'done',
             result,

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillPlan } from '#shared/skills/bundled/bundled-skill-plan'
 import { clearRuntimeCompatibilityCache } from '../../rpc/compatibility/runtime-compatibility-cache'
 import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { createCompatibleRuntimeStatusResponse } from '../../rpc/testing/runtime-compatibility-test-fixture'
