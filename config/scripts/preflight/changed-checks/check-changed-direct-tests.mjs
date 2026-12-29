@@ -51,10 +51,11 @@ function importerPattern(files) {
 }
 
 /** Test files whose own imports or mocks name one of `changed` (one hop, no transitive fan-out). */
-function selectImportingTests(changed, candidates) {
+function selectImportingTests(root, changed, candidates) {
   const keys = new Set(changed.map(moduleKey))
   const selected = []
-  for (const [testFile, source] of candidates) {
+  for (const testFile of candidates) {
+    const source = readFileSync(path.join(root, testFile), 'utf8')
     for (const match of source.matchAll(SPECIFIER)) {
       const resolved = sourceImportPath(testFile, match[1])
       if (resolved && keys.has(moduleKey(resolved))) {
@@ -135,11 +136,8 @@ function selectDirectTests(root, related, { mobileOnly, includeUntracked }) {
       error: (grep.stderr || grep.error?.message || `git grep exited ${grep.status}`).trim()
     }
   }
-  const candidates = (grep.stdout ?? '')
-    .split('\0')
-    .filter((file) => isUnitTestFile(file))
-    .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
-  for (const file of selectImportingTests(sources, candidates)) {
+  const candidates = (grep.stdout ?? '').split('\0').filter(isUnitTestFile)
+  for (const file of selectImportingTests(root, sources, candidates)) {
     direct.add(file)
   }
   return { files: [...direct], error: null }
