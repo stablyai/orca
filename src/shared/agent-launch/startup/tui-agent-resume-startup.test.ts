@@ -31,7 +31,7 @@ it.each([
 })
 
 it('restores the saved Codex conversation after launching with resume --last', () => {
-  // Why: a saved `resume --last` stayed in front of `resume <id>`, so Codex reopened the wrong conversation.
+  // Why: a saved `resume --last` stayed in front of `resume <id>`, so Codex could not open the chosen conversation.
   const launch = { agent: 'codex', platform: 'linux', cmdOverrides: {} } as const
   const launched = buildAgentStartupPlan({
     ...launch,
