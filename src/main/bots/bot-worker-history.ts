@@ -29,7 +29,7 @@ export async function readBotWorkerHistory(
   const byChat = new Map<string, BotChatTreeWorker[]>()
   if (recent.length) {
     const batch = await orchestrationReader().read(
-      runtime.getOrchestrationDb(),
+      runtime.parts.orchestration.getOrchestrationDb(),
       'dispatchWorkerRows',
       {
         dispatchIds: recent.map(({ dispatch }) => dispatch.id)
