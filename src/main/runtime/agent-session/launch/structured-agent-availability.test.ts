@@ -32,6 +32,12 @@ vi.mock('../../../preflight/workspace-agent-detection', async (original) => ({
   detectAgentsOnHost: vi.fn(async () => ['claude', 'codex'])
 }))
 
+// Why: a real login shell and this machine's CLIs start child processes, which outlast vi.waitFor under load.
+vi.mock('../../../shell-environment/login-shell-environment', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  resolveLoginShellEnvironment: async () => ({ PATH: '' })
+}))
+
 const runtime = () => {
   const service = new OrcaRuntimeService()
   vi.spyOn(service, 'requireStore').mockReturnValue(
@@ -41,7 +47,7 @@ const runtime = () => {
   return service
 }
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 50))
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 afterEach(() => {
   versions.held.clear()
@@ -88,7 +94,11 @@ it('keeps bots.agentChoices waiting for the version-checked answer and leaves ou
     answered = true
     return result
   })
-  await flush()
+  const early: boolean[] = []
+  service.subscribeStructuredAgentAvailability((_agents, publication) =>
+    early.push(publication?.versionsPending === true)
+  )
+  await vi.waitFor(() => expect(early).toContain(true))
   await flush()
   expect(answered).toBe(false)
 
