@@ -24,12 +24,13 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 const ACCOUNTS_REFRESH_TIMEOUT_MS = 30_000
 const RESUBSCRIBE_DELAY_MS = 5_000
 
-export function fetchAccountsSnapshot(
+export async function fetchAccountsSnapshot(
   refreshUsage: boolean,
   refreshProvider?: ExplicitUsageRefreshProvider,
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<ProviderAccountsSnapshot> {
-  return callRuntimeResult<RpcResultByMethod['accounts.list']>(
+  // Older hosts predate CodeBuddy and answer accounts.list without it; read their slot as null.
+  const snapshot = await callRuntimeResult<RpcResultByMethod['accounts.list']>(
     'accounts.list',
     {
       refreshUsage,
@@ -38,6 +39,10 @@ export function fetchAccountsSnapshot(
     },
     ACCOUNTS_REFRESH_TIMEOUT_MS
   )
+  return {
+    ...snapshot,
+    rateLimits: { ...snapshot.rateLimits, codebuddy: snapshot.rateLimits.codebuddy ?? null }
+  }
 }
 
 const listeners = new Set<(state: RateLimitState) => void>()
