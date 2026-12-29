@@ -5,11 +5,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
+import { useSidebarListTitle } from '../../use-sidebar-list-title'
 import { useSidebarRevealUnavailableReason } from '../../sidebar-reveal-target-state'
 import type { SidebarRevealNoneReason } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
 
 function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
   const t = useTranslate()
+  const listTitle = useSidebarListTitle(useAppStoreKey('settings', showsThreadListOnly))
   switch (reason) {
     case null:
       return null
@@ -20,7 +24,13 @@ function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
     case 'archived':
       return t('sidebar.revealCurrent.archived', 'Archived workspaces aren’t listed in the sidebar')
     case 'projects-hidden':
-      return t('sidebar.revealCurrent.projectsHidden', 'Show Projects to reveal this workspace')
+      return t(
+        'sidebar.revealCurrent.projectsHidden',
+        'Show {{section}} to reveal this workspace',
+        {
+          section: listTitle
+        }
+      )
     case 'bots-off':
       return t(
         'sidebar.revealCurrent.botsOff',
@@ -68,7 +78,7 @@ export function useRevealCurrentControl(): RevealCurrentControl {
   }
 }
 
-/** Shows what is in front in the sidebar, in Projects or in Bots; off, with its reason, when nothing lists it. */
+/** Shows what is in front in the sidebar, in the list or in Bots; off, with its reason, when nothing lists it. */
 export function ScrollToCurrentWorkspaceToolbarButton(): React.JSX.Element {
   const control = useRevealCurrentControl()
   const unavailable = control.reasonText !== null

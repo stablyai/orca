@@ -7,6 +7,7 @@ import {
   mapExplicitAgentStateToRuntimeTerminalStatus
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
+import { isCodexInputElsewhere } from '../wait/codex-input-focus'
 import type { AgentPromptLifecycles } from './agent-prompt-lifecycles'
 import type { AgentPromptPermissionGuards } from './agent-prompt-permission-guards'
 import type { TerminalInput, TerminalInputDeps } from './terminal-input-contract'
@@ -60,20 +61,22 @@ export async function readTerminalPersonHold(
   { records, screens, agents }: Pick<TerminalInputDeps, 'records' | 'screens' | 'agents'>,
   lifecycles: AgentPromptLifecycles,
   guards: AgentPromptPermissionGuards,
-  inputHolds: Pick<TerminalInput['terminalInputHolds'], 'isAwaitingUserInput'>,
+  inputHolds: Pick<TerminalInput['terminalInputHolds'], 'isAwaitingUserInput' | 'readMenuOpen'>,
   handle: string
 ): Promise<TerminalPersonHold | null> {
   const ptyId = agents.getTerminalAgentStatusPtyId(handle)
   const agent = agents.getPaneAgentForTuiIdle(ptyId)
   const readHook = () =>
     agents.getFreshExplicitAgentStatusForPty(handle, ptyId, { ignoreStaleness: true })
-  // Why a provider's screen only then: each read is a round trip, and no other check here needs it.
+  // Why a provider's screen only then: each read is a round trip, and only the menu check, which fetches its own, needs it too.
   if (
     !screens.prefersProviderSnapshot(ptyId) ||
     (agent === 'claude' && readHook()?.status === 'permission')
   ) {
     await screens.trustedScreens.catchUp(ptyId)
   }
+  // Read before the checks below: a permission request can arrive while it fetches the screen.
+  const menuOpen = await inputHolds.readMenuOpen(ptyId)
   const hook = readHook()
   const unanswered =
     agent === 'claude'
@@ -90,8 +93,12 @@ export async function readTerminalPersonHold(
   if (
     unanswered ||
     inputHolds.isAwaitingUserInput(ptyId) ||
-    guards.refusesOnPermission(handle, ptyId)
+    guards.refusesOnPermission(handle, ptyId) ||
+    menuOpen
   ) {
+    return 'agent-interactive-prompt'
+  }
+  if (agent === 'codex' && isCodexInputElsewhere(screens.terminalScreens, ptyId)) {
     return 'agent-interactive-prompt'
   }
   return guards.holdsUnsentDraft(ptyId) ? 'agent-unexpected-composer-text' : null
