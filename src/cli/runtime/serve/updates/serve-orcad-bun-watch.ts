@@ -4,6 +4,7 @@ import type { ChildProcess } from 'node:child_process'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
 import type { OrcadBunFailure } from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '#shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { ORCAD_EXIT_TERMINALS_NOT_DURABLE } from '#shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 import { ORCAD_EXIT_CONFIGURATION } from '../../../../main/managed-server/orcad-serve-update-runtime'
 import { sendRequest } from '../../connection/transport'
 import { tryReadMetadata } from '../../profile/metadata'
@@ -43,7 +44,8 @@ export function bunServerFailure(
   }
   return exit.code === 0 ||
     exit.code === SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE ||
-    exit.code === ORCAD_EXIT_CONFIGURATION
+    exit.code === ORCAD_EXIT_CONFIGURATION ||
+    exit.code === ORCAD_EXIT_TERMINALS_NOT_DURABLE
     ? null
     : { kind: 'crash', reason: `It exited with code ${exit.code}.`, uptimeMs }
 }
