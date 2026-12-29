@@ -1,5 +1,6 @@
 // Shared by the bot mail tests: two bots on one host, their sessions and journals, and a send as one
 // of their chats. Each test file mocks the modules below with these factories.
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { BotHomeOf } from '../../../../../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../../../../orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { vi, type Mock } from 'vitest'
@@ -163,7 +164,7 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
   vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => bots)
   vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
   vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
+  vi.spyOn(runtime.parts.commands.automations, 'listRuns').mockReturnValue([])
   const seam = {
     replyTarget: () => ({
       key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
@@ -173,7 +174,7 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
     conversationTurn: vi.fn((_chats: unknown, _sessionId: string) => false)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot path reads only replyTarget and conversationTurn from the seam.
-  const seamStub = seam as unknown as ReturnType<OrcaRuntimeService['getExternalConversationSeam']>
+  const seamStub = seam as unknown as ReturnType<RuntimeBotsPart['getExternalConversationSeam']>
   vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(seamStub)
   vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   // A `--chat new` chat's tab, shown in the bot's home.
