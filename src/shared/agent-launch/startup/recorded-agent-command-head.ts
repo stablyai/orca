@@ -1,4 +1,9 @@
-import { planAgentCliArgsSuffix, type AgentStartupShell } from './tui-agent-startup-shell'
+import {
+  planAgentCliArgsSuffix,
+  quoteStartupArg,
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from './tui-agent-startup-shell'
 
 /** The program of a command built as `<program> <agentArgs>`; null when it does not end with those args. */
 export function recordedAgentCommandHead(
@@ -7,7 +12,12 @@ export function recordedAgentCommandHead(
   shell: AgentStartupShell
 ): string | null {
   const planned = planAgentCliArgsSuffix(agentArgs, shell)
-  return planned.ok && planned.suffix && command.endsWith(` ${planned.suffix}`)
-    ? command.slice(0, -planned.suffix.length).trimEnd()
-    : null
+  const words = tokenizeStartupCommand(agentArgs?.trim() ?? '', shell)
+  if (!planned.ok || !words.ok) {
+    return null
+  }
+  // Commands recorded by older versions have a typed `~/` inside the quotes.
+  const fullyQuoted = words.tokens.map((token) => quoteStartupArg(token, shell)).join(' ')
+  const suffix = [planned.suffix, fullyQuoted].find((each) => each && command.endsWith(` ${each}`))
+  return suffix ? command.slice(0, -suffix.length).trimEnd() : null
 }
