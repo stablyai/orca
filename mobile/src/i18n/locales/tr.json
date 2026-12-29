@@ -7746,6 +7746,9 @@
       "orca": {
         "only": "Yalnızca {{name}} botunu bağla",
         "already": "{{workspace}} için Slack’te Orca zaten var. {{name}} botunu eklemek için orada İzin Ver’e basın.",
+        "first": "{{name}} botunu eklemek için Slack’te Orca’yı onaylayın. Bunu yalnızca bir kez yaparsınız.",
+        "unopened": "{{name}} botunu eklemek için Slack’te Orca’yı onaylayın.",
+        "declined": "Orca Slack’te onaylanmadı.",
         "waitingDetail": "Kurulumu Slack’te tamamlayın. Orca’yı bir yöneticinin onaylaması gerekiyorsa onaydan sonra buraya dönün.",
         "continue": "Slack’te devam et",
         "adding": "{{name}} Slack’e ekleniyor…",

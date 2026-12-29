@@ -18262,9 +18262,6 @@
             "33dca8bbbe": "Orca에 대한 짧은 워크플로별 둘러보기입니다.",
             "3567e147c8": "Orca에 대해 알아보세요"
           },
-          "FeatureWallPreview": {
-            "a666384798": "이 워크플로의 다른 기능"
-          },
           "FeatureWallRail": {
             "69ea857689": "완료됨",
             "7593d15f94": "워크플로"
@@ -31355,44 +31352,6 @@
         "name": "AI로 출시",
         "description": "AI가 커밋과 PR 초안을 준비하게 하세요."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "병렬 워크스페이스 오케스트레이션"
-      },
-      "tile02": {
-        "title": "Ghostty급 터미널"
-      },
-      "tile03": {
-        "title": "GitHub 및 Linear 네이티브 통합"
-      },
-      "tile04": {
-        "title": "지원되는 CLI 에이전트"
-      },
-      "tile05": {
-        "title": "내장 브라우저 + 디자인 모드"
-      },
-      "tile06": {
-        "title": "원격 워크스페이스"
-      },
-      "tile07": {
-        "title": "Monaco 편집기에서 에이전트로 드래그"
-      },
-      "tile08": {
-        "title": "인라인 리뷰를 에이전트에게 전달"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "키보드 중심"
-      },
-      "tile11": {
-        "title": "사용량 및 속도 제한 파악"
-      },
-      "tile12": {
-        "title": "PDF, 이미지, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -33787,6 +33746,9 @@
       "orca": {
         "only": "{{name}}만 연결",
         "already": "{{workspace}}의 Slack에는 이미 Orca가 있습니다. Slack에서 허용을 눌러 {{name}}을(를) 추가하세요.",
+        "first": "{{name}}을(를) 추가하려면 Slack에서 Orca를 승인하세요. 한 번만 하면 됩니다.",
+        "unopened": "{{name}}을(를) 추가하려면 Slack에서 Orca를 승인하세요.",
+        "declined": "Slack에서 Orca가 승인되지 않았습니다.",
         "waitingDetail": "Slack에서 마무리하세요. 관리자가 Orca를 승인해야 한다면 승인된 후 여기로 돌아오세요.",
         "continue": "Slack에서 계속",
         "adding": "{{name}}을(를) Slack에 추가하는 중…",
@@ -35688,14 +35650,10 @@
       }
     },
     "workIntro": {
-      "title": "이제 워커 에이전트 사용과 작업 추적을 선택할 수 있습니다",
-      "body": "봇이 직접 작업을 처리하고 작업과 질문을 채팅에만 남길 수도 있습니다.",
-      "openSettings": "설정 열기",
-      "keep": "그대로 유지",
-      "exampleRequest": "로그인 버그 수정해 줘",
-      "exampleTask": "원인을 찾아 수정하기",
-      "exampleWorker": "로그인 오류 수정",
-      "exampleQuestion": "Node 18 지원을 중단할까요?"
+      "eyebrow": "Bots 새 기능",
+      "title": "봇의 워커 에이전트를 이제 끌 수 있습니다",
+      "body": "봇이 코딩 작업을 직접 처리할 수 있습니다. 작업 추적도 끌 수 있습니다.",
+      "openSettings": "설정 열기"
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
