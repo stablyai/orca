@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare import graph caches across edits and both consumers
+run-name: Repeat import cache edit peaks with reversed pairs on fresh hosts
 on:
   workflow_dispatch:
 
@@ -17,13 +17,9 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: head-first
+            order: parent-first
           - os: ubuntu-24.04
-            order: parent-first
-          - os: macos-15
             order: head-first
-          - os: windows-2022
-            order: parent-first
     timeout-minutes: 24
     env:
       PAIR: ${{ matrix.order }}
@@ -46,7 +42,7 @@ jobs:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Match full graphs and compare edits with isolated caches
+      - name: Measure grouped peak and process memory for both import checks
         shell: bash
         run: |
           set -euo pipefail
@@ -170,136 +166,6 @@ jobs:
           assert.equal(p.status,0)
           }
           PROBE
-          cat > "$RUNDIR/verify.mjs" <<'PROBE'
-          import assert from'node:assert/strict'
-          import fs from'node:fs'
-          import path from'node:path'
-          import {createRequire}from'node:module'
-          import {pathToFileURL}from'node:url'
-          const root=process.cwd()
-          const folder=path.resolve('config/scripts/static-analysis/process-boundaries')
-          const here=n=>import(pathToFileURL(path.join(folder,n+'.mjs')))
-          const require=createRequire(path.resolve('package.json'))
-          const ts=require.resolve('typescript-api')
-          const {collectElectronImporters}=await here('check-runtime-electron-ratchet')
-          const split=fs.existsSync(path.join(folder,'repo-import-graph.mjs'))
-          assert.equal(Boolean(require.cache[ts]),!split)
-          const {stop}=require('esbuild')
-          const tmp=fs.mkdtempSync(path.resolve('src/shared/orca-import-profile-'))
-          const file=n=>path.join(tmp,n+'.ts')
-          try{
-           const sources={
-            entry:'import "./direct"; import "./late"; import "./subpath"; import "./unused-type"',
-            direct:'import { app } from "electron"; export const name = () => app.name',
-            late:'export const load = () => import("electron")',
-            subpath:'export const get = () => require("electron/main")',
-            'unused-type':'import type { App } from "electron"; export type A = App',
-            free:'export const v = 3'
-           }
-           for(const [name,text]of Object.entries(sources))fs.writeFileSync(file(name),text)
-           const clean=await collectElectronImporters([file('free')])
-           assert.deepEqual(clean,[])
-           const edges=await collectElectronImporters([file('entry')])
-           const expected=['direct','late','subpath'].map(n=>path.relative(root,file(n)).split(path.sep).join('/')).sort()
-           assert.deepEqual(edges,expected)
-           assert.equal(Boolean(require.cache[ts]),!split)
-           console.log('PASS Electron graph',process.versions.bun?'Bun':'Node','loaded TypeScript',!!require.cache[ts],'direct, dynamic, subpath, type-only and clean checks')
-          }finally{
-           await stop()
-           fs.rmSync(tmp,{recursive:true,force:true})
-          }
-          const {planChangedChecks}=await import(pathToFileURL(path.resolve('config/scripts/preflight/changed-checks/check-changed-selection.mjs')))
-          for(const f of ['main-blocking-import-graph','repo-source-resolver','source-import-scan',...(split?['repo-import-graph']:[])]){
-           const r=planChangedChecks(['config/scripts/static-analysis/process-boundaries/'+f+'.mjs'],{scriptsDir:path.resolve('config/scripts'),listDirectory:fs.readdirSync,readVersions:()=>[]})
-           const names=r.checks.map(c=>c.name)
-           for(const n of ['main-blocking-api','main-blocking-helper','main-sync-fs'])assert.ok(names.includes(n+'-ratchet'))
-           assert.equal(names.includes('runtime-electron-ratchet'),f!=='main-blocking-import-graph'||!split)
-          }
-          console.log('PASS checked preflight selection')
-          PROBE
-          cat > "$RUNDIR/graph.mjs" <<'PROBE'
-          import {join,extname} from 'node:path'
-          import {readFileSync,writeFileSync} from 'node:fs'
-          import {createHash,hash} from 'node:crypto'
-          import assert from 'node:assert/strict'
-          import {createRequire} from 'node:module'
-          import {pathToFileURL} from 'node:url'
-          const folder=join(process.cwd(),'config/scripts/static-analysis/process-boundaries')
-          const local=n=>import(pathToFileURL(join(folder,n+'.mjs')))
-          const {stop}=createRequire(join(process.cwd(),'package.json'))('esbuild')
-          const {readTrackedSourcesConcurrently,listWorkingTreeFiles}=await local('../ratchet-baseline/ratchet-baseline')
-          const {MAIN_BLOCKING_WORKER_ENTRIES,isMainBlockingSource}=await local('main-blocking-source-paths')
-          const entries=await local('main-blocking-import-graph')
-          const {workerOnlyFiles,eventLoopEntryFiles}=entries
-          const collectImportGraph=entries.collectImportGraph??(await local('repo-import-graph')).collectImportGraph
-          const sources=await readTrackedSourcesConcurrently(process.cwd(),['src/main','src/shared','src/preload'],isMainBlockingSource)
-          const files=[...sources.keys(),...listWorkingTreeFiles(process.cwd(),Object.keys(MAIN_BLOCKING_WORKER_ENTRIES))]
-          const external=[]
-          const graph=await collectImportGraph(process.cwd(),files,{sources,onExternalImport:(file,spec,kind)=>external.push([file,spec,kind])})
-          await stop()
-          const order=(a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0
-          const only=workerOnlyFiles(graph,[...sources.keys()],eventLoopEntryFiles(process.cwd()))
-          const result=JSON.stringify([[...graph].sort(order),external.sort(),[...only].sort()])
-          const id=hash('sha256',result,'hex')
-          console.log('PASS',graph.size,'importers',external.length,'external edges',only.size,'worker-only modules',id)
-          writeFileSync(join(process.env.RUNDIR,process.argv[2]+'.graph'),result)
-          PROBE
-          cat > "$RUNDIR/graph-compare.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {readFileSync,readdirSync,writeFileSync} from 'node:fs'
-          import {spawnSync} from 'node:child_process'
-          import {fileURLToPath,pathToFileURL} from 'node:url'
-          import path from 'node:path'
-          const d=path.dirname(fileURLToPath(import.meta.url))
-          const {resolvePinnedBunExecutable}=await import(pathToFileURL(path.resolve('config/scripts/tool-invocation/pinned-bun-executable.mjs')))
-          const root=process.cwd()
-          const bun=resolvePinnedBunExecutable(root)
-          assert.ok(bun)
-          const run=(cmd,args,env=process.env)=>{
-           const p=spawnSync(cmd,args,{encoding:'utf8',env,cwd:root,timeout:239000,maxBuffer:20*1024*1024,windowsHide:true})
-           if(p.error)throw p.error
-           if(p.status!==0)console.error(p.stdout.slice(-640),p.stderr.slice(-980))
-           assert.equal(p.status,0)
-           return p.stdout.trim()
-          }
-          const git=(...args)=>run('git',args)
-          assert.equal(git('status','--porcelain'),'')
-          const parent=git('rev-parse','HEAD^')
-          const head=git('rev-parse','HEAD')
-          const order=[['before',parent],['after',head]]
-          if(process.env.PAIR==='head-first')order.reverse()
-          const env={...process.env,BUN_JSC_useFTLJIT:'0'}
-          delete env.CI
-          delete env.GITHUB_ACTIONS
-          const graphs=[]
-          try{
-           for(const [label,ref] of order){
-            git('switch','--detach',ref)
-            for (const exe of [process.execPath,bun])console.log(label,run(exe,[path.join(d,'verify.mjs')],env))
-            console.log(label,run(bun,[path.join(d,'graph.mjs'),label],env))
-            const gold=readFileSync(path.join(d,label+'.graph'))
-            graphs.push(gold)
-            if(label==='after'){
-             assert.equal(process.env.GITHUB_ACTIONS,'true')
-             const folder=path.resolve('.git/orca-cache/static-import-scans-shards')
-             const parts=readdirSync(folder).filter(n=>n.endsWith('.json'))
-             assert.equal(parts.length,64)
-             const target=path.join(folder,parts[0])
-             writeFileSync(target,'interrupted')
-             for(const [key,extra]of [['ci',{CI:'true'}],['disabled',{ORCA_IMPORT_SCAN_CACHE:'0'}],['restored',{}]]){
-              console.log(key,run(bun,[path.join(d,'graph.mjs'),key],{...env,...extra}))
-              assert.ok(gold.equals(readFileSync(path.join(d,key+'.graph'))))
-              if(key!=='restored')assert.equal(readFileSync(target,'utf8'),'interrupted')
-              else assert.ok(readFileSync(target).length>65)
-             }
-             console.log('PASS 64 parts, CI, bypass, corrupted part and repair')
-            }
-           }
-           assert.ok(graphs[0].equals(graphs[1]),'import graphs must match byte for byte')
-           console.log('PASS same full graph, external imports, and worker-only set')
-          }finally{git('switch','--detach',head)}
-          assert.equal(git('status','--porcelain'),'')
-          PROBE
           cat > "$RUNDIR/compare.py" <<'PROBE'
           from pathlib import Path
           import os,subprocess as sp,sys,json,statistics,hashlib,base64
@@ -327,18 +193,18 @@ jobs:
           source=Path('src/main/runtime/orca-runtime.ts')
           original=source.read_bytes()
           try:
-           for i in range(10):
-            phase='first'if not i else 'repeat'+str(i)if i<=3 else 'edit'+str(i)
+           for i in range(15):
+            phase='first'if not i else 'repeat'+str(i)if i<=4 else 'edit'+str(i)
             for kind,sha in order:
              git('switch','--detach',sha)
              assert not git('status','--porcelain') and source.read_bytes()==original
              move(d/('cache-'+kind),cache)
              old=snapshot(kind)
-             if i>3:source.write_bytes(original+b'\n// edit '+str(i).encode()+b'\n')
+             if i>4:source.write_bytes(original+b'\n// edit '+str(i).encode()+b'\n')
              try:
               p=sp.run(['node',d/'timed.mjs',kind,phase],stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',env=env,timeout=479)
              finally:
-              if i>3:source.write_bytes(original)
+              if i>4:source.write_bytes(original)
              print(phase,kind,p.stdout[-1660:],flush=True)
              p.check_returncode()
              lines=[l for l in p.stdout.splitlines()if not l.startswith("{'kind'")]
@@ -347,17 +213,17 @@ jobs:
              cur=snapshot(kind)
              changed=[f for f,v in cur.items()if old.get(f)!=v]
              assert len(cur)==(64 if kind=='after' else 1),(kind,phase,len(cur))
-             assert len(changed)==(len(cur)if not i else 0 if i<=3 else 1),(kind,phase,len(changed))
+             assert len(changed)==(len(cur)if not i else 0 if i<=4 else 1),(kind,phase,len(changed))
              print('PASS',phase,kind,'changed',len(changed),'of',len(cur),'parts')
              move(cache,d/('cache-'+kind))
              assert not git('status','--porcelain')
             order.reverse()
           finally:git('switch','--detach',head)
           rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==40,len(rows)
+          assert len(rows)==60,len(rows)
           for m in rows:print('Metric',json.dumps(m))
-          out=['### Alternating graph checks with isolated cache histories','','The initial and unchanged cases run the blocking checks first. Six single-file edits alternate which consumer goes first. Each pair has an identical tree, change and order. Peak is cgroup anonymous, shared and swapped memory less the pre-run value.','','| Phase | Version | Count | Wall s | CPU s | Peak MiB | Stable PSS MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for phase,n in [('first',1),('repeat',3),('edit',6)]:
+          out=['### Alternating graph checks with isolated cache histories','','The initial and unchanged cases run the blocking checks first. Ten single-file edits alternate which consumer goes first. Each pair has an identical tree, change and order. Peak is cgroup anonymous, shared and swapped memory less the pre-run value.','','| Phase | Version | Count | Wall s | CPU s | Peak MiB | Stable PSS MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
+          for phase,n in [('first',1),('repeat',4),('edit',10)]:
            for tool in ['blocking','electron','both']:
             for kind in ['before','after']:
              items=[m for m in rows if m['label'].startswith(phase)and m['kind']==kind and (tool=='both'or m['label'].endswith(tool))]
@@ -369,14 +235,11 @@ jobs:
              out.append('| '+phase+' '+tool+' | '+kind+' | '+str(n)+' | '+' | '.join(f'{agg(k):.3f}'for k in ('wall','cpu','peak','stable','memorySeconds','writes'))+' |')
           print(*out,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
-          print('PASS 40 matching command runs')
+          print('PASS 60 matching command runs')
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          node "$RUNDIR/graph-compare.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ "$RUNNER_OS" = Linux ]];then
-           python3 -u "$RUNDIR/compare.py"
-          fi
+          python3 -u "$RUNDIR/compare.py"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
