@@ -100,6 +100,7 @@ describe('bot item close guard', () => {
           getOrchestrationDb: () => db,
           getOrchestrationFleetAgentStatusSnapshot: () => []
         },
+        host: { getAgentStatusSnapshotFn: null },
         agents: { checkTerminalAgentPresence: async () => null }
       }
     } as unknown as BotWorkRuntime
@@ -136,8 +137,10 @@ describe('bot item close guard', () => {
     const context = {
       runtime: {
         botItems,
-        parts: { orchestration: { getOrchestrationDb: () => db } },
-        bots: { list: () => [{ id: BOT.botId, name: 'Builder' }] },
+        parts: {
+          bots: { records: { list: () => [{ id: BOT.botId, name: 'Builder' }] } },
+          orchestration: { getOrchestrationDb: () => db }
+        },
         showAutomation: (id: string) => {
           const found = automations.find((a) => a.id === id)
           if (!found) {

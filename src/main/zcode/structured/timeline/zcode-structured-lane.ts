@@ -16,8 +16,7 @@ export type ZcodeStructuredLane = {
   apply: (event: ProviderTimelineEvent, onPublished?: () => void) => { dropped?: string }
   applyAll: (events: readonly ProviderTimelineEvent[]) => void
   isRequestRow: (itemId: string, requestKey: string) => boolean
-  flush: () => void
-  dispose: () => void
+  finish: (requestedClose: boolean, now?: number) => void
 }
 
 export function createZcodeStructuredLane(input: {
@@ -43,6 +42,7 @@ export function createZcodeStructuredLane(input: {
   const subagents = new ZcodeSubagentTracker(input.providerSessionId, input.onChildWorkEvidence)
   const translator = new ZcodeTimelineTranslator(input.providerSessionId, subagents)
 
+  let finished = false
   const apply = (event: ProviderTimelineEvent, onPublished?: () => void): { dropped?: string } => {
     const result = assembler.apply(event, onPublished)
     return result.dropped ? { dropped: result.dropped } : {}
@@ -76,7 +76,24 @@ export function createZcodeStructuredLane(input: {
       }
     },
     isRequestRow,
-    flush: () => assembler.flush(),
-    dispose: () => assembler.dispose()
+    finish: (requestedClose, now = Date.now()) => {
+      if (finished) {
+        return
+      }
+      finished = true
+      try {
+        apply({
+          type: 'session.ended',
+          verdict: requestedClose
+            ? { state: 'interrupted', completedAt: now }
+            : { state: 'unverifiable' },
+          endedAt: now
+        })
+        assembler.flush()
+        subagents.noteSessionEnded(now)
+      } finally {
+        assembler.dispose()
+      }
+    }
   }
 }

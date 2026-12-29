@@ -58,7 +58,7 @@ export async function handOffGroupMentions(
     // A member this turn already mailed (a peer request, or its answer to the requester) wakes on
     // that mail, so naming it too would start a second turn.
     const mailed = mailedMembers(speaking, source?.requester)
-    const bots = groups.runtime.bots.list()
+    const bots = groups.runtime.parts.bots.records.list()
     const named = active(turn.botId, turn.sessionId)
       ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(
           ({ id }) =>

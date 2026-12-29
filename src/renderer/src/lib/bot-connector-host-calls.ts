@@ -23,6 +23,7 @@ import type {
   ConnectorTripStart,
   ConnectorTripWait
 } from '#shared/connectors/connector-connect-result'
+import { isMicrosoftPageUrl } from '#shared/connectors/microsoft-page-url'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
@@ -227,6 +228,75 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
   }
 }
 
+export function botTeamsCalls(hostId: ExecutionHostId) {
+  return {
+    /** Refused with `teams_off` where the computer's Orca account doesn't have Teams. */
+    offered: () => call(hostId, 'bots.teams.offered'),
+    state: async (args: { botId: string }): Promise<RpcResultByMethod['bots.teams.state']> => {
+      const state = await call(hostId, 'bots.teams.state', args)
+      return state.ok
+        ? {
+            ok: true,
+            value: {
+              companies: state.value.companies.map(({ actionUrl, ...company }) =>
+                actionUrl && isMicrosoftPageUrl(actionUrl) ? { ...company, actionUrl } : company
+              )
+            }
+          }
+        : state
+    },
+    people: (args: { botId: string; companyId: string; query: string }) =>
+      call(hostId, 'bots.teams.people', args),
+    /** Answers with the page where the company's admin deletes what is left, if something is. */
+    disconnect: async (args: {
+      botId: string
+      companyId: string
+    }): Promise<BotSlackResult<{ adminUrl: string } | undefined>> => {
+      const removed = await call(hostId, 'bots.teams.disconnect', args)
+      const adminUrl = removed.ok ? removed.value?.adminUrl : undefined
+      return removed.ok
+        ? { ok: true, value: adminUrl && isMicrosoftPageUrl(adminUrl) ? { adminUrl } : undefined }
+        : removed
+    },
+    /** The app for the company's Teams admin to upload, made anew on each ask. */
+    file: (args: { botId: string; companyId: string }) => call(hostId, 'bots.teams.file', args)
+  }
+}
+
+/** A Teams trip starts with its bot, in place of `connectorTripCalls().start`. */
+export function teamsSetupStart(
+  hostId: ExecutionHostId,
+  botId: string,
+  expectedEnvironmentPairingRevision?: number
+): ConnectorTripCalls['start'] {
+  return async (switchAccount, _addAccess, returnTo, clientLoopback) => {
+    const started = await call(
+      hostId,
+      'bots.teams.setUp',
+      {
+        botId,
+        switchAccount,
+        ...(returnTo ? { returnTo } : {}),
+        ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
+      },
+      undefined,
+      expectedEnvironmentPairingRevision === undefined
+        ? undefined
+        : { expectedEnvironmentPairingRevision }
+    )
+    if (!started.ok) {
+      return started
+    }
+    const { allowUrl, ...trip } = started.value
+    return isMicrosoftPageUrl(trip.authorizeUrl)
+      ? {
+          ok: true,
+          value: { ...trip, ...(allowUrl && isMicrosoftPageUrl(allowUrl) ? { allowUrl } : {}) }
+        }
+      : { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed }
+  }
+}
+
 export function connectorLinksCalls(hostId: ExecutionHostId) {
   return {
     list: () => call(hostId, 'bots.links.list'),
@@ -234,7 +304,7 @@ export function connectorLinksCalls(hostId: ExecutionHostId) {
   }
 }
 
-type ConnectorTripCalls = {
+export type ConnectorTripCalls = {
   /** The page to open once the host listens for its return; `addAccess` / `clientLoopback` come
    *  back from a host that has them. */
   start: (

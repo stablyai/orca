@@ -58,7 +58,7 @@ export function BotGroupReplyPicker({
     }
     setSaving(true)
     try {
-      const result = await callBotGroupRpc<{ group: BotGroup }>(group, 'bots.groups.update', {
+      const result = await callBotGroupRpc(group, 'bots.groups.update', {
         groupId: group.id,
         revision: group.revision,
         ...change

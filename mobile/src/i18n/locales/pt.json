@@ -1286,6 +1286,7 @@
       "folderChanged": "O Orca não consegue confirmar se esta letra de unidade ainda leva à pasta onde o snapshot foi feito. Nada foi alterado.",
       "unavailableFolderUnverified": "O Orca não conseguiu verificar para onde esta unidade leva. Tente novamente. Se isso continuar acontecendo, reinicie ou atualize o Orca.",
       "unavailableFolderChanged": "O Orca não consegue confirmar se esta letra de unidade ainda leva à pasta onde o snapshot foi feito.",
+      "filesKeptAfterRewind": "Alguns arquivos foram mantidos porque o Orca não conseguiu determinar se eles já existiam antes desta mensagem.",
       "filesPartlyRestored": "O chat foi revertido, mas os arquivos em {{folder}} podem ter sido restaurados apenas parcialmente. Um backup dos seus arquivos anteriores foi mantido em {{backupDir}}."
     },
     "urlRequest": {
@@ -1766,10 +1767,10 @@
       "pasteHintCopyLink": "Não foi possível abrir o navegador automaticamente. Toque em “Copiar link”, abra-o no navegador e cole o endereço final aqui."
     },
     "lookAroundOff": {
-      "turnedOff_one": "Olhar ao redor desativado: a última {{count}} verificação falhou. Ative novamente em Configurações.",
-      "turnedOff_other": "Olhar ao redor desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações.",
-      "turnedOff_many": "Olhar ao redor desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações.",
-      "title": "Olhar ao redor está desativado",
+      "turnedOff_one": "“Dar uma olhada” desativado: a verificação mais recente falhou ({{count}}). Ative novamente em Configurações.",
+      "turnedOff_other": "“Dar uma olhada” desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações.",
+      "turnedOff_many": "“Dar uma olhada” desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações.",
+      "title": "“Dar uma olhada” está desativado",
       "meta_one": "A última verificação falhou",
       "meta_other": "As últimas {{count}} verificações falharam",
       "meta_many": "As últimas {{count}} verificações falharam"
@@ -2541,7 +2542,7 @@
         "memoryUpdated": "Memória atualizada",
         "toolAdded": "Ferramenta adicionada",
         "importDone": "Importação concluída",
-        "ran": "Executado",
+        "ran": "Executada",
         "automationCreated": "Automação criada",
         "automationUpdated": "Automação atualizada",
         "waitOver": "Espera concluída"
@@ -4919,6 +4920,7 @@
       "closeFailedPinned": "Desafixe esta aba no computador antes de fechá-la aqui.",
       "chatNameEmpty": "O nome do chat não pode ficar vazio",
       "chatRenameChangedElsewhere": "O chat foi renomeado em outro lugar.",
+      "terminalRenameNotConfirmed": "Confira o nome atual do terminal antes de tentar novamente.",
       "chatRenameNotConfirmed": "Tente novamente."
     },
     "useContentCreateActions": {
@@ -6889,7 +6891,8 @@
       "closeIssueTitle": "Fechar Issue",
       "closeIssueConfirm": "Fechar Issue #{{number}}?",
       "reopenIssueTitle": "Reabrir Issue",
-      "reopenIssueConfirm": "Reabrir Issue #{{number}}?"
+      "reopenIssueConfirm": "Reabrir Issue #{{number}}?",
+      "detailsNotLoaded": "Os detalhes ainda não foram carregados."
     },
     "repositories": {
       "count_one": "{{count}} repositório",
@@ -7115,6 +7118,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} está pausado",
     "mobile": {
       "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. No seu computador, mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa o WSL 1, converta-a lá primeiro: {{command}}",
       "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. No seu computador, abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
@@ -7836,6 +7840,11 @@
       "deleteTitle": "Excluir {{name}}?",
       "deleteDetail": "A pasta dele continua em {{path}}, com a alma e a memória.",
       "deleteConfirm": "Excluir bot",
+      "useWorkers": "Usar agentes worker",
+      "trackTasks": "Acompanhar tarefas e perguntas",
+      "onlyForBot": "Apenas para {{name}}",
+      "resetToDefault": "Restaurar padrão",
+      "default": "Padrão",
       "staleTitle": "Marcar itens como parados após",
       "staleDetail": "Sem atividade por esse tempo. Itens planejados têm o triplo do tempo.",
       "staleNever": "Nunca",
@@ -8143,7 +8152,7 @@
       },
       "workspace-cleanup": {
         "name": "Limpeza de espaços de trabalho",
-        "line": "Encontra espaços de trabalho concluídos ou abandonados e oferece removê-los.",
+        "line": "Encontra espaços de trabalho concluídos ou abandonados e se oferece para removê-los.",
         "firstChat": "Lista espaços de trabalho cujo pull request foi mesclado ou que não mudaram em duas semanas, com as alterações não commitadas que tiverem. Ele remove apenas os que você escolher.",
         "watches": "Seus espaços de trabalho do Orca e os pull requests deles",
         "does": "Lista espaços de trabalho concluídos ou abandonados, com alterações não commitadas; remove apenas os que você escolher.",
@@ -8760,7 +8769,9 @@
         "later": "Mais tarde hoje",
         "monday": "Segunda-feira",
         "week": "Em uma semana",
-        "inHours": "Em {{count}} horas"
+        "inHours_one": "Em {{count}} hora",
+        "inHours_other": "Em {{count}} horas",
+        "inHours_many": "Em {{count}} horas"
       },
       "readFailedTitle": "Não foi possível carregar os itens",
       "readFailedClosedPage": "Não foi possível ler mais itens fechados.",
@@ -8926,6 +8937,7 @@
       "controlBriefIfAddedOnHost": "Qualquer pessoa que você adicionar pode agir como você em {{computer}}.",
       "yourComputer": "seu computador",
       "reachDiscord": "Publicar no Discord como {{name}}",
+      "reachTeams": "Publicar no Microsoft Teams como {{name}}",
       "reachTelegram": "Publicar no Telegram como {{name}}",
       "reachLark": "Publicar no Feishu / Lark como {{name}}",
       "titleManyGroups": "Conceder a {{count}} grupos acesso a {{name}}?",
@@ -8957,7 +8969,7 @@
       "url": "URL",
       "copy": "Copiar",
       "copyUrl": "Copiar URL",
-      "checksLabel": "Checks",
+      "checksLabel": "Verificações",
       "starts": "Inicia",
       "onlyWhen": "Só quando",
       "editInChat": "Editar no chat",
@@ -9064,33 +9076,33 @@
         "run": "execução nº {{number}}",
         "chat": "Chat",
         "runIn": "execução nº {{number}} em {{place}}",
-        "refused": "Recusado ×{{count}}",
+        "refused": "Recusada ×{{count}}",
         "refusedDetail": "chave ou assinatura errada · nada guardado",
         "overBudget": "Acima do orçamento ×{{count}}",
         "overBudgetDetail": "chamadas demais · nada guardado",
-        "duplicate": "Duplicado ×{{count}}",
-        "duplicateDetail": "já recebido",
+        "duplicate": "Duplicada ×{{count}}",
+        "duplicateDetail": "já recebida",
         "sample": "amostra",
         "queued": "Na fila",
         "queuedDetail": "aguardando o computador de {{bot}}",
         "delivered": "Entregue",
         "deliveredDetail": "no computador de {{bot}}",
-        "ignored": "Ignorado",
+        "ignored": "Ignorada",
         "ignoredDetail": "não atendeu a Só quando",
-        "paused": "Pausado",
+        "paused": "Pausada",
         "pausedDetail": "nada iniciado",
-        "cancelled": "Cancelado",
+        "cancelled": "Cancelada",
         "cancelledDetail": "pausado, rotacionado ou excluído antes",
         "waiting": "Em espera",
         "waitingDetail": "pelo limite de execuções por hora",
-        "started": "Iniciado",
-        "folded": "Agrupado",
-        "foldedDetail": "contado, não mostrado à execução",
-        "refusedOne": "Recusado",
-        "missed": "Ignorado",
+        "started": "Iniciada",
+        "folded": "Agrupada",
+        "foldedDetail": "contada, não mostrada à execução",
+        "refusedOne": "Recusada",
+        "missed": "Pulada",
         "missedDetail": "fora da tolerância de execuções perdidas da automação",
         "unavailable": "Indisponível",
-        "completed": "Concluído",
+        "completed": "Concluída",
         "failed": "Falhou",
         "unverifiable": "Não verificável",
         "unverifiableDetail": "Não é possível acessar o computador de {{bot}}"
@@ -9335,13 +9347,22 @@
       "movedSince": "{{reason}} {{name}} fica onde você o moveu.",
       "leftMoved": "{{reason}} {{name}} agora está em {{bot}}; mova de volta pelo menu dele."
     },
+    "sendTask": {
+      "menu": "Enviar para um bot…",
+      "title": "Enviar para um bot em um novo chat",
+      "note": "O que o bot deve fazer?",
+      "send": "Enviar",
+      "moreWorkspaceActions": "Mais ações do espaço de trabalho",
+      "notSent": "Não foi possível enviar para {{bot}}. Tente novamente.",
+      "unavailable": "{{bot}} não pode assumir esta tarefa agora. Escolha outro bot."
+    },
     "import": {
       "oldBot": "Bot antigo",
       "importedAs": "importado antes como {{bot}}",
       "defaultProfile": "perfil padrão",
       "profile": "perfil",
       "agent": "agente",
-      "rowDetail": "{{app}} {{kind}}",
+      "rowDetail": "{{kind}} do {{app}}",
       "bringOver": "Trazer",
       "otherApp": "Outro app…",
       "noneFoundNote": "Nenhum bot encontrado no OpenClaw (~/.openclaw), no Hermes (~/.hermes) ou no OpenBot.",
@@ -9461,6 +9482,7 @@
       "kindGithub": "Thread do GitHub",
       "kindAutomation": "Execução de automação",
       "kindSide": "Chat paralelo",
+      "personHome": "Home de {{name}}",
       "replyingState": "Respondendo",
       "showMoreWorkers_many": "Mostrar mais {{count}} workers",
       "showMoreWorkers_one": "Mostrar mais {{count}} worker",
@@ -9542,7 +9564,7 @@
       "toolNameTakenByCodexStdio": "O Codex já tem uma ferramenta chamada {{name}}. Renomeie a ferramenta {{name}} deste bot.",
       "toolNotUpdated": "A ferramenta não foi atualizada.",
       "toolSignInAddressIncomplete": "Cole o endereço completo em que a página de login terminou.",
-      "toolSignInAddressWrong": "Esse não é o endereço em que este login termina. Comece de novo com Conectar, faça login e cole o endereço que o navegador mostra.",
+      "toolSignInAddressWrong": "Esse endereço não corresponde a este login. Cole o último endereço que o navegador mostrou após o login ou faça login novamente.",
       "toolSignInEnded": "O login já tinha terminado ou expirado. Comece de novo com Conectar.",
       "toolNotFound": "Este bot não tem nenhuma ferramenta chamada {{name}}.",
       "toolNeedsNoSignIn": "{{name}} usa seus valores salvos e não precisa de login.",
@@ -9755,7 +9777,7 @@
       "view": "Ver",
       "nextUpdate": "Próxima atualização",
       "sameLink": "Vai para o mesmo link. Cópias já feitas permanecem como estão.",
-      "none": "Nenhum",
+      "none": "Nenhuma",
       "soul": "Alma",
       "skills": "Skills",
       "automations": "Automações",
@@ -9787,7 +9809,7 @@
         "reviewAgain": "Revisar de novo",
         "accounts": "Contas para conectar",
         "leftOut": "Deixado de fora",
-        "none": "Nenhum",
+        "none": "Nenhuma",
         "byline": "{{who}} · {{date}} · Não revisado",
         "someone": "Alguém",
         "oneNote": "1 nota",
@@ -9911,11 +9933,11 @@
       "needsUpdate": "Para adicionar pessoas do {{services}}"
     },
     "usageLimit": {
-      "continuesAt": "Continua às {{time}}",
+      "continuesAt": "Continua: {{time}}",
       "reachedTitle": "Limite de uso atingido",
       "resetsDetail": "Redefinição: {{time}}",
-      "continues": "Continua às {{time}}",
-      "hitLimit": "Limite atingido · reinicia às {{time}}"
+      "continues": "Continua: {{time}}",
+      "hitLimit": "Limite atingido · redefinição: {{time}}"
     },
     "new": {
       "failed": "Não foi possível criar o bot",
@@ -10472,8 +10494,8 @@
       "showMoreBots_one": "Mostrar mais {{count}} bot",
       "showMoreBots_many": "Mostrar mais {{count}} bots",
       "showMoreBots_other": "Mostrar mais {{count}} bots",
-      "paused": "Pausado",
-      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} precisam de você"
+      "paused": "Pausados",
+      "pausedSummary": "{{title}}. Bots: {{count}}. Aguardando você: {{attention}}"
     },
     "search": {
       "pausedMatches_many": "{{count}} resultados pausados",
