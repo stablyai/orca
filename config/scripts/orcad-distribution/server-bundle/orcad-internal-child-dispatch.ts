@@ -27,8 +27,10 @@ export async function dispatchOrcadInternalMainChild(
     case 'backend-entry':
       if (typeof __ORCA_ORCAD_STANDALONE__ === 'boolean' && __ORCA_ORCAD_STANDALONE__) {
         throw new Error('Standalone orcad does not bundle desktop backend-entry.')
+      } else {
+        // Without the else, non-AOT builds keep the import.
+        await import('../../../../src/main/backend/backend-entry')
       }
-      await import('../../../../src/main/backend/backend-entry')
       break
     case 'utility-worker-host-entry':
       await import('../../../../src/main/utility-worker-host/utility-worker-host-entry')
