@@ -4,7 +4,8 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { BotGroupRemoteAsk as RemoteAsk } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupRemoteAskLines } from '../../../../../shared/bots/groups/bot-group-remote-ask-lines'
 import { quietBotAnswer } from '../../../../../shared/bot-quiet-result'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import { savedRemoteMemberBot } from '#shared/bots/groups/bot-group-roster'
 import { NativeChatMarkdown } from '../../native-chat/markdown/NativeChatMarkdown'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { botGroupPostLandedProps } from './use-bot-group-post-landing'
@@ -13,10 +14,12 @@ import { botGroupPostLandedProps } from './use-bot-group-post-landing'
  *  question stands. No live work, tools or approvals show here; they stay on that computer. */
 export function BotGroupRemoteAsk({
   ask,
+  bot = savedRemoteMemberBot(ask),
   landed,
   children
 }: {
   ask: RemoteAsk
+  bot?: Bot
   landed?: boolean
   /** What it replies to, over its name. */
   children?: React.ReactNode
@@ -42,23 +45,13 @@ export function BotGroupRemoteAsk({
     >
       {children}
       <div className="flex min-w-0 items-center gap-2">
-        <BotAvatar
-          bot={{
-            id: ask.botId,
-            hostId: toRuntimeExecutionHostId(ask.environmentId),
-            name: ask.name,
-            avatar: ask.avatar,
-            avatarColor: ask.avatarColor,
-            avatarOutfit: ask.avatarOutfit
-          }}
-          className="size-6 shrink-0 rounded-md text-xs"
-        />
+        <BotAvatar bot={bot} className="size-6 shrink-0 rounded-md text-xs" />
         {/* The name gives way first: the status is short and says where the question stands. */}
         <span
-          title={ask.name}
+          title={bot.name}
           className="min-w-12 shrink truncate text-sm font-medium text-chat-foreground"
         >
-          {ask.name}
+          {bot.name}
         </span>
         {ask.state === 'sending' && answer === null && !ask.reply && !ask.stopped ? (
           <LoaderCircle

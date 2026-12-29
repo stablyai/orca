@@ -61,6 +61,7 @@ export const search = defineFixture({
     <div className="h-96">
       <BotGroupChatHeader
         group={group}
+        members={[]}
         threadId={undefined}
         title={group.name}
         searching

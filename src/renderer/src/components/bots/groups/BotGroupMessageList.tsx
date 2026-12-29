@@ -32,6 +32,8 @@ import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
 import { botGroupRowHolds, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
+import type { Bot } from '#shared/bot-types'
+import { resolveRemoteMemberInCatalog } from '#shared/bots/groups/bot-group-roster'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupPostActions, BotGroupPostMarks } from './BotGroupPostTools'
 import { BotGroupPostedRow } from './BotGroupPostedRow'
@@ -53,6 +55,7 @@ export function BotGroupMessageList({
   roomId,
   hasEarlier,
   onLoadEarlier,
+  members,
   hostId,
   groupId,
   threadId,
@@ -81,6 +84,7 @@ export function BotGroupMessageList({
   roomId: string
   hasEarlier: boolean
   onLoadEarlier: () => void
+  members: readonly Bot[]
   hostId: BotGroup['hostId']
   groupId: string
   threadId: string | undefined
@@ -386,6 +390,7 @@ export function BotGroupMessageList({
                     key={ask.requestId}
                     ask={ask}
                     landed={landedId === ask.requestId}
+                    bot={resolveRemoteMemberInCatalog({ hostId }, ask, members)}
                   >
                     {message.question && roomLinks.openQuestion ? (
                       <BotGroupQuotedQuestion

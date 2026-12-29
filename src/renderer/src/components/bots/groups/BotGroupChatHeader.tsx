@@ -9,10 +9,10 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botGroupFaces } from '../../../../../shared/bots/groups/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
-import { useBotGroupMembers } from './use-bot-group-members'
 import { BotGroupRoomTools } from './BotGroupRoomTools'
 import { BotGroupNewThreadMenuItems } from './BotGroupNewThreadMenuItems'
 import { BotGroupThreadMenuItems } from './BotGroupThreadMenuItems'
@@ -20,12 +20,14 @@ import { useBotGroupRoomTools } from './use-bot-group-marks'
 
 export function BotGroupChatHeader({
   group,
+  members,
   threadId,
   title,
   searching,
   onSearching
 }: {
   group: BotGroup
+  members: readonly Bot[]
   threadId: string | undefined
   title: string
   searching: boolean
@@ -34,7 +36,6 @@ export function BotGroupChatHeader({
   const t = useTranslate()
   const offline = useBotHostOffline(group.hostId)
   const chatsLabel = t('bots.chats.title', 'Chats')
-  const members = useBotGroupMembers(group)
   const hasTools = useBotGroupRoomTools(group)
   return (
     <header

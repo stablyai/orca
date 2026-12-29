@@ -995,9 +995,6 @@
       "removeComputerTitle": "Remove computer",
       "removeComputerMessage": "Remove “{{name}}”? You can pair it again later."
     },
-    "bottomBar": {
-      "newWorkspace": "New workspace"
-    },
     "sections": {
       "tasks": "Tasks"
     },
@@ -1097,19 +1094,20 @@
     "search": {
       "placeholder": "Search or start new",
       "start": "Start",
-      "newWorkspace": "New workspace",
       "newBot": "New bot",
       "workspaces": "Workspaces",
       "agents": "Agents",
       "noResults": "No bots, workspaces or agents match “{{query}}”.",
-      "hint": "Search bots, workspaces and agents on every computer."
+      "hint": "Search bots, workspaces and agents on every computer.",
+      "newThreadOrWorkspace": "New thread or workspace"
     },
     "start": {
       "title": "Start",
       "sideChatWith": "Side chat with",
       "allBots": "All bots",
       "search": "Search",
-      "noBots": "No bots"
+      "noBots": "No bots",
+      "hold": "Hold for bots"
     },
     "more": {
       "tasksNeedsComputer": "Connect a computer to see its tasks",
@@ -1141,6 +1139,9 @@
         "useTool": "Wants to use {{tool}}"
       },
       "moreWaiting": "{{count}} more waiting"
+    },
+    "bottomBar": {
+      "new": "New"
     }
   },
   "hooks": {
@@ -1308,7 +1309,7 @@
       "activeFilters_one": "Workspace options ({{count}} filter active)",
       "activeFilters_other": "Workspace options ({{count}} filters active)",
       "search": "Search",
-      "newWorkspace": "New workspace"
+      "new": "New"
     },
     "identity": {
       "hostNotFound": "Host not found"
@@ -1795,19 +1796,13 @@
     },
     "newWorktreeFormSheet": {
       "noProjectsFound": "No projects found",
-      "workspaceName": "Workspace name",
-      "agent": "Agent",
-      "connectTargetFirst": "Connect target first",
       "note": "Note",
       "notePlaceholder": "Write a note",
-      "connectTarget": "Connect target",
-      "options": "Options",
       "startFrom": "Start from",
       "loadingProjects": "Loading projects…",
-      "newWorkspace": "New workspace",
-      "create": "Create",
       "branchChoiceNeedsNewerOrca": "Choosing a branch needs a newer version.",
-      "noProjectsYet": "No projects yet"
+      "noProjectsYet": "No projects yet",
+      "connectTargetFirst": "Connect target first"
     },
     "newWorktreeModal": {
       "remoteRepository": "Remote repository",
@@ -1815,17 +1810,11 @@
       "agentDetectionPending": "Checking installed agents…"
     },
     "newWorktreeModalDrawers": {
-      "project": "Project",
       "runOn": "Run on",
-      "agent": "Agent",
       "addProject": "Add project…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "Project",
-      "selectProject": "Select a project",
-      "runOn": "Run on",
-      "selectRunTarget": "Select a run target",
-      "where": "Where"
+      "selectProject": "Select a project"
     },
     "protocolBlockScreen": {
       "updateMobileTitle": "Update Orca Mobile",
@@ -1870,9 +1859,9 @@
     },
     "smartWorkspaceAdvancedFields": {
       "name": "Name",
-      "workspaceName": "Workspace name",
       "branchName": "Branch name",
-      "derivedFromName": "Derived from name"
+      "derivedFromName": "Derived from name",
+      "automaticName": "Automatic"
     },
     "smartWorkspaceSourceDrawer": {
       "crossRepoMessage": "This item lives in {{owner}}/{{repo}}.",
@@ -1887,8 +1876,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "Open selected source",
-      "searchPlaceholder": "Type a name or search a source",
-      "optionalLabel": "Optional",
       "clearSelectedSource": "Clear selected source"
     },
     "smartWorkspaceSourceRow": {
@@ -6114,9 +6101,6 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "New workspace on"
-    },
     "loadingDrawer": {
       "loading": "Loading",
       "downloading": "Downloading",
@@ -6142,6 +6126,57 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configured"
+    },
+    "hostPicker": {
+      "startOn": "Start on"
+    },
+    "launcher": {
+      "draftLoadFailed": "Couldn’t load your draft",
+      "taskUnconfirmed": "Orca couldn’t confirm the task was sent. Check the workspace before sending it again.",
+      "draftSaveFailed": "Couldn’t save draft changes. Check the workspace before sending again.",
+      "draftKept": "Reopen New workspace to find your draft.",
+      "promptNeedsUpdate": "Update Orca on that computer to send a task at launch.",
+      "taskNotSent": "The task wasn’t sent. Reopen New workspace to find your draft.",
+      "newWorkspace": "New workspace",
+      "messageBot": "Message {{name}}",
+      "terminalTakesNoTask": "Opens a blank terminal",
+      "prompt": "Describe a task",
+      "promptOrBot": "Describe a task, or @ a bot",
+      "allProjects": "All projects",
+      "placeGone": "Choose a workspace",
+      "noteTag": "Note: {{note}}",
+      "placeGoneNotice": "That workspace is no longer there. Choose where to start.",
+      "searchProjects": "Search projects",
+      "searchWorkspaces": "Search workspaces",
+      "projectLabel": "Project: {{name}}",
+      "runsOn": "Runs on {{name}}",
+      "startIn": "Start in: {{name}}",
+      "detailsChanged": "Workspace settings, changed",
+      "details": "Workspace settings",
+      "removeTag": "Remove {{name}}",
+      "add": "Add files, issues and more",
+      "gitlab": "GitLab issues and MRs",
+      "branches": "Branches",
+      "attachmentHostChanged": "These files are on another computer. Switch back or remove and reattach them.",
+      "agent": "Agent and model: {{name}}",
+      "setupAsk": "Run the setup script?",
+      "setupRun": "Run",
+      "setupSkip": "Skip",
+      "defaultBranch": "Default branch",
+      "bot": "Bot",
+      "searchModelsAndBots": "Search models and bots",
+      "searchModels": "Search models",
+      "bots": "Bots",
+      "defaultModel": "Default model",
+      "noAgent": "No agent",
+      "noMatches": "No matches for “{{query}}”",
+      "mainCheckout": "Main checkout",
+      "projectFolder": "Project folder",
+      "messageABot": "Message a bot",
+      "threadNeedsNewerOrca": "Starting an agent in an existing workspace needs a newer version.",
+      "botGone": "That bot is no longer available. Choose who should do this.",
+      "mayHaveOpened": "It may have opened. Check that workspace before trying again.",
+      "start": "Start"
     }
   },
   "tasks": {
