@@ -21,6 +21,7 @@ export function claudeObservedEffort(
   return ultracode === true && effort === 'xhigh' ? 'ultracode' : (effort ?? null)
 }
 
+/** Applied effort includes native overrides; only older CLIs need the settings fallback. */
 function claudeSettingsEffortFacts(settings: unknown): {
   raw: string | null | undefined
   observed: string | null | undefined
@@ -36,11 +37,6 @@ function claudeSettingsEffortFacts(settings: unknown): {
     raw,
     observed: effort === undefined ? undefined : claudeObservedEffort(effort, applied?.ultracode)
   }
-}
-
-/** Applied effort includes native overrides; only older CLIs need the settings fallback. */
-export function readClaudeSettingsEffort(settings: unknown): string | null | undefined {
-  return claudeSettingsEffortFacts(settings).observed
 }
 
 /** Call after `observeClaudeSettingsApplied`, whose Ultracode this confirms. */
