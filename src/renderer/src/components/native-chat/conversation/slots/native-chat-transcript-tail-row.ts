@@ -21,7 +21,7 @@ import type { useNativeChatTurnStatus } from '../turns/use-native-chat-turn-stat
 
 type TurnStatuses = ReturnType<typeof useNativeChatTurnStatus>
 
-/** Holds the live turn's bar place for the line that stands there until the first output. */
+/** Holds the live turn's bar place while its clock has not started. */
 const NO_CLOCK: TurnStatuses['active'] = { startedAt: null, thinking: false, workedSeconds: null }
 
 function waitingTargetAgent(
@@ -111,8 +111,8 @@ export function useNativeChatLiveTurnAnswered(
 }
 
 /** The tail line for the shown rows, and the turns' bars beside it: until the live turn's first output
- *  that turn has a bar with no clock, whose place the line takes. The live turn's output is found once
- *  per saved-rows change. */
+ *  that turn has a bar even before its clock starts, whose place the line can take. The live turn's
+ *  output is found once per saved-rows change. */
 export function useNativeChatTranscriptTail(
   isWorking: boolean,
   awaitingInput: NativeChatAwaitingInput | null,
@@ -140,10 +140,10 @@ export function useNativeChatTranscriptTail(
   // A turn the agent began itself has no message to wait behind; a notice in it is no output.
   const selfBegun = unanswered && liveTurnKey !== undefined && !rows.some(opens)
   const waitingFor = tail.waitingFor ?? (selfBegun ? structuredAgentLabel(input.agent) : null)
-  const lineAlone = waitingFor !== null && turnStatuses.active?.workedSeconds == null
+  const lacksBar = waitingFor !== null && turnStatuses.active === null
   const turnBars = useMemo(
-    () => (lineAlone ? { ...turnStatuses, active: NO_CLOCK } : turnStatuses),
-    [lineAlone, turnStatuses]
+    () => (lacksBar ? { ...turnStatuses, active: NO_CLOCK } : turnStatuses),
+    [lacksBar, turnStatuses]
   )
   return { ...tail, waitingFor, turnBars }
 }
