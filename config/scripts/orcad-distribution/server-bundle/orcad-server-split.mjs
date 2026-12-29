@@ -180,7 +180,8 @@ export async function buildOrcadServerFiles({ root, entryPoint, outfile, options
     const { output } = await bundle.write({
       dir: dirname(outfile),
       format: 'cjs',
-      minify: true,
+      minify: { compress: true, mangle: false, codegen: true },
+      minifyInternalExports: false,
       charset: 'ascii',
       comments: { legal: true, annotation: false, jsdoc: false },
       strictExecutionOrder: true,

@@ -72,5 +72,19 @@ function loadHeldFiles(
       )
     }
     module._compile(source.toString('latin1'), filename)
+    const note = (what: string) =>
+      process.stderr.write(`[late] ${process.uptime().toFixed(1)} ${what}\n`)
+    note(`FILE ${filename.split(/[\\/]/).pop()}`)
+    const lab = module as unknown as { exports: object }
+    const seen = new Set<PropertyKey>()
+    lab.exports = new Proxy(lab.exports, {
+      get(target, key) {
+        if (!seen.has(key)) {
+          seen.add(key)
+          note(`${filename.split(/[\\/-]/).pop()} ${String(key)}`)
+        }
+        return Reflect.get(target, key)
+      }
+    })
   }
 }
