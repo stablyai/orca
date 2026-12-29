@@ -52,10 +52,6 @@ const defaults = [
   'omp',
   'pi'
 ]
-// Resumed sessions keep their prior model on omission, so clears preserve it without announcing a switch.
-const preservesModelOnClear = ['copilot', 'opencode', 'opencode2']
-const clearsToDefault = (agent: string, keys: string[]) =>
-  keys.includes('model') && (defaults.includes(agent) || preservesModelOnClear.includes(agent))
 
 async function applyLaunchDefault(
   { deps, sessions }: LaunchOptionsContext,
@@ -76,9 +72,10 @@ async function applyLaunchDefault(
       lookup.timedOut = Date.now() >= deadline
     }
   }
-  const preserveOnly = preservesModelOnClear.includes(agent)
+  // Agents outside `defaults` have no verified clear destination, so keep the chat's model silently.
+  const readsDefault = defaults.includes(agent)
   const result =
-    !preserveOnly && !lookup.timedOut && deps.modelCatalog && (await read().catch(() => undefined))
+    readsDefault && !lookup.timedOut && deps.modelCatalog && (await read().catch(() => undefined))
   const models = result && result.origin !== 'unknown' && !result.unavailable ? result.models : []
   const row = models.find((m) => m.isDefault)
   if (row) {
@@ -86,12 +83,12 @@ async function applyLaunchDefault(
     if (row.declaredDefaultEffort) {
       nextOptions.effort ??= row.declaredDefaultEffort
     }
-  } else if (agent === 'claude') {
+  } else if (!readsDefault || agent === 'claude') {
     nextOptions.model = options.model
     if (options.effort !== undefined) {
       nextOptions.effort ??= options.effort
     }
-  } else if (preserveOnly || agent === 'antigravity' || agent === 'codex') {
+  } else if (agent === 'antigravity' || agent === 'codex') {
     nextOptions.model = options.model
     if (options.effort !== undefined) {
       nextOptions.effort = options.effort
@@ -190,7 +187,7 @@ async function applySingleLaunchOptions(
         return false
       }
       let label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
-      const clearing = clearsToDefault(record.provider, computed.clearedKeys)
+      const clearing = computed.clearedKeys.includes('model')
       if (clearing) {
         label = (await applyLaunchDefault(context, record, computed)) ?? label
         if (shallowOptionsEqual(previous, computed.nextOptions)) {
@@ -331,7 +328,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
     const computed = computeNextLaunchOptions(previous, record.provider, def, input)
     if (computed) {
       let patch: LaunchPatchMeta = meta
-      if (clearsToDefault(record.provider, computed.clearedKeys)) {
+      if (computed.clearedKeys.includes('model')) {
         const label = await applyLaunchDefault(batch, record, computed, lookup)
         const lease = store.getRecord(sessionId)?.lease
         const released = lease?.claimStatus === 'released' && lease.ownerProcess === null
