@@ -5,8 +5,13 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
 import { findFilesNaming, readTranslationChange } from './changed-translation-files.mjs'
-import { collectSourceFiles } from '../catalog-validation/verify-localization-catalog.mjs'
+import {
+  collectKeyLiterals,
+  collectSourceFiles
+} from '../catalog-validation/verify-localization-catalog-sources.mjs'
 import { collectSearchKeywordReferences } from '../catalog-validation/verify-localization-catalog-search-keywords.mjs'
+
+export { collectKeyLiterals }
 
 const EN_CATALOG_PATH = path.join('src', 'renderer', 'src', 'i18n', 'locales', 'en.json')
 // Local runs parse only what the branch can have changed. A key built from another file's constant can be missed,
@@ -19,9 +24,6 @@ const PLACEHOLDER_RE = /\{\{[^}]+\}\}/g
 // Extraction misses keys held in data structures or passed as variables, so any literal naming a key keeps it.
 // Scoped to src/ so only changes that trigger this check can change its verdict.
 const KEY_LITERAL_SCAN_ROOT = 'src'
-const KEY_LITERAL_RE = /['"`]([A-Za-z][\w-]*(?:\.[\w-]+)+)['"`]/g
-const DYNAMIC_KEY_HEAD_RE =
-  /\b(?:t|translate\w*)\(\s*(?:`([A-Za-z][\w-]*\.[\w.-]*)\$\{|['"]([A-Za-z][\w-]*\.[\w.-]*)['"]\s*\+)/g
 // i18next resolves `key_one` etc. from the base key at runtime.
 const PLURAL_SUFFIX_RE = /_(?:zero|one|two|few|many|other)$/
 
@@ -115,16 +117,6 @@ export function compareExtraction(extractedCatalog, englishCatalog, searchKeywor
     fallbackDrift,
     placeholderMismatches
   }
-}
-
-export function collectKeyLiterals(sourceText, evidence) {
-  for (const match of sourceText.matchAll(KEY_LITERAL_RE)) {
-    evidence.literals.add(match[1])
-  }
-  for (const match of sourceText.matchAll(DYNAMIC_KEY_HEAD_RE)) {
-    evidence.dynamicPrefixes.add(match[1] ?? match[2])
-  }
-  return evidence
 }
 
 const SOURCE_READ_CONCURRENCY = 64

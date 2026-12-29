@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import {
+  collectKeyLiterals,
+  collectSourceFiles
+} from '../scripts/localization/catalog-validation/verify-localization-catalog-sources.mjs'
 import type { Plugin } from 'rolldown'
 
 // Main only localizes menus, dialogs and notifications; whole renderer catalogs cost ~1 MB per locale.
@@ -11,14 +15,6 @@ const PLURAL_SUFFIX_RE = /_(?:zero|one|two|few|many|other)$/
 
 type KeyEvidence = { literals: Set<string>; dynamicPrefixes: Set<string> }
 type Catalog = { [key: string]: string | Catalog }
-type CatalogScript = { collectSourceFiles: (root: string, dir: string) => Promise<string[]> }
-type ExtractionScript = {
-  collectKeyLiterals: (source: string, evidence: KeyEvidence) => KeyEvidence
-}
-
-function scriptUrl(name: string): string {
-  return pathToFileURL(resolve('config/scripts', name)).href
-}
 
 export function isMainLocaleCatalog(id: string): boolean {
   if (!id.endsWith('.json')) {
@@ -64,7 +60,6 @@ function stripPluralLiterals(evidence: KeyEvidence): KeyEvidence {
 /** Ships main only the catalog keys main-process source names; missing keys fall back to English. */
 export function createMainLocaleSubsetPlugin(): Plugin {
   let evidence: KeyEvidence | undefined
-  let collectKeyLiterals: ExtractionScript['collectKeyLiterals'] | undefined
 
   return {
     name: 'orca-main-locale-subset',
@@ -74,33 +69,27 @@ export function createMainLocaleSubsetPlugin(): Plugin {
         evidence = undefined
         return
       }
-      // Runtime URLs keep the CLI scripts (top-level await) out of the CommonJS config bundle.
-      const [catalogScript, extractionScript]: [CatalogScript, ExtractionScript] =
-        await Promise.all([
-          import(scriptUrl('localization/catalog-validation/verify-localization-catalog.mjs')),
-          import(scriptUrl('localization/source-extraction/verify-localization-extraction.mjs'))
-        ])
-      collectKeyLiterals = extractionScript.collectKeyLiterals
       const collected: KeyEvidence = { literals: new Set(), dynamicPrefixes: new Set() }
+      // The build waits for every source. Avoid a thread-pool round trip for each open, read and close.
       for (const sourceRoot of KEY_SOURCE_ROOTS) {
-        for (const file of await catalogScript.collectSourceFiles(
-          process.cwd(),
-          resolve(sourceRoot)
-        )) {
-          collectKeyLiterals(await readFile(file, 'utf8'), collected)
+        for (const file of await collectSourceFiles(process.cwd(), resolve(sourceRoot))) {
+          collectKeyLiterals(readFileSync(file, 'utf8'), collected)
         }
       }
       evidence = stripPluralLiterals(collected)
     },
-    async load(id) {
-      if (!evidence || !isMainLocaleCatalog(id)) {
-        return null
+    load: {
+      filter: { id: /\.json$/ },
+      async handler(id) {
+        if (!evidence || !isMainLocaleCatalog(id)) {
+          return null
+        }
+        const catalog: Catalog = JSON.parse(await readFile(id, 'utf8'))
+        return JSON.stringify(pickNamedEntries(catalog, evidence))
       }
-      const catalog: Catalog = JSON.parse(await readFile(id, 'utf8'))
-      return JSON.stringify(pickNamedEntries(catalog, evidence))
     },
     async buildEnd(error) {
-      if (error || !evidence || !collectKeyLiterals) {
+      if (error || !evidence) {
         return
       }
       // Bundled modules outside the scanned roots must not name keys the subset dropped.
@@ -114,7 +103,7 @@ export function createMainLocaleSubsetPlugin(): Plugin {
           SOURCE_EXTENSIONS.has(extname(id)) &&
           !KEY_SOURCE_ROOTS.some((root) => relativePath.startsWith(join(root, sep)))
         ) {
-          collectKeyLiterals(await readFile(id, 'utf8'), outside)
+          collectKeyLiterals(readFileSync(id, 'utf8'), outside)
         }
       }
       const english: Catalog = JSON.parse(await readFile(join(LOCALES_DIR, 'en.json'), 'utf8'))
