@@ -8,7 +8,6 @@ import { isShellProcess } from '#shared/agent-status/process/shell-process-detec
 import { createOsc133CommandFinishedScanner } from '#shared/terminal/output/terminal-osc133-command-finished'
 
 const PTY_SPAWN_TIMEOUT_MS = 8_000
-const START_MARK_TIMEOUT_MS = 10_000
 // Why: a CLI that rejects its config or arguments can take seconds to exit.
 const STAYED_RUNNING_MS = 5_000
 // The shell's prompt commands (a git status, starship) lead the terminal just after a finish mark.
@@ -34,7 +33,7 @@ async function isCommandInFront(ptyId: string): Promise<boolean> {
 
 /** Follows the shell's command marks, so profile scripts before the launch command don't count as the agent.
  * A fast launch can print its start mark before this attaches, and a shell nested in the agent leaks finish marks:
- * a finish counts once the shell is back in front, and without any mark the terminal is read once. */
+ * a finish counts once the shell is back in front, and without marks two reads in a row must find the command. */
 function launchCommandStayedRunning(ptyId: string): Promise<boolean> {
   return new Promise((resolve) => {
     let started = false
@@ -54,15 +53,23 @@ function launchCommandStayedRunning(ptyId: string): Promise<boolean> {
       stopObserving?.()
       resolve(running)
     }
-    const settleByReading = (): void => {
-      void isCommandInFront(ptyId).then(finish)
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    const readUnmarked = (wasInFront: boolean | null): void => {
+      globalThis.clearTimeout(deadline)
+      deadline = globalThis.setTimeout(() => {
+        void isCommandInFront(ptyId).then((inFront) => {
+          // A start mark or a pending exit check decides instead.
+          if (settled || started || exitCheck !== null) {
+            return
+          }
+          if (wasInFront === null || (inFront && !wasInFront)) {
+            readUnmarked(inFront)
+          } else {
+            finish(inFront)
+          }
+        })
+      }, STAYED_RUNNING_MS)
     }
-    let deadline = globalThis.setTimeout(() => {
-      // A pending exit check decides instead: it knows the shell's prompt commands from the agent.
-      if (exitCheck === null) {
-        settleByReading()
-      }
-    }, START_MARK_TIMEOUT_MS)
     const noteStarted = (): void => {
       if (!started && !settled) {
         started = true
@@ -87,8 +94,15 @@ function launchCommandStayedRunning(ptyId: string): Promise<boolean> {
         })
       }, SHELL_RETURN_SETTLE_MS)
     }
+    readUnmarked(null)
     const scanner = createOsc133CommandFinishedScanner(noteFinished, noteStarted)
-    stopObserving = observePtyOutput(ptyId, scanner.scan, settleByReading)
+    stopObserving = observePtyOutput(ptyId, scanner.scan, () => {
+      // Without output an exit goes unseen, so an earlier start mark no longer proves anything.
+      if (!settled) {
+        started = false
+        readUnmarked(null)
+      }
+    })
   })
 }
 
