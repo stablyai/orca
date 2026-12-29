@@ -187,9 +187,14 @@ export function patchCachedPRChecks(
   // Why: the owner's summary can cover more checks than the rows, but only describes its own head.
   const ownerSummary =
     refreshedOwner?.headSha === item.headSha ? refreshedOwner?.checksSummary : undefined
+  const headMoved = Boolean(
+    refreshedOwner?.headSha && item.headSha && refreshedOwner.headSha !== item.headSha
+  )
+  const checksSummary = ownerSummary ?? summarizeProviderChecks(checks)
   const refreshedItem = {
     ...item,
-    checksSummary: ownerSummary ?? summarizeProviderChecks(checks)
+    checksSummary,
+    checksStatus: checksSummary.state === 'none' ? ('neutral' as const) : checksSummary.state
   }
   touchWorkItemDetailsCache(cacheKey, {
     ...prev,
@@ -199,6 +204,8 @@ export function patchCachedPRChecks(
       item: refreshedOwner ? projectPRCheckOwner(refreshedOwner, refreshedItem) : refreshedItem
     },
     fetchedAt: Date.now(),
+    // Why: checks read for a newer push would otherwise stay beside the old push's details.
+    rereadOwed: headMoved ? true : prev.rereadOwed,
     error: undefined,
     errorCode: undefined
   })

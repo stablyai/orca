@@ -144,7 +144,7 @@ export function PRStatusStrip({
             defaultValue_one: '{{count}} check failing'
           })
         : presentation.label
-    tooltip = presentation.tooltip
+    tooltip = presentation.tooltip === label ? null : presentation.tooltip
     const mergeDisabled =
       !canMergeWithRepoContext || actions.mergePending || !presentation.directMergeAvailable
     const autoMerge = presentation.autoMergeAction
@@ -155,7 +155,7 @@ export function PRStatusStrip({
     // Why: with failing checks, Fix checks is the primary and a green merge would read as safe.
     const mergeVariant = brokenCount > 0 ? 'outline' : 'merge'
     trailing =
-      chip.kind === 'conflicts' && brokenCount === 0 ? (
+      chip.kind === 'conflicts' && failingCount === 0 ? (
         <Button
           type="button"
           variant="outline"
