@@ -1,7 +1,7 @@
 // An agent's automation, edited as on the desktop: its name and prompt, the agent it runs as, When,
 // its events (changed by chatting with the agent), where it runs and where its results go.
 import { translate } from '../i18n/mobile-i18n'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Zap } from 'lucide-react-native'
 import type { AutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
@@ -21,6 +21,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { loadDurableDraftFields } from '../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../drafts/durable-draft-rows'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -35,13 +36,18 @@ import { automationErrorMessage } from './automation-error'
 import { automationStylesSheet } from './automation-styles'
 import {
   botAutomationChanged,
+  botAutomationDraft,
   botAutomationUpdates,
   type BotAutomationDraft
 } from './bot-automation-edit-draft'
+import {
+  forgetBotAutomationText,
+  keepBotAutomationText,
+  keptBotAutomationText
+} from './bot-automation-kept-text'
 import { BotAutomationTargetRows } from './BotAutomationTargetRows'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
 import type { PresentAutomationSheet } from './AutomationSheets'
-import { useBotAutomationDraft } from './use-bot-automation-draft'
 import { useAutomationLeaveGuard, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 
 type Trigger = { id: string; source: AutomationEventSource; event?: string }
@@ -87,32 +93,42 @@ export function BotAutomationEditor(props: {
   const automationStyles = useThemedStyles(automationStylesSheet)
   const t = useMobileTranslation()
   const [saved, setSaved] = useState<MobileAutomation | null>(null)
+  const [draft, setDraft] = useState<BotAutomationDraft | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [agents, setAgents] = useState<BotAgent[] | null>(null)
   const [reload, setReload] = useState(0)
   // False once it closes, sliding away included: a late save must not move the page, nor Back ask again.
   const open = useRef(true)
-  const { client, automationId, expectedOwner } = props
-  const form = useBotAutomationDraft(
-    durableDraftRowKey('botAutomation', '', `${props.hostKey}:${automationId}`),
-    saved
+  useEffect(
+    () => () => {
+      open.current = false
+    },
+    []
   )
-  const { draft } = form
+  const { client, automationId, expectedOwner } = props
+  const textKey = durableDraftRowKey('botAutomation', '', `${props.hostKey}:${automationId}`)
 
   useEffect(() => {
     if (!client) {
       return
     }
     let active = true
-    void automationShowRead
-      .request(client, { id: automationId, ...(expectedOwner ? { expectedOwner } : {}) })
-      .then((reply) => {
+    void Promise.all([
+      automationShowRead.request(client, {
+        id: automationId,
+        ...(expectedOwner ? { expectedOwner } : {})
+      }),
+      loadDurableDraftFields(textKey)
+    ])
+      .then(([reply]) => {
         if (active) {
           const { automation } = automationShowRead.interpret(reply)
           // A new connection re-reads it; the edits and the record they are measured from both stay,
           // so a save sends only what was edited here.
           setSaved((current) => current ?? automation)
+          const typed = keptBotAutomationText(textKey, automation)
+          setDraft((current) => current ?? { ...botAutomationDraft(automation), ...typed })
           setError(null)
         }
       })
@@ -125,32 +141,21 @@ export function BotAutomationEditor(props: {
     return () => {
       active = false
     }
-  }, [client, automationId, expectedOwner, reload])
+  }, [client, automationId, expectedOwner, textKey, reload])
 
   const target = draft?.target ?? null
   const bot = target ? (props.bots.find((entry) => entry.id === target.botId) ?? null) : null
   const events = saved ? savedTriggers(saved) : []
   const changed = saved !== null && draft !== null && botAutomationChanged(saved, draft)
-  // Kept text that no save would send must not come back over a later change on the computer.
-  const forgetUnchanged = useEffectEvent(() => {
-    if (saved && !changed) {
-      form.forget()
-    }
-  })
-  useEffect(
-    () => () => {
-      open.current = false
-      forgetUnchanged()
-    },
-    []
-  )
   const disabled = busy || !props.online || !draft
   const onChanged = props.sheet?.onChanged
   useEffect(() => {
     onChanged?.(changed || busy)
   }, [changed, busy, onChanged])
   const askInChat = props.onAskInChat
-  const guard = useAutomationLeaveGuard(changed, props.leaveGuard, props.present, form.forget)
+  const guard = useAutomationLeaveGuard(changed, props.leaveGuard, props.present, () =>
+    forgetBotAutomationText(textKey)
+  )
   const leave = (then: () => void) => {
     // Stays until a save answers, so its failure is seen.
     if (!busy && open.current) {
@@ -173,7 +178,10 @@ export function BotAutomationEditor(props: {
   )
 
   const change = (patch: Partial<BotAutomationDraft>) => {
-    form.change(patch)
+    setDraft((current) => (current ? { ...current, ...patch } : current))
+    if (saved) {
+      keepBotAutomationText(textKey, saved, patch)
+    }
     setError(null)
   }
 
@@ -197,6 +205,7 @@ export function BotAutomationEditor(props: {
       )
       return
     }
+    const updates = botAutomationUpdates(saved, draft, Date.now())
     setBusy(true)
     try {
       const { automation } = automationUpdateWrite.interpret(
@@ -204,16 +213,15 @@ export function BotAutomationEditor(props: {
           client,
           {
             id: saved.id,
-            updates: botAutomationUpdates(saved, draft, Date.now()),
+            updates,
             ...(expectedOwner ? { expectedOwner } : {})
           },
           { failWhenDisconnected: true }
         )
       )
-      form.forget()
+      forgetBotAutomationText(textKey, updates)
       if (open.current) {
         open.current = false
-        setSaved(automation)
         props.onSaved(automation)
       }
     } catch (failure) {
