@@ -26,9 +26,11 @@ export type ThreadNotificationSnooze = {
   revision: number
   /** When this host took the choice. Its age orders choices of computers whose clocks disagree. */
   setAt?: number
-  /** When it ended by itself. Absent once the person ends it. */
-  wokeAt?: number
-} & (ThreadNotificationIdentity | { cleared: true })
+  /** When it brought the thread back, once it has ended. */
+  returnedAt?: number
+  /** The person has seen the thread since, or brought it back themselves. */
+  seen?: true
+} & (ThreadNotificationIdentity | { cleared: true; agent?: string; provider?: string })
 
 export type ThreadNotification = Partial<ThreadNotificationIdentity> & {
   dispatch?: string

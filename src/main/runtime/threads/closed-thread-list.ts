@@ -7,7 +7,7 @@ import {
   type ThreadRecord
 } from '#shared/threads/thread-record'
 import type { ClosedThread } from '#shared/threads/thread-wire'
-import { snoozeOrWake } from './open-thread-states'
+import { returnFields } from './open-thread-states'
 import type { ThreadRecordStore } from './thread-record-store'
 
 export function canReopen({ chat, provider, agent }: ThreadIdentity): boolean {
@@ -41,19 +41,24 @@ export function closedThreads(
 ): ClosedThread[] {
   return Object.values(store.records())
     .flatMap((record): ClosedThread[] => {
-      const { closed, workspace, chat, provider, agent, pane } = record
+      const { choice, closed, workspace, chat, provider, agent } = record
       const summary = closed && summaryOf(workspace)
       if (!summary || !listsThreads(summary) || !canReopen(record) || isOpen(record)) {
         return []
       }
-      const snooze = snoozeOrWake(store, pane, undefined, now)
-      const doneAt = snooze ? undefined : closedThreadDoneAt(record, now)
+      const snooze = store.snoozeState(record, undefined, now)
+      const {
+        state,
+        returnedAt = 0,
+        ...back
+      } = returnFields(snooze, choice, Math.max(closed.at, closed.turn ?? 0), now)
+      const doneAt = state ? undefined : closedThreadDoneAt(record, now, returnedAt)
       return [
         {
           id: threadKey(record),
-          state: doneAt === undefined ? 'closed' : 'done',
-          ...snooze,
-          ...(doneAt === undefined ? {} : { doneAt }),
+          ...back,
+          state: state ?? (doneAt === undefined ? 'closed' : 'done'),
+          ...(doneAt === undefined ? (returnedAt ? { returnedAt } : {}) : { doneAt }),
           worktreeId: workspace,
           workspaceName: summary.displayName,
           ...(summary.repo ? { projectName: summary.repo } : {}),

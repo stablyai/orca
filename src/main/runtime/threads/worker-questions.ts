@@ -1,4 +1,3 @@
-import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   hasUnsettledOrchestrationDispatch,
   isRestoredLineage,
@@ -9,14 +8,12 @@ import {
   type ThreadNotificationIdentity,
   type ThreadNotificationSnooze
 } from '#shared/notifications/thread-snooze'
+import type { ThreadRow } from '../push/notifications/thread-notification-snoozes'
 
 type Orchestration = Readonly<Record<string, AgentStatusOrchestrationContext>> | undefined
 type WorkerPrompts = NonNullable<ThreadNotificationIdentity['workerPrompts']>
 
-function question(
-  row: AgentStatusIpcPayload,
-  context: AgentStatusOrchestrationContext | undefined
-) {
+function question(row: ThreadRow, context: AgentStatusOrchestrationContext | undefined) {
   return context &&
     (row.state === 'waiting' || row.state === 'blocked') &&
     !isRestoredLineage(context) &&
@@ -38,7 +35,7 @@ function startedBy(pane: string, orchestration: Orchestration): Set<string> {
 /** What the agents this thread started already ask, so a snooze can wait past it. */
 export function workerQuestions(
   lead: string,
-  rows: readonly AgentStatusIpcPayload[],
+  rows: readonly ThreadRow[],
   orchestration: Orchestration
 ): WorkerPrompts {
   return rows.flatMap((row) => {
@@ -49,24 +46,25 @@ export function workerQuestions(
 
 /** The snoozed threads that an agent they started now asks something new. */
 export function threadsAskedByWorker(
-  row: AgentStatusIpcPayload,
+  row: ThreadRow,
   orchestration: Orchestration,
   snoozeOf: (pane: string) => ThreadNotificationSnooze | number | undefined
-): string[] {
+): { pane: string; revision: number }[] {
   const asked = question(row, orchestration?.[row.paneKey])
   if (!asked) {
     return []
   }
-  return [...startedBy(row.paneKey, orchestration)].filter((lead) => {
+  return [...startedBy(row.paneKey, orchestration)].flatMap((lead) => {
     const snooze = snoozeOf(lead)
     if (typeof snooze !== 'object' || 'cleared' in snooze || snooze.until <= Date.now()) {
-      return false
+      return []
     }
     const known = snooze.workerPrompts?.find(
       ({ pane, dispatch }) => pane === asked.pane && dispatch === asked.dispatch
     )
-    return known
+    const isNew = known
       ? asked.prompts.some((id) => !known.prompts?.includes(id))
       : row.stateStartedAt > (snooze.setAt ?? Infinity)
+    return isNew ? [{ pane: lead, revision: snooze.revision }] : []
   })
 }

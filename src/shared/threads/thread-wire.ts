@@ -10,10 +10,15 @@ export type ThreadState = {
   /** On the host's clock: tells one snooze from another. Count down with `snoozedForMs`. */
   snoozedUntil?: number
   doneAt?: number
+  /** When it last came back, by waking or because the person took Done back. Gone after a newer turn. */
+  returnedAt?: number
 }
 
 /** A thread whose tab is gone and that can be reopened. */
-export type ClosedThread = Pick<ThreadState, 'id' | 'snoozedForMs' | 'snoozedUntil' | 'doneAt'> & {
+export type ClosedThread = Pick<
+  ThreadState,
+  'id' | 'snoozedForMs' | 'snoozedUntil' | 'doneAt' | 'returnedAt'
+> & {
   state: 'closed' | 'done' | 'snoozed' | 'woke'
   worktreeId: string
   workspaceName: string

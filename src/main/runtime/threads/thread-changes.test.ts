@@ -18,6 +18,7 @@ let ui: Partial<PersistedUIState>
 let store: ThreadRecordStore
 let row: AgentStatusIpcPayload
 let running: boolean
+let located: LocatedThread | undefined
 let close: () => Promise<ThreadClose>
 let changes: ThreadChanges
 
@@ -43,10 +44,11 @@ beforeEach(() => {
     turnStartedAt: 10
   }
   running = false
+  located = undefined
   close = async () => 'skipped'
   changes = new ThreadChanges({
     store,
-    locate: (): LocatedThread => ({ thread, row, running }),
+    locate: () => located ?? { thread, row, running },
     close: () => close(),
     markRead: () => {},
     workerQuestions: () => []
@@ -58,16 +60,16 @@ const choice = () => Object.values(store.records())[0]?.choice?.state
 describe('thread changes', () => {
   it('undoes Done with the snooze it ended', async () => {
     await changes.change({ id, action: 'snooze', forMs: 60_000 })
-    const snoozed = store.snooze(thread.pane)
+    const snoozed = store.savedSnooze(thread)?.row
     const { change } = await changes.change({ id, action: 'done' })
     expect(choice()).toBe('done')
-    expect(store.snooze(thread.pane)).toMatchObject({ cleared: true })
+    expect(store.savedSnooze(thread)?.row).toMatchObject({ cleared: true })
 
     await changes.change({ id, action: 'undo', expect: change })
     expect(choice()).toBe('open')
-    expect(store.snooze(thread.pane)).toMatchObject({
+    expect(store.savedSnooze(thread)?.row).toMatchObject({
       agent: 'claude',
-      until: typeof snoozed === 'object' ? snoozed.until : 0
+      until: snoozed?.until
     })
   })
 
@@ -87,6 +89,45 @@ describe('thread changes', () => {
     await expect(changes.change({ id, action: 'undo', expect: deleted.change })).rejects.toThrow(
       'thread_changed'
     )
+  })
+
+  it('refuses to undo over a change made by another device', async () => {
+    await changes.change({ id, action: 'snooze', forMs: 60_000 })
+    const { change } = await changes.change({ id, action: 'wake' })
+    await changes.change({ id, action: 'done' })
+    await expect(changes.change({ id, action: 'undo', expect: change })).rejects.toThrow(
+      'thread_changed'
+    )
+    expect(choice()).toBe('done')
+  })
+
+  it('does not bring Done back once a chat, whose idle row names no turn, has worked', async () => {
+    await changes.change({ id, action: 'done' })
+    changes.noteTurn(thread, 30)
+    changes.noteTurn(thread, undefined)
+    expect(choice()).toBe('open')
+  })
+
+  it('never restores a delete', async () => {
+    close = async () => 'closed'
+    await changes.change({ id, action: 'delete' })
+    // Resumed from history on a computer, then worked on.
+    changes.noteTurn(thread, Date.now() + 1000)
+    row = { ...row, turnStartedAt: Date.now() + 1000 }
+    const { change } = await changes.change({ id, action: 'done' })
+    await changes.change({ id, action: 'undo', expect: change })
+    expect(choice()).toBe('open')
+  })
+
+  it('keeps a closed thread apart from the session now in its pane', async () => {
+    await changes.change({ id, action: 'snooze', forMs: 60_000 })
+    const live = store.savedSnooze(thread)
+    const closed = { ...thread, provider: 'session-0' }
+    located = { thread: closed, running: false }
+    expect(store.savedSnooze(closed)).toBeUndefined()
+    await changes.change({ id, action: 'snooze', forMs: 1000 })
+    await changes.change({ id, action: 'done' })
+    expect(store.savedSnooze(thread)).toEqual(live)
   })
 
   it('leaves everything as it was when the tab cannot close', async () => {

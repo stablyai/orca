@@ -1,4 +1,5 @@
 import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
+import { chatPromptIds } from '#shared/notifications/thread-snooze'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -6,10 +7,15 @@ import {
   findThreadRecord,
   threadKey,
   threadTurn,
+  type ThreadChoice,
   type ThreadIdentity
 } from '#shared/threads/thread-record'
 import type { ThreadState } from '#shared/threads/thread-wire'
-import { threadSnoozeState } from '../push/notifications/thread-notification-snoozes'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type {
+  ThreadRow,
+  ThreadSnoozeState
+} from '../push/notifications/thread-notification-snoozes'
 import type { RuntimeWorktreeAgentSource } from '../workspaces/process-listing/runtime-worktree-agent-source'
 import type { ThreadRecordStore } from './thread-record-store'
 
@@ -55,24 +61,31 @@ export function runningPanes(
   return running
 }
 
-export type SnoozeOrWake = Pick<ThreadState, 'snoozedForMs' | 'snoozedUntil'> & {
-  state: 'snoozed' | 'woke'
+/** A chat's row only has the clock of a wait; its summary names the prompts. */
+export function withChatPrompts(row: AgentStatusIpcPayload): ThreadRow {
+  const chat = chatPaneKeySessionId(row.paneKey)
+  const summary = chat && getStructuredAgentSessionHost()?.readStatusSummary(chat)
+  const pendingPromptIds = summary ? chatPromptIds(summary) : undefined
+  return pendingPromptIds ? { ...row, pendingPromptIds } : row
 }
 
-export function snoozeOrWake(
-  store: ThreadRecordStore,
-  pane: string,
-  row: AgentStatusIpcPayload | undefined,
+/** What a snooze or an earlier return adds to a thread. `lastAt`: its newest activity by the agent or person. */
+export function returnFields(
+  snooze: ThreadSnoozeState,
+  choice: ThreadChoice | undefined,
+  lastAt: number,
   now: number
-): SnoozeOrWake | undefined {
-  const snooze = threadSnoozeState(store.snooze(pane), row, now)
-  if (!snooze) {
-    return undefined
-  }
-  if ('until' in snooze) {
+): Partial<Pick<ThreadState, 'snoozedForMs' | 'snoozedUntil' | 'returnedAt'>> & {
+  state?: 'snoozed' | 'woke'
+} {
+  if (snooze && 'until' in snooze) {
     return { state: 'snoozed', snoozedForMs: snooze.until - now, snoozedUntil: snooze.until }
   }
-  return store.hasSeenWake(pane, snooze.wokeAt) ? undefined : { state: 'woke' }
+  const returnedAt = Math.max(snooze?.returnedAt ?? 0, choice?.returnedAt ?? 0)
+  return {
+    ...(snooze && !snooze.seen ? { state: 'woke' } : {}),
+    ...(returnedAt > lastAt ? { returnedAt } : {})
+  }
 }
 
 export function openThreadState(
@@ -88,10 +101,19 @@ export function openThreadState(
   }
   const id = threadKey(thread)
   const choice = findThreadRecord(store.records(), thread)?.choice
+  const snooze = store.savedSnooze(thread)
+    ? store.snoozeState(thread, withChatPrompts(status), now)
+    : undefined
+  const turn = threadTurn(status)
   // Done clears a snooze, so one that is still there came later.
-  const snooze = snoozeOrWake(store, paneKey, status, now)
-  if (!snooze && !running && choice?.state === 'done' && choiceHolds(choice, threadTurn(status))) {
+  if (!snooze && !running && choice?.state === 'done' && choiceHolds(choice, turn)) {
     return { id, state: 'done', doneAt: choice.doneAt ?? choice.at }
   }
-  return { id, state: 'open', ...snooze, ...(running ? { running: true } : {}) }
+  const lastAt = Math.max(turn ?? status.stateStartedAt, status.personSentAt ?? 0)
+  return {
+    id,
+    state: 'open',
+    ...returnFields(snooze, choice, lastAt, now),
+    ...(running ? { running: true } : {})
+  }
 }

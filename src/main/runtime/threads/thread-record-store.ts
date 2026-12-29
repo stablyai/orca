@@ -1,13 +1,24 @@
 import type { ThreadNotificationSnooze } from '#shared/notifications/thread-snooze'
 import {
+  findThreadRecord,
   parseThreadRecords,
   putThreadRecord,
+  threadKey,
+  type ThreadIdentity,
   type ThreadRecord,
   type ThreadRecords
 } from '#shared/threads/thread-record'
 import { activityMarkRegistryForStore } from '../client/activity-marks/activity-mark-registry'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
-import { threadSnoozes, writeThreadSnooze } from '../push/notifications/thread-notification-snoozes'
+import {
+  isSnoozeOf,
+  threadSnoozes,
+  threadSnoozeState,
+  writeThreadSnooze,
+  type NewSnooze,
+  type ThreadRow,
+  type ThreadSnoozeState
+} from '../push/notifications/thread-notification-snoozes'
 
 /** This host's saved threads: done and closed ones, and their snoozes. */
 export class ThreadRecordStore {
@@ -31,8 +42,30 @@ export class ThreadRecordStore {
     this.host.store?.updateUI?.({ threadRecords: putThreadRecord(this.records(), record) })
   }
 
-  snooze(pane: string): ThreadNotificationSnooze | number | undefined {
-    return this.host.store ? threadSnoozes(this.host.store)?.[pane] : undefined
+  /**
+   * The thread's newest snooze and where it is saved: under its pane, which is what mutes its alerts, under the
+   * pane it closed in, or under its own key once another session runs there.
+   */
+  savedSnooze(thread: ThreadIdentity): { key: string; row: ThreadNotificationSnooze } | undefined {
+    const { store } = this.host
+    const rows = store ? threadSnoozes(store) : undefined
+    if (!rows) {
+      return undefined
+    }
+    const closedIn = findThreadRecord(this.records(), thread)?.pane
+    let newest: { key: string; row: ThreadNotificationSnooze } | undefined
+    for (const key of new Set([thread.pane, threadKey(thread), closedIn])) {
+      const row = key === undefined ? undefined : rows[key]
+      if (
+        key !== undefined &&
+        isSnoozeOf(row, thread) &&
+        (key !== closedIn || key === thread.pane || row.provider === thread.provider) &&
+        row.revision > (newest?.row.revision ?? 0)
+      ) {
+        newest = { key, row }
+      }
+    }
+    return newest
   }
 
   hasSnoozes(): boolean {
@@ -43,18 +76,22 @@ export class ThreadRecordStore {
     )
   }
 
-  /** Answers the revision it was saved under. */
-  setSnooze(
-    pane: string,
-    snooze: (Partial<ThreadNotificationSnooze> & { until: number }) | undefined
-  ): number {
-    return writeThreadSnooze(this.host.requireStore(), pane, snooze)
+  /** Under the pane while the thread is open there, else under its own key. */
+  saveSnooze(thread: ThreadIdentity, isOpen: boolean, snooze: NewSnooze): void {
+    const key = thread.chat || isOpen ? thread.pane : threadKey(thread)
+    const above = this.savedSnooze(thread)?.row.revision
+    writeThreadSnooze(this.host.requireStore(), key, snooze, above)
   }
 
-  /** Opening or reading a thread that woke is what ends its Woke mark. */
-  hasSeenWake(pane: string, wokeAt: number): boolean {
-    const marks = activityMarkRegistryForStore(this.host.store)?.marks()
-    return (marks?.acknowledgedAgentsByPaneKey[pane] ?? 0) >= wokeAt
+  snoozeState(thread: ThreadIdentity, row: ThreadRow | undefined, now: number): ThreadSnoozeState {
+    const { store } = this.host
+    const state = threadSnoozeState(this.savedSnooze(thread)?.row, thread, row, now)
+    if (!state || 'until' in state || state.seen) {
+      return state
+    }
+    const marks = activityMarkRegistryForStore(store)?.marks()
+    const readAt = marks?.acknowledgedAgentsByPaneKey[thread.pane] ?? 0
+    return readAt >= state.returnedAt ? { ...state, seen: true } : state
   }
 
   onChanged(listener: () => void): void {

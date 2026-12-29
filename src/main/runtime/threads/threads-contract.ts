@@ -33,6 +33,8 @@ export type Threads = {
 
   chatTabHidden(sessionId: string): void
   agentEnded(row: EnrichedAgentHookEventPayload): void
+  /** The person opened or read these panes' threads. */
+  noteRead(paneKeys: readonly string[]): void
   agentRowChanged(row: AgentStatusIpcPayload): void
   /** Starts following tab names and the saved records. */
   start(): void
