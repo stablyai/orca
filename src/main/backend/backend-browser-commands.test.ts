@@ -475,3 +475,57 @@ it('refuses a late bridge command instead of running it as an unrestricted deskt
     core.close()
   }
 })
+
+it('does not act on a replacement page while automation is travelling through the core', async () => {
+  const { hostedBrowserReady, hostedBrowserDisconnected } =
+    await import('../backend-desktop/backend-hosted-browser-control')
+  const { createBrowserAutomationRpc } = await import('../core-desktop/browser-automation-rpc')
+  const { dispatchHostedPageAutomation } =
+    await import('../backend-desktop/backend-bridge-commands')
+  const { createHostedBrowserSockets } = await import('./backend-hosted-browser')
+  const { OrcaRuntimeService } = await import('../runtime/orca-runtime')
+  const { RpcDispatcher } = await import('../runtime/rpc/dispatcher')
+  const { BROWSER_CORE_METHODS } = await import('../runtime/rpc/methods/browser/browser-core')
+  const { port1, port2 } = new MessageChannel()
+  let generation = 1
+  const touched: number[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only browserEval is sent over this port.
+  const commands = {
+    browserEval: async () => touched.push(generation)
+  } as unknown as RuntimeBrowserCommands
+  const main = new BackendPortRpc(wrap(port1), 'main', (_, request, signal, connection) =>
+    handleBrowserCommand(request, signal, connection, async () => commands)
+  )
+  const core: BackendPortRpc = new BackendPortRpc(wrap(port2), 'core', async (_, call, signal) => {
+    generation++
+    return sockets.invoke(call, signal, dispatcher)
+  })
+  const sockets = createHostedBrowserSockets('', core, async () => false)
+  const proxy = backendBrowserCommands(core, new AbortController().signal)
+  const dispatcher = new RpcDispatcher({
+    runtime: Object.assign(new OrcaRuntimeService(), { browserEval: proxy.browserEval }),
+    methods: BROWSER_CORE_METHODS
+  })
+  try {
+    hostedBrowserReady(main)
+    await expect(
+      createBrowserAutomationRpc(dispatchHostedPageAutomation)(
+        'browser.eval',
+        { page: 'page', expression: '1' },
+        true,
+        new AbortController().signal,
+        () => {
+          if (generation !== 1) {
+            throw new Error('page replaced')
+          }
+        }
+      )
+    ).rejects.toThrow('page replaced')
+    expect(touched).toEqual([])
+  } finally {
+    hostedBrowserDisconnected(main)
+    await sockets.dispose()
+    main.close()
+    core.close()
+  }
+})

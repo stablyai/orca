@@ -60,6 +60,7 @@ vi.mock('../browser/hub/browser-hub-loader', () => ({
   browserHubNeededFromLocalFiles: async () => false,
   configureBrowserHubStartup: (c: HubConfig) => mocks.configureHub(c),
   getLoadedBrowserHub: () => null,
+  whenBrowserHubLoaded: () => () => {},
   isBrowserHubLoading: () => false,
   loadBrowserHub: () => mocks.loadHub()
 }))

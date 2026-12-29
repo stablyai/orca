@@ -1,3 +1,4 @@
+import { currentPageAutomationCommand } from '../runtime/rpc/callers/active-call'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import type { BrowserCommandName } from '../runtime/browser/commands/browser-command-arguments'
@@ -52,6 +53,11 @@ export async function readBrowserHostSnapshot(
   if (selector && value) {
     const { id, repoId, hostId } = value
     snapshot.workspace = { selector, lookup, value: { id, repoId, hostId } }
+  }
+  if (!selector && !needsList && page && currentPageAutomationCommand()?.page === page) {
+    // Empty, not absent: main must fail at once when the page is gone, never wake or wait for it.
+    snapshot.tabs = []
+    return snapshot
   }
   if (command === 'browserTabCreate' || (!selector && !needsList && page && livePages?.has(page))) {
     return snapshot

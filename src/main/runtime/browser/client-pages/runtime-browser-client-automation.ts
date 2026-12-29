@@ -1,3 +1,4 @@
+import { currentPageAutomationCommand } from '../../rpc/callers/active-call'
 import type { ClientPageList } from './runtime-browser-client-page'
 import { redactClientBrowserAutomationResult } from './browser-client-automation-result-metadata'
 import { browserClientNavigationFailure } from './browser-client-navigation-failure'
@@ -204,7 +205,7 @@ async function resolveTargetPage(
     if (direct) {
       return direct
     }
-    if (!resolvePageAlias) {
+    if (!resolvePageAlias || currentPageAutomationCommand()?.page === params.page) {
       return undefined
     }
     const worktree =

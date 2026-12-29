@@ -27,7 +27,11 @@ import {
   type BrowserCommandName
 } from '../runtime/browser/commands/browser-command-arguments'
 import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
-import { currentRpcCallRecord, type RpcCallRecord } from '../runtime/rpc/callers/active-call'
+import {
+  currentPageAutomationCommand,
+  currentRpcCallRecord,
+  type RpcCallRecord
+} from '../runtime/rpc/callers/active-call'
 
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import { readBrowserHostSnapshot, type BrowserHostSnapshot } from './backend-browser-host'
@@ -169,7 +173,7 @@ export function backendBrowserCommands(
   livePages?: ReadonlyMap<string, unknown>
 ): RuntimeBrowserCommands {
   async function forward(command: BrowserCommandName, args: unknown[]): Promise<unknown> {
-    const bridgeCommandId = remoteCliBrowserCommandId()
+    const bridgeCommandId = currentPageAutomationCommand()?.commandId ?? remoteCliBrowserCommandId()
     const kind = browserCommandArguments[command]
     let signal: AbortSignal | undefined
     switch (kind) {
