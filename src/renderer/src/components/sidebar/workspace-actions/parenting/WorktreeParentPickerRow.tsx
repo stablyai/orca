@@ -5,7 +5,6 @@ import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import '../../workspace-card/activity/worktree-card-empty-inputs'
 import { branchDisplayName } from '../../workspace-card/identity/worktree-branch-display'
 import StatusIndicator from '../../workspace-card/surface/StatusIndicator'
 import type { Repo } from '../../../../../../shared/repository/repo-types'

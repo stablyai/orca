@@ -2,8 +2,9 @@ import React from 'react'
 import type { AgentChildRowModel } from '../../../../../shared/agent-status/presentation/agent-child-row-model'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 import type { StateIndicatorTooltipSide } from '@/components/agent/status/StateIndicatorTooltip'
-import { agentChildRowText } from './agent-child-row-text'
+import { agentChildRowText } from '@/lib/agent-status/presentation/agent-child-row-text'
 
 type AgentChildRowContentProps = {
   row: AgentChildRowModel
@@ -38,7 +39,8 @@ export const AgentChildRowContent = React.memo(function AgentChildRowContent({
   icon,
   badge
 }: AgentChildRowContentProps): React.JSX.Element {
-  const { lead, trail } = agentChildRowText(row, now)
+  const t = useTranslate()
+  const { lead, trail } = agentChildRowText(row, now, t)
   return (
     <>
       <AgentStateDot

@@ -1,33 +1,30 @@
-// §3.3/J4: in a split workspace each window writes the view of its own groups only. Main applies a view
+// In a split workspace each window writes the view of its own groups only. Main applies a view
 // record by replacing a workspace's entries, so a split workspace's record is merged here: the sender's
 // entries for its groups' tabs, files and panes, and main's current entries for every other window's.
 
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
+} from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { leafIdsOf } from '#shared/workspace-layout/commands/workspace-layout-command-steps'
 import {
   editorFileKey,
   editorTabFile
-} from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { recordLayoutFallback } from '../../../shared/workspace-layout/layout-fallback-counters'
+} from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
 import {
   loadTiedSlice,
   tieWorkspaces
-} from '../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import type { LoadedWorkspaceLayout } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { nameBasedLoadContext } from '../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
+import type { LoadedWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   fenceWindowViewRecordByWorkspace,
   type WorkspaceOwnerLookup
@@ -252,7 +249,7 @@ export function fenceSplitWorkspaceViews(
 }
 
 /** Fence a WindowViewRecord so a sender only writes view/facts for workspaces it owns, or in a split
- * workspace for the groups it draws (§3.3). */
+ * workspace for the groups it draws. */
 export function fenceWindowViewRecord(
   stored: WorkspaceSessionState,
   record: WindowViewRecord | undefined,

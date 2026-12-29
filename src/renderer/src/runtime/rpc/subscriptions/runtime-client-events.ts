@@ -146,6 +146,9 @@ function handleRuntimeClientEventResponse(
     ) {
       automaticAccountSwitchChanged.emit(toRuntimeExecutionHostId(environmentId))
     }
+    if (Array.isArray(message.keys)) {
+      onEvent(message)
+    }
     return
   }
   if (message.type === 'sshStateChanged') {
@@ -186,7 +189,10 @@ function isRuntimeClientEvent(
     message.type === 'activityMarksChanged' ||
     message.type === 'peerMailReturned' ||
     message.type === 'mcpServersChanged' ||
+    message.type === 'codexHistorySizeChanged' ||
     message.type === 'workspaceCleanupRunFinished' ||
+    // A host's agent finished or needs input: a hidden window resumes that host's parked mirror.
+    (message.type === 'terminalAgentAttention' && typeof message.worktreeId === 'string') ||
     // A paired machine's relay host list changed: its WSL hosts are read again.
     message.type === 'relayHostsChanged' ||
     (message.type === 'agentCliUpdateFinished' && typeof message.agent === 'string')

@@ -1,6 +1,7 @@
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
 import { useMobileComposerImagePreview } from './use-mobile-composer-image-preview'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { shouldContainCoverThumbnail } from '../../../../../../src/shared/file-preview/image-thumbnail-fit'
 import type { SupportedUiLocale } from '../../../../../../src/shared/i18n/ui-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import {
@@ -13,7 +14,13 @@ import {
   View
 } from 'react-native'
 import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
-import { concentricRadius, radii, spacing, pressedStyle } from '../../../../theme/mobile-theme'
+import {
+  concentricRadius,
+  radii,
+  spacing,
+  pressedStyle,
+  type
+} from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { formatPreviewByteLength } from '../../../../files/preview/mobile-file-preview-response'
@@ -64,9 +71,10 @@ function ComposerImageThumb({
   onRemove?: (id: string) => void
 }): React.JSX.Element {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
   const t = useMobileTranslation()
   const { uri, loading, onError } = useMobileComposerImagePreview(image, imageSource)
+  const [containedUri, setContainedUri] = useState<string | null>(null)
   const label = imageLabel(image.path, t)
 
   return (
@@ -79,7 +87,22 @@ function ComposerImageThumb({
           accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
           onPress={() => onOpen(uri, label)}
         >
-          <Image source={{ uri }} style={styles.thumbImage} resizeMode="cover" onError={onError} />
+          <Image
+            source={{ uri }}
+            style={styles.thumbImage}
+            resizeMode={containedUri === uri ? 'contain' : 'cover'}
+            onLoad={({ nativeEvent }) => {
+              const target = 'target' in nativeEvent ? nativeEvent.target : null
+              const browserImage =
+                typeof HTMLImageElement !== 'undefined' && target instanceof HTMLImageElement
+                  ? target
+                  : null
+              const width = nativeEvent.source?.width ?? browserImage?.naturalWidth ?? 0
+              const height = nativeEvent.source?.height ?? browserImage?.naturalHeight ?? 0
+              setContainedUri(shouldContainCoverThumbnail(width, height) ? uri : null)
+            }}
+            onError={onError}
+          />
         </Pressable>
       ) : (
         <View style={styles.thumbFallback} accessible accessibilityLabel={label}>
@@ -129,7 +152,7 @@ export function MobileNativeChatComposerAttachments({
   numbered?: boolean
 }): React.JSX.Element | null {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   const onOpenFile = useMobileNativeChatOpenFile()
@@ -235,7 +258,7 @@ export function MobileNativeChatComposerAttachments({
 
 function RemoveBadge({ label, onPress }: { label: string; onPress: () => void }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
   return (
     <Pressable
       accessibilityRole="button"
@@ -250,7 +273,7 @@ function RemoveBadge({ label, onPress }: { label: string; onPress: () => void })
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+export const composerAttachmentStylesSheet = themedStyleSheet((colors) => ({
   strip: {
     flexGrow: 0,
     marginBottom: 10
@@ -317,7 +340,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   fileMeta: {
     color: colors.textMuted,
-    fontSize: 11.5,
+    fontSize: type.badge.fontSize,
     marginTop: 1
   },
   uploading: {
@@ -341,8 +364,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   numberText: {
     color: colors.onAccent,
-    fontSize: 10,
-    fontWeight: '600',
+    ...type.badge,
     fontVariant: ['tabular-nums']
   },
   // Keep most of the badge inside its item for Android touch delivery; strip padding protects the overhang.

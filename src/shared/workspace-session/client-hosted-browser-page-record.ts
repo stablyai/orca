@@ -11,7 +11,7 @@ export type PersistedClientHostedBrowserPage = {
   browserProfileId: string
   url: string
   title: string
-  /** Use durable paired-device identity; browserHostClientId is re-minted per desktop process and cannot place pages after relaunch. */
+  /** Durable paired-device identity; scopes restored rows to the pairing/share that hosted them. */
   pairedDeviceId: string
   /** When the row was last written; the only input to never-returning-host expiry. */
   savedAt: number

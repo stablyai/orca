@@ -1,11 +1,6 @@
 import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
 import type { BrowserHistoryEntry } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  RemovedBrowserHistory
-} from '../browser-slice-contract'
+import type { BrowserSlice, RemovedBrowserHistory } from '../browser-slice-contract'
 
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 import {
@@ -21,12 +16,12 @@ import {
   workspaceDocHistoryEntriesEqual
 } from '../../../../../../shared/workspace-session/workspace-doc-history'
 import { browserPageDocLocationsEqual } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
-import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserHistoryActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   BrowserSlice,
   | 'recordWorkspaceDocVisit'
@@ -117,7 +112,7 @@ export function createBrowserHistoryActions(
           existing &&
           !bump &&
           existing.title === safeMetadata.title &&
-          (faviconUrl === undefined || existing.faviconUrl === safeMetadata.faviconUrl)
+          (!faviconUrl || existing.faviconUrl === safeMetadata.faviconUrl)
         ) {
           return s
         }
@@ -127,7 +122,8 @@ export function createBrowserHistoryActions(
           const updated: BrowserHistoryEntry = {
             ...existing,
             title: safeMetadata.title,
-            ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
+            // No icon yet is not "no icon": a report before the icon arrives keeps the saved one.
+            ...(faviconUrl ? { faviconUrl: safeMetadata.faviconUrl } : {}),
             ...(bump ? { lastVisitedAt: now, visitCount: existing.visitCount + 1 } : {})
           }
           // Move bumped visits to index 0 so the list stays recency-ordered without re-sorting.

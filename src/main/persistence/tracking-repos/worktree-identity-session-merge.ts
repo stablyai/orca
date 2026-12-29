@@ -1,9 +1,14 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import type { TabGroupLayoutNode } from '../../../shared/workspace-layout/tab-groups/tab-types'
+import { foldRepeatedEditorFiles } from '../../../shared/workspace-session/repeated-editor-files'
+import type {
+  Tab,
+  TabGroup,
+  TabGroupLayoutNode
+} from '../../../shared/workspace-layout/tab-groups/tab-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 
-// Worktree-keyed lists whose rows carry their own id; merged rows keep the destination's first.
+// Worktree-keyed lists keep the destination's rows first.
 const LIST_FIELDS = [
   'tabsByWorktree',
   'openFilesByWorktree',
@@ -27,11 +32,40 @@ const VALUE_FIELDS = [
 type Keyed = Record<string, unknown> | undefined
 
 function rowId(row: unknown): unknown {
-  return typeof row === 'object' && row !== null && 'id' in row ? row.id : undefined
+  if (typeof row !== 'object' || row === null) {
+    return undefined
+  }
+  // Client-hosted browser page rows are keyed by browserPageId and carry no id.
+  return 'id' in row ? row.id : 'browserPageId' in row ? row.browserPageId : undefined
 }
 
 function idsOf(list: unknown): Set<unknown> {
   return new Set(Array.isArray(list) ? list.map(rowId) : [])
+}
+
+/** A group both sides hold lists the tabs of both, or the other side's would be in no strip. */
+function mergeTabGroups(
+  kept: TabGroup[] = [],
+  moved: TabGroup[] = [],
+  keptTabs: Tab[] = []
+): TabGroup[] {
+  const keptGroupOf = new Map(keptTabs.map((tab) => [tab.id, tab.groupId]))
+  const movedById = new Map(moved.map((group) => [group.id, group]))
+  const keptIds = new Set(kept.map((group) => group.id))
+  return [
+    ...kept.map((group) => {
+      const other = movedById.get(group.id)
+      if (!other) {
+        return group
+      }
+      // A tab the kept rows place in another group stays there.
+      const added = other.tabOrder.filter(
+        (tabId) => (keptGroupOf.get(tabId) ?? group.id) === group.id
+      )
+      return { ...group, tabOrder: [...new Set([...group.tabOrder, ...added])] }
+    }),
+    ...moved.filter((group) => !keptIds.has(group.id))
+  ]
 }
 
 /**
@@ -61,10 +95,24 @@ export function foldWorktreeSessionDestination(
       mergedLists[field] = record?.[oldWorktreeId]
       continue
     }
-    const kept: unknown[] = Array.isArray(record[newWorktreeId]) ? record[newWorktreeId] : []
-    const keptIds = idsOf(kept)
-    const moved: unknown[] = Array.isArray(record[oldWorktreeId]) ? record[oldWorktreeId] : []
-    const merged = [...kept, ...moved.filter((row) => !keptIds.has(rowId(row)))]
+    let merged: unknown[]
+    if (field === 'openFilesByWorktree') {
+      merged = foldRepeatedEditorFiles([
+        ...(session[field]?.[newWorktreeId] ?? []),
+        ...(session[field]?.[oldWorktreeId] ?? [])
+      ])
+    } else if (field === 'tabGroups') {
+      merged = mergeTabGroups(
+        session[field]?.[newWorktreeId],
+        session[field]?.[oldWorktreeId],
+        session.unifiedTabs?.[newWorktreeId]
+      )
+    } else {
+      const kept: unknown[] = Array.isArray(record[newWorktreeId]) ? record[newWorktreeId] : []
+      const keptIds = idsOf(kept)
+      const moved: unknown[] = Array.isArray(record[oldWorktreeId]) ? record[oldWorktreeId] : []
+      merged = [...kept, ...moved.filter((row) => !keptIds.has(rowId(row)))]
+    }
     mergedLists[field] = merged
     const { [newWorktreeId]: _dropped, ...rest } = record
     next[field] = { ...rest, [oldWorktreeId]: merged }
@@ -118,16 +166,19 @@ function withReachableTabGroups(
     return session
   }
   const orphanIds = new Set(orphans.map((group) => group.id))
+  const tabs = session.unifiedTabs?.[worktreeId]
+  const groupOf = new Map(tabs?.map((tab) => [tab.id, tab.groupId]))
   const tabOrder = [...target.tabOrder]
   for (const tabId of orphans.flatMap((group) => group.tabOrder)) {
-    if (!tabOrder.includes(tabId)) {
+    const groupId = groupOf.get(tabId)
+    const shownElsewhere = groupId !== undefined && inLayout.has(groupId)
+    if (!shownElsewhere && !tabOrder.includes(tabId)) {
       tabOrder.push(tabId)
     }
   }
   const nextGroups = groups
     .filter((group) => !orphanIds.has(group.id))
     .map((group) => (group.id === target.id ? { ...group, tabOrder } : group))
-  const tabs = session.unifiedTabs?.[worktreeId]
   return {
     ...session,
     tabGroups: { ...session.tabGroups, [worktreeId]: nextGroups },

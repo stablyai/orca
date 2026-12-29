@@ -187,6 +187,19 @@ export function agentSessionPromptAttentionKey(
   return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}prompt:${encodeURIComponent(promptId)}`
 }
 
+export function agentSessionQuestionAttentionKey(
+  scope: AgentSessionExecutionLocation,
+  sessionId: string,
+  questionId: string
+): string {
+  return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}question:${encodeURIComponent(questionId)}`
+}
+
+export function isAgentSessionQuestionAttentionKey(key: string | undefined): boolean {
+  const parts = key?.startsWith('agent-attention:') ? key.split(':') : undefined
+  return parts?.length === 5 && parts[0] === 'agent-attention' && parts[3] === 'question'
+}
+
 /** Share edge wording across surfaces; blocked means needs input, and null carries no news. */
 export function agentSessionAttentionNews(
   edge: AgentSessionAttentionEdge
@@ -208,4 +221,18 @@ export function agentSessionAttentionNews(
     agentState: awaitingUser === true && outcome === 'success' ? 'blocked' : 'done',
     outcome
   }
+}
+
+/** The session-wide preview is an earlier turn's reply when the settled turn wrote none. */
+export function agentSessionAttentionAssistantMessage(
+  edge: AgentSessionAttentionEdge,
+  lastAssistantMessage: string | undefined
+): string | undefined {
+  const completion = edge.type === 'completion' ? edge.completion : undefined
+  if (completion?.withoutAssistantMessage) {
+    return undefined
+  }
+  return typeof completion?.lastAssistantMessage === 'string'
+    ? completion.lastAssistantMessage
+    : lastAssistantMessage
 }

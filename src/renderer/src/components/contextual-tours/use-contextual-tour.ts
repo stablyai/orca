@@ -9,8 +9,9 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isContextualTourSessionConsumed,
   isContextualTourStartBlockedByProgress
-} from '@/store/slices/ui/ui-slice-tour-actions'
+} from '@/store/slices/ui/contextual-tour-start-gates'
 import { appStoreActions } from '@/store/actions'
+import { useTourHeldByStartPage } from './start-page-tour-gate'
 
 const TOUR_SOURCES = {
   'workspace-board': 'workspace_board_visible',
@@ -22,7 +23,8 @@ const TOUR_SOURCES = {
   automations: 'automations_open',
   'floating-workspace': 'floating_workspace_visible',
   'workspace-creation': 'workspace_creation_visible',
-  'projects-collapse-all': 'project_header_collapsed'
+  'projects-collapse-all': 'project_header_collapsed',
+  'app-rail': 'app_rail_intro'
 } satisfies Record<ContextualTourId, string>
 
 export type UseContextualTourOptions = {
@@ -75,6 +77,7 @@ export function useContextualTour(
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   const activeModal = useAppStoreKey('activeModal')
+  const heldByStartPage = useTourHeldByStartPage(id)
   const activeContextualTourId = useAppStoreKey('activeContextualTourId')
   const activeContextualTourSource = useAppStoreKey('activeContextualTourSource')
   const activeContextualTourSourceDetached = useAppStoreKey('activeContextualTourSourceDetached')
@@ -173,6 +176,7 @@ export function useContextualTour(
       contextualToursAutoEligible !== true ||
       contextualToursOnboardingVisible ||
       contextualToursBlockingSurfaceVisible ||
+      heldByStartPage ||
       activeContextualTourId !== null ||
       contextualToursSeenIds.includes(id) ||
       isContextualTourSessionConsumed(
@@ -262,6 +266,7 @@ export function useContextualTour(
     activeContextualTourId,
     contextualToursBlockingSurfaceVisible,
     activeModal,
+    heldByStartPage,
     contextualToursAutoEligible,
     contextualToursStartedThisSession,
     contextualToursOnboardingVisible,

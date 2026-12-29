@@ -9,9 +9,15 @@ export const CONTROL_FLAG_POLL_MS = 5_000
 const ACCESS_TOKEN_EARLY_REFRESH_MS = 60_000
 
 // `ignoredKeys` are names this image does not know: a newer writer's, or a typo.
-export type ControlFlagParse<Flags> = (body: unknown) => { flags: Flags; ignoredKeys: string[] } | null
+export type ControlFlagParse<Flags> = (
+  body: unknown
+) => { flags: Flags; ignoredKeys: string[] } | null
 
-export type AppliedControlFlags<Flags> = { generation: number; flags: Flags; ignoredKeys?: string[] }
+export type AppliedControlFlags<Flags> = {
+  generation: number
+  flags: Flags
+  ignoredKeys?: string[]
+}
 
 export type ControlFlagChannel<Flags> = {
   applied: () => AppliedControlFlags<Flags>
@@ -53,17 +59,25 @@ export function startControlFlagChannel<Flags>(input: {
     })
 
   const readProjectId = async (): Promise<string> => {
-    if (projectId) return projectId
+    if (projectId) {
+      return projectId
+    }
     const response = await metadata('project/project-id')
-    if (!response.ok) void response.body?.cancel().catch(() => undefined)
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined)
+    }
     const value = response.ok ? (await response.text()).trim() : ''
-    if (!/^[a-z][a-z0-9-]{4,62}$/.test(value)) throw new ControlFlagPollError('metadata')
+    if (!/^[a-z][a-z0-9-]{4,62}$/.test(value)) {
+      throw new ControlFlagPollError('metadata')
+    }
     projectId = value
     return value
   }
 
   const readAccessToken = async (): Promise<string> => {
-    if (accessToken && Date.now() < accessToken.refreshAt) return accessToken.value
+    if (accessToken && Date.now() < accessToken.refreshAt) {
+      return accessToken.value
+    }
     const response = await metadata('instance/service-accounts/default/token')
     if (!response.ok) {
       void response.body?.cancel().catch(() => undefined)
@@ -89,21 +103,25 @@ export function startControlFlagChannel<Flags>(input: {
 
   const readOnce = async (): Promise<void> => {
     const bucket = `${await readProjectId()}-relay-control`
-    const url = new URL(
-      `${STORAGE_ROOT}/b/${bucket}/o/${encodeURIComponent(input.objectName)}`
-    )
+    const url = new URL(`${STORAGE_ROOT}/b/${bucket}/o/${encodeURIComponent(input.objectName)}`)
     url.searchParams.set('alt', 'media')
-    if (seenGeneration > 0) url.searchParams.set('ifGenerationNotMatch', String(seenGeneration))
+    if (seenGeneration > 0) {
+      url.searchParams.set('ifGenerationNotMatch', String(seenGeneration))
+    }
     const response = await fetchImpl(url, {
       headers: { authorization: `Bearer ${await readAccessToken()}` },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     }).catch(() => {
       throw new ControlFlagPollError('network')
     })
-    if (response.status === 304) return
+    if (response.status === 304) {
+      return
+    }
     // Every early exit releases the body, so an unread reply never pins its socket.
     const discard = (): void => void response.body?.cancel().catch(() => undefined)
-    if (response.status === 401) accessToken = null
+    if (response.status === 401) {
+      accessToken = null
+    }
     if (response.status === 404) {
       discard()
       throw new ControlFlagPollError('not-found')
@@ -122,7 +140,9 @@ export function startControlFlagChannel<Flags>(input: {
       return
     }
     const text = await readBounded(response, MAX_OBJECT_BYTES)
-    if (text === null) throw new ControlFlagPollError('malformed')
+    if (text === null) {
+      throw new ControlFlagPollError('malformed')
+    }
     let body: unknown
     try {
       body = JSON.parse(text)
@@ -132,7 +152,9 @@ export function startControlFlagChannel<Flags>(input: {
     // Mark seen only after a complete read or later 304s strand a truncated write forever.
     seenGeneration = generation
     const parsed = input.parse(body)
-    if (parsed === null) throw new ControlFlagPollError('void')
+    if (parsed === null) {
+      throw new ControlFlagPollError('void')
+    }
     const { flags, ignoredKeys } = parsed
     applied = ignoredKeys.length > 0 ? { generation, flags, ignoredKeys } : { generation, flags }
     console.log(JSON.stringify({ event: input.appliedEvent, ...applied }))
@@ -157,7 +179,9 @@ export function startControlFlagChannel<Flags>(input: {
       .catch((error: unknown) => {
         const failure = error instanceof ControlFlagPollError ? error.failure : 'network'
         // One line per change of cause, never the token or the URL's query.
-        if (failure === lastLoggedFailure) return
+        if (failure === lastLoggedFailure) {
+          return
+        }
         lastLoggedFailure = failure
         console.warn(
           JSON.stringify({
@@ -175,32 +199,42 @@ export function startControlFlagChannel<Flags>(input: {
   }
 
   const schedule = (): void => {
-    if (stopped) return
+    if (stopped) {
+      return
+    }
     // ±20% so a fleet that booted together does not read in lockstep.
     const delay = Math.round(pollMs * (0.8 + random() * 0.4))
     timer = setTimeout(() => void poll().finally(schedule), delay)
     timer.unref?.()
   }
 
-  if (input.autoStart !== false) void poll().finally(schedule)
+  if (input.autoStart !== false) {
+    void poll().finally(schedule)
+  }
   return {
     applied: () => applied,
     poll,
     stop: () => {
       stopped = true
-      if (timer) clearTimeout(timer)
+      if (timer) {
+        clearTimeout(timer)
+      }
     }
   }
 }
 
 async function readBounded(response: Response, maxBytes: number): Promise<string | null> {
-  if (!response.body) return ''
+  if (!response.body) {
+    return ''
+  }
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
   for (;;) {
     const { done, value } = await reader.read()
-    if (done) break
+    if (done) {
+      break
+    }
     total += value.byteLength
     if (total > maxBytes) {
       await reader.cancel().catch(() => undefined)

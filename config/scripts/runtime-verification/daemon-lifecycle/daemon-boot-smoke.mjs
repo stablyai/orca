@@ -1,5 +1,6 @@
 // Run built daemon under plain Node: an Electron import escaped CI and broke v1.4.129-rc.1 at module load.
 // Require IPC ready and clean shutdown; PTY health is best-effort because constrained CI spawning can be flaky.
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { fork } from 'node:child_process'
 import { connect } from 'node:net'
 import { randomUUID } from 'node:crypto'

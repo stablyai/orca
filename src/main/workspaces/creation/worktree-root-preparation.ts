@@ -1,16 +1,13 @@
 import { mkdir } from 'node:fs/promises'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import {
-  computeWorkspaceRootAsync,
-  getWorktreePathSettings
-} from '../../ipc/worktrees/paths/worktree-logic'
-import { getWorktreeMirrorDistro } from '../execution-host/project-runtime-git-options'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { computeWorkspaceRootAsync, getWorktreePathSettings } from '../paths/worktree-logic'
+import { getWorktreeCreationMirrorDistro } from '../execution-host/project-runtime-git-options'
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { newDriveProjectPinSettled } from '../../wsl/filesystem/wsl-drive-project-pending-pin'
@@ -37,7 +34,11 @@ export async function prepareLocalWorktreeRootForRepo(
   try {
     const root = await computeWorkspaceRootAsync(
       repo.path,
-      getWorktreePathSettings(repo, store.getSettings(), getWorktreeMirrorDistro(store, repo))
+      getWorktreePathSettings(
+        repo,
+        store.getSettings(),
+        getWorktreeCreationMirrorDistro(store, repo)
+      )
     )
     // Touch the current root to preflight macOS TCC; recomputed settings still scope access.
     await mkdir(root, { recursive: true })
@@ -46,16 +47,21 @@ export async function prepareLocalWorktreeRootForRepo(
   }
 }
 
-/** A settings edit is no act on every repo's WSL distro: stopped ones are skipped (E9). */
+/** For background work and edits that are no act on this repo's WSL distro: skips a stopped one. */
+export async function prepareLocalWorktreeRootUnlessStopped(
+  store: Pick<WorktreeRootPreparationStore, 'getSettings' | 'getProjects'>,
+  repo: Repo
+): Promise<void> {
+  if (await blockedWslDistroForPath(repo.path, getWorktreeCreationMirrorDistro(store, repo))) {
+    return
+  }
+  await prepareLocalWorktreeRootForRepo(store, repo)
+}
+
 export async function prepareLocalWorktreeRootsForRepos(
   store: WorktreeRootPreparationStore
 ): Promise<void> {
   await Promise.all(
-    store.getRepos().map(async (repo) => {
-      if (await blockedWslDistroForPath(repo.path, getWorktreeMirrorDistro(store, repo))) {
-        return
-      }
-      await prepareLocalWorktreeRootForRepo(store, repo)
-    })
+    store.getRepos().map((repo) => prepareLocalWorktreeRootUnlessStopped(store, repo))
   )
 }

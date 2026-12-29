@@ -34,7 +34,7 @@ import {
 import { claudePromptCancelRoute } from './journal/claude-structured-prompt-replies'
 import { claudeForkForRewind } from '../transcripts/claude-rewind-fork'
 import { copyClaudeConversation } from '../transcripts/claude-conversation-copy'
-import { catchUpClaudeGoneRun } from '../transcripts/claude-gone-run-catch-up'
+import * as claudeGoneRun from '../transcripts/claude-gone-run-catch-up'
 import { createClaudeAtRestHistoryReconciler } from '../transcripts/claude-at-rest-history'
 import { ClaudeConversationNaming } from '../conversation-naming/claude-conversation-naming'
 import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
@@ -161,14 +161,16 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   bindPromptItemId = (sessionId: string, journalItemId: string, promptKey: string): void =>
     this.sessions.get(sessionId)?.prompts.bindJournalItemId(journalItemId, promptKey)
 
-  dispatch: StructuredAgentSessionAdapter['dispatch'] = (input) => {
-    const { requestTimeoutMs, logger } = this.deps
-    return dispatchClaudeMessage(this.session(input.sessionId), input, requestTimeoutMs, logger)
-  }
+  dispatch: StructuredAgentSessionAdapter['dispatch'] = (input) =>
+    dispatchClaudeMessage(this.session(input.sessionId), input, this.deps)
 
   forkForRewind = claudeForkForRewind
-  copyConversation = copyClaudeConversation
-  catchUpGoneRun = catchUpClaudeGoneRun
+  copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (
+    input
+  ) => copyClaudeConversation(input, (await this.deps.resolveLaunchEnv?.()) ?? {})
+  catchUpGoneRun = claudeGoneRun.catchUpClaudeGoneRun
+  proveGoneRunUsageLimit = claudeGoneRun.proveClaudeGoneRunUsageLimit
+  proveExternalHistoryAdvance = this.atRestHistory.proveAdvance
   reconcileAtRestHistory = this.atRestHistory.reconcile
   forgetAtRestHistory = this.atRestHistory.forget
   stopProviderNaming = (): void => this.naming?.stop()
@@ -206,6 +208,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       timeoutMs: this.deps.requestTimeoutMs
     })
   backgroundTaskStops = controlActions.claudeBackgroundTaskStops(this.sessions)
+  awaitsSchedule = controlActions.claudeAwaitsScheduleOf(this.sessions)
   relayOpenWork = controlActions.claudeRelayOpenWorkOf(this.sessions)
   readCommands = (id: string) => mcpSkills.claudeSessionCommands(this.sessions.get(id))
   refreshCommands = (id: string) => mcpSkills.refreshClaudeMcpSkills(this.sessions.get(id))
@@ -224,6 +227,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   liveTurnId = (id: string) => this.sessions.get(id)?.translator?.currentTurnId
   promptCacheClock = (id: string) => this.sessions.get(id)?.translator?.promptCache.current ?? null
   heldSends = liveChild.claudeHeldSendsOf(this.sessions, this.exits, this.settledExitErrors)
+  readOwnTitle = liveChild.claudeOwnTitleOf(this.sessions)
   holdsLiveProviderProcess = liveChild.claudeHoldsLiveProviderProcess(this.sessions)
   answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (request) =>
     settleClaudePromptFreeingChild(this.asker(request), answerClaudeStructuredPrompt)
@@ -292,14 +296,10 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       ...this.deps
     })
 
-  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (
-    sessionId,
-    _,
-    options
-  ) =>
-    this.releaseAcquisition({ sessionId, closeOptions: options }).finally(() => {
-      if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(sessionId))) {
-        this.settledExitErrors.delete(sessionId)
+  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (id, _, options) =>
+    this.releaseAcquisition({ sessionId: id, closeOptions: options }).finally(() => {
+      if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(id))) {
+        this.settledExitErrors.delete(id)
       }
     })
 

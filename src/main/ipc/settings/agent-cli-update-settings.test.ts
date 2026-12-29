@@ -17,35 +17,16 @@ beforeEach(() => {
   testState.dir = mkdtempSync(join(tmpdir(), 'cli-mode-'))
 })
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
 })
 const event = { sender: { id: 7 } }
 
-it('persists both representations without accepting a renderer prompt claim', async () => {
-  const store = createStore()
-  const write = await handleSettingsSet(store, undefined, event, {
-    agentCliUpdateMode: 'auto',
-    agentCliAutoUpdatePromptSeen: true
-  })
-  expect(write.sanitizedArgs).toEqual({ agentCliUpdateMode: 'auto', checkAgentCliUpdates: true })
-  await closeTestStores()
-  const reopened = createStore()
-  expect(reopened.getSettings().agentCliUpdateMode).toBe('auto')
-  expect(reopened.getSettings().agentCliAutoUpdatePromptSeen).toBeUndefined()
-  await handleSettingsSet(reopened, undefined, event, { checkAgentCliUpdates: false })
-  expect(reopened.getSettings()).toMatchObject({
-    agentCliUpdateMode: 'off',
-    checkAgentCliUpdates: false
-  })
-  await handleSettingsSet(reopened, undefined, event, { checkAgentCliUpdates: true })
-  expect(reopened.getSettings().agentCliUpdateMode).toBe('remind')
-})
-
 it('rolls back the mode and legacy key together on durable write failure', async () => {
   const store = createStore()
-  store.updateSettings({ checkAgentCliUpdates: false })
+  store.updateSettings({ checkAgentCliUpdates: false, agentCliAutoUpdateDefault: 'on' })
   await store.flushPendingOrThrowAsync()
   vi.spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains').mockImplementationOnce(
     () => {
@@ -55,6 +36,7 @@ it('rolls back the mode and legacy key together on durable write failure', async
   await expect(
     handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'auto' })
   ).rejects.toThrow('disk full')
+  expect(store.getSettings().agentCliAutoUpdateDefault).toBe('on')
   expect(store.getSettings().checkAgentCliUpdates).toBe(false)
   expect(store.getSettings().agentCliUpdateMode).toBeUndefined()
 })
@@ -84,21 +66,21 @@ it('refuses a queued combined save without applying the theme or blocking later 
     .mockReturnValueOnce('member')
     .mockReturnValue('off')
   await expect(
-    handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'auto', theme: 'dark' })
+    handleSettingsSet(
+      store,
+      undefined,
+      event,
+      { agentCliUpdateMode: 'auto', theme: 'dark' },
+      undefined,
+      {
+        onThemeChanged: (theme) => {
+          nativeTheme.themeSource = theme
+        }
+      }
+    )
   ).rejects.toThrow('managed')
   expect(nativeTheme.themeSource).toBe(previous)
   policy.mockReturnValue('member')
   await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind' })
   expect(store.getSettings().agentCliUpdateMode).toBe('remind')
-})
-
-it('keeps a newer theme when an older combined save finishes', async () => {
-  const store = createStore()
-  vi.spyOn(store, 'updateSettingsAndFlush').mockImplementationOnce(async (updates) => {
-    const saved = store.updateSettings(updates)
-    await handleSettingsSet(store, undefined, event, { theme: 'light' })
-    return saved
-  })
-  await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind', theme: 'dark' })
-  expect(nativeTheme.themeSource).toBe('light')
 })

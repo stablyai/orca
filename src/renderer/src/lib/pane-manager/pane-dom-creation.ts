@@ -2,15 +2,14 @@ import { SearchAddon } from '@xterm/addon-search'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import {
-  Terminal,
-  type ILink,
-  type ITerminalInitOnlyOptions,
-  type ITerminalOptions
-} from '@xterm/xterm'
+import { Terminal, type ITerminalInitOnlyOptions, type ITerminalOptions } from '@xterm/xterm'
 
 import { translate } from '@/i18n/i18n'
-import { createWrappedTerminalHttpLinkProvider } from '../../components/terminal-pane/links/http/wrapped-terminal-http-link-provider'
+import {
+  terminalUrlHovers,
+  type TerminalUrlHandlers
+} from '@/lib/pane-manager/terminal-links/terminal-url-hover'
+import { createWrappedTerminalHttpLinkProvider } from '@/lib/pane-manager/terminal-links/wrapped-terminal-http-link-provider'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../shared/terminal/links/terminal-http-url-extraction'
 import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { DragReorderCallbacks, DragReorderState } from './pane-layout/pane-drag-reorder'
@@ -73,7 +72,9 @@ export function createPaneDOM(
   installWindowsCtrlAltChordRepair(terminal)
   // Why here: the tracker must see every byte, including the first snapshot replay.
   const mouseEncodingTrackerDisposable = installTerminalMouseEncodingTracker(terminal)
-  const fitAddon = new StableCellFitAddon()
+  const fitAddon = new StableCellFitAddon(
+    () => pane.webglAttachmentDeferred && pane.lastFitUsedWebgl
+  )
   const unicode11Addon = new Unicode11Addon()
   // Lazily instantiate SearchAddon and SerializeAddon on first access so idle panes skip addon setup.
   let loadedSearchAddon: SearchAddon | null = null
@@ -93,8 +94,9 @@ export function createPaneDOM(
 
   const linkHandlers = {
     activate: (event, uri) => options.onLinkClick?.(id, event, uri),
-    hover: (_event, uri) => {
+    hover: (event, uri, range) => {
       if (uri) {
+        terminalUrlHovers.get(terminal)?.hover(event, uri, range)
         linkTooltipHoverToken += 1
         const hoverToken = linkTooltipHoverToken
         const openLinkHint = options.linkOpenHint(id)
@@ -116,10 +118,11 @@ export function createPaneDOM(
       }
     },
     leave: () => {
+      terminalUrlHovers.get(terminal)?.leave()
       linkTooltipHoverToken += 1
       linkTooltip.style.display = 'none'
     }
-  } satisfies Pick<ILink, 'activate' | 'hover' | 'leave'>
+  } satisfies TerminalUrlHandlers
   if (options.onLinkClick) {
     terminal.registerLinkProvider(createWrappedTerminalHttpLinkProvider(terminal, linkHandlers))
   }
@@ -147,6 +150,7 @@ export function createPaneDOM(
     terminalGpuAcceleration: options.terminalGpuAcceleration ?? 'auto',
     gpuRenderingEnabled: ENABLE_WEBGL_RENDERER,
     webglAttachmentDeferred: false,
+    lastFitUsedWebgl: false,
     webglDisabledAfterContextLoss: false,
     webglRebuildDeferred: false,
     hasComplexScriptOutput: false,

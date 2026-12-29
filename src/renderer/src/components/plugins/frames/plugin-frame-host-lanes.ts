@@ -36,11 +36,16 @@ export type PluginFrameMessageContext = {
 
 /** Where host replies go: an iframe's window, or a guest webview through its IPC channel. */
 export type PluginFrameWindow = {
-  postMessage: (message: unknown, targetOrigin: string, transfer?: Transferable[]) => void
+  /** A guest's promise settles once main has relayed the message. */
+  postMessage: (
+    message: unknown,
+    targetOrigin: string,
+    transfer?: Transferable[]
+  ) => Promise<void> | void
 }
 
 /** The guest side of `webview.send`; IPC copies, so transfer lists are ignored. */
-type PluginFrameWebview = { send: (channel: string, ...args: unknown[]) => void }
+type PluginFrameWebview = { send: (channel: string, ...args: unknown[]) => Promise<void> | void }
 
 const webviewFrameWindows = new WeakMap<PluginFrameWebview, PluginFrameWindow>()
 
@@ -51,7 +56,7 @@ export function pluginWebviewFrameWindow(webview: PluginFrameWebview): PluginFra
     frameWindow = {
       postMessage: (message) => {
         try {
-          webview.send(PLUGIN_FRAME_IPC_CHANNEL, message)
+          return webview.send(PLUGIN_FRAME_IPC_CHANNEL, message)
         } catch {
           // Before dom-ready or after the guest died there is no one to answer.
         }

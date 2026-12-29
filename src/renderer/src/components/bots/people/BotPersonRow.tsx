@@ -21,9 +21,13 @@ import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
-import { teamSharePersonName, type TeamSharePerson } from '../team-share/bot-team-share-people'
-import { BotConnectorPageRow } from '../BotConnectorPageRow'
-import type { BotConnectorStatus } from '../bot-connector-row-parts'
+import {
+  teamSharePersonName,
+  teamShareWaitingStatus,
+  type TeamSharePerson
+} from '../team-share/bot-team-share-people'
+import { BotConnectorPageRow } from '../connectors/BotConnectorPageRow'
+import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 
 export function WaitingPersonRow({
   person,
@@ -68,11 +72,7 @@ export function WaitingPersonRow({
           </span>
         ) : undefined
       }
-      status={
-        declined
-          ? { label: t('bots.teamShare.declined', 'Declined'), tone: 'warning' }
-          : { label: t('bots.teamShare.invited', 'Invited'), tone: 'neutral' }
-      }
+      status={{ label: teamShareWaitingStatus(person, t), tone: declined ? 'warning' : 'neutral' }}
       onOpen={null}
       muted
       actions={ask ? [ask, remove] : [remove]}
