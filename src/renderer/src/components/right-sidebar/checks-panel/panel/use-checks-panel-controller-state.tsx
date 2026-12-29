@@ -241,7 +241,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   })
   const panelContextKeyRef = useRef(panelContextKey)
   panelContextKeyRef.current = panelContextKey
-  // Not panelContextKey: a background link or push-target write would drop an in-flight publish.
+  // Not panelContextKey: a background link or push-target write would drop an action still in flight.
   const worktreeActionKey = `${ownerCopyHostId ?? ''}::${activeWorktreeId ?? ''}`
   const [emptyRefreshing, setEmptyRefreshing] = useStateByKey<boolean>(panelContextKey, false)
   const [isPublishingBranch, setIsPublishingBranch] = useStateByKey<boolean>(
@@ -274,6 +274,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
       isPanelVisible,
       panelContextKey,
       panelContextKeyRef,
+      worktreeActionKey,
       mountedRef,
       confirm
     },

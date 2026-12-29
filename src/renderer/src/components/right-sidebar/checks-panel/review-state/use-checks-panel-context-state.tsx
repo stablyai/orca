@@ -34,8 +34,8 @@ export function useChecksPanelContextState({
   agentLaunch,
   title
 }: ChecksPanelControllerState) {
-  const { activeWorktree, activeWorktreeId, branch, ownerCopyHostId, repo, settings } = workspace
-  const { panelContextKey, panelContextKeyRef } = panel
+  const { activeWorktree, activeWorktreeId, branch, repo, settings } = workspace
+  const { panelContextKey, panelContextKeyRef, worktreeActionKey } = panel
   const { setChecksLoading } = checksRead
   const { setCommentsLoading } = commentsRead
   const {
@@ -199,8 +199,6 @@ export function useChecksPanelContextState({
     linkedAzureDevOpsPR,
     linkedGiteaPR
   })
-  // Not panelContextKey: a background link or push-target write would drop an action still in flight.
-  const worktreeActionKey = `${ownerCopyHostId ?? ''}::${activeWorktreeId ?? ''}`
   const reviewActionKey = `${worktreeActionKey}::${activeReview?.provider ?? ''}::${activeReview?.number ?? ''}`
   const hostedReviewActionState = useHostedReviewActionState(reviewActionKey)
   const activeGitLabReview = isGitLabChecksPanelReview(activeReview) ? activeReview : null
