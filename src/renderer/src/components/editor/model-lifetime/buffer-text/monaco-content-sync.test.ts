@@ -62,24 +62,36 @@ it('keeps typed text on its line when lines are added to the file above and belo
 })
 
 it.each([
-  { typed: 'let n=1', formatted: 'let n = 1;', next: '0', result: 'let n = 10;' },
+  { typed: 'let n=1', formatted: 'let n = 1;', at: [1, 8, 1, 8], result: 'let n = 1X;\nend' },
   {
     typed: 'add(first, second)',
     formatted: 'add(\n  first,\n  second,\n)',
-    next: '.id',
-    result: 'add(\n  first,\n  second,\n).id'
+    at: [1, 19, 1, 19],
+    result: 'add(\n  first,\n  second,\n)X\nend'
   },
-  { typed: ' ', formatted: '    ', next: 'x', result: '    x' }
+  {
+    typed: 'add(first, second)',
+    formatted: 'add(\n  first,\n  second,\n)',
+    at: [1, 19, 2, 1],
+    result: 'add(\n  first,\n  second,\n)Xend'
+  },
+  {
+    typed: 'add(first, second)',
+    formatted: 'add(\n  first,\n  second,\n)',
+    at: [2, 1, 1, 19],
+    result: 'add(\n  first,\n  second,\n)Xend'
+  },
+  { typed: ' foo', formatted: '    foo', at: [1, 2, 1, 2], result: '    Xfoo\nend' }
 ])(
-  'goes on after the same word when a save formats $typed',
-  ({ typed, formatted, next, result }) => {
+  'types at the same word when a save formats $typed with selection $at',
+  ({ typed, formatted, at: [startLine, startColumn, line, column], result }) => {
     const { model, editorInstance } = createEditor(`${typed}\nend`)
-    editorInstance.setPosition({ lineNumber: 1, column: typed.length + 1 })
+    editorInstance.setSelection(new monaco.Selection(startLine, startColumn, line, column))
 
     syncContentUpdate(editorInstance, `${formatted}\nend`)
-    editorInstance.trigger('keyboard', 'type', { text: next })
+    editorInstance.trigger('keyboard', 'type', { text: 'X' })
 
-    expect(model.getValue()).toBe(`${result}\nend`)
+    expect(model.getValue()).toBe(result)
   }
 )
 
