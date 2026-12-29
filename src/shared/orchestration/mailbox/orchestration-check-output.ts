@@ -1,5 +1,6 @@
 import {
   formatReportFollowUpLine,
+  formatReportOpenQuestion,
   type ReportFollowUpAction
 } from './orchestration-report-follow-up'
 import { offersReplyHint } from './background-wake-sender'
@@ -214,6 +215,11 @@ function formatLegacyAwareCheckMessages(
       }
       if (!legacyReadOnly && message.follow_up) {
         lines.push(`[${formatReportFollowUpLine(message.follow_up)}]`)
+        if (message.follow_up.openQuestion) {
+          lines.push(
+            `[${escapeTerminalControlCharacters(formatReportOpenQuestion(message.follow_up.openQuestion))}]`
+          )
+        }
       } else if (!legacyReadOnly && offersReplyHint(message.from_handle, message.type)) {
         const replyTarget = message.to_handle ?? checkedTerminal
         const replyFrom =

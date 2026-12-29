@@ -9,6 +9,7 @@ import {
   linkActiveDispatchToQuestion,
   prepareWorkerQuestionLink
 } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
+import { replyFollowUp } from '../../../rpc/methods/orchestration/messaging/reply-follow-up'
 import {
   TerminalWorkerRestartResume,
   type TerminalWorkerRestartResumeDeps
@@ -267,4 +268,33 @@ it('gives an inferred link up for an explicit one, and tells the asker it left',
 
   const later = takeQuestion()
   expect(linkActiveDispatchToQuestion(db, dispatchId, later, CALLER).linked).toBe(false)
+})
+
+it('names a finished worker’s own open question on its report, only to the chat that took it', async () => {
+  const { questionId, dispatchId } = takeQuestionAndStartWorker()
+  attachWorker(dispatchId)
+  takeQuestion()
+  db.dispatchCompletion.completeDispatch(dispatchId)
+  const report = db.messages.insertMessage({
+    from: `dispatch:${dispatchId}`,
+    to: `orca_session_id:${TAKER}`,
+    subject: 'Reviewed',
+    type: 'worker_done'
+  })
+  const shownTo = (sessionId: typeof TAKER) =>
+    replyFollowUp({} as never, db, report, {
+      party: {
+        address: `orca_session_id:${sessionId}`,
+        terminalHandle: null,
+        paneKey: null,
+        orcaSessionId: sessionId
+      },
+      sessionId
+    })?.openQuestion?.id
+
+  expect(shownTo(TAKER)).toBe(questionId)
+  expect(shownTo(testOrcaSessionId('33333333-3333-4333-8333-333333333333'))).toBeUndefined()
+
+  db.botRequestOutcomes.recordBotRequestOutcome(questionId, 'answered')
+  expect(shownTo(TAKER)).toBeUndefined()
 })

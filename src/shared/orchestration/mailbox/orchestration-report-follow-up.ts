@@ -3,15 +3,28 @@ import { quotePosixDoubleQuotedUnlessPlain } from '../../shell/launch/shell-argu
 /** What to do with mail `reply` would refuse: a finished worker's report, or a bot's mail sent to someone
  *  else; or, for status a bot got from another or a bot's answer to a request, that no reply is due.
  *  The runtime decides, every renderer prints it. */
-export type ReportFollowUpAction =
+export type ReportFollowUpAction = {
+  /** The bot question the reader still owes, which the reported worker is linked to. */
+  openQuestion?: ReportOpenQuestion
+} &
   // `active`: the report's task already has a follow-up running, which the send steers.
-  | { kind: 'send'; dispatchId: string; active: boolean }
-  | { kind: 'worker_start_on'; server: string }
-  | { kind: 'worker_start' }
-  // New mail to the sender: `chat` names the bot chat that sent it, when `to` is `bot:<name>`.
-  | { kind: 'mail_sender'; to: string; chat?: string }
-  // `answer`: the message id of a bot's answer to a request; optional so an older CLI still reads it.
-  | { kind: 'information'; answer?: string }
+  (
+    | { kind: 'send'; dispatchId: string; active: boolean }
+    | { kind: 'worker_start_on'; server: string }
+    | { kind: 'worker_start' }
+    // New mail to the sender: `chat` names the bot chat that sent it, when `to` is `bot:<name>`.
+    | { kind: 'mail_sender'; to: string; chat?: string }
+    // `answer`: the message id of a bot's answer to a request; optional so an older CLI still reads it.
+    | { kind: 'information'; answer?: string }
+  )
+
+export type ReportOpenQuestion = { id: string; asker: string; subject: string }
+
+/** The line under a report that names it: facts and the command, on a line of its own. */
+export function formatReportOpenQuestion(question: ReportOpenQuestion, cli = 'orca'): string {
+  const { id, asker, subject } = question
+  return `${asker}'s question "${subject}" (${id}) is still open; only a reply reaches ${asker}: ${cli} orchestration reply --id ${id} --body '...'`
+}
 
 type FollowUpCommandAction = Exclude<ReportFollowUpAction, { kind: 'information' }>
 

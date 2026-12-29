@@ -1,7 +1,15 @@
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { WorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
-import { completionReportFollowUp } from '../../../../orchestration/workers/reports/report-follow-up-action'
+import {
+  completionReportFollowUp,
+  currentCompletionReportDispatchId
+} from '../../../../orchestration/workers/reports/report-follow-up-action'
+import { callerMailTaker, mailTakerKey } from '../../../../orchestration/db/messages/mail-taker'
+import { awaitingQuestions } from '../../../../orchestration/mailbox/questions/question-reconcile'
+import { botRequestSenderName } from '../../../../../bots/requests/bot-request-view'
+import { botRequestRecord } from './bot-request-record'
+import { clipAtWord } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { resolveOrcaSessionParty } from '../../../../orchestration/addressing/orchestration-party'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import {
@@ -10,7 +18,8 @@ import {
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import {
   formatNotYoursReplyRefusal,
-  type ReportFollowUpAction
+  type ReportFollowUpAction,
+  type ReportOpenQuestion
 } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -36,7 +45,8 @@ export function replyFollowUp(
 ): ReportFollowUpAction | undefined {
   const report = completionReportFollowUp(db, message, lineageCache)
   if (report || db.questions.getQuestion(message.id)) {
-    return report
+    const openQuestion = report && reportOpenQuestion(db, message, reader)
+    return openQuestion ? { ...report, openQuestion } : report
   }
   const refused = refusedReplyFollowUp(runtime, db, message, hintReplier(runtime, message, reader))
   if (refused) {
@@ -48,6 +58,34 @@ export function replyFollowUp(
   }
   return db.botRequests.getBotRequest(message.id)?.purpose === 'status'
     ? { kind: 'information' }
+    : undefined
+}
+
+/** The bot question a finished worker is linked to, only for the party that took it and only while its
+ *  asker still waits. */
+function reportOpenQuestion(
+  db: OrchestrationDb,
+  message: MessageRow,
+  reader: { party: OrchestrationCallerIdentity } | undefined
+): ReportOpenQuestion | undefined {
+  const dispatchId = reader && currentCompletionReportDispatchId(db, message)
+  const id = dispatchId && db.dispatches.getDispatchContextById(dispatchId)?.for_message_id
+  if (
+    !id ||
+    !awaitingQuestions(db, mailTakerKey(callerMailTaker(reader.party))).some(
+      (held) => held.kind === 'bot' && held.messageId === id
+    )
+  ) {
+    return undefined
+  }
+  const question = db.inbox.getMessageById(id)
+  const record = botRequestRecord(db, id)
+  return question && record
+    ? {
+        id,
+        asker: clipAtWord(botRequestSenderName(record, question.from_handle), 80),
+        subject: clipAtWord(question.subject, 80)
+      }
     : undefined
 }
 

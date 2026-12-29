@@ -14,6 +14,7 @@ import { offersReplyHint } from '../../../../../shared/orchestration/mailbox/bac
 import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
 import {
   formatReportFollowUpLine,
+  formatReportOpenQuestion,
   type ReportFollowUpAction
 } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import {
@@ -183,6 +184,11 @@ export function formatMessageBannerWithContent(
 
   if (authority === 'current' && options.followUp) {
     lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)
+    if (options.followUp.openQuestion) {
+      lines.push(
+        `[${formatReportOpenQuestion(options.followUp.openQuestion, options.cliCommand ?? 'orca')}]`
+      )
+    }
   } else if (authority === 'current' && offersReplyHint(msg.from_handle, msg.type)) {
     const explicitFrom =
       msg.to_handle.startsWith('run:') || msg.to_handle.startsWith('dispatch:')

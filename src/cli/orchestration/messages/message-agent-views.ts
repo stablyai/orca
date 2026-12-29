@@ -6,7 +6,10 @@ import {
   type OrchestrationMessageSummary
 } from '../../../shared/orchestration/mailbox/orchestration-check-output'
 import { formatBotItemReportHint } from '../../../shared/bots/items/bot-item-report-hint'
-import { formatReportFollowUpLine } from '../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import {
+  formatReportFollowUpLine,
+  formatReportOpenQuestion
+} from '../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { formatFieldPairs, orchestrationCliName, type OrchestrationAgentView } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
@@ -26,6 +29,8 @@ export type MessageView = {
   askerTold?: 'unanswered' | 'dropped'
   /** What to do after a finished task's report, with its command; the runtime chooses it. */
   followUp?: string
+  /** The bot question this worker is linked to, still open, and the command that answers it. */
+  openQuestion?: string
   /** The open item a finished worker was started for, and how to update it. */
   forItem?: string
   // Kept nested so sender-written payload can never stand in for Orca's own fields.
@@ -55,7 +60,17 @@ export function toMessageView(
     ...(message.question_status ? { questionStatus: message.question_status } : {}),
     ...(message.question_told ? { askerTold: message.question_told } : {}),
     ...(message.follow_up && !isLegacyReadOnlyMessage(message, options.legacyCompatibilityActive)
-      ? { followUp: formatReportFollowUpLine(message.follow_up, orchestrationCliName()) }
+      ? {
+          followUp: formatReportFollowUpLine(message.follow_up, orchestrationCliName()),
+          ...(message.follow_up.openQuestion
+            ? {
+                openQuestion: formatReportOpenQuestion(
+                  message.follow_up.openQuestion,
+                  orchestrationCliName()
+                )
+              }
+            : {})
+        }
       : {}),
     ...(message.for_item && !isLegacyReadOnlyMessage(message, options.legacyCompatibilityActive)
       ? { forItem: formatBotItemReportHint(message.for_item, orchestrationCliName()) }
@@ -131,6 +146,9 @@ export function formatMessageViewText(view: MessageView, actionLine?: string): s
   }
   if (actionLine) {
     lines.push(actionLine)
+  }
+  if (view.openQuestion) {
+    lines.push(`[${escapeTerminalControlCharacters(view.openQuestion)}]`)
   }
   if (view.forItem) {
     lines.push(`[${escapeTerminalControlCharacters(view.forItem)}]`)

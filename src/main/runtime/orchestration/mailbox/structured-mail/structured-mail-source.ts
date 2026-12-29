@@ -66,16 +66,21 @@ export function structuredMailMessage(input: {
       followUp: input.followUp,
       senderRecords: input.db
     }
-    const formatted = formatMessageBannerWithContent(input.message, formatting)
+    const openQuestion = input.followUp?.openQuestion
+    const formatted = formatMessageBannerWithContent(input.message, {
+      ...formatting,
+      ...(input.followUp ? { followUp: { ...input.followUp, openQuestion: undefined } } : {})
+    })
     const whole = [{ type: 'text' as const, text: formatted.text }]
-    // Whole or not is decided without the item line or note, as custody decides it; ones that won't fit are left off.
+    // Whole or not is decided without the question line, item line or note, as custody decides it; ones that won't fit are left off.
     if (!structuredAgentSessionBlocksTooLarge(whole)) {
-      const guided = input.reportItem
-        ? formatMessageBannerWithContent(input.message, {
-            ...formatting,
-            reportItem: input.reportItem
-          }).text
-        : formatted.text
+      const guided =
+        input.reportItem || openQuestion
+          ? formatMessageBannerWithContent(input.message, {
+              ...formatting,
+              reportItem: input.reportItem ?? undefined
+            }).text
+          : formatted.text
       // The reply rule is dropped first, so a long mail keeps the line saying where its answer goes.
       const noted = withConversationNotes(guided, from, input, input.message.from_handle).find(
         (blocks) => !structuredAgentSessionBlocksTooLarge(blocks)

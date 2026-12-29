@@ -22,6 +22,7 @@ const LEGACY_GUIDANCE = [
 ]
 const FOLLOW_UP =
   /^\[(?:Reply: |To give this worker more work: |Its follow-up .+ is running; to message it: |To start more work on .+: |To start a new worker: |To answer its sender: )/
+const OPEN_QUESTION = /^\[.+'s question ".*" \(msg_\w+\) is still open; only a reply reaches .+\]$/
 const ITEM_HINT = '[This worker was started for item '
 const PAYLOAD_PREFIX = '[Payload: '
 const TRUNCATION_MARKER = /\n\[Orca: output truncated \u2014 \d+ bytes total, digest [0-9a-f]+\]$/
@@ -47,6 +48,9 @@ const isMailBannerAt = (lines: string[], index: number): boolean =>
 
 function mailBodyEnd(lines: string[], start: number, end: number, fenced: Uint8Array): number {
   if (end > start && !fenced[end - 1] && isNote(lines[end - 1]!, ITEM_HINT)) {
+    end--
+  }
+  if (end > start && !fenced[end - 1] && OPEN_QUESTION.test(lines[end - 1]!)) {
     end--
   }
   const action = lines[end - 1]
