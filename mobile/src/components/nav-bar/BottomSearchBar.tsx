@@ -27,6 +27,10 @@ import { MENU_SHADOW } from '../../ui/theme/ui-theme'
 
 const FADE_TOP_HEIGHT = 36
 const BUTTON_SIZE = 44
+
+/** The bar's height at rest, for what floats over a page that draws one. */
+export const bottomSearchBarHeight = (bottomInset: number) =>
+  FADE_TOP_HEIGHT + BUTTON_SIZE + Math.max(bottomInset, spacing.lg)
 const LEADING_SLIDE_MS = 220
 const LIGHT_RIM = 'inset 0px 1px 0px #ffffff, inset 0px 0px 0px 1px rgba(255, 255, 255, 0.9)'
 
@@ -46,6 +50,9 @@ type BarButton = {
   icon: ComponentType<IconProps>
   accessibilityLabel: string
   onPress: () => void
+  /** A hold offers more; its hint tells a screen reader what. */
+  onLongPress?: () => void
+  accessibilityHint?: string
   disabled?: boolean
   /** A filter is applied: the button lights up and shows the count. */
   badge?: number
@@ -291,6 +298,19 @@ function RoundButton({
   return (
     <Pressable
       onPress={button.onPress}
+      onLongPress={button.onLongPress}
+      accessibilityHint={button.accessibilityHint}
+      // A screen reader can't hold a button; it finds the same thing in the actions menu.
+      accessibilityActions={
+        button.onLongPress && button.accessibilityHint
+          ? [{ name: 'longpress', label: button.accessibilityHint }]
+          : undefined
+      }
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'longpress') {
+          button.onLongPress?.()
+        }
+      }}
       disabled={button.disabled}
       hitSlop={4}
       accessibilityRole="button"
