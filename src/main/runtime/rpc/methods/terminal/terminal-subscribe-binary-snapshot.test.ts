@@ -17,7 +17,10 @@ import { buildResumeGapChunk } from './terminal-stream-replay'
 import { TerminalStreamResumeLedger } from './terminal-stream-resume-ledger'
 import { TerminalPublishedOutputRing } from '../../../terminal/output/terminal-published-output-ring'
 import { sendTerminalCreditRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
-import { publishTerminalSubscribeBinarySnapshot } from './terminal-subscribe-binary-snapshot'
+import {
+  publishTerminalSubscribeBinarySnapshot,
+  pushLiveOutput
+} from './terminal-subscribe-binary-snapshot'
 import type { TerminalOutputChunk } from './terminal-stream-types'
 import type {
   TerminalSubscribeBinaryState,
@@ -38,6 +41,8 @@ type PhonePublication = {
   pendingQuery?: TerminalReplyQuerySequence
   /** Output buffered while the snapshot was taken. */
   pendingOutput?: TerminalOutputChunk[]
+  /** Output from this position on that reaches the server only once the stream is live. */
+  lateFrom?: number
 }
 
 function queryAt(data: string, startSeq: number): TerminalReplyQuerySequence {
@@ -64,7 +69,8 @@ async function publishToPhone({
   afterCut = AFTER_CUT,
   pendingQuery,
   creditRecovery,
-  pendingOutput = []
+  pendingOutput = [],
+  lateFrom
 }: PhonePublication = {}): Promise<string[]> {
   const model = new HeadlessEmulator({ cols: 30, rows: 4 })
   await model.write(beforeCut)
@@ -160,7 +166,14 @@ async function publishToPhone({
     output.dispose()
   } else {
     await publishTerminalSubscribeBinarySnapshot(args, state, null)
-    live.push(afterCut)
+    if (lateFrom === undefined) {
+      live.push(afterCut)
+    } else {
+      const data = (beforeCut + afterCut).slice(lateFrom)
+      const seq = beforeCut.length + afterCut.length
+      const numbering = runtime.parts.output.outputSequences.numberingOf(args.ptyId)
+      pushLiveOutput(state, numbering, { data, bytes: 0, meta: { seq, rawLength: data.length } })
+    }
   }
   // The phone resets its xterm and writes `ESC[0m` + the snapshot, then live output.
   return [`\x1b[0m${snapshotChunks.join('')}`, ...live]
@@ -207,6 +220,18 @@ async function expectPhoneMatchesDesktop(
 }
 
 describe('phone terminal snapshot cut inside an escape', () => {
+  it.each([
+    ['nothing new', 'one\r\ntwo\r\n', ''],
+    ['another line', 'one\r\ntwo\r\n', 'three'],
+    ['the end of a color', BEFORE_CUT, AFTER_CUT]
+  ])(
+    'draws output once when the snapshot was ahead of it, and it adds %s',
+    async (_what, beforeCut, afterCut) => {
+      const { phone } = await writePhone(await publishToPhone({ beforeCut, afterCut, lateFrom: 5 }))
+      await expectPhoneMatchesDesktop(phone, beforeCut + afterCut)
+    }
+  )
+
   it('lets the next live chunk finish the escape instead of printing it', async () => {
     const { phone } = await writePhone(await publishToPhone())
     expect(visibleRows(phone.terminal)[1]).toBe('Error')
