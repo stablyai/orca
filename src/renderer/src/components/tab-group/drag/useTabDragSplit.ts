@@ -28,8 +28,8 @@ import { useHeldTabDragEnd } from './use-held-tab-drag-end'
 import { useTabWindowDrag } from './use-tab-window-drag'
 import { appStoreActions } from '@/store/actions'
 
-// Allow click jitter because tab activation waits until pointerup.
-export const TAB_DRAG_ACTIVATION_DISTANCE_PX = 12
+// Stay above 12-18px click drift so taps activate on pointerup without starting a drag.
+export const TAB_DRAG_ACTIVATION_DISTANCE_PX = 20
 
 export function getTabPaneBodyDroppableId(groupId: string): UniqueIdentifier {
   return `tab-group-pane-body:${groupId}`
