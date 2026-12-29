@@ -1,9 +1,9 @@
-import { useBotHostDown } from '@/lib/bot-host-views'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { GitBranch } from 'lucide-react'
+import { useBotHostDown } from '@/lib/bot-host-views'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
@@ -53,6 +53,14 @@ import { appStoreActions } from '@/store/actions'
 /** Not a chat id: chat ids are session ids. */
 const OLDER_TOGGLE_KEY = '\u0000older-toggle'
 
+const CHAT_ROW_CLASS_NAME = cn(
+  'flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+  BOT_ROW_END_CLASS_NAME.line
+)
+
+/** Only listed side chats get their own navigation rows. Home is the bot card. */
+export type SideChatRows = 'loading' | 'none' | 'listed' | 'current'
+
 /** The bot's listed chats in the panel's order, each with the workspaces its workers have, nested by
  *  indent; settled ones a day old fold under one "Show N older" link. */
 export function BotSidebarChats({
@@ -69,7 +77,7 @@ export function BotSidebarChats({
   showOlder,
   onToggleOlder,
   onOpen,
-  onFrontRowShown,
+  onSideChatsChange,
   onShortcutWorkersChange
 }: {
   bot: Bot
@@ -88,8 +96,7 @@ export function BotSidebarChats({
   showOlder: boolean
   onToggleOlder: () => void
   onOpen: () => void
-  /** Whether one of the rows drawn here is the chat in front. */
-  onFrontRowShown?: (shown: boolean) => void
+  onSideChatsChange: (rows: SideChatRows) => void
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
@@ -170,17 +177,21 @@ export function BotSidebarChats({
     changes: tree.changes,
     held
   })
-  const frontRowShown =
+  const sideChats = recent.filter(({ chat }) => chat.origin !== 'home')
+  const home = recent.find(({ chat }) => chat.origin === 'home')
+  const sideChatIsCurrent =
     front !== null &&
-    (showOlder ? [...recent, ...older] : recent).some(({ chat }) => chat.chatId === front.entityId)
+    (sideChats.some(({ chat }) => chat.chatId === front.entityId) ||
+      (showOlder && older.some(({ chat }) => chat.chatId === front.entityId)))
+  const hasSideChats = sideChats.length > 0 || older.length > 0
   // Before paint, so the bot's card and the row never both draw as current.
   useLayoutEffect(() => {
-    if (!frontRowShown || !onFrontRowShown) {
+    if (!hasSideChats) {
       return
     }
-    onFrontRowShown(true)
-    return () => onFrontRowShown(false)
-  }, [frontRowShown, onFrontRowShown])
+    onSideChatsChange(sideChatIsCurrent ? 'current' : 'listed')
+    return () => onSideChatsChange('none')
+  }, [hasSideChats, sideChatIsCurrent, onSideChatsChange])
   useLayoutEffect(() => {
     const ids = new Set(older.map((chatView) => chatView.chat.chatId))
     // A chat that leaves the older list no longer counts as a focused older row, even if it folds again.
@@ -261,7 +272,8 @@ export function BotSidebarChats({
   // One keyed list, toggle included, so a chat moving between recent and older keeps its row (focus,
   // open menu) instead of mounting again under another parent.
   const rows = [
-    ...recent.map((chatView) => chatRow(chatView, false)),
+    ...(home?.foldable ? [chatRow(home, false)] : []),
+    ...sideChats.map((chatView) => chatRow(chatView, false)),
     ...(older.length > 0
       ? [
           <BotSidebarOlderToggle
@@ -330,8 +342,53 @@ function BotSidebarChat({
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
-  const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
+  const isHome = chat.origin === 'home'
+  const title = isHome ? t('dashboard.sidebar.workspaces', 'Workspaces') : chat.title
   const { waiting, running, beside, label } = useBotChatAsks(bot, view, title, others)
+  const workers = open ? (
+    <div className="-ml-1 flex flex-col gap-1">
+      <AttachedWorktreeCards
+        roots={lines}
+        lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+        compactLine
+        lineOwnerHostId={bot.hostId}
+        {...workerLines}
+        onOpen={onOpen}
+      />
+      {paging || steps > 0 ? (
+        <BotWorkerPaging lines={lines} paging={paging} steps={steps} onStep={onStep} />
+      ) : null}
+    </div>
+  ) : null
+  // Keep Home's workers independently foldable without adding a second link to Home.
+  if (isHome) {
+    const name = t('bots.chats.home', 'Home Chat')
+    return (
+      <>
+        <button
+          type="button"
+          aria-expanded={open}
+          className={cn(CHAT_ROW_CLASS_NAME, 'worktree-sidebar-card-hover')}
+          onClick={() => toggle(open)}
+        >
+          <span className="sr-only">
+            {open
+              ? t('bots.chats.fold', 'Fold {{name}}', { name })
+              : t('bots.chats.unfold', 'Unfold {{name}}', { name })}
+          </span>
+          <GitBranch className="size-3 shrink-0" />
+          <BotRowText
+            value={running ? beside : null}
+            badge={waiting ? <BotNeedsYouBadge count={waiting} /> : null}
+            fold={{ open }}
+          >
+            <span className="truncate">{title}</span>
+          </BotRowText>
+        </button>
+        {workers}
+      </>
+    )
+  }
   // A press only switches to the chat; only the chevron shows or hides its workers. Pressed while
   // its chat is already in front, it flashes that chat's pane so the press visibly lands.
   const pressRow = (event: { detail: number; repeat?: boolean }): void => {
@@ -341,11 +398,7 @@ function BotSidebarChat({
     if (active) {
       highlight()
     }
-    if (chat.origin === 'home') {
-      void openBotHomeTab(bot)
-    } else {
-      openBotSession(bot, chat.chatId)
-    }
+    openBotSession(bot, chat.chatId)
   }
 
   return (
@@ -366,8 +419,8 @@ function BotSidebarChat({
           tabIndex={0}
           aria-expanded={foldable ? open : undefined}
           className={cn(
-            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-            BOT_ROW_END_CLASS_NAME.line,
+            CHAT_ROW_CLASS_NAME,
+            'group/bot-chat',
             active ? 'bg-worktree-sidebar-foreground/10' : 'worktree-sidebar-card-hover'
           )}
           onClick={pressRow}
@@ -406,21 +459,7 @@ function BotSidebarChat({
           </BotRowText>
         </div>
       </BotChatContextMenu>
-      {open ? (
-        <div className="-ml-1 flex flex-col gap-1">
-          <AttachedWorktreeCards
-            roots={lines}
-            lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-            compactLine
-            lineOwnerHostId={bot.hostId}
-            {...workerLines}
-            onOpen={onOpen}
-          />
-          {paging || steps > 0 ? (
-            <BotWorkerPaging lines={lines} paging={paging} steps={steps} onStep={onStep} />
-          ) : null}
-        </div>
-      ) : null}
+      {workers}
     </div>
   )
 }

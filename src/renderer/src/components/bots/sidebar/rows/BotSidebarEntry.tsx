@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
@@ -18,7 +18,7 @@ import {
 import { BotSidebarDragFrame } from '../ordering/BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
-import { BotSidebarChats } from './BotSidebarChats'
+import { BotSidebarChats, type SideChatRows } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../../../shared/bots/sidebar/bot-sidebar-tree'
 import type { BotLineLive } from '../../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from '../../chat-tree/use-bot-chat-tree'
@@ -102,18 +102,20 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const entryKey = botSidebarEntryKey(bot)
   const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
+  const [sideChats, setSideChats] = useState<SideChatRows>('none')
+  const canFoldChats = sideChats !== 'none'
+  const canFold = workspaces.length > 0 || canFoldChats
   useEffect(() => {
     setBotSidebarChildren(entryKey, {
       workspaces: workspaces.length > 0,
+      ...(listsUnderRow ? { chats: canFoldChats } : {}),
       available: !offline && !windowMarkerKey
     })
-  }, [entryKey, workspaces.length, offline, windowMarkerKey])
+  }, [entryKey, workspaces.length, listsUnderRow, canFoldChats, offline, windowMarkerKey])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
   const liveCounts = countLiveBotWorkspaces(statuses.values())
   const lineLive = useBotLineLive(statuses)
-  const [frontRowShown, setFrontRowShown] = useState(false)
-  // The chat in front marks its own row, so the card marks itself only when that row is not listed.
-  const chatRowIsCurrent = isActive && !isPreviewed && frontRowShown
+  const chatRowIsCurrent = isActive && !isPreviewed && sideChats === 'current'
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
   const listedOnlyHere = useAppStoreKey(
@@ -154,9 +156,9 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
             ? { ...selection, isMultiSelected: false }
             : selection
         }
-        // A popped-out bot or down host's bot is its row alone, so it has nothing to fold.
+        // A folded bot unmounts its chat reader, so it always keeps a way to unfold.
         fold={
-          alwaysExpanded || offline || windowMarkerKey
+          alwaysExpanded || offline || windowMarkerKey || (!folded && !canFold)
             ? null
             : {
                 folded,
@@ -186,7 +188,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
             allowFold={!alwaysExpanded}
             onFoldBot={alwaysExpanded ? undefined : () => toggleCollapsedGroup(groupKey)}
             onOpen={onOpen}
-            onFrontRowShown={setFrontRowShown}
+            onSideChatsChange={setSideChats}
             onShortcutWorkersChange={onShortcutWorkersChange}
           />
         </div>
@@ -206,7 +208,7 @@ export function BotSidebarList({
   lineLive,
   onFoldBot,
   onOpen,
-  onFrontRowShown,
+  onSideChatsChange,
   allowFold = true,
   onShortcutWorkersChange
 }: {
@@ -219,7 +221,7 @@ export function BotSidebarList({
   lineLive: BotLineLive
   onFoldBot?: () => void
   onOpen: () => void
-  onFrontRowShown: (shown: boolean) => void
+  onSideChatsChange: (rows: SideChatRows) => void
   allowFold?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
@@ -227,11 +229,6 @@ export function BotSidebarList({
   const chatTree = useBotOwnChatTree(bot)
   const ownChats = useBotOwnChats(bot)
   const entryKey = botSidebarEntryKey(bot)
-  useEffect(() => {
-    if (chatTree.state === 'ready') {
-      setBotSidebarChildren(entryKey, { chats: chatTree.chats.length > 0 })
-    }
-  }, [entryKey, chatTree.state, chatTree.chats.length])
   const {
     showAllWorkspaces,
     toggleWorkspaces,
@@ -243,6 +240,14 @@ export function BotSidebarList({
   // Once the host answers (or can't), the rows a reveal waits for are as listed as they will get.
   useBotsRevealSettle(entryKey, chatTree.state !== 'loading')
   const loading = chatTree.state === 'loading'
+  // Keep the bot foldable until the first read can tell us whether it has side chats.
+  useLayoutEffect(() => {
+    if (!loading) {
+      return
+    }
+    onSideChatsChange('loading')
+    return () => onSideChatsChange('none')
+  }, [loading, onSideChatsChange])
   const hasChats = chatTree.chats.length > 0
   const capped = !loading && !hasChats ? capBotWorkspaceLines(workspaces, activeLine) : null
   const shown = capped ? (showAllWorkspaces ? workspaces : capped.visible) : null
@@ -272,7 +277,7 @@ export function BotSidebarList({
         showOlder={showOlderChats}
         onToggleOlder={toggleOlderChats}
         onOpen={onOpen}
-        onFrontRowShown={onFrontRowShown}
+        onSideChatsChange={onSideChatsChange}
         onShortcutWorkersChange={onShortcutWorkersChange}
       />
     )

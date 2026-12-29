@@ -12,6 +12,7 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 export type BotsRevealEntry = {
   id: string
   home: { id: string; executionHostId?: ExecutionHostId | null }
+  bot?: { chatSessionId?: string | null }
 }
 
 /** Scope a reveal target to what this window draws: a popped-out bot is a marker row with no fold. */
@@ -37,7 +38,9 @@ export function planBotsRevealTarget(
       )
     : true
   const homeGroup = homeId ? getLineageGroupKey(folderWorkspaceKey(homeId)) : null
-  const rowOnly = keepFolds || !homeOwned || (homeGroup && preserveFolds?.has(homeGroup))
+  const isHomeChat = target.chatId && target.chatId === matched?.bot?.chatSessionId
+  const rowOnly =
+    keepFolds || !homeOwned || isHomeChat || (homeGroup && preserveFolds?.has(homeGroup))
   const scoped = rowOnly ? { ...target, chatId: undefined, worker: undefined } : target
   const wanted = wantedDepth(scoped)
   const toUnfold = new Set<string>(keepFolds ? [] : [BOTS_GROUP_KEY])
