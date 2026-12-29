@@ -14,6 +14,7 @@ import {
   downloadGmailAttachment,
   GMAIL,
   GMAIL_CALLS_AT_ONCE,
+  gmailBodyHtml,
   gmailBodyText
 } from './google-gmail-read'
 import { parseGmailRef } from './google-gmail-ref'
@@ -214,6 +215,9 @@ export async function composeRevision(
 ): Promise<Composed> {
   const references = header(existing, 'References')
   const inReplyTo = header(existing, 'In-Reply-To')
+  const preservedHtml =
+    args.body === undefined && args.html === undefined ? await gmailBodyHtml(api, existing) : undefined
+  const revisionHtml = bodyHtml(args) ?? preservedHtml
   return {
     kind: inReplyTo ? 'reply' : 'new',
     threadId: existing.threadId,
@@ -226,7 +230,7 @@ export async function composeRevision(
         args.body !== undefined || args.html !== undefined
           ? bodyText(args)
           : await gmailBodyText(api, existing, { preserveWhitespace: true }),
-      ...(bodyHtml(args) === undefined ? {} : { html: bodyHtml(args) }),
+      ...(revisionHtml === undefined ? {} : { html: revisionHtml }),
       ...(inReplyTo ? { inReplyTo } : {}),
       ...(references ? { references } : {}),
       attachments: await savedAttachments(api, existing)
