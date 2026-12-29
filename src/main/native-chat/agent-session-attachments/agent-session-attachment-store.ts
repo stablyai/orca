@@ -245,7 +245,9 @@ export class AgentSessionAttachmentStore {
       .then(() => writeContent(uploadDir, path, bytes))
       // Once more, in case a sweep removed a crash-left part folder mid-write.
       .catch(() => writeContent(uploadDir, path, bytes))
-      .catch(() => {})
+      .catch((error: unknown) => {
+        console.warn('[agent-session-attachments] Failed to store a chat file:', error)
+      })
     this.contentWrites.set(uploadId, written)
     this.pendingContent.add(path)
     void written.then(() => {

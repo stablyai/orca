@@ -7,6 +7,7 @@ import type {
   AgentSessionProviderHandleLink
 } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import type {
@@ -469,6 +470,7 @@ export function persistMuseResumeCursor(input: {
     fence: number
     handle: AgentSessionProviderHandle
   }) => Promise<void>
+  logger: StructuredAgentSessionLogger
 }): AgentSessionProviderHandleLink {
   const handle = {
     transport: input.transport,
@@ -478,7 +480,13 @@ export function persistMuseResumeCursor(input: {
   }
   void input
     .persistResumePoint({ sessionId: input.sessionId, fence: input.fence, handle })
-    .catch(() => undefined)
+    .catch((error: unknown) => {
+      input.logger.warn('Muse resume cursor was not persisted', {
+        scope: 'muse-resume-cursor',
+        sessionId: input.sessionId,
+        error
+      })
+    })
   return {
     linkId: input.linkId,
     handle,

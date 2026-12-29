@@ -92,6 +92,7 @@ function load(): Promise<StoredRecords | null> {
       if (loaded === pending) {
         loaded = null
       }
+      console.warn('[browser-cookies] Failed to read import records:', err)
       return null
     }
   )
@@ -116,10 +117,12 @@ function change(apply: (records: StoredRecords) => StoredRecords | null): Promis
         { mode: 0o600 }
       )
       await renameFileWithWindowsRetryAsync(tmp, path)
-      loaded = Promise.resolve(next)
-    } catch {
+    } catch (error) {
+      console.warn('[browser-cookies] Failed to save import records:', error)
       await unlink(tmp).catch(() => {})
     }
+    // Even unsaved: a cleared jar must not offer Refresh, and the next save writes this too.
+    loaded = Promise.resolve(next)
   })
   changes = run.catch(() => {})
   return run

@@ -490,7 +490,8 @@ export class MuseMspSession {
       fence: this.input.fence,
       linkId: `muse-msp-${randomUUID()}`,
       transport: MUSE_MSP_HANDLE_TRANSPORT,
-      persistResumePoint: this.deps.persistResumePoint
+      persistResumePoint: this.deps.persistResumePoint,
+      logger: this.deps.logger
     })
   }
 

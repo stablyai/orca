@@ -25,6 +25,8 @@ const MAX_MESSAGE_IDS_PER_THREAD = 200
 const MAX_SEEN_PEOPLE_PER_BOT = 2_000
 const MAX_GROUPS_PER_BOT = 256
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
+const SAVE_RETRY_MS = 5_000
+const MAX_SAVE_RETRY_MS = 5 * 60_000
 
 export const defaultTelegramStatePath = (userDataPath?: string): string =>
   join(connectorStateFolder('telegram', userDataPath), 'state.json')
@@ -36,6 +38,8 @@ export class TelegramStateStore {
   private loadPromise: Promise<void> | null = null
   private dirty = false
   private persistTimer: ReturnType<typeof setTimeout> | null = null
+  private retryTimer: ReturnType<typeof setTimeout> | undefined
+  private failedSaves = 0
   private writeQueue: Promise<void> = Promise.resolve()
 
   constructor(
@@ -300,13 +304,33 @@ export class TelegramStateStore {
       clearTimeout(this.persistTimer)
       this.persistTimer = null
     }
+    clearTimeout(this.retryTimer)
     if (!this.dirty) {
       return this.writeQueue
     }
     this.dirty = false
-    return this.persist().catch((error: unknown) => {
-      this.dirty = true
-      throw error
+    return this.persist().then(
+      () => {
+        this.failedSaves = 0
+      },
+      (error: unknown) => {
+        this.dirty = true
+        throw error
+      }
+    )
+  }
+
+  /** Retries until it is on disk: a quiet bot may not change again before Orca quits. */
+  private saveInBackground(): void {
+    void this.flush().catch((error: unknown) => {
+      if (this.failedSaves === 0) {
+        console.warn('[telegram] Failed to save state file, retrying:', error)
+      }
+      const delayMs = Math.min(MAX_SAVE_RETRY_MS, SAVE_RETRY_MS * 2 ** this.failedSaves)
+      this.failedSaves += 1
+      clearTimeout(this.retryTimer)
+      this.retryTimer = setTimeout(() => this.saveInBackground(), delayMs)
+      this.retryTimer.unref?.()
     })
   }
 
@@ -316,12 +340,12 @@ export class TelegramStateStore {
       return
     }
     if (this.persistDebounceMs <= 0) {
-      void this.flush().catch(() => undefined)
+      this.saveInBackground()
       return
     }
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null
-      void this.flush().catch(() => undefined)
+      this.saveInBackground()
     }, this.persistDebounceMs)
     this.persistTimer.unref?.()
   }
