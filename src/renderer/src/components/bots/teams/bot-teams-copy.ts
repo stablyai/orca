@@ -1,0 +1,75 @@
+import { translate } from '@/i18n/i18n'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
+
+/** Where a company's Teams admin publishes, uploads and allows apps. */
+export const TEAMS_ADMIN_APPS_URL = 'https://admin.teams.microsoft.com/policies/manage-apps'
+export const TEAMS_URL = 'https://teams.microsoft.com/'
+
+/** What to tell the owner for a Teams error code, the cloud's or the host's; `hostName` names a server. */
+export function botTeamsErrorMessage(code: string, hostName: string | null): string {
+  return (
+    knownTeamsError(code, hostName) ??
+    translate('bots.errors.generic', 'Something went wrong. Try again.')
+  )
+}
+
+/** What an update can cost, said before the file is saved and once Teams shows the new name. */
+export const teamsAddAgainNote = (name: string): string =>
+  translate(
+    'bots.teams.update.addAgain',
+    'After the update, remove {{name}} from each team and add it again. Otherwise it may stop seeing earlier messages in threads.',
+    { name }
+  )
+
+/** Whether a sign-in ended for a reason signing in again can't help with. */
+export const isTeamsHostError = (code: string, hostName: string | null): boolean =>
+  code === BOT_SLACK_DESKTOP_ERRORS.failed || knownTeamsError(code, hostName) !== null
+
+function knownTeamsError(code: string, hostName: string | null): string | null {
+  const onHost = hostSetupErrorMessage(code, 'Microsoft Teams', hostName)
+  if (onHost) {
+    return onHost
+  }
+  switch (code) {
+    case 'teams_off':
+    case 'teams_not_allowed':
+      return translate(
+        'bots.teams.errors.off',
+        'Microsoft Teams isn’t available for this Orca account.'
+      )
+    case 'rate_limited':
+      return translate(
+        'bots.teams.errors.rateLimited',
+        'Too many tries. Wait a minute, then try again.'
+      )
+    case 'unanswered':
+      return translate('bots.teams.errors.unanswered', 'Microsoft didn’t answer. Try again.')
+    case 'signed_out':
+      return translate(
+        'bots.teams.errors.signedOut',
+        'Sign in to Orca Cloud to connect Microsoft Teams.'
+      )
+    case 'cloud_unreachable':
+      return translate(
+        'bots.teams.errors.unreachable',
+        'Orca Cloud could not be reached. Check your connection and try again.'
+      )
+    case 'unknown_bot':
+      return translate(
+        'bots.teams.errors.unknownBot',
+        'Orca Cloud doesn’t know this assistant. Try again in a minute.'
+      )
+    case 'other_host':
+      return translate(
+        'bots.teams.errors.otherHost',
+        'This assistant belongs to another computer. Connect it there.'
+      )
+    default:
+      return null
+  }
+}
+
+/** Whether asking again can't help, so only Close is offered. */
+export const isTeamsRefusalFinal = (code: string | undefined): boolean =>
+  code === 'teams_off' || code === 'teams_not_allowed' || code === 'other_host'

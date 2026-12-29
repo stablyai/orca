@@ -1,3 +1,4 @@
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { type ChatOpenIntent, watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
@@ -82,7 +83,7 @@ export async function startBotGroupChatWithMessage(
         opens = isInFront()
         navigate(onSaid)
       },
-      () => opens
+      () => opens && (!said || !selectStartPageShown(useAppStore.getState()))
     )
   } catch (error) {
     if (!said) {

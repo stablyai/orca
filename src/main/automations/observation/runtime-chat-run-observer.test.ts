@@ -154,11 +154,17 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   } as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the runtime calls the observer makes
   const runtime = {
-    ensureStructuredAgentSessionHost: async () => {},
-    openAgentSessionRecordStore: async () => ({
-      getOperationRow: () => chat.operationRow,
-      getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
-    })
+    parts: {
+      bots: { records: { list: () => [] } },
+      host: {
+        openAgentSessionRecordStore: async () => ({
+          getOperationRow: () => chat.operationRow,
+          getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
+        }),
+        requireStore: () => ({ listAutomations: () => [] })
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
   const controller = new AbortController()
   chat.cancel = () => controller.abort()

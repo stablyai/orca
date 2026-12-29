@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { buildJournalFileLock } from '../../native-build/build-journal-file-lock.mjs'
 // Build patched node-pty for current platform/arch/libc so deployment needs no compiler; compat slots also build COMPAT_SLOT_ADDONS.
 // Require repo patch: GLIBC symbol pins plus no-as-needed retain libutil/libpthread and prevent #9902.
