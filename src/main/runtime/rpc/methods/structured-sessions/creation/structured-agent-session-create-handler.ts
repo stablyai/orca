@@ -165,7 +165,11 @@ async function resolveAndCommitStructuredAgentSessionCreate(
       workspaceId === undefined ||
       selectsInList(
         ctx.callerScope,
-        homeTabListOf(callerTabPerson(ctx.callerScope), workspaceId, ctx.runtime.bots.list())
+        homeTabListOf(
+          callerTabPerson(ctx.callerScope),
+          workspaceId,
+          ctx.runtime.parts.bots.records.list()
+        )
       )
     const created = await commitStructuredAgentSessionCreate({
       runtime: ctx.runtime,
