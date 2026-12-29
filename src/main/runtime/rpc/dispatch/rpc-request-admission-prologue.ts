@@ -27,7 +27,11 @@ import {
 } from '../orchestration/callers/orchestration-session-caller'
 import { admitOrchestrationPeerCall } from '../orchestration/callers/orchestration-peer-caller'
 import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/worker-caller-identity-restore-wait'
-import { BOT_TEAM_PAUSED } from '#shared/bots/sharing/bot-share-role'
+import {
+  BOT_MEMBER_REFUSED,
+  BOT_TEAM_PAUSED,
+  botMemberRefusalText
+} from '#shared/bots/sharing/bot-share-role'
 import { botMemberRefusal } from '../../../bots/team-share/bot-member-refusal'
 import {
   browserTarget,
@@ -45,7 +49,6 @@ import {
   teammateAgentRefusal
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
-import { BOT_MEMBER_REFUSED, botMemberRefusalText } from '#shared/bots/sharing/bot-share-role'
 import { memberTurnRefuses } from '../methods/bots/access/member-turn'
 import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
 

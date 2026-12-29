@@ -2,6 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type {
+  AgentJournalItemBody,
+  AgentJournalMessageItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { TeamRole } from '#shared/bots/sharing/bot-share-role'
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
@@ -34,6 +38,14 @@ vi.mock('../../../../../bots/chats/bot-chat-session', async (original) => ({
   ...(await import('../../orchestration/messaging/bot-recipient.test-fixture')).botChatSessionMock
 }))
 
+function asMessage(body: AgentJournalItemBody): AgentJournalMessageItem {
+  if (body.kind !== 'message') {
+    throw new Error('not a message')
+  }
+  return body
+}
+
+const READ_AT = 1_800_000_000_000
 const h = createOrchestrationRpcHarness()
 const share = (id: string, name: string): BotShare => ({
   kind: 'account',
@@ -91,6 +103,7 @@ beforeEach(async () => {
   const roles = new BotShareRoles({
     file: () => join(folder, 'roles.json'),
     bots: list,
+    now: () => READ_AT,
     changed: () => {}
   })
   Object.assign(runtime.parts.bots.records, { shareRoles: roles })
@@ -104,7 +117,7 @@ beforeEach(async () => {
             orgId: 'acme',
             teamName: 'Acme',
             ownerId: 'maya',
-            readAt: Date.now(),
+            readAt: READ_AT,
             people: Object.entries(people).map(([id, role]) => ({
               accountId: id,
               name: id === 'ben' ? 'Ben' : 'Lea',
@@ -312,19 +325,19 @@ it('refuses two Members in one turn what it refuses one, and saves no automation
 it('keeps a Member’s rule when an Admin joins the turn Orca continued', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('lea'))]
   const goesOn = message('m2', { origin: 'restart-continuation' })
-  const again = await lines.line(RANGER_THREAD, goesOn.body as never, false)
+  const again = await lines.line(RANGER_THREAD, asMessage(goesOn.body), false)
   expect(again?.text).toContain('a Member writes here: "Lea"')
   again?.given()
   journals[RANGER_THREAD].push(goesOn)
   expect(
-    await lines.line(RANGER_THREAD, message('m3', typed('ben')).body as never, true)
+    await lines.line(RANGER_THREAD, asMessage(message('m3', typed('ben')).body), true)
   ).toBeNull()
 })
 
 it('tells the bot who writes once, holds a turn a Member joins to their rule, and names no email', async () => {
   const says = async (body: Record<string, unknown>, joins = false) => {
     const item = message('new', body)
-    const said = await lines.line(RANGER_THREAD, item.body as never, joins)
+    const said = await lines.line(RANGER_THREAD, asMessage(item.body), joins)
     said?.given()
     journals[RANGER_THREAD] = joins ? [...(journals[RANGER_THREAD] ?? []), item] : [item]
     return said?.text ?? null
