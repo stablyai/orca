@@ -28,13 +28,14 @@ export function MobileHomeBotsBottomBar(props: {
   query: string
   onQueryChange: (query: string) => void
   onCoveredHeightChange: (height: number) => void
+  placeholder?: string
 }) {
   const t = useMobileTranslation()
   return (
     <BottomSearchBar
       value={props.query}
       onChangeText={props.onQueryChange}
-      placeholder={t('home.bots.search', 'Search bots')}
+      placeholder={props.placeholder ?? t('home.bots.search', 'Search bots')}
       // The tab bar under it already keeps clear of the home indicator.
       bottomInset={0}
       grouped

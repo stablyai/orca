@@ -1,9 +1,9 @@
 // A remote host's Dispatches live on it, so its worker lineage is read from it and stored under it.
 
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   isRestoredLineage,
@@ -21,7 +21,7 @@ import { isPlainRecord } from '../../../../shared/validation/plain-record'
 type HostRead = {
   reading: boolean
   queued: boolean
-  /** The connection that answered method_not_found; a host only gains the method by restarting. */
+  /** The connection that said it lacks the method; a host only gains the method by restarting. */
   unsupportedAt: number | null
   /** Last revision applied from this host on `revisionAt`'s connection; reset on reconnect or store clear. */
   revision: number | null
@@ -177,7 +177,7 @@ async function readHost(environmentId: string, read: HostRead, attempt: number):
     }
   } catch (error) {
     // An older host has no such method; its rows stay flat as before rather than being asked again.
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_278)) {
       read.unsupportedAt = getRuntimeEnvironmentConnectionGeneration(environmentId)
       watchUnsupportedHosts()
     } else {
