@@ -31,13 +31,19 @@ function commitMessageModelsFromHostCatalog(
   })
 }
 
+type ClaudeHostCatalogSettings = Partial<
+  Pick<
+    GlobalSettings,
+    'agentCmdOverrides' | 'agentDefaultArgs' | 'agentDefaultEnv' | 'httpProxyUrl'
+  >
+>
+
 /** True when structured Claude sessions apply settings overrides that commit/PR generation omits. */
-export function hasStructuredClaudeEnvOverlay(
-  settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'httpProxyUrl'>>
-): boolean {
+export function hasStructuredClaudeEnvOverlay(settings: ClaudeHostCatalogSettings): boolean {
   return Boolean(
     settings.httpProxyUrl?.trim() ||
     settings.agentCmdOverrides?.claude?.trim() ||
+    settings.agentDefaultArgs?.claude?.trim() ||
     Object.keys(settings.agentDefaultEnv?.claude ?? {}).length > 0
   )
 }
@@ -46,7 +52,7 @@ export function hasStructuredClaudeEnvOverlay(
 export async function discoverClaudeModelsFromHostCatalog(
   getCatalog: () => Promise<AgentModelCatalogService | undefined>,
   workspacePath: string,
-  settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'httpProxyUrl'>>
+  settings: ClaudeHostCatalogSettings
 ): Promise<DiscoverCommitMessageModelsResult | null> {
   if (hasStructuredClaudeEnvOverlay(settings)) {
     return null
