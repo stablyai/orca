@@ -59,8 +59,8 @@ function call(options: Call = {}): Promise<unknown> {
     hostScope: { kind: 'local', hostId: 'local' }
   }
   const runtime = {
-    getTerminalWorktreeIdForPaneKey: () => 'wt_1',
     parts: {
+      records: { getTerminalWorktreeIdForPaneKey: () => 'wt_1' },
       orchestration: {
         verifyOrchestrationCompatibilityCaller: () => null,
         getOrchestrationDispatchAuthority: () => authority
