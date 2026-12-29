@@ -2,6 +2,9 @@
 
 - Tree: `stablyai/orca` worktree at `9aaae64ca` (branch `HougeLangley/riscv64-research`, tracks `main`).
   Desktop baseline the user runs: tag `v1.4.324`. Every path below is relative to the repo root; `file:line` refers to this tree.
+  **Update (implemented, see §9):** the patch set is applied on this branch (PR stablyai/orca#91125, draft); the cross
+  toolchain is Debian/Ubuntu `gcc-riscv64-linux-gnu`, not zig, and the K3 run exposed a V8 JIT crash in the pinned
+  unofficial riscv64 Node.
 - Reference host: SpacemiT K3, Ubuntu 26.04 riscv64, glibc 2.43, self-built Node 24.22.3 at
   `/opt/node-v24.22.3-linux-riscv64-built`, rustc 1.93, gcc 15.2, cmake, node-gyp.
 - Node pin in this tree: `NODE_RUNTIME_PIN.version = '24.22.3'` (`src/shared/node-runtime/node-runtime-pin.ts:57-75`).
@@ -622,3 +625,80 @@ Do **not** pre-create `orcad-machine.json`; the installer writes the claim itsel
   building a riscv64 replacement so the feature set matches.
 - Everything above is static analysis of the tree; the first end-to-end run on the K3 is the real test. No product code was
   changed and no PR was opened in this task.
+
+## 9. Implementation status and K3 evidence (2026-12-29)
+
+§7 was then implemented on this branch (`feat(orcad): add linux-riscv64-glibc managed-server target`, PR stablyai/orca#91125).
+What differs from §7, and what the first hardware run showed:
+
+### 9.1 What landed
+
+- Desktop: `linux-riscv64` in `RelayPlatform`/`REMOTE_HOST_PLATFORMS` (`ssh-remote-platform.ts`), `riscv64` in
+  `RemoteArchitecture` and the telemetry `host_arch` enum; the composed deployment target is validated with
+  `isNodeRuntimeTarget` (`pinned-runtime-host-target.ts`) instead of being asserted by the type, so an unpinned pair such
+  as `linux-riscv64-musl` reports "no Orca runtime supports …" instead of failing to compile.
+- Pin: `SERVER_TARGETS`/`NODE_RUNTIME_ASSETS` gain `linux-riscv64-glibc` (unofficial `node-v24.22.3-linux-riscv64.tar.gz`,
+  archive `f4df5216…57115`, executable `9c8c8df3…68d0`, 116,929,464 B); `node-dist-archive-name.mjs` maps the target.
+- ripgrep: no source build needed — `@vscode/ripgrep-universal@1.18.0` ships `bin/linux-riscv64/rg` (15.0.0, ≤ `GLIBC_2.34`),
+  so only the artifact manifest entry (`orcad-artifacts.ts`) was added.
+- Natives: `config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds-cross.mjs` cross-builds the whole slot
+  (`node-pty`, `@parcel/watcher`, `orca-terminal-host` via `buildOrcaTerminalHost` with cargo's target-keyed linker,
+  the three static C helpers) and writes the standard `out/orcad-prebuilds/linux-riscv64-glibc/` + manifest entry;
+  `cross-riscv64.Dockerfile` reproduces it locally (bookworm, glibc 2.36 sysroot, x86_64 or arm64 Docker host).
+  `orcad-watcher-package.mjs` falls back to a source/cross-built `watcher.node` (cached under
+  `out/.orcad-watchers/<version>/<target>-src/`, overridable with `ORCA_WATCHER_NODE_PATH`) for targets the lockfile has no
+  `@parcel/watcher-<target>` package for, and stages a copy of the package instead of building inside `node_modules`.
+- Floor: `RISCV64_SLOT_GLIBC_FLOOR` = glibc 2.38 / GLIBCXX 3.4.32 / CXXABI 1.3.13 — measured from the unofficial Node binary,
+  not estimated as in §8. The verifier's "imports openpty but libutil.so.1 is not in DT_NEEDED" rule is now arch-aware:
+  on riscv64 glibc has exported `openpty`/`forkpty`/`cfsetispeed` from `libc.so.6` since the port's first release
+  (`openpty@GLIBC_2.34` in the 2.36 sysroot; `libutil.so.1` has neither), so only x86_64/aarch64 need the provider check.
+  `pty.node` still links `-l:libutil.so.1` as the patch prescribes.
+- CI: `linux_riscv64_cross` lane in `.github/workflows/node-server-tests.yml` (ubuntu-22.04, apt cross gcc, glibc 2.35
+  sysroot) cross-builds and gates the slot, uploads `orcad-prebuild-riscv64` + `orcad-watcher-riscv64`; `desktop_template`
+  depends on it and stages the watcher into `out/.orcad-watchers`. Steps are `hashFiles`-guarded for older source tags.
+
+### 9.2 Why not zig (§7's original plan)
+
+Measured inside the toolchain container: zig 0.17.1 `cc` reads gyp's `-march=rv64gc` (Node's own `common.gypi` adds it for
+riscv64) as a CPU name and fails; with zig's glibc stubs `-lutil` folds into `libc.so.6`, so `pty.node` loses
+`DT_NEEDED libutil.so.1` — exactly the failure `config/patches/node-pty@1.1.0.patch` prevents. A real sysroot
+(`gcc-riscv64-linux-gnu`) keeps the dependency and accepts the flag; node-gyp still derives `OS` from the host, so the
+build runs on Linux (container locally, runner in CI).
+
+### 9.3 Build and gate results
+
+- Cross slot: `manifest: linux-riscv64-glibc (glibc 2.34, N-API 8)`; all six ELFs `EM_RISCV`; `pty.node` needs
+  `libutil.so.1 libpthread.so.0 libstdc++.so.6 libgcc_s.so.1 libc.so.6`; terminal host `libgcc_s.so.1 libc.so.6`; the C
+  helpers are static `ET_EXEC`; floor gate OK against 2.38.
+- Template: `pnpm -C mobile install && pnpm build:mobile-web && pnpm build:orcad-template --targets linux-riscv64-glibc`
+  → `[build-orcad-template] ok — 1 targets`; target carries `.server-target`, `.runtime-node` (`9c8c8df3…`),
+  `ripgrep/linux-riscv64/rg`, `bin/orca-{terminal-host,provider-exec,worktree-cow-clone}`,
+  `node_modules/node-pty/build/Release/{pty.node,journal-file-lock}`, `node_modules/@parcel/watcher/watcher.node`.
+- Gates: `pnpm check:changed` 39/39 (after the packaged-template fixture learned `EM_RISCV`), `tc:node`/`tc:web` green,
+  new unit tests in `ssh-remote-platform.test.ts`, `check-node-runtime-pin.test.mjs`, `native-binary-format.test.mjs`.
+
+### 9.4 K3 run with the patched dev desktop (2026-12-29)
+
+Driven through the dev instance's renderer bridge (`window.api.ssh.addTarget`, then
+`window.api.runtimeEnvironments.managedOrcad.deploy({ name, sshTargetId })` = IPC `runtimeEnvironments:deployOrcad`):
+
+- Platform detection accepted `riscv64`, the riscv64 template was materialized, the pinned Node store landed as
+  `~/.orca-remote/runtimes/node-9c8c8df394272c2ad69becb08c1e2028b271cd35b450ed98ca3c67c1fa1c68d0/`, the slot as
+  `~/.orca-remote/orcad-0.1.0+58118f8fc9f1/` with `orcad-machine.json` beside it — every desktop-side gate from §0 is passed.
+- The deploy settled as `installed-not-activated` / `orcad_candidate_preflight_failed`: the candidate profile preflight
+  exited **139 (segfault)**. Cause, measured on the board: the bundled **unofficial Node 24.22.3 riscv64 binary crashes as
+  soon as it executes JS** (`node --version` works, `node -e 'console.log(1)'` segfaults; `--jitless` runs fine). It is a
+  plain `rv64imafdc_zicsr_zifencei_zmmul` build and the X100 ISA is a superset, so this is a V8 JIT problem on the SpacemiT
+  core, not a missing extension; the K3's self-built Node 24.22.3 (V8 riscv patches) runs the same script fine.
+- With the self-built Node, the cross-built slot itself works on the hardware: `pty.node` spawns a PTY shell
+  (`PTY_OK`, `riscv64`, exit code propagated), `watcher.node` subscribes, `bin/orca-terminal-host` runs,
+  `rg` reports 15.0.0. So the natives and the install chain are correct; the pinned runtime is the only blocker.
+
+### 9.5 Open items for upstream
+
+1. **Runtime**: the unofficial-builds riscv64 archive cannot be the shipped runtime while its V8 JIT crashes on
+   SpacemiT X100 (report upstream: nodejs/unofficial-builds or V8, "riscv64 baseline build segfaults executing JS on
+   X100, `--jitless` works"). Alternatives: build the riscv64 Node with the V8 riscv patches the K3 build carries, or add
+   the §3.2 host-provided-Node escape hatch (the launcher currently verifies the pinned executable hash).
+2. First CI run of the `linux_riscv64_cross` lane and the template merge is the PR's own run.
+3. Template completeness (§8) still applies to the local dev desktop: it only carries `linux-riscv64-glibc`.
