@@ -18,6 +18,7 @@ import {
 } from './bot-folder-handoff'
 import {
   foldsBeforeLaterClicks,
+  installBotFolderMirror,
   readBotFolders,
   saveFolders,
   toggleBotFolder,
@@ -291,6 +292,56 @@ it.each(['another click', 'a returning fold'])(
     expect(read()).toEqual([false, true, false])
   }
 )
+
+it('keeps a saved reveal across a failed mirror and later history compaction', async () => {
+  let now = 100
+  let reject = false
+  let groups: string[] = []
+  vi.stubGlobal('performance', { timeOrigin: 0, now: () => now })
+  vi.stubGlobal('navigator', {
+    locks: { request: async (_: string, run: () => boolean) => run() }
+  })
+  vi.stubGlobal('api', {
+    ui: {
+      set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) => {
+        if (reject) {
+          throw new Error('Mirror unavailable')
+        }
+        groups = botFolderHandoffKeys(botSidebarFolders)
+      }
+    }
+  })
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({
+      folders: [{ id: 'team', name: 'Team', keys: ['local/out', 'local/here'], folded: true }]
+    })
+  )
+  const stop = installBotFolderMirror()
+  try {
+    await setImmediate()
+    reject = true
+    unfoldBotFolder('local/here', () => true)
+    await setImmediate()
+    expect(readBotFolders()[0]?.folded).toBe(false)
+    const source = { collapsedGroups: groups, botChatFolds: {} }
+    expect(source.collapsedGroups).toEqual(['bot-folder:team'])
+    reject = false
+    for (let i = 0; i < 64; i++) {
+      now += 10
+      toggleBotFolder(readBotFolders()[0]!)
+      await setImmediate()
+    }
+    const move = 'mirror:1:105'
+    const earlier = foldsBeforeLaterClicks(move, source)
+    expect(earlier.get('team')).toBe(false)
+    const folders = readBotFolders()
+    snapshotBotFolderHandoff(move, new Set(['team']), ['out'], [], { folders, earlier })
+    expect(readBotFolderHandoff(move, folders).get('team')).toBe(false)
+  } finally {
+    stop()
+  }
+})
 
 it('uses the saved result of a queued fold when later writes outlive both histories', async () => {
   let now = 100

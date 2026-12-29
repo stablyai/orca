@@ -120,7 +120,10 @@ export function installBotFolderMirror(): () => void {
 let published: string | undefined
 let publishing = false
 let refresh = false
-async function mirrorFolders(layout = read().layout): Promise<void> {
+let failedMirrorAt: number | undefined
+async function mirrorFolders(layout?: FolderLayout): Promise<void> {
+  const snapshot = read()
+  layout ??= snapshot.layout
   const set = window.api?.ui?.set
   if (!set || layout === unavailable.layout || !isMainWindow() || isWebClientLocation()) {
     return
@@ -153,6 +156,10 @@ async function mirrorFolders(layout = read().layout): Promise<void> {
     published = signature
   } catch {
     published = undefined
+    // A move may already have sampled the stale mirror before a successful retry.
+    if (snapshot.layout === layout) {
+      failedMirrorAt = savedClicks(snapshot.raw).at(-1)?.[1]
+    }
   }
   publishing = false
   if (refresh) {
@@ -242,12 +249,21 @@ export function saveFolders(
     if (edited === before) {
       return false
     }
-    const next = withFoldHistory(raw, before, edited, foldedAt, undefined, queued || publishing)
+    const next = withFoldHistory(
+      raw,
+      before,
+      edited,
+      foldedAt,
+      undefined,
+      queued || publishing,
+      failedMirrorAt
+    )
     if (next.folders.length || next.loose.length) {
       localStorage.setItem(key, serializeFolderLayout(next))
     } else {
       localStorage.removeItem(key)
     }
+    failedMirrorAt = undefined
     onWrite?.()
     if (foldedAt === undefined && next.recentFolds?.length) {
       retainBotFolderFolds(next)
