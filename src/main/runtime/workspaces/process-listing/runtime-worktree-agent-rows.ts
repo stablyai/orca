@@ -201,6 +201,12 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(source.hasLivePty ? { hasLivePty: true as const } : {}),
       ...(source.programStatus ? { programStatus: source.programStatus } : {})
     }
+    // A worker belongs to the thread that started it.
+    const thread = orchestration || !listsThreads(summary) ? undefined : args.threadOf?.(source)
+    if (thread) {
+      row.thread = thread
+      row.conversationName ??= thread.title
+    }
     if (source.children !== undefined || source.subagents !== undefined) {
       row.subagentObservation = isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
     }
@@ -221,11 +227,6 @@ export function attachRuntimeWorktreeAgentRows(args: {
         marks: args.hostMarks,
         now
       })
-    }
-    // A worker belongs to the thread that started it.
-    const thread = orchestration || !listsThreads(summary) ? undefined : args.threadOf?.(source)
-    if (thread) {
-      row.thread = thread
     }
     const rows = rowsBySummary.get(summary)
     if (rows) {

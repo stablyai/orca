@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -48,7 +48,7 @@ beforeEach(() => {
   close = async () => 'skipped'
   changes = new ThreadChanges({
     store,
-    locate: () => located ?? { thread, row, running },
+    locate: () => located ?? { thread, row, running, hasTab: true },
     close: () => close(),
     markRead: () => {},
     workerQuestions: () => []
@@ -91,6 +91,15 @@ describe('thread changes', () => {
     )
   })
 
+  it('undoes a snooze on a thread that was done some turns ago', async () => {
+    await changes.change({ id, action: 'done' })
+    changes.noteTurn(thread, Date.now() + 500)
+    row = { ...row, turnStartedAt: Date.now() + 1000 }
+    const { change } = await changes.change({ id, action: 'snooze', forMs: 60_000 })
+    await changes.change({ id, action: 'undo', expect: change })
+    expect(store.savedSnooze(thread)?.row).toMatchObject({ cleared: true })
+  })
+
   it('refuses to undo over a change made by another device', async () => {
     await changes.change({ id, action: 'snooze', forMs: 60_000 })
     const { change } = await changes.change({ id, action: 'wake' })
@@ -123,7 +132,7 @@ describe('thread changes', () => {
     await changes.change({ id, action: 'snooze', forMs: 60_000 })
     const live = store.savedSnooze(thread)
     const closed = { ...thread, provider: 'session-0' }
-    located = { thread: closed, running: false }
+    located = { thread: closed, running: false, hasTab: false }
     expect(store.savedSnooze(closed)).toBeUndefined()
     await changes.change({ id, action: 'snooze', forMs: 1000 })
     await changes.change({ id, action: 'done' })
@@ -153,32 +162,43 @@ describe('closing a done thread', () => {
     >,
     current: () => boolean = () => true
   ) => {
-    const closeTerminal = vi.fn(async () => stopped)
+    let ended = false
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closing a terminal pane uses only these members.
     const deps = {
       records: { getTerminalHandleForPaneKey: () => 'term' },
       queries: { inspectTerminalProcess: async () => inspection },
-      tabClose: { closeTerminal }
+      tabClose: {
+        closeTerminal: async () => {
+          ended = true
+          return stopped
+        }
+      }
     } as unknown as Parameters<typeof closeThreadPane>[0]
     return closeThreadPane(deps, thread, { current, onlyIfIdle: true }).then((result) => [
       result,
-      closeTerminal.mock.calls.length
+      ended
     ])
   }
 
   it('never ends other work, or a pane it cannot read', async () => {
     const agent = { foregroundProcess: 'claude', hasChildProcesses: true }
-    await expect(closing(agent)).resolves.toEqual(['closed', 1])
-    await expect(closing({ ...agent, foregroundProcess: 'vim' })).resolves.toEqual(['skipped', 0])
-    await expect(closing({ ...agent, foregroundProcess: null })).resolves.toEqual(['skipped', 0])
+    await expect(closing(agent)).resolves.toEqual(['closed', true])
+    await expect(closing({ ...agent, foregroundProcess: 'vim' })).resolves.toEqual([
+      'skipped',
+      false
+    ])
+    await expect(closing({ ...agent, foregroundProcess: null })).resolves.toEqual([
+      'skipped',
+      false
+    ])
     await expect(closing({ ...agent, childProcessEvidence: 'unverifiable' })).resolves.toEqual([
       'skipped',
-      0
+      false
     ])
   })
 
   it('stops when the thread moved on while it looked', async () => {
     const agent = { foregroundProcess: 'claude', hasChildProcesses: true }
-    await expect(closing(agent, () => false)).resolves.toEqual(['skipped', 0])
+    await expect(closing(agent, () => false)).resolves.toEqual(['skipped', false])
   })
 })

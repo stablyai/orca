@@ -6,6 +6,7 @@ import type {
 import type { ThreadsChangeRequest } from '#shared/rpc-contract/threads/threads-params'
 import {
   choiceHolds,
+  closedThreadDoneAt,
   findThreadRecord,
   threadKey,
   threadTurn,
@@ -23,6 +24,8 @@ export type LocatedThread = {
   /** Its agent's status, while it is open. */
   row?: ThreadRow
   running: boolean
+  /** A slept chat can have its tab and no status. */
+  hasTab: boolean
 }
 
 type SavedState = {
@@ -39,6 +42,7 @@ type Change = {
 
 /** Only a change someone can still undo; a restart forgets them all. */
 const MAX_CHANGES = 50
+const CLOSE_TIMEOUT_MS = 15_000
 
 const refuse = (reason: ThreadChangeRefusal): never => {
   throw new Error(reason)
@@ -89,7 +93,7 @@ export class ThreadChanges {
     if (request.action === 'undo') {
       return this.undo(request.expect)
     }
-    const { thread, row, running } = locate(request.id) ?? refuse('thread_missing')
+    const { thread, row, running, hasTab } = locate(request.id) ?? refuse('thread_missing')
     const turn = threadTurn(row)
     const before = this.saved(thread, turn)
     let closed = false
@@ -98,16 +102,19 @@ export class ThreadChanges {
         if (running) {
           refuse('thread_running')
         }
+        if (before.choice?.state === 'done') {
+          break
+        }
         this.choose(thread, { state: 'done', turn })
         this.endSnooze(thread, row, false)
         closed = await this.closeDone(
           request.id,
-          { thread, before, after: this.saved(thread) },
+          { thread, before, after: this.saved(thread, turn) },
           row
         )
         break
       case 'delete':
-        if (row && (await this.close(thread, () => true, false)) !== 'closed') {
+        if (hasTab && (await this.close(thread, () => true, false)) !== 'closed') {
           refuse('thread_close_failed')
         }
         this.choose(thread, { state: 'deleted', turn })
@@ -138,7 +145,7 @@ export class ThreadChanges {
         }
         break
     }
-    const change = this.remember({ thread, before, after: this.saved(thread) })
+    const change = this.remember({ thread, before, after: this.saved(thread, turn) })
     return { change, ...(closed ? { closed: true } : {}) }
   }
 
@@ -149,10 +156,13 @@ export class ThreadChanges {
     row: ThreadRow | undefined
   ): Promise<boolean> {
     const { thread } = change
-    if (!row || !canReopen(thread)) {
+    if (!row) {
       return false
     }
     this.deps.markRead(thread.pane)
+    if (!canReopen(thread)) {
+      return false
+    }
     const current = () => {
       const now = this.deps.locate(id)
       return (
@@ -178,10 +188,15 @@ export class ThreadChanges {
     current: () => boolean,
     onlyIfIdle: boolean
   ): Promise<ThreadClose> {
-    return this.deps.close(thread, { current, onlyIfIdle }).catch((error: unknown) => {
+    const closing = this.deps.close(thread, { current, onlyIfIdle }).catch((error: unknown) => {
       console.warn('[threads] could not close a thread', error)
-      return 'failed'
+      return 'failed' as const
     })
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<ThreadClose>((resolve) => {
+      timer = setTimeout(() => resolve('failed'), CLOSE_TIMEOUT_MS)
+    })
+    return Promise.race([closing, late]).finally(() => clearTimeout(timer))
   }
 
   private undo(token: string): ThreadsChangeResult {
@@ -191,16 +206,27 @@ export class ThreadChanges {
     }
     this.changes.delete(token)
     const { thread } = change
-    const before = this.saved(thread)
+    const turn = threadTurn(this.deps.locate(threadKey(thread))?.row)
+    const before = this.saved(thread, turn)
     this.restore(change)
-    return { change: this.remember({ thread, before, after: this.saved(thread) }) }
+    return { change: this.remember({ thread, before, after: this.saved(thread, turn) }) }
   }
 
-  private saved(thread: ThreadIdentity, turn?: number): SavedState {
+  private saved(thread: ThreadIdentity, turn: number | undefined): SavedState {
     const { store } = this.deps
     const record = findThreadRecord(store.records(), thread)
     const held = choiceHolds(record?.choice, turn ?? record?.closed?.turn)
-    return { choice: held ? record?.choice : undefined, snooze: store.savedSnooze(thread)?.row }
+    const choice = held ? record?.choice : undefined
+    const settledAt =
+      record?.closed && turn === undefined ? closedThreadDoneAt(record, Date.now()) : undefined
+    return {
+      // A closed thread also counts as done once it settled by itself.
+      choice:
+        settledAt !== undefined && choice?.state !== 'done'
+          ? { state: 'done', at: settledAt }
+          : choice,
+      snooze: store.savedSnooze(thread)?.row
+    }
   }
 
   /** Nothing was chosen since, and no new turn began. */

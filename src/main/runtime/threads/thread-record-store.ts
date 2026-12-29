@@ -78,9 +78,16 @@ export class ThreadRecordStore {
 
   /** Under the pane while the thread is open there, else under its own key. */
   saveSnooze(thread: ThreadIdentity, isOpen: boolean, snooze: NewSnooze): void {
+    const store = this.host.requireStore()
     const key = thread.chat || isOpen ? thread.pane : threadKey(thread)
     const above = this.savedSnooze(thread)?.row.revision
-    writeThreadSnooze(this.host.requireStore(), key, snooze, above)
+    const other = threadSnoozes(store)?.[key]
+    if (typeof other === 'object' && !('cleared' in other) && !isSnoozeOf(other, thread)) {
+      // The session before this one in the pane keeps its own snooze.
+      const { agent, provider } = other
+      writeThreadSnooze(store, threadKey({ ...thread, agent, provider }), other)
+    }
+    writeThreadSnooze(store, key, snooze, above)
   }
 
   snoozeState(thread: ThreadIdentity, row: ThreadRow | undefined, now: number): ThreadSnoozeState {
@@ -90,6 +97,10 @@ export class ThreadRecordStore {
       return state
     }
     const marks = activityMarkRegistryForStore(store)?.marks()
+    if (!row && !thread.chat) {
+      // Its pane may run another session now, whose reads are not this thread's.
+      return state
+    }
     const readAt = marks?.acknowledgedAgentsByPaneKey[thread.pane] ?? 0
     return readAt >= state.returnedAt ? { ...state, seen: true } : state
   }

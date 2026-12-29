@@ -1,3 +1,4 @@
+import { publishedOrcaSessionId } from '../../identity/pane-agent-identities'
 import { clearAgentToolCallInputs } from '../../tool-events/agent-tool-input-cache'
 import type { ClaudePaneContinuations } from '../claude/claude-pane-continuations'
 import type { PaneClaudeAgentViews } from '../claude/pane-claude-agent-views'
@@ -12,6 +13,15 @@ import type { TerminalHandlePanes } from './terminal-handle-panes'
 
 type Row = EnrichedAgentHookEventPayload | null | undefined
 
+/** A provider can carry one conversation on under a new session id. */
+function continues(
+  before: EnrichedAgentHookEventPayload,
+  after: EnrichedAgentHookEventPayload
+): boolean {
+  const id = publishedOrcaSessionId(before.agentIdentity)
+  return !!id && id === publishedOrcaSessionId(after.agentIdentity)
+}
+
 /** A slept agent keeps its conversation; a new session in the same pane, as after /clear, does not. */
 function endsConversation(before: EnrichedAgentHookEventPayload, after: Row): boolean {
   if (before.agentPresence?.ended && !before.paneSleep) {
@@ -22,7 +32,8 @@ function endsConversation(before: EnrichedAgentHookEventPayload, after: Row): bo
     (after.agentPresence?.ended === true && !after.paneSleep) ||
     (!!before.providerSession &&
       !!after.providerSession &&
-      before.providerSession.id !== after.providerSession.id)
+      before.providerSession.id !== after.providerSession.id &&
+      !continues(before, after))
   )
 }
 
