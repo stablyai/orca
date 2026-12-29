@@ -14,7 +14,11 @@ import { isWorkspaceReleasingInThisWindow } from '@/runtime/window-ownership/rel
 import { workspaceIdentityForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import { editorTabShowsFile } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import {
+  editorTabShowsFile,
+  sameEditorFile
+} from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { marksWorkspaceMissing } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import {
   delayedEditorViewIds,
   flushClosingEditorBuffers
@@ -23,7 +27,7 @@ import { isEntityOpenPending } from '../intents/layout-owner-pending-tabs'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 /** Another client can close a tab right after typing here: its editor hands its text over first. */
-function flushTabsClosedOnServer(
+function flushTabsClosedElsewhere(
   state: AppState,
   changed: readonly string[],
   cache: WorkspaceLayoutCache
@@ -34,7 +38,6 @@ function flushTabsClosedOnServer(
   }
   const closed = state.openFiles.filter(
     (file) =>
-      file.runtimeEnvironmentId &&
       changed.includes(file.worktreeId) &&
       views.includes(file.id) &&
       !cache[file.worktreeId]?.tabs.some(({ entityId }) =>
@@ -59,10 +62,8 @@ export function keepMissingTexts(
   cache: WorkspaceLayoutCache
 ): AppState {
   const keys = [...changed]
-  flushTabsClosedOnServer(store.getState(), keys, cache)
-  const missing = keys.filter((key) =>
-    Object.values(cache[key]?.editorDrafts ?? {}).some((draft) => draft.workspaceMissing)
-  )
+  flushTabsClosedElsewhere(store.getState(), keys, cache)
+  const missing = keys.filter((key) => marksWorkspaceMissing(cache[key]))
   // A text recovered already has a tab there, while the waiting copies still carry the mark.
   const isDropped = ({ id, worktreeId, ...file }: OpenFile): boolean =>
     missing.includes(worktreeId) &&
@@ -91,6 +92,21 @@ export function keepMissingTexts(
 function tabEntityIds(state: AppState, keys: readonly string[]): Set<string> {
   return new Set(
     keys.flatMap((key) => (state.unifiedTabsByWorktree[key] ?? []).map((tab) => tab.entityId))
+  )
+}
+
+/** Another file can hold equal text, so the text alone does not tell. */
+function isTextShownAfter(before: AppState, patch: Partial<AppState>, file: OpenFile): boolean {
+  const text = before.editorDrafts[file.id]
+  return (
+    text !== undefined &&
+    (patch.openFiles ?? []).some(
+      (shown) =>
+        patch.editorDrafts?.[shown.id] === text &&
+        sameEditorFile(shown, file) &&
+        getExecutionHostIdForWorktree(before, shown.worktreeId) ===
+          getExecutionHostIdForWorktree(before, file.worktreeId)
+    )
   )
 }
 
@@ -140,8 +156,11 @@ export function createRemovedWorkspaces(store: { getState: () => AppState }) {
       const closed = tabEntityIds(before, gone)
       patch.openFiles.forEach((file) => closed.delete(file.id))
       // A renamed workspace shows them again under its new key.
-      const shownTexts = new Set(Object.values(patch.editorDrafts ?? {}))
-      closed.forEach((id) => shownTexts.has(before.editorDrafts[id]) && closed.delete(id))
+      for (const file of before.openFiles) {
+        if (closed.has(file.id) && isTextShownAfter(before, patch, file)) {
+          closed.delete(file.id)
+        }
+      }
       const editorBufferKeepRequest = noticeRemovedUnsavedFiles(before, closed)
       return editorBufferKeepRequest ? { editorBufferKeepRequest } : {}
     },

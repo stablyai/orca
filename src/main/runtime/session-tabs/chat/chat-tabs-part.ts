@@ -289,7 +289,7 @@ export class ChatTabsPart implements ChatTabs {
   }
 
   private bots(): readonly Bot[] {
-    return this.deps.host.store?.getBots?.() ?? []
+    return this.deps.host.store?.getBots() ?? []
   }
 
   private retitleConversations(workspaceId: string, ids: ReadonlySet<string>): void {

@@ -89,7 +89,11 @@ export class AgentPromptPermissionGuards {
         this.throwIfReturned(baseline, current)
       }
       assertAgentPromptPermissionSafe(baseline, current)
-      if (options.refuseComposerDraft && this.holdsUnsentDraft(ptyId)) {
+      if (
+        options.refuseComposerDraft &&
+        (options.refuseComposerDraft !== 'person-typed' || this.runFacts.isPersonTyping(ptyId)) &&
+        this.holdsUnsentDraft(ptyId)
+      ) {
         throw composerOccupiedRefusal(handle)
       }
     }

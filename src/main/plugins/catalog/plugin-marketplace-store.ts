@@ -3,16 +3,16 @@ import { createReadStream } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { PLUGIN_COMMIT_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
 import {
   pluginMarketplaceGitSourceSchema,
   pluginMarketplaceListingSchema,
   pluginMarketplaceSchema,
   type PluginMarketplace,
   type PluginMarketplaceGitSource
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { errorMessage } from '#shared/errors/error-message'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 
 export const PLUGIN_MARKETPLACE_SOURCE_LIMIT = 64

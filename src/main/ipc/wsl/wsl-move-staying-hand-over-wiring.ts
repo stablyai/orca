@@ -1,8 +1,8 @@
 import { app } from 'electron'
 import { z } from 'zod'
-import type { OrcadStayedTabsImport } from '../../../shared/orcad-migration/orcad-stayed-tabs-import'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import type { OrcadStayedTabsImport } from '#shared/orcad-migration/orcad-stayed-tabs-import'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import {
   readHostWorktreeListing,
   setWslHostWorktreeListingListener
@@ -91,7 +91,7 @@ export function registerWslMoveStayingHandOver(store: Store, runtime: OrcaRuntim
   const following = followStayingWorkspaces({
     handOver: (listing) =>
       handOverStayingWorkspaces(
-        { ...ports, overlay: runtime.remoteServerLayouts.partitions.overlay },
+        { ...ports, overlay: runtime.parts.layout.remoteServerLayouts.partitions.overlay },
         listing
       ),
     askHost: async (environmentId, repoId) =>

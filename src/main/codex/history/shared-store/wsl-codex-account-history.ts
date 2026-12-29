@@ -61,11 +61,7 @@ async function linkInGuest(
     helperArgs: [target.shared ? 'share' : 'unshare', target.accountHome, target.storeHome],
     timeoutMs: HELPER_TIMEOUT_MS,
     maxOutputBytes: HELPER_MAX_OUTPUT_BYTES,
-    requireRunning: () => dependencies.requireRunning(target.distro),
-    task: {
-      name: 'codex-history',
-      answered: (code, output) => code === 0 && parseHelperOutput(output) !== null
-    }
+    requireRunning: () => dependencies.requireRunning(target.distro)
   })
   return parseHelperOutput(stdout)
 }

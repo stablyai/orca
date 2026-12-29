@@ -14,7 +14,7 @@ export function subscribeRuntimeAccountChanges(
   services: RuntimeAccountServices,
   snapshots: {
     stream: () => Promise<RuntimeAccountsStreamSnapshot>
-    dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
+    dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>
   },
   listener: (snapshot: RuntimeAccountsStreamSnapshot) => void,
   onUsage?: (updates: AccountUsageUpdate[], legacy: AccountUsageUpdate[], revision: number) => void
@@ -23,7 +23,7 @@ export function subscribeRuntimeAccountChanges(
   let revision = 0
   type SnapshotRead = {
     revision: number
-    generations: readonly [number, number]
+    generations: readonly [number, number, number]
     usage?: AccountStreamUsage
     laterUsage: Map<string, AccountUsageUpdate & { revision: number }>
   }

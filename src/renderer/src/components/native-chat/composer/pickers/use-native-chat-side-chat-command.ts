@@ -1,5 +1,7 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { selectedNativeChatChoice } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
@@ -58,7 +60,12 @@ export function useNativeChatSideChatCommand(args: {
   structuredTransport:
     | Pick<
         NativeChatStructuredComposerTransport,
-        'sessionId' | 'onError' | 'capturePresentation' | 'sideChat'
+        | 'sessionId'
+        | 'onError'
+        | 'capturePresentation'
+        | 'sideChat'
+        | 'harnessSwitch'
+        | 'optionSnapshot'
       >
     | undefined
   picker: Pick<NativeChatPickerState, 'isPickedSkill' | 'completeItem'> & {
@@ -97,7 +104,7 @@ export function useNativeChatSideChatCommand(args: {
       if (!structuredTransport || !sideChat || !command || isPickedSkill(draft)) {
         return false
       }
-      const { onError, sessionId } = structuredTransport
+      const { onError, sessionId, harnessSwitch } = structuredTransport
       const draftScopeKey = structuredAgentSessionDraftScopeKey(sessionId)
       const submitted = readNativeChatComposerDraft(draftScopeKey)
       if (
@@ -111,6 +118,23 @@ export function useNativeChatSideChatCommand(args: {
           translate(
             'components.native-chat.sideChat.textOnly',
             'Side chats take text only. Remove attachments, then send it again.'
+          )
+        )
+        return true
+      }
+      if (command.question && harnessSwitch?.pickedTargetSelection) {
+        const agent = structuredAgentLabel(harnessSwitch.activeAgent)
+        const model = structuredTransport.optionSnapshot.find((row) => row.id === 'model')
+        // A fork inherits the saved model, not a fallback running in the parent.
+        const label =
+          model && model.valueSource !== 'unknown'
+            ? selectedNativeChatChoice(model)?.label
+            : undefined
+        onError(
+          translate(
+            'components.native-chat.sideChat.pendingSwitch',
+            'Side chats use {{target}}. Switch back or send a regular message to change agents first.',
+            { target: label ? `${agent} (${label})` : agent }
           )
         )
         return true

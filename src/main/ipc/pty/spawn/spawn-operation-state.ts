@@ -1,4 +1,4 @@
-import type { AdoptStablePaneArgs } from '../ipc/spawn-types'
+import type { AdoptStablePaneArgs } from './spawn-types'
 import type { PtySpawnOutcome } from './spawn-outcome'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import type { RuntimePtySpawnState, RuntimePtySpawnArgs } from '../runtime/spawn-state'

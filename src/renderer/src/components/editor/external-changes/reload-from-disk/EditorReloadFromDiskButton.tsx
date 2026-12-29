@@ -12,7 +12,7 @@ type EditorReloadFromDiskButtonProps = {
   onLoseFocus: () => void
 }
 
-/** Always-on ghost reload icon at the start of the editor header's icon group (option B). */
+/** Always-on ghost reload icon at the start of the editor header's icon group. */
 export function EditorReloadFromDiskButton({
   fileId,
   paused,

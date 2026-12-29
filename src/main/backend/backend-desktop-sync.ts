@@ -1,5 +1,5 @@
-import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '../../shared/backend/backend-control-lane'
-import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
+import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-control-lane'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import {
   createRendererShutdownCheckpointService,
   type RendererShutdownCapture,
@@ -43,16 +43,17 @@ export function installBackendDesktopSync(
     }
     pushSettings()
   })
+  const { windowOwnership } = runtime.parts.window
   const checkpoints = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.parts.resume.quitResumeRecordsFor(session),
     (session, partition) => runtime.parts.resume.shutdownReconnectFactsFor(session, partition),
     {
-      ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
-      shareOf: (windowKey, workspace) => runtime.windowOwnership.shareOf(windowKey, workspace),
-      updateWindowView: (key, update) => runtime.windowOwnership.updateWindowView(key, update),
-      hasSecondaryClaims: () => runtime.windowOwnership.hasSecondaryClaims(),
-      runtimeRehydration: runtime.windowOwnership.runtimeRehydration
+      ownerOf: (workspace) => windowOwnership.ownerOf(workspace),
+      shareOf: (windowKey, workspace) => windowOwnership.shareOf(windowKey, workspace),
+      updateWindowView: (key, update) => windowOwnership.updateWindowView(key, update),
+      hasSecondaryClaims: () => windowOwnership.hasSecondaryClaims(),
+      runtimeRehydration: windowOwnership.runtimeRehydration
     }
   )
   registrar.handle(

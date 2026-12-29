@@ -1,15 +1,15 @@
 import { posix, win32 } from 'node:path'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { Worktree } from '../../../shared/worktree/types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type {
   WorkspaceSpaceDirectoryScanResult,
   WorkspaceSpaceItem,
   WorkspaceSpaceScanStatus,
   WorkspaceSpaceWorktree
-} from '../../../shared/workspace-disk-space/workspace-space-types'
-import type { WorkspaceSpaceEntryScan } from '../../../shared/workspace-disk-space/workspace-space-directory-frame'
-import { getWorktreeExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceEntryScan } from '#shared/workspace-disk-space/workspace-space-directory-frame'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function basenameWorkspaceFilesystemPath(pathValue: string): string {
   return looksLikeWindowsPath(pathValue) ? win32.basename(pathValue) : posix.basename(pathValue)

@@ -1,10 +1,9 @@
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
-import { terminateLaunchedDaemonChild } from './daemon-child-termination'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { takeLastDaemonExit } from './daemon-exit-record'
-import type { LaunchedDaemonChild } from './daemon-launched-child'
+import { terminateReadyDaemonChild, type LaunchedDaemonChild } from './daemon-launched-child'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 
 export async function cleanupFailedChildLease(
@@ -19,7 +18,7 @@ export async function cleanupFailedChildLease(
     })
   let terminatedBySignal = false
   if (error instanceof DaemonEndpointOwnershipError) {
-    terminatedBySignal = await terminateLaunchedDaemonChild(launched.child)
+    terminatedBySignal = await terminateReadyDaemonChild(launched)
     if (terminatedBySignal) {
       takeLastDaemonExit(undefined, launched.identity)
     }

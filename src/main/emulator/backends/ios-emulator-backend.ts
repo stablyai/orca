@@ -8,6 +8,7 @@ import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-
 import { addFileToSimulator } from '../simulator-file-add'
 import {
   listSimulatorDevices,
+  normalizeSimulatorUdid,
   resolveSimulatorUdid,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
@@ -104,9 +105,10 @@ export class IosEmulatorBackend implements EmulatorBackend {
       return false
     }
     try {
+      const udid = normalizeSimulatorUdid(id)
       const needle = id.toLowerCase()
       const devices = await listSimulatorDevices()
-      return devices.some((device) => device.udid === id || device.name.toLowerCase() === needle)
+      return devices.some((device) => device.udid === udid || device.name.toLowerCase() === needle)
     } catch {
       return false
     }

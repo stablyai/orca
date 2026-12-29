@@ -1,12 +1,12 @@
 import { constants } from 'node:fs'
 import { copyFile, link, readlink, realpath, rmdir, stat, unlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   copyFileWithWindowsRetryAsync,
   renameFileWithWindowsRetryAsync
-} from '../../../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/windows-retry-file-operations'
 import { isLinkedDirectory, lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { readEntries } from './codex-account-history-folder-listing'
 import { ensureDirectory } from '../../../filesystem/ensure-directory'

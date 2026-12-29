@@ -12,11 +12,11 @@ import {
   forgetPairedPortForwards,
   pairedPortForwardEnvironmentIds
 } from '../../../ports/paired-forwards/paired-port-forwards'
-import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isRelayedThroughAny } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { closeRelayedWslHostConnection } from '../relayed-wsl/relayed-wsl-host-connection'
 import { forgetRelayedWslHostIdleMarks } from '../relayed-wsl/relayed-wsl-host-idle-marks'
 import { forgetRelayedWslHostRuntimeIds } from '../relayed-wsl/relayed-wsl-host-runtime-ids'

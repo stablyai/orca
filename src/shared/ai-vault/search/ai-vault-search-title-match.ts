@@ -1,8 +1,11 @@
+import { foldFinalSigma } from '../../file-listing/file-name-filter-tokens'
 import { splitAiVaultSearchQuery } from './ai-vault-search-query-operators'
 
 const WORD_CHARACTER = /[\p{L}\p{N}\p{M}]/u
 // Punctuation typed around a word ("security?", "(legal)") is not part of it; c++ and c# keep theirs.
 const TERM_EDGES = /^[^\p{L}\p{N}\p{M}+#]+|[^\p{L}\p{N}\p{M}+#]+$/gu
+const SEPARATORS = /[^\p{L}\p{N}\p{M}+#]+/u
+const ALL_SEPARATORS = new RegExp(SEPARATORS, 'gu')
 // Scripts written without spaces between words: every position starts a word.
 const UNSPACED_SCRIPT =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
@@ -17,8 +20,12 @@ export function aiVaultTitleSearchTerms(query: string): string[] {
   return titleSearchTerms(splitAiVaultSearchQuery(query).terms)
 }
 
+function foldTitleText(text: string): string {
+  return foldFinalSigma(text.toLowerCase())
+}
+
 function titleSearchTerms(split: readonly string[]): string[] {
-  const terms = split.map((term) => term.replace(TERM_EDGES, '').toLowerCase())
+  const terms = split.map((term) => foldTitleText(term.replace(TERM_EDGES, '')))
   return [...new Set(terms.filter(Boolean))]
 }
 
@@ -48,7 +55,7 @@ export function aiVaultTitleQuery(query: string): AiVaultTitleQuery {
   const split = splitAiVaultSearchQuery(query).terms
   return {
     terms: titleSearchTerms(split),
-    typed: split.flatMap((term) => titleWords(term.toLowerCase()))
+    typed: split.flatMap((term) => titleWords(foldTitleText(term)))
   }
 }
 
@@ -60,7 +67,7 @@ export function aiVaultTitleFit(
   if (!aiVaultTitleMatchesTerms(title, terms)) {
     return AI_VAULT_TITLE_FIT.none
   }
-  const words = titleWords(title.toLowerCase())
+  const words = titleWords(foldTitleText(title))
   const last = typed.length - 1
   const starts =
     typed.length <= words.length &&
@@ -91,11 +98,15 @@ export function aiVaultTitleMatchesTerms(title: string, terms: readonly string[]
   if (terms.length === 0) {
     return false
   }
-  const folded = title.toLowerCase()
+  const folded = foldTitleText(title)
   return terms.every((term) => startsWordIn(folded, term))
 }
 
-function startsWordIn(text: string, term: string): boolean {
+function startsWordIn(title: string, word: string): boolean {
+  // The title index reads any punctuation as a space; terms it cannot look up stay literal, as the SQL prefilter is.
+  const spaced = SEPARATORS.test(word) && aiVaultTitleTermStartsWords(word)
+  const text = spaced ? title.replace(ALL_SEPARATORS, ' ') : title
+  const term = spaced ? word.replace(ALL_SEPARATORS, ' ') : word
   const first = String.fromCodePoint(term.codePointAt(0)!)
   // "ai" finds "AI Elements", not "Email".
   const anywhere = !WORD_CHARACTER.test(first) || UNSPACED_SCRIPT.test(first)

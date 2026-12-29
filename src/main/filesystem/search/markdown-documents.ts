@@ -6,13 +6,13 @@ import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-w
 import {
   collectMarkdownDocuments,
   MARKDOWN_DOCUMENT_LISTING_ARGS
-} from '../../../shared/file-listing/node-markdown-document-listing'
+} from '#shared/file-listing/node-markdown-document-listing'
 import {
   buildExcludePathPrefixes,
   buildExcludePathPrefixGlobs
-} from '../../../shared/quick-open/quick-open-filter'
-import { isRipgrepSpawnCwdUsable } from '../../../shared/ripgrep/ripgrep-process-availability'
-import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
+} from '#shared/quick-open/quick-open-filter'
+import { isRipgrepSpawnCwdUsable } from '#shared/ripgrep/ripgrep-process-availability'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 
 // Cache only the account path. HOME can differ, and either Library symlink can move.

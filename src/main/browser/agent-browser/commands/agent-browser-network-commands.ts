@@ -1,6 +1,7 @@
 import type {
   BrowserInterceptEnableResult,
   BrowserInterceptDisableResult,
+  BrowserInterceptListResult,
   BrowserCaptureStartResult,
   BrowserCaptureStopResult,
   BrowserConsoleResult,
@@ -11,7 +12,7 @@ import {
   toBrowserNetworkLogResult,
   type AgentBrowserConsoleOutput,
   type AgentBrowserNetworkOutput
-} from '../observation/agent-browser-log-entries'
+} from '#shared/browser/automation/agent-browser-output'
 import { toInterceptList } from '../protocol/agent-browser-intercept'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 
@@ -46,7 +47,7 @@ export class AgentBrowserNetworkCommands {
   async interceptList(
     worktreeId?: string,
     browserPageId?: string
-  ): Promise<{ requests: unknown[] }> {
+  ): Promise<BrowserInterceptListResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       return toInterceptList(
         await this.executor.execAgentBrowser(sessionName, ['network', 'requests'])

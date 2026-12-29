@@ -132,7 +132,7 @@ export function describeWindowClaimTitles(params: {
     if (claim.kind === 'bot') {
       let botName: string | null = null
       if (claim.hostId === LOCAL_EXECUTION_HOST_ID) {
-        const bots = store?.getBots?.() ?? []
+        const bots = store?.getBots() ?? []
         const matched =
           bots.find((entry) => entry.id === claim.botId) ??
           bots.find(

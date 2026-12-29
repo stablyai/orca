@@ -13,6 +13,7 @@ export type StampedGitConfigKey =
   | 'core.attributesfile'
   | 'core.fsmonitor'
   | 'core.ignorecase'
+  | 'fsmonitor.allowremote'
   | 'status.showuntrackedfiles'
   | 'core.untrackedcache'
   | 'feature.manyfiles'
@@ -25,6 +26,7 @@ const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
   ['core.attributesfile', 'core.attributesfile'],
   ['core.fsmonitor', 'core.fsmonitor'],
   ['core.ignorecase', 'core.ignorecase'],
+  ['fsmonitor.allowremote', 'fsmonitor.allowremote'],
   ['status.showuntrackedfiles', 'status.showuntrackedfiles'],
   ['core.untrackedcache', 'core.untrackedcache'],
   ['feature.manyfiles', 'feature.manyfiles'],

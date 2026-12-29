@@ -91,13 +91,21 @@ export function MobileWebhookSetupCard({
     let current = true
     let live = false
     let replied = false
+    let gone = false
     let asked = 0
-    const read = (): void => {
+    const read = () => {
       // Only the newest answer counts.
       const ticket = ++asked
-      void webhookCardRead
+      return webhookCardRead
         .request(client, { hookId })
-        .then((reply) => webhookCardRead.interpret(reply))
+        .then((reply) => {
+          // The host sends this error as the message of a runtime_error.
+          gone =
+            !reply.ok &&
+            (reply.error.code === 'webhook_not_found' ||
+              reply.error.message === 'webhook_not_found')
+          return webhookCardRead.interpret(reply)
+        })
         .then(
           (answer) => {
             replied = true
@@ -114,7 +122,7 @@ export function MobileWebhookSetupCard({
               })
             }
           },
-          // A failed read leaves Copy URL on, whose tap says why; the refresh keeps trying meanwhile.
+          // A failed read leaves Copy URL on, whose tap says why; the refresh keeps trying unless the hook is gone.
           () => {
             if (current && ticket === asked) {
               setReadFailed(true)
@@ -126,7 +134,7 @@ export function MobileWebhookSetupCard({
       client,
       appState: AppState,
       refresh: read,
-      listed: () => replied,
+      listed: () => replied || gone,
       // Any notice may be the one that says it went live; after that only its bot's matter.
       interest: () =>
         live

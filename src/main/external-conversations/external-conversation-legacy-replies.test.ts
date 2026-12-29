@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import { legacyTurnWords } from './external-conversation-turn-ends'
 

@@ -14,10 +14,11 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  rmSync
+  rmSync,
+  statSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 
 const argv = process.argv.slice(2)
 const archiveArg = argv[argv.indexOf('--archive') + 1]
@@ -26,7 +27,14 @@ if (!argv.includes('--archive') || !archiveArg) {
 }
 const archive = resolve(archiveArg)
 /** A Chromium for the server to drive, which it can do only with the bundled driver. */
-const browser = argv.includes('--browser') ? resolve(argv[argv.indexOf('--browser') + 1]) : null
+const browser = argv.includes('--browser') ? argv[argv.indexOf('--browser') + 1] : null
+if (
+  browser !== null &&
+  !(browser && isAbsolute(browser) && statSync(browser, { throwIfNoEntry: false })?.isFile())
+) {
+  fail(`--browser needs the full path of a browser program, not ${JSON.stringify(browser ?? '')}`)
+}
+const BROWSER_START_LIMIT_MS = 60_000
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'orca-server-smoke-')))
 const install = join(work, 'install')
 const projectRoot = join(work, 'project')
@@ -139,15 +147,28 @@ try {
     console.log(`PASS smoke terminal ${handle} running on orca-terminal-host pid ${hostPid}`)
   }
   if (browser) {
-    const inBrowser = (...args) => {
+    const ask = (...args) => {
       const command = [orca, '--pairing-code', pairingCode, 'browser', ...args]
       const target = ['--worktree', `path:${projectRoot}`, '--json']
-      const done = run([...command, ...target], clientProfile, { timeout: 90_000 })
-      assert(done.status === 0, `browser ${args[0]} failed:\n${done.stderr}\n${done.stdout}`)
+      return run([...command, ...target], clientProfile, { timeout: 90_000 })
+    }
+    const answered = (name, done) => {
+      assert(done.status === 0, `browser ${name} failed:\n${done.stderr}\n${done.stdout}`)
       return done.stdout
     }
-    inBrowser('tab', 'create', '--url', 'about:blank')
-    const answer = inBrowser('eval', '--expression', "'smoke' + 6 * 7")
+    // The server answers browser_unavailable after 10 s while a slow browser is still starting.
+    const asked = Date.now()
+    let tries = 1
+    let tab = ask('tab', 'create', '--url', 'about:blank')
+    while (isBrowserUnavailable(tab) && Date.now() - asked < BROWSER_START_LIMIT_MS) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000)
+      tries++
+      tab = ask('tab', 'create', '--url', 'about:blank')
+    }
+    const took = `${Date.now() - asked} ms, ${tries} ${tries === 1 ? 'try' : 'tries'}`
+    answered(`tab (${took})`, tab)
+    console.log(`PASS the server opened a browser tab in ${took}`)
+    const answer = answered('eval', ask('eval', '--expression', "'smoke' + 6 * 7"))
     assert(answer.includes('smoke42'), `the page answered: ${answer}`)
     console.log('PASS the server drove a browser with its bundled driver')
   }
@@ -190,6 +211,14 @@ function run(command, profile, { timeout = 30_000 } = {}) {
     return { ...result, stderr: readFileSync(log, 'utf8').slice(-4000) }
   } finally {
     closeSync(fd)
+  }
+}
+
+function isBrowserUnavailable(done) {
+  try {
+    return JSON.parse(done.stdout).error?.code === 'browser_unavailable'
+  } catch {
+    return false
   }
 }
 

@@ -1,4 +1,4 @@
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { RetryKeptAgent } from '../startup/structured-agent-session-kept-agent'
 

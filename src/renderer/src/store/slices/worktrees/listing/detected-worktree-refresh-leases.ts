@@ -20,6 +20,7 @@ export type DetectedWorktreeRefreshReleaseOutcome =
 
 export type DetectedWorktreeRefreshLease = {
   waiterLeaseId: WaiterLeaseId
+  providerSequence: number
   providerRequestId: ProviderRequestId
   result: Promise<HostQualifiedDetectedWorktreeResult>
   release(reason: DetectedWorktreeRefreshReleaseReason): DetectedWorktreeRefreshReleaseOutcome
@@ -46,6 +47,7 @@ type LeaseWaiter = {
 }
 
 type ProviderInvocation = {
+  providerSequence: number
   publicKey: string
   request: ListDetectedWorktreesArgs
   waiters: Map<WaiterLeaseId, LeaseWaiter>
@@ -65,6 +67,10 @@ export type DetectedWorktreeRefreshLeaseRegistry = {
 
 let providerRequestSequence = 0
 let waiterLeaseSequence = 0
+
+export function currentDetectedWorktreeProviderSequence(): number {
+  return providerRequestSequence
+}
 
 function mintProviderRequestId(): ProviderRequestId {
   providerRequestSequence = nextIdentitySequence(providerRequestSequence)
@@ -171,6 +177,7 @@ export function createDetectedWorktreeRefreshLeaseRegistry(
   ): ProviderInvocation => {
     const request = providerRequestWithId(input, mintProviderRequestId())
     const invocation: ProviderInvocation = {
+      providerSequence: providerRequestSequence,
       publicKey,
       request,
       waiters: new Map(),
@@ -240,6 +247,7 @@ export function createDetectedWorktreeRefreshLeaseRegistry(
 
     return {
       waiterLeaseId,
+      providerSequence: invocation.providerSequence,
       providerRequestId: invocation.request.providerRequestId,
       result,
       release: (reason) => {

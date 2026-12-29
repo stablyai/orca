@@ -264,6 +264,7 @@ export function NativeChatTextAttachments({
   content,
   structured,
   hideTokens = true,
+  hiddenCardPaths,
   runtimeContext,
   stagedScope,
   renderText
@@ -271,6 +272,8 @@ export function NativeChatTextAttachments({
   content: string
   structured: boolean
   hideTokens?: boolean
+  /** Paths the caller draws itself: their tokens still leave the text. */
+  hiddenCardPaths?: ReadonlySet<string>
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
   renderText: (text: string) => ReactNode
@@ -295,14 +298,16 @@ export function NativeChatTextAttachments({
   return (
     <>
       {!hideTokens || text || paths.length === 0 ? renderText(hideTokens ? text : content) : null}
-      {paths.map((path) => (
-        <AttachmentButton
-          key={JSON.stringify([path, runtimeContext])}
-          path={path}
-          runtimeContext={runtimeContext}
-          stagedScope={stagedScope}
-        />
-      ))}
+      {(hiddenCardPaths?.size ? paths.filter((path) => !hiddenCardPaths.has(path)) : paths).map(
+        (path) => (
+          <AttachmentButton
+            key={JSON.stringify([path, runtimeContext])}
+            path={path}
+            runtimeContext={runtimeContext}
+            stagedScope={stagedScope}
+          />
+        )
+      )}
     </>
   )
 }

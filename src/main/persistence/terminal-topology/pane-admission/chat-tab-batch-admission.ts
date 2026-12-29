@@ -2,19 +2,19 @@
 // For multi-step main-owned batches, each step runs on its tied slice and merges into a
 // once-cloned working session + live refs index so work stays O(K + N) instead of O(K * N).
 
-import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type {
   CommandOf,
   LayoutRefusalCode
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { workspaceMembership } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import { cachedSessionRefsForSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { workspaceMembership } from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import { cachedSessionRefsForSession } from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { noteSlicedSessionPatch } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import {
   isLoneChooser,
   type PartitionHeldLayout

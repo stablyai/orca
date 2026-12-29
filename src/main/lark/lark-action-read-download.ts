@@ -1,5 +1,5 @@
 // On-demand file download handler for `orca lark read <messageRef> --download <fileKey>`.
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import {
   classifyDownloadedAttachment,
   MAX_INBOUND_FILE_BYTES

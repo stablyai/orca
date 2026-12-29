@@ -1,9 +1,9 @@
 import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
-import { droppedFileRefusal, lowerCaseExtension } from '../../shared/emulator/emulator-added-file'
-import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { deconflictCopyName } from '../../shared/file-import/import-copy-name'
+import { droppedFileRefusal, lowerCaseExtension } from '#shared/emulator/emulator-added-file'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { deconflictCopyName } from '#shared/file-import/import-copy-name'
 import { EmulatorError } from './emulator-errors'
 
 export type DroppedFileType = 'apk' | 'simulator-app' | 'image' | 'video' | 'other'

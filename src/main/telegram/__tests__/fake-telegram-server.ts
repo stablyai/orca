@@ -42,6 +42,7 @@ type FakeBotSlot = {
   faults: Map<string, FakeTelegramFault[]>
   files: Map<string, { path: string; bytes: Uint8Array }>
   admins: Map<number, TelegramChatMember[]>
+  groups: Map<number, { title: string; memberIds: number[] }>
   profileText: { description: string; short_description: string }
 }
 
@@ -104,6 +105,7 @@ export class FakeTelegramServer {
       faults: new Map(),
       files: new Map(),
       admins: new Map(),
+      groups: new Map(),
       profileText: { description: '', short_description: '' }
     })
   }
@@ -137,6 +139,9 @@ export class FakeTelegramServer {
   }
   setChatAdministrators(token: string, chatId: number, admins: TelegramChatMember[]): void {
     this.bots.get(token)?.admins.set(chatId, admins)
+  }
+  setGroup(token: string, chatId: number, title: string, memberIds: number[]): void {
+    this.bots.get(token)?.groups.set(chatId, { title, memberIds })
   }
   addDownloadableFile(token: string, fileId: string, filePath: string, bytes: Uint8Array): void {
     this.bots.get(token)?.files.set(fileId, { path: filePath, bytes })
@@ -301,6 +306,22 @@ export class FakeTelegramServer {
             ok: false,
             error_code: 400,
             description: 'Bad Request: invalid file_id'
+          })
+    }
+    if (method === 'getChat' || method === 'getChatMember') {
+      const id = Number(body.chat_id)
+      const group = bot.groups.get(id)
+      const there = group?.memberIds.includes(Number(body.user_id))
+      const result =
+        method === 'getChat'
+          ? group && { id, type: 'supergroup', title: group.title, is_forum: true }
+          : group && { status: there ? 'member' : 'left', user: { id: body.user_id } }
+      return result
+        ? sendJsonResponse(res, 200, { ok: true, result })
+        : sendJsonResponse(res, 400, {
+            ok: false,
+            error_code: 400,
+            description: 'Bad Request: chat not found'
           })
     }
     if (method === 'getChatAdministrators') {

@@ -40,7 +40,7 @@ export class RuntimeHostStatusOwner {
     outage?: RuntimeHostStatusResponse
     retryAt: number
   } | null = null
-  private requestKind: 'ordinary' | 'fresh' | 'wsl' | 'send' = 'ordinary'
+  private requestKind: 'ordinary' | 'fresh' | 'send' = 'ordinary'
   private readonly waiters = new RuntimeHostStatusWaiters()
   private response: RuntimeHostStatusResponse = runtimeHostStatusFailure(
     'runtime_unavailable',
@@ -120,7 +120,12 @@ export class RuntimeHostStatusOwner {
       now - this.failedSendAt < RETRY_DELAYS_MS[0]
     // An earlier automatic probe can fail after the server has already recovered.
     if (retry && !covered && this.request && this.requestKind === 'ordinary') {
-      this.requestKind = retry
+      if (retry === 'wsl') {
+        // Dialed before the host listened, it can hang until its time limit.
+        this.retireRequest()
+      } else {
+        this.requestKind = retry
+      }
     }
     if (
       (!options.force || covered) &&
@@ -182,7 +187,7 @@ export class RuntimeHostStatusOwner {
     this.complete(runtimeHostStatusFailure(code, message))
   }
 
-  dispose(): void {
+  dispose({ heldAtLaunch = false } = {}): void {
     if (this.disposed) {
       return
     }
@@ -194,7 +199,12 @@ export class RuntimeHostStatusOwner {
       'runtime_manually_disconnected',
       'Runtime environment was disconnected or replaced.'
     )
-    this.update({ retired: true, transport: 'disconnected', verification: 'blocked' })
+    this.update({
+      retired: true,
+      ...(heldAtLaunch ? { heldAtLaunch } : {}),
+      transport: 'disconnected',
+      verification: 'blocked'
+    })
     this.waiters.settle(this.response)
   }
 
@@ -241,14 +251,10 @@ export class RuntimeHostStatusOwner {
     if (
       !response.ok &&
       UNREACHED_RUNTIME_HOST_CODES.has(response.error.code) &&
-      (this.requestKind === 'send' ||
-        (this.requestKind === 'wsl' && response.error.code !== 'runtime_unavailable'))
+      this.requestKind === 'send' &&
+      this.waiters.recheckSends(response)
     ) {
-      if (this.requestKind === 'send' && !this.waiters.recheckSends(response)) {
-        this.complete(response, sending)
-        return
-      }
-      this.startRequest(this.requestKind, response)
+      this.startRequest('send', response)
       return
     }
     this.complete(response, sending)

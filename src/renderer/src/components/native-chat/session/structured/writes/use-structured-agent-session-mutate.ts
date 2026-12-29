@@ -1,7 +1,7 @@
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 // Give each press its own operation ID; join pending targeted Stops only for older hosts. Command settlement survives provider changes; late pane presentation does not.
 
-import type { RpcMethodName } from '../../../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { AGENT_SESSION_GOAL_CONTROL_COPY as GOAL_COPY } from '../../../../../../../shared/agent-session/view/agent-session-goal-control-copy'
 import { agentSessionGoalControlWords } from '../../goals/agent-session-goal-control-words'
 import { useCallback, useRef } from 'react'
@@ -29,6 +29,8 @@ import {
 import { useNativeChatViewRef } from '../../../pane/ownership/native-chat-view-memory'
 import { queueBatchBlockText } from '../../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { QUEUE_BATCH_METHOD } from '../../../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
 export type StructuredAgentSessionWriteOutcome<T> =
   | { kind: 'done'; value: T }
@@ -41,19 +43,38 @@ type ExecutionResult<T> = StructuredAgentSessionWriteOutcome<T> & {
   reportFailure?: (notice: string) => void
 }
 
-type WriteArgs = [
-  method: RpcMethodName,
-  fingerprintMethod: string,
-  fields: Record<string, unknown>,
-  operationId?: string
-]
+/** The methods that take a mutation envelope and answer with its receipt. */
+export type StructuredAgentSessionWriteMethod = {
+  [
+    Method in TypedReplyMethod
+  ]: RpcResultByMethod[Method] extends AgentSessionMutationResult<unknown> ? Method : never
+}[TypedReplyMethod]
 
-export type StructuredAgentSessionWrite = <T>(
-  ...args: WriteArgs
-) => Promise<StructuredAgentSessionWriteOutcome<T>>
+export type StructuredAgentSessionWriteValue<Method extends StructuredAgentSessionWriteMethod> =
+  Extract<RpcResultByMethod[Method], { ok: true }>['value']
+
+type WriteArgs<
+  Method extends StructuredAgentSessionWriteMethod,
+  Fields = Record<string, unknown>
+> = [method: Method, fingerprintMethod: string, fields: Fields, operationId?: string]
+
+/** The method's own params; the envelope is added here. */
+export type StructuredAgentSessionWriteFields<Method extends StructuredAgentSessionWriteMethod> =
+  Omit<RpcSendParams<Method>, 'envelope'>
+
+type CheckedWriteArgs<Method extends StructuredAgentSessionWriteMethod> = WriteArgs<
+  Method,
+  StructuredAgentSessionWriteFields<Method>
+>
+
+export type StructuredAgentSessionWrite = <Method extends StructuredAgentSessionWriteMethod>(
+  ...args: CheckedWriteArgs<Method>
+) => Promise<StructuredAgentSessionWriteOutcome<StructuredAgentSessionWriteValue<Method>>>
 
 /** A write whose failure is shown as a toast; the control that sent it is the way to try again. */
-export type StructuredAgentSessionMutate = <T>(...args: WriteArgs) => Promise<T | null>
+export type StructuredAgentSessionMutate = <Method extends StructuredAgentSessionWriteMethod>(
+  ...args: CheckedWriteArgs<Method>
+) => Promise<StructuredAgentSessionWriteValue<Method> | null>
 
 export type StructuredAgentSessionAction = {
   target: RuntimeClientTarget
@@ -120,17 +141,20 @@ export function useStructuredAgentSessionMutate(args: {
   }, [])
 
   const send = useCallback(
-    async <T>(
-      method: RpcMethodName,
+    async <Method extends StructuredAgentSessionWriteMethod>(
+      method: Method,
       fingerprintMethod: string,
       fields: Record<string, unknown>,
       /** The fence when the press happened, read before any await, so a write never retargets. */
       pressedFence: number,
       operationId?: string
-    ): Promise<ExecutionResult<T>> => {
-      let result: AgentSessionMutationResult<T>
+    ): Promise<ExecutionResult<StructuredAgentSessionWriteValue<Method>>> => {
+      let result: AgentSessionMutationResult<StructuredAgentSessionWriteValue<Method>>
       try {
-        result = await callStructuredAgentSession<AgentSessionMutationResult<T>>(target, method, {
+        // The fields were checked against the method where `write` or `mutate` was called.
+        result = await callStructuredAgentSession<
+          AgentSessionMutationResult<StructuredAgentSessionWriteValue<Method>>
+        >(target, method, {
           envelope: {
             sessionId,
             clientOperationId: operationId ?? structuredSessionOperationId(),
@@ -191,28 +215,32 @@ export function useStructuredAgentSessionMutate(args: {
       return null
     }
     const isCurrent = capturePresentation()
-    const execute = async <T>(
-      method: RpcMethodName,
+    const execute = async <Method extends StructuredAgentSessionWriteMethod>(
+      method: Method,
       fingerprintMethod: string,
       fields: Record<string, unknown>,
       operationId?: string
-    ): Promise<ExecutionResult<T>> => {
+    ): Promise<ExecutionResult<StructuredAgentSessionWriteValue<Method>>> => {
       if (
         !structuredAgentSessionStopIsJoinable(fingerprintMethod, fields) ||
         (await supportsStructuredAgentSessionQuietRepeatedStop(target))
       ) {
-        return send<T>(method, fingerprintMethod, fields, pressedFence, operationId)
+        return send(method, fingerprintMethod, fields, pressedFence, operationId)
       }
       // Older hosts lack quiet repeated Stops; retain joining until none remain supported. Only within one fence: a
       // Stop pressed after the runtime moved on must reach the new runtime.
       const key = `${hostKey}:${sessionId}:${pressedFence}:${method}:${JSON.stringify(fields)}`
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the key names the method and fields, so the joined promise is this very call and settles to its T.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the key names the method and fields, so the joined promise is this very call and settles to its value.
       return joinStructuredAgentSessionStop(inFlightStops.current, key, () =>
-        send<T>(method, fingerprintMethod, fields, pressedFence)
-      ) as Promise<ExecutionResult<T>>
+        send(method, fingerprintMethod, fields, pressedFence)
+      ) as Promise<ExecutionResult<StructuredAgentSessionWriteValue<Method>>>
     }
-    const mutate: StructuredAgentSessionMutate = async <T>(...writeArgs: WriteArgs) => {
-      const outcome = await execute<T>(...writeArgs)
+    const mutate: StructuredAgentSessionMutate = async <
+      Method extends StructuredAgentSessionWriteMethod
+    >(
+      ...writeArgs: WriteArgs<Method>
+    ) => {
+      const outcome = await execute(...writeArgs)
       if (outcome.kind === 'not-done' && isCurrent()) {
         const report = outcome.reportFailure
         outcome.reportFailure = undefined
@@ -224,13 +252,17 @@ export function useStructuredAgentSessionMutate(args: {
   }, [capturePresentation, enabled, hostKey, inFlightStops, send, sessionId, stateRef, target])
 
   const write = useCallback(
-    async <T>(...writeArgs: WriteArgs): Promise<StructuredAgentSessionWriteOutcome<T>> =>
-      admit()?.write<T>(...writeArgs) ?? { kind: 'dropped' },
+    async <Method extends StructuredAgentSessionWriteMethod>(
+      ...writeArgs: CheckedWriteArgs<Method>
+    ): Promise<StructuredAgentSessionWriteOutcome<StructuredAgentSessionWriteValue<Method>>> =>
+      admit()?.write(...writeArgs) ?? { kind: 'dropped' },
     [admit]
   )
   const mutate = useCallback(
-    async <T>(...writeArgs: WriteArgs): Promise<T | null> =>
-      admit()?.mutate<T>(...writeArgs) ?? null,
+    async <Method extends StructuredAgentSessionWriteMethod>(
+      ...writeArgs: CheckedWriteArgs<Method>
+    ): Promise<StructuredAgentSessionWriteValue<Method> | null> =>
+      admit()?.mutate(...writeArgs) ?? null,
     [admit]
   )
 

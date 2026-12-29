@@ -6,6 +6,7 @@ import type { CreatedWorktreeResult } from './worktree-create-payload'
 import type { AppState } from '@/store/types'
 import { showLocalBaseRefUpdateSuggestionToast } from '@/components/sidebar/workspace-creation/base-ref-update/local-base-ref-suggestion-toast'
 import { requestWorktreeBaseFallbackNotice } from '@/store/slices/worktrees/create/worktree-base-fallback-notice'
+import { showStaleBaseFetchToast } from './stale-base-fetch-toast'
 import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'
 import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'
 
@@ -59,8 +60,15 @@ export function showCreatedWorktreeBaseRefNotices(
   showLocalBaseRefRefreshToast(result.localBaseRefRefresh, result.worktree, {
     updateSettings: writer.updateSettings,
     executionHostId: creationHostId,
-    runtimeTarget: target
+    runtimeTarget: target,
+    baseFetchFailed: Boolean(result.staleBase)
   })
+  if (result.staleBase) {
+    showStaleBaseFetchToast(result.staleBase, {
+      worktreeId: result.worktree.id,
+      runtimeTarget: target
+    })
+  }
   if (result.baseFallback) {
     requestWorktreeBaseFallbackNotice(result.baseFallback)
   }

@@ -1,3 +1,4 @@
+import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
 import {
   AGENT_DRAFT_PASTE_MAX_BYTES,
   iterateAgentDraftPasteContentChunks,
@@ -28,6 +29,7 @@ export type StartupDraftCustodyHost = {
   lifecycleSignal: (ptyId: string) => AbortSignal
   isStopRequested: (ptyId: string) => boolean
   readForeground?: (ptyId: string, agent: TuiAgent) => Promise<LaunchedAgentForeground>
+  readSubmitInput?: (ptyId: string) => Promise<string>
   assertRewrittenAllowed?: (text: string) => Promise<void>
 }
 
@@ -114,6 +116,7 @@ export function pasteStartupDraftInCustody(
       }
       let finalText = draft.content
       let shouldSubmit = false
+      let submitInput = AGENT_PROMPT_SUBMIT
       if (
         terminalSendHookApplies(
           { text: draft.content, enter: false },
@@ -134,6 +137,7 @@ export function pasteStartupDraftInCustody(
         throw new Error('terminal_not_writable')
       }
       if (shouldSubmit) {
+        submitInput = (await host.readSubmitInput?.(target.ptyId)) ?? AGENT_PROMPT_SUBMIT
         // Hook-added Enter turns a draft into command execution; require positive agent foreground proof.
         const foreground = await confirmHookSubmitForeground(
           host.readForeground,
@@ -168,7 +172,7 @@ export function pasteStartupDraftInCustody(
         }
       }
       if (shouldSubmit) {
-        host.readiness.write(target.ptyId, '\r', 'launch')
+        host.readiness.write(target.ptyId, submitInput, 'launch')
       }
     }
   ).catch((error) => {

@@ -169,7 +169,7 @@ describe('backend core IPC forwarding and host', () => {
     expect(ipcHandles.size).toBe(BACKEND_CORE_IPC_INVOKE_CHANNELS.length + 1)
 
     const sender = createFakeSender(7)
-    const handler = ipcHandles.get('stats:summary')!
+    const handler = ipcHandles.get('automations:snapshotWorkspaceName')!
     await expect(handler({ sender, senderFrame: { id: 'subframe' } })).rejects.toThrow(
       'current main frame'
     )
@@ -285,7 +285,8 @@ describe('backend core IPC forwarding and host', () => {
 
     await expect(killHandler(event, { pid: process.pid, port: 9222 })).resolves.toEqual({
       ok: false,
-      reason: 'Orca cannot stop its own process.'
+      reason: 'Orca cannot stop its own process.',
+      reasonCode: 'workspacePortCannotStopSelf'
     })
     expect(callRuntimeControl).not.toHaveBeenCalled()
 

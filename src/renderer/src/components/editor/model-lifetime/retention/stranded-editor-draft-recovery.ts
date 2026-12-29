@@ -18,12 +18,17 @@ import {
   reopenClosedUnsavedFiles,
   withdrawClosedUnsavedFiles
 } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
-import { isReopened, reportReopenedTexts } from '@/lib/editor/unsaved-files/reopened-text-report'
+import {
+  isReopened,
+  reportReopenedTexts,
+  settleSavedTexts
+} from '@/lib/editor/unsaved-files/reopened-text-report'
 import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { offerTextsWaitingForServers } from '@/lib/editor/unsaved-files/text-waiting-for-server-notice'
+import { copyUnsavedTextsOfKeptWorktrees } from '@/lib/editor/unsaved-files/kept-worktree-text-copies'
 import {
   isClosedAgain,
   noteRecoveredFile,
@@ -56,6 +61,7 @@ export function recoverStrandedEditorDrafts(): void {
   // A server's first frame can come before the saved texts are read.
   strandTextsOfWorkspacesWithoutTabs()
   void moveStrandedDrafts()
+  void copyUnsavedTextsOfKeptWorktrees()
   if (!subscribed) {
     subscribed = true
     offerTextsWaitingForServers()
@@ -80,6 +86,14 @@ export function recoverStrandedEditorDrafts(): void {
       moveIfPlacesChanged()
     })
     useAppStore.subscribe((state, prev) => {
+      if (
+        state.activeWorktreeId !== prev.activeWorktreeId ||
+        state.workspaceSessionReady !== prev.workspaceSessionReady ||
+        state.hydrationSucceeded !== prev.hydrationSucceeded ||
+        selectDetectedWorktreesByRepo(state) !== selectDetectedWorktreesByRepo(prev)
+      ) {
+        void copyUnsavedTextsOfKeptWorktrees()
+      }
       if (Object.keys(state.strandedEditorDrafts).length === 0) {
         return
       }
@@ -223,19 +237,6 @@ function inActiveWorkspace(
   return moved
 }
 
-/** Why only after a tab holds them: the live drafts now persist, so the stranded copies may go. */
-async function letGoOfRecovered(openedIn: ReadonlyMap<PersistedOpenFile, string>): Promise<void> {
-  const recovered = [...openedIn.keys()]
-  useAppStore
-    .getState()
-    .settleRecoveredStrandedEditorDrafts(
-      new Set(recovered.filter((draft) => draft.runtimeEnvironmentId))
-    )
-  withdrawClosedUnsavedFiles(undefined, recovered)
-  // Why here too: the server's own sync may start later and would not know what it no longer holds.
-  await reportReopenedTexts(recovered, openedIn)
-}
-
 async function moveStrandedDrafts(): Promise<void> {
   const state = useAppStore.getState()
   if (moving) {
@@ -252,10 +253,14 @@ async function moveStrandedDrafts(): Promise<void> {
     lastWorkspaces = draftWorkspaces(state, found)
     offerTextsClosedAgain(found.closedAgain)
     // Before anything is awaited: these tabs can close while the other texts open.
-    const letGo = letGoOfRecovered(found.inOwnTab)
+    const inOwnTab = [...found.inOwnTab.keys()]
+    const letGo = settleSavedTexts(new Set(inOwnTab))
+    withdrawClosedUnsavedFiles(undefined, inOwnTab)
     const openedIn = await reopenDraftsInTheirWorkspaces(found.toReopen)
     showTextsOpenedOutOfView([...found.toReopen.values()], openedIn)
-    await letGoOfRecovered(openedIn)
+    const reopened = [...openedIn.keys()]
+    withdrawClosedUnsavedFiles(undefined, reopened)
+    reportReopenedTexts(reopened, openedIn)
     await letGo
   } finally {
     moving = false

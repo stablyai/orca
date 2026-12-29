@@ -85,7 +85,7 @@ type BottomSearchBarProps = {
   grouped?: boolean
   /** True while kept mounted inside a display:none container (e.g. collapsed embedded sidebar). */
   hidden?: boolean
-  /** A screen's main entry point, e.g. Feed's: the field and its buttons float with a lit rim. */
+  /** Emphasize the field and buttons over a grouped background, as on Feed. */
   prominent?: boolean
 }
 
@@ -365,17 +365,19 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.composerBorder
   },
-  // Compiling the layered blur shaders can block Android's first frame on return to Feed.
+  // In light mode, compiling the rim and border shaders can stall Android's first frame back on Feed.
   prominent:
     scheme === 'dark'
       ? {
           borderColor: 'rgba(255, 255, 255, 0.16)',
           boxShadow: 'inset 0px 1px 0px rgba(255, 255, 255, 0.14)'
         }
-      : {
-          borderColor: 'rgba(0, 0, 0, 0.06)',
-          boxShadow: Platform.OS === 'android' ? LIGHT_RIM : `${LIGHT_RIM}, ${MENU_SHADOW}`
-        },
+      : Platform.OS === 'android'
+        ? { borderWidth: 0, backgroundColor: colors.sheetGroup }
+        : {
+            borderColor: 'rgba(0, 0, 0, 0.06)',
+            boxShadow: `${LIGHT_RIM}, ${MENU_SHADOW}`
+          },
   buttonEmphasis: {
     backgroundColor: colors.createActionFill,
     borderColor: 'transparent'

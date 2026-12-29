@@ -2,7 +2,7 @@ import { platform, arch } from 'node:os'
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { agentBrowserDependencyBinaryPath } from '../../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+import { agentBrowserDependencyBinaryPath } from '#shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import { getAgentBrowserBinaryName } from '../../agent-browser-binary-name'
 
 export function agentBrowserNativeName(): string {

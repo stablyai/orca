@@ -1,12 +1,9 @@
 // A deleted bot's workspace links go with it, here and on each paired server, so its workspaces read as
 // nobody's again.
-import { WorktreeReleaseBotHome } from '../../../../../../shared/rpc-contract/bots-params'
-import {
-  folderWorkspaceKey,
-  isWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
-import { listEnvironments } from '../../../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { WorktreeReleaseBotHome } from '#shared/rpc-contract/bots-params'
+import { folderWorkspaceKey, isWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineMethod } from '../../../core'
 
@@ -20,10 +17,10 @@ export async function releaseBotHomeOnServers(
   const ids =
     environmentIds ??
     (await listEnvironments(getAppEnvironment().getPath('userData'))).map(({ id }) => id)
-  const installationId = await runtime.readStoreInstallationId().catch(() => undefined)
+  const installationId = await runtime.parts.host.readStoreInstallationId().catch(() => undefined)
   await Promise.allSettled(
     ids.map((id) =>
-      runtime.callOrchestrationWorkerServer(
+      runtime.parts.orchestration.callOrchestrationWorkerServer(
         id,
         'worktree.releaseBotHome',
         {

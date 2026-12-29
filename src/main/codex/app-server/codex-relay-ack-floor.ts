@@ -1,5 +1,5 @@
-import { leadingJsonEnvelope } from '../../../shared/json-stream/json-rpc-record-prefix'
-import { jsonProperty } from '../../../shared/json-stream/json-value-property'
+import { leadingJsonEnvelope } from '#shared/json-stream/json-rpc-record-prefix'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import type { ProviderRelayAckFloor } from '../../provider-relay/relayed-provider-output'
 import { codexCommandOutlivesTurn } from '../structured/items/codex-command-lifecycle'
 import { readCodexThreadItem } from '../structured/items/codex-thread-item-identity'
