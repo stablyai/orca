@@ -39,6 +39,8 @@ import {
   getCachedRelayBackgroundGraceMs,
   loadRelayBackgroundGraceMs
 } from '../../storage/preferences'
+import { createRelayRecoveryLog } from '../../diagnostics/connection/mobile-relay-recovery-log'
+import { logRelayRoutingMissing } from '../../diagnostics/connection/mobile-relay-diagnostic-log'
 
 type EndpointLifecycle = {
   setForeground(foreground: boolean, fromBackground?: boolean): void
@@ -96,6 +98,7 @@ export function startMobileEndpointLifecycle(
     owner = createSupervisor(logical, initialHost, directEndpoints, initialHost.relay, onLog)
     void owner.start()
   } else {
+    logRelayRoutingMissing(createRelayRecoveryLog(Date.now, onLog))
     owner = new MobileRelayDirectUpgradeController(logical, initialHost, {
       upgrade: (client, host) =>
         upgradeDirectMobileRelay({

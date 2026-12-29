@@ -25,6 +25,7 @@ import type { AccountPhone, DeviceOrcaAccount, PairedDeviceTypist } from './pair
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { DirectPairingOffers } from './pairing/direct-pairing-offers'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
+import { scopeCloudRelayPairings } from './pairing/cloud-relay-pairing-scope'
 import type {
   MobilePairingOffer,
   MobilePairingOfferArgs,
@@ -213,6 +214,16 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
 
   revokeRuntimeAccess(deviceId: string): boolean {
     return this.parts.pairedDevices.revokeComputer(deviceId)
+  }
+
+  /** Retires phones paired through the previous cloud server's relay before a server switch. */
+  async revokeCloudRelayPairings(director: string | null): Promise<void> {
+    await this.parts.mobileOffers.settle()
+    const registry = this.parts.identity.deviceRegistry
+    const phones = scopeCloudRelayPairings(registry, this.parts.credentials.relayRevokes, director)
+    if (!this.parts.removeDevices(phones)) {
+      throw new Error('relay_pairing_cleanup_failed')
+    }
   }
 
   pairedDeviceName(deviceId: string): string | null {

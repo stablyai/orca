@@ -21,6 +21,11 @@ export function startMainProcessRelayService(runtimeRpc: OrcaRuntimeRpcServer): 
   if (resolveObservabilityConsent().localFileEnabled) {
     void openRelayHistory(join(getLogsDirectory(), 'relay-history.json'))
   }
+  replaceMainProcessRelayService(runtimeRpc)
+}
+
+export function replaceMainProcessRelayService(runtimeRpc: OrcaRuntimeRpcServer): void {
+  state.core.relayHost?.stop()
   state.core.relayHost = installRelayHost({
     runtimeRpc,
     userDataPath: getProfileUserDataPath(),

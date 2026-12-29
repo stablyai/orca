@@ -253,6 +253,7 @@ describe('commitExchangedCloudSession', () => {
   it('signs out only the expected account, and leaves a replacement and its services running', async () => {
     vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
     vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
+    vi.stubEnv('ORCA_RELAY_URL', 'https://relay.example.test')
     const stopped = vi.fn()
     const account = new OrcaAccountService({
       openBrowser: async () => {},
@@ -543,6 +544,7 @@ describe('commitExchangedCloudSession', () => {
   it('persists one unexpectedSignoutEventId per revocation, clears it on sign-in, and skips it on explicit sign-out', async () => {
     vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
     vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
+    vi.stubEnv('ORCA_RELAY_URL', 'https://relay.example.test')
 
     const expiredExchange = { ...exchangeFor('user-a', 'a-expired'), expiresAt: 1 }
     signInAs(expiredExchange)
