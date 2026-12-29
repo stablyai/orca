@@ -35,7 +35,8 @@ export async function fetchWslMovedProjects(
       await import('./wsl-moved-kept-chats-restore')
     // Startup read the session without this list, so it must not hydrate that read with it.
     await startupSessionHydrated()
-    publish(projects, set, get)
+    // Startup may have read a newer list while this one waited.
+    publish(await readWithQuickRetries(list), set, get)
     await showKeptWslMovedChats(get)
     stopRetrying?.()
     stopRetrying = null

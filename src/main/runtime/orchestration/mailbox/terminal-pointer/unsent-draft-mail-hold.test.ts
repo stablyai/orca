@@ -208,3 +208,20 @@ it.each([
     claude.db.close()
   }
 })
+
+it('never types mail into a shell-mode box, whose typing it may not have seen', async () => {
+  const claude = await claudeWithMail()
+  try {
+    await claude.paint(claudeComposer().replace('❯ ', '!\u00a0'))
+    const deliveredAt = claude.sendMail()
+
+    await vi.advanceTimersByTimeAsync(45 * MINUTE)
+    expect(claude.write).not.toHaveBeenCalled()
+
+    await claude.paint(claudeComposer())
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(deliveredAt()).toEqual(expect.any(String))
+  } finally {
+    claude.db.close()
+  }
+})
