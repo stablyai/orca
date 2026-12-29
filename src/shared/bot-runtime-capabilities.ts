@@ -194,6 +194,9 @@ export const BOTS_GUARDED_HOME_RESET_CAPABILITY = 'bots.guarded-home-reset.v1' a
 
 export const BOTS_HOME_HANDOFF_RETRY_CAPABILITY = 'bots.home-handoff-retry.v1' as const
 
+// Host's phone page picks a bot in the form behind Home's +; an older host's form has no bots, so there + lists them itself.
+export const BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY = 'bots.in-launcher.v1' as const
+
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_HOME_HANDOFF_RETRY_CAPABILITY,
   BOTS_GUARDED_HOME_RESET_CAPABILITY,
@@ -244,5 +247,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY,
   BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY,
   BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY,
-  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY
+  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY,
+  BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY
 ] as const
