@@ -39,4 +39,17 @@ describe('pluginChatLinkPatternProblem', () => {
       expect(pluginChatLinkPatternProblem(unsafe), unsafe).not.toBeNull()
     }
   })
+
+  it('refuses, without throwing or running it, a pattern too big to check', () => {
+    for (const hostile of [
+      '(?:a?){1000000000}',
+      `${'('.repeat(5_000)}a${')'.repeat(5_000)}`,
+      '(?:|){30}a',
+      // Zero-width groups add matching work without adding match length.
+      `(?:|){10}${'(?:\\b)'.repeat(12)}x`,
+      '(?:\\b){1000000}a'
+    ]) {
+      expect(pluginChatLinkPatternProblem(hostile), hostile.slice(0, 40)).not.toBeNull()
+    }
+  })
 })
