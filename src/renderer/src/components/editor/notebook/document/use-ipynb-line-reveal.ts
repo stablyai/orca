@@ -3,7 +3,7 @@ import type { ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { appStoreActions } from '@/store/actions'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import { locateDiskMatch } from '../../monaco/monaco-reveal-range'
-import { findIpynbCellAtOffset } from './ipynb-cell-mutations'
+import { findIpynbCellAtOffset } from './ipynb-json-edit'
 
 /** Shows the cell that holds the opened line; search and links count lines in the notebook's JSON. */
 export function useIpynbLineReveal(
@@ -17,7 +17,11 @@ export function useIpynbLineReveal(
     }
     const lines = notebook.sourceText.split('\n')
     const { line, column } = reveal.diskMatch
-      ? locateDiskMatch(lines, reveal, reveal.diskMatch)
+      ? locateDiskMatch(
+          lines.map((text) => text.replace(/\r$/, '')),
+          reveal,
+          reveal.diskMatch
+        )
       : reveal
     const lineStart = lines.slice(0, line - 1).reduce((sum, { length }) => sum + length + 1, 0)
     const index = findIpynbCellAtOffset(notebook, lineStart + column - 1)
