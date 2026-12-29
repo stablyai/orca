@@ -57,7 +57,8 @@ export function ModelPill({
   leadingElement,
   accessibleName,
   disabled,
-  onPress
+  onPress,
+  onLongPress
 }: {
   primary: string
   warning: boolean
@@ -69,6 +70,8 @@ export function ModelPill({
   accessibleName: string
   disabled: boolean
   onPress: () => void
+  /** Reveals the full label when the pill cuts a long model name. */
+  onLongPress?: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -81,6 +84,8 @@ export function ModelPill({
       accessibilityState={{ disabled }}
       style={({ pressed }) => [styles.pill, pressed && !disabled && styles.pressed]}
       onPress={onPress}
+      onLongPress={disabled ? undefined : onLongPress}
+      delayLongPress={onLongPress ? 400 : undefined}
       disabled={disabled}
       hitSlop={6}
     >
@@ -113,10 +118,18 @@ export function ModelPill({
 }
 
 /** A trailing value in a colour of its own, as Full access reads in amber. */
-function TintedValue({ value, color }: { value: string; color: string }): React.JSX.Element {
+function TintedValue({
+  value,
+  color,
+  lines = 1
+}: {
+  value: string
+  color: string
+  lines?: number
+}): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   return (
-    <Text style={[styles.value, { color }]} numberOfLines={1}>
+    <Text style={[styles.value, { color }]} numberOfLines={lines}>
       {value}
     </Text>
   )
@@ -126,6 +139,7 @@ export function SessionOptionSummaryRow({
   label,
   value,
   valueIcon,
+  valueLines,
   subtitle,
   accessibleValue,
   valueColor,
@@ -135,6 +149,8 @@ export function SessionOptionSummaryRow({
   label: string
   value: string
   valueIcon?: ReactNode
+  /** Lines the value may take before it cuts; one by default. */
+  valueLines?: number
   /** Wraps under the label, for context too long for the one-line value. */
   subtitle?: string
   accessibleValue?: string
@@ -142,12 +158,15 @@ export function SessionOptionSummaryRow({
   disabled: boolean
   onPress?: () => void
 }): React.JSX.Element {
-  const tinted = valueColor ? <TintedValue value={value} color={valueColor} /> : undefined
+  const tinted = valueColor ? (
+    <TintedValue value={value} color={valueColor} lines={valueLines} />
+  ) : undefined
   const row = (
     <ListRow
       title={label}
       subtitle={subtitle}
       value={tinted ? undefined : value}
+      valueLines={valueLines}
       valueIcon={tinted ? undefined : valueIcon}
       accessory={tinted}
       navigates={onPress !== undefined}

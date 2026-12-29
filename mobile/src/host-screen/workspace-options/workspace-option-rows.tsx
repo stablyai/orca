@@ -12,10 +12,13 @@ export function CheckRow(props: {
   leading?: ReactNode
   radio?: boolean
   disabled?: boolean
+  /** Wraps a long label instead of cutting it, e.g. a model's provider-qualified name. */
+  wrapTitle?: boolean
 }) {
   return (
     <ListRow
       title={props.label}
+      wrapTitle={props.wrapTitle}
       subtitle={props.detail}
       leading={props.leading}
       selected={props.checked}

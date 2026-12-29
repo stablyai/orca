@@ -117,6 +117,7 @@ export function MobileBotAgentPage(props: {
                 <CheckRow
                   key={choice.id}
                   label={choice.label}
+                  wrapTitle
                   detail={choice.description}
                   radio
                   checked={choice.id === selectedModelId}
@@ -212,6 +213,7 @@ export function MobileBotAgentPage(props: {
             <DrillRow
               label={t('bots.settings.model', 'Model')}
               value={model?.label ?? modelId ?? t('bots.settings.modelDefault', 'Default')}
+              detail
               disabled={props.disabled}
               onPress={() => setPicking('model')}
             />

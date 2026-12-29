@@ -60,6 +60,8 @@ type ListRowProps = {
   leadingAlign?: 'center' | 'firstLine'
   /** The current value in grey, e.g. "This computer". */
   value?: string
+  /** Lines the value may take before it cuts; one by default. */
+  valueLines?: number
   /** A value that is a status, e.g. "2 failing", in its tone's colour. */
   valueColor?: string
   /** A small mark before the value, e.g. an agent's logo. */
@@ -121,6 +123,7 @@ export function ListRow({
   leading,
   leadingAlign = 'center',
   value,
+  valueLines = 1,
   valueColor,
   valueIcon,
   accessory,
@@ -226,7 +229,7 @@ export function ListRow({
               compactText && listRowStyles.valueCompact,
               valueColor !== undefined && { color: valueColor }
             ]}
-            numberOfLines={1}
+            numberOfLines={valueLines}
           >
             {value}
           </Text>
