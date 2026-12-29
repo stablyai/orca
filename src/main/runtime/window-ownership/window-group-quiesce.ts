@@ -104,11 +104,17 @@ export function reportQuiesceTabsFailure(
   failedSources: readonly QuiesceTabsFailure[]
 ): void {
   const reason = failedSources[0]?.reason ?? 'release_timeout'
-  const sources = new Set([
-    ...failedSources.map((failure) => failure.windowKey),
-    ...transfers.map((transfer) => transfer.windowKey)
-  ])
-  for (const source of sources) {
+  reportTabsMoveFailure(ctx, ws, targetWindowKey, [...failedSources, ...transfers], reason)
+}
+
+export function reportTabsMoveFailure(
+  ctx: GroupTransferContext,
+  ws: WorkspaceIdentity,
+  targetWindowKey: string,
+  from: readonly { windowKey: string }[],
+  reason: string
+): void {
+  for (const source of new Set(from.map(({ windowKey }) => windowKey))) {
     if (ctx.ports.windows.isLive(source)) {
       ctx.ports.windows.sendMoveFailed(source, {
         workspaces: [ws],

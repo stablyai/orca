@@ -5,11 +5,12 @@
 // mascot id, unless the cloud already took a drawing: that one stays, since the id shows older art.
 import { createHash } from 'node:crypto'
 import { parseBotAvatar } from '../../shared/bot-avatar'
-import { botSlackIconLegacyLook } from '../../shared/bots/bot-slack-icon'
-import { type BotLookupIndex, createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
+import { botSlackIconLegacyLook } from '../../shared/bots/connectors/bot-slack-icon'
+import { type BotLookupIndex, createBotLookupIndex } from '../../shared/bots/core/bot-lookup-index'
+import { botHasSyncedConnector } from '#shared/bots/connectors/bot-synced-connector'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorBotAvatarRequest } from '../../shared/connector-bot-slack-contract'
-import type { BotController } from '../bots/bot-controller'
+import type { BotController } from '../bots/core/bot-controller'
 import type { BotSlackIcons } from '../bots/connectors/bot-slack-icon-store'
 import type { BotSlackIconShownRecords } from '../bots/connectors/bot-slack-icon-shown'
 import { BotAvatarOwed } from './bot-avatar-owed'
@@ -29,6 +30,7 @@ type SyncedBot = Pick<
   | 'slack'
   | 'github'
   | 'discordServers'
+  | 'teamsCompanies'
 >
 
 // A failed send tries again after this, unless a bot write retries it first.
@@ -129,7 +131,7 @@ export class BotAvatarSync {
       return
     }
     const bot = this.lookup.byId(botId)
-    if (bot && (bot.slack || bot.github || bot.discordServers?.length) && bot.avatar) {
+    if (bot && botHasSyncedConnector(bot) && bot.avatar) {
       this.queued.set(bot.id, bot)
       this.pump()
     }
@@ -153,7 +155,7 @@ export class BotAvatarSync {
       present.add(bot.id)
       // A bot that no longer needs its drawn icon (unlinked, or another kind of picture) lets its bytes go;
       // only a bot write changes that, so the retry timer's passes skip it.
-      const linked = Boolean(bot.slack || bot.github || bot.discordServers?.length)
+      const linked = botHasSyncedConnector(bot)
       if (!fromTimer && (!linked || !bot.avatar || !lookOf(bot))) {
         this.prepared.delete(bot.id)
       }

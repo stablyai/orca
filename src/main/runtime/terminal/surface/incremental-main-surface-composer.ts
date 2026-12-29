@@ -3,7 +3,7 @@
 import type {
   RuntimeSyncedTab,
   RuntimeSyncWindowGraph
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { BoundTerminal, MainTerminalSurfaces } from './terminal-surface-index'
 import { surfaceLeafCount } from './terminal-surface-assembled'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'

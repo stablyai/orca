@@ -2,7 +2,7 @@
 // Stop sharing and Manage links go. The desktop's BotSharingGroup and BotSharingPage.
 import { useState, type ReactNode } from 'react'
 import { Link, Link2, RefreshCw, RotateCw, Share2 } from 'lucide-react-native'
-import type { BotOwnedShare } from '../../../../src/shared/bots/bot-share-status'
+import type { BotOwnedShare } from '../../../../src/shared/bots/sharing/bot-share-status'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'

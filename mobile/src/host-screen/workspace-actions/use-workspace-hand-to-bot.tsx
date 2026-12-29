@@ -5,7 +5,7 @@ import {
   suggestedBotAgent,
   suggestedBotName,
   suggestedBotPurpose
-} from '../../../../src/shared/bots/hand-over-workspace'
+} from '../../../../src/shared/bots/work/hand-over-workspace'
 import { MobileNewBotSheet } from '../../bots/create/MobileNewBotSheet'
 import type { ListedHostBots } from '../../bots/host-bot-listing'
 import { botHomeWorktreeId } from '../../bots/core/host-bots-read'

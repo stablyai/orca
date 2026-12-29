@@ -4,6 +4,7 @@ import type {
   ConnectorContextItem
 } from '../../shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
 import { isLarkStreamConversation, isLarkStreamMessage } from './lark-group-stream'
 import type { LarkTurnActivityState } from './lark-turn-progress'
@@ -16,6 +17,7 @@ import {
 } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
+import type { LarkBufferedLine } from './lark-router-types'
 import { isLarkPermanentSendFailure, isLarkQuoteRefusal } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
 
@@ -63,7 +65,8 @@ export function resolveLarkDeliveryTarget(
     return { appId, botName, chatId: ownerOpenId, receiveIdType: 'open_id', isGroup: false }
   }
   const thread = stateStore.findThread(appId, { threadId: parsed.containerId })
-  if (thread && !thread.direct && isLarkStreamConversation(externalId)) {
+  // An automation set to answer in the message's thread keeps doing so.
+  if (thread && !thread.direct && !thread.openedByRun && isLarkStreamConversation(externalId)) {
     const asked = requests.findLast((id) => id.startsWith('om_'))
     const replyToMessageId = asked ?? thread.latestMessageId ?? thread.rootMessageId
     return {
@@ -95,6 +98,22 @@ export function resolveLarkDeliveryTarget(
 export const larkPlaceKind = (isGroup: boolean | undefined, inStream: boolean) =>
   isGroup ? (inStream ? 'group_message' : 'channel') : 'direct_message'
 
+export const larkTeammateItems = (
+  { bot, app, event, teammateContext }: LarkRoutedMessage,
+  lines: readonly LarkBufferedLine[] = teammateContext
+): ConnectorContextItem[] =>
+  lines.map((line) => {
+    const mayAsk = canIncludeLocalGroupAttachments(
+      bot,
+      'lark',
+      app.appId,
+      app.ownerOpenId,
+      event.chatId,
+      line.userId
+    )
+    return localConnectorContextItem(line, mayAsk ? 'member' : null)
+  })
+
 export function buildConnectorAsker(
   routed: LarkRoutedMessage,
   options?: { context?: ConnectorContextItem[]; senderName?: string; note?: string }
@@ -113,9 +132,7 @@ export function buildConnectorAsker(
       kind: larkPlaceKind(routed.isGroup, isLarkStreamMessage(routed)),
       id: routed.event.chatId
     },
-    context:
-      options?.context ??
-      routed.teammateContext.map((line) => localConnectorContextItem(line, null)),
+    context: options?.context ?? larkTeammateItems(routed),
     ...(note ? { note } : {})
   }
 }
@@ -192,7 +209,7 @@ export async function deliverLarkMessage(
   msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
   options: LarkSendOptions = {}
-): Promise<{ messageId: string }> {
+): Promise<{ messageId: string; createTime?: string }> {
   const { replyToMessageId, latestMessageId } = target
   const { uuid } = options
   const post = () =>
@@ -252,8 +269,14 @@ export async function openLarkGroupThread(
     replyInThreadDisabled,
     appId,
     chatId
-  )
-  return res.messageId || undefined
+  ).catch((error: unknown) => {
+    // The message still starts; its saved answer goes out once the quota pause ends.
+    if (!isLarkQuotaExceededError(error)) {
+      throw error
+    }
+    return undefined
+  })
+  return res?.messageId || undefined
 }
 
 /** Updates the turn's status card in place when possible, otherwise sends a new interactive card. */

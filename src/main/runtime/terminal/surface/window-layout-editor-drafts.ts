@@ -64,7 +64,8 @@ function sameDraft(a: EditorDraft, b: EditorDraft): boolean {
   return (
     a === b ||
     (a.dirtyDraftContent === b.dirtyDraftContent &&
-      a.lastKnownDiskSignature === b.lastKnownDiskSignature)
+      a.lastKnownDiskSignature === b.lastKnownDiskSignature &&
+      a.workspaceMissing === b.workspaceMissing)
   )
 }
 

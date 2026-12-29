@@ -1,15 +1,13 @@
 import { JOURNAL_STOP_EVENT_ITEM_ID } from '../context-epochs/journal-stop-and-resume-rows'
 import type Database from '../../../sqlite/sync-database'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentTurnVerdict } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentTurnVerdict } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type { JournalWriterCoordinate } from '../journal-writer-effects'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
@@ -37,6 +35,7 @@ import {
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
 import { restoreJournalSqlFailure } from '../journal-sql-failure'
 import { invalidateJournalDomainQueue } from '../queued-messages/journal-domain-queue-revision'
+import { STOP_WITHDRAWAL } from '../queued-messages/journal-unsent-send-hold'
 import { queueWaitingPersonalSteers } from '../stops/journal-domain-stop-steers'
 import { readJournalDomainVisibleItem } from '../items/journal-domain-visible-item'
 import {
@@ -72,18 +71,16 @@ export type JournalDomainControlCommit = Omit<
   'coordinates'
 > & { coordinates: JournalWriterCoordinate[] }
 
-// Host-held sends prove non-delivery.
-export const STOP_WITHDRAWAL = agentSessionFailureWords(
-  agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
-  { surface: 'rejection' }
-)
-
 /** Decides each control mark against current head rows at its writer position. */
 export function applyJournalDomainControlCommand(
   db: Database.Database,
   target: Target,
   operation: JournalDomainControlOperation,
-  facts: { stopSettle?: JournalStopSettleFact; reopenFloor?: JournalReopenFloor | null },
+  facts: {
+    stopSettle?: JournalStopSettleFact
+    reopenFloor?: JournalReopenFloor | null
+    releasedMailTurn?: string
+  },
   savedAt: number
 ): JournalDomainControlCommit {
   if (!db.isTransaction) {
@@ -124,7 +121,13 @@ export function applyJournalDomainControlCommand(
       return acceptStop(db, target, operation, savedAt, result)
     case 'queue-resume':
       if (operation.onlyRestarted) {
-        const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null)
+        const pauses = readJournalDomainQueuePauses(
+          db,
+          target,
+          facts.reopenFloor ?? null,
+          undefined,
+          facts.releasedMailTurn
+        ).filter((pause) => !pause.released)
         // A group's other pauses stand on their own; one chat's keep the restart with them.
         const held = pauses.filter((pause) => pause.reason === 'restarted').length
         if (!held || (held < pauses.length && !isBotGroupMemberSession(target.sessionId))) {

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { SHARED_BOT_HELD_STATES } from '../../../../../src/shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HELD_STATES } from '../../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 
 // The agents shared with the page's computer's account, as this phone reaches them. The shell serves
 // the watch itself, as it serves their calls: their link and held messages now and on each change. The

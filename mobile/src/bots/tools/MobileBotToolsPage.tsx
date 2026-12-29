@@ -6,8 +6,8 @@ import {
   botToolsLine,
   botToolSubtitle,
   botToolTitle
-} from '../../../../src/shared/bots/bot-tool-labels'
-import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
+} from '../../../../src/shared/bots/tools/bot-tool-labels'
+import { botToolSignInFace } from '../../../../src/shared/bots/tools/bot-tool-sign-in-face'
 import { COMPOSIO_SESSION_MCP_URL } from '../../../../src/shared/composio/composio-apps'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-servers/mcp-servers'
 import {

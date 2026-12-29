@@ -3,8 +3,8 @@ import { useAppStore } from '../../../store/index'
 import { isIntentionalAppRestartInProgress } from '@/app-shell/updates/updater-beforeunload'
 import { preventUnloadAndScheduleShutdownCheckpointReset } from '@/app-shell/shutdown/shutdown-checkpoint-guard'
 import { setWindowCloseRequestHandler } from '../../../app-shell/shutdown/window-close-request-coordinator'
-import { runAfterEditorFramesFlush } from '../../editor/save/flush/editor-pending-flush'
-import { filesWithUnsavedEdits } from '../../editor/save/flush/edits-dropped-on-close'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { filesToAskAboutOnClose } from '@/store/slices/editor/closing/files-to-ask-about-on-close'
 import type { PendingWindowClose } from '../workspace-files/use-terminal-editor-close-foundation'
 import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
@@ -43,7 +43,7 @@ export function useTerminalWindowLifecycle(
       if (isIntentionalAppRestartInProgress()) {
         return
       }
-      if (filesWithUnsavedEdits(useAppStore.getState()).length > 0) {
+      if (filesToAskAboutOnClose(useAppStore.getState()).length > 0) {
         preventUnloadAndScheduleShutdownCheckpointReset(event, window)
       }
     }

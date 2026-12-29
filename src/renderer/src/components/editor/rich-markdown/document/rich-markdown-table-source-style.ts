@@ -1,6 +1,7 @@
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 
-const DELIMITER_ROW = /^\|(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*$/
+const DELIMITER_ROW =
+  /^(?=[^\n]*[:|]) {0,3}(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
 
 /** `end` is exclusive; the delimiter row is `start + 1`. */
 type PipeTable = { start: number; end: number; header: string }
@@ -13,16 +14,18 @@ function findTopLevelTables(lines: readonly string[]): PipeTable[] {
     if (
       fences.consume(line) ||
       fences.insideFence ||
-      !line.startsWith('|') ||
+      !line.includes('|') ||
       !DELIMITER_ROW.test(lines[start + 1] ?? '')
     ) {
       continue
     }
     let end = start + 2
-    while (end < lines.length && lines[end].startsWith('|')) {
+    while (end < lines.length && lines[end].includes('|') && !fences.consume(lines[end])) {
       end += 1
     }
     const header = line
+      .trim()
+      .replace(/^\||\|$/g, '')
       .split('|')
       .map((cell) => cell.trim())
       .join('|')
@@ -52,10 +55,14 @@ function hasPaddedCell(row: string): boolean {
 }
 
 function compactRow(row: string): string {
-  return row
-    .split('|')
-    .map((cell) => cell.slice(0, cell.length - Math.max(0, countTrailingSpaces(cell) - 1)))
-    .join('|')
+  const indent = row.length - row.trimStart().length
+  const cells = row.slice(indent).split('|')
+  return (
+    row.slice(0, indent) +
+    cells
+      .map((cell) => cell.slice(0, cell.length - Math.max(0, countTrailingSpaces(cell) - 1)))
+      .join('|')
+  )
 }
 
 /** The serializer pads every table to its column widths. Returns a function that removes that padding

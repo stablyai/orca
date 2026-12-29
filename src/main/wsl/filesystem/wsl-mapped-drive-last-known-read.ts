@@ -17,6 +17,8 @@ export type WslMappedDriveAnswer = {
   share: string | null
   at: number
   lookup?: WslMappedDriveLookup
+  /** Windows had nothing at the letter; unset on older answers. */
+  absent?: true
 }
 
 type Known = Omit<WslMappedDriveAnswer, 'letter'>
@@ -69,6 +71,22 @@ export function wslMappedDriveLastKnownShare(
 export function wslMappedDriveLastKnownWslShare(letter: string): string | null {
   const share = lastKnown.get(letter.toUpperCase())?.share ?? null
   return isWslShare(share) ? share : null
+}
+
+/** Whether the path's letter had no drive at its last answer, so it says nothing about a later one. */
+export function isWslMappedDriveLastKnownAbsent(path: string): boolean {
+  const letter = wslMappedDriveLetterForCheck(path)
+  return letter !== null && lastKnown.get(letter)?.absent === true
+}
+
+/** Windows never said where the path's letter leads. Nowhere, or outside WSL, is an answer. */
+export function isWslMappedDriveUnanswered(path: string): boolean {
+  const letter = wslMappedDriveLetterForCheck(path)
+  if (letter === null) {
+    return false
+  }
+  const known = lastKnown.get(letter)
+  return !known || (known.share === null && known.lookup === 'failed')
 }
 
 /** Drive letters subject to WSL mapping checks; the system drive is always local. */

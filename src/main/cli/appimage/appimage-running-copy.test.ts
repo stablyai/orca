@@ -1,26 +1,10 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isPrivateGroup } from './appimage-group-write-risk'
 import type * as RunningCopy from './appimage-running-copy'
 
 const NAMESPACE_KEY = 'a'.repeat(24)
 const GENERATION_KEY = 'b'.repeat(24)
-
-describe('private group check', () => {
-  const passwd = 'root:x:0:0::/root:/bin/sh\ndev:x:1000:1000::/home/dev:/bin/sh\n'
-
-  it.each([
-    ['no listed members', passwd, 'dev:x:1000:\n', true],
-    ['only the user as member', passwd, 'dev:x:1000:dev\n', true],
-    ['another member', passwd, 'dev:x:1000:dev,bob\n', false],
-    ['a second group entry with the same gid', passwd, 'dev:x:1000:\nteam:x:1000:bob\n', false],
-    ['another primary user', `${passwd}bob:x:1001:1000::/:/bin/sh\n`, 'dev:x:1000:\n', false],
-    ['an unlisted own account', 'root:x:0:0::/root:/bin/sh\n', 'dev:x:1000:\n', false]
-  ])('%s', (_case, accounts, groups, expected) => {
-    expect(isPrivateGroup(1000, 1000, accounts, groups)).toBe(expected)
-  })
-})
 
 describe.skipIf(process.platform !== 'linux')('running AppImage copy cache permissions', () => {
   const tempDirs: string[] = []

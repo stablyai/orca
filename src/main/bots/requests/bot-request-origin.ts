@@ -1,5 +1,5 @@
 // What started a bot request that no bot or chat vouches for: an event, or a command that named itself.
-import type { AutomationTriggeredBy } from '../../../shared/bots/bot-acts-for'
+import type { AutomationTriggeredBy } from '../../../shared/bots/access/bot-acts-for'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../../automations/automation-event-prompt'
 
 /** 'Slack message from "Carol" in "#orca"', from the host's record of the event; names are quoted

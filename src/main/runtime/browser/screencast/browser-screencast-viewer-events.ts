@@ -59,7 +59,7 @@ export function startScreencastViewerEvents(
   }
   if (params.agentCursor === 1) {
     stops.push(
-      browserManager.watchAgentCursor(page.browserPageId, (point) =>
+      browserManager.control.watchAgentCursor(page.browserPageId, (point) =>
         emit({ type: 'agentCursor', ...point })
       )
     )

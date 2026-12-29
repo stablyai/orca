@@ -13,6 +13,10 @@ import {
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
 import {
+  wslMoveOutsideFolders,
+  type WslMoveRepoFolderFields
+} from '../../../../shared/wsl-move/wsl-move-repo-folders'
+import {
   toWslDistroUncPath,
   type WslMappedDrive
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
@@ -36,7 +40,8 @@ export type WslBridgeMovePromptInput = {
   /** Main's per-distro records arrived; until then a "Not now" may not be read yet. */
   recordsLoaded: boolean
   records: Readonly<Record<string, WslMoveOrchestratorRecord>>
-  repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
+  repos: readonly (Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'> &
+    WslMoveRepoFolderFields)[]
   folders: readonly Pick<
     FolderWorkspace,
     'id' | 'folderPath' | 'connectionId' | 'executionHostId'
@@ -46,6 +51,10 @@ export type WslBridgeMovePromptInput = {
   /** Keys (see `wslMoveOrchestratorDistroKey`) of distros whose project the user opened this session. */
   openedDistros: ReadonlySet<string>
   now: number
+  /** The drives its projects' folders sit on that map into a distro. */
+  mappedDrives?: readonly WslMappedDrive[]
+  /** By repo id, the distro whose Git makes a drive-letter project's worktrees. */
+  gitDistros?: ReadonlyMap<string, string>
 }
 
 export type WslBridgeMovePrompt = { distro: string; projects: number }
@@ -61,7 +70,7 @@ export function wslBridgeChoiceRecorded(
     : state.kind === 'parked' && state.cause === 'not-asked'
 }
 
-/** Only a distro with no move state, or whose "Not now" lapsed, is asked. */
+/** Only a distro with no move state, whose host couldn't be set up, or whose "Not now" lapsed, is asked. */
 function recordAllowsPrompt(record: WslMoveOrchestratorRecord | undefined, now: number): boolean {
   // The answer outlives the state (a Restore leaves it pending): honour it first.
   const answer = record ? wslMoveOrchestratorAnswerOf(record) : undefined
@@ -70,6 +79,10 @@ function recordAllowsPrompt(record: WslMoveOrchestratorRecord | undefined, now: 
   }
   const state = record?.state
   if (!state || state.kind === 'idle' || state.kind === 'pending') {
+    return true
+  }
+  // The host couldn't be set up: a distro without one has no host row to explain it.
+  if (state.kind === 'backoff' && state.hostSetup) {
     return true
   }
   // Every other state is a choice, a move under way, or something the host row explains.
@@ -120,14 +133,16 @@ export function wslBridgeDistroProjects(
 /**
  * The distro's bridge projects a move would take. Like the planner, it leaves out a repo whose
  * folder is already a different project on the distro's host (`hostIds`, as this window lists that
- * host's rows) or that another project of the move names first: the move never takes those.
+ * host's rows), that another project of the move names first, or that has folders outside the
+ * distro: the move never takes those.
  */
 export function wslBridgeMovableProjectCount(
   bridgeCatalog: WslBridgeCatalog,
   distro: string,
   hostIds: ReadonlySet<string>,
   /** Drives mapped into a distro: a project saved under one counts by its share path. */
-  mappedDrives: readonly WslMappedDrive[] = []
+  mappedDrives: readonly WslMappedDrive[] = [],
+  gitDistros?: ReadonlyMap<string, string>
 ): number {
   const catalog: WslBridgeCatalog =
     mappedDrives.length === 0
@@ -163,6 +178,15 @@ export function wslBridgeMovableProjectCount(
         !heldIds.has(id)
     )
   )
+  for (const repo of bridgeCatalog.repos) {
+    if (
+      movable.has(repo.id) &&
+      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+      wslMoveOutsideFolders(repo, distro, mappedDrives, gitDistros?.get(repo.id))
+    ) {
+      movable.delete(repo.id)
+    }
+  }
   const conflicts = wslMoveHostPathConflicts(
     catalog.repos.filter(
       (repo) => movable.has(repo.id) && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
@@ -201,7 +225,13 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
         .filter((status) => wslMoveOrchestratorDistroKey(status.distro) === key)
         .map((status) => toRuntimeExecutionHostId(status.environmentId))
     )
-    const projects = wslBridgeMovableProjectCount(input, distro, hostIds)
+    const projects = wslBridgeMovableProjectCount(
+      input,
+      distro,
+      hostIds,
+      input.mappedDrives,
+      input.gitDistros
+    )
     if (projects > 0) {
       prompts.push({ distro, projects })
     }

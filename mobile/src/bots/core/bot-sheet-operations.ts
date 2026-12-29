@@ -2,7 +2,7 @@ import * as z from 'zod'
 import {
   BotActivityViewSchema,
   type BotActivityView
-} from '../../../../src/shared/bots/bot-activity-schema'
+} from '../../../../src/shared/bots/work/bot-activity-schema'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { phoneBotReply, type PhoneBot } from './host-bots-operations'
@@ -18,6 +18,17 @@ export const botUpdate = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('sheet-bot-updated', phoneBotReply)
+  })
+)
+
+/** A teammate's change to one place the shared bot is in. */
+export const botConnectionSet = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.connection.set',
+    method: 'bots.connection.set',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('bot-connection-set', phoneBotReply)
   })
 )
 

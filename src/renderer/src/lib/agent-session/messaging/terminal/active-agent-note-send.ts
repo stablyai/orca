@@ -1,4 +1,3 @@
-import type { RuntimeTerminalWait } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store/index'
@@ -111,7 +110,7 @@ async function sendNotesToActiveAgentSessionInternal({
     )
   }
   try {
-    const { wait } = await callRuntimeRpc<{ wait: RuntimeTerminalWait }>(
+    const { wait } = await callRuntimeRpc(
       runtimeTarget,
       'terminal.wait',
       { terminal: terminal.handle, for: 'tui-idle', timeoutMs: effectiveTimeoutMs },

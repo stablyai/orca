@@ -54,10 +54,12 @@ export type LayoutFrameSlices = Pick<
   | 'layoutByWorktree'
   | 'openFiles'
   | 'editorDrafts'
+  | 'strandedEditorDrafts'
   | 'markdownFrontmatterVisible'
   | 'activeFileIdByWorktree'
   | 'browserTabsByWorktree'
   | 'browserPagesByWorkspace'
+  | 'browserAnnotationsByPageId'
   | 'remoteBrowserPageHandlesByPageId'
   | 'activeBrowserTabIdByWorktree'
   | 'activeTabTypeByWorktree'
@@ -149,7 +151,9 @@ function buildLayoutFrameSlicesTitledBy(
   const workspaceKeys = new Set(Object.keys(layouts))
 
   // Restore resets agent titles because a prior session's agents have exited; a live one has not.
-  const rows = buildWorkspaceTerminalRowPlan(session, workspaceKeys, liveTitles)
+  const rows = buildWorkspaceTerminalRowPlan(session, workspaceKeys, {
+    liveTitleTabIds: liveTitles
+  })
   const terminalLayoutsByTabId = buildWorkspaceTerminalLayoutPlan({
     ownershipTransfersByTabId: new Map(),
     ownershipTransferTabIds: new Set(),
@@ -215,10 +219,12 @@ function buildLayoutFrameSlicesTitledBy(
     groupsByWorktree: withShownTabs(editorTabs.groupsByWorktree),
     openFiles,
     editorDrafts: editor.state.editorDrafts,
+    strandedEditorDrafts: editor.state.strandedEditorDrafts,
     markdownFrontmatterVisible: editor.state.markdownFrontmatterVisible,
     activeFileIdByWorktree: editor.state.activeFileIdByWorktree,
     browserTabsByWorktree: browser.browserTabsByWorktree,
     browserPagesByWorkspace: browser.browserPagesByWorkspace,
+    browserAnnotationsByPageId: browser.browserAnnotationsByPageId,
     remoteBrowserPageHandlesByPageId: browser.remoteBrowserPageHandlesByPageId,
     activeBrowserTabIdByWorktree: browser.activeBrowserTabIdByWorktree,
     activeTabTypeByWorktree: browser.activeTabTypeByWorktree

@@ -1,4 +1,4 @@
-import type { SharedBotHostView } from '../../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { setProjectsHiddenHosts } from '../../../../../shared/project/catalog/hidden-projects'
 

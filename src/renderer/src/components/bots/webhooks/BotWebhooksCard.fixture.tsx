@@ -2,7 +2,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { WebhookCallRow } from '../../../../../shared/rpc-contract/webhooks-params'
-import { openBotConnectorPage } from '../connectors/bot-connector-page'
+import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import {
   clickWhenShown,
   empty,

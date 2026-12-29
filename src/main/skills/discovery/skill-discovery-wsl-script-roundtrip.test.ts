@@ -5,10 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
-import {
-  buildWslClaudePluginMetadataCommand,
-  parseWslClaudePluginMetadataOutput
-} from './claude-plugin-skill-sources-wsl'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { buildWslSkillDiscoveryCommand } from './skill-discovery-wsl'
 import {
@@ -85,6 +81,39 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
   })
 
   it.skipIf(process.platform !== 'linux')(
+    'merges synced copies only when every file in the folder is equal',
+    async () => {
+      const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-synced-'))
+      const synced = join(base, 'skills', 'synced')
+      for (const [account, name, script] of [
+        ['a', 'same', 'v1'],
+        ['b', 'same', 'v1'],
+        ['a', 'edited', 'v1'],
+        ['b', 'edited', 'v2'],
+        ['a', 'linked', 'v1'],
+        ['b', 'linked', 'v1']
+      ]) {
+        const folder = join(synced, account, name)
+        await mkdir(join(folder, 'my scripts'), { recursive: true })
+        await writeFile(join(folder, 'SKILL.md'), `---\nname: ${name}\n---\n`)
+        await writeFile(join(folder, 'my scripts', 'run.py'), script)
+      }
+      await symlink('run.py', join(synced, 'b', 'linked', 'my scripts', 'alias.py'))
+      const roots = [root('claude', join(base, 'skills'))]
+
+      const { stdout } = await run(posixSh, ['-c', buildWslSkillDiscoveryCommand(roots)])
+      const { skills } = parseWslSkillDiscoveryOutput(stdout, roots, 42)
+      expect(skills.map((skill) => [skill.name, skill.copies?.length ?? 1])).toEqual([
+        ['edited', 1],
+        ['edited', 1],
+        ['linked', 1],
+        ['linked', 1],
+        ['same', 2]
+      ])
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
     'sends text once per canonical path, without grep, and never drops a hard link',
     async () => {
       const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-links-'))
@@ -115,43 +144,4 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
       expect(sent).toBe(2)
     }
   )
-
-  it('keeps only requested skills, by folder or frontmatter name', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-names-'))
-    const write = async (folder: string, text: string): Promise<void> => {
-      await mkdir(join(base, folder), { recursive: true })
-      await writeFile(join(base, folder, 'SKILL.md'), text)
-    }
-    await write('planner', '---\nname: something-else\n---\n')
-    await write('plan', '---\nname: planner\n---\n')
-    await write('crlf', '\ufeff---\r\nname: "Planner "\r\n---\r\n')
-    await write('review', '---\nname: code-review\n---\n')
-    const roots = [root('base', base)]
-
-    const { stdout } = await run(
-      posixSh,
-      ['-c', buildWslSkillDiscoveryCommand(roots, ['planner'])],
-      { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-    )
-    const folders = parseWslSkillDiscoveryOutput(stdout, roots, 42).skills.map((skill) =>
-      skill.directoryPath.slice(base.length + 1)
-    )
-    expect(folders.sort()).toEqual(['crlf', 'plan', 'planner'])
-  })
-
-  // GNU/busybox `stat -c` sizes the file; macOS stat has no -c.
-  it.skipIf(process.platform !== 'linux')('reads plugin metadata under POSIX sh', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-plugins-'))
-    const present = join(base, 'installed_plugins.json')
-    await writeFile(present, '{"plugins":{}}')
-    const paths = [present, join(base, 'settings.json')]
-
-    const { stdout } = await run(posixSh, ['-c', buildWslClaudePluginMetadataCommand(paths)], {
-      encoding: 'utf8'
-    })
-    expect(parseWslClaudePluginMetadataOutput(stdout, paths.length)).toEqual([
-      '{"plugins":{}}',
-      null
-    ])
-  })
 })

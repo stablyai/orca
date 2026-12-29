@@ -21,6 +21,7 @@ import {
   requestKindSchema,
   workspaceSourceSchema
 } from './telemetry-property-schemas'
+import { animationOffloadStateSchema } from './telemetry-animation-offload-event-schemas'
 import {
   agentHookProfileSchema,
   agentHookSetupSchema,
@@ -29,16 +30,72 @@ import {
   agentHookSurfaceSchema
 } from './telemetry-agent-hook-event-schemas'
 import { workspaceCreatedTimingProperties } from './telemetry-workspace-create-schemas'
+import { openPerformanceSummarySchema } from './telemetry-open-performance-schemas'
 
 // Cohort signal (repo count at emit time); `.optional()` lets a fail-soft `undefined` validate.
 export const nthRepoAddedSchema = lazyZodSchema(() => z.number().int().nonnegative().optional())
 
 export const signingProviderSchema = lazyZodSchema(() => z.enum(['signpath', 'azure', 'unsigned']))
 
+const LINUX_PACKAGE_TYPES = ['appimage', 'deb', 'rpm', 'unusable'] as const
+export type LinuxPackageTypeTelemetry = (typeof LINUX_PACKAGE_TYPES)[number]
+const linuxPackageTypeSchema = lazyZodSchema(() => z.enum(LINUX_PACKAGE_TYPES))
+
+export const LINUX_DIRECT_DISTRO_IDS = [
+  'ubuntu',
+  'debian',
+  'fedora',
+  'arch',
+  'omarchy',
+  'cachyos',
+  'endeavouros',
+  'manjaro',
+  'linuxmint',
+  'pop',
+  'zorin',
+  'elementary',
+  'kali',
+  'nixos',
+  'opensuse-tumbleweed',
+  'opensuse-leap',
+  'rhel',
+  'centos',
+  'rocky',
+  'almalinux',
+  'nobara',
+  'bazzite',
+  'amzn',
+  'gentoo',
+  'void',
+  'alpine'
+] as const
+const LINUX_DISTRO_IDS = [
+  ...LINUX_DIRECT_DISTRO_IDS,
+  'other_debian',
+  'other_rhel',
+  'other_suse',
+  'other_arch',
+  'unlisted',
+  'unreadable'
+] as const
+export type LinuxDistroId = (typeof LINUX_DISTRO_IDS)[number]
+const linuxDistroIdSchema = lazyZodSchema(() => z.enum(LINUX_DISTRO_IDS))
+
 const activityBarPositionSchema = lazyZodSchema(() => z.enum(['top', 'side']))
 
 export const activityBarPositionChangedSchema = lazyZodSchema(() =>
   z.object({ position: activityBarPositionSchema }).strict()
+)
+
+export const USAGE_MACHINE_SWITCH_OUTCOMES = [
+  'retained',
+  'detached',
+  'closed',
+  'collapsed'
+] as const
+
+export const usageMachineSwitchOutcomeSchema = lazyZodSchema(() =>
+  z.object({ outcome: z.enum(USAGE_MACHINE_SWITCH_OUTCOMES) }).strict()
 )
 
 export const appOpenedSchema = lazyZodSchema(() =>
@@ -48,12 +105,18 @@ export const appOpenedSchema = lazyZodSchema(() =>
       activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
+      animation_offload: animationOffloadStateSchema.optional(),
       automatic_account_switching: z.boolean().optional(),
       signing_provider: signingProviderSchema.optional(),
+      linux_package_type: linuxPackageTypeSchema.optional(),
+      linux_distro_id: linuxDistroIdSchema.optional(),
+      linux_repo_configured: z.boolean().optional(),
       // App rail adoption at launch, whichever way a profile turned it on.
       app_rail_enabled: z.boolean().optional(),
       activity_center_enabled: z.boolean().optional(),
       app_rail_auto_hide: z.boolean().optional(),
+      slack_question_cards_enabled: z.boolean().optional(),
+      bot_workspace_cleanup_enabled: z.boolean().optional(),
       hook_profile: agentHookProfileSchema.optional(),
       hooks: agentHookStateSchema.optional(),
       surface: agentHookSurfaceSchema.optional(),
@@ -83,9 +146,10 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const appLaunchEventSchemas = {
+export const appEventSchemas = {
   app_opened: appOpenedSchema,
-  main_window_launch_failed: mainWindowLaunchFailedSchema
+  main_window_launch_failed: mainWindowLaunchFailedSchema,
+  open_performance_summary: openPerformanceSummarySchema
 } as const
 
 export const featureInteractionIdSchema = lazyZodSchema(() => z.enum(FEATURE_INTERACTION_IDS))
@@ -218,4 +282,11 @@ export const agentErrorSchema = lazyZodSchema(() =>
       nth_repo_added: nthRepoAddedSchema
     })
     .strict()
+)
+
+export const TERMINAL_AGENT_WAKE_RESULTS = ['resumed', 'shell_agent_ended', 'shell_other'] as const
+export type TerminalAgentWakeResult = (typeof TERMINAL_AGENT_WAKE_RESULTS)[number]
+
+export const terminalAgentWakeOutcomeSchema = lazyZodSchema(() =>
+  z.object({ result: z.enum(TERMINAL_AGENT_WAKE_RESULTS), agent_kind: agentKindSchema }).strict()
 )

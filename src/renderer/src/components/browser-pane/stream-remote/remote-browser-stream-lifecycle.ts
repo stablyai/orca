@@ -219,10 +219,8 @@ export class RemoteBrowserStreamLifecycle {
     await assertRemoteBrowserScreencastSupported({
       environmentId: target.environmentId,
       supportsScreencast: deps.supportsScreencast,
-      callRpc: passive
-        ? (target, method, params, options) =>
-            deps.callRpc(target, method, params, { ...options, wake: false })
-        : deps.callRpc
+      callRpc: (target, method, params, options) =>
+        deps.callRpc(target, method, params, passive ? { ...options, wake: false } : options)
     })
     if (!tokens.isCurrent(operationToken)) {
       return null

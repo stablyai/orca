@@ -4,7 +4,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { botWorkerChatMap } from '../../../src/shared/bots/bot-group-items-scope'
+import { botWorkerChatMap } from '../../../src/shared/bots/groups/bot-group-items-scope'
 import {
   botItemInChats,
   botItemsByDispatch,
@@ -14,9 +14,9 @@ import {
   groupBotsItems,
   isBotItemUnseen
 } from '../../../src/shared/bots/bot-item-groups'
-import { mergeBotItemsByUid } from '../../../src/shared/bots/bot-item-merge'
-import type { BotItem } from '../../../src/shared/bots/bot-items'
-import { botGroupHostMemberBots } from '../../../src/shared/bots/bot-group-roster'
+import { mergeBotItemsByUid } from '../../../src/shared/bots/items/bot-item-merge'
+import type { BotItem } from '../../../src/shared/bots/items/bot-items'
+import { botGroupHostMemberBots } from '../../../src/shared/bots/groups/bot-group-roster'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botActivityRead, type SheetActivity } from './core/bot-sheet-operations'

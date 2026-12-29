@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { lstatBigInt, realpath } from '../../filesystem/asar-transparent-fs'
 import { toHostRemovalPath } from '../../filesystem/host-tree-removal'
-import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
 
 export type VerifiedDirectoryStep = {
   path: string

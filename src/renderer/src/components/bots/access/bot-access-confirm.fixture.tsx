@@ -5,7 +5,7 @@ import { PortalContainerContext } from '../../ui/portal-container-context'
 import { Button } from '../../ui/button'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotAccessConnector } from '../../../../../shared/bots/bot-access-reach'
+import type { BotAccessConnector } from '../../../../../shared/bots/access/bot-access-reach'
 import { base, stub } from '../connectors/bot-connectors-host-fixture'
 import { useConfirmBotAccess, type BotAccessConfirm } from './bot-access-confirm'
 
@@ -27,6 +27,7 @@ const PLACES: Record<BotAccessConnector, { connector: string; workspace: string 
   github: { connector: 'GitHub', workspace: null },
   linear: { connector: 'Linear', workspace: 'Acme' },
   discord: { connector: 'Discord', workspace: 'Northstar Labs' },
+  teams: { connector: 'Microsoft Teams', workspace: 'acme.example' },
   telegram: { connector: 'Telegram', workspace: '@scout_a8f29c10fe_bot' },
   lark: { connector: 'Feishu', workspace: 'Northstar Labs' }
 }

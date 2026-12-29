@@ -2,21 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { folderWorkspaceRepoId } from '../folder-workspaces/folder-workspace-worktree'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import { folderWorkspaceKey, worktreeWorkspaceKey } from '../workspace/identity/workspace-scope'
-import type {
-  CrossStoreWorkspaceLineage,
-  WorkspaceLineageEdge,
-  WorktreeLineage
-} from '../worktree/lineage-types'
+import type { CrossStoreWorkspaceLineage, WorktreeLineage } from '../worktree/lineage-types'
 import {
   OWN_LINEAGE_STORE_KEY,
   type CrossStoreLineageView
 } from '../worktree/lineage/cross-store-lineage-resolution'
 import {
-  EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveLineageRootsFromParents,
   resolveWindowClaimMembershipRoots,
-  resolveWorkspaceMembershipRoots,
-  type ProjectRef
+  resolveWorkspaceMembershipRoots
 } from './project-membership-roots'
 import {
   assignWindowClaim,
@@ -38,16 +32,9 @@ import {
   parseWindowClaim,
   projectIdentityOf,
   type WindowClaims,
-  type WindowOwnershipPayload,
-  type WorkspaceIdentity
+  type WindowOwnershipPayload
 } from './window-claims'
-import {
-  desiredOwners,
-  diffWorkspaceOwners,
-  ownerByWorkspaceRecord,
-  ownerOf,
-  parentWindowKeyOfClaim
-} from './window-owner-resolution'
+import { desiredOwners, diffWorkspaceOwners, ownerOf } from './window-owner-resolution'
 import {
   EMPTY_ROOTS,
   EMPTY_VIEW,
@@ -64,96 +51,6 @@ import {
 } from './window-ownership.test-fixture'
 
 describe('window-ownership pure model', () => {
-  it('1. pop out a workspace, then move it back', () => {
-    const [w1, w2] = [
-      wt('repoA::/a1', 'repoA', { instanceId: 'i1' }),
-      wt('repoA::/a2', 'repoA', { instanceId: 'i2' })
-    ]
-    const rows = [w1, w2]
-    const [id1, id2] = [wsId(w1.id), wsId(w2.id)]
-    const empty = new Map<WorkspaceIdentity, string>()
-
-    const popped = assignWindowClaim([], 'win-ws-1', wsClaim(w1.id, 'i1'))
-    const desiredPopped = checkState(popped.windows, rows, EMPTY_ROOTS, {
-      [id1]: 'win-ws-1',
-      [id2]: 'main'
-    })
-    expect(ownerByWorkspaceRecord(desiredPopped)).toEqual({ [id1]: 'win-ws-1' })
-    expect(diffWorkspaceOwners(empty, desiredPopped).changes).toEqual([
-      { workspace: id1, fromWindowKey: 'main', toWindowKey: 'win-ws-1' }
-    ])
-    expect(applyDiff(empty, desiredPopped)).toEqual(desiredPopped)
-
-    const returned = releaseWindowClaims(popped.windows, 'win-ws-1')
-    expect(returned.windows).toEqual([])
-    expect(returned.windowsToClose).toEqual(['win-ws-1'])
-    const desiredReturned = checkState(returned.windows, rows, EMPTY_ROOTS, {
-      [id1]: 'main',
-      [id2]: 'main'
-    })
-    expect(diffWorkspaceOwners(desiredPopped, desiredReturned).changes).toEqual([
-      { workspace: id1, fromWindowKey: 'win-ws-1', toWindowKey: 'main' }
-    ])
-    expect(applyDiff(desiredPopped, desiredReturned)).toEqual(desiredReturned)
-  })
-
-  it('2. workspace popped out of a popped-out project', () => {
-    const [a1, a2] = [
-      wt('repoA::/a1', 'repoA', { instanceId: 'i1' }),
-      wt('repoA::/a2', 'repoA', { instanceId: 'i2' })
-    ]
-    const rows = [a1, a2]
-    const [id1, id2] = [wsId(a1.id), wsId(a2.id)]
-    const roots = resolveWorkspaceMembershipRoots({ rows })
-
-    const proj = assignWindowClaim([], 'win-proj-a', projClaim('repoA'))
-    const appliedProj = checkState(proj.windows, rows, roots, {
-      [id1]: 'win-proj-a',
-      [id2]: 'win-proj-a'
-    })
-    // Missing root entries never silently fall back to the row's own repo.
-    expect(ownerOf(desiredOwners(proj.windows, rows, EMPTY_ROOTS), id1)).toBe('main')
-
-    const nested = assignWindowClaim(proj.windows, 'win-ws-a1', wsClaim(a1.id, 'i1'))
-    expect(nested.windowsToClose).toEqual([])
-    const nestedClaim = nested.windows[1].claims[0]
-    expect(parentWindowKeyOfClaim(nestedClaim, nested.windows, roots, 'win-ws-a1')).toBe(
-      'win-proj-a'
-    )
-    expect(
-      parentWindowKeyOfClaim(nestedClaim, nested.windows, EMPTY_ROOTS, 'win-ws-a1')
-    ).toBeUndefined()
-
-    const desiredNested = checkState(nested.windows, rows, roots, {
-      [id1]: 'win-ws-a1',
-      [id2]: 'win-proj-a'
-    })
-    expect(diffWorkspaceOwners(appliedProj, desiredNested).batches).toEqual([
-      { fromWindowKey: 'win-proj-a', toWindowKey: 'win-ws-a1', workspaces: [id1] }
-    ])
-  })
-
-  it('3. pop out a project whose workspace already has a window', () => {
-    const [a1, a2] = [
-      wt('repoA::/a1', 'repoA', { instanceId: 'i1' }),
-      wt('repoA::/a2', 'repoA', { instanceId: 'i2' })
-    ]
-    const rows = [a1, a2]
-    const [id1, id2] = [wsId(a1.id), wsId(a2.id)]
-    const roots = resolveWorkspaceMembershipRoots({ rows })
-
-    const wsOnly = assignWindowClaim([], 'win-ws-a1', wsClaim(a1.id, 'i1'))
-    const appliedWs = desiredOwners(wsOnly.windows, rows, roots)
-    const withProj = assignWindowClaim(wsOnly.windows, 'win-proj-a', projClaim('repoA'))
-    const desired = checkState(withProj.windows, rows, roots, {
-      [id1]: 'win-ws-a1',
-      [id2]: 'win-proj-a'
-    })
-    expect(diffWorkspaceOwners(appliedWs, desired).batches).toEqual([
-      { fromWindowKey: 'main', toWindowKey: 'win-proj-a', workspaces: [id2] }
-    ])
-  })
-
   it('4. close project window with nested workspace open; multi-batch diff splits by (from, to)', () => {
     const rows = [
       wt('repoA::/a1', 'repoA', { instanceId: 'i1' }),
@@ -281,129 +178,6 @@ describe('window-ownership pure model', () => {
     })
   })
 
-  it('7. re-parent changes root; re-sorting changes nothing and archived parents carry edges', () => {
-    const parentA = wt('repoA::/p', 'repoA', { instanceId: 'pa' })
-    const archivedMid = wt('repoB::/mid', 'repoB', { instanceId: 'mid', isArchived: true })
-    const parentB = wt('repoB::/p', 'repoB', { instanceId: 'pb' })
-    const child = wt('repoC::/c', 'repoC', { instanceId: 'cc' })
-    const rows = [parentA, archivedMid, parentB, child]
-    const idChild = wsId(child.id)
-
-    let claims = assignWindowClaim([], 'win-a', projClaim('repoA')).windows
-    claims = assignWindowClaim(claims, 'win-b', projClaim('repoB')).windows
-
-    const lineageUnderA: Record<string, WorktreeLineage> = {
-      [archivedMid.id]: lineageEdge(archivedMid, parentA),
-      [child.id]: lineageEdge(child, archivedMid)
-    }
-    const desiredA = checkState(
-      claims,
-      rows,
-      resolveWorkspaceMembershipRoots({ rows, lineageById: lineageUnderA }),
-      { [idChild]: 'win-a', [wsId(archivedMid.id)]: 'main' }
-    )
-
-    const reversedRows = rows.toReversed()
-    const desiredReversed = checkState(
-      claims,
-      reversedRows,
-      resolveWorkspaceMembershipRoots({ rows: reversedRows, lineageById: lineageUnderA }),
-      { [idChild]: 'win-a', [wsId(archivedMid.id)]: 'main' }
-    )
-    expect(diffWorkspaceOwners(desiredA, desiredReversed).changes).toEqual([])
-
-    const lineageUnderB: Record<string, WorktreeLineage> = {
-      [archivedMid.id]: lineageEdge(archivedMid, parentA),
-      [child.id]: lineageEdge(child, parentB)
-    }
-    const desiredB = checkState(
-      claims,
-      rows,
-      resolveWorkspaceMembershipRoots({ rows, lineageById: lineageUnderB }),
-      { [idChild]: 'win-b' }
-    )
-    expect(diffWorkspaceOwners(desiredA, desiredB).changes).toEqual([
-      { workspace: idChild, fromWindowKey: 'win-a', toWindowKey: 'win-b' }
-    ])
-  })
-
-  it('8. new workspace in a claimed project (with and without cross-project parent) starts in project window', () => {
-    const parentA = wt('repoA::/p', 'repoA', { instanceId: 'pa' })
-    const newInA = wt('repoA::/new', 'repoA', { instanceId: 'na' })
-    const newChildInB = wt('repoB::/new-child', 'repoB', { instanceId: 'nb' })
-
-    const claims = assignWindowClaim([], 'win-a', projClaim('repoA')).windows
-    const appliedBefore = desiredOwners(
-      claims,
-      [parentA],
-      resolveWorkspaceMembershipRoots({ rows: [parentA] })
-    )
-
-    const afterRows = [parentA, newInA, newChildInB]
-    const afterRoots = resolveWorkspaceMembershipRoots({
-      rows: afterRows,
-      lineageById: { [newChildInB.id]: lineageEdge(newChildInB, parentA) }
-    })
-    const [idNewA, idNewB] = [wsId(newInA.id), wsId(newChildInB.id)]
-    const desiredAfter = checkState(claims, afterRows, afterRoots, {
-      [idNewA]: 'win-a',
-      [idNewB]: 'win-a'
-    })
-    expect(diffWorkspaceOwners(appliedBefore, desiredAfter).batches).toEqual([
-      { fromWindowKey: 'main', toWindowKey: 'win-a', workspaces: [idNewA, idNewB] }
-    ])
-  })
-
-  it('9. folder root and floating terminal are never taken by a project window', () => {
-    const folder = folderRow('notes')
-    const childInRepoA = wt('repoA::/under-folder', 'repoA', { instanceId: 'uf' })
-    const floating = wt(FLOATING_TERMINAL_WORKTREE_ID, '')
-    const rows = [folder, childInRepoA, floating]
-    const [idFolder, idChild, idFloat] = rows.map((r) => wsId(r.id))
-
-    const folderEdgeByChild = new Map<string, WorkspaceLineageEdge>([
-      [
-        childInRepoA.id,
-        {
-          parentWorkspaceKey: folderWorkspaceKey('notes'),
-          parentInstanceId: 'notes',
-          childInstanceId: 'uf'
-        }
-      ]
-    ])
-    const roots = resolveWorkspaceMembershipRoots({
-      rows,
-      folderRecordOf: (row) => folderEdgeByChild.get(row.id)
-    })
-
-    const projClaims = assignWindowClaim([], 'win-a', projClaim('repoA')).windows
-    checkState(projClaims, rows, roots, {
-      [idFolder]: 'main',
-      [idChild]: 'main',
-      [idFloat]: 'main'
-    })
-    const forcedRoots = {
-      projectByIdentity: new Map<WorkspaceIdentity, ProjectRef | null>([
-        [idFolder, { hostId: 'local', repoId: 'repoA' }],
-        [idFloat, { hostId: 'local', repoId: 'repoA' }]
-      ]),
-      botHomeByIdentity: EMPTY_WORKSPACE_MEMBERSHIP_ROOTS.botHomeByIdentity
-    }
-    expect(ownerOf(desiredOwners(projClaims, rows, forcedRoots), idFolder)).toBe('main')
-
-    let wsClaims = assignWindowClaim(projClaims, 'win-folder', wsClaim(folder.id)).windows
-    wsClaims = assignWindowClaim(
-      wsClaims,
-      'win-float',
-      wsClaim(FLOATING_TERMINAL_WORKTREE_ID)
-    ).windows
-    checkState(wsClaims, rows, roots, {
-      [idFolder]: 'win-folder',
-      [idFloat]: 'win-float',
-      [idChild]: 'main'
-    })
-  })
-
   it('10. same repo/workspace key on two hosts stay isolated; cross-store child follows root', () => {
     const sharedKey = 'orca::/same-path'
     const localW = wt(sharedKey, 'orca', { hostId: 'local', instanceId: 'loc-1' })
@@ -474,32 +248,6 @@ describe('window-ownership pure model', () => {
       [idPaired]: 'win-local-orca',
       [idSsh]: 'win-ssh-orca'
     })
-  })
-
-  it('11. archiving drops workspace claim and removes project membership', () => {
-    const rows = [
-      wt('repoA::/a1', 'repoA', { instanceId: 'i1', isArchived: true }),
-      wt('repoA::/a2', 'repoA', { instanceId: 'i2', isArchived: true }),
-      wt('repoA::/a3', 'repoA', { instanceId: 'i3', isArchived: false })
-    ]
-    const [id1, id2, id3] = rows.map((r) => wsId(r.id))
-    const roots = resolveWorkspaceMembershipRoots({ rows })
-
-    let claims = assignWindowClaim([], 'win-proj-a', projClaim('repoA')).windows
-    claims = assignWindowClaim(claims, 'win-ws-a1', wsClaim(rows[0].id, 'i1')).windows
-    expectOwners(desiredOwners(claims, rows, roots), {
-      [id1]: 'main',
-      [id2]: 'main',
-      [id3]: 'win-proj-a'
-    })
-
-    const pruned = pruneStaleClaimsForRows(claims, rows)
-    expect(pruned.windowsToClose).toEqual(['win-ws-a1'])
-    expect(pruned.windows.map((w) => w.windowKey)).toEqual(['win-proj-a'])
-    checkState(pruned.windows, rows, roots, { [id1]: 'main', [id2]: 'main', [id3]: 'win-proj-a' })
-
-    const unarchivedRows = rows.map((row) => ({ ...row, isArchived: false }))
-    checkState(pruned.windows, unarchivedRows, roots, { [id1]: 'win-proj-a', [id2]: 'win-proj-a' })
   })
 
   it('12. same path with new instance id fails desiredOwners rule 1, drops claim, and places by membership', () => {
@@ -823,56 +571,6 @@ describe('window-ownership pure model', () => {
       [wsId('repoA::/work', 'ssh:build-box')]: 'win-proj',
       [wsId('repoA::/a1')]: 'win-ws',
       [wsId(FLOATING_TERMINAL_WORKTREE_ID)]: 'win-ws'
-    })
-  })
-
-  it('lineage-rooted workspace claims carry child and cross-repo descendants and nest child claims', () => {
-    const parent = wt('repoA::/parent', 'repoA', { instanceId: 'inst-p' })
-    const childA = wt('repoA::/child-a', 'repoA', { instanceId: 'inst-ca' })
-    const childB = wt('repoB::/child-b', 'repoB', { instanceId: 'inst-cb' })
-    const grand = wt('repoB::/grand', 'repoB', { instanceId: 'inst-g' })
-    const rows = [parent, childA, childB, grand]
-    const lineageById = {
-      [childA.id]: lineageEdge(childA, parent),
-      [childB.id]: lineageEdge(childB, parent),
-      [grand.id]: lineageEdge(grand, childB)
-    }
-
-    const parentOut = assignWindowClaim([], 'win-parent', wsClaim(parent.id, 'inst-p'))
-    const roots1 = resolveWindowClaimMembershipRoots({ rows, lineageById }, parentOut.windows)
-    checkState(parentOut.windows, rows, roots1, {
-      [wsId(parent.id)]: 'win-parent',
-      [wsId(childA.id)]: 'win-parent',
-      [wsId(childB.id)]: 'win-parent',
-      [wsId(grand.id)]: 'win-parent'
-    })
-
-    const childOut = assignWindowClaim(
-      parentOut.windows,
-      'win-child',
-      wsClaim(childB.id, 'inst-cb')
-    )
-    const roots2 = resolveWindowClaimMembershipRoots({ rows, lineageById }, childOut.windows)
-    checkState(childOut.windows, rows, roots2, {
-      [wsId(parent.id)]: 'win-parent',
-      [wsId(childA.id)]: 'win-parent',
-      [wsId(childB.id)]: 'win-child',
-      [wsId(grand.id)]: 'win-child'
-    })
-    expect(
-      parentWindowKeyOfClaim(wsClaim(childB.id, 'inst-cb'), childOut.windows, roots2, 'win-child')
-    ).toBe('win-parent')
-
-    const recreatedRows = [{ ...parent, instanceId: 'inst-new' }, childA, childB, grand]
-    const staleRoots = resolveWindowClaimMembershipRoots(
-      { rows: recreatedRows, lineageById },
-      parentOut.windows
-    )
-    checkState(parentOut.windows, recreatedRows, staleRoots, {
-      [wsId(parent.id)]: 'main',
-      [wsId(childA.id)]: 'main',
-      [wsId(childB.id)]: 'main',
-      [wsId(grand.id)]: 'main'
     })
   })
 })

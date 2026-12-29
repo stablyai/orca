@@ -14,7 +14,7 @@ import {
   larkPeopleFound,
   telegramPeopleFound,
   type BotPeopleFound
-} from '../../../../src/shared/bots/bot-people-found'
+} from '../../../../src/shared/bots/access/bot-people-found'
 import type { BotSlackResult } from '../../../../src/shared/connector-bot-slack-contract'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../src/shared/connectors/connector-cloud-contract'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -144,7 +144,12 @@ export function chatAppConnectors({
         ...find((host, query) =>
           found(
             slackCall(
-              () => telegramPeopleRead.request(hostReadClient(host), { telegramBotId, query }),
+              () =>
+                telegramPeopleRead.request(hostReadClient(host), {
+                  telegramBotId,
+                  query,
+                  apps: true
+                }),
               telegramPeopleRead.interpret
             ),
             telegramPeopleFound

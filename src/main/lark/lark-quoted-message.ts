@@ -1,14 +1,10 @@
-// Resolves a top-level Feishu/Lark reply's quoted parent into fenced context and admitted attachments.
+// Resolves a top-level Feishu/Lark reply's quoted parent into fenced context and attachments.
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { formatInboundPromptWithAttachments } from '../external-conversations/connector-inbound-attachments'
 import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { isOwnLarkMessage } from './lark-action-context'
 import type { LarkBridgeDeps } from './lark-bridge-types'
-import {
-  canIncludeLarkMessageAttachments,
-  hasLarkMessageAttachments,
-  prepareLarkInboundMessage
-} from './lark-attachments'
+import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import {
   expandLarkMergeForward,
   readLarkFetchedMessage,
@@ -21,8 +17,6 @@ import { larkTopicHasChat } from './lark-topic-turn'
 
 const QUOTED_PARENT_TIMEOUT_MS = 5_000
 const UNREADABLE_NOTE = "Couldn't read the quoted message."
-const SKIPPED_ATTACHMENTS_NOTE =
-  'Skipped attachments from the quoted message (only attachments from allowed senders are included).'
 
 async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: string) {
   const { client, routed } = input
@@ -38,14 +32,13 @@ async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: 
   }
 
   const parent = items.find((m) => m.messageId === parentId) ?? items[0]
-  if (!parent || parent.deleted || (parent.chatId && parent.chatId !== routed.event.chatId)) {
+  if (!parent || parent.deleted || parent.chatId !== routed.event.chatId) {
     return { note: UNREADABLE_NOTE, attachments: [] }
   }
 
   const { senderName, text, attachments } = await readLarkFetchedMessage(input, items, parent)
   const { app, bot, event } = routed
-  const own = isOwnLarkMessage(parent, app.appId, app.botOpenId)
-  const access = own
+  const access = isOwnLarkMessage(parent, app.appId, app.botOpenId)
     ? {}
     : quotedAuthorAccess(bot, 'lark', app.appId, app.ownerOpenId, event.chatId, {
         id: parent.senderId,
@@ -54,21 +47,7 @@ async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: 
   const extraContext: ConnectorContextItem[] = [
     { kind: 'quoted', ...(senderName ? { name: senderName } : {}), ...access, text }
   ]
-  if (
-    attachments.length > 0 &&
-    !canIncludeLarkMessageAttachments(parent, {
-      bot: routed.bot,
-      appId: routed.app.appId,
-      ownerOpenId: routed.app.ownerOpenId,
-      chatId: routed.event.chatId,
-      isGroup: routed.isGroup,
-      requesterOpenId: routed.event.senderOpenId
-    })
-  ) {
-    // In a group a follow-up quotes the assistant, whose own file needs no warning.
-    const note = own && routed.isGroup ? undefined : SKIPPED_ATTACHMENTS_NOTE
-    return { extraContext, note, attachments: [] }
-  }
+  // Whoever wrote it: the person asking was admitted before this and chose this message.
   return { extraContext, attachments }
 }
 

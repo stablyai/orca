@@ -1,5 +1,5 @@
-import { invalidateTerminalParkingInputs } from '../../terminal-pane/parking/terminal-parking-input-events'
-import { addBackgroundMountedTerminalWorktree } from './background-terminal-worktree-mount'
+import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
+import { addBackgroundMountedTerminalWorktree } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 
 export const BACKGROUND_WORKTREE_MEASURE_WINDOW_MS = 3000
 

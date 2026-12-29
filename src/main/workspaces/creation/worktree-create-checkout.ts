@@ -9,8 +9,8 @@ import type {
   AddWorktreeResult,
   VerifiedWorktreeBase
 } from '../../git/worktrees/worktree-operation-options'
-import { resolveCreatedWorktree } from '../../ipc/worktrees/creation/created-worktree-reconciliation'
-import { runOrcaWorktreeMutation } from '../../ipc/worktrees/listing/orca-worktree-mutation-echo'
+import { resolveCreatedWorktree } from './created-worktree-reconciliation'
+import { runOrcaWorktreeMutation } from '../catalog/orca-worktree-mutation-echo'
 import type { RemoteTrackingBase } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'

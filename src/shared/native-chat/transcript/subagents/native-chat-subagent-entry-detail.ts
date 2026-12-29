@@ -57,9 +57,18 @@ function maskCode(markdown: string): { masked: string; restore: (value: string) 
   const contents: string[] = []
   const mask = (code: string): string => `${sentinel}${contents.push(code) - 1}${sentinel}`
   const fences = createMarkdownFenceTracker()
+  let fenceIndent = 0
   const text = markdown
     .split('\n')
-    .map((line) => (fences.consume(line.trim()) ? '' : fences.insideFence ? mask(line) : line))
+    .map((line) => {
+      const indent = line.length - line.trimStart().length
+      if (!fences.insideFence) {
+        fenceIndent = indent
+      }
+      // Only indent past the opener's makes a delimiter code: a list indents its whole fence.
+      const unindented = line.slice(Math.min(indent, fenceIndent)).trimEnd()
+      return fences.consume(unindented) ? '' : fences.insideFence ? mask(line) : line
+    })
     .join('\n')
   const spans = createMarkdownCodeSpanScanner(text)
   const backtickRuns = /`+/g

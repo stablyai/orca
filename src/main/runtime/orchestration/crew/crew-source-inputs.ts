@@ -15,8 +15,8 @@ import {
 } from './crew-query'
 import type { OrchestrationCoordinatorKey } from '../addressing/orchestration-caller-identity'
 import { exposeUtcTimestamp } from '../db/utc-timestamp'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { paneKeyMatchSuffix } from '../db/pane-key-match'
 
 type ProvenanceRow = Pick<CrewParentClaim, 'id' | 'handle' | 'pane' | 'session' | 'process'>
@@ -36,9 +36,9 @@ export function createCrewSourceInputs(db: OrchestrationDb | null, capacity = ()
           )
           .get()
       )?.caller_fingerprint ?? null
-  let legacy: ReturnType<OrchestrationDb['getLegacyAdoptedRunMailboxOwner']> | undefined
+  let legacy: ReturnType<OrchestrationDb['runs']['getLegacyAdoptedRunMailboxOwner']> | undefined
   const legacyOwner = () =>
-    legacy === undefined ? (legacy = db?.getLegacyAdoptedRunMailboxOwner() ?? null) : legacy
+    legacy === undefined ? (legacy = db?.runs.getLegacyAdoptedRunMailboxOwner() ?? null) : legacy
   const claims = new Map<string, CrewParentClaim>()
   const claimsByKey = new Map<string, Set<string>>()
   const creators = new Map<string, CrewParentClaim>()

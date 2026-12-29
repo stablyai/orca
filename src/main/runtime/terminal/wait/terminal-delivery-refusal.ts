@@ -1,4 +1,4 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { mailVerdictAtComposer } from './command-code-mail-composer'
@@ -41,7 +41,7 @@ export function rankTerminalDeliveryRefusal(
 ): MailboxDeliveryHold | null {
   const evidence = ptyTuiIdleEvidence(source, pty, () => readTerminalWaitText(pty))
   // Why no blocked reader or cursor-draft veto: a lingering tail prompt would spin rechecks, and
-  // delivery runs `ptyDeliveryHold` first so its capped draft hold owns ready-lane draft checks.
+  // delivery runs `ptyDeliveryHold` first so its draft hold owns ready-lane draft checks.
   const ranked = evaluateTuiIdle({
     ...evidence,
     readTailBlockedReason: () => null,

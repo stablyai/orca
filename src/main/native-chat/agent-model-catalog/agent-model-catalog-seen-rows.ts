@@ -1,6 +1,6 @@
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
-import { keepsRicherAgentModelListing } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { keepsRicherAgentModelListing } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 /** How soon a read lists again after a probe that lacked rows this process saw. */
 export const AGENT_MODEL_CATALOG_SHORT_LISTING_RELIST_MS = 5 * 60 * 1000
@@ -44,10 +44,14 @@ function listedAsGroupedSelector(
     return false
   }
   const [match, rival] = listed.filter(
-    ({ label, efforts, effortsKnown, runningOnly }) =>
-      label === row.label && effortsKnown !== false && !runningOnly && efforts.length > 0
+    ({ label, runningOnly }) => label === row.label && !runningOnly
   )
-  return match !== undefined && rival === undefined
+  return (
+    match !== undefined &&
+    rival === undefined &&
+    match.effortsKnown !== false &&
+    match.efforts.length > 0
+  )
 }
 
 /** A probe at least as long as what was seen replaces it. A shorter one, or a chat's listing, adds

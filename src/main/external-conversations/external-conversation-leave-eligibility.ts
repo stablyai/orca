@@ -65,6 +65,13 @@ export function isTelegramGroupThread({ source, externalId }: ThreadKey): boolea
   return Boolean(t && t.kind !== 'dm' && !isPrivateTelegramChatId(t.chatId))
 }
 
+const CHANNEL_KINDS: ReadonlySet<string> = new Set(['channel', 'public_channel', 'private_channel'])
+
+/** Whether a Teams message was written in a channel, where every message is in a thread. A direct
+ *  message, a group chat and a place of unknown kind have none to leave. */
+export const isTeamsChannelPlace = (place: { kind: string } | undefined): boolean =>
+  place !== undefined && CHANNEL_KINDS.has(place.kind)
+
 type Asker = Parameters<typeof askedInThread>[0]
 
 /** Whether a person who can ask the bot wrote it, in the thread `conversation` names:
@@ -97,6 +104,9 @@ export function askedInThread(
   if (conversation.source === 'lark') {
     const kind = asker.place?.kind
     return isLarkGroupThread(conversation) && (kind === 'channel' || kind === 'group_message')
+  }
+  if (conversation.source === 'teams') {
+    return isTeamsChannelPlace(asker.place)
   }
   return (
     conversation.source === 'telegram' &&

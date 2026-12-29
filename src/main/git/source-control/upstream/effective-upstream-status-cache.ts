@@ -1,6 +1,6 @@
 import * as path from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { findEnclosingGitDir } from '../resolve-git-dir'
 import { resolvedUpstreamNameCache } from './resolved-upstream-name-cache'
@@ -102,9 +102,17 @@ export function getEffectiveUpstreamStatusCacheKey(
   worktreePath: string,
   branchName: string,
   upstreamName: string | undefined,
+  isUpstreamGone: boolean,
   options: GitRuntimeOptions = {}
 ): string {
-  return [worktreePath, options.wslDistro ?? 'host', branchName, upstreamName ?? ''].join('\0')
+  // A ref that comes back must not read the answer cached while it was gone.
+  return [
+    worktreePath,
+    options.wslDistro ?? 'host',
+    branchName,
+    upstreamName ?? '',
+    isUpstreamGone ? 'gone' : ''
+  ].join('\0')
 }
 
 export function clearEffectiveUpstreamStatusCaches(): void {

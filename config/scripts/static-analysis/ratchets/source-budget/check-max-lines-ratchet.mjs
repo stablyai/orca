@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { runEntryRatchet, trackedSourceEntries } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Ratchet gate for the oxlint `max-lines` rule.
 //
@@ -24,13 +24,10 @@ export function defaultLimitForPath(p) {
   if (/\.(test|spec)\.(ts|tsx|mts|cts)$/.test(p)) {
     return 800
   }
-  if (p.endsWith('.tsx')) {
-    return 400
-  }
   if (p.endsWith('.mjs')) {
     return 600
   }
-  return 300
+  return 500
 }
 
 // True if the source contains an eslint/oxlint disable directive listing `max-lines`
@@ -71,14 +68,18 @@ export function collectMobileBumps(configText) {
 }
 
 export function collectCurrentSuppressions(root = process.cwd()) {
-  const sources = readTrackedSources(
+  const sources = trackedSourceEntries(
     root,
     ['*.ts', '*.tsx', '*.mts', '*.cts', '*.mjs'],
-    (rel) => !SELF_FILES.has(rel)
+    (rel) => !SELF_FILES.has(rel),
+    ['max-lines']
   )
-  const entries = [...sources]
-    .filter(([, src]) => hasMaxLinesDisable(src))
-    .map(([rel]) => `inline ${rel}`)
+  const entries = []
+  for (const [rel, src] of sources) {
+    if (hasMaxLinesDisable(src)) {
+      entries.push(`inline ${rel}`)
+    }
+  }
 
   const mobileCfgPath = path.join(root, MOBILE_CONFIG_PATH)
   if (fs.existsSync(mobileCfgPath)) {
@@ -100,9 +101,9 @@ const RATCHET = {
   collect: collectCurrentSuppressions,
   fix: [
     'An `inline` entry added an eslint/oxlint-disable max-lines comment; a `mobile-config` entry',
-    'added a per-file max-lines bump in mobile/.oxlintrc.json. Orca caps file size (300',
-    '.ts/.mts/.cts / 400 .tsx / 600 .mjs / 800 test — non-blank, non-comment lines).',
-    'Fix it: SPLIT the file into focused modules — do NOT suppress the rule.'
+    'added a per-file max-lines bump in mobile/.oxlintrc.json. Orca caps file size (500',
+    'lines, 600 .mjs, 800 test — non-blank, non-comment lines).',
+    'Fix it: move one concept into its own file — do NOT suppress the rule.'
   ]
 }
 

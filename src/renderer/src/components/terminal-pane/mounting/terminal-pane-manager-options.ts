@@ -26,7 +26,7 @@ import { buildTerminalKeyboardProtocolOptions } from '@/lib/pane-manager/termina
 import { resolvePaneKeyboardProtocolAgent } from '../input/keyboard/terminal-keyboard-protocol-pane-agent'
 import { UNRESOLVED_OWNER_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
-import { acquireWebviewsDragPassthrough } from '../../browser-pane/host-guest/drag/webview-drag-passthrough'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
 import { handleTerminalWebLinkClick } from '../links/http/terminal-web-link-click'
 import { createTerminalPaneCreatedHandler } from './terminal-pane-created-handler'
 import { createTerminalPaneClosedHandler } from './terminal-pane-closed-handler'
@@ -135,6 +135,9 @@ export function createTerminalPaneManagerOptions(
       managerRef,
       shouldPersistLayout: context.shouldPersistLayout
     }),
+    equalizeOnPaneClose: () => settingsRef.current?.terminalEqualizeSplits !== false,
+    animatePaneChanges: () =>
+      isVisibleRef.current && settingsRef.current?.terminalAnimateSplits === true,
     terminalLigaturesEnabled: () =>
       resolveTerminalLigaturesEnabled(
         settingsRef.current?.terminalLigatures,

@@ -10,7 +10,7 @@ import { resolveServePinnedBindHost } from '../serve-launch/serve-pinned-bind-ho
 import { isOrcadSidecarLaunch } from '../../window/activation/foreground-activation-policy'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { registerLazyMobileHandlers } from '../../ipc/register-lazy-mobile-handlers'
-import { createRuntimeEnvironmentMobileRelayHosts } from '../../ipc/runtime-environments/mobile-relay/runtime-environment-mobile-relay-hosts'
+import { createRuntimeEnvironmentMobileRelayHosts } from '../../runtime/environments/mobile-relay/runtime-environment-mobile-relay-hosts'
 import { getDesktopRelayStatus } from '../cloud-startup/main-process-relay-status'
 import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
 import type { ServeOptions } from '../serve-launch/serve-options'
@@ -25,6 +25,7 @@ import {
   connectMainProcessConnectorCloud,
   installMainProcessConnectorCloud
 } from '../cloud-startup/main-process-connector-startup'
+import { beginSavedWindowRestore } from '../saved-window-restore'
 import { mainProcessState as state } from '../main-process-state'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
@@ -33,7 +34,7 @@ import {
   installProcessWindowOwnershipAdapter,
   installWindowOwnershipOnFirstServeWindow
 } from './serve-window-ownership'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
 
@@ -100,7 +101,7 @@ function installRuntimeRpc(
     webClientRoot: findBundledWebClientRoot(app.getAppPath())
   })
   state.core.runtimeRpc = runtimeRpc
-  runtime.setAgentSenderPeerKey(() => runtimeRpc.getE2EEPublicKey())
+  runtime.parts.tabs.setAgentSenderPeerKey(() => runtimeRpc.getE2EEPublicKey())
   runtimeRpc.setMobileDesktopRelayHosts(
     createRuntimeEnvironmentMobileRelayHosts(() => state.nativeSettings ?? state.store)
   )
@@ -183,14 +184,14 @@ async function launchDesktopMode(
   // Restore filters and secondary openers were registered before launch; drop claims for any window that did not open.
   void appWindowList
     .restoreSecondaryWindowsAfterPrimary(win, {
-      prepareRestore: () => state.core.runtime?.windowOwnership.claimsReady,
+      prepareRestore: () => state.core.runtime?.parts.window.windowOwnership.claimsReady,
       onComplete: async () => {
-        await state.core.runtime?.windowOwnership.finishRestore()
+        await state.core.runtime?.parts.window.windowOwnership.finishRestore()
       }
     })
     .catch((error) => {
       console.warn('[window-list] Secondary window restore failed:', error)
-      void state.core.runtime?.windowOwnership.finishRestore()
+      void state.core.runtime?.parts.window.windowOwnership.finishRestore()
     })
   chatJournalHostServing()
   if (!runtimeRpcStartResult.ok) {
@@ -217,8 +218,8 @@ async function launchDesktopMode(
       // Wizard finishers already set notificationPermissionRequested; skippers register once onboarding settles.
       if (
         store &&
-        store.getOnboarding().closedAt !== null &&
-        store.getOnboardingProgress().onboardingSettled !== false
+        store.parts.preferences.getOnboarding().closedAt !== null &&
+        store.parts.preferences.getOnboardingProgress().onboardingSettled !== false
       ) {
         triggerStartupNotificationRegistration(store)
       }
@@ -270,13 +271,16 @@ export async function initializeMainProcessRuntimeLaunch(
   } else if (state.activeOrcaProfile) {
     installProcessWindowOwnershipAdapter(runtime)
     // Subscribe synchronously and start the async read off the primary window's critical path.
-    const windowListReady = appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
-    void runtime.windowOwnership.beginRestore(windowListReady)
+    beginSavedWindowRestore(
+      runtime.parts.window.windowOwnership,
+      state.activeOrcaProfile.profileDirectory,
+      app.getPath('userData')
+    )
   }
   let desktopWindow: BrowserWindow | null = null
   if (process.platform === 'win32' && app.isPackaged && !serveOptions) {
     const { startWindowsDesktopBeforeShellPathReady } =
-      await import('../shell-environment/windows-desktop-shell-path-startup')
+      await import('../../shell-environment/windows-desktop-shell-path-startup')
     const desktopStartup = startWindowsDesktopBeforeShellPathReady({
       bindServices: bindTerminalRuntimeStartupServices,
       openWindow: (onLoadSettled) =>

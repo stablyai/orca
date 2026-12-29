@@ -126,7 +126,7 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
     if (activeGitHubProject && activeGitHubProjectViewId) {
       void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch })
     } else if (activeGitHubProject) {
-      void selectGitHubProject(activeGitHubProject)
+      void selectGitHubProject(activeGitHubProject, { reload: true })
     } else {
       void loadGitHubProjects().catch((err) => {
         setGithubProjectError(
@@ -166,11 +166,8 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
       return
     }
     if (createSource !== 'linear') {
-      setCreateRepoId((current) =>
-        current && hostedRepos.some((repo) => repo.id === current)
-          ? current
-          : (hostedRepos[0]?.id ?? null)
-      )
+      // A chosen repo whose host drops stays chosen: another repo must not take its issue.
+      setCreateRepoId((current) => current ?? hostedRepos[0]?.id ?? null)
       return
     }
     if (!client) {

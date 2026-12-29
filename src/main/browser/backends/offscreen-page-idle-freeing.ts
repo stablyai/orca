@@ -33,12 +33,12 @@ export function mustKeepOffscreenPage(
   browserPageId: string,
   contents: WebContents,
   deps: {
-    browserManager: Pick<BrowserManager, 'isAgentUsingPage' | 'getPopupPages'>
+    browserManager: Pick<BrowserManager, 'control' | 'getPopupPages'>
     bridge: Pick<AgentBrowserBridge, 'isRoutedPage' | 'holdsPageNetworkState'> | null
   }
 ): boolean {
   return (
-    deps.browserManager.isAgentUsingPage(browserPageId) ||
+    deps.browserManager.control.isAgentUsingPage(browserPageId) ||
     deps.bridge?.isRoutedPage(browserPageId) === true ||
     deps.bridge?.holdsPageNetworkState(browserPageId) === true ||
     getBrowserJavaScriptDialog(contents.id) !== null ||
@@ -166,7 +166,7 @@ export function probeOffscreenPageIdleFree(input: {
   isCurrent: () => boolean
   isEnabled: () => boolean
   isSaved: ((page: { browserPageId: string; worktreeId: string }) => boolean) | undefined
-  browserManager: Pick<BrowserManager, 'isAgentUsingPage' | 'getPopupPages'>
+  browserManager: Pick<BrowserManager, 'control' | 'getPopupPages'>
   bridge: Pick<AgentBrowserBridge, 'isRoutedPage' | 'holdsPageNetworkState'> | null
   freedPages: Map<string, OffscreenFreedPage>
   unloadProbes: Map<string, AbortController>

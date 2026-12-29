@@ -9,7 +9,7 @@ import {
   markRendererOwnedAgentStatusWrite,
   registerRendererOwnedAgentStatusPane,
   resolveRendererOwnedAgentStatusTiming
-} from '../../agent-status/renderer-owned-agent-status-registry'
+} from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { rendererAgentStatusObservations } from '@/lib/agent-status/evidence/renderer-agent-status-observations'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase, PaneAgentTurn } from '../pane-session-field-groups'
@@ -26,12 +26,7 @@ type RendererOwnedPaneStatusSession = PaneSessionBase &
   PaneAgentTurn &
   Pick<
     ConnectPanePtySession,
-    | 'runtimeEnvironmentId'
-    | 'resolveCurrentAgentStatusRouting'
-    | 'launchToken'
-    | 'requiresFreshWorkingForAgentTaskCompleteNotification'
-    | 'pendingTerminalBellNotification'
-    | 'scheduleTerminalBellNotification'
+    'runtimeEnvironmentId' | 'resolveCurrentAgentStatusRouting' | 'launchToken'
   >
 
 export function installRendererOwnedPaneStatus(session: RendererOwnedPaneStatusSession): void {
@@ -95,8 +90,8 @@ export function installRendererOwnedPaneStatus(session: RendererOwnedPaneStatusS
         routing
       )
     }
-    if (payload.state === 'working' && session.syncAgentTaskCompleteTrackingEnabled()) {
-      session.requiresFreshWorkingForAgentTaskCompleteNotification = false
+    if (payload.state === 'working' && session.bellCompletionArbitration.syncTrackingEnabled()) {
+      session.bellCompletionArbitration.noteFreshWorking()
     }
     const storedStatus = useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)
     const notificationPayload = {
@@ -108,8 +103,8 @@ export function installRendererOwnedPaneStatus(session: RendererOwnedPaneStatusS
     }
     // Why: hook lifecycle owns deferred side effects even when alerts are disabled.
     session.agentCompletionCoordinator.observeHookStatus(notificationPayload)
-    if (payload.state === 'working' && session.pendingTerminalBellNotification) {
-      session.scheduleTerminalBellNotification()
+    if (payload.state === 'working') {
+      session.bellCompletionArbitration.releasePendingBell()
     }
   }
 }

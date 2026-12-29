@@ -21,8 +21,6 @@ import {
   type PluginPanelActDeps
 } from './plugin-view-data-acts'
 
-export type { PluginPanelActDeps } from './plugin-view-data-acts'
-
 const NOT_RUN = 'not run: an earlier action failed'
 
 const TAKES = {

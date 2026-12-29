@@ -20,11 +20,12 @@ import {
   type OfferedTerminalMcpTools,
   type WslLaunch
 } from './terminal-mcp-servers'
-import { readBotToolsSnapshot } from '../../bots/bot-tools-file'
+import { readBotToolsSnapshot } from '../../bots/tools/bot-tools-file'
 import type { McpHostListRead } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'
 import { codexArgsMcpServerNames } from '../../codex/structured/launch/codex-structured-launch-args'
+import { museArgsMcpServerNames } from './terminal-mcp-muse-adapter'
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../session-mcp-tools'
 import { noteTerminalMcpDelivery } from '../mcp-agent-problems'
 import {
@@ -230,14 +231,19 @@ export async function withTerminalMcpServers(
   const ownConfig = !wsl
     ? await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null)
     : null
-  // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
+  // Codex and Muse also take servers from `-c mcp_servers.*` on the user's own command line.
   const parsed =
-    adapter.agent === 'codex'
+    adapter.agent === 'codex' || adapter.agent === 'muse'
       ? tokenizeStartupCommand(command.slice(commandSlice.start, commandSlice.end), input.shell)
       : null
+  const inlineArgNames = parsed?.ok
+    ? adapter.agent === 'codex'
+      ? codexArgsMcpServerNames(parsed.tokens)
+      : museArgsMcpServerNames(parsed.tokens)
+    : []
   const { tools, skipped: shadowed } = offered.tools.beside([
     ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
-    ...(parsed?.ok ? codexArgsMcpServerNames(parsed.tokens) : [])
+    ...inlineArgNames
   ])
   if (shadowed.length > 0) {
     console.warn(

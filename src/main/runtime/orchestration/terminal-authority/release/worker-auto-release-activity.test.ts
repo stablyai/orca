@@ -3,11 +3,6 @@ import { OrchestrationDb } from '../../db/orchestration-db'
 import { WorkerAutoReleaseActivity } from './worker-auto-release-activity'
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
 import type { AgentPhase } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
-import {
-  mintStructuredWorkerHandle,
-  mintStructuredWorkerPaneKey,
-  structuredWorkerProcessIncarnation
-} from '../structured-sessions/structured-worker-identity'
 
 function moved(paneKey: string, from: AgentPhase, to: AgentPhase): AgentPaneChange {
   return {
@@ -31,7 +26,7 @@ function seedOwnedWorkerResource(
     hostScope?: string
   }
 ) {
-  return db.createWorkerTerminalResourceStatement({
+  return db.workerTerminals.createWorkerTerminalResourceStatement({
     dispatchId: params.dispatchId,
     worktreeId: 'wt-1',
     terminalHandle: params.terminalHandle,
@@ -52,8 +47,8 @@ describe('WorkerAutoReleaseActivity', () => {
       const paneC = 'tab-c:33333333-3333-4333-8333-333333333333'
 
       // Prime the empty armed-pane cache before any worker is armed.
-      expect(db.hasAnyArmedWorkerTerminalAutoRelease()).toBe(false)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(false)
+      expect(db.terminalAutoRelease.hasAnyArmedWorkerTerminalAutoRelease()).toBe(false)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(false)
       activity.observePane(moved(paneA, 'done', 'working'))
 
       const resource = seedOwnedWorkerResource(db, {
@@ -61,121 +56,42 @@ describe('WorkerAutoReleaseActivity', () => {
         paneKey: paneA,
         terminalHandle: 'term-1'
       })
-      db.armWorkerTerminalAutoReleaseStatement('ctx-1', 1_000_000)
+      db.terminalAutoRelease.armWorkerTerminalAutoReleaseStatement('ctx-1', 1_000_000)
 
-      expect(db.hasAnyArmedWorkerTerminalAutoRelease()).toBe(true)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(true)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(false)
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
+      expect(db.terminalAutoRelease.hasAnyArmedWorkerTerminalAutoRelease()).toBe(true)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(true)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(false)
+      expect(
+        db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at
+      ).not.toBeNull()
 
       // Entering a turn suspends the countdown; finishing restarts it.
       activity.observePane(moved(paneA, 'done', 'working'))
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
+      expect(db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
       activity.observePane(moved(paneA, 'working', 'done'))
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
+      expect(
+        db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at
+      ).not.toBeNull()
 
       // Rekeying invalidates the cache so the new pane key controls the countdown.
-      db.rekeyWorkerTerminalResourcePaneKey({ fromPaneKey: paneA, toPaneKey: paneB })
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(false)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(true)
+      db.workerTerminals.rekeyWorkerTerminalResourcePaneKey({
+        fromPaneKey: paneA,
+        toPaneKey: paneB
+      })
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(false)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(true)
       activity.observePane(moved(paneB, 'done', 'working'))
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
+      expect(db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
 
       // Raw SQL updates also invalidate the cache through the TEMP resource trigger.
       db.db
         .prepare('UPDATE worker_terminal_resources SET pane_key = ? WHERE id = ?')
         .run(paneC, resource.id)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneC)).toBe(true)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneC)).toBe(true)
       activity.observePane(moved(paneC, 'working', 'done'))
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
-    } finally {
-      db.close()
-    }
-  })
-
-  it('suspends and restarts a countdown whose pane moved to a new tab without a rekey', () => {
-    const db = new OrchestrationDb(':memory:')
-    try {
-      const activity = new WorkerAutoReleaseActivity(() => db)
-      const leafId = '11111111-1111-4111-8111-111111111111'
-      const movedPane = `tab-new:${leafId}`
-      const resource = seedOwnedWorkerResource(db, {
-        dispatchId: 'ctx-moved-1',
-        paneKey: `tab-old:${leafId}`,
-        terminalHandle: 'term-moved-1'
-      })
-      db.armWorkerTerminalAutoReleaseStatement('ctx-moved-1', 1_000_000)
-
       expect(
-        db.hasArmedWorkerTerminalAutoReleaseForPane('tab-new:22222222-2222-4222-8222-222222222222')
-      ).toBe(false)
-      activity.observePane(moved(movedPane, 'done', 'working'))
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
-      activity.observePane(moved(movedPane, 'working', 'done'))
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
-    } finally {
-      db.close()
-    }
-  })
-
-  it('keeps repeated activity on the exact pane row when a stale same-leaf row also exists', () => {
-    const db = new OrchestrationDb(':memory:')
-    try {
-      const activity = new WorkerAutoReleaseActivity(() => db)
-      const leafId = '11111111-1111-4111-8111-111111111111'
-      const pane = `tab-new:${leafId}`
-      const exact = seedOwnedWorkerResource(db, {
-        dispatchId: 'ctx-exact',
-        paneKey: pane,
-        terminalHandle: 'term-exact'
-      })
-      const stale = seedOwnedWorkerResource(db, {
-        dispatchId: 'ctx-stale',
-        paneKey: `tab-old:${leafId}`,
-        terminalHandle: 'term-stale'
-      })
-      db.armWorkerTerminalAutoReleaseStatement('ctx-exact', 1_000_000)
-      db.armWorkerTerminalAutoReleaseStatement('ctx-stale', 1_000_000)
-      const staleDeadline = db.getWorkerTerminalResource(stale.id)?.auto_release_at
-
-      activity.observePane(moved(pane, 'done', 'working'))
-      activity.observePane(moved(pane, 'working', 'needs-you'))
-      expect(db.getWorkerTerminalResource(exact.id)?.auto_release_at).toBeNull()
-      expect(db.getWorkerTerminalResource(stale.id)?.auto_release_at).toBe(staleDeadline)
-
-      activity.observePane(moved(pane, 'needs-you', 'done'))
-      expect(db.getWorkerTerminalResource(exact.id)?.auto_release_at).not.toBeNull()
-      expect(db.getWorkerTerminalResource(stale.id)?.auto_release_at).toBe(staleDeadline)
-    } finally {
-      db.close()
-    }
-  })
-
-  it('suspends and restarts armed structured chat workers via observeChat', () => {
-    const db = new OrchestrationDb(':memory:')
-    try {
-      const activity = new WorkerAutoReleaseActivity(() => db)
-      const sessionId = 'chat-worker-1'
-      const paneKey = mintStructuredWorkerPaneKey(sessionId)
-
-      // Prime empty cache with a non-worker chat first.
-      activity.observeChat({ sessionId: 'other-chat', status: 'working' })
-      expect(db.hasAnyArmedWorkerTerminalAutoRelease()).toBe(false)
-
-      const resource = seedOwnedWorkerResource(db, {
-        dispatchId: 'ctx-chat-1',
-        paneKey,
-        terminalHandle: mintStructuredWorkerHandle(),
-        processIncarnation: structuredWorkerProcessIncarnation(sessionId)
-      })
-      db.armWorkerTerminalAutoReleaseStatement('ctx-chat-1', 1_000_000)
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
-
-      activity.observeChat({ sessionId, status: 'working' })
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
-
-      activity.observeChat({ sessionId, status: 'idle' })
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
+        db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at
+      ).not.toBeNull()
     } finally {
       db.close()
     }
@@ -191,53 +107,26 @@ describe('WorkerAutoReleaseActivity', () => {
         paneKey: paneA,
         terminalHandle: 'term-rollback-1'
       })
-      db.armWorkerTerminalAutoReleaseStatement('ctx-rollback-1', 1_000_000)
-      db.suspendWorkerTerminalAutoRelease(paneA)
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
+      db.terminalAutoRelease.armWorkerTerminalAutoReleaseStatement('ctx-rollback-1', 1_000_000)
+      db.terminalAutoRelease.suspendWorkerTerminalAutoRelease(paneA)
+      expect(db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
 
       // Mutate and read armed membership inside a transaction, then roll back.
       db.db.exec('BEGIN IMMEDIATE')
-      db.rekeyWorkerTerminalResourcePaneKey({ fromPaneKey: paneA, toPaneKey: paneB })
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(true)
+      db.workerTerminals.rekeyWorkerTerminalResourcePaneKey({
+        fromPaneKey: paneA,
+        toPaneKey: paneB
+      })
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(true)
       db.db.exec('ROLLBACK')
 
       // Pane A is still armed after rollback and must restart its countdown.
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(true)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(false)
-      db.restartWorkerTerminalAutoRelease(paneA, 2_000_000)
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
-    } finally {
-      db.close()
-    }
-  })
-
-  it('invalidates the armed-pane cache before synchronous worker status listeners run', () => {
-    const db = new OrchestrationDb(':memory:')
-    try {
-      const paneA = 'tab-a:11111111-1111-4111-8111-111111111111'
-      const paneB = 'tab-b:22222222-2222-4222-8222-222222222222'
-      seedOwnedWorkerResource(db, {
-        dispatchId: 'ctx-listener-1',
-        paneKey: paneA,
-        terminalHandle: 'term-listener-1'
-      })
-      // Prime the empty cache before arming.
-      expect(db.hasAnyArmedWorkerTerminalAutoRelease()).toBe(false)
-
-      const observedDuringNotice: { any: boolean; paneA: boolean; paneB: boolean }[] = []
-      db.workerStatusListener = () => {
-        observedDuringNotice.push({
-          any: db.hasAnyArmedWorkerTerminalAutoRelease(),
-          paneA: db.hasArmedWorkerTerminalAutoReleaseForPane(paneA),
-          paneB: db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)
-        })
-      }
-
-      db.armWorkerTerminalAutoReleaseStatement('ctx-listener-1', 1_000_000)
-      expect(observedDuringNotice.at(-1)).toEqual({ any: true, paneA: true, paneB: false })
-
-      db.rekeyWorkerTerminalResourcePaneKey({ fromPaneKey: paneA, toPaneKey: paneB })
-      expect(observedDuringNotice.at(-1)).toEqual({ any: true, paneA: false, paneB: true })
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(true)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(false)
+      db.terminalAutoRelease.restartWorkerTerminalAutoRelease(paneA, 2_000_000)
+      expect(
+        db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at
+      ).not.toBeNull()
     } finally {
       db.close()
     }

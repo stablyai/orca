@@ -26,7 +26,7 @@ import {
   type StoredPartRow,
   type StoredProfileStateDomainParts
 } from './profile-state-document-parts-storage'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** A split domain as the writer last committed it: the tree to patch and the rows it is stored as. */
 export type CommittedPartsTree = {

@@ -1,10 +1,10 @@
 import { once } from 'node:events'
+import { readTranscriptLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import { mainChain } from './claude-transcript-tail'
 import type { SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
 import { createReadStream } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
 import { parentPort, workerData } from 'node:worker_threads'
 
 import { publishClaudeConversationTranscript } from './claude-conversation-transcript-publication'
@@ -14,6 +14,7 @@ import {
   isClaudeConversationEntry,
   type ClaudeForkCheckpoint
 } from './claude-conversation-fork-boundary'
+import { leaveSchedulesWithSource } from './claude-copied-schedules'
 import {
   installWorkerSendLedger,
   signalHostedUtilityWorkerLoaded
@@ -37,7 +38,7 @@ async function fork(input: ClaudeConversationForkWork) {
   const entries: SessionStoreEntry[] = []
   const stream = createReadStream(input.sourcePath)
   try {
-    for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
+    for await (const line of readTranscriptLines(stream)) {
       try {
         const value = JSON.parse(line)
         if (value && typeof value.type === 'string') {
@@ -55,14 +56,19 @@ async function fork(input: ClaudeConversationForkWork) {
     : input.throughEntryId
   let resumeCursor: string | undefined
   let coverage: string[] = []
+  let sourceKeepsSchedules = false
   const result = await forkSession(input.sourceSessionId, {
     upToMessageId: throughEntryId,
     ...(input.title ? { title: input.title } : {}),
     sessionStore: {
       load: async () => entries,
-      append: async (key, entries) => {
+      append: async (key, copied) => {
+        // A rewind has no checkpoint: it stays the same chat, so it keeps its schedules.
+        const schedules = input.checkpoint ? leaveSchedulesWithSource(entries, copied) : null
+        const kept = schedules?.entries ?? copied
+        sourceKeepsSchedules = schedules?.sourceKeepsSchedules ?? false
         // Forked compaction boundaries get new uuids too; covered, catch-up does not redraw them.
-        coverage = entries.flatMap((entry) =>
+        coverage = kept.flatMap((entry) =>
           isClaudeConversationEntry(entry)
             ? [entry.uuid]
             : entry.type === 'system' &&
@@ -72,7 +78,7 @@ async function fork(input: ClaudeConversationForkWork) {
               : []
         )
 
-        resumeCursor = entries.findLast(
+        resumeCursor = kept.findLast(
           (entry) => entry.type === 'assistant' || entry.type === 'user'
         )?.uuid
         if (!resumeCursor) {
@@ -82,7 +88,7 @@ async function fork(input: ClaudeConversationForkWork) {
         await publishClaudeConversationTranscript(
           input.temporaryPath,
           join(input.destinationDirectory, `${key.sessionId}.jsonl`),
-          entries
+          kept
         )
       }
     }
@@ -92,7 +98,8 @@ async function fork(input: ClaudeConversationForkWork) {
         sessionId: result.sessionId,
         resumeCursor,
         coverage: { unit: 'claude-entry' as const, ids: coverage },
-        filePath: join(input.destinationDirectory, `${result.sessionId}.jsonl`)
+        filePath: join(input.destinationDirectory, `${result.sessionId}.jsonl`),
+        ...(sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
       }
     : null
 }
@@ -101,7 +108,7 @@ async function recover(filePath: string) {
   const rows: Record<string, unknown>[] = []
   const stream = createReadStream(filePath)
   try {
-    for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
+    for await (const line of readTranscriptLines(stream)) {
       try {
         const value = JSON.parse(line)
         if (

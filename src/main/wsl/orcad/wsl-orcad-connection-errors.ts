@@ -63,6 +63,15 @@ export class WslDistroConfirmedStoppedError extends WslDistroNotRunningError {
   }
 }
 
+/** The distro stopped while a set-up the user clicked ran in it; only another click starts it again. */
+export class WslDistroStoppedInSetUpError extends WslDistroConfirmedStoppedError {
+  constructor(distro: string) {
+    super(distro)
+    this.message = `${distro} stopped while Orca was setting it up. Orca starts it again only when you ask it to.`
+    this.name = 'WslDistroStoppedInSetUpError'
+  }
+}
+
 /** A no-boot gate couldn't read WSL's running list: nothing was started, and the verdict is open. */
 export class WslDistroUnverifiableConnectError extends Error {
   constructor(distro: string) {

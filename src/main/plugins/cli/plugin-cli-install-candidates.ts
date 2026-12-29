@@ -18,6 +18,7 @@ import type { PluginInstallSource } from '../../../shared/plugins/installation/p
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import type { PluginVmRecipeIdentities } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { stripCredentialsFromMessage } from '../../../shared/git/remotes/git-remote-error'
 import type { PluginMarketplaceInstallResult } from '../catalog/plugin-marketplace-installer'
 import { resolvePluginGitSource } from '../installation/plugin-git-ref-resolution'
 import { pluginInstallTrustError } from '../installation/plugin-install-trust'
@@ -74,7 +75,7 @@ export function gitFailure(
   url: string,
   error: unknown
 ): PluginCliError {
-  const message = errorMessage(error)
+  const message = stripCredentialsFromMessage(errorMessage(error))
   const access = classifyPluginGitAccessFailure({
     error: message,
     url,

@@ -1,6 +1,6 @@
 import type { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
-import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
-import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { installedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
 import { marketplaceInstallOf } from './plugin-marketplace-install-origin'
 import type { PluginMarketplaceService } from './plugin-marketplace-service'
 import type { PluginMarketplaceSourceState } from './plugin-marketplace-projection'

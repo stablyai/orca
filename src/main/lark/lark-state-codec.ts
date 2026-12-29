@@ -21,6 +21,8 @@ export type LarkThreadRecord = {
   latestMessageId?: string
   /** Answers of a chain that Lark sent without their quote: a quote of one goes on in it. */
   unquotedIds?: string[]
+  /** An automation's run opened it: until a chat takes it, only a mention asks the bot there. */
+  openedByRun?: true
 }
 
 export type LarkSeenPerson = {
@@ -56,7 +58,8 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     lastHandledCreateTime: z.string().optional(),
     direct: z.boolean().optional(),
     latestMessageId: z.string().optional(),
-    unquotedIds: z.array(z.string()).optional()
+    unquotedIds: z.array(z.string()).optional(),
+    openedByRun: z.literal(true).optional()
   })
 )
 

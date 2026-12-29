@@ -3,15 +3,15 @@
 // removal too), with the agent's home shown per person: the host's tabs there are the owner's, so none
 // goes to a teammate, whose own tabs come from their own list (session.tabs, teammate-rules.ts rule 4).
 import type { RpcContext } from '../../runtime/rpc/core'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
   WorkspaceLayoutSnapshotEntry,
   WorkspaceLayoutStreamEvent
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   applyWorkspaceLayoutRecordChange,
   type WorkspaceLayoutRecordChange
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import { openTracker } from './agent-workspace-tracker'
 
 export async function openTeammateLayoutStream(

@@ -4,7 +4,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { EmulatorSessionInfo } from '../../../emulator/emulator-types'
 import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
-import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../../../shared/bots/core/bot-change-scope'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type {
@@ -57,7 +57,9 @@ export type ActivateWorktreeContext = {
   creatorWindowKey?: string
 }
 
-export type FocusEditorTabOptions = { userInitiated: true } | { inPlace: true }
+export type FocusEditorTabOptions =
+  | { userInitiated: true; roomMemberSessionId?: string }
+  | { inPlace: true }
 export type RuntimeNotifier = {
   /** CLI hooks a launch in this terminal set up, for the window showing it. */
   agentHookNotice?(ptyId: string, notice: AgentHookNotice): void
@@ -123,6 +125,7 @@ export type RuntimeNotifier = {
       leafId?: string
       splitFromLeafId?: string
       splitDirection?: 'horizontal' | 'vertical'
+      equalizeSplit?: boolean
       splitTelemetrySource?: TerminalPaneSplitSource
       focus?: boolean
       expectedProcessIdentity?: {
@@ -157,6 +160,7 @@ export type RuntimeNotifier = {
     paneRuntimeId: number,
     opts: Omit<RendererTerminalSplitRequest, 'tabId' | 'paneRuntimeId'> & { worktreeId: string }
   ): void
+  terminalSplitEqualized?(worktreeId: string, tabId: string): void
   /** `recordInteraction: false` marks a title the host applied, not one the user typed. Tab acts
    *  name their tab's workspace, which the window guard reads (window-relay-guard.ts). */
   renameTerminal(
@@ -173,7 +177,11 @@ export type RuntimeNotifier = {
   /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
    *  worktree without showing that worktree. */
   focusEditorTab?(tabId: string, worktreeId: string, options?: FocusEditorTabOptions): void
-  closeSessionTab?(tabId: string, worktreeId: string): void | Promise<void>
+  closeSessionTab?(
+    tabId: string,
+    worktreeId: string,
+    options?: { force?: boolean }
+  ): void | Promise<void>
   moveSessionTab?(worktreeId: string, move: RuntimeMobileSessionTabMove): void
   /** The window moves a client's pane to a new tab, since it owns the layout; rejects when it cannot answer. */
   movePaneToNewTab?(
@@ -202,7 +210,7 @@ export type RuntimeNotifier = {
   /** Closes the whole tab. */
   closeTerminal(tabId: string, worktreeId: string): void
   /** Drops one split pane main already closed; never closes its tab. */
-  closeTerminalPane?(tabId: string, leafId: string, worktreeId: string): void
+  closeTerminalPane?(tabId: string, leafId: string, worktreeId: string, equalize?: boolean): void
   closeTerminalTab?(
     tabId: string,
     worktreeId: string,

@@ -20,7 +20,7 @@ import { useAppStore } from '@/store'
 import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 

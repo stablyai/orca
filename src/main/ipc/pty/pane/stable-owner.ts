@@ -7,6 +7,7 @@ import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/s
 import type { Store } from '../../../persistence/loading-store/store'
 import { retireTerminalSurfaceFromPersistence } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { RuntimeTerminalResolvePane } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { getPtySshConnectionId } from '../../../providers/pty/registry'
@@ -64,11 +65,11 @@ export function resolveStablePaneOwner(
   if (!paneKey || !worktreeId) {
     return null
   }
-  let resolved: ReturnType<OrcaRuntimeService['resolveTerminalPane']> | null = null
-  let resolvedHandleCandidate: ReturnType<OrcaRuntimeService['resolveTerminalPane']> | null = null
-  if (runtime && typeof runtime.resolveTerminalPane === 'function') {
+  let resolved: RuntimeTerminalResolvePane | null = null
+  let resolvedHandleCandidate: RuntimeTerminalResolvePane | null = null
+  if (runtime) {
     try {
-      const candidate = runtime.resolveTerminalPane(paneKey, worktreeId)
+      const candidate = runtime.parts.queries.resolveTerminalPane(paneKey, worktreeId)
       resolvedHandleCandidate = candidate
       resolved = candidate.connected === false ? null : candidate
     } catch (error) {
@@ -138,7 +139,9 @@ export async function retirePersistedStablePaneOwner(
     if (retired === session) {
       return { value: false, persist: false, writtenHostIds: [] }
     }
-    store.setWorkspaceSession(retired, hostId, { workspaces: new Set([worktreeId]) })
+    store.parts.sessionSnapshots.setWorkspaceSession(retired, hostId, {
+      workspaces: new Set([worktreeId])
+    })
     // The setter may normalize, so roll back from what it published.
     const staged = store.getWorkspaceSession(hostId)
     freezePublishedWorkspaceSession(staged)
@@ -150,7 +153,7 @@ export async function retirePersistedStablePaneOwner(
         const current = store.getWorkspaceSession(hostId)
         const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)
         if (rolledBack !== current) {
-          store.setWorkspaceSession(rolledBack, hostId)
+          store.parts.sessionSnapshots.setWorkspaceSession(rolledBack, hostId)
         }
       }
     }
@@ -213,7 +216,7 @@ export async function persistAdmittedStablePaneBinding(args: {
     origin: spawnCommitBindingOrigin(args.result)
   }
   const persisted = expectedBinding
-    ? await args.store.persistPtyBinding(
+    ? await args.store.parts.ptyBindings.persistPtyBinding(
         binding,
         paneSessionPartition(binding.worktreeId, args.connectionId)
       )

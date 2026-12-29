@@ -1,9 +1,9 @@
-import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { classifyRuntimeEnvironmentHost } from '../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import {
   HOST_WSL_RECONNECT_CAPABILITY,
   WSL_HOST_RECONNECT_METHOD
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-reconnect-request'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-reconnect-request'
 import { sendRequest } from '../connection/transport'
 import { RuntimeNeverConnectedError } from '../connection/types'
 import { desktopWithCapability } from './desktop-with-capability'

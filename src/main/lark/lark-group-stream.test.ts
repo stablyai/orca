@@ -8,7 +8,11 @@ import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attach
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { LarkHostService } from './lark-host-service'
-import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
+import {
+  findLarkGroupThread,
+  larkConversationExternalId,
+  larkReplyAccount
+} from './lark-message-text'
 import { noteLarkReport } from './lark-own-answers'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
@@ -50,7 +54,7 @@ async function group({
   quietMs = 150,
   ...options
 }: Parameters<typeof createTopicHarness>[1] & { quietMs?: number } = {}) {
-  const h = await createTopicHarness(tracker, { timing: { quietMs }, ...options })
+  const h = await createTopicHarness(tracker, { quietMs, ...options })
   const emit = (request: string, event: object) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only the fields given
     h.fake.emit({
@@ -351,6 +355,34 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     await vi.waitFor(() => expect(g.posted()[2]).toMatchObject({ to: 'om_allow', card: true }))
   })
 
+  it('takes a quote of its question as the answer, then shows the card for the work after it', async () => {
+    const messagesById: Record<string, Record<string, unknown>[]> = {}
+    const g = await group({ messagesById })
+    const answer = vi.spyOn(g.fake.seam, 'answer')
+    await g.ask('om_book')
+    const prompt = { promptId: 'p1', kind: 'unsupported', byReply: true, title: 'Which day?' }
+    g.emit('om_book', { kind: 'prompt', prompt, answers: ['om_book'] })
+    await vi.waitFor(() => expect(g.posted()).toMatchObject([{ to: 'om_book', card: false }]))
+    const asked = g.posted()[0]!.id
+    messagesById[asked] = messageBy(asked, APP_SCOUT, 'app', 'Which day?')
+    messagesById.om_book = messageBy('om_book', 'ou_owner_ada', 'user', 'book a table')
+    const say = (id: string, parentId: string) =>
+      g.say({ id, text: 'Friday', rootId: 'om_book', parentId, createTime: `${Date.now() + 1000}` })
+    // Said to the colleague who asked.
+    await say('om_aside', 'om_book')
+    await say('om_friday', asked)
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledTimes(1))
+    expect(answer.mock.calls[0]).toMatchObject([
+      {},
+      { externalId: chatOf('om_book') },
+      'p1',
+      { text: 'Friday' },
+      { deliveryId: 'om_friday' }
+    ])
+    await vi.waitFor(() => expect(g.posted()[1]).toMatchObject({ to: 'om_book', card: true }))
+    expect(g.fake.turns).toHaveLength(1)
+  })
+
   it('posts no card behind an answer that was saved while the card was looked up', async () => {
     const g = await group()
     const read = g.outbox.journal.read
@@ -439,12 +471,11 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
       parentId: 'om_picture',
       senderOpenId: SAM
     })
-    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(1))
     loaded()
     await vi.waitFor(() => expect(g.fake.turns).toHaveLength(2))
-    expect(g.fake.turns.map((turn) => turn.externalId)).toEqual([
-      chatOf('om_quoting'),
-      chatOf('om_quoting')
+    expect(g.fake.turns).toMatchObject([
+      { externalId: chatOf('om_picture'), deliveryId: 'om_picture' },
+      { externalId: chatOf('om_picture'), deliveryId: 'om_quoting' }
     ])
   })
 
@@ -456,10 +487,17 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     const inThread = (id: string, threadId: string, rootId: string) =>
       g.say({ id, text: 'should I bring snacks?', threadId, rootId, senderOpenId: SAM })
     await inThread('om_to_lin', 'omt_lin', 'om_post')
+    await inThread('om_to_ada', 'omt_ada', 'om_ada')
+    await vi.waitFor(() => expect(g.fake.turns.at(-1)!.deliveryId).toBe('om_to_ada'))
     await g.ask('om_own')
     await inThread('om_to_scout', 'omt_scout', 'om_own')
     await vi.waitFor(() => expect(g.fake.turns.at(-1)!.deliveryId).toBe('om_to_scout'))
-    expect(g.fake.turns.map((turn) => turn.deliveryId)).toEqual(['om_ada', 'om_own', 'om_to_scout'])
+    expect(g.fake.turns.map((turn) => turn.deliveryId)).toEqual([
+      'om_ada',
+      'om_to_ada',
+      'om_own',
+      'om_to_scout'
+    ])
   })
 
   it('takes a quote Lark cannot read as nobody spoken to', async () => {
@@ -528,7 +566,9 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     await g.stateStore.flush()
     const reloaded = new LarkStateStore(stateFile)
     await reloaded.load()
-    expect(reloaded.findChain(APP_SCOUT, id)?.threadId).toBe('om_gone')
+    expect(findLarkGroupThread(reloaded, { appId: APP_SCOUT, rootId: id })?.threadId).toBe(
+      'om_gone'
+    )
     reloaded.close()
   })
 

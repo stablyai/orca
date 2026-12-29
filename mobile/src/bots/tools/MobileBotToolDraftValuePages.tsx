@@ -3,7 +3,7 @@ import {
   hasSavedValue,
   type BotToolDraft,
   type SecretDraft
-} from '../../../../src/shared/bots/bot-tool-draft'
+} from '../../../../src/shared/bots/tools/bot-tool-draft'
 import { createNonSecureContextUuid as createUuid } from '../../../../src/shared/identifiers/non-secure-context-uuid'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileBotToolValuePage } from './MobileBotToolValuePage'

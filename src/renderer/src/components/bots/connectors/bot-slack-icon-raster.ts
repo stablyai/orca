@@ -2,8 +2,8 @@
 // color, then its outfit's large art over it where the picture places it, as the big in-app picture draws.
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { BOT_AVATAR_SIZE, type BotMascotId } from '../../../../../shared/bot-avatar'
-import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../../shared/bots/bot-avatar-color'
-import type { BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../../shared/bots/avatars/bot-avatar-color'
+import type { BotAvatarOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import { readBotMascotSvg } from '../avatars/bot-mascot-look'
 import { getBotOutfitSheetUrl, readBotOutfitArt } from '../avatars/bot-outfit-art'
 

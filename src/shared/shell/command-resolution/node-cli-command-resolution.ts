@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
 import { fnmDefaultAliasDirectories, getFnmPathSeedDirectories } from './fnm-default-alias-dirs'
-import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
+import { getNvmPathSeedDirectories, nvmVersionDirectories } from './nvm-version-directories'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 import {
   getBaseVersionManagerDirectories,
@@ -13,10 +13,17 @@ import {
   absoluteOverrideCandidates,
   getExecutableNames,
   isSpawnableCommand,
+  isVsCodeCopilotShim,
   isWindowsExtensionlessPath
 } from './executable-names'
 
-export { cliInstallDirectories, getExecutableNames, isSpawnableCommand, isWindowsExtensionlessPath }
+export {
+  cliInstallDirectories,
+  getExecutableNames,
+  isSpawnableCommand,
+  isVsCodeCopilotShim,
+  isWindowsExtensionlessPath
+}
 
 export type ResolveCommandOptions = {
   pathEnv?: string | null
@@ -114,7 +121,10 @@ export function* firstRunnable(
   for (const directory of directories) {
     for (const executableName of executableNames) {
       const path = join(directory, executableName)
-      if ((yield { kind: 'runnable', platform, path }) === true) {
+      if (
+        !isVsCodeCopilotShim(platform, path) &&
+        (yield { kind: 'runnable', platform, path }) === true
+      ) {
         return path
       }
     }
@@ -139,7 +149,7 @@ function getVersionManagerDirectories(
   const directories = getBaseVersionManagerDirectories(platform, homePath, fnmDirectories)
   const firstNvmMatch = findFirstExecutable(
     platform,
-    getNvmVersionDirectories(homePath),
+    getNvmPathSeedDirectories(homePath),
     executableNames
   )
   if (firstNvmMatch) {
@@ -152,7 +162,7 @@ function getVersionManagerDirectories(
 function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): CliFsReads<string[]> {
   const fnmDirectories = yield* fnmDefaultAliasDirectories(platform, homePath)
   return [
-    ...(yield* nvmVersionDirectories(homePath)),
+    ...(yield* nvmVersionDirectories(platform, homePath)),
     ...getBaseVersionManagerDirectories(platform, homePath, fnmDirectories),
     ...getSystemCliInstallDirectories(platform, homePath)
   ]
@@ -247,7 +257,7 @@ export function expandHomeArgs(args: readonly string[], homePath?: string): stri
   )
 }
 
-/** `resolveCliCommands`' walk: each command's path, or its name when none is found. Run with
+/** Each command's path, or its name when none is found. Run with
  *  cli-fs-reads. */
 export function* cliCommandsLookup(
   commandNames: readonly string[],
@@ -281,21 +291,6 @@ export function* cliCommandsLookup(
   }
 
   return resolved
-}
-
-export function resolveCliCommands(
-  commandNames: readonly string[],
-  options: ResolveCommandOptions = {}
-): Map<string, string> {
-  return runCliFsReadsSync(cliCommandsLookup(commandNames, options))
-}
-
-export function resolveCodexCommand(options: ResolveCommandOptions = {}): string {
-  return resolveCliCommand('codex', options)
-}
-
-export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
-  return resolveCliCommand('claude', options)
 }
 
 /** Pair resolved script CLIs with sibling Node on PATH to preserve their installed native-module ABI (#10932).

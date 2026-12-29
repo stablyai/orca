@@ -1,3 +1,4 @@
+import type { WorktreeWithLineage } from '../../../../../../shared/rpc-contract/workspaces/worktree-rpc-results'
 import { tryRuntimeTargetForWorktreeOwner } from './worktree-owner-target'
 import { warnAmbiguousOwnerOnce } from '@/lib/workspace/ownership/ambiguous-owner-warning'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -8,7 +9,6 @@ import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { isRuntimeSelectorNotFoundError } from './runtime-worktree-rpc-errors'
 import { persistWorktreeMeta } from '../metadata/worktree-meta-persist'
-import type { WorktreeWithLineage } from './worktree-slice-types'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 
 /** A delayed parent reply must not undo newer rank, pin or status edits to this row. */

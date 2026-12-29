@@ -1,4 +1,8 @@
-import type { GitHubPrStartPoint, GitPushTarget } from '../../../../../shared/worktree/types'
+import type {
+  GitHubPrStartPoint,
+  GitLabMrStartPoint,
+  GitPushTarget
+} from '../../../../../shared/worktree/types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
@@ -25,11 +29,20 @@ export type SmartGitHubPrStartPointSelection = {
   repoId: string
   item: GitHubWorkItem
   resolved?: GitHubPrStartPoint
+  /** This pick's lookup, which submit awaits instead of fetching twice; dropped on failure so submit retries. */
+  pending?: Promise<GitHubPrStartPoint>
+}
+
+export type SmartGitLabMrStartPointSelection = {
+  kind: 'gitlab-mr'
+  repoId: string
+  item: GitLabWorkItem
+  pending?: Promise<GitLabMrStartPoint>
 }
 
 export type SmartSourceSelection =
   | SmartGitHubPrStartPointSelection
-  | { kind: 'gitlab-mr'; repoId: string; item: GitLabWorkItem }
+  | SmartGitLabMrStartPointSelection
   | { kind: 'github-submit-lookup'; query: string }
 
 export function getGitHubLinkedWorkItemIdentity(

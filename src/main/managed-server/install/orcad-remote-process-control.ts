@@ -2,9 +2,9 @@
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -15,15 +15,33 @@ import {
   ORCAD_READINESS_MAX_BYTES,
   ORCAD_PID_FILENAME,
   posixProcessAliveShellFunction,
-  posixProcessArgsShellFunction
+  posixProcessArgsShellFunction,
+  posixSlotPidReusedShellFunction
 } from './orcad-remote-host-support'
 import { posixSlotServerArgsMatchShellFunction } from './orcad-remote-pid-marker'
 import {
   ORCAD_STOP_REQUEST_FILENAME,
   ORCAD_STOP_REQUESTS_CAPABILITY
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { selectOrcadSlotRuntimeCommand } from './orcad-remote-runtime'
 import { orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
+
+/** Defines `orcad_args` and `orcad_matches_args`, which accept only this slot's server command line. */
+export function posixSlotServerIdentityShell(
+  host: RemoteHostPlatform,
+  remoteInstallDir: string,
+  nodePath: string
+): string {
+  return [
+    posixProcessArgsShellFunction(),
+    `orcad_runtime=$( { ${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, nodePath)}; } >/dev/null 2>&1 && printf "%s" "$orcad_runtime" ) || orcad_runtime=;`,
+    `orcad_launcher=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_LAUNCHER_FILENAME))};`,
+    `orcad_server=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_SERVER_ENTRY_FILENAME))};`,
+    `orcad_standalone=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_STANDALONE_POSIX_EXECUTABLE))};`,
+    `orcad_legacy_rt=${quotePosixShell(nodePath)};`,
+    posixSlotServerArgsMatchShellFunction()
+  ].join(' ')
+}
 
 /** Corroborate the readiness PID before stopping; justLaunched also covers pre-readiness exits. */
 export function stopOrcadCommand(
@@ -79,15 +97,11 @@ export function stopOrcadCommand(
     'printf "%s\\n" "$orcad_rl" | "$orcad_runtime" --orca-internal-child read-readiness-pid /dev/stdin 2>/dev/null && exit 0;;',
     'esac; done; exit 1; }'
   ].join(' ')
-  const slotIdentitySetup = [
-    posixProcessArgsShellFunction(),
-    `orcad_runtime=$( { ${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, options.nodePath ?? '')}; } >/dev/null 2>&1 && printf "%s" "$orcad_runtime" ) || orcad_runtime=;`,
-    `orcad_launcher=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_LAUNCHER_FILENAME))};`,
-    `orcad_server=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_SERVER_ENTRY_FILENAME))};`,
-    `orcad_standalone=${quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_STANDALONE_POSIX_EXECUTABLE))};`,
-    `orcad_legacy_rt=${quotePosixShell(options.nodePath ?? '')};`,
-    posixSlotServerArgsMatchShellFunction()
-  ].join(' ')
+  const slotIdentitySetup = posixSlotServerIdentityShell(
+    host,
+    remoteInstallDir,
+    options.nodePath ?? ''
+  )
   const waitSeconds = Math.max(0, Math.floor(options.waitSeconds))
   // Wait long enough for orcad's 1s stop-request poll, then fall back to graceful SIGTERM (skipped when waitSeconds <= 1).
   const requestFallbackAt = Math.min(3, Math.max(1, Math.floor(waitSeconds / 2)))
@@ -116,7 +130,10 @@ export function stopOrcadCommand(
             `"$orcad_runtime" --orca-internal-child read-readiness-pid ${readiness} 2>/dev/null || { ${aotReadinessFallback}; } || { [ -n "$orcad_legacy_rt" ] && [ -x "$orcad_legacy_rt" ] && "$orcad_legacy_rt" -e ${quotePosixShell(readRuntimePid)} ${readiness} 2>/dev/null; }; ` +
             `else BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(readRuntimePid)} ${readiness} 2>/dev/null; fi) || { echo UNKNOWN; exit 0; };`,
           '[ "$pid" = "${runtime_answer%%:*}" ] || { echo UNKNOWN; exit 0; };',
-          'stop_mode=${runtime_answer#*:};'
+          'stop_mode=${runtime_answer#*:};',
+          posixSlotPidReusedShellFunction(),
+          // Only the slot's own orcad reads a stop request, but a signal would reach whatever reused the PID.
+          '[ "$stop_mode" = request ] || ! orcad_reused "$pid" || { echo ALREADY_EXITED; exit 0; };'
         ]),
     'orcad_alive "$pid" || { echo ALREADY_EXITED; exit 0; };',
     'orcad_used_request=0;',

@@ -33,7 +33,7 @@ export function NativeChatMediaViewerTopBar({
   const reserveMacTrafficLights = hasMacTrafficLights && !isFullScreen
   const hasChanges = editor.hasUnadded || editor.notes.length > 0
   const closeLabel =
-    !videoContext && editor.notes.length > 0
+    !videoContext && hasChanges
       ? t('components.native-chat.notes.closeAndAdd', 'Close and add notes to message')
       : t('components.native-chat.notes.close', 'Close')
 
@@ -46,7 +46,7 @@ export function NativeChatMediaViewerTopBar({
     >
       {reserveMacTrafficLights ? <div className="titlebar-traffic-light-pad" aria-hidden /> : null}
       <div
-        className="pointer-events-auto min-w-0 truncate text-xs font-medium text-media-canvas-foreground/80"
+        className="pointer-events-auto min-w-0 truncate rounded-md bg-media-surface px-2 py-1 text-xs font-medium text-media-paper-foreground"
         title={title}
       >
         {title}

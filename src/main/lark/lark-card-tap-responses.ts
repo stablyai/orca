@@ -30,7 +30,7 @@ export function openLarkQuestionCard(
   const way = inTopic
     ? 'replyInTopic'
     : isLarkStreamConversation(externalId)
-      ? 'replyToMessage'
+      ? 'answerByReply'
       : 'replyInChat'
   return staleLarkCard(
     question.header ?? larkCardText((words) => words.question),

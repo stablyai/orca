@@ -29,7 +29,7 @@ import {
 import { isLarkStreamConversation } from './lark-group-stream'
 import { larkMentionText } from './lark-mentions'
 import { escapeCardMarkdown, truncateUtf8 } from './lark-progress-cards'
-import { larkReplyAccount } from './lark-message-text'
+import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import { noteLarkRequest } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
@@ -61,8 +61,15 @@ export async function postLarkPromptCard(
       /^([ \t]*(?:\d+(?=[.)])|(?=[-+#=|])))/gm,
       '$1\\'
     )
+    const inTopic = parseLarkConversationExternalId(externalId)?.containerId.startsWith('omt_')
     const note = larkCardText((words) =>
-      question.trim() ? words.answerInOrca : `${words.needsAttention}\n\n${words.answerInOrca}`
+      !question.trim()
+        ? `${words.needsAttention}\n\n${words.answerInOrca}`
+        : !prompt.byReply
+          ? words.answerInOrca
+          : target.isGroup && !inTopic
+            ? words.answerByReply
+            : words.answerByWords
     )
     const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
     return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, note)
@@ -92,7 +99,7 @@ export async function postLarkPromptCard(
         opt.id === 'allow' || opt.id === 'approve' ? ('primary' as const) : ('default' as const)
     }))
   })
-  let sent: { messageId: string }
+  let sent: Awaited<ReturnType<typeof deliverLarkMessage>>
   try {
     sent = await deliverLarkMessage(client, target, 'interactive', card, {
       replyInThreadDisabled
@@ -124,7 +131,9 @@ export async function postLarkPromptCard(
         promptId: prompt.promptId,
         kind: prompt.kind,
         title,
+        ...(note ? { asked: larkPlainWords(body) } : {}),
         openMessageId: sent.messageId,
+        sentAt: sent.createTime,
         chatId: target.chatId,
         isGroup: target.isGroup,
         ...(isAsyncQuestionPrompt(prompt) ? { answeredByMessage: true as const } : {}),
@@ -186,6 +195,7 @@ export async function retireLarkPrompts(
     const own = prompt.options?.find((opt) => opt.label === label)?.own
     const resolved = buildResolvedPromptCard({
       title: prompt.title,
+      text: reason.kind === 'answered_here' ? prompt.asked : undefined,
       note: larkCardText((words) => {
         const line = words[RETIRED_WORDS[reason.kind]]
         if (label) {
@@ -261,7 +271,7 @@ export async function answerLarkPrompt(input: {
   actorOpenId: string
   role?: 'owner' | 'member'
   bindingId?: string
-  onAccepted?: () => void
+  onAnswered: (card: LarkPendingPrompt) => void
 }): Promise<boolean> {
   const { seam, prompt, optionId, actorOpenId, role, bindingId, router } = input
   const cardKey = `${prompt.appId}:${prompt.openMessageId}`
@@ -307,7 +317,7 @@ export async function answerLarkPrompt(input: {
       }
       return false
     }
-    input.onAccepted?.()
+    input.onAnswered(prompt)
     if (prompt.answeredByMessage) {
       noteLarkRequest(prompt.externalId, deliveryId)
     }

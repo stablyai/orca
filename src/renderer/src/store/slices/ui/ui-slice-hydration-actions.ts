@@ -90,6 +90,13 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
         const sortBy = ui.sortBy
         const web = isWebClientLocation()
         const statusBarItemsWithGrok = hydrateStatusBarItems(ui, { applyDefaults: !web })
+        const preserveAgentsReadFilter =
+          source === 'startup-fallback' ||
+          (source === 'startup' && s.agentsReadFilterStartupState === 'overridden')
+        const nextAgentsReadFilterStartupState =
+          source === 'startup' || source === 'startup-fallback'
+            ? ('settled' as const)
+            : s.agentsReadFilterStartupState
         const hydrated = {
           // Why: persisted widths may be stale/corrupt/hand-edited; clamp during hydration so invalid values can't break layout.
           sidebarWidth: sanitizePersistedSidebarWidth(
@@ -131,6 +138,8 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
             manualRepoOrder,
             orderedRepos
           ),
+          ...(preserveAgentsReadFilter ? { agentsReadFilter: s.agentsReadFilter } : {}),
+          agentsReadFilterStartupState: nextAgentsReadFilterStartupState,
           collapsedGroups: new Set(ui.collapsedGroups ?? []),
           uiZoomLevel: ui.uiZoomLevel ?? 0,
           editorFontZoomLevel: ui.editorFontZoomLevel ?? 0,

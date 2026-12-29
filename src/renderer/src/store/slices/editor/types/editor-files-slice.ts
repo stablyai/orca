@@ -1,6 +1,6 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
-import type { CheckRunDetailsTabPatch } from '@/components/editor/check-details/actions/check-run-details-tab'
+import type { CheckRunDetailsTabPatch } from '@/store/slices/editor/checks/check-run-details-tab'
 import type {
   CombinedDiffAlternate,
   ConflictReviewEntry,
@@ -31,7 +31,11 @@ import type { EditorBufferDetachments, EditorBufferViewIndex } from '../buffers/
 import type { StrandedEditorDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { EditorOpenLinkIntent, EditorOpenResult } from './editor-open-link-intent'
-import type { OpenFilePathRekey, RekeyOpenFilesResult } from './open-file-path-rekey'
+import type {
+  EditorFilePlacement,
+  OpenFilePathRekey,
+  RekeyOpenFilesResult
+} from './open-file-path-rekey'
 import type {
   RestoredEditorOwnerMigration,
   RestoredEditorOwnerResult
@@ -45,6 +49,8 @@ export type OpenFileOptions = {
   recordReplacedPreview?: boolean
   suppressActiveRuntimeFallback?: boolean
   forceContentReload?: boolean
+  /** Orca just created this file, so text kept from an earlier file at its path is not its own. */
+  newlyCreated?: boolean
   focusEditor?: boolean
   reopenId?: string
   selection?: EditorTabSelection
@@ -92,12 +98,12 @@ export type EditorFilesSlice = {
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options?: OpenFileOptions
   ) => string | Promise<string | undefined>
-  /** Open captured link intent; null on refusal, undefined once a newer open superseded it. onShown receives actual view after drawing, which requires main's frame. */
+  /** Open captured link intent; null on refusal, undefined once a newer open superseded it. onShown receives actual view after drawing, which requires main's frame, or the file's id when another window shows it. */
   openFileForLink: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: Omit<OpenFileOptions, 'targetGroupId' | 'focusEditor' | 'selection'> | undefined,
     intent: EditorOpenLinkIntent | null,
-    onShown?: (result: EditorOpenResult | null) => void,
+    onShown?: (result: EditorOpenResult | null, fileIdElsewhere?: string) => void,
     isCurrentRequest?: () => boolean
   ) => EditorOpenResult | null | Promise<EditorOpenResult | null | undefined>
   openNewMarkdownInActiveWorkspace: (groupId: string) => Promise<void>
@@ -158,6 +164,8 @@ export type EditorFilesSlice = {
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
       discardUnsavedDraft?: boolean
+      /** Drops this window's record only: another window still shows the file. */
+      recordOnly?: boolean
     }
   ) => void
   closeAllFiles: () => void
@@ -184,6 +192,8 @@ export type EditorFilesSlice = {
     rekeys: readonly OpenFilePathRekey[]
     /** When set, dirty autosave-capable destinations get move-echo provenance + a synchronous autosave gate so the watcher can content-verify the echo. */
     moveOperationId?: string
+    /** Set by the window that renames; absent when this one follows another's rename. */
+    renamedInOtherWindows?: readonly EditorFilePlacement[]
   }) => RekeyOpenFilesResult
   setRestoredEditorOwnerMigrationPending: (fileId: string, pending: boolean) => boolean
   reparentRestoredEditorFileOwner: (args: RestoredEditorOwnerMigration) => RestoredEditorOwnerResult
@@ -194,7 +204,11 @@ export type EditorFilesSlice = {
     relativePath: string,
     language: string,
     staged: boolean,
-    options?: EditorOpenTargetOptions & { selection?: EditorTabSelection; oldPath?: string }
+    options?: EditorOpenTargetOptions & {
+      selection?: EditorTabSelection
+      oldPath?: string
+      stagedInSubmodule?: boolean
+    }
   ) => void
   openBranchDiff: (
     worktreeId: string,

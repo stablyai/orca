@@ -104,6 +104,8 @@ type AgentKanbanBoardProps = {
   onAckAgent?: (paneKey: string, intent: AgentSubjectReadIntent) => void
   /** Default to the pop-out IPC relay; in-window hosts activate locally and close their overlay. */
   onRevealAgent?: (args: AgentRevealArgs) => void
+  /** Workspace of the agent open in the dialog; null once it closes or the board unmounts. */
+  onDialogWorktreeChange?: (worktreeId: string | null) => void
   /** In-window hosts provide a close control; pop-outs use native window controls. */
   onClose?: () => void
   onBrowserForeground?: () => void
@@ -117,6 +119,7 @@ export function AgentKanbanBoard({
   containerClassName = 'h-screen w-screen',
   onAckAgent = ackAgentViaPopoutRelay,
   onRevealAgent = revealAgentViaPopoutRelay,
+  onDialogWorktreeChange,
   onClose,
   onBrowserForeground,
   headerActions
@@ -182,6 +185,14 @@ export function AgentKanbanBoard({
       }
     )
   }, [snapshot.cards, openedCard])
+  const dialogWorktreeId = openedCard?.worktreeId ?? null
+  useEffect(() => {
+    if (dialogWorktreeId === null) {
+      return
+    }
+    onDialogWorktreeChange?.(dialogWorktreeId)
+    return () => onDialogWorktreeChange?.(null)
+  }, [dialogWorktreeId, onDialogWorktreeChange])
   const handleDialogOpenChange = useCallback((open: boolean) => {
     if (!open) {
       setOpenedCard(null)

@@ -1,6 +1,10 @@
 import React, { useId } from 'react'
 import { Activity } from 'lucide-react'
-import { BotRowChevron, BotRowMarkGlyph, type BotRowMark } from '@/components/bots/BotRowText'
+import {
+  BotRowChevron,
+  BotRowMarkGlyph,
+  type BotRowMark
+} from '@/components/bots/sidebar/rows/BotRowText'
 import { workerDockWorkerCount } from '@/components/native-chat/tools/tasks/dock/worker-dock-labels'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'

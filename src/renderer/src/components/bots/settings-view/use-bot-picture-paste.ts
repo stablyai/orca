@@ -12,7 +12,7 @@ import {
 import { setWaitingPicture } from '../avatars/avatar-generation-requests'
 import { useIntakeErrorMessage } from '../avatars/BotPictureIntakeLine'
 import { pictureMascotIndex } from '../avatars/BotPicturePicker'
-import { updateBotReporting } from '../bot-update-reporting'
+import { updateBotReporting } from './bot-update-reporting'
 
 export function useBotPicturePaste(bot: Bot): (event: React.ClipboardEvent) => void {
   const t = useTranslate()

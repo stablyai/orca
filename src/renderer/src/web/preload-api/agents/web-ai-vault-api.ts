@@ -6,8 +6,7 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   runtimeAiVaultResumeParams,
-  type AiVaultPrepareSessionResumeRequest,
-  type AiVaultPrepareSessionResumeResult
+  type AiVaultPrepareSessionResumeRequest
 } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultDeleteSessionArgs } from '../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
@@ -15,10 +14,7 @@ import {
   readAiVaultSessionHandoffResult,
   type AiVaultSessionHandoffArgs
 } from '../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
-import type {
-  AiVaultSessionTitlesArgs,
-  AiVaultSessionTitlesResult
-} from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type { AiVaultSessionTitlesArgs } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type {
   AiVaultListArgs,
   AiVaultListResult
@@ -74,8 +70,9 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
       }
       const hostPairingRevision = environment.pairingRevision ?? environment.createdAt
       // Why: no local filesystem in the browser, so every history scan runs on and is stamped as the paired runtime host.
-      return callRuntimeResult<AiVaultListResult>('aiVault.listSessions', {
+      return callRuntimeResult('aiVault.listSessions', {
         includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
+        includeArchived: args?.includeArchived,
         limit: args?.limit,
         unlimited: args?.unlimited,
         force: args?.force,
@@ -104,7 +101,7 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
       ) {
         return Promise.resolve({ titles: [] })
       }
-      return callRuntimeResult<AiVaultSessionTitlesResult>('aiVault.resolveSessionTitles', {
+      return callRuntimeResult('aiVault.resolveSessionTitles', {
         requests: args.requests
       }).catch(() => ({ titles: [] }))
     },
@@ -120,7 +117,7 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
         const id = requireActiveEnvironment().id
         beforeSend = () => assertEnvironmentPairing(id, args.hostPairingRevision)
       }
-      return callRuntimeResult<AiVaultPrepareSessionResumeResult>(
+      return callRuntimeResult(
         'aiVault.prepareSessionResume',
         runtimeAiVaultResumeParams(args),
         copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined,

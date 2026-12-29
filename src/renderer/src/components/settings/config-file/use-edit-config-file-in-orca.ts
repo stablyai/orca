@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/workspace/floating-workspace-availability'
+import { floatingWorkspaceUnavailableReason } from '@/store/workspaces/floating/floating-workspace-availability'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
-import { revealFloatingWorkspacePanel } from '../../floating-terminal/workspace/floating-workspace-panel-reveal'
+import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
 
 /** Opens one of Orca's own config files in the floating workspace. `prepare` makes sure it exists. */
 export function useEditConfigFileInOrca(): (

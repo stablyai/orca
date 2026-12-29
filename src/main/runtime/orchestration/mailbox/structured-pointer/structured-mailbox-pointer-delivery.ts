@@ -40,6 +40,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   })
 
   private readonly authority: mailCustody.StructuredMailAuthority
+  private readonly sends = () => this.deps.getDb()?.structuredMailSends
   private readonly settledState = new StructuredMailSettledState()
   private readonly overdue: StructuredMailOverdue
   private readonly startRetry: StructuredMailStartRetry
@@ -111,12 +112,17 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     return this.passes.whenIdle(mailboxHandle)
   }
 
-  /** The chat a pass would hand this mailbox's mail to now: it owns the mailbox, is attached, and
-   *  isn't holding agent mail. Null when a pass would park it instead. */
+  /** The chat a pass would hand this mailbox's mail to now: it owns the mailbox, is attached, still
+   *  has its workspace, and isn't holding agent mail. Null when a pass would park it instead. */
   receiving(mailboxHandle: string): string | null {
     const id = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId
     const { host } = this.deps
-    return id && host.currentFence(id) !== null && !host.mailHeld?.(id, mailboxHandle) ? id : null
+    return id &&
+      host.currentFence(id) !== null &&
+      !host.chatGone?.(id) &&
+      !host.mailHeld?.(id, mailboxHandle)
+      ? id
+      : null
   }
 
   /** A pass is handing this mailbox's mail to its chat now: what it sends isn't in the chat's
@@ -149,9 +155,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     this.startRetry.forgetSession(sessionId)
     // Settlement can end the Dispatch a card still waits for: this session's mailboxes, by its index.
     try {
-      this.withdrawStale(
-        this.deps.getDb()?.getStructuredMailSendMailboxesForSession(sessionId) ?? []
-      )
+      this.withdrawStale(this.sends()?.getStructuredMailSendMailboxesForSession(sessionId) ?? [])
     } catch {
       // A database closing under shutdown has no cards left to settle.
     }
@@ -162,7 +166,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
    *  Only the mailboxes the action touched; every one only at startup and reset. */
   withdrawStale(mailboxes?: Iterable<string>): void {
     try {
-      for (const handle of mailboxes ?? this.deps.getDb()?.getStructuredMailSendMailboxes() ?? []) {
+      for (const handle of mailboxes ?? this.sends()?.getStructuredMailSendMailboxes() ?? []) {
         this.settledState.invalidate(handle)
         // Cleanup can hand mail back as undelivered, older than any wait has read past.
         this.burst.end(handle)
@@ -225,7 +229,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 db,
                 mailboxHandle,
                 host: this.deps.host,
-                cliCommand: this.deps.getCliCommand(),
                 repoint: (row) => this.authority.repointOnce(row),
                 overdue: this.overdue.forMailbox(mailboxHandle, this.deps.host),
                 retryRejected: this.startRetry.forMailbox(mailboxHandle, owner),

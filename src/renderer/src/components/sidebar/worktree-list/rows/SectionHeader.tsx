@@ -3,13 +3,19 @@ import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeade
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
+import { getRepoForkParent } from '../../../../../../shared/project/host-setup/repo-fork-parent'
 
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
-import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
+import {
+  getStickyHeaderRowProps,
+  GROUP_HEADER_ROW_HEIGHT,
+  HOST_STICKY_PINNED_HEIGHT,
+  type StickyPushRange
+} from '../viewport/virtual-rows'
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { SectionHeaderActions } from './SectionHeaderActions'
@@ -84,10 +90,12 @@ export function renderWorktreeSectionHeaderRow(
   )
   const hostContext =
     ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined
+  // The glyph and its tint come from the same checkout.
+  const iconRepo = row.iconRepo ?? row.repo
   const repoHeaderColor = resolveProjectGroupHeaderColor({
     groupBy: ctx.groupBy,
     headerKey: row.key,
-    badgeColor: row.repo?.badgeColor
+    badgeColor: iconRepo?.badgeColor
   })
   const folderBackedProjectGroup = folderBackedProjectGroupOf(row, isProjectGroupHeader)
   const projectGroupPathStatus = folderBackedProjectGroupPathStatus(ctx, folderBackedProjectGroup)
@@ -102,6 +110,7 @@ export function renderWorktreeSectionHeaderRow(
     <SectionHeaderCollapseAffordance
       collapsed={isHeaderCollapsed}
       highlightOnRowHover={isPinnedHeader}
+      besideTitle={ctx.foldBesideTitle && !isPinnedHeader}
       onToggle={toggleHeader}
     />
   ) : null
@@ -127,11 +136,17 @@ export function renderWorktreeSectionHeaderRow(
             )
           : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(vItem, isActiveStickyHeader, args.stickyPush)}
+      {...getStickyHeaderRowProps(
+        vItem,
+        isActiveStickyHeader,
+        args.stickyPush,
+        (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
+      )}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <RepoHeaderMenuScope
           repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
+          iconRepo={row.iconRepo}
           hostRepos={row.hostRepos}
           label={label}
           projectGroups={ctx.projectGroups}
@@ -211,15 +226,18 @@ export function renderWorktreeSectionHeaderRow(
               {...drag.handleAttributes}
               className={cn(
                 'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
-                // Reserve the actions' width only while they overlay the host label.
-                hostContext &&
-                  'can-hover:group-hover:pr-18 can-hover:group-has-[:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18',
+                // Reserve the actions' width only while they overlay the fold arrow or host label.
+                ctx.foldBesideTitle
+                  ? (hostContext || isRepoHeader || isProjectGroupHeader) &&
+                      'can-hover:group-hover:pr-12 can-hover:group-has-[:focus-visible]:pr-12 can-hover:group-has-[button[aria-expanded=true]]:pr-12'
+                  : hostContext &&
+                      'can-hover:group-hover:pr-18 can-hover:group-has-[:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18',
                 drag.isDraggable && 'cursor-grab active:cursor-grabbing'
               )}
             >
               {isPinnedHeader ? null : (
                 <SectionHeaderIcon
-                  repo={row.repo}
+                  repo={iconRepo}
                   showsRepoColor={Boolean(repoHeaderColor)}
                   visual={headerVisual}
                 />
@@ -230,9 +248,9 @@ export function renderWorktreeSectionHeaderRow(
                   <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
                     {label}
                   </div>
-                  {isPinnedHeader ? collapseAffordance : null}
+                  {isPinnedHeader || ctx.foldBesideTitle ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
-                  <RepoForkIndicator upstream={row.repo?.upstream} />
+                  <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />
                   <FolderPathStatusIndicator status={projectGroupPathStatus} />
                   <FolderGroupWslBridgeOfflineIndicator
                     group={folderBackedProjectGroup}
@@ -257,7 +275,7 @@ export function renderWorktreeSectionHeaderRow(
                 folderBackedProjectGroup={folderBackedProjectGroup}
                 folderPathStatus={projectGroupPathStatus}
               >
-                {collapseAffordance}
+                {ctx.foldBesideTitle ? null : collapseAffordance}
               </SectionHeaderActions>
             )}
           </div>

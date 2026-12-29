@@ -1,4 +1,4 @@
-import type { TaskPageLinearListSelectionPreludeModel } from './use-task-page-linear-list-selection'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useMemo, useCallback, useEffect } from 'react'
 import { resolveLinearIssueAttributeFilterPrimaryTeam } from '@/components/task-page/linear/filters/linear-issue-attribute-filter-primary-team'
 import {
@@ -13,23 +13,34 @@ import {
   teamDerivedFacetsForPrimaryTeamChange,
   isLinearIssueSearchActive
 } from '@/components/task-page/linear/issues/task-page-linear-issue-request'
-export function useTaskPageLinearFilterSelection(model: TaskPageLinearListSelectionPreludeModel) {
+export function useTaskPageLinearFilterSelection(
+  groups: Pick<
+    TaskPageGroups,
+    | 'linearIssueList'
+    | 'linearFilterState'
+    | 'linearView'
+    | 'linearTeams'
+    | 'linearTeamPicker'
+    | 'activeLinearList'
+  >
+) {
   const {
-    linearMode,
     setLinearIssueLimit,
     setLinearIssuePage,
     setLinearIssueLoadingTargetPage,
     linearSearchInput,
-    appliedLinearSearch,
+    appliedLinearSearch
+  } = groups.linearIssueList
+  const {
     setLinearIssueFiltersByWorkspaceId,
     linearAttributeFilterWorkspaceId,
     linearAttributeFilter,
-    linearPrimaryTeamRef,
-    availableTeams,
-    linearTeamSelection,
-    activeLinearIssueContextLabel,
-    linearTeamOptions
-  } = model
+    linearPrimaryTeamRef
+  } = groups.linearFilterState
+  const { linearMode } = groups.linearView
+  const { availableTeams } = groups.linearTeams
+  const { linearTeamSelection, linearTeamOptions } = groups.linearTeamPicker
+  const { activeLinearIssueContextLabel } = groups.activeLinearList
   const linearAttributePrimaryTeam = useMemo(
     () =>
       resolveLinearIssueAttributeFilterPrimaryTeam({
@@ -97,15 +108,10 @@ export function useTaskPageLinearFilterSelection(model: TaskPageLinearListSelect
   const showLinearAttributeFilters =
     linearMode === 'issues' && !activeLinearIssueContextLabel && !linearSearchActive
 
-  const nextModel = model as typeof model & {
-    linearAttributePrimaryTeam: typeof linearAttributePrimaryTeam
-    applyLinearAttributeFilter: typeof applyLinearAttributeFilter
-    linearSearchActive: typeof linearSearchActive
-    showLinearAttributeFilters: typeof showLinearAttributeFilters
+  return {
+    linearAttributePrimaryTeam,
+    applyLinearAttributeFilter,
+    linearSearchActive,
+    showLinearAttributeFilters
   }
-  nextModel.linearAttributePrimaryTeam = linearAttributePrimaryTeam
-  nextModel.applyLinearAttributeFilter = applyLinearAttributeFilter
-  nextModel.linearSearchActive = linearSearchActive
-  nextModel.showLinearAttributeFilters = showLinearAttributeFilters
-  return nextModel
 }

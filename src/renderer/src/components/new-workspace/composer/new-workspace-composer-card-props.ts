@@ -1,3 +1,4 @@
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type {
   AgentPickerDraft,
@@ -9,13 +10,14 @@ import type RepoCombobox from '@/components/repo/RepoCombobox'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
 import type { ProjectHostSetupOption } from '@/lib/workspace/creation/project-host-setup-options'
 import type { SetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 
 import type {
   SmartWorkspaceNameFieldProps,
   SmartWorkspaceNameSelection
-} from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
@@ -41,14 +43,29 @@ export type ComposerSetupFailure = {
   errorOutput?: string | null
 }
 
+export type ComposerPageSections = {
+  nameRow: React.RefObject<HTMLDivElement | null>
+  box: React.RefObject<HTMLDivElement | null>
+  projectSection: React.ReactNode
+  nameSection: React.ReactNode
+  memberBranchesSection: React.ReactNode
+  advancedSection: React.ReactNode
+  host: { name: string; status: string; connect: string }
+  projectErrorId: string
+  disabledReason: string | undefined
+}
+
+export type ComposerPageLayout = StartPageComposerProps & {
+  Composer: React.ComponentType<
+    NewWorkspaceComposerCardProps & StartPageComposerProps & ComposerPageSections
+  >
+}
+
 export type NewWorkspaceComposerCardProps = {
   contextualTourSource?: string
   containerClassName?: string
   contentClassName?: string
-  selectedRepoPath?: string | null
-  onNativeFileDrop?: (paths: string[], isCurrent: () => boolean) => Promise<void>
   composerRef?: React.RefObject<HTMLDivElement | null>
-  onComposerNodeChange?: (node: HTMLDivElement | null) => void
   nameInputRef?: React.RefObject<HTMLInputElement | null>
   quickAgent: TuiAgent | null
   agentSurfaceRows?: AgentComboboxSurfaceRows
@@ -86,6 +103,8 @@ export type NewWorkspaceComposerCardProps = {
   allowSmartNameAddProject?: boolean
   smartNameRepoSwitchTarget?: 'project' | 'task-source'
   primaryActionLabel: string
+  /** Unified sidebar: draws the same sections as the start page instead of the dialog's form. */
+  startPage?: ComposerPageLayout
   projectLabel?: string
   projectPlaceholder?: string
   emptyProjectMessage?: string
@@ -137,11 +156,14 @@ export type NewWorkspaceComposerCardProps = {
   creating: boolean
   onCreate: () => void
   note: string
+  linkedWorkItem?: LinkedWorkItemSummary | null
   onNoteChange: (value: string) => void
   setupConfig: SetupConfig | null
   setupFailure?: ComposerSetupFailure | null
   requiresExplicitSetupChoice: boolean
   setupDecision: 'run' | 'skip' | null
+  /** What the project's setup policy fills in. */
+  defaultSetupDecision?: 'run' | 'skip' | null
   onSetupDecisionChange: (value: 'run' | 'skip') => void
   setupAgentStartupPolicy: SetupAgentStartupPolicy
   onSetupAgentStartupPolicyChange: (value: SetupAgentStartupPolicy) => void

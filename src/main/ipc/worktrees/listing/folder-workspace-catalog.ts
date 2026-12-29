@@ -31,12 +31,12 @@ import {
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
 import { readFolderWorkspaceListing } from '../../../workspaces/catalog/folder-workspace-listing'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
-import { hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
+import { hasConflictingStoredWorktreeOwner } from '../../../workspaces/catalog/worktree-host-ownership'
 import {
   getFolderWorkspaceInstanceIdentity,
   getFolderWorkspaceRootId,
   mergeFolderWorkspace
-} from '../folder-workspace-model'
+} from '../../../workspaces/catalog/folder-workspace-model'
 
 // Repairs stay in memory for read-only listings, and during WSL moves to avoid mutating the source store.
 function folderMetaWriter(
@@ -63,7 +63,7 @@ function folderMetaWriter(
 
 export function listFolderWorkspaces(store: Store, repo: Repo, persist = true): Worktree[] {
   const writeMeta = folderMetaWriter(store, repo, persist)
-  const ownerCount = store.getRepoRegistrations?.(repo.id).length ?? 1
+  const ownerCount = store.getRepoRegistrations(repo.id).length
   const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount)
   const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
   return ids

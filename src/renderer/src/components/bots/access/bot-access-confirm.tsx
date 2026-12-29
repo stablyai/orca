@@ -9,7 +9,7 @@ import {
   SquarePen,
   Users
 } from 'lucide-react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { DialogDescription } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -24,13 +24,13 @@ import {
   botSharedApproves,
   type BotAccessApproval,
   type BotAccessGrant
-} from '../../../../../shared/bots/bot-access-grant'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/bot-access-copy'
+} from '../../../../../shared/bots/access/bot-access-grant'
+import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
 import {
   botAccessConfirm,
   type BotAccessConfirmRow,
   type BotAccessConnector
-} from '../../../../../shared/bots/bot-access-reach'
+} from '../../../../../shared/bots/access/bot-access-reach'
 import { useBotAccessSignals } from './BotAccessReach'
 import { useBotAccessPlace } from './use-bot-access-place'
 
@@ -114,6 +114,11 @@ function connectorRow(
     case 'discord':
       return {
         text: t('bots.access.reachDiscord', BOT_ACCESS_COPY.reachDiscord, { name }),
+        Icon: MessageSquare
+      }
+    case 'teams':
+      return {
+        text: t('bots.access.reachTeams', BOT_ACCESS_COPY.reachTeams, { name }),
         Icon: MessageSquare
       }
     case 'telegram':

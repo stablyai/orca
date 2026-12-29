@@ -10,11 +10,15 @@ import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-
 
 type RepoUsernameStore = ProjectRuntimeResolutionStore & {
   getRepos(): Repo[]
-  // Repo ids can repeat across hosts.
-  setResolvedRepoGitUsername(
-    target: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>,
-    username: string
-  ): boolean
+  parts: {
+    projects: {
+      // Repo ids can repeat across hosts.
+      setResolvedRepoGitUsername(
+        target: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>,
+        username: string
+      ): boolean
+    }
+  }
 }
 
 type EnrichmentOptions = {
@@ -85,7 +89,7 @@ async function enrichRepoGitUsernamesInBackground(
     if (!authoritative && !username) {
       continue
     }
-    if (store.setResolvedRepoGitUsername(repo, username)) {
+    if (store.parts.projects.setResolvedRepoGitUsername(repo, username)) {
       changed = true
     }
   }

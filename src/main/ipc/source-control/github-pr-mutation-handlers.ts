@@ -20,7 +20,7 @@ import {
   getGitHubLocalGitOptionArgs,
   getGitHubRepoConnectionId,
   type GitHubRepoScopedArgs
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
 function broadcastSuccessfulPRMutation(

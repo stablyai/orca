@@ -10,7 +10,7 @@ import {
   GITHUB_BOT_MENTION,
   type ConnectorGitHubInstallation
 } from '../../../../src/shared/connector-bot-github-contract'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'
@@ -27,7 +27,7 @@ import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
 import type { ConnectorPage } from './connector-pages'
 import type { PhoneGitHubView } from './use-phone-connector-account'
-import { usePhoneConnectTrip, useSignInOnOpen } from './use-phone-connect-trip'
+import { usePhoneConnectTrip } from './use-phone-connect-trip'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** The repositories as one line, as the desktop's gitHubInstallationLabel. */
@@ -44,7 +44,7 @@ export function MobileBotGitHubSetup(props: {
   client: RpcClient | null
   bot: PhoneBot
   github: { view: PhoneGitHubView; refresh: () => Promise<void> }
-  /** Opens on GitHub's sign-in with the account picker. */
+  /** Opened for a sign-in its opener started; once that is cancelled, the page closes. */
   signIn: boolean
   hostName: string
   online: boolean
@@ -64,7 +64,14 @@ export function MobileBotGitHubSetup(props: {
   const [opened, setOpened] = useState(false)
   const [done, setDone] = useState(false)
   const { trip, start, cancel, showSignIn, here } = usePhoneConnectTrip('github', github.refresh)
-  useSignInOnOpen(props.signIn, trip, start)
+  // The sign-in may show here a moment after the page opens, so only one seen running can be cancelled.
+  const running = useRef(false)
+  useEffect(() => {
+    if (props.signIn && running.current && trip.status === 'idle') {
+      props.onClose()
+    }
+    running.current = trip.status === 'waiting'
+  })
   useBackClaim(() => {
     if (done) {
       props.onDone()
@@ -81,8 +88,8 @@ export function MobileBotGitHubSetup(props: {
         ? 'checking'
         : !state
           ? 'failed'
-          : // A sign-in this page opened for that failed shows its error, not the account it replaced.
-            !state.account || (props.signIn && trip.status === 'failed')
+          : // Until the sign-in this page opened for links, it never shows the accounts linked before.
+            !state.account || (props.signIn && trip.status !== 'linked')
             ? 'connect'
             : state.installations.length === 0
               ? 'install'

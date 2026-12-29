@@ -8,7 +8,7 @@ import {
   SIDEBAR_FILTER_KEYS,
   selectSidebarFilterState,
   sidebarHasActiveFilters
-} from '../controls/sidebar-filter-actions'
+} from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { clearSidebarFiltersKeepingActiveRow } from '../controls/sleeping-workspaces-visibility'
 
 export function useSidebarListFilters() {

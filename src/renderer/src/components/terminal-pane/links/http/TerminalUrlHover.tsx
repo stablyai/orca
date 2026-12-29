@@ -9,7 +9,7 @@ import {
   terminalUrlHovers,
   type TerminalUrlPreview,
   type TerminalUrlTarget
-} from './terminal-url-hover'
+} from '@/lib/pane-manager/terminal-links/terminal-url-hover'
 import {
   getConnectionExecutionHostId,
   toRuntimeExecutionHostId

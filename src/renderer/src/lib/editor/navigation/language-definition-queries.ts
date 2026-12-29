@@ -1,3 +1,28 @@
+const OBJECT_PATTERN_NAMES = `(object_pattern [
+  (shorthand_property_identifier_pattern) @name
+  (object_assignment_pattern left: (shorthand_property_identifier_pattern) @name)
+  (pair_pattern value: (identifier) @name)
+  (pair_pattern value: (assignment_pattern left: (identifier) @name))
+  (rest_pattern (identifier) @name)
+])`
+
+const ARRAY_PATTERN_NAMES = `(array_pattern [
+  (identifier) @name
+  (assignment_pattern left: (identifier) @name)
+  (rest_pattern (identifier) @name)
+])`
+
+// Queries cannot recurse, so names are found up to one pattern inside another.
+const DESTRUCTURED_NAMES = [OBJECT_PATTERN_NAMES, ARRAY_PATTERN_NAMES]
+  .flatMap((names) => [
+    `(variable_declarator name: ${names})`,
+    ...[names, `(assignment_pattern left: ${names})`].flatMap((nested) => [
+      `(variable_declarator name: (object_pattern (pair_pattern value: ${nested})))`,
+      `(variable_declarator name: (array_pattern ${nested}))`
+    ])
+  ])
+  .join('\n  ')
+
 export const TS_COMMON_DEFINITIONS = `
   (function_declaration name: (identifier) @name)
   (generator_function_declaration name: (identifier) @name)
@@ -16,14 +41,10 @@ export const TS_COMMON_DEFINITIONS = `
   (type_alias_declaration value: (object_type [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
   (public_field_definition name: (property_identifier) @name)
   (public_field_definition name: (private_property_identifier) @name)
+  (required_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
+  (optional_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
   (variable_declarator name: (identifier) @name)
-  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
-  (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
-  (variable_declarator name: (object_pattern (rest_pattern (identifier) @name)))
-  (variable_declarator name: (object_pattern (object_assignment_pattern left: (shorthand_property_identifier_pattern) @name)))
-  (variable_declarator name: (array_pattern (identifier) @name))
-  (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
-  (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
+  ${DESTRUCTURED_NAMES}
   (ambient_declaration (function_signature name: (identifier) @name))
   (ambient_declaration (statement_block (function_signature name: (identifier) @name)))
   (ambient_declaration (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
@@ -46,22 +67,45 @@ export const JS_DEFINITIONS = `
   (field_definition property: (property_identifier) @name)
   (field_definition property: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
-  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
-  (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
-  (variable_declarator name: (object_pattern (rest_pattern (identifier) @name)))
-  (variable_declarator name: (object_pattern (object_assignment_pattern left: (shorthand_property_identifier_pattern) @name)))
-  (variable_declarator name: (array_pattern (identifier) @name))
-  (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
-  (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
+  ${DESTRUCTURED_NAMES}
+  (assignment_expression
+    left: (member_expression
+      object: [(identifier) (member_expression)] @_exports
+      property: (property_identifier) @name)
+    right: [(arrow_function) (function_expression) (generator_function) (class) (call_expression function: (_) @_callee) (new_expression) (object) (array) (string) (number)]
+    (#any-of? @_exports "exports" "module.exports")
+    (#not-eq? @_callee "require"))
+  (assignment_expression
+    left: (member_expression) @_exports
+    right: (object (pair
+      key: (property_identifier) @name
+      value: [(arrow_function) (function_expression) (generator_function) (call_expression arguments: (arguments [(arrow_function) (function_expression)]))]))
+    (#eq? @_exports "module.exports"))
   (import_statement) @import
 `
+
+const PYTHON_ASSIGNED_NAMES = `(expression_statement (assignment left: [
+  (identifier) @name
+  (pattern_list (identifier) @name)
+  (tuple_pattern (identifier) @name)
+]))`
+
+// Names in an `if __name__ == "__main__":` block cannot be imported.
+const NOT_SCRIPT_ONLY = '(#not-match? @_condition "__name__(?! *!=)")'
 
 export const PYTHON_DEFINITIONS = `
   (function_definition name: (identifier) @name)
   (class_definition name: (identifier) @name)
   (type_alias_statement left: (type (identifier) @name))
   (type_alias_statement left: (type (generic_type (identifier) @name)))
-  (module (expression_statement (assignment left: (identifier) @name)))
+  (module ${PYTHON_ASSIGNED_NAMES})
+  (module (if_statement condition: (_) @_condition consequence: (block ${PYTHON_ASSIGNED_NAMES}))
+    ${NOT_SCRIPT_ONLY})
+  (module (if_statement alternative: (elif_clause condition: (_) @_condition consequence: (block ${PYTHON_ASSIGNED_NAMES})))
+    ${NOT_SCRIPT_ONLY})
+  (module (if_statement alternative: (else_clause body: (block ${PYTHON_ASSIGNED_NAMES}))))
+  (module (try_statement body: (block ${PYTHON_ASSIGNED_NAMES})))
+  (module (try_statement (_ (block ${PYTHON_ASSIGNED_NAMES}))))
   (class_definition body: (block (expression_statement (assignment left: (identifier) @outline_name))))
   (import_statement) @import (import_from_statement) @import
 `
@@ -101,6 +145,7 @@ export const RUST_DEFINITIONS = `
   (macro_invocation) @import
   (macro_definition) @import
   (struct_item (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
+  (enum_variant (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
   (enum_variant name: (identifier) @outline_name)
 `
 
@@ -119,22 +164,55 @@ export const JAVA_DEFINITIONS = `
   (enum_constant name: (identifier) @outline_name)
 `
 
+// Queries cannot recurse, so names are found under up to four scopes (`app::ui::Panel::Impl::draw`).
+function cppQualified(name: string, maxScopes = 4): string {
+  const patterns: string[] = []
+  for (let depth = 0, pattern = name; depth < maxScopes; depth += 1) {
+    pattern = `(qualified_identifier name: ${pattern})`
+    patterns.push(pattern)
+  }
+  return `[${patterns.join(' ')}]`
+}
+
+function cppNestedFunction(name: string): string {
+  const innermost = `(qualified_identifier
+    scope: [(namespace_identifier) @_scope (template_type name: (type_identifier) @_scope)]
+    name: ${name})`
+  return `(function_declarator declarator: ${cppQualified(innermost, 3)})`
+}
+
 export const CPP_DEFINITIONS = `
   (function_declarator declarator: (identifier) @name)
   (function_declarator declarator: (field_identifier) @name)
   (function_declarator declarator: (operator_name) @name)
   (function_declarator declarator: (qualified_identifier name: (identifier) @name))
-  (function_declarator declarator: (qualified_identifier name: (operator_name) @name))
+  (${cppNestedFunction('(identifier) @name')} (#not-eq? @_scope @name))
+  ; A constructor as a target would hide the class that F12 on the type should open.
+  (${cppNestedFunction('(identifier) @outline_name')} (#eq? @_scope @outline_name))
+  (function_declarator declarator: ${cppQualified('(operator_name) @name')})
   (function_declarator declarator: (destructor_name) @outline_name)
-  (function_declarator declarator: (qualified_identifier name: (destructor_name) @outline_name))
+  (function_declarator declarator: ${cppQualified('(destructor_name) @outline_name')})
   (class_specifier name: (type_identifier) @name)
   (struct_specifier name: (type_identifier) @name)
   (enum_specifier name: (type_identifier) @name)
+  (class_specifier name: ${cppQualified('(type_identifier) @name')} body: (_))
+  (struct_specifier name: ${cppQualified('(type_identifier) @name')} body: (_))
   (enumerator name: (identifier) @outline_name)
   (union_specifier name: (type_identifier) @name body: (_))
   (type_definition declarator: (type_identifier) @name)
+  (type_definition declarator: (pointer_declarator declarator: (type_identifier) @name))
+  (type_definition declarator: (pointer_declarator declarator: (pointer_declarator declarator: (type_identifier) @name)))
+  (type_definition declarator: (array_declarator declarator: (type_identifier) @name))
+  (type_definition declarator: (array_declarator declarator: (array_declarator declarator: (type_identifier) @name)))
+  (type_definition declarator: (reference_declarator (type_identifier) @name))
+  ; What follows must end the name: in "typedef int __aligned(8) reg_t;" the macro parses as the function.
+  (type_definition declarator: (function_declarator declarator: (type_identifier) @name) . [";" "," (attribute_specifier) (comment)])
+  (type_definition declarator: (function_declarator declarator: (parenthesized_declarator (pointer_declarator declarator: (type_identifier) @name))))
+  (type_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (type_identifier) @name)) . [";" "," (attribute_specifier) (comment)])
+  (type_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (parenthesized_declarator (pointer_declarator declarator: (type_identifier) @name)))))
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)
+  (namespace_definition name: (nested_namespace_specifier) @outline_name)
   (namespace_alias_definition name: (namespace_identifier) @name)
   (concept_definition name: (identifier) @name)
   (preproc_def name: (identifier) @name)
@@ -161,6 +239,7 @@ export const CSHARP_DEFINITIONS = `
   (record_declaration name: (identifier) @name)
   (delegate_declaration name: (identifier) @name)
   (method_declaration name: (identifier) @name)
+  (local_function_statement name: (identifier) @outline_name)
   (property_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
   (destructor_declaration name: (identifier) @outline_name)

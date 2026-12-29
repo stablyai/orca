@@ -3,10 +3,10 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Image, View, type HostInstance } from 'react-native'
 import { Eye, UserMinus, UserPlus, UserRound, Users, X, type LucideIcon } from 'lucide-react-native'
-import type { BotMember } from '../../../../src/shared/bot-types'
-import { botMemberAvatarUrl } from '../../../../src/shared/bots/bot-member-avatar-url'
+import type { Bot, BotMember } from '../../../../src/shared/bot-types'
+import { botMemberAvatarUrl } from '../../../../src/shared/bots/avatars/bot-member-avatar-url'
 import { connectorAskerInitials } from '../../../../src/shared/connectors/connector-message-asker-view'
-import { accessRequestPerson } from '../../../../src/shared/bots/bot-access-request'
+import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../../components/list/ListGroup'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
@@ -89,9 +89,18 @@ export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
   )
 }
 
-/** The "You" row's face, on a connector's own page. */
-export function MobileWhoCanAskOwnerFace() {
-  return <MobilePersonFace id="" name="" mark={UserRound} />
+/** The owner, first among who can ask: You, or by name to a teammate. */
+export function MobileWhoCanAskOwnerRow({ bot }: { bot: Pick<Bot, 'shareViewer'> }) {
+  const t = useMobileTranslation()
+  const owner = t('bots.settings.owner', 'Owner')
+  const name = bot.shareViewer ? bot.shareViewer.ownerName : t('bots.settings.you', 'You')
+  return (
+    <ListRow
+      leading={<MobilePersonFace id="" name="" mark={UserRound} />}
+      title={name || owner}
+      value={name ? owner : undefined}
+    />
+  )
 }
 
 type RowAction = {
@@ -171,11 +180,21 @@ function RowWithActions(props: {
 export function MobileWhoCanAskPersonRow(props: {
   member: BotMember
   busy: boolean
-  onRemove: () => void
+  /** Absent for a teammate, who can't change the list. */
+  onRemove?: () => void
 }) {
   const t = useMobileTranslation()
   const { member } = props
   const name = whoCanAskName(member)
+  const row = {
+    leading: <MobileWhoCanAskMemberFace member={member} />,
+    title: name,
+    wrapTitle: member.source === 'lark',
+    busy: props.busy
+  }
+  if (!props.onRemove) {
+    return <ListRow {...row} />
+  }
   return (
     <RowWithActions
       busy={props.busy}
@@ -189,15 +208,7 @@ export function MobileWhoCanAskPersonRow(props: {
         }
       ]}
     >
-      {(press) => (
-        <ListRow
-          {...press}
-          leading={<MobileWhoCanAskMemberFace member={member} />}
-          title={name}
-          wrapTitle={member.kind === 'group'}
-          busy={props.busy}
-        />
-      )}
+      {(press) => <ListRow {...press} {...row} />}
     </RowWithActions>
   )
 }

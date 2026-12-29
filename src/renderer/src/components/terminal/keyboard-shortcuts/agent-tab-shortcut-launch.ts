@@ -4,11 +4,11 @@ import { readBots, readBotHostListed } from '@/lib/bot-catalog-snapshot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isBotAgent } from '../../../../../shared/bot-types'
-import { botLaunchSeedOptions } from '../../../../../shared/bots/bot-launch'
+import { botLaunchSeedOptions } from '../../../../../shared/bots/chats/bot-launch'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
-} from '../../../../../shared/bots/workspace-agent-resolution'
+} from '../../../../../shared/bots/work/workspace-agent-resolution'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
@@ -25,14 +25,19 @@ import {
 } from '../../../lib/agent-session/launch/pane/agent-tab-launch-context'
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 
-/** A bot home's saved model, effort and access for a new chat with `agent` there. */
-export function botChatDefaults(worktreeId: string, agent: TuiAgent) {
+/** The bot whose home `worktreeId` is. */
+export function botOfHome(worktreeId: string) {
   const state = useAppStore.getState()
-  if (!workspaceMayHaveAgent(worktreeId) || !selectBotsEnabled(state) || !isBotAgent(agent)) {
+  if (!workspaceMayHaveAgent(worktreeId) || !selectBotsEnabled(state)) {
     return undefined
   }
   const host = getKnownExecutionHostIdForWorktree(state, worktreeId)
-  const bot = host && resolveWorkspaceAgent(readBots(), worktreeId, host)?.agent
+  return (host && resolveWorkspaceAgent(readBots(), worktreeId, host)?.agent) || undefined
+}
+
+/** A bot home's saved model, effort and access for a new chat with `agent` there. */
+export function botChatDefaults(worktreeId: string, agent: TuiAgent) {
+  const bot = isBotAgent(agent) ? botOfHome(worktreeId) : undefined
   if (!bot || !readBotHostListed(bot.hostId)) {
     return undefined
   }
@@ -60,10 +65,16 @@ function launchAgentTab(
 /** Launch a resolved new-agent-tab shortcut in the pane it was pressed in, waiting on detection if needed. */
 export function launchAgentTabShortcut(
   worktreeId: string,
-  { agent, pendingAgent }: Pick<TerminalAgentTabShortcut, 'agent' | 'pendingAgent'>,
+  {
+    agent,
+    pendingAgent,
+    groupId
+  }: Pick<TerminalAgentTabShortcut, 'agent' | 'pendingAgent'> & {
+    groupId?: string
+  },
   isTargetCurrent: () => boolean
 ): void {
-  const context = captureAgentTabLaunchContext(worktreeId)
+  const context = captureAgentTabLaunchContext(worktreeId, groupId)
   if (agent) {
     launchAgentTab(worktreeId, agent, context)
     return

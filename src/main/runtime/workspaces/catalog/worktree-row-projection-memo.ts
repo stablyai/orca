@@ -1,5 +1,5 @@
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 
 /** Everything a projected git-worktree row is computed from. Metadata objects are replaced on
  *  write; the only in-place edits (read-time identity migration, SSH target reassignment, rename
@@ -31,6 +31,7 @@ function sameGit(a: GitWorktreeInfo, b: GitWorktreeInfo): boolean {
     a.lockReason === b.lockReason &&
     a.prunable === b.prunable &&
     a.prunableReason === b.prunableReason &&
+    a.uncheckedInWslDistro === b.uncheckedInWslDistro &&
     a.isMainWorktree === b.isMainWorktree &&
     a.removalError === b.removalError &&
     a.removing === b.removing &&

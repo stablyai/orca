@@ -10,6 +10,7 @@ import {
   openJournalDomainDatabase
 } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import type Database from '../../../sqlite/sync-database'
+import { writeAgentSessionPastConversations } from './agent-session-past-conversation-rows'
 import type { RetiredAgentSessionClaimKey } from './agent-session-store-state'
 
 type PersistedTestAgentSessionStore = {
@@ -44,7 +45,8 @@ function writePersisted(db: Database.Database, persisted: PersistedTestAgentSess
       'agent_session_operations',
       'agent_session_retired_claim_keys',
       'agent_session_tabs',
-      'agent_session_background'
+      'agent_session_background',
+      'agent_session_past_conversations'
     ]) {
       db.prepare(`DELETE FROM ${table}`).run()
     }
@@ -57,7 +59,13 @@ function writePersisted(db: Database.Database, persisted: PersistedTestAgentSess
       insertRecord.run(sessionId, JSON.stringify(raw ?? null))
     }
     for (const [sessionId, record] of Object.entries(persisted.records)) {
-      insertRecord.run(sessionId, JSON.stringify(record))
+      const { pastConversations, ...row } = record
+      insertRecord.run(sessionId, JSON.stringify(row))
+      writeAgentSessionPastConversations(
+        db,
+        pastConversations ? [[sessionId, pastConversations]] : [],
+        []
+      )
     }
     for (const [key, row] of Object.entries(persisted.operations)) {
       db.prepare(

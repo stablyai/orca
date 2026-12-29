@@ -24,6 +24,8 @@ type StreamPosition = {
   epoch?: string
   /** Requests a read-only resync from the stream's owner when waiting makes no progress. */
   resync?: () => void
+  /** Asks main again for the snapshot it holds. */
+  redraw?: () => void
   waiters: Waiter[]
 }
 
@@ -200,6 +202,15 @@ export function beginLayoutFramePositions(
   if (onStall !== undefined) {
     entry.resync = onStall
   }
+}
+
+export function setLayoutFrameRedraw(key: string, redraw: (() => void) | undefined): void {
+  streamOf(key).redraw = redraw
+}
+
+/** Draws the stream's workspaces again, with the texts and pages main holds now. */
+export function redrawLayoutFrames(key: string): void {
+  streams.get(key)?.redraw?.()
 }
 
 /** Detach a closing stream's stall-resync hook without clearing a newer stream's hook. */

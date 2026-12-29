@@ -1,64 +1,88 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getGitCloneFailureMessage } from '../../../../../../shared/git/remotes/git-clone-failure-message'
+import {
+  CLONE_DESTINATION_EXISTS_ADVICE,
+  CLONE_SSH_PASSPHRASE_HINT,
+  getGitCloneFailureMessage
+} from '../../../../../../shared/git/remotes/git-clone-failure-message'
 import { localizeCloneFailureGuidance } from './clone-failure-guidance'
 
 vi.mock('@/i18n/i18n', () => ({
   translate: (key: string) => `[${key}]`
 }))
 
-const keyed = (key: string, _fallback: string): string => `[${key}]`
-const english = (_key: string, fallback: string): string => fallback
+const keyed = (key: string, _fallback: string, options?: { path: string }): string =>
+  options ? `[${key}|${options.path}]` : `[${key}]`
 
 describe('localizeCloneFailureGuidance', () => {
   it.each([
+    ['without a target path', null, '[repoClone.guidance.destinationNotEmpty]'],
     [
-      'Host key verification failed.\nfatal: Could not read from remote repository.',
-      'fatal: Could not read from remote repository. [repoClone.guidance.runsOnTargetHost] [repoClone.guidance.untrustedHostKey]'
-    ],
-    [
-      'git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.',
-      'fatal: Could not read from remote repository. [repoClone.guidance.runsOnTargetHost] [repoClone.guidance.sshPassphrase]'
-    ],
-    [
-      "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
-      "fatal: could not read Username for 'https://github.com': terminal prompts disabled [repoClone.guidance.httpsSignIn]"
-    ],
-    [
-      'ssh: connect to host github.com port 22: Connection timed out\nfatal: Could not read from remote repository.',
-      'fatal: Could not read from remote repository. [repoClone.guidance.runsOnTargetHost]'
+      'with regex-special characters and spaces in the path',
+      'C:\\Users\\dev\\My Projects (copy)\\[a+b]*?.$^{x}|y',
+      '[repoClone.guidance.destinationNotEmptyAtPath|C:\\Users\\dev\\My Projects (copy)\\[a+b]*?.$^{x}|y]'
     ]
-  ])(
-    "renders each guidance sentence through its key and keeps Git's line (%#)",
-    (stderr, expected) => {
-      const message = `Clone failed: ${getGitCloneFailureMessage(stderr)}`
+  ])('localizes the destination-exists message %s', (_label, clonePath, expected) => {
+    // Without a clone path, a line with no reported path is the only way to get the path-less message.
+    const shared = getGitCloneFailureMessage(
+      clonePath === null
+        ? 'fatal: repository exists'
+        : "fatal: destination path 'orca' already exists and is not an empty directory.",
+      { clonePath }
+    )
+    const message = `Clone failed: ${shared}`
 
-      expect(localizeCloneFailureGuidance(message, keyed)).toBe(`Clone failed: ${expected}`)
-      // English fallback reproduces the shared message exactly.
-      expect(localizeCloneFailureGuidance(message, english)).toBe(message)
-    }
-  )
+    expect(localizeCloneFailureGuidance(message, keyed)).toBe(`Clone failed: ${expected}`)
+  })
 
-  it('localizes guidance inside an IPC-wrapped error', () => {
+  it('localizes the destination-exists message inside an IPC-wrapped error', () => {
     const message = `Error invoking remote method 'repos:clone': Error: Clone failed: ${getGitCloneFailureMessage(
-      'git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.'
+      "fatal: destination path 'orca' already exists and is not an empty directory.",
+      { clonePath: '/srv/orca' }
     )}`
 
-    expect(localizeCloneFailureGuidance(message)).toBe(
-      "Error invoking remote method 'repos:clone': Error: Clone failed: fatal: Could not read from remote repository. [repoClone.guidance.runsOnTargetHost] [repoClone.guidance.sshPassphrase]"
-    )
-  })
-
-  it('localizes the sign-in hint as an older remote host still sends it', () => {
-    const message =
-      "Clone failed: fatal: could not read Username for 'https://github.com': terminal prompts disabled This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
-
     expect(localizeCloneFailureGuidance(message, keyed)).toBe(
-      "Clone failed: fatal: could not read Username for 'https://github.com': terminal prompts disabled [repoClone.guidance.httpsSignIn]"
+      "Error invoking remote method 'repos:clone': Error: Clone failed: [repoClone.guidance.destinationNotEmptyAtPath|/srv/orca]"
     )
   })
 
-  it('passes an unrecognised error through untouched', () => {
-    const message = "Clone failed: fatal: repository 'https://example.com/o/r.git/' not found"
+  it('translates guidance after the path but keeps guidance text inside the path as the host sent it', () => {
+    const clonePath = `/srv/${CLONE_SSH_PASSPHRASE_HINT}/orca`
+    const shared = getGitCloneFailureMessage(
+      "git@github.com: Permission denied (publickey).\nfatal: destination path 'orca' already exists and is not an empty directory.",
+      { clonePath }
+    )
+
+    expect(localizeCloneFailureGuidance(`Clone failed: ${shared}`, keyed)).toBe(
+      `Clone failed: [repoClone.guidance.destinationNotEmptyAtPath|${clonePath}] [repoClone.guidance.runsOnTargetHost] [repoClone.guidance.sshPassphrase]`
+    )
+  })
+
+  it.each([
+    ['in the middle of the path', `/srv/x${CLONE_DESTINATION_EXISTS_ADVICE}/orca`],
+    ['at the end of the path', `/srv/x${CLONE_DESTINATION_EXISTS_ADVICE}`]
+  ])('keeps the whole path when the closing advice also appears %s', (_label, clonePath) => {
+    const shared = getGitCloneFailureMessage(
+      "fatal: destination path 'orca' already exists and is not an empty directory.",
+      { clonePath }
+    )
+
+    expect(localizeCloneFailureGuidance(`Clone failed: ${shared}`, keyed)).toBe(
+      `Clone failed: [repoClone.guidance.destinationNotEmptyAtPath|${clonePath}]`
+    )
+  })
+
+  it('leaves the destination-exists message untouched when unknown text follows the advice', () => {
+    const message = `Clone failed: ${getGitCloneFailureMessage(
+      "fatal: destination path 'orca' already exists and is not an empty directory.",
+      { clonePath: '/srv/orca' }
+    )} (exit 128)`
+
+    expect(localizeCloneFailureGuidance(message, keyed)).toBe(message)
+  })
+
+  it('leaves text that only resembles the destination-exists message untouched', () => {
+    const message =
+      'Clone failed: Destination already exists and is not empty, so nothing was cloned.'
 
     expect(localizeCloneFailureGuidance(message, keyed)).toBe(message)
   })

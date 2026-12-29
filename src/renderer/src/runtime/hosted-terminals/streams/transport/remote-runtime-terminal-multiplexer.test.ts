@@ -1,4 +1,3 @@
-import { getEventListeners } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createTerminalStreamFixtures } from '@/components/terminal-pane/pty-transport/remote/remote-runtime-pty-transport-stream-fixtures'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -13,6 +12,7 @@ import {
   type RecordedRuntimeSubscriptionCallbacks
 } from '../../../rpc/testing/runtime-environment-bridge-fixture'
 import { subscribeToRuntimeTerminalData } from '../runtime-terminal-data-subscription'
+import { getRemoteRuntimeTerminalMultiplexer } from '../registry/remote-runtime-terminal-multiplexer-registry'
 import { RemoteRuntimeTerminalMultiplexer } from './remote-runtime-terminal-multiplexer'
 
 afterEach(() => {
@@ -55,93 +55,47 @@ it('pins WSL to its parent and refuses a re-registration during setup even at th
   expect(frames).not.toContain(TerminalStreamOpcode.Subscribe)
 })
 
-it.each(['end', 'early end', 'end on a shared channel', 'transport close'])(
-  'releases the observer abort listener on %s in a teammate view without a catalog entry',
-  async (termination) => {
-    const { signal } = new AbortController()
-    const view = 'teammate-view:person:home:agent:teammate'
-    const ptyId = toRemoteRuntimePtyId('term_123', view)
-    let end!: () => void
-    stubRuntimeEnvironmentBridge({
-      subscribe: async (
-        { selector }: { selector: string },
-        callbacks: RecordedRuntimeSubscriptionCallbacks
-      ) => {
-        expect(selector).toBe(view)
-        callbacks.onResponse({ ok: true, result: { type: 'ready' } })
-        end = () => {
-          if (termination === 'transport close') {
-            callbacks.onClose?.()
-          } else if (termination === 'end on a shared channel') {
-            callbacks.onResponse({
-              ok: true,
-              result: {
-                type: 'terminal-ended',
-                ended: { streamId: 1, verdict: 'exited' }
-              }
-            })
-          } else {
-            callbacks.onResponse({ ok: true, result: { type: 'end', streamId: 1 } })
-          }
-        }
-        return {
-          unsubscribe() {},
-          sendBinary() {
-            if (termination === 'early end') {
-              end()
-            }
-          }
-        }
-      }
-    })
-    await subscribeToRuntimeTerminalData(ptyId, 'observer', () => {}, { signal })
-    if (termination !== 'early end') {
-      expect(getEventListeners(signal, 'abort')).toHaveLength(1)
-      end()
-    }
-    expect(getEventListeners(signal, 'abort')).toHaveLength(0)
-  }
-)
-
-it('aborts an observer before the registry import can subscribe', async () => {
-  const controller = new AbortController()
+it('lets a terminal reattach when a relay answers that it lost the host', async () => {
   replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
-  const pending = subscribeToRuntimeTerminalData(
+  const transport = recordRuntimeSubscription()
+  stubRuntimeEnvironmentBridge({
+    subscribe: (...args: Parameters<typeof transport.subscribe>) => {
+      const handle = transport.subscribe(...args)
+      transport.respond({ ok: true, result: { type: 'ready' } })
+      return handle
+    }
+  })
+  const closes: unknown[] = []
+  await subscribeToRuntimeTerminalData(
     toRemoteRuntimePtyId('term_123', 'server'),
     'observer',
     () => {},
-    { signal: controller.signal }
+    { onTransportClose: (event) => closes.push(event) }
   )
-  controller.abort()
-  await expect(pending).rejects.toBe(controller.signal.reason)
+  transport.respond({
+    ok: false,
+    error: { code: 'remote_runtime_unavailable', message: 'The server connection was reset.' }
+  })
+  expect(closes).toEqual([{ recoverable: true }])
 })
 
-it('detaches only the aborted observer while a sibling still awaits Ready', async () => {
+it('reattaches a terminal opened before its host was listed, whose input would never be sent', async () => {
   const transport = recordRuntimeSubscription()
   stubRuntimeEnvironmentBridge(transport)
-  const mux = new RemoteRuntimeTerminalMultiplexer('host', () => {})
-  const controller = new AbortController()
-  const closed: string[] = []
-  const watch = (terminal: string, signal?: AbortSignal) =>
-    mux.subscribeTerminal({
-      terminal,
-      signal,
-      client: { id: 'observer', type: 'desktop' },
-      callbacks: {
-        onData: () => {},
-        onSnapshot: () => {},
-        onTransportClose: () => closed.push(terminal)
-      }
-    })
-  const lost = watch('lost', controller.signal)
-  const kept = watch('kept')
-  await Promise.resolve()
-  controller.abort()
-  await expect(lost).rejects.toBe(controller.signal.reason)
+  const closes: unknown[] = []
+  const opened = getRemoteRuntimeTerminalMultiplexer('server').subscribeTerminal({
+    terminal: 'term_123',
+    client: { id: 'pane', type: 'desktop' },
+    callbacks: {
+      onData: () => {},
+      onSnapshot: () => {},
+      onTransportClose: (event) => closes.push(event)
+    }
+  })
   transport.respond({ ok: true, result: { type: 'ready' } })
-  await kept
-  transport.callbacks().onClose?.()
-  expect(closed).toEqual(['kept'])
+  await opened
+  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+  expect(closes).toEqual([{ recoverable: true }])
 })
 
 it.each(['end', 'error', 'close'])(

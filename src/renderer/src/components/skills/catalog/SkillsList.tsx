@@ -59,8 +59,8 @@ export function SkillsList({
   deleteUnsupportedReason: string | null
   onSelectedChange: (skillId: string, selected: boolean) => void
   onSelectResults: (results: readonly DiscoveredSkill[]) => void
-  onShare: (skill: DiscoveredSkill) => void
-  onDelete: (skill: DiscoveredSkill) => void
+  onShare: (skills: DiscoveredSkill[]) => void
+  onDelete: (skills: readonly DiscoveredSkill[]) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLDivElement>(null)
@@ -69,6 +69,10 @@ export function SkillsList({
   const [detailSkill, setDetailSkill] = useState<DiscoveredSkill | null>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null)
 
+  const shareSkill = (skill: DiscoveredSkill): void => onShare([skill])
+  const deleteSkill = (skill: DiscoveredSkill): void => {
+    void onDelete([skill])
+  }
   const revealSkill = async (skill: DiscoveredSkill): Promise<void> => {
     const result = await window.api.shell.openInFileManager(skill.skillFilePath, ownerHostId)
     if (!result.ok) {
@@ -137,13 +141,13 @@ export function SkillsList({
         }}
         onShare={() => {
           if (detailSkill) {
-            onShare(detailSkill)
+            shareSkill(detailSkill)
             setDetailSkill(null)
           }
         }}
         onDelete={() => {
           if (detailSkill) {
-            onDelete(detailSkill)
+            deleteSkill(detailSkill)
             setDetailSkill(null)
           }
         }}
@@ -171,6 +175,7 @@ export function SkillsList({
             <SkillRow
               key={skill.id}
               skill={skill}
+              index={index}
               selectionMode={selectionMode !== null}
               selected={selectedIds.has(skill.id)}
               selectable={deleting ? deleteEligible : shareEligible && !duplicateNameSelected}
@@ -191,12 +196,12 @@ export function SkillsList({
                     : null
               }
               focusable={focusTargetId === skill.id}
-              onFocus={() => setFocusedId(skill.id)}
-              onOpenDetail={() => setDetailSkill(skill)}
-              onSelectionChange={(selected, range) => handleSelection(index, selected, range)}
-              onShare={() => onShare(skill)}
-              onDelete={() => onDelete(skill)}
-              onReveal={() => void revealSkill(skill)}
+              onFocus={setFocusedId}
+              onOpenDetail={setDetailSkill}
+              onSelectionChange={handleSelection}
+              onShare={shareSkill}
+              onDelete={deleteSkill}
+              onReveal={revealSkill}
               ownerHostId={ownerHostId}
               onKeyDown={onListKeyDown}
             />

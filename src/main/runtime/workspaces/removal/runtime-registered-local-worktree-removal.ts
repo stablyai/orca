@@ -17,7 +17,7 @@ import {
 import {
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
-} from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
+} from '../../../workspaces/removal/registered-local-worktree-preflight'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -85,6 +85,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
+  keepCompanionChanges?: boolean
   deleteBranch: boolean
   backgroundBranchProof?: boolean
   verifiedMergedBranch?: VerifiedMergedBranchHead
@@ -122,6 +123,21 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   let archiveHookOverride: ArchiveHookOverride | undefined
   let archiveHookRan = false
   let archiveHookSkipped: ArchiveHookSkipped | undefined
+  const hostId = getRepoExecutionHostId(repo)
+  const assertCompanionsClean = (): Promise<void> =>
+    assertStoredWorktreeCompanionsClean(
+      args.store,
+      args.target.id,
+      canonicalPath,
+      args.force,
+      hostId,
+      args.allowUnverifiedPtyStop,
+      args.keepCompanionChanges
+    )
+  // A phone's refusal must not come only after the archive script has run.
+  if (args.keepCompanionChanges && args.runHooks && hooks?.scripts.archive) {
+    await assertCompanionsClean()
+  }
   if (hooks?.scripts.archive) {
     if (!args.runHooks) {
       warning = `orca.yaml archive hook skipped for ${canonicalPath}; pass --run-hooks to run it.`
@@ -152,15 +168,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     archiveHookSkipped = { reason: 'checkout-only' }
   }
 
-  const hostId = getRepoExecutionHostId(repo)
-  await assertStoredWorktreeCompanionsClean(
-    args.store,
-    args.target.id,
-    canonicalPath,
-    args.force,
-    hostId,
-    args.allowUnverifiedPtyStop
-  )
+  await assertCompanionsClean()
   const linkedPaths =
     archiveHookRan || archiveHookOverride
       ? await getWorktreeSharedLinkPathsAsync(repo, 'remove')
@@ -237,32 +245,22 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         await guard.verify()
       }
       await args.beforeCheckoutDelete?.(refreshed)
-      try {
-        args.retirePreservedBranch?.()
-        await removeLinkedPaths()
-      } catch (error) {
-        if (args.isArchive) {
-          const { unmarkArchiveIfCheckoutRemains } =
-            await import('../archive/workspace-archive-checkout')
-          await unmarkArchiveIfCheckoutRemains(args.store, args.target, hostId, {
-            checkoutKnownPresent: true
-          })
-        }
-        throw error
-      }
+      args.retirePreservedBranch?.()
+      await removeLinkedPaths()
       accepted = true
     } finally {
       if (!accepted) {
         await gate.finish(false)
       }
     }
+    const cleanupOptions = { ...localOptions, checkoutRootId: prepared.checkoutRootId }
     const runFinish = (stopSignal?: AbortSignal) =>
       finishRuntimeLocalWorktreeRemoval(
-        args,
+        { ...args, localOptions: cleanupOptions },
         refreshed,
         gate,
         stopSignal,
-        prepared.verifyBeforeDelete,
+        () => prepared.verifyBeforeDelete(stopSignal),
         guard.markerOptions
       )
     if (!background) {
@@ -278,8 +276,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         repoPath: repo.path,
         worktree: refreshed,
         gitdir: guard.gitdir,
+        checkoutRootId: prepared.checkoutRootId,
         deleteBranch: args.deleteBranch,
-        force: args.force
+        force: args.force,
+        ...(args.keepCompanionChanges ? { keepCompanionChanges: true } : {})
       },
       run: async (stopSignal) => {
         const { result, notifyRemoved } = await runFinish(stopSignal)
@@ -313,4 +313,5 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
 > & {
   target: Pick<RuntimeWorktreeRemovalTarget, 'id' | 'instanceId'>
   allowUnverifiedPtyStop?: boolean
+  keepCompanionChanges?: boolean
 }

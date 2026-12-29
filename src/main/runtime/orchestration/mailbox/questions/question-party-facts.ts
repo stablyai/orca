@@ -15,21 +15,25 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session
 export type QuestionPartyReads = {
   /** The chat running this lineage root's conversation now. */
   liveSession(root: string): string
-  /** Its lead turn runs now; null when the chat isn't loaded here. */
-  chatRunning(sessionId: string): Promise<boolean | null>
+  /** Its lead turn runs now, or waits on a person; null when the chat isn't loaded here. */
+  chatRunning(sessionId: string): Promise<boolean | 'awaits-person' | null>
   /** The chat a structured delivery pass would send this mailbox's mail to now, if it can take it. */
   chatReceiving(mailbox: string): string | null
   chatHandingOver(mailbox: string): boolean
-  /** A live terminal agent: its pty, panes, whether a person is being asked, whether delivery would
+  /** A live terminal agent: its pty, panes, whether typed input would answer a prompt, whether a
+   *  person is being asked (its hook says so before the prompt is painted), whether delivery would
    *  type into it now (an agent that exited to its shell would not), and its hook phase. */
   terminal(handle: string): {
     ptyId: string
     paneKeys: readonly string[]
     asking: boolean
+    awaitsPerson: boolean
     takesInput: boolean
     working: boolean
   } | null
   terminalHandingOver(ptyId: string): boolean
+  /** False while the bot list isn't loaded. */
+  botDeleted(botId: string): boolean
 }
 
 function openDispatchMailboxes(db: OrchestrationDb, column: string, ids: string[]): string[] {
@@ -49,19 +53,21 @@ export async function readQuestionPartyFacts(
   parties: Iterable<string>
 ): Promise<QuestionPartyFacts> {
   const running = new Map<string, boolean>()
+  const awaitingPerson = new Map<string, ReadonlySet<string>>()
   const mailboxes = new Map<string, readonly string[]>()
   const ptys = new Map<string, string>()
   for (const party of new Set(parties)) {
     if (party.startsWith('session:')) {
       const root = party.slice('session:'.length)
       const live = reads.liveSession(root)
-      running.set(party, (await reads.chatRunning(live)) === true)
+      const turn = await reads.chatRunning(live)
+      running.set(party, turn === true)
       const ids = [...new Set([root, live])]
       // Mail can name a structured worker by its own handle, which reaches the same chat.
       const worker = resolveStructuredWorkerIdentityForRoot(root, db)
       const runs = ids.flatMap((id) =>
         isOrcaSessionId(id)
-          ? db
+          ? db.runs
               .runsBoundToCoordinator({
                 orcaSessionId: id,
                 paneKey: worker?.paneKey ?? null,
@@ -70,12 +76,18 @@ export async function readQuestionPartyFacts(
               .map((run) => `run:${run.id}`)
           : []
       )
+      const ownedMailboxes = [
+        ...runs,
+        ...openDispatchMailboxes(db, 'assignee_orca_session_id', ids)
+      ]
       const all = new Set([
         ...(worker ? [worker.handle] : []),
         ...ids.map((id) => `${ORCA_SESSION_ADDRESS_PREFIX}${id}`),
-        ...runs,
-        ...openDispatchMailboxes(db, 'assignee_orca_session_id', ids)
+        ...ownedMailboxes
       ])
+      if (turn === 'awaits-person') {
+        awaitingPerson.set(party, all)
+      }
       mailboxes.set(
         party,
         [...all].filter((mailbox) => reads.chatReceiving(mailbox) === live)
@@ -84,32 +96,40 @@ export async function readQuestionPartyFacts(
       const handle = party.slice('terminal:'.length)
       const terminal = reads.terminal(handle)
       running.set(party, terminal?.working === true)
-      if (terminal && !terminal.asking && terminal.takesInput) {
-        ptys.set(party, terminal.ptyId)
-        mailboxes.set(party, [
-          handle,
+      const takesMail = terminal !== null && !terminal.asking && terminal.takesInput
+      if (terminal && (terminal.awaitsPerson || takesMail)) {
+        const ownedMailboxes = [
           ...terminal.paneKeys.flatMap((paneKey) =>
-            db.runsBoundToPane(paneKey).map((run) => `run:${run.id}`)
+            db.runs.runsBoundToPane(paneKey).map((run) => `run:${run.id}`)
           ),
           ...openDispatchMailboxes(db, 'assignee_handle', [handle])
-        ])
+        ]
+        if (terminal.awaitsPerson) {
+          awaitingPerson.set(party, new Set(ownedMailboxes))
+        }
+        if (takesMail) {
+          ptys.set(party, terminal.ptyId)
+          mailboxes.set(party, [handle, ...ownedMailboxes])
+        }
       }
     }
   }
   return {
     running: (party) => running.get(party) ?? false,
+    awaitsPerson: (party, mailbox) => awaitingPerson.get(party)?.has(mailbox) === true,
     mailboxes: (party) => mailboxes.get(party) ?? [],
     handingOver: (party, mailbox) => {
       const ptyId = ptys.get(party)
       return ptyId ? reads.terminalHandingOver(ptyId) : reads.chatHandingOver(mailbox)
     },
-    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId)
+    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId),
+    botDeleted: (botId) => reads.botDeleted(botId)
   }
 }
 
 /** The taker key a Dispatch's worker takes mail as: its chat's lineage root, or its terminal. */
 export function dispatchParty(db: OrchestrationDb, dispatchId: string): string | null {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (dispatch?.assignee_orca_session_id) {
     return mailTakerKey(sessionMailTaker(dispatch.assignee_orca_session_id))
   }

@@ -6,7 +6,7 @@ import {
   __resetLocalWatchPauseStoreForTests,
   applyLocalWatchPausedPayload,
   noteLocalWatchRootHeld
-} from '../../external-changes/reload-from-disk/editor-watch-pause-store'
+} from '@/lib/editor/external-changes/editor-watch-pause-store'
 import {
   resetEditorReloadInFlight,
   runEditorReloadExclusive

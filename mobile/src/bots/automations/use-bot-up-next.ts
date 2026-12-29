@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { BotUpNext } from '../../../../src/shared/bots/bot-look-around'
+import type { BotUpNext } from '../../../../src/shared/bots/look-around/bot-look-around'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

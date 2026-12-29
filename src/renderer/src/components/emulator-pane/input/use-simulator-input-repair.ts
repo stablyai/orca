@@ -1,10 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { emulatorErrorText } from '@/lib/simulator/launch/emulator-error-copy'
 import { emulatorHostTarget } from '@/lib/simulator/runtime/emulator-host-control'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { EMULATOR_REPAIR_INPUT_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
 
@@ -26,9 +27,9 @@ async function isSharedSimulator(
   worktreeId: string,
   deviceId: string
 ): Promise<boolean> {
-  const { sessions } = await callRuntimeRpc<{
-    sessions: { deviceUdid: string; worktreeId: string }[]
-  }>(target, 'emulator.list', {})
+  const { sessions } = await callRuntimeRpc<
+    Extract<RpcResultByMethod['emulator.list'], { sessions: unknown }>
+  >(target, 'emulator.list', {})
   return sessions.some((row) => row.deviceUdid === deviceId && row.worktreeId !== worktreeId)
 }
 
@@ -83,7 +84,7 @@ export function useSimulatorInputRepair({
       }
       setRepairing(true)
       setFailure(null)
-      const { reconnect } = await callRuntimeRpc<{ reconnect: boolean }>(
+      const { reconnect } = await callRuntimeRpc(
         target,
         'emulator.repairInput',
         { device: deviceId, worktree: worktreeId },

@@ -2,7 +2,7 @@
 // its reply's Copy, instead of as rows of its own. While the turn runs, and for changes with no reply to
 // sit under, each keeps its own line.
 import { automationHookId } from '../../../../../../src/shared/automation-event-triggers'
-import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import { rowDrawsNothing } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
 import { isImageOperation } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-generated-image'
 import { nativeChatBotNoteAskedItems } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'

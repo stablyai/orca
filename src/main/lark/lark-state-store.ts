@@ -13,7 +13,7 @@ import {
   type LarkThreadRecord
 } from './lark-state-codec'
 
-export type { LarkPendingStatusCard, LarkSeenPerson, LarkThreadRecord }
+export type { LarkPendingStatusCard, LarkThreadRecord }
 
 export const LARK_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1_000
 const PRUNE_EVERY_INSERTS = 100
@@ -213,12 +213,6 @@ export class LarkStateStore {
       }
     }
     return null
-  }
-
-  /** The chain of quotes that began with a message, or with an answer sent without its quote. */
-  findChain(appId: string, id: string): LarkThreadRecord | null {
-    const chains = this.listThreadsForApp(appId).filter((t) => !t.threadId.startsWith('omt_'))
-    return chains.find((t) => [t.rootMessageId, ...(t.unquotedIds ?? [])].includes(id)) ?? null
   }
 
   listThreadsForApp(appId: string): LarkThreadRecord[] {

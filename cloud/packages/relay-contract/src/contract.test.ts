@@ -5,9 +5,7 @@ import {
   decodeRelayPhoneAuthHeader
 } from './control-messages.js'
 import { RelayAuthSchema } from './credential-messages.js'
-import {
-  buildHostProofTranscript
-} from './host-proof-transcript.js'
+import { buildHostProofTranscript } from './host-proof-transcript.js'
 
 describe('relay protocol contract', () => {
   it('locks the complete host key-possession transcript', () => {

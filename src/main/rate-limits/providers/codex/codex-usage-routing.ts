@@ -77,6 +77,10 @@ export async function readUnselectedSystemDefaultCodexUsage(
   if (options.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
+  if (rpcFirst && options.backendUsageOnly === 'plain') {
+    // An unattended read never sends a login past its configured endpoint.
+    return codexUnavailable('Codex usage is unavailable', 'error')
+  }
   const rpcResult = rpcFirst
     ? await tryReadSystemDefaultCodexViaRpc(options, readViaRpc, supplementBackendMetadata)
     : null

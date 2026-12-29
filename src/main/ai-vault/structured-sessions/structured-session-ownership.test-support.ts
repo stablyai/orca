@@ -96,23 +96,6 @@ export function installOwnership(
   } as never)
 }
 
-/** A live Codex chat whose chain held `threadIds` in order; the last is its head. */
-export function codexChatHolding(sessionId: string, threadIds: string[]): AgentSessionRecord {
-  const lease = { ...agentSessionLeaseFixture(), sessionId }
-  const fixture = agentSessionRecordFixture(lease)
-  return {
-    ...fixture,
-    sessionId,
-    provider: 'codex',
-    providerHandleChain: threadIds.map((threadId, index) => ({
-      ...fixture.providerHandleChain[0]!,
-      linkId: `${sessionId}-${index}`,
-      handle: codexProviderHandle(threadId)
-    })),
-    lease
-  }
-}
-
 /** Returns the fake store's spies so a projection can be held to an operation count. */
 export function installChats(records: AgentSessionRecord[]) {
   const byId = new Map(records.map((record) => [record.sessionId, record]))

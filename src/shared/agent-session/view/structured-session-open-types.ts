@@ -32,7 +32,13 @@ export type StructuredSessionOpenFailure = {
   pairedServerFingerprint?: string
   detail?: string // Raw cause for a details disclosure; never decides a remedy.
 }
-export type StructuredSessionOpenTab = { id: string; sessionId: string; agent?: string }
+export type StructuredSessionOpenTab = {
+  id: string
+  sessionId: string
+  agent?: string
+  /** Another desktop window owns the chat and shows it. */
+  inOwnerWindow?: true
+}
 export type StructuredSessionOpenInventoryRecheck = {
   recheck: StructuredSessionOpenTarget
   failure: StructuredSessionOpenFailure

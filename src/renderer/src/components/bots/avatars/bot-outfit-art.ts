@@ -3,7 +3,8 @@
 // to ship with the page for an outfit a user may never pick.
 import { useSyncExternalStore } from 'react'
 import type { BotMascotId } from '../../../../../shared/bot-avatar'
-import type { BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import type { BotAvatarOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Pixel rect [x, y, width, height] of one sprite inside its outfit WebP sheet. */
 export type BotOutfitRect = readonly [number, number, number, number]
@@ -287,12 +288,11 @@ const largeArtFile = outfitFiles<BotOutfitLargeArt>(
   (outfit) => `../../../../../shared/bot-mascots/outfits/large/${outfit}.json`
 )
 
-const NO_FILE = (): (() => void) => () => {}
 const NO_SERVER_FILE = (): null => null
 
 function useOutfitFile<T>(file: OutfitFile<T> | null): T | null | undefined {
   return useSyncExternalStore(
-    file ? file.subscribe : NO_FILE,
+    file ? file.subscribe : subscribeToNothing,
     () => (file ? file.value : null),
     NO_SERVER_FILE
   )

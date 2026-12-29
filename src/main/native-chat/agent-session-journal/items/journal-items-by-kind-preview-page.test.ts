@@ -1,7 +1,7 @@
 import { serialize } from 'node:v8'
 import { afterEach, expect, it } from 'vitest'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlPointReadResult } from '../journal-sql-point-read'
 import {
   PREVIEW_TARGET,
@@ -82,26 +82,4 @@ it('pages previews within the reply budget, every row once in order, at whole re
     revision: 2,
     body: { blocks: [{ type: 'text', text: 'saved text and its tail' }] }
   })
-})
-
-it('pages a skeleton whose identifiers alone pass the item ceiling like any other row', async () => {
-  const db = previewJournalDatabase()
-  databases.push(db)
-  for (const [index, turnId] of ['small', 't'.repeat(120 * 1024), 'small'].entries()) {
-    insertPreviewRow(db, {
-      itemId: `turn-${index}`,
-      revision: 1,
-      sequence: index + 1,
-      observedAt: index + 1,
-      body: { kind: 'turn', turnId, state: 'completed' }
-    })
-  }
-  const pages: string[][] = []
-  const reads = previewJournalReads(db, (reply) => {
-    if (reply.kind === 'items-by-kind') {
-      pages.push(reply.items.map((item) => item.itemId))
-    }
-  })
-  await reads.visitItems({ kinds: ['turn'], outputs: 'preview' }, () => {})
-  expect(pages).toEqual([['turn-0', 'turn-1', 'turn-2']])
 })

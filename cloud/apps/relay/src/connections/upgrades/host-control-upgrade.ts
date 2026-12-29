@@ -96,7 +96,10 @@ function admitHostControl(
     )
     return
   }
-  if (!connectionLedger && admission.totalConnections >= RELAY_ADMISSION_BUDGETS.cloudRunConcurrency) {
+  if (
+    !connectionLedger &&
+    admission.totalConnections >= RELAY_ADMISSION_BUDGETS.cloudRunConcurrency
+  ) {
     rejectUpgrade(socket, 429, 'Too Many Requests')
     return
   }

@@ -6,7 +6,7 @@ import {
   pendingSendsOutsideQueuedCards,
   steeringQueuedMessageEchoes
 } from '../../../queue/structured-agent-session-sending-queued-cards'
-import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
+import type { StructuredAgentSessionPendingSend } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
 /** The sends the transcript draws before the host records them: queued ones stay in their cards, and
  *  a shared agent's held messages follow. */

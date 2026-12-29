@@ -26,6 +26,7 @@ import { BotGoogleCard } from '@/components/bots/google/BotGoogleCard'
 import { BotLarkCard } from '@/components/bots/lark/BotLarkCard'
 import { BotLinearCard } from '@/components/bots/linear/BotLinearCard'
 import { BotSlackCard } from '@/components/bots/slack/BotSlackCard'
+import { BotTeamsCard } from '@/components/bots/teams/BotTeamsCard'
 import { BotWebhooksCard } from '@/components/bots/webhooks/BotWebhooksCard'
 import { BotCloudSignInNotice } from '@/components/bots/connectors/BotCloudSignInNotice'
 import { BotConnectorsHostNotice } from '@/components/bots/connectors/BotConnectorsHostNotice'
@@ -35,7 +36,7 @@ import {
   botConnectorRowKey,
   openBotConnectorPage,
   useBotConnectorPage
-} from '@/components/bots/connectors/bot-connector-page'
+} from '@/lib/bots/settings/bot-connector-page'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 
@@ -70,6 +71,8 @@ function BotConnectorEntryCard({
       return <BotLinearCard bot={bot} linear={entry.linear} title={title} />
     case 'discord':
       return <BotDiscordCard bot={bot} server={entry.discord} title={title} />
+    case 'teams':
+      return <BotTeamsCard bot={bot} link={entry.teams} title={title} />
     case 'imessage':
       return <BotIMessageCard bot={bot} card={entry.imessage} />
     case 'telegram':
@@ -108,7 +111,7 @@ export function BotNoConnectors({ bot }: { bot: Bot }): React.JSX.Element {
 
 function NoConnectors({ bot, onAdd }: { bot: Bot; onAdd: (() => void) | null }): React.JSX.Element {
   const t = useTranslate()
-  const available = useBotConnectorAvailable(bot.hostId)
+  const available = useBotConnectorAvailable(bot.hostId, Boolean(bot.shareViewer))
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
       <div className="flex flex-wrap justify-center gap-2">

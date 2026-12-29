@@ -7,7 +7,7 @@ import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runti
 import { joinFrameDrawnServerTab, type FrameDrawnServerTab } from './frame-drawn-server-browser-tab'
 import { adoptHostPage } from './remote-browser-host-page-adoption'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
-import * as pending from './remote-browser-initial-open'
+import * as pending from '@/lib/browser/navigation/remote-browser-initial-open'
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserOperationTokens
@@ -168,7 +168,7 @@ export class RemoteBrowserPageSession {
     if (!this.deps.tokens.isCurrent(token) || !token.remotePageId) {
       return null
     }
-    const shown = await this.deps.callRpc<{ tab: BrowserTabInfo }>(
+    const shown = await this.deps.callRpc(
       { kind: 'environment', environmentId: token.environmentId },
       'browser.tabShow',
       { worktree: this.deps.getWorktreeSelector(), page: token.remotePageId },
@@ -294,7 +294,7 @@ export class RemoteBrowserPageSession {
       currentUrl === ORCA_BROWSER_BLANK_URL ? 'about:blank' : currentUrl || 'about:blank'
     const openingUrl = navigating ? '' : initialUrl
     return pending.trackRemoteBrowserInitialOpen(token.tabId, openingUrl, async () => {
-      const { browserPageId } = await callRpc<{ browserPageId: string }>(
+      const { browserPageId } = await callRpc(
         target,
         'browser.tabCreate',
         {

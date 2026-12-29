@@ -2,7 +2,7 @@ import { Copy, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { previousPaneDraftAction } from '../../native-chat/drafts/native-chat-composer-draft-move'
+import { previousPaneDraftAction } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 
 export function RestorePaneDraftMenuItem({
   paneKey

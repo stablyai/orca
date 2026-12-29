@@ -3,7 +3,7 @@ import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import {
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError
-} from '../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import {
   isAcceptedMarkerStillPresent,
   type AcceptedCheckoutGuard
@@ -12,12 +12,12 @@ import { getRegisteredDeletableWorktree } from './worktree-removal-safety'
 import { readRepoCommonDirFromGit } from '../../git/worktrees/catalog/worktree-list-reader'
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { resolveGitCommonDirectory } from '../../../shared/git/metadata/git-common-directory'
-import { doesLinkedWorktreeAdminMatchPath } from '../../../shared/git/worktrees/git-worktree-admin'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import { resolveGitCommonDirectory } from '#shared/git/metadata/git-common-directory'
+import { doesLinkedWorktreeAdminMatchPath } from '#shared/git/worktrees/git-worktree-admin'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import {
   hasWslMissingPathStderr,
   isWslExitCode,

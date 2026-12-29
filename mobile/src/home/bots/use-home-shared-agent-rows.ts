@@ -8,9 +8,8 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-bot-hosts'
-import { phoneSharedAgents } from '../../bots/shared-agents/phone-shared-agents'
-import { routeSharedAgentCalls } from '../../bots/shared-agents/shared-agent-call-routing'
+import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
+import { followSharedAgents, sharedAgentClient, watchSharedAgents } from './home-shared-agents'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
 import { readSharedAgentBot } from '../../bots/shared-agents/shared-agent-bot-read'
@@ -20,7 +19,7 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HomeBotRow, HomeRowBase } from './home-bot-row-views'
-import type { BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
+import type { BotRowStatus } from '../../../../src/shared/bots/sidebar/bot-row-status'
 import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 
 export type HomeSharedAgentRow = HomeRowBase & {
@@ -88,7 +87,7 @@ export function useHomeSharedAgentRows(
       const at = `${hostConnectionEpoch(host.client)}\n${botsReadAt[host.hostId] ?? ''}`
       if (synced.current.get(host.hostId) !== at) {
         synced.current.set(host.hostId, at)
-        void phoneSharedAgents().syncComputer(host.hostId, host.client)
+        followSharedAgents(host.hostId, host.client)
       }
     }
   }, [connected, botsReadAt])
@@ -116,9 +115,7 @@ function watchComputers(
   hostIds: readonly string[],
   onViews: (hostId: string, views: SharedBotHostView[]) => void
 ): () => void {
-  const stops = hostIds.map((hostId) =>
-    phoneSharedAgents().watch(hostId, (next) => onViews(hostId, next))
-  )
+  const stops = hostIds.map((hostId) => watchSharedAgents(hostId, (next) => onViews(hostId, next)))
   return () => {
     for (const stop of stops) {
       stop()
@@ -147,7 +144,7 @@ function useSharedAgentBots(
       if (!client) {
         continue
       }
-      const routed = routeSharedAgentCalls(client, hostId, phoneSharedAgents())
+      const routed = sharedAgentClient(hostId, client)
       void readSharedAgentBot(routed, hostId, view).then((bot) => {
         if (current && bot) {
           setBots((shown) => new Map(shown).set(view.shareId, bot))

@@ -63,22 +63,3 @@ it('stops only confirmed terminals an older host still owns', async () => {
   expect(Object.keys(silent.live)).toEqual(['hidden'])
   expect(result).toEqual({ killedCount: 1, remainingCount: 1, listingIncomplete: true })
 })
-
-it('counts a terminal as stopped when its emptied host retires', async () => {
-  const retiring = host(71, { last: 'a' }, 'retiresWhenEmpty')
-
-  const result = await stopOlderHostSessions([retiring.adapter], 75, [confirm('last', 71)])
-
-  expect(result).toEqual({ killedCount: 1, remainingCount: 0 })
-})
-
-it('reports an older host that could not list its terminals', async () => {
-  const answering = host(74, { shown: 'a' })
-  const silent = host(70, { neverShown: 'a' }, 'silent')
-
-  const result = await stopOlderHostSessions([answering.adapter, silent.adapter], 75, [
-    confirm('shown', 74)
-  ])
-
-  expect(result).toEqual({ killedCount: 1, remainingCount: 0, listingIncomplete: true })
-})

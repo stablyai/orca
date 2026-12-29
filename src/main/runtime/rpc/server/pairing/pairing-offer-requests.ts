@@ -1,4 +1,5 @@
 /** Pairing offers requested by this host's owner: the desktop's Settings and `orca pair` mint the same offers. */
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { MobileRelayMintFailure } from '../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import type { PairingAdminRpcContext } from '../../core'
@@ -18,24 +19,23 @@ import {
   type DefaultRouteInterfaceLookup
 } from './network/pairing-network-interfaces'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
-import type { RuntimeRpcPairing } from '../runtime-rpc-pairing'
+import type { OrcaRuntimeRpcServer } from '../runtime-rpc'
 import {
   pairingUnavailable,
   RELAY_PAIRING_REQUEST_SUPERSEDED,
-  type MobilePairingOffer,
-  type MobilePairingOfferArgs,
   type MobilePairingOfferAvailable,
   type PairingOfferUnavailable
 } from '../runtime-rpc-pairing-types'
 import { getWindowsDefaultRouteInterfaceNames } from './network/windows-default-route-interfaces'
 
 export type PairingOfferServer = Pick<
-  RuntimeRpcPairing,
-  'getNetworkExposureBindHost' | 'ensureNetworkExposure' | 'createPairingOffer'
-> & {
-  createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer>
-  getBoundWebSocketHost(): string | null
-}
+  OrcaRuntimeRpcServer,
+  | 'createMobilePairingOffer'
+  | 'createPairingOffer'
+  | 'ensureNetworkExposure'
+  | 'getBoundWebSocketHost'
+  | 'getNetworkExposureBindHost'
+>
 
 const NO_PAIRING_ADDRESS_GUIDANCE =
   'No reachable network address is available for pairing. Connect to Wi‑Fi or Tailscale, or pick an address manually.'
@@ -215,7 +215,12 @@ export async function createOwnerPairingOffer(
         reason: offer.reason,
         guidance:
           ownerRelayGuidance(offer.relayFailure, isLoopbackPinned(server)) ?? offer.guidance,
-        ...(offer.relayFailure ? { relayFailure: offer.relayFailure } : {})
+        ...(offer.relayFailure
+          ? ({ relayFailure: offer.relayFailure } satisfies AddedReplyField<
+              Extract<PairingCreateOfferResult, { available: false }>,
+              'relayFailure'
+            >)
+          : {})
       }
     }
     return {

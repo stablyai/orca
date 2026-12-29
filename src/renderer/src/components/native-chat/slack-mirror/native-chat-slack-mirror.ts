@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
-} from '@/components/dismiss/confirmation/confirmation-dialog-context'
+} from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { botHostTarget, callBotRpc, isSameBot } from '@/lib/bot-hosts'
@@ -12,13 +12,16 @@ import { readBots } from '@/lib/bot-catalog'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { readFolderFromHost } from '@/store/folder-workspaces/folder-workspace-host-read'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
 import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
 import { slackMirrorAvailable } from '../../../../../shared/connectors/slack-mirror-state'
-import { selectFolderWorkspaceOnHost } from '../../../store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
+
+type SlackMirrorMethod = Extract<keyof RpcResultByMethod, `connector.slackMirror.${string}`>
 
 export type NativeChatSlackMirror = {
   /** The bot as the catalog has it now; null once it is gone. */
@@ -70,7 +73,10 @@ export function useNativeChatSlackMirror(
     }
     const kept: ExternalConversationLink = JSON.parse(linkJson)
     const ref = { id: botId, hostId }
-    const call = <T>(method: RpcMethodName, params: unknown) => callBotRpc<T>(ref, method, params)
+    const call = <Method extends SlackMirrorMethod>(
+      method: Method,
+      params: RpcSendParams<Method>
+    ) => callBotRpc(ref, method, params)
     const ok = (answer: Promise<{ ok: boolean }>) =>
       answer.then((value) => value.ok).catch(() => false)
     return {
@@ -83,7 +89,7 @@ export function useNativeChatSlackMirror(
       post: (itemId, action) =>
         ok(call('connector.slackMirror.post', { sessionId, itemId, action })),
       status: () =>
-        call<{ status: SlackMirrorStatus | null }>('connector.slackMirror.status', { sessionId })
+        call('connector.slackMirror.status', { sessionId })
           .then((answer) => answer.status)
           .catch(() => null)
     }

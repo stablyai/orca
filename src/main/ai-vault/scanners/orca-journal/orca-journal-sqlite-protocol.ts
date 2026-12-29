@@ -39,6 +39,7 @@ export type OrcaJournalDiscoverRequest = {
   kind: 'orcaJournalDiscover'
   dbPath: string
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
 }
 
 export type OrcaJournalParseRequest = {
@@ -49,6 +50,7 @@ export type OrcaJournalParseRequest = {
   platform: NodeJS.Platform
   fullFirstUserPrompt?: boolean
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
 }
 
 export type OrcaJournalCaptureRequest = {
@@ -58,13 +60,21 @@ export type OrcaJournalCaptureRequest = {
   orcaSessionId: string
   platform: NodeJS.Platform
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   resume?: OrcaJournalCaptureResume
+}
+
+export type OrcaJournalHoldsChatsRequest = {
+  id: number
+  kind: 'orcaJournalHoldsChats'
+  dbPath: string
 }
 
 export type OrcaJournalSqliteRequest =
   | OrcaJournalDiscoverRequest
   | OrcaJournalParseRequest
   | OrcaJournalCaptureRequest
+  | OrcaJournalHoldsChatsRequest
 
 export type OrcaJournalSqliteResponse =
   | {
@@ -88,6 +98,13 @@ export type OrcaJournalSqliteResponse =
       value: OrcaJournalCaptureValue
       maxSnapshotMs?: number
     }
+  | {
+      id: number
+      ok: true
+      kind: 'orcaJournalHoldsChats'
+      value: boolean
+      maxSnapshotMs?: number
+    }
   | { id: number; ok: false; error: string; maxSnapshotMs?: number }
 
 export function isOrcaJournalSqliteRequest(request: {
@@ -96,7 +113,8 @@ export function isOrcaJournalSqliteRequest(request: {
   return (
     request.kind === 'orcaJournalDiscover' ||
     request.kind === 'orcaJournalParse' ||
-    request.kind === 'orcaJournalCapture'
+    request.kind === 'orcaJournalCapture' ||
+    request.kind === 'orcaJournalHoldsChats'
   )
 }
 
@@ -104,7 +122,8 @@ export function resolveOrcaJournalRecordCwd(
   launchDirectory: string | null,
   workspaceId: string | null,
   workspaceKind: string | null,
-  folderWorkspacePathsById?: Readonly<Record<string, string>>
+  folderWorkspacePathsById?: Readonly<Record<string, string>>,
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
 ): string | null {
   if (launchDirectory) {
     return launchDirectory
@@ -115,5 +134,9 @@ export function resolveOrcaJournalRecordCwd(
   if (workspaceKind === 'folder') {
     return extractString(folderWorkspacePathsById?.[workspaceId])
   }
-  return splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? null
+  return (
+    extractString(taskFolderRootsByWorkspaceId?.[workspaceId]) ??
+    splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ??
+    null
+  )
 }

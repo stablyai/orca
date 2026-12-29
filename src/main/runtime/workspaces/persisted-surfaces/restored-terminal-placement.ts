@@ -13,7 +13,7 @@ import {
   type LiveTerminalPlacement,
   type LiveTerminalPlacementPorts
 } from '../../terminal/adoption/unshown-live-terminal-placement'
-import { onLocalPtyProviderRebound } from '../../../ipc/pty/provider/local-provider-rebound'
+import { onLocalPtyProviderRebound } from '../../../providers/pty/local-provider-listeners'
 import {
   panesBoundToAnotherWorkspace,
   panesBoundToGoneLocalTerminals,
@@ -156,8 +156,8 @@ export class RestoredTerminalPlacement {
       paneOf: (pty) => this.host.paneOf(pty),
       // Window spawns hold the workspace lock through pane recording; pending registration also reserves its binding.
       isStillBinding: (pty) => this.host.isStillBinding(pty),
-      hostIds: () => this.host.getStore()?.getWorkspaceSessionHostIds?.() ?? [],
-      session: (hostId) => this.host.getStore()?.getWorkspaceSession?.(hostId),
+      hostIds: () => this.host.getStore()?.getWorkspaceSessionHostIds() ?? [],
+      session: (hostId) => this.host.getStore()?.getWorkspaceSession(hostId),
       apply: (command) => this.host.applyLayoutCommand(command),
       recordPane: (ptyId, paneKey) => {
         const pty = this.host.terminals.ptys.get(ptyId)
@@ -179,7 +179,7 @@ export class RestoredTerminalPlacement {
   }
 
   private markDeadBoundPanesSleeping(): void {
-    const session = this.host.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+    const session = this.host.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
     for (const paneKey of session
       ? panesBoundToGoneLocalTerminals(
           session,
@@ -191,7 +191,7 @@ export class RestoredTerminalPlacement {
   }
 
   private reconcileLocalBoundPaneSleepStatuses(): void {
-    const session = this.host.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+    const session = this.host.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
     if (!session) {
       return
     }
@@ -208,8 +208,8 @@ export class RestoredTerminalPlacement {
   /** A pane bound to a terminal another workspace owns starts fresh; that terminal is placed home. */
   private async unbindPanesFromOtherWorkspacesTerminals(): Promise<void> {
     const store = this.host.getStore()
-    for (const hostId of store?.getWorkspaceSessionHostIds?.() ?? []) {
-      const session = store?.getWorkspaceSession?.(hostId)
+    for (const hostId of store?.getWorkspaceSessionHostIds() ?? []) {
+      const session = store?.getWorkspaceSession(hostId)
       for (const binding of session ? panesBoundToAnotherWorkspace(session) : []) {
         const { worktreeId, ...pane } = binding
         await this.host

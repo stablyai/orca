@@ -2,7 +2,7 @@
 // made from, read-only while the link still serves it. The desktop's BotSharedFromLine.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { reviewFlagSpots } from '../../../../src/shared/bots/bot-share-review-files'
+import { reviewFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-review-files'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -137,7 +137,7 @@ function OriginalPage(props: {
     return true
   })
   const review = read.kind === 'read' ? read.review : null
-  const spots = useMemo(() => (review ? reviewFlagSpots(review) : []), [review])
+  const spots = useMemo(() => (review ? reviewFlagSpots(review, t) : []), [review, t])
   const back = { label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }
   // Each list or part slides in over the one it opened from.
   const levelNode = (): ReactNode => {

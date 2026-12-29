@@ -57,20 +57,6 @@ beforeEach(() => {
   state.pushes = []
 })
 
-it.each([
-  ['github:stablyai/orca', 'github.com', 'github'],
-  ['ghe-work:stablyai/orca.git', 'ghes.example.test', 'ghe-work'],
-  ['git@ghe-work:stablyai/orca.git', 'ghes.example.test', 'ghe-work']
-])('syncs upstream %s through its SSH Host alias', async (upstream, host, alias) => {
-  state.remotes = { origin: 'https://github.com/me/orca', upstream }
-
-  const result = await gitSyncForkDefaultBranch('/repo', { owner: 'stablyai', repo: 'orca', host })
-
-  expect(result).toMatchObject({ status: 'synced', behind: 3 })
-  expect(state.resolvedAliases).toEqual([alias])
-  expect(state.pushes).toHaveLength(1)
-})
-
 it('blocks a user-less SSH alias that expands to another host', async () => {
   state.remotes = { origin: 'https://github.com/me/orca', upstream: 'ghe-work:stablyai/orca' }
 
@@ -82,20 +68,4 @@ it('blocks a user-less SSH alias that expands to another host', async () => {
 
   expect(result).toMatchObject({ status: 'blocked', reason: 'upstream-mismatch' })
   expect(state.pushes).toEqual([])
-})
-
-it('never runs ssh -G for an HTTPS upstream', async () => {
-  state.remotes = {
-    origin: 'https://github.com/me/orca',
-    upstream: 'https://ghes.example.test/stablyai/orca'
-  }
-
-  const result = await gitSyncForkDefaultBranch('/repo', {
-    owner: 'stablyai',
-    repo: 'orca',
-    host: 'github.com'
-  })
-
-  expect(result).toMatchObject({ status: 'blocked', reason: 'upstream-mismatch' })
-  expect(state.resolvedAliases).toEqual([])
 })

@@ -4,11 +4,12 @@ import {
   ConnectorSlackMirrorPost,
   ConnectorSlackMirrorSet,
   ConnectorSlackMirrorStatus
-} from '../../../../../shared/rpc-contract/connectors/connector-params'
+} from '#shared/rpc-contract/connectors/connector-params'
 import { defineMethod } from '../../core'
-import { ownerOnly } from '../bots-caller-gates'
+import { ownerOnly } from '../bots/access/caller-gates'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { SlackMirror } from '../../../../external-conversations/slack-mirror'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const REFUSAL = 'Only the owner can change what posts to Slack'
 
@@ -25,8 +26,10 @@ export const CONNECTOR_SLACK_MIRROR_METHODS = [
     name: 'connector.slackMirror.set',
     permission: 'workspace',
     share: 'not-shared',
+    // A bot chat's Slack thread switch and posts live on the bot's host.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ConnectorSlackMirrorSet,
-    handler: (params, context) => {
+    handler: (params, context): RpcResultByMethod['connector.slackMirror.set'] => {
       ownerOnly(context, REFUSAL)
       return { ok: requireMirror(context.runtime).setMirror(params.sessionId, params.on) }
     }
@@ -35,8 +38,9 @@ export const CONNECTOR_SLACK_MIRROR_METHODS = [
     name: 'connector.slackMirror.post',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ConnectorSlackMirrorPost,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['connector.slackMirror.post']> => {
       ownerOnly(context, REFUSAL)
       const mirror = requireMirror(context.runtime)
       const { sessionId, itemId } = params
@@ -53,8 +57,12 @@ export const CONNECTOR_SLACK_MIRROR_METHODS = [
     name: 'connector.slackMirror.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ConnectorSlackMirrorStatus,
-    handler: async (params, context) => {
+    handler: async (
+      params,
+      context
+    ): Promise<RpcResultByMethod['connector.slackMirror.status']> => {
       ownerOnly(context, REFUSAL)
       return { status: await requireMirror(context.runtime).status(params.sessionId) }
     }

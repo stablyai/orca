@@ -39,6 +39,7 @@ export const AiVaultListSessionsParams = lazyZodSchema(() =>
         .pipe(z.union([z.number().int(), z.undefined()]))
         .optional(),
       includeAntigravityIdeSessions: OptionalBoolean,
+      includeArchived: OptionalBoolean,
       unlimited: OptionalBoolean,
       force: OptionalBoolean,
       afterFingerprint: z

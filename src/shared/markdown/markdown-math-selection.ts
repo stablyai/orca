@@ -6,6 +6,7 @@ import {
   isHiddenLeaf,
   isOwnSubtreeHidden,
   isSelectableElement,
+  LINE_BLOCK_TAGS,
   type StyleCaches
 } from '../native-chat/input/quotes/selection-dom-visibility'
 import {
@@ -14,7 +15,9 @@ import {
   formulaHasVisibleOverlap,
   trimZeroOverlapFormulaEndpoints
 } from './markdown-math-overlap'
+import { fencedSelection } from './fenced-code'
 import {
+  CODE_BLOCK_SELECTOR,
   createListMarkerState,
   enterListItem,
   takeListItemText,
@@ -142,6 +145,7 @@ function serializeRangeWithFormulas(
     space: false,
     admittedFormulas: new Set(formulas),
     caches,
+    codeFences: options.codeFences === true,
     ...createListMarkerState(options)
   }
   enterListItem(container, out)
@@ -154,38 +158,12 @@ function serializeRangeWithFormulas(
     appendSelectedChildren(container, range, out)
   }
   const text = out.parts.join('')
+  if (out.codeFences && container.closest(CODE_BLOCK_SELECTOR)) {
+    return fencedSelection(text)
+  }
   // Native copy keeps a last row's empty-cell tabs and `<pre>` trailing newlines, but drops a fully empty last row.
   return /(^|\n)\t+$/.test(text) ? text.replace(/\n?\t+$/, '') : text
 }
-
-// Chromium's copy starts and ends these on their own line, and adds a blank line after a paragraph.
-const LINE_BLOCK_TAGS = new Set([
-  'P',
-  'H1',
-  'H2',
-  'H3',
-  'H4',
-  'H5',
-  'H6',
-  'DIV',
-  'BLOCKQUOTE',
-  'PRE',
-  'HR',
-  'SECTION',
-  'DETAILS',
-  'SUMMARY',
-  'DL',
-  'DT',
-  'DD',
-  'UL',
-  'OL',
-  'LI',
-  'TABLE',
-  'THEAD',
-  'TBODY',
-  'TFOOT',
-  'TR'
-])
 
 const HIDDEN_SELECTOR =
   '.select-none, .sr-only, [aria-hidden="true"], [hidden], [data-native-chat-secret], button, input, textarea, script, style, svg'
@@ -197,6 +175,7 @@ type SelectionText = ListMarkerState & {
   lineBreaks: number
   space: boolean
   admittedFormulas: Set<Element>
+  codeFences: boolean
   caches: StyleCaches
 }
 
@@ -283,6 +262,20 @@ function appendSelectionText(
   }
   const lineBreaks = LINE_BLOCK_TAGS.has(node.tagName) ? 1 : 0
   out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
+  if (out.codeFences && node.matches(CODE_BLOCK_SELECTOR)) {
+    const code: SelectionText = {
+      ...out,
+      ...createListMarkerState({}),
+      parts: [],
+      lastChar: '',
+      lineBreaks: 0,
+      space: false
+    }
+    appendSelectedChildren(node, range, code)
+    appendText(out, fencedSelection(code.parts.join('')))
+    out.lineBreaks = Math.max(out.lineBreaks, 1)
+    return
+  }
   const leaveListItem = enterListItem(node, out)
   if (isClosedDetails(node)) {
     const summary = firstDirectSummary(node, out.caches)

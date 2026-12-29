@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { splitAddresses } from '../../shared/google/email-address-list'
+import { splitAddresses } from '#shared/google/email-address-list'
 import { attendeeEmails } from './google-calendar-attendees'
 
 it.each([

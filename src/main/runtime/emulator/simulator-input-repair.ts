@@ -1,6 +1,6 @@
 import type { z } from 'zod'
-import type { EmulatorRepairInputParams } from '../../../shared/rpc-contract/emulator/emulator-params'
-import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import type { EmulatorRepairInputParams } from '#shared/rpc-contract/emulator/emulator-params'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
 import type { EmulatorBridge, EmulatorEndedSession } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'

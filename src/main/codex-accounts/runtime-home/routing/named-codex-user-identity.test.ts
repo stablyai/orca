@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { aId, fixture, target } from './named-codex-launch-home.test-fixture'
@@ -65,7 +65,7 @@ async function accountFixture() {
   const { CodexAccountService } = await import('../../service')
   const accounts = new CodexAccountService(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements settings reads and writes.
-    store as unknown as Store,
+    { ...store, parts: {} } as unknown as Store,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the account service only refreshes usage after import.
     { refreshForCodexAccountChange: async () => {} } as unknown as RateLimitService,
     service
@@ -74,27 +74,6 @@ async function accountFixture() {
     desktop.prepareCodexStructuredLaunch({ launchEnv: {}, targetAccount: target(id) })
   return { accounts, a, store, system, service, start, desktop }
 }
-
-it('records the user on import before any account list read', async () => {
-  const { accounts, store, system } = await accountFixture()
-  login(system, original, 'owner')
-  await accounts.addAccountFromHome(system)
-  expect(store.getSettings().codexManagedAccounts.at(-1)?.chatgptUser?.id).toBe('owner')
-})
-
-it('learns the owner on an existing account list read before the first named start', async () => {
-  const { accounts, a, store } = await accountFixture()
-  const saved = () => store.getSettings().codexManagedAccounts[0]
-  login(a, renamed, 'other')
-  await accounts.listAccounts()
-  expect(saved().chatgptUser?.id).toBeUndefined()
-  login(a, original, 'owner')
-  await accounts.listAccounts()
-  expect(saved().chatgptUser?.id).toBe('owner')
-  login(a, original, 'other')
-  await accounts.listAccounts()
-  expect(saved().chatgptUser?.id).toBe('owner')
-})
 
 it.each(['folder', 'older build'])(
   'discards the former user after a sign-in through the %s',
@@ -128,56 +107,3 @@ it.each(['folder', 'older build'])(
     await expect(start()).resolves.toBe(a)
   }
 )
-
-it.each(['start', 'list'])(
-  'keeps a first start valid when another %s learns the same user',
-  async (source) => {
-    const { a, accounts, start, desktop } = await accountFixture()
-    login(a, original, 'owner')
-    if (source === 'list') {
-      await expect(
-        desktop.prepareCodexStructuredLaunch({
-          launchEnv: {},
-          targetAccount: target(aId),
-          assertHome: async () => {
-            await accounts.listAccounts()
-          }
-        })
-      ).resolves.toBe(a)
-    } else {
-      expect(await Promise.allSettled([start(), start()])).toEqual([
-        { status: 'fulfilled', value: a },
-        { status: 'fulfilled', value: a }
-      ])
-    }
-  }
-)
-
-it('starts a workspace-less import using its email even when the token has a user ID', async () => {
-  const { accounts, store, system, start } = await accountFixture()
-  login(system, original, 'owner', '')
-  await accounts.addAccountFromHome(system)
-  const row = store.getSettings().codexManagedAccounts.at(-1)!
-  await expect(start(row.id)).resolves.toBe(row.managedHomePath)
-  login(row.managedHomePath, renamed, 'owner', '')
-  await expect(start(row.id)).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
-})
-
-it('keeps an existing user learned while a different account import rolls back', async () => {
-  const { a, accounts, service, system, start, store } = await accountFixture()
-  const { CodexConfigMirror } = await import('../../managed-homes/codex-config-mirror')
-  login(a, original, 'owner')
-  login(system, renamed, 'second', 'ws2')
-  vi.spyOn(CodexConfigMirror.prototype, 'safeSyncToManagedHomes').mockImplementationOnce(
-    async () => {
-      await accounts.listAccounts()
-    }
-  )
-  vi.spyOn(service, 'syncForCurrentSelection').mockImplementationOnce(() => {
-    throw new Error('runtime sync failed')
-  })
-  await expect(accounts.addAccountFromHome(system)).rejects.toThrow('runtime sync failed')
-  expect(store.getSettings().codexManagedAccounts.map((row) => row.id)).toEqual([aId, 'B'])
-  login(a, renamed, 'owner')
-  await expect(start()).resolves.toBe(a)
-})

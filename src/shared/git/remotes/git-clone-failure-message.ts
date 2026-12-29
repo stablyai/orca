@@ -15,6 +15,20 @@ const CLONE_HOST_KEY_HINT = `${CLONE_HOST_NOTE} ${CLONE_HOST_KEY_TRUST_HINT}`
 export const CLONE_HTTPS_SIGN_IN_HINT =
   "This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
 
+// Exported so the renderer can recognise this message and translate it around the path, which it keeps exactly as given.
+export const CLONE_DESTINATION_EXISTS_LEAD = 'Destination already exists and is not empty'
+export const CLONE_DESTINATION_EXISTS_ADVICE =
+  '. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
+
+function formatCloneDestinationExistsMessage(destination: string | null): string {
+  const target = destination ? `: ${destination}` : ''
+  return `${CLONE_DESTINATION_EXISTS_LEAD}${target}${CLONE_DESTINATION_EXISTS_ADVICE}`
+}
+
+// Git quotes the path unescaped, so it may itself contain apostrophes.
+const GIT_DESTINATION_EXISTS_LINE =
+  /^fatal:\s+destination path '(.+)' already exists and is not an empty directory\.$/s
+
 /** Git's or GCM's refusal to prompt for an HTTPS sign-in under the clone's prompt guard. */
 const HTTPS_SIGN_IN_PROMPT_REFUSED =
   /could not read (?:username|password) for '[^']*': terminal prompts disabled|cannot prompt because user interactivity has been disabled/i
@@ -82,13 +96,10 @@ function getGitCloneFailureLine(
 }
 
 function formatGitCloneFailureLine(line: string, options: { clonePath?: string | null }): string {
-  const destinationMatch = line.match(
-    /^fatal:\s+destination path '([^']+)' already exists and is not an empty directory\.$/
-  )
+  const destinationMatch = line.match(GIT_DESTINATION_EXISTS_LINE)
   if (destinationMatch || /repository exists/i.test(line)) {
     const destination = options.clonePath?.trim() || destinationMatch?.[1] || null
-    const target = destination ? `: ${destination}` : ''
-    return `Destination already exists and is not empty${target}. Clone into a different folder name, delete the existing folder, or add the existing repository instead.`
+    return formatCloneDestinationExistsMessage(destination)
   }
   return line
 }

@@ -2,7 +2,7 @@ import {
   BOT_IMPORT_APP_LABELS,
   type BotImportCandidate,
   type BotImportSource
-} from '../../../../src/shared/bots/bot-import'
+} from '../../../../src/shared/bots/create/bot-import'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 export type ImportPick = { source: BotImportSource; bot: BotImportCandidate }

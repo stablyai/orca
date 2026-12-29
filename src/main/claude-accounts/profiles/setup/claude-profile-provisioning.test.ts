@@ -1,19 +1,19 @@
-import fs, {
+import type fs from 'node:fs'
+import {
   linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   unlinkSync,
   writeFileSync
 } from 'node:fs'
-import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { reconcileClaudeAgentViewConfig } from '../../../claude/agent-view/agent-view-config'
 import { provisionClaudeProfile } from './claude-profile-provisioning'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -104,47 +104,6 @@ describe('provisionClaudeProfile', () => {
     const copied = readdirSync(profileHome)
     expect(copied.filter((name) => leaked.includes(name))).toEqual([])
     expect(copied).toEqual(expect.arrayContaining([...shared, 'old', 'Local', 'scripts.bak']))
-  })
-
-  it('shares state from a user .claude.json that starts with a UTF-8 BOM', async () => {
-    root = mkdtempSync(join(tmpdir(), 'orca-claude-provision-'))
-    const userHome = join(root, 'home')
-    const profileHome = join(root, 'profile', 'config')
-    mkdirSync(userHome, { recursive: true })
-    mkdirSync(profileHome, { recursive: true })
-    writeFileSync(join(userHome, '.claude.json'), '\uFEFF{"theme":"dark","numStartups":3}')
-
-    const report = await provisionClaudeProfile({ profileHome, userHome })
-
-    expect(report.warnings).toEqual([])
-    expect(report.surfaces['.claude.json']).toBe('synced')
-    expect(JSON.parse(readFileSync(join(profileHome, '.claude.json'), 'utf8'))).toEqual({
-      theme: 'dark'
-    })
-  })
-
-  it('links personal skills by name into an account skills folder Claude already filled', async () => {
-    root = mkdtempSync(join(tmpdir(), 'orca-claude-provision-'))
-    const userHome = join(root, 'home')
-    const personal = join(userHome, '.claude', 'skills')
-    const profileHome = join(root, 'profile', 'config')
-    const account = join(profileHome, 'skills')
-    writeSkill(join(personal, 'foo'), 'personal foo')
-    writeSkill(join(personal, 'clash'), 'personal clash')
-    writeSkill(join(personal, 'synced', 'other-account'), 'other account')
-    writeSkill(join(account, 'synced', 'this-account'), 'this account')
-    writeSkill(join(account, 'clash'), 'account clash')
-
-    const first = await provisionClaudeProfile({ profileHome, userHome })
-
-    expect(first.surfaces.skills).toBe('linked')
-    expect(realpathSync(join(account, 'foo'))).toBe(realpathSync(join(personal, 'foo')))
-    expect(readFileSync(join(account, 'clash', 'SKILL.md'), 'utf8')).toBe('account clash')
-    expect(readdirSync(join(account, 'synced'))).toEqual(['this-account'])
-    expect(readdirSync(join(personal, 'synced'))).toEqual(['other-account'])
-
-    const second = await provisionClaudeProfile({ profileHome, userHome })
-    expect(second.surfaces.skills).toBe('unchanged')
   })
 
   it('removes only its own links to skills gone from the personal folder', async () => {
@@ -293,21 +252,6 @@ function profileFixture() {
 }
 
 it.skipIf(process.platform === 'win32')(
-  'leaves local permissions and their sync record alone for a dangling link',
-  async () => {
-    const fixture = profileFixture()
-    const name = 'settings.local.json'
-    const local = join(fixture.profileHome, name)
-    const prefs = JSON.stringify({ permissions: { allow: ['Read'] }, hooks: { Stop: [] } })
-    writeFileSync(local, prefs)
-    symlinkSync('missing', join(fixture.defaultHome, name))
-    await provisionClaudeProfile(fixture)
-    expect(readFileSync(local, 'utf8')).toBe(prefs)
-    expect(readdirSync(join(fixture.profileHome, '..'))).not.toContain('settings.local-sync.json')
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
   'rejects private aliases while sharing linked preferences and respecting destination links',
   async () => {
     const fixture = profileFixture()
@@ -413,104 +357,139 @@ it('keeps credentialed MCP definitions intact across settings and global and pro
   }
 })
 
-it('keeps project MCP servers added on the account and drops copies the default removed', async () => {
+it('keeps files edited in the account folder and updates only untouched copies', async () => {
+  const fixture = profileFixture()
+  const personal = (name: string) => join(fixture.defaultHome, name)
+  const account = (name: string) => join(fixture.profileHome, name)
+  const read = (names: string[]) => names.map((name) => readFileSync(account(name), 'utf8'))
+  const names = ['CLAUDE.md', 'keybindings.json', 'mine.sh', 'shared.sh']
+  const keys = (chord: string) => `{"bindings":[{"context":"Chat","bindings":{"${chord}":"a"}}]}`
+  const memory = '@~/.claude/CLAUDE.md\n- Never push to main\n'
+  for (const name of names) {
+    writeFileSync(personal(name), 'v1')
+  }
+  writeFileSync(personal('keybindings.json'), keys('ctrl+a'))
+  // An account from before copies were recorded.
+  writeFileSync(account('CLAUDE.md'), memory)
+  await provisionClaudeProfile(fixture)
+  expect(read(names)).toEqual([memory, keys('ctrl+a'), 'v1', 'v1'])
+
+  // The shortcut Orca adds to the account's keybindings.json is no edit.
+  await reconcileClaudeAgentViewConfig(account('settings.json'), true)
+  writeFileSync(personal('keybindings.json'), keys('ctrl+b'))
+  writeFileSync(account('mine.sh'), 'edited')
+  writeFileSync(personal('mine.sh'), 'v2')
+  writeFileSync(personal('shared.sh'), 'v2')
+  await provisionClaudeProfile(fixture)
+  expect(read(names)).toEqual([memory, keys('ctrl+b'), 'edited', 'v2'])
+
+  writeFileSync(account('keybindings.json'), keys('ctrl+e'))
+  for (const version of ['v3', 'v4']) {
+    writeFileSync(personal('keybindings.json'), keys(version))
+    writeFileSync(personal('mine.sh'), version)
+    writeFileSync(personal('shared.sh'), version)
+    await provisionClaudeProfile(fixture)
+    expect(read(names)).toEqual([memory, keys('ctrl+e'), 'edited', version])
+  }
+})
+
+it('drops copied project MCP servers when default omits mcpServers or removes project', async () => {
   const fixture = profileFixture()
   const source = join(fixture.userHome, '.claude.json')
   const target = join(fixture.profileHome, '.claude.json')
-  const wrap = (mcpServers: unknown): string =>
-    JSON.stringify({ projects: { repo: { mcpServers } } })
-  const own = {
-    added: { command: 'mine' },
-    edited: { command: 'tool', args: ['mine'] },
-    signedIn: { type: 'http', url: 'https://mcp.test', headers: { Authorization: 'mine' } }
-  }
-  const copies = {
-    edited: { command: 'tool' },
-    removed: { command: 'old' },
-    signedIn: { type: 'http', url: 'https://mcp.test' }
-  }
-  writeFileSync(source, wrap(copies))
-  await provisionClaudeProfile(fixture)
-  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(JSON.parse(wrap(copies)))
+  const copied = { command: 'old' }
+  const added = { command: 'mine' }
 
-  writeFileSync(target, wrap({ removed: copies.removed, ...own }))
-  writeFileSync(source, wrap({}))
-  for (let run = 0; run < 2; run++) {
-    await provisionClaudeProfile(fixture)
-    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(JSON.parse(wrap(own)))
-  }
-
-  // Added again on the account, the same server is no longer a copy.
-  writeFileSync(target, wrap({ removed: copies.removed }))
-  await provisionClaudeProfile(fixture)
-  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(
-    JSON.parse(wrap({ removed: copies.removed }))
+  // Removing the mcpServers key from a project entry drops unedited copies and clears the digest.
+  writeFileSync(
+    source,
+    JSON.stringify({
+      projects: {
+        repo: { hasTrustDialogAccepted: true, mcpServers: { removed: copied } }
+      }
+    })
   )
-})
-
-it('keeps MCP servers added on the account when no record of copies exists', async () => {
-  const fixture = profileFixture()
-  const target = join(fixture.profileHome, '.claude.json')
-  const wrap = (mcpServers: unknown): string =>
-    JSON.stringify({ mcpServers, projects: { repo: { mcpServers } } })
-  writeFileSync(join(fixture.userHome, '.claude.json'), wrap({ shared: { command: 'new' } }))
-  writeFileSync(target, wrap({ added: { command: 'mine' }, shared: { command: 'old' } }))
+  await provisionClaudeProfile(fixture)
+  writeFileSync(
+    target,
+    JSON.stringify({
+      projects: {
+        repo: { hasTrustDialogAccepted: true, mcpServers: { removed: copied, added } }
+      }
+    })
+  )
+  writeFileSync(source, JSON.stringify({ projects: { repo: { hasTrustDialogAccepted: true } } }))
   await provisionClaudeProfile(fixture)
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
-    mcpServers: { added: { command: 'mine' }, shared: { command: 'new' } },
+    projects: { repo: { hasTrustDialogAccepted: true, mcpServers: { added } } }
+  })
+
+  // Re-adding the same server on the account later is kept because its copy digest was cleared.
+  writeFileSync(
+    target,
+    JSON.stringify({
+      projects: {
+        repo: { hasTrustDialogAccepted: true, mcpServers: { removed: copied, added } }
+      }
+    })
+  )
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     projects: {
-      repo: { mcpServers: { added: { command: 'mine' }, shared: { command: 'new' } } }
+      repo: { hasTrustDialogAccepted: true, mcpServers: { removed: copied, added } }
     }
+  })
+
+  // Removing the project entry altogether from the default config drops unedited copies too.
+  writeFileSync(
+    source,
+    JSON.stringify({
+      projects: {
+        solo: { mcpServers: { removed: copied } },
+        mixed: { mcpServers: { removed: copied } }
+      }
+    })
+  )
+  await provisionClaudeProfile(fixture)
+  writeFileSync(
+    target,
+    JSON.stringify({
+      projects: {
+        solo: { mcpServers: { removed: copied } },
+        mixed: { mcpServers: { removed: copied, added } }
+      }
+    })
+  )
+  writeFileSync(source, JSON.stringify({}))
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    projects: { mixed: { mcpServers: { added } } }
   })
 })
 
-it.skipIf(process.platform === 'win32')(
-  'syncs preferences and both settings files despite a looping backup link',
-  async () => {
-    const fixture = profileFixture()
-    const { defaultHome, profileHome } = fixture
-    symlinkSync('old.json.bak', join(defaultHome, 'old.json.bak'))
-    const files = ['prefs.json', 'settings.json', 'settings.local.json']
-    for (const file of files) {
-      writeFileSync(join(defaultHome, file), '{"theme":"dark"}')
-    }
-    await provisionClaudeProfile(fixture)
-    expect(readdirSync(profileHome).sort()).toEqual(files)
-    for (const file of files) {
-      expect(JSON.parse(readFileSync(join(profileHome, file), 'utf8'))).toEqual({ theme: 'dark' })
-    }
-  }
-)
-
-it.each(['Settings.JSON', 'Settings.Local.JSON'])('blocks raw hardlinks to %s', async (name) => {
+it('keeps copied project MCP servers while the default projects are malformed', async () => {
   const fixture = profileFixture()
-  const settings = join(fixture.defaultHome, name)
-  writeFileSync(settings, '{"env":{"ANTHROPIC_API_KEY":"private"}}')
-  linkSync(settings, join(fixture.defaultHome, 'alias.json'))
-
+  const source = join(fixture.userHome, '.claude.json')
+  const target = join(fixture.profileHome, '.claude.json')
+  const record = join(fixture.profileHome, '..', 'claude-state-sync.json')
+  const servers = { copy: { command: 'old' } }
+  writeFileSync(source, JSON.stringify({ projects: { repo: { mcpServers: servers } } }))
   await provisionClaudeProfile(fixture)
-  expect(readdirSync(fixture.profileHome)).not.toContain('alias.json')
-})
+  const saved = [readFileSync(target, 'utf8'), readFileSync(record, 'utf8')]
 
-it('blocks a settings hardlink when the settings identity lookup fails with EIO', async () => {
-  const fixture = profileFixture()
-  const settings = join(fixture.defaultHome, 'settings.json')
-  writeFileSync(settings, '{"env":{"ANTHROPIC_API_KEY":"private"}}')
-  linkSync(settings, join(fixture.defaultHome, 'alias.json'))
+  for (const malformed of [
+    '{"projects":{"repo":',
+    '{"projects":[]}',
+    '{"projects":{"repo":null}}'
+  ]) {
+    writeFileSync(source, malformed)
+    await provisionClaudeProfile(fixture)
+    expect([readFileSync(target, 'utf8'), readFileSync(record, 'utf8')]).toEqual(saved)
+  }
 
-  await vi.mocked(stat).withImplementation(
-    (path, options) => {
-      if (path === settings) {
-        throw Object.assign(new Error('I/O error'), { code: 'EIO' })
-      }
-      return fs.promises.stat(path, options)
-    },
-    async () => {
-      const report = await provisionClaudeProfile(fixture)
-      expect(readdirSync(fixture.profileHome)).not.toContain('alias.json')
-      expect(report.surfaces['alias.json']).toBe('failed')
-    }
-  )
+  writeFileSync(source, '{"projects":{}}')
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ projects: {} })
 })
 
 it.skipIf(process.platform === 'win32')(

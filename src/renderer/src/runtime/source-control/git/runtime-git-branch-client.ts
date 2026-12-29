@@ -52,7 +52,7 @@ export function searchRuntimeRemoteBranches(
   repoId: string,
   query: string
 ): Promise<RuntimeRepoSearchRefs> {
-  return callRuntimeRpc<RuntimeRepoSearchRefs>(context.target, 'repo.searchRefs', {
+  return callRuntimeRpc(context.target, 'repo.searchRefs', {
     repo: repoId,
     query,
     limit: 50,

@@ -13,7 +13,10 @@ import { getRateLimit } from '../../github/api/rate-limit'
 import type { Store } from '../../persistence/loading-store/store'
 import { getCohortAtEmit } from '../../telemetry/cohort-classifier'
 import { track } from '../../telemetry/client'
-import { assertRegisteredGitHubRepo, getGitHubLocalGitOptionArgs } from './github-repo-routing'
+import {
+  assertRegisteredGitHubRepo,
+  getGitHubLocalGitOptionArgs
+} from '../../github/repositories/github-repo-routing'
 
 export function registerGitHubAccountHandlers(
   store: Store,
