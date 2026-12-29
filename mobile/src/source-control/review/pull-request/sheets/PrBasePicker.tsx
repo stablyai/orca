@@ -63,6 +63,7 @@ export function PrBasePicker({
   }, [client, query, worktreeId])
 
   const options = results ?? (current ? [current] : null)
+  const searching = answeredQuery !== query.trim()
   const currentBranch = hostedReviewBaseLabel(current)
   return (
     <View>
@@ -82,10 +83,12 @@ export function PrBasePicker({
             {t('pullRequest.createSheet.branchSearchFailed', 'Branch search failed.')}
           </Text>
         ) : !options ? null : options.length === 0 ? (
-          <Text style={sheetStyles.note}>
-            {answeredQuery === query.trim()
-              ? t('pullRequest.createSheet.noBranches', 'No matching branches')
-              : t('files.fileExplorerPanel.searching', 'Searching…')}
+          // Hidden, not removed, while a newer search runs, so the sheet keeps its height.
+          <Text
+            style={[sheetStyles.note, searching && sheetStyles.noteHidden]}
+            aria-hidden={searching}
+          >
+            {t('pullRequest.createSheet.noBranches', 'No matching branches')}
           </Text>
         ) : (
           <ListGroup>
