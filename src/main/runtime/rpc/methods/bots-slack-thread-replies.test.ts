@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { partitionPersistedBots } from '../../../../shared/bot-types'
 import { applyBotUpdates, BotUpdate } from '../../../../shared/rpc-contract/bots-params'
-import type { BotEdit } from '../../../bots/bot-controller-store'
+import type { BotEdit } from '../../../bots/core/bot-controller-store'
 import type { RpcContext } from '../core'
 import type { RpcCallerIdentity } from '../callers/rpc-caller-identity'
 import { BOT_METHODS } from './bots'
@@ -29,17 +29,22 @@ it('lets only the owner turn it on, and only where the cloud marks a reply that 
   let saved = makeTestBot()
   const features = new Set<string>()
   const context = (caller: RpcCallerIdentity): RpcContext => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this handler only reads the supplied caller, cloud features and bot store.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this handler only reads the supplied caller, cloud features and bot records.
     return {
       caller,
       runtime: {
-        getConnectorCloud: () => ({ cloudFeatures: () => features }),
-        bots: {
-          // Like the host's queue: a function edit reads the bot as saved, an object applies as is.
-          update: async (_id: string, edit: BotEdit) => {
-            const updates = typeof edit === 'function' ? edit(saved) : edit
-            saved = updates ? applyBotUpdates(saved, updates) : saved
-            return saved
+        parts: {
+          bots: {
+            getConnectorCloud: () => ({ cloudFeatures: () => features }),
+            records: {
+              workChoices: () => undefined,
+              // Like the host's queue: a function edit reads the bot as saved, an object applies as is.
+              update: async (_id: string, edit: BotEdit) => {
+                const updates = typeof edit === 'function' ? edit(saved) : edit
+                saved = updates ? applyBotUpdates(saved, updates) : saved
+                return saved
+              }
+            }
           }
         }
       }
