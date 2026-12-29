@@ -12,6 +12,8 @@ export function useSavedBrowserPreference<T>(
   const failedSelectionRevision = useRef<number | null>(null)
   const savedValue = useRef<T>(initial)
   const hasSaved = useRef(false)
+  // Saves run in order, so a rejected one reverts to what the earlier ones stored.
+  const saveChain = useRef<Promise<unknown>>(Promise.resolve())
 
   useEffect(() => {
     let active = true
@@ -44,7 +46,9 @@ export function useSavedBrowserPreference<T>(
       setError(null)
       const revision = ++selectionRevision.current
       setValue(next)
-      void save(next).then(
+      const write = saveChain.current.then(() => save(next))
+      saveChain.current = write.catch(() => undefined)
+      void write.then(
         () => {
           savedValue.current = next
           hasSaved.current = true
