@@ -136,9 +136,11 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const hasContent = listsUnderRow && (chatTree.chats.length > 0 || workspaces.length > 0)
   const listOpen = listsUnderRow && !loading && hasContent
   const [renderedChatTree, setRenderedChatTree] = useState(chatTree)
-  if (listOpen && renderedChatTree !== chatTree) {
-    setRenderedChatTree(chatTree)
-  }
+  useEffect(() => {
+    if (listOpen && renderedChatTree !== chatTree) {
+      setRenderedChatTree(chatTree)
+    }
+  }, [chatTree, listOpen, renderedChatTree])
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
   useEffect(() => {
     setBotSidebarChildren(entryKey, {
