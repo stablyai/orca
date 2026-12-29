@@ -88,12 +88,12 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
       'components.settings.orchestration.workerInactivitySearchDescription',
       'Choose how long a chat worker can go without progress or tool output before the coordinator is notified.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
+    keywords: searchKeywords([
+      [
         'components.settings.orchestration.workerInactivitySearchKeyword',
         'worker inactivity timeout'
-      )
-    ]
+      ]
+    ])
   }
 ])
 

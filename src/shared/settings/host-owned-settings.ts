@@ -204,8 +204,14 @@ const HOST_OWNED_SETTINGS = {
   agentSkillSharingEnabled: hostSwitch(false),
   nestedWorkerMaxDepth: hostSetting(() => z.number().int().min(1), NESTED_WORKER_MAX_DEPTH_DEFAULT),
   orchestrationWorkerAutoReleaseEnabled: hostSwitch(true),
-  orchestrationWorkerNoProgressMinutes: hostSetting(() => WORKER_INACTIVITY_HOST_SETTINGS.shape.orchestrationWorkerNoProgressMinutes, WORKER_INACTIVITY_HOST_SETTINGS.defaults.orchestrationWorkerNoProgressMinutes),
-  orchestrationWorkerToolQuietMinutes: hostSetting(() => WORKER_INACTIVITY_HOST_SETTINGS.shape.orchestrationWorkerToolQuietMinutes, WORKER_INACTIVITY_HOST_SETTINGS.defaults.orchestrationWorkerToolQuietMinutes),
+  orchestrationWorkerNoProgressMinutes: hostSetting(
+    () => WORKER_INACTIVITY_HOST_SETTINGS.shape.orchestrationWorkerNoProgressMinutes,
+    WORKER_INACTIVITY_HOST_SETTINGS.defaults.orchestrationWorkerNoProgressMinutes
+  ),
+  orchestrationWorkerToolQuietMinutes: hostSetting(
+    () => WORKER_INACTIVITY_HOST_SETTINGS.shape.orchestrationWorkerToolQuietMinutes,
+    WORKER_INACTIVITY_HOST_SETTINGS.defaults.orchestrationWorkerToolQuietMinutes
+  ),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: hostSwitch(false),
   experimentalSlackQuestionCards: hostSwitch(false),

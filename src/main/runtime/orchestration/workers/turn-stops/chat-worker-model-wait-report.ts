@@ -8,8 +8,8 @@ import {
   type WorkerModelWaitNotice
 } from './worker-model-wait-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
-import { resolveHostOwnedSetting } from '../../../../../shared/settings/host-owned-settings'
-import type { WorkerInactivitySettings } from '../../../../../shared/orchestration/workers/worker-inactivity-settings'
+import { resolveHostOwnedSetting } from '#shared/settings/host-owned-settings'
+import type { WorkerInactivitySettings } from '#shared/orchestration/workers/worker-inactivity-settings'
 
 export type ChatWorkerWaitLimits = { modelWaitMs: number; quietToolWaitMs: number }
 

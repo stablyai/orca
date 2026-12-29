@@ -16,7 +16,7 @@ import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-
 import {
   DEFAULT_WORKER_NO_PROGRESS_MINUTES,
   DEFAULT_WORKER_TOOL_QUIET_MINUTES
-} from '../../../../../shared/orchestration/workers/worker-inactivity-settings'
+} from '#shared/orchestration/workers/worker-inactivity-settings'
 
 /** A worker's turn is still open. These notices leave it running. */
 export type WorkerModelWaitNotice = {

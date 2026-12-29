@@ -25,7 +25,7 @@ import {
   DEFAULT_WORKER_NO_PROGRESS_MINUTES,
   DEFAULT_WORKER_TOOL_QUIET_MINUTES,
   MAX_WORKER_INACTIVITY_MINUTES
-} from '../../../../../shared/orchestration/workers/worker-inactivity-settings'
+} from '#shared/orchestration/workers/worker-inactivity-settings'
 
 type OrchestrationHostWorkerSettingsProps = {
   hostScope: SettingsHostScope
