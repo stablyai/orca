@@ -34,7 +34,8 @@ export function createOpenFileAction(
     linkIntent: EditorOpenLinkIntent | null,
     /** The view once it is drawn; null when none was, with the file's id if another window shows it. */
     onShown?: (result: EditorOpenResult | null, fileIdElsewhere?: string) => void,
-    alias?: OpenFile
+    alias?: OpenFile,
+    isCurrentRequest?: () => boolean
   ): { fileId: string; result: EditorOpenResult | null } => {
     const editorItemWorktreeId = options?.placementWorkspaceId ?? file.worktreeId
     const intent = editorPlacementIntent(get, editorItemWorktreeId, {
@@ -103,7 +104,8 @@ export function createOpenFileAction(
           scratch.editorItemIsPreview,
           scratch.editorItemTargetGroupId,
           options?.selection,
-          options?.groupIndex
+          options?.groupIndex,
+          isCurrentRequest
         )
       ) ?? scratch.editorItemFileId
     const { splitGroupId } = scratch
@@ -117,7 +119,7 @@ export function createOpenFileAction(
     // Why after: a new tab is drawn only with main's frame.
     afterPendingTab(editorItemViewStateId, (shownId) => {
       settled.ran = true
-      if (shownId === null) {
+      if (shownId === null || isCurrentRequest?.() === false) {
         onShown?.(null)
         return
       }
@@ -163,7 +165,7 @@ export function createOpenFileAction(
     Object.hasOwn(get().editorBufferIdOf, candidate.id)
   const pendingOpens = new Map<string, symbol>()
   return {
-    openFile: (file, options) => {
+    openFile: (file, options, isCurrentRequest) => {
       const workspaceId = options?.placementWorkspaceId ?? file.worktreeId
       const selects = options?.selection !== 'none'
       if (selects) {
@@ -177,7 +179,7 @@ export function createOpenFileAction(
         ? (result: EditorOpenResult | null) => shown.resolve(result?.fileId)
         : undefined
       if (!candidates) {
-        const opened = open(file, options, null, onShown)
+        const opened = open(file, options, null, onShown, undefined, isCurrentRequest)
         return shown?.promise ?? opened.fileId
       }
       const request = Symbol()
@@ -221,7 +223,7 @@ export function createOpenFileAction(
           pendingOpens.delete(workspaceId)
         }
         // A delayed open must not replace the preview or focus the editor after the user moved on.
-        if (preview && background) {
+        if ((preview && background) || isCurrentRequest?.() === false) {
           return undefined
         }
         const placement: OpenFileOptions = {
@@ -233,7 +235,7 @@ export function createOpenFileAction(
             : undefined,
           ...(background ? { selection: 'none', focusEditor: false, preview: false } : {})
         }
-        const opened = open(file, placement, null, onShown, alias)
+        const opened = open(file, placement, null, onShown, alias, isCurrentRequest)
         if (background && !preview) {
           get().makePreviewFilePermanent(opened.fileId, opened.result?.viewStateId)
         }

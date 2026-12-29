@@ -3,6 +3,8 @@ import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { toast } from 'sonner'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { reseedGatedEmptyWorkspace } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import { useAppStore } from '@/store'
 import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
 import { appStoreActions } from '@/store/actions'
@@ -356,18 +358,35 @@ async function discardUnusedThread(allocated: FolderWorkspace, hostId: Execution
 async function openProjectlessTab(
   worktreeId: string,
   tab: 'browser' | 'file',
-  isCurrentRequest: () => boolean
+  stillHere: () => boolean
 ): Promise<boolean> {
-  if (!isCurrentRequest()) {
+  if (!stillHere()) {
     return false
   }
+  // Closing the start page ends its navigation watch. Track subsequent navigation from here.
+  let left = false
+  const stop = subscribeAppStoreKeys(
+    ['activeWorktreeId', 'activeView', 'activeWorkspaceExecutionHostId', 'activeOrcaProfileId'],
+    () => {
+      left ||= !stillHere()
+    }
+  )
+  const isCurrentRequest = () => !left && stillHere()
   const release = holdEmptyWorkspaceDefaultSurfaceForLaunch(worktreeId)
   try {
     const state = useAppStore.getState()
     const groupId =
       state.activeGroupIdByWorktree[worktreeId] ?? state.ensureWorktreeRootGroup(worktreeId)
     if (tab === 'file') {
-      return await state.openNewMarkdownInActiveWorkspace(groupId, { isCurrentRequest })
+      const opened = await state.openNewMarkdownInActiveWorkspace(groupId, { isCurrentRequest })
+      if (!opened && isCurrentRequest()) {
+        release()
+        reseedGatedEmptyWorkspace(worktreeId, {
+          callerProvidesSurface: false,
+          seedUserDefaultSurface: true
+        })
+      }
+      return opened
     }
     await state.openNewBrowserTabInActiveWorkspace(groupId, undefined, {
       isCurrentRequest,
@@ -375,6 +394,7 @@ async function openProjectlessTab(
     })
     return isCurrentRequest()
   } finally {
+    stop()
     release()
   }
 }

@@ -105,7 +105,9 @@ export async function createUntitledMarkdownFile(
               filename: fileName,
               now: options.now
             }))
-      if (content !== null) {
+      // Return a canceled placeholder to the caller for guarded empty-file cleanup.
+      const canceled = options.isCurrentRequest?.() === false
+      if (!canceled && content !== null) {
         let written: Awaited<ReturnType<typeof writeRuntimeFile>>
         try {
           assertCurrent()
@@ -132,7 +134,6 @@ export async function createUntitledMarkdownFile(
         }
       }
 
-      assertCurrent()
       return {
         filePath,
         relativePath: fileName,
@@ -140,7 +141,8 @@ export async function createUntitledMarkdownFile(
         language: detectLanguage(fileName),
         isUntitled: true,
         deleteUntouchedOnClose:
-          recovered?.content !== undefined || templateContent !== null || newFile?.content
+          !canceled &&
+          (recovered?.content !== undefined || templateContent !== null || newFile?.content)
             ? false
             : undefined,
         operationProvenance: options.operationProvenance,

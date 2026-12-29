@@ -11,6 +11,7 @@ import { getEditorFileOperationContext } from '@/lib/editor/file-operations/edit
 import type { UntitledMarkdownFileInfo } from '@/lib/editor/file-operations/create-untitled-markdown'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { deleteUntouchedUntitledFile } from '../tabs/untitled-file-cleanup'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import type { EditorSlice } from '../types/editor-slice'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
@@ -35,7 +36,7 @@ export async function createUntitledFileInActiveWorkspace(
   groupId: string | undefined,
   create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
   failureMessage: string,
-  isCurrentRequest: () => boolean = () => true
+  isCurrentRequest?: () => boolean
 ): Promise<boolean> {
   const state = get()
   const target = resolveCreationTarget(state, groupId)
@@ -71,23 +72,50 @@ export async function createUntitledFileInActiveWorkspace(
       assertOperationCurrent: () =>
         assertEditorFileOperationCurrent(get(), worktreeId, operationProvenance)
     })
-    if (!fileInfo || !isCurrentRequest()) {
-      return false
-    }
-    const opened = await get().openFile(fileInfo, {
-      preview: false,
-      targetGroupId: groupId,
-      focusEditor: true,
-      requireShownForResult: true,
-      newlyCreated: true
-    })
-    return Boolean(opened)
+    return await openCreatedFile(get, fileInfo, groupId, isCurrentRequest)
   } catch (err) {
-    if (isCurrentRequest()) {
+    if (isCurrentRequest?.() !== false) {
       toast.error(extractIpcErrorMessage(err, failureMessage))
     }
     return false
   }
+}
+
+async function openCreatedFile(
+  get: AppStoreGet,
+  file: UntitledMarkdownFileInfo | null,
+  groupId: string | undefined,
+  isCurrentRequest?: () => boolean
+): Promise<boolean> {
+  if (!file) {
+    return false
+  }
+  if (isCurrentRequest?.() !== false) {
+    const opened = await get().openFile(
+      file,
+      {
+        preview: false,
+        targetGroupId: groupId,
+        focusEditor: true,
+        suppressActiveRuntimeFallback: file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID,
+        requireShownForResult: true,
+        newlyCreated: true
+      },
+      isCurrentRequest
+    )
+    if (opened) {
+      return true
+    }
+  }
+  if (file.deleteUntouchedOnClose !== false) {
+    deleteUntouchedUntitledFile(get, {
+      ...file,
+      id: file.filePath,
+      isDirty: false,
+      runtimeEnvironmentId: file.operationProvenance?.generation.route.runtimeEnvironmentId
+    })
+  }
+  return false
 }
 
 /** Floating files live in this app's own scratch directory, never on the focused runtime. */
@@ -96,11 +124,11 @@ async function createUntitledFloatingFile(
   groupId: string | undefined,
   create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
   failureMessage: string,
-  isCurrentRequest: () => boolean = () => true
+  isCurrentRequest?: () => boolean
 ): Promise<boolean> {
   try {
     const directory = await window.api.app.getFloatingMarkdownDirectory()
-    if (!directory || !isCurrentRequest()) {
+    if (!directory || isCurrentRequest?.() === false) {
       return false
     }
     const fileInfo = await create({
@@ -109,20 +137,9 @@ async function createUntitledFloatingFile(
       connectionId: undefined,
       target: { kind: 'local' }
     })
-    if (!fileInfo || !isCurrentRequest()) {
-      return false
-    }
-    const opened = await get().openFile(fileInfo, {
-      preview: false,
-      targetGroupId: groupId,
-      focusEditor: true,
-      suppressActiveRuntimeFallback: true,
-      requireShownForResult: true,
-      newlyCreated: true
-    })
-    return Boolean(opened)
+    return await openCreatedFile(get, fileInfo, groupId, isCurrentRequest)
   } catch (err) {
-    if (isCurrentRequest()) {
+    if (isCurrentRequest?.() !== false) {
       toast.error(extractIpcErrorMessage(err, failureMessage))
     }
     return false
