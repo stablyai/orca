@@ -248,6 +248,10 @@ function createTopTrip(deps: () => Deps) {
     notePlace(s)
     const place = isFollowing() ? undefined : savedMobileNativeChatPlace(rowKeys.scope)
     const back = place ? { place, mark: mobileNativeChatReadingMark(s, deps().rowBox()) } : null
+    if (back?.mark) {
+      // If the marked text changes, use the row as the fallback.
+      back.place = { ...back.place, place: back.place.place.filter((unit) => !unit.diagram) }
+    }
     trip = newTrip(rowKeys.scope, back)
     goUp(trip)
   }
