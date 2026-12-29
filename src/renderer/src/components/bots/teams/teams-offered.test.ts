@@ -6,10 +6,16 @@ import type { Bot } from '#shared/bot-types'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { makeBot } from '../../automations/automations-page-fixtures'
-import { readTeamsOffer, refreshBotTeams, useTeamsOffer } from '@/lib/bot-teams-state'
+import {
+  nextTeamsQuestion,
+  noteTeamsRefusal,
+  readTeamsOffer,
+  refreshBotTeams,
+  useTeamsOffer
+} from '@/lib/bot-teams-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { useBotConnectorState } from '../connectors/bot-connectors'
-import { openTeamsItsMe, useTeamsItsMe } from './teams-its-me-open'
+import { closeTeamsItsMe, openTeamsItsMe, useTeamsItsMe } from './teams-its-me-open'
 
 const host = vi.hoisted(() => {
   const asked: string[] = []
@@ -102,12 +108,12 @@ it('offers Teams only once the cloud lists it for this account', async () => {
   host.asked.length = 0
   vi.setSystemTime(Date.now() + 6 * 60_000)
 
-  // Whoever signs in counts as the owner in Teams, so a teammate can't add it.
-  const teammate = await offered('shared', {
-    shareViewer: { accountId: 'ada', ownerName: 'Ada', teammates: [] }
-  })
-  expect(teammate.listed).not.toContain('teams')
-  expect(teammate.teamsAsks).toEqual([])
+  // A teammate can add it only on a cloud that takes their setup.
+  const shared = { shareViewer: { accountId: 'bo', ownerName: 'Ada', teammates: [] } }
+  host.offered = { ok: true, value: { ownerSetsUp: true } }
+  expect((await offered('shared', shared)).listed).not.toContain('teams')
+  host.offered = { ok: true, value: {} }
+  expect((await offered('shared', shared)).addable).toContain('teams')
 
   // Switched off again: a saved company stays listed, to be disconnected.
   host.offered = { ok: false, error: 'teams_off' }
@@ -149,6 +155,20 @@ it('shows a link from Teams only to an account that surely has Teams', async () 
   await act(async () => answer.resolve({ ok: true, value: undefined }))
   await pending
   expect(result.current).toBeNull()
+  // Of two links the one pressed last opens, whichever is answered first.
+  host.offered = { ok: true, value: undefined }
+  await act(() => readTeamsOffer('local'))
+  const slow = Promise.withResolvers<object>()
+  host.offered = slow.promise
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  const older = openTeamsItsMe('older')
+  host.state = Promise.resolve({ ok: true, value: { companies: [] } })
+  await act(() => refreshBotTeams({ hostId: 'local', id: 'newer' }))
+  await press('newer')
+  await act(async () => slow.resolve({ ok: true, value: undefined }))
+  await older
+  expect(result.current).toBe('newer')
+  act(() => closeTeamsItsMe())
   // Nothing waits behind an open setup.
   const setup = renderHook(() => useConnectorSetupOpen('teams', true))
   await press('behind')
@@ -157,6 +177,7 @@ it('shows a link from Teams only to an account that surely has Teams', async () 
 })
 
 it('lets the later question decide when two answers about Teams cross', async () => {
+  const signIn = nextTeamsQuestion()
   const on = { ok: true, value: undefined }
   const off = { ok: false, error: 'teams_off' }
   const ready = { ok: true, value: { companies: [] } }
@@ -169,6 +190,9 @@ it('lets the later question decide when two answers about Teams cross', async ()
     await readTeamsOffer('local')
   }
   await act(() => offer(on))
+  // A sign-in's refusal counts from its start.
+  act(() => noteTeamsRefusal('local', 'teams_off', signIn))
+  expect(result.current.status).toBe('on')
   // An older refusal lands after a newer yes, of either call.
   const older = held()
   host.state = older.promise

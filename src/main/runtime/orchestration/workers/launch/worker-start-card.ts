@@ -107,7 +107,7 @@ export async function prepareWorkerStartCard(
   const botWork = prepareBotWorkerStart(
     {
       bots: runtime.parts.bots.records,
-      botWork: runtime.botWork,
+      botWork: runtime.parts.bots.botWork,
       hostOf: (dispatchId) =>
         botWorkHostOf(runtime.parts.orchestration.getOrchestrationDb(), dispatchId)
     },
