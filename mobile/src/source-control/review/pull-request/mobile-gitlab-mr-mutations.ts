@@ -21,7 +21,8 @@ const gitlabOkOrErrorSchema = z.union([
     .transform((r) => ({ ok: true as const, commentId: r.comment?.id })),
   z.looseObject({ ok: z.literal(false), error: prText('error') }).transform((r) => ({
     ok: false as const,
-    error: r.error ?? translate('sourceControl.reviewErrors.requestFailed', 'Request failed')
+    error: r.error ?? translate('sourceControl.reviewErrors.requestFailed', 'Request failed'),
+    bodyNotSent: r.bodyNotSent === true
   }))
 ])
 

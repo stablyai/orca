@@ -53,15 +53,13 @@ type PrTextWriteVars = {
   previous: string
   /** The text the edit started from, so GitLab keeps what others wrote since. */
   base: string
+  /** Bodies of this edit that GitLab may already hold; each send adds its own. */
+  sentBodies: string[]
   summaryKey: QueryKey | null
   detailsKey: QueryKey | null
 }
 
-async function sendTextWrite(
-  client: RpcClient,
-  vars: PrTextWriteVars,
-  unconfirmedBodies?: string[]
-): Promise<void> {
+async function sendTextWrite(client: RpcClient, vars: PrTextWriteVars): Promise<void> {
   const { provider, worktreeId, prNumber, prRepo, gitlabProject, text } = vars
   // Preserve delivery-unknown/cutover errors across settle helpers so `runHostMutation` runs `confirm` instead of rolling back.
   let lost: Error | null = null
@@ -84,12 +82,15 @@ async function sendTextWrite(
           updates:
             vars.field === 'title'
               ? { title: text }
-              : { body: text, baseBody: vars.base, unconfirmedBodies },
+              : { body: text, baseBody: vars.base, unconfirmedBodies: [...vars.sentBodies] },
           projectRef: gitlabProject
         })
       : vars.field === 'title'
         ? await fetchUpdatePRTitle(trackedClient, worktreeId, { prNumber, title: text, prRepo })
         : await fetchUpdatePRBody(trackedClient, worktreeId, { prNumber, body: text, prRepo })
+  if ((outcome.ok || !outcome.bodyNotSent) && !vars.sentBodies.includes(text)) {
+    vars.sentBodies.push(text)
+  }
   if (!outcome.ok) {
     throw lost ?? new Error(outcome.error)
   }
@@ -115,23 +116,31 @@ function writeText(queryClient: QueryClient, vars: PrTextWriteVars, text: string
   }
 }
 
+// GitLab may hold more than this edit: it merges in what others wrote.
+const mergedDetailsKeys = (vars: PrTextWriteVars): QueryKey[] =>
+  vars.provider === 'gitlab' && vars.field === 'body' && vars.detailsKey ? [vars.detailsKey] : []
+
 // The saved text is the whole change, except where GitLab merged it; a refusal puts the old text back.
 const prTextWrite = defineHostMutation({
   offline: 'draft',
-  send: (client, vars: PrTextWriteVars) => sendTextWrite(client, vars),
+  send: sendTextWrite,
   // Setting the same text again is harmless, so a lost reply is settled by sending it again.
-  confirm: (client, vars) => sendTextWrite(client, vars, [vars.text]),
+  confirm: sendTextWrite,
   optimistic: {
     keys: (_hostId, vars: PrTextWriteVars) =>
       [vars.summaryKey, vars.detailsKey].filter((key): key is QueryKey => key !== null),
     apply: (queryClient, _hostId, vars) => writeText(queryClient, vars, vars.text),
     // A refusal puts back the text shown at Save, in this field only.
-    revert: (queryClient, vars) => writeText(queryClient, vars, vars.previous)
+    revert: (queryClient, vars) => {
+      writeText(queryClient, vars, vars.previous)
+      mergedDetailsKeys(vars).forEach(
+        (queryKey) => void queryClient.invalidateQueries({ queryKey })
+      )
+    }
   },
   // A poll that started before the host applied the text may have landed the old one meanwhile.
   accept: (queryClient, _hostId, vars) => writeText(queryClient, vars, vars.text),
-  invalidates: (_hostId, vars) =>
-    vars.provider === 'gitlab' && vars.field === 'body' && vars.detailsKey ? [vars.detailsKey] : []
+  invalidates: (_hostId, vars) => mergedDetailsKeys(vars)
 })
 
 // Title and description edits share one in-flight lock: both rewrite the same PR.
@@ -154,6 +163,8 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
   )
   const inFlightRef = useRef(false)
   const [ownership] = useState(createPrTextEditOwnership)
+  // By edit, not by sheet: a reopened sheet goes on with the same edit.
+  const [sentBodiesByEdit] = useState(() => new Map<string, string[]>())
   // A write that settles after the view moved to another PR must not show its error there.
   const identity =
     provider === 'gitlab'
@@ -190,6 +201,9 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
       setError(null)
       triggerSelection()
       const isCurrent = (): boolean => identityRef.current === identity
+      const edit = JSON.stringify([identity, field, base])
+      const sentBodies = sentBodiesByEdit.get(edit) ?? []
+      sentBodiesByEdit.set(edit, sentBodies)
       try {
         await mutate({
           provider,
@@ -201,6 +215,7 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
           text: 'title' in params ? params.title : params.body,
           previous: current,
           base,
+          sentBodies,
           ...keys
         })
         return true
@@ -215,7 +230,18 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
         setSaving(false)
       }
     },
-    [gitlabProject, identity, keys, mutate, prNumber, prRepo, provider, ready, worktreeId]
+    [
+      gitlabProject,
+      identity,
+      keys,
+      mutate,
+      prNumber,
+      prRepo,
+      provider,
+      ready,
+      sentBodiesByEdit,
+      worktreeId
+    ]
   )
   const save = useCallback(
     (field: PrTextField, draft: string, current: string, base: string): Promise<boolean> =>
