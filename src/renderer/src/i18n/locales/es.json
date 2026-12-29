@@ -27858,7 +27858,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} no se movió a la cuenta nueva",
-      "description": "Su prompt en {{workspace}} puede tener texto sin enviar."
+      "description": "Su prompt en {{workspace}} puede tener texto sin enviar.",
+      "descriptionUnnamed": "Su prompt puede tener texto sin enviar."
     },
     "wslAccountNotApplied": {
       "title": "No se aplicó la selección de cuenta en {{distro}}",
@@ -28851,6 +28852,10 @@
       "sharedWindowsHistory": "Orca no puede reiniciar Codex de forma segura con la cuenta seleccionada. Vuelve a elegir «Reiniciar» o abre un nuevo panel de Codex.",
       "title": "Cuenta de Codex cambiada",
       "keepOld": "Mantener anterior",
+      "heldProgram": "{{program}} se está ejecutando en su terminal en {{workspace}}. No se detuvo nada.",
+      "heldShell": "Todavía hay otro programa o shell ejecutándose en su terminal en {{workspace}}. No se detuvo nada.",
+      "heldTitleMany": "No se reiniciaron {{count}} terminales",
+      "heldMany": "Todavía hay otros programas o shells ejecutándose en ellos. No se detuvo nada.",
       "cancel": "Cancelar",
       "restarting": "Reiniciando…",
       "restartAllCount": "Reiniciar todo ({{count}})",
