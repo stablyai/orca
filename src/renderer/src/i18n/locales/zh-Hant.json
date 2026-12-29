@@ -26291,6 +26291,7 @@
         "continueInTerminalButtonSearchCli": "CLI"
       },
       "voice": {
+        "setupFailed": "無法設定聽寫。",
         "dictationLanguage": {
           "unsupported": "{{model}} 不支援{{language}}，因此會自動偵測語言。",
           "auto": "自動偵測",
@@ -26372,6 +26373,7 @@
             "parakeetV3": "速度快。支援 {{languages}} 種歐洲語言。",
             "parakeetV2": "速度快。僅支援英語，英語最準確。",
             "parakeetUnifiedEn": "僅限英語。說話時即時顯示文字。",
+            "qwen3Asr": "自動偵測 {{languages}} 種語言，包括粵語和印地語。",
             "whisperTiny": "下載最小。適合試用聽寫。",
             "whisperTurbo": "語言最多，約 100 種。沒有 GPU 時較慢。",
             "senseVoice": "速度快。適用於中文、日語和韓語。",
@@ -33874,6 +33876,7 @@
       "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能執行此操作。",
       "errors": {
         "notFound": "此 Webhook 已刪除。",
+        "goneOrNotShared": "此 Webhook 已刪除，或未分享給你。",
         "unavailable": "Webhook 目前無法使用。",
         "signedOut": "已登出 Orca，因此暫停。"
       },
@@ -36098,6 +36101,11 @@
       "installTooltip": "一次性下載 · {{size}} MB",
       "downloading": "正在設定聽寫",
       "downloadingTooltip": "{{done}} / {{size}} MB",
+      "english": "英語",
+      "european": "25 種歐洲語言",
+      "cjk": "中日韓 + 英語",
+      "allLanguages": "所有語言（約 100 種）",
+      "advanced": "設定 → 語音 · 雲端與進階",
       "ready": "聽寫已就緒。按下 <kbd></kbd>",
       "readyNoShortcut": "聽寫已就緒。",
       "failed": "下載已中斷。請檢查網路連線。",
