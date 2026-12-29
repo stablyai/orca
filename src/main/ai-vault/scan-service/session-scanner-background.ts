@@ -137,7 +137,13 @@ export function listAiVaultSubagentSessionsInBackground(
 export async function readAiVaultFirstUserPromptInBackground(
   request: ReadAiVaultFirstUserPromptArgs
 ): Promise<ReadAiVaultFirstUserPromptResult> {
-  if (process.platform === 'win32' && isWslUncPath(request.filePath)) {
+  // Codex and Claude first prompts don't use the WSL SQLite readers.
+  if (
+    process.platform === 'win32' &&
+    request.agent !== 'codex' &&
+    request.agent !== 'claude' &&
+    isWslUncPath(request.filePath)
+  ) {
     const { localAiVaultScanRoots } = await import('../discovery/ai-vault-scan-roots')
     const roots = await localAiVaultScanRoots()
     request = { ...request, wslOpenCodeReaders: roots.wslOpenCodeReaders ?? [] }
