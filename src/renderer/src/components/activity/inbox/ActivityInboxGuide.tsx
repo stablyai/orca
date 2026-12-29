@@ -1,35 +1,32 @@
-// Orca's own first message in Activity: what agents send here, and the text that makes them send it.
 import React from 'react'
 import { X } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-settings-icon'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 
-/** Pasted into an agent's instructions, so it stays English whatever language Orca shows. */
-const AGENT_INSTRUCTIONS = `When you work in Orca, you can leave me messages in its Activity, apart from your chat replies:
-
-- \`orca note add --title '<the news>' --body '<what it means for me>'\` when a task is finished or something unexpected changes it.
-- \`orca question add --title '<the question>' --body '<what I need to decide, and what you suggest>'\` when a decision can wait while you keep working.
-
-If ORCA_CLI_COMMAND is set, use its value instead of \`orca\`. Send few, and never progress reports. Write for someone who has not followed the work. Do not wait for an answer; if you cannot go on without one, ask in your reply. \`orca skills get orca-cli\` has the details.`
+// Pasted into an agent's instructions, so it stays English whatever language Orca shows.
+const AGENT_INSTRUCTIONS = `If you have the orca-cli skill, use it to leave me notes and questions in Orca's Activity, apart from your chat replies: a note when a task is finished or something unexpected changes it, a question when a decision of mine can wait while you work on. Remove a question once I have answered it. The skill names the command to run here, and its guide (\`skills get orca-cli\`, "Tell your user something") has the exact commands and how often to send.`
 
 export function ActivityInboxGuide({ onClose }: { onClose: () => void }): React.JSX.Element {
   const t = useTranslate()
-  const close = t('activityInbox.clear', 'Clear')
+  const close = t('activityInbox.guide.close', 'Close')
   return (
     <section
       aria-label={t('activityInbox.guide.open', 'About messages')}
-      className="relative mb-1.5 flex shrink-0 flex-col gap-1.5 rounded-[12px] bg-foreground/[0.035] px-3 py-2.5 inset-ring inset-ring-border dark:bg-muted"
+      className="relative mb-1.5 flex shrink-0 flex-col gap-1.5 rounded-xl bg-foreground/[0.035] px-3 py-2.5 inset-ring inset-ring-border dark:bg-muted"
     >
-      <span className="flex h-5 items-center gap-1.5 pr-6 text-[11px] leading-4 text-muted-foreground">
+      <span className="flex h-5 items-center gap-1.5 pr-6 text-2xs leading-4 text-muted-foreground">
         <OrcaLogoSettingsIcon className="size-4 shrink-0" />
-        <span className="font-medium text-foreground/80">{t('auto.App.5096cbbc86', 'Orca')}</span>
+        <span className="font-medium text-foreground/80">
+          {t('activityInbox.guide.from', 'Orca')}
+        </span>
       </span>
       <span className="text-[13px] font-medium leading-5 text-foreground">
         {t('activityInbox.guide.title', 'Agents can leave you messages here')}
       </span>
-      <div className="flex flex-col gap-1.5 text-[12px] leading-4 text-muted-foreground">
+      <div className="flex flex-col gap-1.5 text-xs leading-4 text-muted-foreground">
         <p>
           {t(
             'activityInbox.guide.what',
@@ -45,7 +42,7 @@ export function ActivityInboxGuide({ onClose }: { onClose: () => void }): React.
       </div>
       <pre
         tabIndex={0}
-        className="max-h-32 overflow-y-auto rounded-md border border-border bg-background/60 px-2 py-1.5 font-mono text-[11px] leading-4 whitespace-pre-wrap text-foreground/80 outline-none [overflow-wrap:anywhere] scrollbar-sleek focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="max-h-32 overflow-y-auto rounded-md border border-border bg-background/60 px-2 py-1.5 font-mono text-2xs leading-4 whitespace-pre-wrap text-foreground/80 outline-none [overflow-wrap:anywhere] scrollbar-sleek focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         {AGENT_INSTRUCTIONS}
       </pre>
@@ -56,17 +53,23 @@ export function ActivityInboxGuide({ onClose }: { onClose: () => void }): React.
         variant="outline"
         className="self-start"
       />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label={close}
-        title={close}
-        className="absolute top-2.5 right-2 size-5"
-        onClick={onClose}
-      >
-        <X className="size-3.5" />
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={close}
+            className="absolute top-2.5 right-2 size-5"
+            onClick={onClose}
+          >
+            <X className="size-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {close}
+        </TooltipContent>
+      </Tooltip>
     </section>
   )
 }
