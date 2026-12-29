@@ -8,7 +8,7 @@ import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 // Longer than a pause to think mid-sentence, about as long as it takes to read a question.
-const TYPING_QUIET_MS = 3000
+export const TYPING_QUIET_MS = 3000
 export const PROMPT_CARD_WANTS_FOCUS_SELECTOR = '[data-native-chat-prompt-card-focus]'
 
 // Chat roots whose focused composer, holding unsent text, went away in the current commit.
