@@ -31,6 +31,7 @@ import {
   nativeChatFindDrawnRange,
   nativeChatFindEntryOf,
   nativeChatFindHostIndexAt,
+  nativeChatFindPlaceOf,
   nativeChatFindSettledKey,
   type NativeChatHostFind
 } from './native-chat-host-find'
@@ -86,7 +87,7 @@ export function useNativeChatHostFind({
     query.length > 0 &&
     !isTextSearchQueryTooLarge(query)
   const [answer, setAnswer] = useState<SearchAnswer | null>(null)
-  const [hostActive, setHostActive] = useState<{ answer: SearchAnswer; place: number } | null>(null)
+  const [hostActive, setHostActive] = useState<{ answer: SearchAnswer; index: number } | null>(null)
   const [range, setRange] = useState<DrawnRange | undefined>()
   const [drawnMatches, setDrawnMatches] = useState<readonly Range[]>([])
   const landingRef = useRef<Landing | null>(null)
@@ -116,7 +117,11 @@ export function useNativeChatHostFind({
     const index = match ? matches.indexOf(match) : -1
     if (index !== -1) {
       dropLanding()
-      setHostActive(null)
+      // A jump outside the old window still needs its host index until the new count arrives.
+      const covered = hostActive?.answer.result?.range
+      if (covered && landing.sequence >= covered.from && landing.sequence <= covered.to) {
+        setHostActive(null)
+      }
       drawn.select(index)
       return
     }
@@ -241,6 +246,7 @@ export function useNativeChatHostFind({
           const full = await search({ query, range, anchor: range?.from }, signal)
           signal.throwIfAborted()
           searchedQueryRef.current = query
+          setHostActive(null)
           setAnswer({ request, result: full.complete ? { ...full, range } : null })
         })().catch((error: unknown) => fail(error, signal))
       },
@@ -275,10 +281,9 @@ export function useNativeChatHostFind({
     () => (result ? mergeNativeChatFindMatches(drawnMatches, result, result.range, itemOf) : null),
     [drawnMatches, result, itemOf]
   )
-  const pendingPlace = hostActive?.answer === current ? hostActive.place : -1
+  const pendingIndex = hostActive?.answer === current ? hostActive.index : undefined
   const drawnPlace =
     merge && drawn.activeIndex >= 0 ? (merge.positions[drawn.activeIndex] ?? -1) : -1
-  const activePlace = pendingPlace >= 0 ? pendingPlace : drawnPlace
 
   const step = useCallback(
     (direction: 1 | -1) => {
@@ -290,6 +295,8 @@ export function useNativeChatHostFind({
       if (total === 0) {
         return
       }
+      const activePlace =
+        pendingIndex === undefined ? drawnPlace : nativeChatFindPlaceOf(merge, pendingIndex)
       const next =
         activePlace < 0
           ? direction > 0
@@ -304,7 +311,8 @@ export function useNativeChatHostFind({
         drawn.select(index)
         return
       }
-      setHostActive({ answer: current, place: next })
+      const hostIndex = nativeChatFindHostIndexAt(merge, next)
+      setHostActive({ answer: current, index: hostIndex })
       const controller = new AbortController()
       stepRef.current = controller
       const incompleteStep = (): void => {
@@ -312,10 +320,7 @@ export function useNativeChatHostFind({
         setAnswer((latest) => (latest === current ? { request, result: null } : latest))
         setHostActive(null)
       }
-      void search(
-        { query, range, index: nativeChatFindHostIndexAt(merge, next) },
-        controller.signal
-      )
+      void search({ query, range, index: hostIndex }, controller.signal)
         .then((answer) => {
           if (!controller.signal.aborted) {
             if (!answer.complete) {
@@ -337,10 +342,19 @@ export function useNativeChatHostFind({
           }
         })
     },
-    [activePlace, current, drawn, merge, query, range, request, search]
+    [current, drawn, drawnPlace, merge, pendingIndex, query, range, request, search]
   )
 
-  return merge
-    ? { matchCount: merge.total, activeIndex: activePlace, step, incomplete }
-    : { ...drawn, incomplete }
+  if (!merge || !result) {
+    return { ...drawn, incomplete }
+  }
+  // Step through every hit, but don't renumber stored matches as tools and files scroll in and out.
+  const stored = result.totalMatches
+  return {
+    matchCount: stored || merge.total,
+    activeIndex:
+      pendingIndex ?? (stored ? nativeChatFindHostIndexAt(merge, drawnPlace) : drawnPlace),
+    step,
+    incomplete
+  }
 }

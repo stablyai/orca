@@ -165,11 +165,13 @@ function countAtMost(sorted: readonly number[], limit: (at: number) => boolean):
 }
 
 /** A host match's place in the merged order. */
-function nativeChatFindPlaceOf(merge: NativeChatFindMerge, host: number): number {
+export function nativeChatFindPlaceOf(merge: NativeChatFindMerge, host: number): number {
   return host + countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] <= host)
 }
 
-/** The host index at a merged place that no drawn match holds. */
+/** The host index at a merged place, or -1 for a drawn-only match. */
 export function nativeChatFindHostIndexAt(merge: NativeChatFindMerge, place: number): number {
-  return place - countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] + at < place)
+  const extrasBefore = countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] + at < place)
+  const host = place - extrasBefore
+  return merge.extrasAt[extrasBefore] === host ? -1 : host
 }
