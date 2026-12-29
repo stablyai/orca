@@ -171,6 +171,7 @@ export async function installTranscriptWatcher(
           onInitialSnapshot(s.messages, s.hasMore, s.beforeOffset, undefined, s.lifecycle)
         })
       } else {
+        initialDrain = false
         const { messages, lifecycle } = await readIncrementalTranscriptMessages(
           filePath,
           state,
@@ -183,7 +184,6 @@ export async function installTranscriptWatcher(
         if (closed) {
           return
         }
-        initialDrain = false
         onInitialSnapshot(messages, false, 0, undefined, lifecycle)
       }
     } else if (zst.active && (initialDrain || contentReplaced)) {

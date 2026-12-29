@@ -97,12 +97,9 @@ export async function readIncrementalTranscriptMessages(
     }
     return { messages, lifecycle }
   } catch (error) {
-    // A snapshot has published nothing. Append retries skip complete chunks, but replay a chunk
-    // whose decoder or batch consumer threw before the offset advanced.
-    if (!onBatch) {
-      resetIncrementalTranscriptState(state)
-    } else if (betweenChunks && (messages.length > 0 || lifecycle)) {
-      onBatch(messages, lifecycle)
+    // A retry resumes after complete chunks but replays one that threw before the offset advanced.
+    if (betweenChunks && (messages.length > 0 || lifecycle)) {
+      onBatch?.(messages, lifecycle)
     }
     throw error
   } finally {
