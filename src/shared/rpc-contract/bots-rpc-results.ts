@@ -31,6 +31,7 @@ import type { BotImportSource } from '../bots/create/bot-import'
 import type { BotNewChatAgent } from '../bots/settings/bot-agent-choices'
 import type { BotListWaits } from '../bots/automations/bot-list-waits'
 import type { Bot } from '../bots/core/bot-record-schemas'
+import type { PairedServerBotsAnswer } from '../bots/paired-server-bots'
 import type { BotRequestCardReading } from '../bots/requests/bot-request-card'
 import type { BotOthersWork } from '../bots/sharing/bot-others-work'
 import type { BotShareCandidateSummary, BotSharePartFile } from '../bots/sharing/bot-package'
@@ -247,6 +248,7 @@ export type BotRpcResults = {
   'bots.offer.reservation': BotOfferSourceState | null
   'bots.offer.reserve': BotOfferSourceState
   'bots.offer.settle': BotOfferSourceState | null
+  'bots.pairedServers': PairedServerBotsAnswer
   'bots.request.outcome': BotRequestCardReading
   'bots.roster': {
     bots: BotRosterEntry[]

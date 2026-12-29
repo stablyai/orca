@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
 import { useBotPresence } from '@/lib/bot-catalog'
@@ -52,7 +53,7 @@ const CreationDialog = lazyWithPreload(
   { reloadKey: 'lazy-bot-dialogs' }
 )
 
-if (readListedHint() || hasBotFolderPreference()) {
+if (readListedHint() || hasBotFolderPreference() || isPairedWebClientWindow()) {
   Full.preload()
 }
 
@@ -93,7 +94,8 @@ export function SidebarBotsSectionGate({
   const groupCount = useBotGroups().length
   const requestCount = useSharedBotRequests().length
   const hasFolders = useSyncExternalStore(subscribeBotFolders, hasBotFolderPreference, () => false)
-  const listed = hasBots || groupCount > 0 || requestCount > 0 || hasFolders
+  const listed =
+    hasBots || groupCount > 0 || requestCount > 0 || hasFolders || isPairedWebClientWindow()
   const knownEmpty = useKnownNoBot(!listed) && !listed
   const collapsed = useAppStoreKey('collapsedGroups', (groups) => groups.has(BOTS_GROUP_KEY))
   // Sticky: the full section owns its dialogs and menus, so it never unmounts back to the light one.

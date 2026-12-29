@@ -39,6 +39,7 @@ import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
+import { PairedServerBotsList, usePairedServerBots } from '../PairedServerBotsList'
 import { BotSidebarVirtualRows } from './rows/BotSidebarVirtualRows'
 import { useBotSidebarReorder } from './ordering/use-bot-sidebar-reorder'
 import { useBotSidebarSelection } from './ordering/use-bot-sidebar-selection'
@@ -80,6 +81,7 @@ export function SidebarBotsSectionContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
+  const paired = usePairedServerBots()
   const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(group.BOTS_GROUP_KEY))
   const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
   const cycleOrigin = useAppStoreFields(cycleOriginFields, selectSidebarCycleOrigin)
@@ -270,7 +272,8 @@ export function SidebarBotsSectionContent({
               className={cn(
                 'bot-sidebar-scrollbar relative flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]',
                 fillsWindow && 'flex-1',
-                (list.shown || hasRequests || unresolvedClaims.length > 0) && 'pb-1 px-1',
+                (list.shown || hasRequests || unresolvedClaims.length > 0 || paired.length > 0) &&
+                  'pb-1 px-1',
                 collapsed && 'hidden'
               )}
             >
@@ -282,9 +285,11 @@ export function SidebarBotsSectionContent({
                   {hasEntries && !arranged.length && (
                     <BotSidebarFilterHint focusRef={search.buttonRef} />
                   )}
-                  {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
-                    <SidebarBotsEmptyState onNewBot={creation.openNew} />
-                  )}
+                  {!hasEntries &&
+                    !hasRequests &&
+                    !windowScoped &&
+                    knownNoBot &&
+                    paired.length === 0 && <SidebarBotsEmptyState onNewBot={creation.openNew} />}
                   <BotPinnedHeader list={list} onReview={review} />
                   {rows.length > 0 ? (
                     <BotSidebarVirtualRows
@@ -392,6 +397,7 @@ export function SidebarBotsSectionContent({
                   {!grouped && draggingId !== null && drag.dropIndicatorY !== null ? (
                     <WorktreeSidebarDropIndicator y={drag.dropIndicatorY} />
                   ) : null}
+                  {searchOpen ? null : <PairedServerBotsList servers={paired} />}
                 </>
               )}
             </div>

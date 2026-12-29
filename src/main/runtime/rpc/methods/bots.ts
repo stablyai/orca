@@ -22,7 +22,12 @@ import {
 import { readSharedBotActivity } from '../../../bots/work/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/chats/bot-chat-session'
 import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
-import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/hosts/paired-bot-rosters'
+import {
+  readPairedBotRosters,
+  readPairedServerBots,
+  withPairedBotRosters
+} from '../../../bots/hosts/paired-bot-rosters'
+import { PAIRED_SERVER_BOTS_METHOD } from '../../../../shared/bots/paired-server-bots'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
@@ -139,6 +144,21 @@ export const BOT_METHODS = [
       const id = paired ? clientAskCallerBotId(runtime, sid ?? params.callerTerminalHandle) : null
       const clients = paired ? connectedClientRosters(runtime, id) : []
       return clients.length > 0 ? { ...listed, clients } : listed
+    }
+  }),
+  defineMethod({
+    // A paired web window reaches only this host, so it reads this host's paired servers' bots here.
+    name: PAIRED_SERVER_BOTS_METHOD,
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: null,
+    handler: async (_params, { runtime }) => {
+      const { answer, rosters } = await readPairedServerBots(
+        runtime.parts.orchestration,
+        runtime.parts.host.getRuntimeId()
+      )
+      runtime.parts.bots.pairedBotRosters.remember(rosters, { complete: true })
+      return answer
     }
   }),
   BOT_CREATE_METHOD,
