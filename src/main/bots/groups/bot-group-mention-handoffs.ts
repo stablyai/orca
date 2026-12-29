@@ -8,7 +8,7 @@ import {
 import { botGroupReplyMentions } from '../../../shared/bots/groups/bot-group-mentions'
 import { startsBotGroupRequest } from '../../../shared/bots/groups/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { blankMarkdown } from '../../../shared/markdown/blank-markdown'
+import { readMarkdownProse } from '../../../shared/markdown/blank-markdown'
 import { deliverTurn } from './bot-group-delivery'
 import { quotedWords } from './bot-group-late-answer'
 import { rootOf } from './bot-group-mail-root'
@@ -59,12 +59,11 @@ export async function handOffGroupMentions(
       mailed.add(requester.id)
     }
     const bots = groups.runtime.parts.bots.records.list()
-    const named = active(turn.botId, turn.sessionId)
-      ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(
-          ({ id }) =>
-            active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
-        )
-      : []
+    const speakerActive = active(turn.botId, turn.sessionId)
+    const { prose, linkData } = await readMarkdownProse(speakerActive ? reply.full : '')
+    const named = botGroupReplyMentions(prose, room, bots, turn.botId, linkData).filter(
+      ({ id }) => active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
+    )
     if (!isCurrent()) {
       return []
     }
