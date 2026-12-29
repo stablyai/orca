@@ -33,6 +33,9 @@ import {
 import { recomputeOn } from '@/lib/recompute-on'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 
+// Blur waits for the reparse; longer nested lists can take more than 16 ms.
+const MAX_RECONCILED_DESCRIPTION_LENGTH = 6_000
+
 type LinearIssueMarkdownDescriptionEditorProps = {
   value: string
   savedValue: string
@@ -169,7 +172,8 @@ export function LinearIssueMarkdownDescriptionEditor({
       originalSource: loaded.value,
       baseCanonical: loaded.markdown.trimEnd(),
       edited: source.getMarkdown().trimEnd(),
-      roundTrip: getRichMarkdownRoundTripOutput
+      roundTrip: getRichMarkdownRoundTripOutput,
+      maxLength: MAX_RECONCILED_DESCRIPTION_LENGTH
     })
     // Saves drop trailing whitespace; a draft that kept it would count as edited for good.
     return text === loaded.value ? text : text.trimEnd()

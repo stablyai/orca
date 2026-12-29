@@ -1,11 +1,16 @@
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
 import type { LinearClient } from '../requests/linear-sdk'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { mergeDescriptionEdit } from '../../github/work-items/description-merge'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
-import { getClients, isAuthError } from '../accounts/linear-account-client'
+import {
+  getClients,
+  isAuthError,
+  type LinearClientForWorkspace
+} from '../accounts/linear-account-client'
 import {
   ISSUE_BY_UUID_QUERY,
   type LinearIssueByUuidResponse,
@@ -178,6 +183,9 @@ function linearLabelChange({
     : { labelIds }
 }
 
+// One read-merge-write per issue at a time, so a save cannot overwrite the one before it.
+const descriptionSaves = new Map<string, Promise<void>>()
+
 /** The text to save for an edit that started from `baseBody`, with what others wrote since. */
 async function mergeIntoCurrentDescription(
   { client }: LinearClient,
@@ -208,7 +216,17 @@ export async function updateIssue(
   if (!entry) {
     return taskProviderFailure('linear.notConnected', 'Not connected to Linear')
   }
+  const save = () => saveIssueUpdate(entry, id, updates)
+  return updates.description === undefined
+    ? save()
+    : runKeyedSerializedOperation(descriptionSaves, `${entry.workspace.id}:${id}`, save)
+}
 
+async function saveIssueUpdate(
+  entry: LinearClientForWorkspace,
+  id: string,
+  updates: LinearIssueUpdate
+): Promise<{ ok: true } | { ok: false; error: string }> {
   await acquire()
   try {
     const payload: Record<string, unknown> = {}

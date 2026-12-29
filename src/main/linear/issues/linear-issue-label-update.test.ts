@@ -62,6 +62,17 @@ it('keeps what others wrote in a description since the edit started', async () =
   expect(onLinear()).toBe('* cart (ana: done)\n* total twice\n\nCause (ana): rounding.')
 })
 
+it('keeps both of two description saves that overlap', async () => {
+  const onLinear = serveDescription('cart\n\ntotal')
+
+  await Promise.all([
+    updateIssue('issue-1', { baseDescription: 'cart\n\ntotal', description: 'cart one\n\ntotal' }),
+    updateIssue('issue-1', { baseDescription: 'cart\n\ntotal', description: 'cart\n\ntotal two' })
+  ])
+
+  expect(onLinear()).toBe('cart one\n\ntotal two')
+})
+
 it.each([
   ['landed', 'Steps\n\nfoo\n\nana', 'Steps\n\nfoo bar\n\nana'],
   ['may have landed and been reworded', 'Steps\n\nfood\n\nana', 'Steps\n\nfood\n\nana\n\nfoo bar']
