@@ -27,6 +27,7 @@ import {
   onBrowserJavaScriptDialogOpened
 } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
 import { waitForBrowserGuestLoad } from '../../guest-lifecycle/browser-guest-load'
+import { guestLoads } from '../../guest-lifecycle/browser-page-attach'
 import { createBrowserScreencastEmulatedViewport } from './browser-screencast-emulated-viewport'
 import { createBrowserScreencastReemulateScheduler } from './browser-screencast-reemulate-scheduler'
 import type {
@@ -281,7 +282,7 @@ export async function startBrowserScreencast(
     const loadSettled =
       isInactive() || webContents.isDestroyed()
         ? Promise.resolve()
-        : waitForBrowserGuestLoad(webContents).catch(() => {})
+        : (guestLoads.get(webContents) ?? waitForBrowserGuestLoad(webContents)).catch(() => {})
     void loadSettled.then(() => {
       if (closed || stopping) {
         return
