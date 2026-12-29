@@ -1,6 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { openTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 
@@ -323,55 +322,6 @@ export function totalCount(counts) {
   return [...counts.values()].reduce((sum, count) => sum + count, 0)
 }
 
-/** Renames since `base` as [from, to]; `env` can name another index. */
-function listRenames(root, base, env = process.env) {
-  // Refreshing the copied index could expire the shared part of a split one in the real git folder.
-  const diff = ['-c', 'diff.autoRefreshIndex=false', 'diff', '-M', '--name-status', '-z']
-  const fields = execFileSync('git', [...diff, '--diff-filter=R', base], {
-    cwd: root,
-    encoding: 'utf8',
-    env
-  })
-    .split('\0')
-    .filter(Boolean)
-  const renames = []
-  for (let index = 0; index + 2 < fields.length; index += 3) {
-    renames.push([fields[index + 1], fields[index + 2]])
-  }
-  return renames
-}
-
-/** `git diff` finds no rename to a new file, so list those from a copy of the index that knows them. */
-function listRenamesToNewFiles(root, base) {
-  const newFiles = listNewFiles(root, [])
-  if (newFiles.length === 0) {
-    return []
-  }
-  const directory = fs.mkdtempSync(path.join(tmpdir(), 'orca-ratchet-index-'))
-  try {
-    const index = path.join(directory, 'index')
-    const ownIndex = execFileSync('git', ['rev-parse', '--git-path', 'index'], {
-      cwd: root,
-      encoding: 'utf8'
-    }).trim()
-    fs.copyFileSync(path.resolve(root, ownIndex), index)
-    const env = { ...process.env, GIT_INDEX_FILE: index, GIT_LITERAL_PATHSPECS: '1' }
-    // A split index would keep its shared part in the real git folder.
-    const add = ['-c', 'core.splitIndex=false', 'add', '-N', '--sparse']
-    execFileSync('git', [...add, '--pathspec-from-file=-', '--pathspec-file-nul'], {
-      cwd: root,
-      env,
-      input: newFiles.join('\0'),
-      stdio: ['pipe', 'ignore', 'ignore']
-    })
-    return listRenames(root, base, env)
-  } catch {
-    return []
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true })
-  }
-}
-
 /** Files renamed since the change's base (ORCA_CODE_QUALITY_BASE, else the merge base with origin/main). */
 function renamedSinceBase(root) {
   try {
@@ -381,8 +331,21 @@ function renamedSinceBase(root) {
         cwd: root,
         encoding: 'utf8'
       }).trim()
-    // What git pairs itself wins, so a new copy elsewhere cannot take the row of a staged rename.
-    return [...new Map([...listRenamesToNewFiles(root, base), ...listRenames(root, base)])]
+    const fields = execFileSync(
+      'git',
+      ['diff', '-M', '--name-status', '-z', '--diff-filter=R', base],
+      {
+        cwd: root,
+        encoding: 'utf8'
+      }
+    )
+      .split('\0')
+      .filter(Boolean)
+    const renames = []
+    for (let index = 0; index + 2 < fields.length; index += 3) {
+      renames.push([fields[index + 1], fields[index + 2]])
+    }
+    return renames
   } catch {
     return []
   }
@@ -394,7 +357,24 @@ export function pruneCountBaseline(root, baselinePath, header, current) {
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
   const baseline = parseCountBaseline(text)
   const notes = parseCountNotes(text)
-  for (const [fromFile, toFile] of renamedSinceBase(root)) {
+  const renames = renamedSinceBase(root)
+  const moved = new Set(renames.map(([from]) => from))
+  const losesRow = [...baseline.keys()].some((key) => {
+    // Rows keyed `rule:file` never move, so the rule name is no path to look for.
+    const [rel] = key.split(':')
+    return (
+      rel.includes('/') &&
+      !current.get(key) &&
+      !moved.has(rel) &&
+      !fs.existsSync(path.join(root, rel))
+    )
+  })
+  // Git reports no rename to a file it does not know yet.
+  if (losesRow && listNewFiles(root, []).length > 0) {
+    console.error('Stage your new files first (git add), so a renamed file keeps its row.')
+    process.exit(1)
+  }
+  for (const [fromFile, toFile] of renames) {
     // Rows keyed `file:detail` move with their file too.
     for (const from of [...baseline.keys()].filter(
       (key) => key === fromFile || key.startsWith(`${fromFile}:`)
