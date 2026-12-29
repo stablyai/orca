@@ -1,3 +1,7 @@
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
 import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { loadGitHistoryRefs } from '#shared/git/history/git-history-revisions'
@@ -20,15 +24,21 @@ import { resolveLocalCompareBase } from './comparisons/local-compare-base'
 function historyCommands(worktreePath: string, options: GitRuntimeOptions) {
   // A drive-letter checkout may use its project's WSL Git even without an explicit distro.
   const target = routeLocalGitOptions(gitOptionsForWorktree(worktreePath, options))
-  const git: GitHistoryExecutor = (args, cwd, stdin) =>
-    gitExecFileAsync(args, {
+  const git: GitHistoryExecutor = (args, cwd, stdin) => {
+    // A cancelled waiter can resume after another repository finishes the host probe.
+    throwIfSignalAborted(target.signal)
+    return gitExecFileAsync(args, {
       ...target,
       cwd,
       ...(stdin !== undefined ? { stdin } : {})
     })
+  }
   const loadRefs = (query?: string) =>
-    withLocalGitCapabilityCacheForExecution(target, (cache) =>
-      loadGitHistoryRefs(git, worktreePath, cache, query)
+    waitForPromiseWithSignal(
+      withLocalGitCapabilityCacheForExecution(target, (cache) =>
+        loadGitHistoryRefs(git, worktreePath, cache, query)
+      ),
+      target.signal
     )
   return { git, loadRefs }
 }
