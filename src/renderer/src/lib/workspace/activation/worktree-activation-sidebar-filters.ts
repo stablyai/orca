@@ -1,5 +1,6 @@
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { useAppStore } from '@/store/index'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   isAutomationGeneratedWorkspace,
@@ -13,6 +14,9 @@ import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 
 /** Hiding is no filter: opening such a workspace leaves the sidebar's filters and the project hidden. */
 export function isWorktreeInHiddenProject(wt: Pick<Worktree, 'repoId' | 'hostId'>): boolean {
+  if (isTabWindow()) {
+    return false
+  }
   const state = useAppStore.getState()
   // The sidebar's own hidden-project check, with its default host, so both agree on unstamped rows.
   return buildVisibleWorktreeOptionsFromState(
@@ -26,7 +30,7 @@ export function isWorktreeInHiddenProject(wt: Pick<Worktree, 'repoId' | 'hostId'
 export function liftSidebarFiltersHidingWorktree(wt: Worktree): void {
   const state = useAppStore.getState()
   // Not in the activity view: the reveal is skipped there, so lifting would only discard filters.
-  if (selectSidebarShowingAgents(state)) {
+  if (selectSidebarShowingAgents(state) || isTabWindow()) {
     return
   }
   revealRepoInProjectFilter(state, wt.repoId)

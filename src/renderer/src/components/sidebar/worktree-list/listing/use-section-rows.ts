@@ -100,6 +100,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const allRepoIds = useMemo(() => repos.map((r) => r.id), [repos])
   const repoOrder = useMemo(() => getLogicalRepoOrderRankById(allRepoIds), [allRepoIds])
   const placeholderRepoIds = useEmptyProjectPlaceholderRepoIds({
+    statusFilteredRepoIds: args.statusFilteredRepoIds,
+    statusOnly: args.statusOnly,
     groupBy: args.groupBy,
     repos,
     visibleRepos: args.visibleReposForRows,

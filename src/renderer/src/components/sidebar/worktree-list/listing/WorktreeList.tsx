@@ -4,6 +4,11 @@ import { getProjectGroupingSettings } from '../../../../../../shared/project/gro
 import React, { useCallback, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
+import {
+  ProjectStatusContext,
+  supportsProjectStatusFilter,
+  useProjectStatusFilter
+} from './project-status-filter'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -142,6 +147,16 @@ const WorktreeList = React.memo(function WorktreeList({
 
   const agentSendTargetWorktreeId = useAgentSendTargetWorktreeId()
   const projectWindowScope = useCurrentWindowProjectScope()
+  const status = useProjectStatusFilter(
+    repoMap,
+    projectGrouping,
+    groupBy,
+    currentSidebarWorktreeId,
+    activeWorkspaceExecutionHostId
+  )
+  const statusFilteringEnabled =
+    groupBy === 'repo' && supportsProjectStatusFilter(projectWindowScope)
+  const projectStatusFilter = statusFilteringEnabled ? status.projectStatusFilter : undefined
   const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
     useSidebarWorktreeFilters()
   const { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel } = useSidebarListModel({
@@ -162,6 +177,7 @@ const WorktreeList = React.memo(function WorktreeList({
     projectGroups,
     folderWorkspaces,
     projectGrouping,
+    projectStatusFilter,
     detectedWorktreesByRepo,
     prCache,
     agentSendTargetWorktreeId,
@@ -214,7 +230,16 @@ const WorktreeList = React.memo(function WorktreeList({
   const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
 
   useSidebarRevealRequests({
+    projectStatus: projectStatusFilter
+      ? {
+          request: pendingRevealWorktree,
+          matches: projectStatusFilter,
+          reveal: status.revealProjectStatus
+        }
+      : undefined,
     groupBy,
+    defaultHostId,
+    ignoreHiddenProjects: projectWindowScope?.kind === 'tab',
     sectionRows,
     visibleWorktrees,
     visibleFolderWorkspaces: listedFolders,
@@ -224,7 +249,8 @@ const WorktreeList = React.memo(function WorktreeList({
     worktrees: allWorktrees,
     folderWorkspaces,
     hasFilters,
-    revealWorkspaceFilters
+    revealWorkspaceFilters,
+    repos
   })
 
   // Only a committed list has installed its reveal listener, including after Retry.
@@ -268,7 +294,7 @@ const WorktreeList = React.memo(function WorktreeList({
     )
   }
 
-  return (
+  const list = (
     <ProjectOrderPreview value={preview}>
       {projectsCollapseTarget && projectCollapseKeys.length > 0
         ? createPortal(
@@ -385,6 +411,11 @@ const WorktreeList = React.memo(function WorktreeList({
         scrollAnchorRef={scrollAnchorRef}
       />
     </ProjectOrderPreview>
+  )
+  return (
+    <ProjectStatusContext value={statusFilteringEnabled ? status.context : null}>
+      {list}
+    </ProjectStatusContext>
   )
 })
 

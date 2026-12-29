@@ -13,13 +13,16 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   worktreesByRepo: Readonly<Record<string, readonly Worktree[] | undefined>>
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
+  statusFilteredRepoIds?: ReadonlySet<string>
+  /** Scoped planners only keep a header to let the user undo a status filter. */
+  statusOnly?: boolean
   sweepsSleepingMainWorktrees: boolean
   /** Over every loaded repo row: a filter id with no listed copy is ignored, as the row filter does. */
   hiddenProjects: HiddenProjects
   /** Repos whose checkout a VM create in progress has not adopted; its pending row stands for them. */
   pendingVmRepoIds?: ReadonlySet<string>
 }): Set<string> {
-  if (args.groupBy !== 'repo') {
+  if (args.groupBy !== 'repo' || (args.statusOnly && !args.statusFilteredRepoIds?.size)) {
     return new Set()
   }
 
@@ -29,7 +32,9 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   const placeholderRepoIds = new Set<string>()
   for (let i = 0; i < args.repos.length; i += 1) {
     const repo = args.repos[i]
+    const statusFiltered = args.statusFilteredRepoIds?.has(repo.id)
     if (
+      (args.statusOnly && !statusFiltered) ||
       (filterSet && !filterSet.has(repo.id)) ||
       args.pendingVmRepoIds?.has(repo.id) ||
       isRepoHiddenFromProjects(repo)
@@ -37,7 +42,8 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
       continue
     }
     const repoWorktrees = args.worktreesByRepo[repo.id] ?? []
-    if (repoWorktrees.length === 0) {
+    // Pinned rows can leave the project after filtering. Keep its filter menu reachable.
+    if (statusFiltered || repoWorktrees.length === 0) {
       placeholderRepoIds.add(repo.id)
       continue
     }
