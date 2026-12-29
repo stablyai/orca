@@ -1,7 +1,10 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useMemo } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useWslHostHold, type WslHostHold } from '@/runtime/hosts/wsl/use-wsl-host-hold'
+import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../../links/actions/native-chat-file-link-context'
+import { findNativeChatMovedCheckout } from '../../pane/routing/native-chat-moved-checkout'
 import { useWslMovedChatFileLinkContext } from '../../links/actions/wsl-moved-chat-file-link-context'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { rankQuickOpenFilesWithHistory } from '@/components/file-actions/quick-open/quick-open-history-ranking'
@@ -42,7 +45,29 @@ export function useNativeChatMentionFiles(args: {
   // The agent reads a picked path from its own folder, so only that same folder's files fit.
   const movedWorktreeId =
     moved && moved.worktreePath === moved.wslMove?.hostRoot ? moved.worktreeId : null
-  const worktreeId = moved ? (enabled ? movedWorktreeId : null) : chatWorktreeId
+  const heldElsewhereId = useAppStoreFieldsWhen(
+    enabled,
+    [
+      'unifiedTabsByWorktree',
+      'structuredSessionLaunchDirectoryByTabId',
+      ...FILE_LINK_CONTEXT_INPUT_KEYS
+    ],
+    (state) =>
+      chatWorktreeId
+        ? (findNativeChatMovedCheckout(
+            state,
+            terminalTabId,
+            chatWorktreeId,
+            getKnownExecutionHostIdForWorktree(state, chatWorktreeId)
+          )?.id ?? null)
+        : null,
+    null
+  )
+  const worktreeId = moved
+    ? enabled
+      ? movedWorktreeId
+      : null
+    : (heldElsewhereId ?? chatWorktreeId)
   const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId))
   const history = useQuickOpenHistory(worktreeId, worktreePath)
   const list = useRuntimeFileListForWorktree({
