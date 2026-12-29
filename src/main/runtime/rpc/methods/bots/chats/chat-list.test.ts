@@ -37,10 +37,11 @@ it('exposes active dispatches only on their own chat and only to callers allowed
     scaleRecord(worker, 'worker-worktree')
   ].map((record) => ({ ...record, conversationName: 'Release' }))
   const records = saved.map(agentSessionConversationView)
+  const byId = new Map(records.map((record) => [record.sessionId, record]))
   const closed = new Set<string>()
   const store = {
     requireWritableRecord: (id: string) => saved.find((record) => record.sessionId === id)!,
-    getConversation: (id: string) => records.find((record) => record.sessionId === id) ?? null,
+    getConversation: (id: string) => byId.get(id) ?? null,
     listConversations: () => records,
     getVisibleSessionTabIndex: () => ({ present: false, sessionIds: [] }),
     isSessionTabRetired: (id: string) => closed.has(id),
@@ -87,10 +88,10 @@ it('exposes active dispatches only on their own chat and only to callers allowed
     return response.result
   }
   const active = [{ dispatchId: dispatch.id, title: 'Build', state: 'running' }]
-  const rows = (a: unknown[], b: unknown[]) => ({
+  const rows = (a: unknown[], b: unknown[], reason?: string) => ({
     chats: expect.arrayContaining([
       expect.objectContaining({ id: first, workers: a }),
-      expect.objectContaining({ id: second, workers: b })
+      expect.objectContaining({ id: second, workers: b, ...(reason && { closed: true, reason }) })
     ])
   })
   expect(await list({ ORCA_AGENT_SESSION_ID: first })).toMatchObject(rows([], active))
@@ -139,8 +140,16 @@ it('exposes active dispatches only on their own chat and only to callers allowed
   withoutWork(await list({ ORCA_TERMINAL_HANDLE: 'shared-shell' }))
   withoutWork(await list({ ORCA_TERMINAL_HANDLE: formatOrcaSessionAddress(worker) }))
   withoutWork(await list({ ORCA_AGENT_SESSION_ID: first, ORCA_TERMINAL_HANDLE: 'shared-shell' }))
+  const source = byId.get(second)!
+  source.location.executionHostId = 'runtime:paired'
+  expect(await list({})).toMatchObject(rows([], active, 'other-host'))
+  withoutWork(await list({ ORCA_AGENT_SESSION_ID: second }))
+  source.location.executionHostId = 'local'
+  byId.delete(second)
+  expect(await list({})).toMatchObject(rows([], active, 'unverifiable'))
+  byId.set(second, source)
   closed.add(second)
-  expect(await list({})).toMatchObject(rows(active, []))
+  expect(await list({})).toMatchObject(rows(active, [], 'ended'))
   settleActiveDispatchesForTask(db, task.id, 'failed')
   expect(await list({})).toMatchObject(rows([], []))
 })

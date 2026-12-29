@@ -167,12 +167,8 @@ export async function withActiveBotChatWorkers(
 ): Promise<BotChatRow[]> {
   const host = runtimeBotChatWorkerHost(runtime)
   const { build } = await readBotChatBase(host, bot)
-  const byChat = new Map<string, BotChatWorker[]>()
-  for (const chat of chats) {
-    if (!chat.closed) {
-      byChat.set(chat.id, [])
-    }
-  }
+  // Mail can be unavailable without the chat ending. Only tree placement moves work to Home.
+  const byChat = new Map<string, BotChatWorker[]>(chats.map(({ id }) => [id, []]))
   const open = build.placement
     .dispatches()
     .filter(
