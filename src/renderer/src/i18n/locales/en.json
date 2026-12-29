@@ -34354,7 +34354,10 @@
       "nextAt": "Next {{when}}",
       "runsOn": "Runs on {{host}}",
       "disconnected": "Disconnected",
-      "projectSection": "Project"
+      "projectSection": "Project",
+      "projectsSection": "Projects",
+      "unresolvedProject": "Unresolved",
+      "noFolder": "No folder"
     },
     "needs": {
       "access": "{{person}} asked for access",
@@ -34689,7 +34692,23 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "noLinkedFolderProjects": "No registered Folder Projects are available on this computer.",
+      "searchFolderProjects": "Search Folder Projects…",
+      "noFolderProjectsMatch": "No matching Folder Projects",
+      "folderProjectRelinked": "Folder Project relinked",
+      "folderProjectLinked": "Folder Project linked",
+      "folderProjectUnlinked": "Folder Project unlinked. Its folder and files were left untouched.",
+      "linkedProjects": "Linked Folder Projects",
+      "linkedProjectsFoot": "Linked Folder Projects keep their own folders, instructions and skills. Linking never makes a Git checkout or writes bot files into them.",
+      "linkFolderProject": "Link project",
+      "noLinkedProjects": "No linked Folder Projects yet",
+      "noLinkedProjectsDetail": "Link an existing Folder Project to pick it for a task from this bot’s Home Chat.",
+      "unresolvedProjectDetail": "Unresolved on this computer. Relink it to an existing Folder Project first{{saved}}.",
+      "savedFolders": " (linked at {{paths}})",
+      "noResolvedFolders": "No folders are registered for this project on this computer.",
+      "relinkFolderProject": "Relink",
+      "unlinkFolderProject": "Unlink project"
     },
     "items": {
       "activity": {
@@ -36006,6 +36025,20 @@
       "teamPaused": "This agent's computer can't check your team right now. You can use it again once it can.",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
       "adminOnly": "Only an Admin can do this."
+    },
+    "definition": {
+      "exported": "Saved to {{path}}",
+      "exportedDetail": "{{skills}} skills, {{memory}} memories, {{projects}} linked projects.",
+      "restored": "Restored {{name}}",
+      "unresolved": "Relink unresolved projects: {{names}}.",
+      "restoredDetail": "{{skills}} skills and {{memory}} memories restored.",
+      "title": "Portable definition",
+      "backup": "Back up to folder",
+      "backupDetail": "Saves SOUL.md, own skills, selected memory files and linked Folder Projects. Never sessions, browser profiles or Orca credentials.",
+      "chooseFolder": "Choose folder…",
+      "restore": "Restore from backup",
+      "restoreDetail": "Creates a new bot from a backup file. Projects not registered on this computer wait for relinking.",
+      "chooseFile": "Choose file…"
     }
   },
   "plugins": {

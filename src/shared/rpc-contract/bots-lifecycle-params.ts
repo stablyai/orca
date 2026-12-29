@@ -30,6 +30,7 @@ import {
   HandedWorkspaceSchema
 } from '../bots/workspaces/bot-made-for-workspaces'
 import { BotProposalSchema, BotProposalSeedSchema } from '../bots/create/bot-proposal'
+import { BotLinkedProjectListSchema } from '../bots/projects/bot-linked-projects'
 import { BotLookAroundSchema } from '../bots/look-around/bot-look-around'
 import { BotLaunchSchema } from '../bots/chats/bot-launch'
 import {
@@ -77,6 +78,8 @@ export const BotCreate = lazyZodSchema(() =>
     avatarOutfit: BotStoredOutfitSchema.optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. */
     projectId: z.string().min(1).max(256).optional(),
+    /** Folder Projects restored from a portable definition; unresolved links wait for relinking. */
+    linkedProjects: BotLinkedProjectListSchema.optional(),
     /** Workspaces the owner made it for: its first turn offers to take them over. */
     handOff: HandedWorkspaces.optional(),
     /** Made in Hand to bot: its first turn is the hand-over (`bots.takeOver`), sent once the workspace moved. */

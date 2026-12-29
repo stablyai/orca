@@ -64,6 +64,8 @@ import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotWorkChoiceRows } from '../../settings/bots/BotWorkChoiceRows'
+import { BotDefinitionGroup } from './BotDefinitionGroup'
+import { BotLinkedProjectsGroup } from './BotLinkedProjectsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 import { appStoreActions } from '@/store/actions'
 
@@ -385,9 +387,11 @@ export function BotSettingsRoot({
       <SettingsInsetGroup>
         <BotProjectBindingGroup bot={bot} update={update} />
       </SettingsInsetGroup>
+      <BotLinkedProjectsGroup bot={bot} />
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />
+      {bot.hostId === 'local' ? <BotDefinitionGroup bot={bot} /> : null}
       <BotSharingGroup bot={bot} open={open} />
       <NotificationsGroup bot={bot} update={update} />
       <div>

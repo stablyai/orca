@@ -1,5 +1,11 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../../shared/bot-types'
+import {
+  linkedProjectRepoIds,
+  projectRepoIds,
+  type BotLinkedProjectCatalog
+} from '#shared/bots/projects/bot-linked-projects'
+import type { Repo } from '#shared/repository/repo-types'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { claudeAutoMemoryInUse } from '../../claude/configuration/claude-auto-memory-use'
 import type { SessionEnvLaunch } from '../../runtime/agent-session/launch/structured-session-env-resolver'
@@ -8,8 +14,11 @@ import {
   type ProjectRuntimeContextStore,
   type ResolveProjectRuntimeContextArgs
 } from '../../runtime/project-context/project-runtime-context-resolver'
+import { botProjectCatalogFromStore } from '../projects/bot-project-catalog'
 
-export type BotProjectRuntimeEnvStore = Partial<ProjectRuntimeContextStore>
+export type BotProjectRuntimeEnvStore = Partial<ProjectRuntimeContextStore> & {
+  getRepos?: () => readonly Repo[]
+}
 
 export type ResolvedBotProjectRuntimeEnv = {
   env: Record<string, string>
@@ -22,16 +31,20 @@ function hasProjectStoreMethods(
   return Boolean(store?.getRepo && store?.getProjects && store?.getProjectHostSetups)
 }
 
+function catalogOf(
+  store: BotProjectRuntimeEnvStore | undefined
+): BotLinkedProjectCatalog | undefined {
+  return store?.getProjects ? botProjectCatalogFromStore(store) : undefined
+}
+
+/** Every repo id whose skills the bot loads: its bound Project, linked Folder Projects and explicit picks. */
 export function mergeBotEffectiveSkillRepoIds(
-  bot: Pick<Bot, 'projectId' | 'skillProjects'>,
+  bot: Pick<Bot, 'projectId' | 'skillProjects' | 'linkedProjects'>,
   store: BotProjectRuntimeEnvStore | undefined
 ): string[] {
   const base = [...(bot.skillProjects ?? [])]
-  if (!bot.projectId || !hasProjectStoreMethods(store)) {
-    return base
-  }
-  const project = store.getProjects().find((entry) => entry.id === bot.projectId)
-  if (!project) {
+  const catalog = catalogOf(store)
+  if (!catalog) {
     return base
   }
   const seen = new Set<string>(base)
@@ -43,38 +56,48 @@ export function mergeBotEffectiveSkillRepoIds(
     seen.add(repoId)
     out.push(repoId)
   }
-  for (const member of project.members ?? []) {
-    addRepoId(member.repoId)
-  }
-  for (const repoId of project.sourceRepoIds ?? []) {
-    addRepoId(repoId)
-  }
-  for (const setup of store.getProjectHostSetups()) {
-    if (setup.projectId === project.id) {
-      addRepoId(setup.repoId)
+  const boundProject = bot.projectId
+    ? catalog.projects.find((entry) => entry.id === bot.projectId)
+    : undefined
+  if (boundProject) {
+    for (const repoId of projectRepoIds(boundProject, catalog)) {
+      addRepoId(repoId)
     }
+  }
+  for (const repoId of linkedProjectRepoIds(bot, catalog)) {
+    addRepoId(repoId)
   }
   return [...out, ...base]
 }
 
-/** Returns the set of skill names explicitly disabled by the bot's bound Project config. */
+/** Returns the set of skill names explicitly disabled by the bot's bound or linked Projects. */
 export function getBotProjectDisabledSkills(
-  bot: Pick<Bot, 'projectId'>,
+  bot: Pick<Bot, 'projectId' | 'linkedProjects'>,
   store: BotProjectRuntimeEnvStore | undefined
 ): ReadonlySet<string> {
-  if (!bot.projectId || !store?.getProjects) {
+  const catalog = catalogOf(store)
+  if (!catalog) {
     return new Set()
   }
-  const project = store.getProjects().find((entry) => entry.id === bot.projectId)
-  const disabled = project?.config?.disabledSkills
-  if (!disabled) {
-    return new Set()
+  const projectIds = new Set<string>()
+  if (bot.projectId) {
+    projectIds.add(bot.projectId)
   }
-  return new Set(
-    Object.entries(disabled)
-      .filter(([, isDisabled]) => isDisabled === true)
-      .map(([name]) => name)
-  )
+  for (const link of bot.linkedProjects ?? []) {
+    projectIds.add(link.projectId)
+  }
+  const disabled = new Set<string>()
+  for (const project of catalog.projects) {
+    if (!projectIds.has(project.id)) {
+      continue
+    }
+    for (const [name, isDisabled] of Object.entries(project.config?.disabledSkills ?? {})) {
+      if (isDisabled === true) {
+        disabled.add(name)
+      }
+    }
+  }
+  return disabled
 }
 
 const DISABLE_AUTO_MEMORY_ENV = 'CLAUDE_CODE_DISABLE_AUTO_MEMORY'
@@ -82,7 +105,10 @@ const DISABLE_AUTO_MEMORY_ENV = 'CLAUDE_CODE_DISABLE_AUTO_MEMORY'
 /** Resolves a bot session's project envVars, and keeps a Claude bot to Orca's memory unless Claude's
  *  own is in use. Never seals owner secrets into long-lived bot processes. */
 export async function resolveBotSessionEnv(
-  bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects'> | null,
+  bot: Pick<
+    Bot,
+    'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects' | 'linkedProjects'
+  > | null,
   store: BotProjectRuntimeEnvStore | undefined,
   provider: AgentSessionRecord['provider'],
   launch: SessionEnvLaunch | undefined,
@@ -105,16 +131,18 @@ export async function resolveBotSessionEnv(
 
 /** Resolves a Bot's Project envVars and granted secrets. Fails closed if an owner-turn granted secret is unbound or fails resolution. */
 export async function resolveBotProjectRuntimeEnv(args: {
-  bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects'>
+  bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects' | 'linkedProjects'>
   store: BotProjectRuntimeEnvStore | undefined
   isOwnerTurn: boolean
   resolveSecrets?: ResolveProjectRuntimeContextArgs['resolveSecrets']
 }): Promise<ResolvedBotProjectRuntimeEnv> {
   const { bot, store, isOwnerTurn } = args
+  const catalog = catalogOf(store)
+  const linkedIds = catalog ? linkedProjectRepoIds(bot, catalog) : []
   if (!bot.projectId || !hasProjectStoreMethods(store)) {
     return {
       env: {},
-      effectiveSkillRepoIds: [...(bot.skillProjects ?? [])]
+      effectiveSkillRepoIds: mergeBotEffectiveSkillRepoIds(bot, store)
     }
   }
 
@@ -151,7 +179,7 @@ export async function resolveBotProjectRuntimeEnv(args: {
 
   const seen = new Set<string>()
   const effectiveSkillRepoIds: string[] = []
-  for (const id of [...context.primaryMemberRepoIds, ...(bot.skillProjects ?? [])]) {
+  for (const id of [...context.primaryMemberRepoIds, ...linkedIds, ...(bot.skillProjects ?? [])]) {
     if (!seen.has(id)) {
       seen.add(id)
       effectiveSkillRepoIds.push(id)

@@ -74,6 +74,72 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'projects'],
+    summary:
+      'List the Folder Projects linked to a bot, their folders and reusable worker workspaces',
+    usage: 'orca bot projects [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
+    notes: [
+      ...BOT_NOTES,
+      'Run from a bot’s chat to list its linked Folder Projects; elsewhere pass --bot <name>. Each folder shows its path and the `--worktree` selector a worker can run in there. An unresolved link names the folders saved when linked; relink it in Orca bot settings, or remove it with `orca bot project unlink <id>` before linking its replacement when the project id differs or the link limit is full.'
+    ]
+  },
+  {
+    path: ['bot', 'project', 'link'],
+    summary: 'Link an existing registered Folder Project to a bot so it can pick it for a task',
+    usage: 'orca bot project link <project> [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'project'],
+    positionalArgs: ['project'],
+    notes: [
+      ...BOT_NOTES,
+      'Links a Folder Project already registered in Orca; it reuses that existing folder without making a Git checkout or writing bot files into it.',
+      'Run from a bot’s chat without --bot, or from elsewhere with --bot <name>. The owner removes a link the same way with `orca bot project unlink`.'
+    ],
+    examples: ['orca bot project link "Client docs" --bot Ranger --json']
+  },
+  {
+    path: ['bot', 'project', 'unlink'],
+    summary: 'Remove a linked Folder Project from a bot without touching the project or its folder',
+    usage: 'orca bot project unlink <project> [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'project'],
+    positionalArgs: ['project'],
+    notes: [
+      ...BOT_NOTES,
+      'Only this bot’s link is removed: the registered Folder Project, its folder and its files stay intact.'
+    ]
+  },
+  {
+    path: ['bot', 'backup'],
+    summary:
+      'Save a bot’s portable definition in a directory: role, own skills, selected memories and project links',
+    usage:
+      'orca bot backup --to <directory> [--bot <name>] [--skill <name>]... [--memory <topic>]... [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'to', 'skill', 'memory'],
+    repeatableFlags: ['skill', 'memory'],
+    notes: [
+      ...BOT_NOTES,
+      'Writes orca-bot-<folder>.json in the chosen directory. It carries SOUL.md, the bot’s own skills/, the selected memory/*.md files and its linked Folder Project references. It never includes live sessions, browser profiles or Orca credentials; credential-like files inside a skill (such as .env or credentials.json) block the backup.',
+      'The path is on the computer running the bot; against a paired server with --environment, pass an absolute path on that server.',
+      'Omit --skill or --memory to include all own skills or all memory files. Restore it with `orca bot restore <file>`; project links absent on that computer stay unresolved for relinking.'
+    ],
+    examples: ['orca bot backup --bot Ranger --to ~/OrcaBackups --memory clients --json']
+  },
+  {
+    path: ['bot', 'restore'],
+    summary:
+      'Restore a new bot from a saved portable definition; unresolved projects wait for relinking',
+    usage: 'orca bot restore <file> [--agent <agent>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'file', 'agent'],
+    positionalArgs: ['file'],
+    notes: [
+      ...BOT_NOTES,
+      'Creates a new bot from a backup made by `orca bot backup`, restoring its role, own skills, selected memory files and linked Folder Projects. A project link that cannot be resolved on this computer is shown for relinking instead of targeting another path; to relink a replacement with a different id, remove the old link with `orca bot project unlink <id>` first.',
+      'The file path is on the computer running the bot; against a paired server with --environment, pass an absolute path on that server.',
+      'Use --agent to choose the agent; otherwise the backup’s agentHint is used when this Orca supports it.'
+    ],
+    examples: ['orca bot restore ~/OrcaBackups/orca-bot-ranger.json --json']
+  },
+  {
     path: ['bot', 'chats'],
     summary:
       "List a bot's chats: each one's id, title, last activity, and what it was last asked and said",

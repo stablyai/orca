@@ -303,7 +303,10 @@ export function unpackableWhy(error: unknown): 'link' | 'size' | 'unreadable' {
 /** A skill's own files: a folder inside it whose SKILL.md declares a name and description (the rule
  *  discovery admits a skill by) is another skill, listed or left out on its own, so it is skipped
  *  unread and never rides along in this one's preview or archive. Any other SKILL.md is a document. */
-export async function ownSkillFiles(directory: string): Promise<ObservedSkillPackage['files']> {
+export async function ownSkillFiles(
+  directory: string,
+  options: { includeNestedSkills?: boolean } = {}
+): Promise<ObservedSkillPackage['files']> {
   // `directory` is the real folder the listing checked, which may be older than this read: one no
   // longer at its own real path (a link put in place of it or a folder above it) is not that folder.
   if ((await realpath(directory)) !== directory) {
@@ -316,7 +319,7 @@ export async function ownSkillFiles(directory: string): Promise<ObservedSkillPac
     undefined,
     process.platform,
     false,
-    isNestedSkill
+    options.includeNestedSkills ? undefined : isNestedSkill
   )
   return files
 }

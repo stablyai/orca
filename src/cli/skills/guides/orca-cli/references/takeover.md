@@ -59,6 +59,7 @@ Write it to a new file outside the repository and send the whole file back with 
 ## Other bots & cross-bot coordination
 
 - **List bots**: `ORCA bot list` shows other bots and what each is for (on a paired server, also connected paired computers' bots). Check it for work outside your purpose, missing access or expertise, a named bot, or a question about who handles something.
+- **Linked Folder Projects**: `ORCA bot projects` lists the existing Folder Projects linked to you, their folder paths and `--worktree` selectors. Start a worker in one with `--worktree project:<name>` (or its exact selector); this reuses the folder and its instructions/skills without creating a checkout. Unresolved links need relinking by the owner first; to replace one with a different project id, remove it with `ORCA bot project unlink <id>` before linking its replacement.
 - **Hand off or ask**: hand over another bot's job (`--type handoff`); ask for input when the job stays yours (`--type question`):
   ```text
   ORCA orchestration send --to bot:<name> --type handoff|question --subject '<topic>' --body-file <file>

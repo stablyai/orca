@@ -35,6 +35,27 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item cancel': { force: BOT_ITEM_FORCE_HELP },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
+  'bot projects': {
+    bot: '--bot <name>           Bot to list; omit in the bot’s own chat'
+  },
+  'bot project link': {
+    project: '--project <id-or-name> Folder Project to link; also accepted positionally',
+    bot: '--bot <name>           Bot to link it to; omit in the bot’s own chat'
+  },
+  'bot project unlink': {
+    project: '--project <id-or-name> Linked Folder Project to remove; also accepted positionally',
+    bot: '--bot <name>           Bot to unlink it from; omit in the bot’s own chat'
+  },
+  'bot backup': {
+    to: '--to <directory>       Directory to write the bot backup file in',
+    skill: '--skill <name>         Own skill to include; repeat for several (default all)',
+    memory: '--memory <topic>       Memory file to include; repeat for several (default all)',
+    bot: '--bot <name>           Bot to back up; omit in the bot’s own chat'
+  },
+  'bot restore': {
+    file: '--file <path>          Backup file to restore; also accepted positionally',
+    agent: '--agent <id>           Agent for the restored bot (default: the backup’s hint)'
+  },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },

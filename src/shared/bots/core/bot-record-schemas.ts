@@ -5,6 +5,7 @@ import {
 } from '../settings/bot-work-choices'
 import * as z from 'zod'
 import { BotImportedFromSchema } from '../create/bot-import'
+import { BotLinkedProjectSchema, normalizeBotLinkedProjects } from '../projects/bot-linked-projects'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import { optionalConnectorAvatarUrl } from '../../connector-message-asker'
@@ -261,6 +262,11 @@ export const BotSchema = lazyZodSchema(() =>
     skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
     projectId: z.string().min(1).max(256).optional().catch(undefined),
+    /** Folder Projects this bot may pick a task in, besides any bound Project. Absent is none. Older hosts drop it. */
+    linkedProjects: salvagingArray(BotLinkedProjectSchema)
+      .transform((entries) => normalizeBotLinkedProjects(entries))
+      .optional()
+      .catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),

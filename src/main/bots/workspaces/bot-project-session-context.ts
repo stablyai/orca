@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
+import { resolveBotLinkedProjects } from '#shared/bots/projects/bot-linked-projects'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -10,9 +11,11 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isCanonicalPathContained } from '../../runtime/workspaces/task-folder/task-folder-symlink'
 import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
+import { botProjectCatalogFromStore } from '../projects/bot-project-catalog'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
 const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768
+const MAX_LINKED_PROJECT_INSTRUCTIONS_BYTES = 32_768
 
 function findBoundProject(
   bot: Pick<Bot, 'projectId'>,
@@ -183,10 +186,11 @@ function isLocalMemberSource(member: { sourcePath?: string; sourceHostId?: strin
 
 async function readBoundedProjectInstructions(
   primaryRootPath: string,
-  instructionsPath: string
+  instructionsPath: string,
+  maxBytes = MAX_PROJECT_INSTRUCTIONS_BYTES
 ): Promise<string | null> {
   const trimmed = instructionsPath.trim()
-  if (!trimmed || path.isAbsolute(trimmed)) {
+  if (!trimmed || path.isAbsolute(trimmed) || maxBytes <= 0) {
     return null
   }
   const canonicalRoot = await fs.realpath(primaryRootPath).catch(() => null)
@@ -207,8 +211,8 @@ async function readBoundedProjectInstructions(
     return null
   }
   try {
-    const buffer = Buffer.allocUnsafe(MAX_PROJECT_INSTRUCTIONS_BYTES)
-    const { bytesRead } = await fh.read(buffer, 0, MAX_PROJECT_INSTRUCTIONS_BYTES, 0)
+    const buffer = Buffer.allocUnsafe(maxBytes)
+    const { bytesRead } = await fh.read(buffer, 0, maxBytes, 0)
     const text = buffer.subarray(0, bytesRead).toString('utf8').trim()
     return text.length > 0 ? text : null
   } catch {
@@ -275,14 +279,94 @@ export async function buildBotBoundProjectInstructions(
   return sections.join('\n\n')
 }
 
-export async function appendBotBoundProjectInstructions(
-  base: string | null,
-  bot: Pick<Bot, 'projectId'> | null,
+/** Linked Folder Projects: their resolved folders, reusable worker workspaces and project instructions. */
+async function buildBotLinkedFolderProjectsInstructions(
+  bot: Pick<Bot, 'linkedProjects'>,
   store: BotProjectRuntimeEnvStore | undefined
 ): Promise<string | null> {
-  if (!base || !bot?.projectId) {
+  if (!store?.getProjects || (bot.linkedProjects?.length ?? 0) === 0) {
+    return null
+  }
+  const catalog = botProjectCatalogFromStore(store)
+  const links = resolveBotLinkedProjects(bot, catalog, LOCAL_EXECUTION_HOST_ID)
+  if (links.length === 0) {
+    return null
+  }
+  const projectById = new Map(catalog.projects.map((project) => [project.id, project]))
+  const sections: string[] = [
+    '## Linked Folder Projects',
+    'These existing Folder Projects are linked to you. When the owner or a task names one, pick it here and run workers in its existing folder with the listed `--worktree` selector. Do not create Git checkouts or write bot files in these folders.'
+  ]
+  let instructionBudget = MAX_LINKED_PROJECT_INSTRUCTIONS_BYTES
+  for (const link of links) {
+    if (link.status === 'unresolved') {
+      const saved = link.savedFolders.map((folder) => `\`${folder.path}\``).join(', ')
+      sections.push(
+        `### ${link.displayName}\nUnresolved on this computer${saved ? ` (was at ${saved})` : ''}; relink it in the bot's settings before running a task there.`
+      )
+      continue
+    }
+    const folders = link.folders.filter(
+      (folder) => folder.kind === 'folder' && folder.hostId === LOCAL_EXECUTION_HOST_ID
+    )
+    if (folders.length === 0) {
+      sections.push(
+        `### ${link.displayName}\nNo folders are registered for this project on this computer.`
+      )
+      continue
+    }
+    const singleFolder = folders.length === 1
+    const lines = folders.map((folder) =>
+      folder.workspaceSelector
+        ? `- ${folder.displayName}: \`${folder.path}\` — run workers with \`--worktree ${folder.workspaceSelector}\`${singleFolder ? ` (or \`--worktree project:${link.displayName}\`)` : ''}`
+        : `- ${folder.displayName}: \`${folder.path}\` — no reusable folder workspace on this computer`
+    )
+    sections.push(`### ${link.displayName}\n${lines.join('\n')}`)
+    const project = projectById.get(link.projectId)
+    const instructionsPath = project?.config?.instructionsPath?.trim()
+    const primaryFolder = folders.find((folder) => folder.hostId === LOCAL_EXECUTION_HOST_ID)
+    if (instructionsPath && primaryFolder && instructionBudget > 0) {
+      const content = await readBoundedProjectInstructions(
+        primaryFolder.path,
+        instructionsPath,
+        instructionBudget
+      )
+      if (content) {
+        instructionBudget -= Buffer.byteLength(content, 'utf8')
+        sections.push(
+          `#### Project Instructions (\`${instructionsPath}\`)\n<project-instructions>\n${content}\n</project-instructions>`
+        )
+      }
+    }
+  }
+  return sections.join('\n\n')
+}
+
+export async function appendBotBoundProjectInstructions(
+  base: string | null,
+  bot: (Pick<Bot, 'projectId'> & Partial<Pick<Bot, 'linkedProjects'>>) | null,
+  store: BotProjectRuntimeEnvStore | undefined
+): Promise<string | null> {
+  if (!bot) {
     return base
   }
-  const projectBlock = await buildBotBoundProjectInstructions(bot, store)
-  return projectBlock ? `${base}\n\n${projectBlock}` : base
+  const blocks: string[] = []
+  if (bot.projectId) {
+    const projectBlock = await buildBotBoundProjectInstructions(bot, store)
+    if (projectBlock) {
+      blocks.push(projectBlock)
+    }
+  }
+  const linkedBlock = await buildBotLinkedFolderProjectsInstructions(
+    { linkedProjects: bot.linkedProjects },
+    store
+  )
+  if (linkedBlock) {
+    blocks.push(linkedBlock)
+  }
+  if (blocks.length === 0) {
+    return base
+  }
+  const block = blocks.join('\n\n')
+  return base ? `${base}\n\n${block}` : block
 }

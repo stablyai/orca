@@ -11,10 +11,7 @@ import { botSessionPreamble, type BotRulesOwner } from '../turns/bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotTurnContext } from '../turns/bot-turn-context'
 import type { BotProjectRuntimeEnvStore } from '../workspaces/bot-project-runtime-env'
-import {
-  appendBotBoundProjectInstructions,
-  buildBotBoundProjectInstructions
-} from '../workspaces/bot-project-session-context'
+import { appendBotBoundProjectInstructions } from '../workspaces/bot-project-session-context'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerSession } from '../../runtime/orchestration/addressing/orchestration-party'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
@@ -89,7 +86,7 @@ export function createBotSessionInstructionsResolver(
   return async (
     bot:
       | (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
-          Partial<Pick<Bot, 'skillProjects' | 'projectId'>> &
+          Partial<Pick<Bot, 'skillProjects' | 'projectId' | 'linkedProjects'>> &
           BotRulesOwner)
       | null,
     record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId' | 'cloudHasTeams'>,
@@ -108,9 +105,7 @@ export function createBotSessionInstructionsResolver(
           linkedSkills
         )
       )
-      return linkedSkills
-        ? appendBotBoundProjectInstructions(linkedSkills, bot, deps.store())
-        : buildBotBoundProjectInstructions(bot, deps.store())
+      return appendBotBoundProjectInstructions(linkedSkills, bot, deps.store())
     }
     const instructions = await botSessionInstructions(
       context,

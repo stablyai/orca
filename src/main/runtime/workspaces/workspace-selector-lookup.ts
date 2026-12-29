@@ -23,7 +23,8 @@ import {
   folderCandidate,
   resolveKeyedFolderWorkspace,
   matchFolderWorkspaceRows,
-  isWorkspaceSelectorNotFound
+  isWorkspaceSelectorNotFound,
+  WORKSPACE_SELECTOR_NOT_FOUND
 } from './catalog/workspace-selector-candidates'
 import { outdateRowsMissingCheckout } from './catalog/missed-checkout-refresh'
 import { resolveSshWorktreeIdFallback } from './catalog/resolved-worktree-row'
@@ -36,6 +37,11 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import { storedNameMatcher } from '#shared/text/typed-name-normalization'
 import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import type { Repo } from '#shared/repository/repo-types'
+import {
+  isFolderProject,
+  matchProjectsBySelector,
+  resolveProjectFolders
+} from '#shared/bots/projects/bot-linked-projects'
 import {
   type RuntimeRepoSelector,
   runtimeRepoSelectorText,
@@ -89,6 +95,9 @@ export class WorkspaceSelectorLookup {
     requiredHostId?: ExecutionHostId,
     reads?: ScopedWorktreeReads
   ): Promise<ResolvedWorktree> {
+    if (selector.startsWith('project:')) {
+      return this.resolveFolderProjectWorkspace(selector.slice('project:'.length), requiredHostId)
+    }
     try {
       return await this.lookUpGitWorktree(selector, requiredHostId, reads)
     } catch (error) {
@@ -302,6 +311,67 @@ export class WorkspaceSelectorLookup {
       throw new Error('selector_ambiguous')
     }
     return candidate
+  }
+
+  /** `project:<id-or-name>`: the existing folder workspace of one registered Folder Project. */
+  private async resolveFolderProjectWorkspace(
+    wanted: string,
+    requiredHostId?: ExecutionHostId
+  ): Promise<ResolvedWorktree> {
+    const store = this.store
+    if (!store) {
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+    }
+    const projects = store.getProjects()
+    const repos = store.getRepos()
+    const matches = matchProjectsBySelector(wanted, projects)
+    if (matches.length === 0) {
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+    }
+    if (matches.length > 1) {
+      throw new Error(
+        `More than one project matches "project:${wanted}". Use the project id with project:<id>.`
+      )
+    }
+    const project = matches[0]!
+    if (!isFolderProject(project, repos)) {
+      throw new Error(
+        `Project ${project.displayName} is not a Folder Project. Use project:<name> only for registered Folder Projects.`
+      )
+    }
+    const folders = resolveProjectFolders(
+      project,
+      {
+        projects,
+        repos,
+        projectHostSetups: store.getProjectHostSetups?.() ?? []
+      },
+      requiredHostId
+    )
+    if (folders.length === 0) {
+      throw new Error(
+        `Folder Project ${project.displayName} has no folders registered on this computer.`
+      )
+    }
+    if (folders.length > 1) {
+      const choices = folders
+        .map((folder) =>
+          folder.workspaceSelector
+            ? `  ${folder.displayName}: --worktree ${folder.workspaceSelector}`
+            : `  ${folder.displayName}: ${folder.path} (no reusable folder workspace)`
+        )
+        .join('\n')
+      throw new Error(
+        `Folder Project ${project.displayName} has more than one folder. Pass one of:\n${choices}`
+      )
+    }
+    const folder = folders[0]!
+    if (!folder.workspaceSelector) {
+      throw new Error(
+        `Folder Project ${project.displayName} has no reusable folder workspace on this computer.`
+      )
+    }
+    return this.resolveGitWorktree(folder.workspaceSelector, requiredHostId)
   }
 
   // Reuse the selector grammar when narrowing connection scope so matching cannot diverge.

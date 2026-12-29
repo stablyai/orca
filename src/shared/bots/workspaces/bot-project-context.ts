@@ -1,4 +1,5 @@
 import type { Bot } from '../core/bot-record-schemas'
+import { projectRepoIds } from '../projects/bot-linked-projects'
 import type {
   Project,
   ProjectAgentDefaults,
@@ -21,7 +22,7 @@ export type ResolvedBotProjectContext = {
 }
 
 export function resolveBotProjectContext(args: {
-  bot: Pick<Bot, 'projectId' | 'projectSecretGrants' | 'skillProjects'>
+  bot: Pick<Bot, 'projectId' | 'projectSecretGrants' | 'skillProjects' | 'linkedProjects'>
   projects: readonly Project[]
   /** Required: non-owner turns (e.g. teammates in Slack/Linear) must explicitly pass false so secrets never leak. */
   isOwnerTurn: boolean
@@ -29,13 +30,20 @@ export function resolveBotProjectContext(args: {
   extraDeclaredSecretNames?: readonly string[]
 }): ResolvedBotProjectContext {
   const explicitSkillRepos = args.bot.skillProjects ?? []
+  const linkedProjects = (args.bot.linkedProjects ?? []).flatMap((link) => {
+    const found = args.projects.find((entry) => entry.id === link.projectId)
+    return found ? [found] : []
+  })
+  const linkedSkillRepos = linkedProjects.flatMap((entry) =>
+    projectRepoIds(entry, { projectHostSetups: [] })
+  )
   const projectId = args.bot.projectId?.trim()
   if (!projectId) {
     return {
       mode: 'standalone',
       project: null,
       members: [],
-      effectiveSkillRepoIds: [...explicitSkillRepos],
+      effectiveSkillRepoIds: [...new Set([...linkedSkillRepos, ...explicitSkillRepos])],
       grantedSecretNames: []
     }
   }
@@ -46,16 +54,18 @@ export function resolveBotProjectContext(args: {
       mode: 'standalone',
       project: null,
       members: [],
-      effectiveSkillRepoIds: [...explicitSkillRepos],
+      effectiveSkillRepoIds: [...new Set([...linkedSkillRepos, ...explicitSkillRepos])],
       grantedSecretNames: []
     }
   }
 
-  const memberRepoIds = (project.members ?? [])
-    .map((member) => member.repoId?.trim())
-    .filter((repoId): repoId is string => Boolean(repoId))
   const effectiveSkillRepoIds = [
-    ...new Set([...project.sourceRepoIds, ...memberRepoIds, ...explicitSkillRepos])
+    ...new Set([
+      ...project.sourceRepoIds,
+      ...projectRepoIds(project, { projectHostSetups: [] }),
+      ...linkedSkillRepos,
+      ...explicitSkillRepos
+    ])
   ]
 
   const declaredSecretNames = new Set([

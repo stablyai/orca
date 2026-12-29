@@ -167,6 +167,50 @@ export const BotSessionStart = lazyZodSchema(() =>
   })
 )
 
+const DefinitionPickNames = lazyZodSchema(() =>
+  z.array(z.string().min(1).max(200)).max(64).optional()
+)
+
+/** A bot's linked Folder Projects as the host resolves them now; from a bot's chat, `--bot` may be omitted. */
+export const BotLinkedProjects = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    callerSessionId: OptionalString
+  })
+)
+
+export const BotLinkedProjectLink = lazyZodSchema(() =>
+  BotLinkedProjects.extend({
+    project: requiredString('Missing project id or name'),
+    /** Existing linked project id or name to replace atomically (relink an unresolved link). */
+    replace: OptionalString
+  })
+)
+
+export const BotLinkedProjectUnlink = lazyZodSchema(() =>
+  BotLinkedProjects.extend({
+    project: requiredString('Missing project id or name')
+  })
+)
+
+/** Save a bot's portable definition (role, own skills, selected memories and project links) into a directory. */
+export const BotDefinitionExport = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    directory: requiredString('Missing backup directory'),
+    skills: DefinitionPickNames,
+    memory: DefinitionPickNames
+  })
+)
+
+/** Restore a new bot from a saved definition file; project links arrive unresolved when absent here. */
+export const BotDefinitionRestore = lazyZodSchema(() =>
+  z.object({
+    filePath: requiredString('Missing backup file'),
+    agent: z.enum(BOT_AGENTS).optional()
+  })
+)
+
 /** The owner handed the bot a workspace, already moved under its home: Orca tells the bot in its Home
  *  (a bot just made for it) or in a new chat. */
 export const BotTakeOverParams = lazyZodSchema(() =>
@@ -186,6 +230,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     Bot,
     | 'acceptedOffers'
     | 'handedPairedWorkspaces'
+    | 'linkedProjects'
     | 'itemsSeen'
     | 'itemsCleared'
     | 'itemActivityMarks'

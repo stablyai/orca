@@ -32,6 +32,7 @@ import type { BotNewChatAgent } from '../bots/settings/bot-agent-choices'
 import type { BotListWaits } from '../bots/automations/bot-list-waits'
 import type { Bot } from '../bots/core/bot-record-schemas'
 import type { BotRequestCardReading } from '../bots/requests/bot-request-card'
+import type { BotLinkedProjectView } from '../bots/projects/bot-linked-projects'
 import type { BotOthersWork } from '../bots/sharing/bot-others-work'
 import type { BotShareCandidateSummary, BotSharePartFile } from '../bots/sharing/bot-package'
 import type { BotSharePicks } from '../bots/sharing/bot-share-picks'
@@ -180,6 +181,19 @@ export type BotRpcResults = {
   'bots.connectors': BotConnectorsView
   'bots.create': { bot: Bot }
   'bots.createOffer': { offered: boolean; message: string }
+  'bots.definition.export': {
+    botId: string
+    fileName: string
+    filePath: string
+    skills: string[]
+    memory: string[]
+    projectCount: number
+  }
+  'bots.definition.restore': {
+    bot: Bot
+    projects: BotLinkedProjectView[]
+    restored: { skills: string[]; memory: string[] }
+  }
   'bots.delete': { deleted: boolean }
   'bots.discord.state': BotSlackResult<ConnectorDiscordState>
   'bots.googleSetup.answer': BotGoogleSetupAnswer
@@ -233,6 +247,9 @@ export type BotRpcResults = {
   'bots.items.set': BotItemWriteAnswer
   'bots.items.show': BotItemShown & { nextCursor?: string }
   'bots.kickoff.retry': { retried: boolean }
+  'bots.linkedProject.link': { bot: Bot; projects: BotLinkedProjectView[] }
+  'bots.linkedProject.unlink': { bot: Bot; projects: BotLinkedProjectView[] }
+  'bots.linkedProjects': { botId: string; botName: string; projects: BotLinkedProjectView[] }
   'bots.list': BotsListAnswer
   'bots.lookAround.lookNow': { started: true }
   'bots.lookAround.set': { change: string }

@@ -186,9 +186,39 @@ const payments: Project = {
   updatedAt: 1
 }
 
+const folderRepo = (id: string, displayName: string): Repo => ({
+  id,
+  path: `/Users/owner/work/${id}`,
+  displayName,
+  badgeColor: '#737373',
+  addedAt: 1,
+  kind: 'folder'
+})
+
+const clientDocsRepo = folderRepo('client-docs', 'Client Docs')
+const deliveryRepo = folderRepo('delivery', 'Delivery')
+const clientDocs: Project = {
+  id: `repo:${clientDocsRepo.id}`,
+  displayName: 'Client Docs',
+  badgeColor: '#737373',
+  kind: 'folder',
+  sourceRepoIds: [clientDocsRepo.id],
+  createdAt: 1,
+  updatedAt: 1
+}
+const delivery: Project = {
+  id: `repo:${deliveryRepo.id}`,
+  displayName: 'Delivery',
+  badgeColor: '#737373',
+  kind: 'folder',
+  sourceRepoIds: [deliveryRepo.id],
+  createdAt: 1,
+  updatedAt: 1
+}
+
 const store = {
-  projects: [payments],
-  repos: [repo('orca'), repo('website')],
+  projects: [payments, clientDocs, delivery],
+  repos: [repo('orca'), repo('website'), clientDocsRepo, deliveryRepo],
   folderWorkspaces: [
     makeFolderWorkspace({
       id: 'fw-builder',
@@ -346,6 +376,31 @@ export const density480 = at('panel', null, 480 + 32)
 export const density240 = at('panel', null, 240 + 32)
 // A long bound project name: stacked under the text, the picker can use the row's width.
 export const boundProject353 = at('panel', null, 353 + 32, { ...builder, projectId: payments.id })
+
+// Linked Folder Projects, resolved folders and one unresolved link from another computer.
+const withLinkedProjects: Bot = {
+  ...builder,
+  linkedProjects: [
+    {
+      projectId: clientDocs.id,
+      displayName: clientDocs.displayName,
+      folders: [{ path: clientDocsRepo.path }]
+    },
+    {
+      projectId: delivery.id,
+      displayName: delivery.displayName,
+      folders: [{ path: deliveryRepo.path }]
+    },
+    {
+      projectId: 'repo:offsite-archive',
+      displayName: 'Offsite Archive',
+      folders: [{ path: '/Volumes/Backup/Offsite Archive' }]
+    }
+  ]
+}
+export const linkedFolderProjects = at('panel', null, 380, withLinkedProjects)
+export const linkedFolderProjectsNarrow = at('panel', null, 280 + 32, withLinkedProjects)
+export const linkedFolderProjectsPage = at('page', null, 900, withLinkedProjects)
 
 const studio: PublicKnownRuntimeEnvironment = {
   id: 'studio',
