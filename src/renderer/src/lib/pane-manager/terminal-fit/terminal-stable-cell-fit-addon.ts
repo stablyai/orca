@@ -37,7 +37,8 @@ export class StableCellFitAddon extends FitAddon {
     confirmed: boolean,
     rendererDpr?: number
   ): void {
-    if (!this.onFit?.(mode === 'webgl' || mode === 'hidden-webgl', confirmed)) {
+    const usedWebgl = mode === 'webgl' || mode === 'pending-webgl' || mode === 'hidden-webgl'
+    if (!this.onFit?.(usedWebgl, confirmed)) {
       return
     }
     // Hidden WebGL proposals use the last fitted scale even when the window has changed monitors.
@@ -46,7 +47,11 @@ export class StableCellFitAddon extends FitAddon {
     }
     const terminal = this.stableCellTerminal
     const dpr = rendererDpr ?? terminal?.element?.ownerDocument.defaultView?.devicePixelRatio
-    if (dpr && terminal?.dimensions && matchesRendererDpr(terminal.dimensions, dpr)) {
+    if (
+      dpr &&
+      terminal?.dimensions &&
+      (mode === 'pending-webgl' || matchesRendererDpr(terminal.dimensions, dpr))
+    ) {
       this.lastFitDpr = dpr
     }
   }
@@ -60,14 +65,17 @@ export class StableCellFitAddon extends FitAddon {
       return
     }
     // Two monitors can fit the same number of columns but different numbers of rows.
-    const dpr = getPaneWebglDpr(pane)
-    const stale = dpr && dpr !== pane.container.ownerDocument.defaultView?.devicePixelRatio
-    const grid = this.proposeFor()
-    const matches = grid?.cols === cols && (!stale || grid.rows === rows)
-    if (
-      !matches &&
-      (!stale || repairPaneWebglCanvasDpr(pane) !== 'repaired' || this.proposeFor()?.cols !== cols)
-    ) {
+    const currentDpr = pane.container.ownerDocument.defaultView?.devicePixelRatio
+    const stale = () => {
+      const dpr = getPaneWebglDpr(pane)
+      return dpr && dpr !== currentDpr
+    }
+    const matches = () => {
+      const grid = this.proposeFor()
+      // On the current monitor, a changed pane height does not invalidate the column fit.
+      return grid?.cols === cols && (!stale() || grid.rows === rows)
+    }
+    if (!matches() && (!stale() || repairPaneWebglCanvasDpr(pane) !== 'repaired' || !matches())) {
       return
     }
     this.recordMeasurement('webgl', true, getPaneWebglDpr(pane))

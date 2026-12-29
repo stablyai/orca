@@ -240,9 +240,10 @@ export function paneCellMeasurement(pane: ManagedPaneInternal): PaneCellMeasurem
     }
     return pane.webglAddon ? 'prewarm' : 'dom'
   }
-  return pane.webglAddon || (canAttachPaneWebgl(pane) && !isTerminalWebglAddonLoadExhausted())
-    ? 'webgl'
-    : 'dom'
+  if (pane.webglAddon) {
+    return 'webgl'
+  }
+  return canAttachPaneWebgl(pane) && !isTerminalWebglAddonLoadExhausted() ? 'pending-webgl' : 'dom'
 }
 
 export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {

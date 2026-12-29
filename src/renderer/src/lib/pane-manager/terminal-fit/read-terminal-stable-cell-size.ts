@@ -1,10 +1,10 @@
 import type { Terminal } from '@xterm/xterm'
 
-export type PaneCellMeasurement = 'dom' | 'webgl' | 'hidden-webgl' | 'prewarm'
+export type PaneCellMeasurement = 'dom' | 'webgl' | 'pending-webgl' | 'hidden-webgl' | 'prewarm'
 
 type CellSizeSource = Pick<Terminal, 'dimensions' | 'element'> & {
   _core?: { _charSizeService?: { width: number; height: number } }
-  options?: Pick<Terminal['options'], 'lineHeight'>
+  options?: Pick<Terminal['options'], 'lineHeight' | 'letterSpacing'>
 }
 
 // xterm rounds css.canvas to the nearest pixel; the epsilon absorbs float error.
@@ -36,20 +36,17 @@ export function readTerminalStableCellSize(
   const current = matchesRendererDpr(dimensions, dpr)
   const core = terminal._core
   let deviceWidth = device.cell.width
-  if (mode === 'webgl' || mode === 'hidden-webgl') {
-    // A detached DOM renderer can have a third scale after a monitor change and eviction.
-    if (!current || (mode === 'hidden-webgl' && lastFitDpr && lastFitDpr !== dpr)) {
+  if (mode === 'pending-webgl' || mode === 'hidden-webgl') {
+    // A pending WebGL renderer uses the window scale. A hidden pane keeps the PTY’s last fitted scale.
+    const scale = mode === 'hidden-webgl' ? lastFitDpr : dpr
+    if (scale && (!current || scale !== dpr)) {
       const measured = core?._charSizeService
-      const scale = current ? dpr : measured?.width && device.char?.width / measured.width
-      if (measured?.width && scale && (current || matchesRendererDpr(dimensions, scale))) {
-        const prior = mode === 'hidden-webgl' ? (lastFitDpr ?? scale) : scale
-        const spacing = Math.round(deviceWidth - device.char.width)
-        const width = (Math.floor(measured.width * prior) + spacing) / prior
-        const lineHeight = terminal.options?.lineHeight
-        const height =
-          measured.height && lineHeight
-            ? Math.floor(Math.ceil(measured.height * prior) * lineHeight) / prior
-            : device.cell.height / scale
+      if (measured?.width && measured.height) {
+        // Match WebglRenderer._updateDimensions even if the fallback renderer missed a scale change.
+        const spacing = Math.round(terminal.options?.letterSpacing ?? 0)
+        const lineHeight = terminal.options?.lineHeight ?? 1
+        const width = (Math.floor(measured.width * scale) + spacing) / scale
+        const height = Math.floor(Math.ceil(measured.height * scale) * lineHeight) / scale
         if (width > 0 && height > 0) {
           return { width, height }
         }
