@@ -2,6 +2,7 @@
 // send: never Orca's own message (a continue after a restart or a usage limit), an agent's, an
 // automation's or a connector delivery's.
 import type {
+  AgentJournalItemBody,
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -52,6 +53,14 @@ function isPersonSend(sent: AgentJournalSubmission): boolean {
   return (
     sent.queuedMessageId === undefined &&
     (sent.source?.kind === 'user' || (sent.source === undefined && sent.origin === 'client'))
+  )
+}
+
+/** Orca's own message, such as a continue after a restart, goes on for whoever wrote before it. */
+export function isOrcasOwnMessage(body: AgentJournalItemBody): boolean {
+  return (
+    body.kind === 'message' &&
+    !(body.typedBy ?? body.asker ?? body.from ?? body.automationRun ?? body.memorySource)
   )
 }
 

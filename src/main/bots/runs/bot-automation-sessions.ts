@@ -1,5 +1,6 @@
 // Where an agent's automation run's prompt goes: a new conversation in the agent's home, a Home Chat, or a chat it names.
 import { randomUUID } from 'node:crypto'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -216,11 +217,7 @@ export function runtimeBotAutomationSessions(
     sendToGroupRoom: (bot, sessionId, text, run) =>
       sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
     homeOf: (bot, target) => {
-      const { shareRoles } = runtime.parts.bots.records
-      const access = target?.home && shareRoles.accessOf({ botId: bot.id, accountId: target.home })
-      if (access === 'none' || access === 'paused') {
-        throw new Error('The person this automation is for no longer has this bot.')
-      }
+      assertAutomationPersonHasBot(runtime, bot, target)
       return automationHome(runtime, bot, target)
     }
   })
@@ -237,6 +234,18 @@ export function runtimeBotAutomationSessions(
         ?.releaseIdleSession(sessionId)
         .catch((error: unknown) => console.warn('[bots] could not release a finished run', error))
     }
+  }
+}
+
+export function assertAutomationPersonHasBot(
+  runtime: OrcaRuntimeService,
+  bot: Pick<Bot, 'id'>,
+  target: Pick<AutomationBotTarget, 'home'> | undefined
+): void {
+  const { shareRoles } = runtime.parts.bots.records
+  const access = target?.home && shareRoles.accessOf({ botId: bot.id, accountId: target.home })
+  if (access === 'none' || access === 'paused') {
+    throw new Error('The person this automation is for no longer has this bot.')
   }
 }
 

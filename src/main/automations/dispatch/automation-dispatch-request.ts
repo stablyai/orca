@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { botAutomationPrecheckEnv, type BotPrecheckHomeOf } from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
@@ -290,10 +291,15 @@ export async function runAutomationRequestPrecheck(
     'repo' in target && isWslUncPath(target.cwd) && !isWslUncPath(target.repo.path)
       ? target.repo.path
       : target.cwd
-  const botEnv =
-    automation.bot && 'bot' in target && botPrecheckHomeOf
-      ? botAutomationPrecheckEnv(target.bot, automation.bot, botPrecheckHomeOf)
-      : undefined
+  let botEnv: Record<string, string> | undefined
+  try {
+    botEnv =
+      automation.bot && 'bot' in target && botPrecheckHomeOf
+        ? botAutomationPrecheckEnv(target.bot, automation.bot, botPrecheckHomeOf)
+        : undefined
+  } catch (error) {
+    return failedPrecheckResult(automation.precheck, Date.now(), errorMessage(error))
+  }
   return await runAutomationPrecheck({
     precheck: automation.precheck,
     signal,

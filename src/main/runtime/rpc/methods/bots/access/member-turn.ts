@@ -39,11 +39,28 @@ export async function memberOfTurn(
     : null
 }
 
+/** A Member with any part in the chat's newest turn: an automation made in it is theirs, whoever else
+ *  wrote. Throws when the turn can't be read, so none is saved as the owner's by mistake. */
+export async function memberInTurn(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  botId: string
+): Promise<{ accountId: string } | null> {
+  const { shareRoles } = runtime.parts.bots.records
+  const read = shareRoles.teamOf(botId) && (await readBotWriteTurn(runtime, sessionId, undefined))
+  const wrote = read ? [...read.turn.askedBy, ...(read.turn.carried ?? [])] : []
+  const accountId = wrote
+    .map((asker) => teammateOf(asker)?.accountId)
+    .find((id) => id && shareRoles.teamRoleNow({ botId, accountId: id }) === 'member')
+  return accountId ? { accountId } : null
+}
+
 type AutomationWrite = {
   id?: string
   automationId?: string
   callerSessionId?: string
   bot?: AutomationBotTarget
+  updates?: { bot?: AutomationBotTarget }
 }
 
 /** Whether to refuse a command a bot's chat runs in a Member's turn; false, with nothing read, for a
@@ -79,7 +96,8 @@ export function memberTurnRefuses(
         return write.bot?.botId !== member.botId || write.callerSessionId !== sessionId
       }
       const person = workPersonOfAutomation(runtime, runtime.showAutomation(savedId).bot)
-      return person === 'owner' || person.accountId !== member.accountId
+      const movedTo = write.updates?.bot?.botId ?? member.botId
+      return person === 'owner' || person.accountId !== member.accountId || movedTo !== member.botId
     })
     .catch(() => false)
 }

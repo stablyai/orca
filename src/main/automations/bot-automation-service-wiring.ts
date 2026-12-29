@@ -3,7 +3,10 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AutomationService } from './automation-service'
 import type { AutomationBotLauncher } from './launch/automation-launch'
 import type { BotPrecheckHomeOf } from './dispatch/bot-automation-precheck-env'
-import { runtimeBotAutomationSessions } from '../bots/runs/bot-automation-sessions'
+import {
+  assertAutomationPersonHasBot,
+  runtimeBotAutomationSessions
+} from '../bots/runs/bot-automation-sessions'
 import { recordedAutomationHome } from '../bots/access/bot-conversation-acts-for'
 import { bindLookAroundToAutomations } from '../bots/look-around/bot-look-around-runtime'
 import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'
@@ -80,8 +83,10 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
       }
     }
   )
-  const botPrecheckHomeOf: BotPrecheckHomeOf = (bot, target) =>
-    recordedAutomationHome(runtime, bot, target)
+  const botPrecheckHomeOf: BotPrecheckHomeOf = (bot, target) => {
+    assertAutomationPersonHasBot(runtime, bot, target)
+    return recordedAutomationHome(runtime, bot, target)
+  }
   return {
     botDispatcher,
     botPrecheckHomeOf,

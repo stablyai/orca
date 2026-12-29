@@ -236,10 +236,57 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   }
   expect(await removes({ bot: { ...bot, home: 'lea' } })).toBe(false)
   expect(await removes({ bot: { ...bot, home: 'ben' } })).toBe(true)
+  // Their own, moved to another bot.
+  saved = { bot: { ...bot, home: 'lea' } }
+  const moved = (botId: string) =>
+    refusedAutomation('automation.update', RANGER_THREAD, {
+      id: 'a1',
+      updates: { bot: { ...bot, botId } }
+    })
+  expect(await moved('ranger')).toBe(false)
+  expect(await moved('other')).toBe(true)
   const wait = { once: { by: 1 }, bot: { ...bot, chat: { sessionId: RANGER_THREAD } } }
   expect(await removes(wait)).toBe(true)
   journals[RANGER_THREAD] = [message('m2', typed('ben'))]
   expect(await withHome(RANGER_THREAD)).toEqual(bot)
+})
+
+it.each<[string, Record<string, unknown>[], joined?: Record<string, unknown>]>([
+  ['a Member joined the owner’s turn', [typed()], typed('lea')],
+  ['Orca continued a Member’s turn', [typed('lea'), { origin: 'restart-continuation' }]],
+  ['Orca continued it twice, and an Admin joined', [typed('lea'), {}, {}], typed('ben')]
+])('saves an automation as the Member’s when %s', async (_when, openers, joined) => {
+  const turns = openers.flatMap((body, index) => [
+    message(`u${index}`, body),
+    {
+      ...message(`t${index}`),
+      body: {
+        kind: 'turn' as const,
+        turnId: `p${index}`,
+        state: 'running' as const,
+        userItemId: `u${index}`
+      }
+    }
+  ])
+  const turnItemId = `t${openers.length - 1}`
+  journals[RANGER_THREAD] = joined
+    ? [...turns, { ...message('j', joined), turnScope: { kind: 'turn' as const, turnItemId } }]
+    : turns
+  expect((await withHome(RANGER_THREAD)).home).toBe('lea')
+  // Not certain enough to refuse a command.
+  expect(await run('bots.memory.forget')).toBe('ran')
+})
+
+it('keeps a Member’s rule when an Admin joins the turn Orca continued', async () => {
+  journals[RANGER_THREAD] = [message('m1', typed('lea'))]
+  const goesOn = message('m2', { origin: 'restart-continuation' })
+  const again = await lines.line(RANGER_THREAD, goesOn.body as never, false)
+  expect(again?.text).toContain('a Member writes here: "Lea"')
+  again?.given()
+  journals[RANGER_THREAD].push(goesOn)
+  expect(
+    await lines.line(RANGER_THREAD, message('m3', typed('ben')).body as never, true)
+  ).toBeNull()
 })
 
 it('tells the bot who writes once, holds a turn a Member joins to their rule, and names no email', async () => {

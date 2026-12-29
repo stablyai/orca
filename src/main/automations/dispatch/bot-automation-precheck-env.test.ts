@@ -7,6 +7,11 @@ import { recordedAutomationHome } from '../../bots/access/bot-conversation-acts-
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { assertAutomationPersonHasBot } from '../../bots/runs/bot-automation-sessions'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { Store } from '../../persistence/loading-store/store'
+import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
+import { runAutomationRequestPrecheck } from './automation-dispatch-request'
 import { botAutomationPrecheckEnv } from './bot-automation-precheck-env'
 
 afterEach(() => {
@@ -21,7 +26,12 @@ const ALICE_SHARE: NonNullable<Bot['shares']>[number] = {
   addedAt: 1,
   homeSessionId: 'alice-home'
 }
-const BOT = { chatSessionId: 'owner-home', folderWorkspaceId: 'own-folder', shares: [ALICE_SHARE] }
+const BOT = {
+  id: 'ranger',
+  chatSessionId: 'owner-home',
+  folderWorkspaceId: 'own-folder',
+  shares: [ALICE_SHARE]
+}
 const OWNER: BotRequestAsker = { kind: 'owner' }
 const ALICE: BotRequestAsker = {
   kind: 'person',
@@ -86,5 +96,48 @@ describe('the chat a bot automation precheck runs as', () => {
     expect(
       precheckSession(NAMED, { bot: { ...BOT, shares: [] }, actsFor: [ALICE] })
     ).toBeUndefined()
+  })
+  it('runs no check command once the person the automation is for lost the bot', async () => {
+    hostWithNamedChatIn('own-folder')
+    const target = { ...NAMED, home: 'acc-alice' }
+    const automation = {
+      id: 'a1',
+      bot: target,
+      executionTargetType: 'local',
+      precheck: { command: 'echo ran', timeoutSeconds: 20 }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these reads are reached.
+    const store = {
+      listAutomations: () => [automation],
+      listAutomationRuns: () => [{ id: 'r1', trigger: 'scheduled' }]
+    } as unknown as Store
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run's target is only its bot and folder here.
+    const resolved = {
+      ok: true,
+      bot: BOT,
+      cwd: process.cwd()
+    } as unknown as AutomationRunTargetResult
+    const check = (access: string) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only whether they have the bot is read.
+      const runtime = {
+        parts: { bots: { records: { shareRoles: { accessOf: () => access } } } }
+      } as unknown as OrcaRuntimeService
+      return runAutomationRequestPrecheck(
+        store,
+        'a1',
+        'r1',
+        () => resolved,
+        new AbortController().signal,
+        (bot, of) => {
+          assertAutomationPersonHasBot(runtime, bot, of)
+          return 'owner'
+        }
+      )
+    }
+    expect((await check('member'))?.stdout).toContain('ran')
+    expect(await check('none')).toMatchObject({
+      stdout: '',
+      error: 'The person this automation is for no longer has this bot.'
+    })
   })
 })

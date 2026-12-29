@@ -11,6 +11,7 @@ import { readAgentSessionRecordStore } from '../../runtime/orchestration/address
 import { botOfSession } from '../chats/bot-session-tabs'
 import { botSessionAgent } from './bot-preamble'
 import { teammateOf } from './bot-turn-audience'
+import { isOrcasOwnMessage } from './bot-typed-in-orca'
 
 export type BotWriterLines = {
   /** The line to go ahead of `message`, if any. `joins`: it is added to the running turn, which a
@@ -71,9 +72,7 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
       if (!bot || (before === undefined && !records.shareRoles.teamOf(bot.id))) {
         return null
       }
-      // Orca's own message, such as a continue after a restart, goes on for whoever wrote before it.
-      const { typedBy, asker, from, automationRun, memorySource } = message
-      const orcas = !(typedBy ?? asker ?? from ?? automationRun ?? memorySource)
+      const orcas = isOrcasOwnMessage(message)
       const opened = orcas ? null : await readTurn(sessionId, message)
       const running = joins || orcas || before === undefined ? await readTurn(sessionId) : null
       const turns = [opened, joins || orcas ? running : null].filter((turn) => turn !== null)

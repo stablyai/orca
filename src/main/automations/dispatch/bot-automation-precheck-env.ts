@@ -5,13 +5,17 @@ import { botHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
-/** Whose Home a precheck may act from; null when that person is not on record. */
+/** Whose Home a precheck may act from; null when that person is not on record. Throws when they no
+ *  longer have the bot. */
 export type BotPrecheckHomeOf = (
-  bot: Pick<Bot, 'shares'>,
+  bot: Pick<Bot, 'id' | 'shares'>,
   target: Pick<AutomationBotTarget, 'chat' | 'home'>
 ) => BotHomeOf | null
 
-type PrecheckBot = Pick<Bot, 'chatSessionId' | 'shares' | 'shareViewer' | 'folderWorkspaceId'>
+type PrecheckBot = Pick<
+  Bot,
+  'id' | 'chatSessionId' | 'shares' | 'shareViewer' | 'folderWorkspaceId'
+>
 
 /** The bot chat a local precheck runs as, so `orca slack` / `orca bot …` resolve without --bot. */
 export function botAutomationPrecheckEnv(
@@ -28,6 +32,8 @@ function precheckSessionId(
   target: Pick<AutomationBotTarget, 'chat' | 'home'>,
   homeOf: BotPrecheckHomeOf
 ): string | null {
+  // Read for every target: it refuses a person who lost the bot.
+  const home = homeOf(bot, target)
   if (target.chat) {
     const { sessionId, homeIfGone } = target.chat
     const store = getStructuredAgentSessionHost()?.deps.store
@@ -37,6 +43,5 @@ function precheckSessionId(
       return botOfHomeWorkspace([bot], conversation?.location.workspaceId) ? sessionId : null
     }
   }
-  const home = homeOf(bot, target)
   return home && botHome(bot, home)
 }
