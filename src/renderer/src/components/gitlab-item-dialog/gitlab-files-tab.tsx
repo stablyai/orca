@@ -131,7 +131,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
                   </div>
                 </div>
                 {file.diff ? (
-                  <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-4 text-foreground scrollbar-sleek">
+                  <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-4 text-foreground -outline-offset-1 scrollbar-sleek">
                     {file.diff}
                   </pre>
                 ) : (
