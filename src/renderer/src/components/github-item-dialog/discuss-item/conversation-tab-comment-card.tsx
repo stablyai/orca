@@ -22,6 +22,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { loadPRFileContents } from '../load-item-details/pr-file-content-cache'
 import { CommentReplyForm } from './comment-reply-form'
+import { useHasUnsentGitHubReply } from '@/components/github/use-unsent-github-text'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -37,6 +38,7 @@ export type ConversationCommentCardContext = {
   baseSha: string | undefined
   markdownGitHubRepo: GitHubOwnerRepo | null
   isReplying: boolean
+  hasUnsentReply: boolean
   setReplyingTo: React.Dispatch<React.SetStateAction<number | null>>
   handleReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }
@@ -157,9 +159,10 @@ export function renderCommentCard(
           className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
         />
         <CommentReactions reactions={comment.reactions} />
-        <Collapse open={ctx.isReplying}>
+        <Collapse open={ctx.isReplying || ctx.hasUnsentReply}>
           <CommentReplyForm
             commentId={comment.id}
+            autoFocus={ctx.isReplying}
             imageUploadAddress={githubCommentImageUploadAddress({
               repoPath: ctx.repoPath ?? '',
               repoId: ctx.repoId,
@@ -212,11 +215,13 @@ export const ConversationTabCommentCard = React.memo(function ConversationTabCom
   ...rest
 }: ConversationTabCommentCardProps): React.JSX.Element {
   const t = useTranslate()
+  const hasUnsentReply = useHasUnsentGitHubReply(comment.id)
   return renderCommentCard(
     comment,
     isReply,
     {
       ...rest,
+      hasUnsentReply,
       handleReply: onReply,
       setReplyingTo: (next) => {
         if (typeof next === 'function') {

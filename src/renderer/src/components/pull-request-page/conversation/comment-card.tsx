@@ -15,6 +15,7 @@ import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { CommentCodeContext } from '@/components/github/CommentCodeContext'
 import { CommentReactions } from '@/components/github/CommentReactions'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
+import { useHasUnsentGitHubReply } from '@/components/github/use-unsent-github-text'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
@@ -41,6 +42,7 @@ export function ConversationCommentCard({
   mentionOptions,
   resolvedReplyingTo,
   onToggleReply,
+  onCancelReply,
   onSubmitReply
 }: {
   comment: PRComment
@@ -58,9 +60,12 @@ export function ConversationCommentCard({
   mentionOptions: MentionOption[]
   resolvedReplyingTo: number | null
   onToggleReply: (commentId: number) => void
+  onCancelReply: (commentId: number) => void
   onSubmitReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
+  const replying = resolvedReplyingTo === comment.id
+  const hasUnsentReply = useHasUnsentGitHubReply(comment.id)
   return (
     <div
       className={cn(
@@ -165,9 +170,10 @@ export function ConversationCommentCard({
           className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
         />
         <CommentReactions reactions={comment.reactions} />
-        {resolvedReplyingTo === comment.id && (
+        {(replying || hasUnsentReply) && (
           <CommentReplyForm
             commentId={comment.id}
+            autoFocus={replying}
             imageUploadAddress={githubCommentImageUploadAddress({
               repoPath: repoPath ?? '',
               repoId,
@@ -184,7 +190,7 @@ export function ConversationCommentCard({
                   })
             }
             mentionOptions={mentionOptions}
-            onCancel={() => onToggleReply(comment.id)}
+            onCancel={() => onCancelReply(comment.id)}
             onSubmit={(replyBody) => onSubmitReply(comment, replyBody)}
           />
         )}

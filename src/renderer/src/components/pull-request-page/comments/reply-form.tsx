@@ -17,6 +17,7 @@ import { MentionTextarea } from '../mentions/textarea'
 
 export function CommentReplyForm({
   commentId,
+  autoFocus,
   className,
   imageUploadAddress,
   placeholder,
@@ -25,6 +26,8 @@ export function CommentReplyForm({
   onSubmit
 }: {
   commentId: number
+  /** False when only the unsent text opens the form, so coming back moves neither focus nor scroll. */
+  autoFocus: boolean
   imageUploadAddress?: GitHubImageUploadAddress
   className?: string
   placeholder: string
@@ -45,8 +48,10 @@ export function CommentReplyForm({
   const mountedRef = useMountedRef()
 
   useEffect(() => {
-    textareaRef.current?.focus()
-  }, [])
+    if (autoFocus) {
+      textareaRef.current?.focus()
+    }
+  }, [autoFocus])
 
   const submit = useCallback(async () => {
     const bodyState = getCommentBodySubmitState(body)
