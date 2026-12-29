@@ -74,7 +74,7 @@ function launchChild(
     post({
       type: 'error',
       error: failure,
-      jobRefused: pipes && (!job || (error instanceof Error && 'jobRefused' in error))
+      jobRefused: pipes && failure.code !== 'ENOENT'
     })
     post({ type: 'exit', code: null, signal: null, creationMs })
     idle()
@@ -85,7 +85,9 @@ function launchChild(
     post({ type: 'spawn', pid: child.pid, creationMs })
   }
   let stopped = false
+  let exitTimer: NodeJS.Timeout | undefined
   const stop = (): void => {
+    clearTimeout(exitTimer)
     if (!stopped) {
       stopped = true
       child.kill()
@@ -101,18 +103,27 @@ function launchChild(
       stop()
     }
   }
-  child.stderr?.on('error', pipes ? fail : reportError).on('data', (chunk: Buffer) => {
+  // Windows can close the pipes before reporting the helper's own exit code.
+  const awaitExit = (error?: Error): void => {
+    if (!stopped && !exitTimer) {
+      exitTimer = setTimeout(stop, 1_000)
+      if (error) {
+        reportError(error)
+      }
+    }
+  }
+  child.stderr?.on('error', pipes ? awaitExit : reportError).on('data', (chunk: Buffer) => {
     post({ type: 'stderr', chunk })
     child.stderr?.pause()
   })
   const receive = (message: unknown): void => post({ type: 'message', message })
   const transport =
     pipes && child.stdout && child.stdin
-      ? createRuntimePipeTransport(child.stdout, child.stdin)
+      ? createRuntimePipeTransport(child.stdout, child.stdin, awaitExit)
       : undefined
   child.on('error', pipes ? fail : reportError)
   if (transport) {
-    transport.onDisconnect(fail)
+    transport.onDisconnect((error) => (error ? fail(error) : awaitExit()))
     transport.onMessage(receive)
   } else {
     child.on('message', receive)
@@ -120,9 +131,17 @@ function launchChild(
   // A descendant can keep stderr open after the supervised PID is gone.
   child.once('exit', (code, signal) => {
     stopped = true
-    post({ type: 'exit', code, signal })
+    clearTimeout(exitTimer)
+    const reportExit = (): void => post({ type: 'exit', code, signal })
+    // Exit closes the reply ports. Drain buffered frames before close returns the thread to idle.
+    if (pipes && child.stdout && !child.stdout.closed) {
+      child.stdout.prependOnceListener('close', reportExit)
+    } else {
+      reportExit()
+    }
   })
   child.once('close', () => {
+    clearTimeout(exitTimer)
     if (child.pid === undefined) {
       post({ type: 'exit', code: null, signal: null, creationMs })
     }

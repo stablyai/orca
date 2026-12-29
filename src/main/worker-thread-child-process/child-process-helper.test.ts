@@ -1,4 +1,4 @@
-import { on } from 'node:events'
+import { on, once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -228,4 +228,18 @@ it('reads a split UTF-8 IPC frame and the next frame in the same chunk', () => {
   input.write(bytes.subarray(0, 11))
   input.end(bytes.subarray(11))
   expect(messages).toEqual([{ text: '🙂' }, { id: 2 }])
+})
+
+it('delivers finished replies after a launcher write fails', async () => {
+  const input = new PassThrough()
+  const output = new PassThrough()
+  const messages: unknown[] = []
+  const transport = createRuntimePipeTransport(input, output, () => {})
+  transport.onMessage((message) => messages.push(message))
+  const failed = once(output, 'error')
+  output.end()
+  transport.send({ ack: 1 })
+  await failed
+  input.end('{"reply":1}\n')
+  expect(messages).toEqual([{ reply: 1 }])
 })

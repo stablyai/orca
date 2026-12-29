@@ -290,9 +290,6 @@ export function spawnSuspendedChildInJob(
       ) {
         throw Object.assign(error, { code: 'ENOENT' })
       }
-      if (result.step === 'job-list' || (result.step === 'create-process' && result.code === 5)) {
-        throw Object.assign(error, { jobRefused: true })
-      }
       throw error
     }
     return null

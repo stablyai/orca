@@ -4,7 +4,11 @@ import { createIncrementalNdjsonFramer } from '../json-stream/main-process-ndjso
 
 export const RUNTIME_IPC_PIPES = '--runtime-ipc-pipes'
 
-export function createRuntimePipeTransport(input: Readable, output: Writable) {
+export function createRuntimePipeTransport(
+  input: Readable,
+  output: Writable,
+  onWriteError?: (error: Error) => void
+) {
   const queue: object[] = []
   let connected = true
   const disconnects: ((error?: Error) => void)[] = []
@@ -18,7 +22,16 @@ export function createRuntimePipeTransport(input: Readable, output: Writable) {
     }
   }
   input.on('error', close).once('end', () => close())
-  output.on('error', close)
+  let writeFailed = false
+  const failWrite = (error: Error): void => {
+    if (connected && !writeFailed) {
+      writeFailed = true
+      queue.length = 0
+      const notify = onWriteError ?? close
+      notify(error)
+    }
+  }
+  output.on('error', failWrite)
   const next = (): void => {
     queue.shift()
     write()
@@ -30,7 +43,7 @@ export function createRuntimePipeTransport(input: Readable, output: Writable) {
     try {
       output.write(`${JSON.stringify(queue[0])}\n`, (error) => {
         if (error) {
-          close(error)
+          failWrite(error)
           return
         }
         // Bun needs a turn to release the previous stdout buffer.
@@ -41,7 +54,7 @@ export function createRuntimePipeTransport(input: Readable, output: Writable) {
         }
       })
     } catch (error) {
-      close(error instanceof Error ? error : new Error(String(error)))
+      failWrite(error instanceof Error ? error : new Error(String(error)))
     }
   }
   return {
@@ -49,7 +62,7 @@ export function createRuntimePipeTransport(input: Readable, output: Writable) {
       return connected
     },
     send(message: object) {
-      if (connected && queue.push(message) === 1) {
+      if (connected && !writeFailed && queue.push(message) === 1) {
         write()
       }
     },
