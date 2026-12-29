@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionAttachmentExpiredError } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { agentSessionAttachmentClaimWithoutUploads } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import {
@@ -15,10 +15,10 @@ import {
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { BotItemEvent } from '../../../shared/bots/items/bot-items'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
+import type { BotItemEvent } from '#shared/bots/items/bot-items'
 
-type ChatRoots = Pick<OrcaRuntimeService['botItems'], 'chatRootOf'>
+type ChatRoots = Pick<RuntimeBotsPart['botItems'], 'chatRootOf'>
 
 export async function claimItemMailUploads(
   claim: AgentSessionAttachmentClaimer,
@@ -135,7 +135,7 @@ export async function claimShownCommentUploads(
 
 /** A chat that takes an item for itself gets no mail, which claims the item's files otherwise. */
 export async function claimSelfTakenItemUploads(
-  botItems: OrcaRuntimeService['botItems'],
+  botItems: RuntimeBotsPart['botItems'],
   items: BotItemsRemote,
   sessionId: string,
   from: Pick<BotItemRecord, 'chatId'>,
@@ -154,7 +154,7 @@ export async function claimSelfTakenItemUploads(
 
 /** Lets the chat that replaces `replaced` open its open items' files. */
 export async function claimReplacedChatItemUploads(
-  botItems: OrcaRuntimeService['botItems'],
+  botItems: RuntimeBotsPart['botItems'],
   botId: string,
   replaced: string,
   sessionId: string

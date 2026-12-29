@@ -1,4 +1,4 @@
-import type { ConnectorFailure } from '../../../../shared/connectors/connector-cloud-contract'
+import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
 import type {
   JournalConnectorAcknowledgement,
   JournalConnectorFilledReply,
@@ -9,7 +9,7 @@ import type {
   JournalConnectorReplyReadOptions,
   JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
-} from '../../../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
 import type { JournalSqlMaintenance } from '../journal-sql-maintenance'
 

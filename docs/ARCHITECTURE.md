@@ -1,6 +1,6 @@
 # Orca architecture
 
-A map of the processes, what each one owns, and where new code goes. For setup, see [`development.md`](./development.md).
+A map of the processes, what each one owns, and where new code goes. For setup, see [`development.md`](./development.md); for words such as pane, leaf, handle and host, the [glossary](./GLOSSARY.md); for a check that failed, [the list of ratchets](../config/scripts/static-analysis/README.md).
 
 The one idea to keep in mind: the **runtime** (`OrcaRuntimeService` in [`src/main/runtime/orca-runtime.ts`](../src/main/runtime/orca-runtime.ts)) owns projects, workspaces, terminals and agents on one machine, and answers one RPC protocol. The desktop app hosts a runtime, and so does the headless server (`orcad`). Windows, the CLI, phones and other computers are clients of it.
 
@@ -60,7 +60,7 @@ flowchart TB
 | Renderer                       | The React UI and its store. The web client is the same UI with `window.api` [reimplemented over the runtime connection](../src/renderer/src/web/web-preload-api.ts).                                                                                     | [`src/renderer/src/main.tsx`](../src/renderer/src/main.tsx)                                                                                           |
 | CLI                            | Parses arguments, calls the runtime, prints the result.                                                                                                                                                                                                  | [`src/cli/index.ts`](../src/cli/index.ts)                                                                                                             |
 | Mobile                         | The iOS and Android app. It pairs with a runtime and connects directly or through the relay.                                                                                                                                                             | [`mobile/`](../mobile/README.md)                                                                                                                      |
-| Relay and other cloud services | Pairs a phone's outbound socket with a host's and passes frames between them. `cloud/` also holds the push gateway and the wire contracts; it is its own pnpm workspace.                                                                                 | [`cloud/`](../cloud/README.md)                                                                                                                        |
+| Relay and other cloud services | Pairs the outbound socket of a phone or another desktop with a host's and passes frames between them. `cloud/` also holds the push gateway and the wire contracts; it is its own pnpm workspace.                                                         | [`cloud/`](../cloud/README.md)                                                                                                                        |
 | WSL guest scripts              | Small Node programs that run inside a distro, for example to forward agent hooks to Windows. The full in-distro server is `orcad`, not this.                                                                                                             | [`src/wsl-guest/`](../src/wsl-guest)                                                                                                                  |
 | Native helpers                 | File watching (`orca-sidecar`), computer use, the Wayland clipboard and similar. Some are child processes, others are addons loaded into the app.                                                                                                        | [`native/`](../native)                                                                                                                                |
 
@@ -88,6 +88,16 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 | Calls, streams and status with other Orca servers                | [`src/main/runtime/environments/`](../src/main/runtime/environments)                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | CPU-heavy or blocking work in the desktop app                    | A worker, with an entry in [`main-build-entry-points.ts`](../config/build-plugins/main-build-entry-points.ts)                                                                                                                                                                                                                                                                                                                                                                            |
 
+### Naming a component file
+
+In [`src/renderer/src/components/`](../src/renderer/src/components):
+
+- Name a new `.tsx` file after the component it exports, in PascalCase, like [`HostCombobox.tsx`](../src/renderer/src/components/host-picker/HostCombobox.tsx).
+- Use kebab-case instead only in [`ui/`](../src/renderer/src/components/ui), or when every component file directly in that folder already does, as in [`discuss-item/`](../src/renderer/src/components/github-item-dialog/discuss-item). In any other folder with both styles, use PascalCase.
+- Name a new `.ts` file in kebab-case, hooks included, like [`use-bounded-host-rows.ts`](../src/renderer/src/components/host-picker/use-bounded-host-rows.ts).
+
+About one component file in eight is in kebab-case today. Do not rename a file only to fit this.
+
 ### Inside the runtime
 
 `OrcaRuntimeService` holds no state of its own. It is the front door that RPC handlers, IPC and the CLI call, over about 50 named **parts**:
@@ -96,7 +106,6 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 - Each part is two files: `<name>-contract.ts` says what it offers and which parts it needs, and `<name>-part.ts` is the class that owns the state.
 - A contract's type is what other parts may call. Code outside the runtime uses the part itself, `runtime.parts.<part>`.
 - [`runtime-parts.ts`](../src/main/runtime/parts/runtime-parts.ts) builds them in order. A part may use any part built before it. One built after it arrives through `later`, limited to the members it calls.
-- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers the `_API` lists: part members the service still repeats under its own name. They are being removed, and CI fails when their total grows.
 - The file, git, review, skill, repository, browser and automation commands reach the service another way: [`install-command-surfaces.ts`](../src/main/runtime/construction/install-command-surfaces.ts) installs them from their controllers. Linear's come from [`runtime-linear-command-surface.ts`](../src/main/runtime/integrations/linear/runtime-linear-command-surface.ts), which loads them on first use.
 - [`runtime-subscriptions.ts`](../src/main/runtime/parts/runtime-subscriptions.ts) starts what listens for changes, once every part exists.
 
@@ -150,6 +159,16 @@ Some features exist twice: as an RPC method for phones, the CLI and paired clien
 2. Call the method with `callRuntimeRpc` for every target, and give the caller the failure answer the old copy gave.
 3. Time the first call in a built app. A method the window never called before can pull in every lazily loaded feature; if so, add its file to [`main-chunk-classification-rules.ts`](../config/build-plugins/main-chunk-classification-rules.ts).
 4. Delete the handler and its entry in any channel list, the bridge and its type, and the web copy. The type checker then finds the callers left.
+
+### Code for older versions
+
+Hosts, desktops and phones update separately, so each accepts older ones: down to the minimums in [`protocol-version.ts`](../src/shared/remote-runtime/protocol/protocol-version.ts), which also says which release brought each protocol. New features do not raise the protocol. A host lists them as **capabilities**, and a client falls back on a host that lacks one.
+
+- For the fallback of a capability there is nothing to record: `pnpm compat:removable` works out from the release tags which ones every accepted host already has.
+- For a host that may lack an RPC method, check the failed call with `isMethodMissing(error, HOSTS_BEFORE.v1_4_61)` from [`hosts-before.ts`](../src/shared/older-versions/hosts-before.ts). Name the first stable tag that has the method (the next release, if none has it yet), and the newest one when a check serves several methods. If our own server can also refuse the call (a teammate's, or one it relays), it isn't about age: use `isRefusedByHost(error)`. `pnpm compat:removable` says which releases are due: delete one from the file, and the type checker lists every branch that can go. The [`method-missing`](../config/scripts/static-analysis/process-boundaries/check-method-missing-ratchet.mjs) check stops new hand-written checks.
+- To look up several names at once, try `pnpm compat:find v1.4 src/main/runtime/rpc "name: 'accounts.list'" "name: 'bots.roster'"`. It finds the first exact text match in local stable tags for that series. Check the registration and any gaps in the tags before choosing a release.
+- Everything else kept for older versions or older saved data gets a comment that says when it may go, such as `// COMPAT(<name>): older hosts do not send this; remove once hosts before v1.4.206 are refused.` or `revisit 2027-06-30`. The command can judge those two forms; it prints any other condition for you to judge. The [`compat-tag`](../config/scripts/static-analysis/process-boundaries/check-compat-tag-ratchet.mjs) check asks for it in a new file with `legacy` in its name.
+- `pnpm compat:removable v1.4.200` answers what could go if no older host than that were accepted. `pnpm compat:list <name>` finds every place with that tag.
 
 ### Adding an IPC channel
 

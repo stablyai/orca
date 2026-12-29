@@ -92,8 +92,11 @@ function changedWorktreePaths(
   if (!supportsWorktreeHeadIdentityRefresh(watch)) {
     return null
   }
-  // Like the head reader: only a `.git` common dir has a primary checkout.
-  return allCachedWorktreePaths(watch.headIdentityRefresh.cache, basename(watch.path) === '.git')
+  // Like the head reader: a primary checkout exists for `.git` or when an explicit checkout path was resolved.
+  const hasPrimary =
+    basename(watch.path) === '.git' ||
+    [...watch.repos.values()].some((config) => Boolean(config.primaryCheckoutPath))
+  return allCachedWorktreePaths(watch.headIdentityRefresh.cache, hasPrimary)
 }
 
 // Orca's own write and its echoes end in one listing; hold just its structure and the head moves that

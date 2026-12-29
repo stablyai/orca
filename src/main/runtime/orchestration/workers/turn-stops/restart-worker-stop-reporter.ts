@@ -23,6 +23,7 @@ import type { TerminalWorkerRestartResume } from '../restart-resume/terminal-wor
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
 export type RestartWorkerStopReporterHost = {
+  runtimeId: string
   launch: StructuredAgentSessionLaunchContinuationOnce
   messageWaiters: Pick<RuntimeMessageWaiters, 'onWaitEnded'>
   reportDeps: WorkerTurnStopReportDeps
@@ -30,6 +31,7 @@ export type RestartWorkerStopReporterHost = {
   getRestartResume(): Pick<TerminalWorkerRestartResume, 'settleStartup' | 'isResumingThisStart'>
   getTurnStops(): Pick<TerminalWorkerTurnStops, 'reportRestingPane' | 'backgroundWaits'>
   reportUnconfirmedStart(dispatchId: string): Promise<void>
+  observeAgentExit(paneKey: string): void
   notifyOffersChanged(): void
 }
 
@@ -104,9 +106,17 @@ export class RestartWorkerStopReporter {
         ReturnType<StructuredAgentSessionRestartResume['offeredCuts']>
       >()
       await reportWorkerStopsAcrossRestart({
+        runtimeId: this.host.runtimeId,
         db,
         reportDeps: this.host.reportDeps,
-        reportRestingPane: (paneKey) => this.host.getTurnStops().reportRestingPane(paneKey),
+        reportRestingPane: async (paneKey) => {
+          // An exit replayed before its terminal was restored reached no Dispatch.
+          if (await provenAgentExitThisStart(paneKey)) {
+            this.host.observeAgentExit(paneKey)
+            return
+          }
+          await this.host.getTurnStops().reportRestingPane(paneKey)
+        },
         reportUnconfirmedStart: (dispatchId) => this.host.reportUnconfirmedStart(dispatchId),
         armBackgroundWait: (dispatchId) =>
           this.host.getTurnStops().backgroundWaits.arm(
@@ -146,4 +156,13 @@ export class RestartWorkerStopReporter {
       console.warn('[orchestration] reporting workers stopped across a restart failed', error)
     }
   }
+}
+
+/** An unproven exit may be a Ctrl-Z, and reporting it would fail a live worker's Dispatch. */
+async function provenAgentExitThisStart(paneKey: string): Promise<boolean> {
+  const startedAt = Math.trunc(performance.timeOrigin)
+  return (
+    agentHookServer.isAgentExitProven(paneKey) &&
+    (await agentHookServer.checkAgentPresenceSince(paneKey, startedAt)) === 'exited'
+  )
 }

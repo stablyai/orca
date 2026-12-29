@@ -1,7 +1,7 @@
-import { getGitCurrentBranchNameStrict } from '../../../shared/git/refs/git-current-branch'
-import { getPublishTargetDisplayName } from '../../../shared/git/remotes/git-publish-target-status'
-import { canonicalHostedReviewBranchIdentity } from '../../../shared/worktree/hosted-review/hosted-review-links'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import { getGitCurrentBranchNameStrict } from '#shared/git/refs/git-current-branch'
+import { getPublishTargetDisplayName } from '#shared/git/remotes/git-publish-target-status'
+import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,

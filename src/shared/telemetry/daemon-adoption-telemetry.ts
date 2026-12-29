@@ -73,16 +73,20 @@ export function classifyDaemonSpawnerPath(
 
 export function classifyDaemonPtyCwd(cwd: string, homeDir: string): DaemonPtyCwdClass {
   const home = homeDir.replace(/\/+$/, '')
-  if (!home || !(cwd === home || cwd.startsWith(`${home}/`))) {
+  // Default macOS volumes are case-insensitive, so `~/documents` is the same TCC folder as `~/Documents`.
+  const rest =
+    home && cwd.slice(0, home.length).toLowerCase() === home.toLowerCase()
+      ? cwd.slice(home.length)
+      : null
+  if (rest === null || (rest !== '' && !rest.startsWith('/'))) {
     return 'outside-home'
   }
-  const topLevel = cwd.slice(home.length + 1).split('/')[0]
-  switch (topLevel) {
-    case 'Documents':
+  switch (rest.slice(1).split('/')[0].toLowerCase()) {
+    case 'documents':
       return 'documents'
-    case 'Desktop':
+    case 'desktop':
       return 'desktop'
-    case 'Downloads':
+    case 'downloads':
       return 'downloads'
     default:
       return 'other-home'

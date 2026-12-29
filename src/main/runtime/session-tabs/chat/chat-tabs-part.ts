@@ -223,7 +223,7 @@ export class ChatTabsPart implements ChatTabs {
     const { window, catalog } = this.deps
     const tabId = structuredAgentSessionHostTabId(sessionId)
     const notifier = window.windowNotifierFor(worktreeId)
-    notifier?.focusEditorTab?.(tabId, worktreeId, options)
+    notifier?.focusEditorTab(tabId, worktreeId, options)
     if (notifier && 'userInitiated' in options) {
       window.windowOwnership.focusSecondaryTabOwner(
         catalog.resolveWorkspaceIdentity(worktreeId),
@@ -289,7 +289,7 @@ export class ChatTabsPart implements ChatTabs {
   }
 
   private bots(): readonly Bot[] {
-    return this.deps.host.store?.getBots?.() ?? []
+    return this.deps.host.store?.getBots() ?? []
   }
 
   private retitleConversations(workspaceId: string, ids: ReadonlySet<string>): void {

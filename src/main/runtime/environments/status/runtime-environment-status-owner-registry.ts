@@ -1,14 +1,18 @@
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeHostStatusOwner } from '../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeHostStatusOwner } from '#shared/remote-runtime/host-status/runtime-host-status-owner'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from '../connections/runtime-environment-capability-evidence'
 import { createRuntimeEnvironmentStatusOwner } from './runtime-environment-status-owner'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
+import {
+  isRuntimeEnvironmentHeldAtLaunch,
+  isRuntimeEnvironmentManuallyDisconnected
+} from '../connectivity/runtime-environment-manual-disconnect'
 import type * as Transports from '../connections/runtime-environment-request-connections'
 import { noteRuntimeEnvironmentTransportPublished } from '../connections/runtime-environment-transport-publication'
 
@@ -62,15 +66,9 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
       const owner = createRuntimeEnvironmentStatusOwner(userDataPath, environment, {
         isReady: () => getRemoteRuntimeSharedControlDiagnostics(environment.id)?.state === 'ready',
         request: (signal) =>
-          sendRemoteRuntimeSharedControlRequest<RuntimeStatus>(
-            environment.id,
-            pairedConnection,
-            'status.get',
-            undefined,
-            15_000,
-            undefined,
-            signal
-          ),
+          sendRemoteRuntimeSharedControlRequest<
+            Extract<RpcResultByMethod['status.get'], RuntimeStatus>
+          >(environment.id, pairedConnection, 'status.get', undefined, 15_000, undefined, signal),
         establish: () => {
           ensureRemoteRuntimeSharedControlConnection(environment.id, pairedConnection)
           reconnectRemoteRuntimeSharedControlConnection(environment.id)
@@ -83,7 +81,7 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
       statusOwners.set(environment.id, cached)
       noteRuntimeEnvironmentTransportPublished(environment.id)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-        owner.dispose()
+        owner.dispose({ heldAtLaunch: isRuntimeEnvironmentHeldAtLaunch(environment.id) })
       }
     }
     return consume(environment, cached.owner)

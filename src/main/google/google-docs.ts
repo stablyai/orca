@@ -11,10 +11,11 @@ import { appendRequests } from './google-docs-markdown'
 import { createDocReplacementPreview } from './google-docs-replacement-preview'
 import { commentsInBudget, openComments } from './google-docs-comments'
 import {
+  bodyCommentTexts,
   documentTexts,
   DocumentSchema,
   findQuote,
-  quoteWithBreaks,
+  flatTabs,
   renderDocument,
   VERTICAL_TAB,
   type GoogleDocument
@@ -159,21 +160,27 @@ async function batchUpdate(
   )
 }
 
-/** Markdown added at the end of the doc's first tab, as a new paragraph. */
+/** Markdown added at the end of the linked tab, or the first tab for a document reference. */
 export async function appendDoc(
   api: GoogleApi,
   args: { ref: string; markdown: string }
 ): Promise<DocsWriteView> {
+  const linkedTab = URL.parse(args.ref.trim().replace(/[\t\r\n].*/s, ''))?.searchParams.get('tab')
+  // Like driveIdOf, stops at the end of an id pasted with the text after it.
+  const linkedTabId = /^[\w-]+(?:\.[\w-]+)*/.exec(linkedTab ?? '')?.[0]
   const doc = await getDocument(api, args.ref)
-  const first = doc.tabs[0]
-  const content = (first ? first.documentTab?.body : doc.body)?.content ?? []
+  const tab = linkedTabId
+    ? flatTabs(doc).find((entry) => entry.tabProperties?.tabId === linkedTabId)
+    : doc.tabs[0]
+  const content = (tab ? tab.documentTab?.body : doc.body)?.content ?? []
   const last = content.at(-1)
   // The body always ends with a newline; new text goes just before it.
   const endIndex = last?.endIndex ?? 2
   const hasContent = (last?.paragraph?.elements ?? []).some(
     (part) => !part.textRun || (part.textRun.content ?? '').trim().length > 0
   )
-  const tabId = first?.tabProperties?.tabId
+  // An unknown linked tab is still sent, so Google refuses it instead of the first tab taking the text.
+  const tabId = linkedTabId ?? tab?.tabProperties?.tabId
   const appended = await appendRequests(args.markdown, endIndex - 1, hasContent)
   const requests = appended.map((request) => withTab(request, tabId))
   if (requests.length === 0) {
@@ -225,8 +232,7 @@ export async function replaceInDoc(
     }
     const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
     const { count, found } = await preview.find(pair.old)
-    const withBreaks = quoteWithBreaks(pair.old)
-    const breaks = withBreaks !== pair.old && (await preview.find(withBreaks)).count > 0
+    const breaks = await preview.spansBreak(pair.old)
     if (breaks && (count === 0 || !args.all)) {
       problems.push(spansBreak)
     } else if (count === 0) {
@@ -289,8 +295,7 @@ export async function commentOnDoc(
     )
     return written(api, doc, 'Commented on the doc')
   }
-  const texts = documentTexts(doc).filter((text) => text.body)
-  const found = findQuote(texts, args.on)
+  const found = findQuote(bodyCommentTexts(doc), args.on)
   const [only] = found
   if (!only || found.length > 1) {
     throw new GoogleToolError(

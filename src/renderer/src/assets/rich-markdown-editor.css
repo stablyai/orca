@@ -581,6 +581,7 @@
 .rich-markdown-editor h6 {
   margin-top: 1.5em;
   margin-bottom: 0.5em;
+  scroll-margin-top: 12px;
   font-weight: 600;
   line-height: 1.3;
 }
@@ -943,6 +944,15 @@
   opacity: 1;
 }
 
+/* Size from the button so its hover border cannot shrink the hit area and toggle hover every frame. */
+.rich-markdown-table-axis-control::before {
+  inset: auto;
+  box-sizing: content-box;
+  width: inherit;
+  height: inherit;
+  padding: 8px;
+}
+
 .rich-markdown-table-axis-control::after {
   position: absolute;
   content: '';
@@ -1062,7 +1072,8 @@
   align-items: center;
   justify-content: center;
 }
-.rich-markdown-code-block-wrapper:hover .code-block-copy-btn {
+.rich-markdown-code-block-wrapper:hover .code-block-copy-btn,
+.rich-markdown-code-block-wrapper .code-block-copy-btn:focus-visible {
   opacity: 1;
 }
 .rich-markdown-code-block-wrapper .code-block-copy-btn:hover {

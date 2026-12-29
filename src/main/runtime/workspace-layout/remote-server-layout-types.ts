@@ -4,30 +4,27 @@ import type { ReadMovedDrafts } from './remote-server-moved-drafts'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type {
-  WindowWorkspaceRef,
-  WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { sameJson } from '../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { WindowWorkspaceRef, WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
   PublishedPaneTree,
   WorkspaceLayoutRecordChange
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import type {
   WorkspaceLayoutSnapshotEntry,
   WorkspaceLayoutStreamFrame
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type {
   LayoutApplyReply,
   LayoutCommand,
   LayoutCommandResult
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { GroupLayoutCommand } from '../window-ownership/window-group-commit'
 import type { WorkspaceTabOverviewEntry } from '../window-ownership/window-hidden-tabs-overview'
 

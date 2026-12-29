@@ -2,6 +2,11 @@
 // Read labels synchronously at the raising commit so alerts cannot outlive prompts; edge ids dedupe delivery and address retirement.
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
+  chatNotificationRequests,
+  type ThreadNotification
+} from '#shared/notifications/thread-snooze'
+import {
+  agentSessionAttentionAssistantMessage,
   agentSessionAttentionKey,
   agentSessionQuestionAttentionKey,
   agentSessionAttentionNews,
@@ -33,7 +38,7 @@ import {
   buildNotificationOptions,
   notificationNeedsSlackReplyCheck
 } from '../../../notifications/notification-options'
-import type { MobileNotificationDispatchEvent } from '../../push/notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { Bot } from '../../../../shared/bot-types'
@@ -51,6 +56,7 @@ export type BotGroupRoomOfSession = {
 }
 
 export type StructuredAttentionMobileDeliveryDeps = {
+  isFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
   readNotificationSettings: () => NotificationSettings | undefined
   /** In-memory metadata only: a lookup that could wait would let the alert outlive its prompt. */
   readWorkspaceLabels: (scope: AgentSessionExecutionLocation) => StructuredAttentionWorkspaceLabels
@@ -164,6 +170,26 @@ function tapDestination(
     : { worktreeId: scope.workspaceId, paneKey }
 }
 
+function chatThreadNotification(
+  edge: AgentSessionAttentionEdge,
+  summary: AgentSessionStatusSummary | undefined,
+  news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>,
+  readOrchestration: () => AgentStatusOrchestrationContext | undefined
+): ThreadNotification {
+  const requests = chatNotificationRequests(edge, summary)
+  return {
+    state: news.agentState,
+    outcome: news.outcome,
+    sentAt: summary?.personSentAt,
+    requests,
+    dispatch: requests?.length ? readOrchestration()?.dispatchId : undefined,
+    faultAt:
+      edge.type === 'completion'
+        ? (edge.completion.requestSettledAt ?? edge.completion.completedAt)
+        : undefined
+  }
+}
+
 export function createStructuredAttentionMobileDelivery(
   deps: StructuredAttentionMobileDeliveryDeps
 ): StructuredAttentionMobileDelivery {
@@ -185,24 +211,38 @@ export function createStructuredAttentionMobileDelivery(
       const paneKey = chatPaneKey(sessionId)
       const readOrchestration = () => deps.readOrchestration(paneKey)
       if (
+        deps.isFinishSnoozed?.(
+          paneKey,
+          chatThreadNotification(edge, summary, news, readOrchestration)
+        )
+      ) {
+        return
+      }
+      const groupRoom = readBotGroupRoomSafe(deps, sessionId)
+      const roomWorkspaceId = groupRoom && folderWorkspaceKey(groupRoom.group.folderWorkspaceId)
+      if (
         deps.isMuted(scope, news) ||
+        // A member's news belongs to its room, whose own mute silences it too.
+        (roomWorkspaceId && deps.isMuted({ ...scope, workspaceId: roomWorkspaceId }, news)) ||
         isCoordinatorOnlyChatNews(edge, news.agentState, readOrchestration)
       ) {
         return
       }
-      // Read once and reuse for both the bot-spawned guard and phone tap navigation.
-      const groupRoom = readBotGroupRoomSafe(deps, sessionId)
       const isBotSession =
         groupRoom !== null ||
         isBotGroupMemberSession(sessionId) ||
         deps.isBotHome?.(scope.workspaceId) === true
+      const lastAssistantMessage = agentSessionAttentionAssistantMessage(
+        edge,
+        summary?.lastAssistantMessage
+      )
       if (
         isBotSession &&
         edge.type === 'completion' &&
         news.agentState === 'done' &&
         news.outcome === 'success' &&
-        summary?.lastAssistantMessage &&
-        isQuietBotResult(summary.lastAssistantMessage)
+        lastAssistantMessage &&
+        isQuietBotResult(lastAssistantMessage)
       ) {
         return
       }
@@ -235,9 +275,7 @@ export function createStructuredAttentionMobileDelivery(
         ...(!questionId && news.agentState === 'blocked'
           ? agentSessionPendingQuestionFields(summary)
           : {}),
-        ...(summary?.lastAssistantMessage
-          ? { agentLastAssistantMessage: summary.lastAssistantMessage }
-          : {}),
+        ...(lastAssistantMessage ? { agentLastAssistantMessage: lastAssistantMessage } : {}),
         ...(isBotSession ? { agentBotSession: true as const } : {})
       }
       const { title, body } = questionId

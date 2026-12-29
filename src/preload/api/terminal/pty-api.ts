@@ -1,3 +1,4 @@
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -110,6 +111,7 @@ export type PtyApi = PtyPaneAttachApi &
         snapshotKittyKeyboardFlags?: number
         snapshotTerminalOwner?: 'shell'
         snapshotSeq?: number
+        earlyOutput?: EarlyAttachOutput
         isReattach?: boolean
         isAlternateScreen?: boolean
         replay?: string
@@ -183,6 +185,8 @@ export type PtyApi = PtyPaneAttachApi &
     rendererDispatcherReady: () => void
     setActiveRendererPty: (id: string, active: boolean) => void
     setRendererPtyVisible: (id: string, visible: boolean) => void
+    /** The user opened a pane that is still attaching: its history no longer waits behind hidden ones. */
+    prioritizeRestore: (id: string) => void
     /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot or mounted tail. */
     setHiddenRendererPty: (
       id: string,

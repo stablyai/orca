@@ -15,6 +15,7 @@ import { TerminalMailDelivery } from './terminal-mail-delivery'
 import { OrchestrationMailboxPointerDelivery } from './terminal-pointer/mailbox-pointer-delivery'
 import type { OrchestrationMailboxPointerSubmitTarget } from './terminal-pointer/mailbox-pointer-submit'
 import { pointerTerminalAccess } from './terminal-pointer/pointer-terminal-access'
+import { agentOrcaCli } from '../workers/launch/orchestration-cli-command'
 
 /** The controllers behind `AgentMailPart`: one mailbox can be a terminal's or a chat's, so each lane asks the other. */
 export function createAgentMailControls(
@@ -49,7 +50,8 @@ export function createAgentMailControls(
     isAgentSettledForDelivery: (ptyId, reserved) => terminalMail.checkSettled(ptyId, reserved),
     isPtyAwaitingUserInput: (ptyId) => input.terminalInputHolds.isAwaitingUserInput(ptyId),
     getMessageWaiters: (mailbox) => input.messageWaiters.get(mailbox),
-    getCliCommand: (handle) => orchestration.getTerminalOrchestrationCliTarget(handle).cliCommand,
+    getCliCommand: (handle) =>
+      agentOrcaCli(orchestration.getTerminalOrchestrationCliTarget(handle)),
     resolveSubmitTarget: submitTarget,
     isLeafPtyProvenAbsent: (ptyId) => records.leafPtyAbsence.isProvenAbsent(ptyId),
     redriveMailbox: deliver,

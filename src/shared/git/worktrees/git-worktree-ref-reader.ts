@@ -13,9 +13,9 @@ export const COMMIT_ID_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i
 export const UNRESOLVED_HEAD_REF = 'ref: refs/heads/.invalid'
 
 export type AdminRefReadResult =
-  | { kind: 'missing' }
+  | { kind: 'missing'; directory?: true }
   | { kind: 'value'; value: string }
-  | { kind: 'unresolved' }
+  | { kind: 'unresolved'; invalidEncoding?: true }
 
 function decodeStrictUtf8(bytes: Uint8Array): string | null {
   try {
@@ -109,11 +109,17 @@ export async function runBoundedWhile<T>(
   }
 }
 
+type OperationMarker =
+  | 'rebase-merge/head-name'
+  | 'rebase-merge/update-refs'
+  | 'rebase-apply/head-name'
+  | 'BISECT_START'
+
 async function readBoundedRefContent(
   filePath: string,
   extraFlags: number,
   signal?: AbortSignal,
-  reservationLimit?: number
+  marker?: OperationMarker
 ): Promise<AdminRefReadResult> {
   signal?.throwIfAborted()
   const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | extraFlags
@@ -128,9 +134,10 @@ async function readBoundedRefContent(
   try {
     const info = await waitForPromiseWithSignal(handle.stat(), signal)
     if (info.isDirectory()) {
-      return { kind: 'missing' }
+      return { kind: 'missing', directory: true }
     }
-    if (!info.isFile() || info.size > (reservationLimit ?? MAX_REF_FILE_BYTES)) {
+    const limit = marker === 'rebase-merge/update-refs' ? MAX_UPDATE_REFS_BYTES : MAX_REF_FILE_BYTES
+    if (!info.isFile() || info.size > limit) {
       return { kind: 'unresolved' }
     }
     const bytes = Buffer.allocUnsafe(info.size + 1)
@@ -141,15 +148,18 @@ async function readBoundedRefContent(
         handle.read(bytes, total, bytes.length - total, null),
         signal
       )
-      total += bytesRead
-      if (total > info.size || (!bytesRead && total < info.size)) {
-        return { kind: 'unresolved' }
+      if (!bytesRead) {
+        break
       }
-    } while (total < info.size)
+      total += bytesRead
+    } while (total < (marker ? bytes.length : info.size))
+    if (total !== info.size) {
+      return { kind: 'unresolved' }
+    }
     const text = decodeStrictUtf8(bytes.subarray(0, total))
     return text === null
-      ? { kind: 'unresolved' }
-      : { kind: 'value', value: reservationLimit ? text : normalizeGitHeadText(text) }
+      ? { kind: 'unresolved', invalidEncoding: true }
+      : { kind: 'value', value: marker ? text : normalizeGitHeadText(text) }
   } finally {
     await handle.close()
   }
@@ -173,7 +183,10 @@ async function readAdminRefLink(
   }
   const target = decodeStrictUtf8(rawTarget)
   if (target === null) {
-    return { kind: 'unresolved' }
+    const bytes = rawTarget.toString('latin1')
+    return bytes.startsWith('refs/') && isSafeRelativeRefPath(bytes)
+      ? { kind: 'unresolved', invalidEncoding: true }
+      : { kind: 'unresolved' }
   }
   const normalized = process.platform === 'win32' ? target.replaceAll('\\', '/') : target
   return normalized.startsWith('refs/')
@@ -194,7 +207,7 @@ export async function readAdminRefFile(
         return await readAdminRefLink(filePath, signal)
       }
       if (entry.isDirectory()) {
-        return { kind: 'missing' }
+        return { kind: 'missing', directory: true }
       }
       if (!entry.isFile()) {
         return { kind: 'unresolved' }
@@ -208,7 +221,10 @@ export async function readAdminRefFile(
     try {
       return await readBoundedRefContent(filePath, 0, signal)
     } catch (error) {
-      if (isDefinitiveAbsence(error) || getFsErrorCode(error) === 'EISDIR') {
+      if (getFsErrorCode(error) === 'EISDIR') {
+        return { kind: 'missing', directory: true }
+      }
+      if (isDefinitiveAbsence(error)) {
         return { kind: 'missing' }
       }
       throw error
@@ -221,23 +237,28 @@ export async function readAdminRefFile(
     if (code === 'ELOOP' || code === 'EMLINK') {
       return readAdminRefLink(filePath, signal)
     }
-    if (code === 'EISDIR' || isDefinitiveAbsence(error)) {
+    if (code === 'EISDIR') {
+      return { kind: 'missing', directory: true }
+    }
+    if (isDefinitiveAbsence(error)) {
       return { kind: 'missing' }
     }
     throw error
   }
 }
 
-async function readReservation(
-  file: string,
-  limit: number,
+export async function readGitOperationMarker(
+  gitDir: string,
+  marker: OperationMarker,
   signal?: AbortSignal
 ): Promise<string | null> {
+  signal?.throwIfAborted()
+  const file = path.join(gitDir, marker)
   try {
     if (!NO_FOLLOW_FLAG && !(await waitForPromiseWithSignal(lstat(file), signal)).isFile()) {
       throw new Error('Expected a regular file for a worktree reservation.')
     }
-    const result = await readBoundedRefContent(file, NO_FOLLOW_FLAG ?? 0, signal, limit)
+    const result = await readBoundedRefContent(file, NO_FOLLOW_FLAG ?? 0, signal, marker)
     if (result.kind !== 'value') {
       throw new Error('Cannot verify worktree operation reservations.')
     }
@@ -300,18 +321,12 @@ export async function isBranchReservedInGitDirEntries(
   if (!hasRebaseMerge && !hasRebaseApply && !hasBisectStart) {
     return false
   }
-  const readIf = (present: boolean, ...parts: string[]) =>
-    present
-      ? readReservation(
-          path.join(gitDir, ...parts),
-          parts.at(-1) === 'update-refs' ? MAX_UPDATE_REFS_BYTES : MAX_REF_FILE_BYTES,
-          signal
-        )
-      : Promise.resolve(null)
+  const readIf = (present: boolean, marker: OperationMarker) =>
+    present ? readGitOperationMarker(gitDir, marker, signal) : null
   const [rebaseMerge, updateRefs, rebaseApply, bisect] = await Promise.all([
-    readIf(hasRebaseMerge, 'rebase-merge', 'head-name'),
-    readIf(hasRebaseMerge, 'rebase-merge', 'update-refs'),
-    readIf(hasRebaseApply, 'rebase-apply', 'head-name'),
+    readIf(hasRebaseMerge, 'rebase-merge/head-name'),
+    readIf(hasRebaseMerge, 'rebase-merge/update-refs'),
+    readIf(hasRebaseApply, 'rebase-apply/head-name'),
     readIf(hasBisectStart, 'BISECT_START')
   ])
   const reserved = updateRefsReserveAnyBranch(updateRefs, branchNames, foldBranch)

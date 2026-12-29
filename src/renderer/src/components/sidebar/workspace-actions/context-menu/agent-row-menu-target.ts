@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { captureThreadMenuTarget } from '../../threads/unified/thread-menu-target'
 import type { AppState } from '@/store/types'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { TabReference } from '@/components/tab-bar/pane-actions/tab-reference'
@@ -12,9 +13,8 @@ export type AgentRowMenuTarget = {
   event: Event
   element: HTMLElement
   agent: DashboardAgentRow
+  thread: ReturnType<typeof captureThreadMenuTarget>
   open: () => void
-  /** Only from a row that shows no Dismiss button of its own. */
-  dismiss?: () => void
 }
 
 export const AgentRowMenuTargetContext = createContext<
@@ -25,8 +25,7 @@ export const AgentRowMenuTargetContext = createContext<
 export function useAgentRowMenuTrigger(
   agent: DashboardAgentRow,
   open: () => void,
-  sendTargetStatus: string | undefined,
-  dismiss?: () => void
+  sendTargetStatus: string | undefined
 ): React.HTMLAttributes<HTMLElement> | undefined {
   const report = useContext(AgentRowMenuTargetContext)
   if (!report || sendTargetStatus !== undefined) {
@@ -41,7 +40,13 @@ export function useAgentRowMenuTrigger(
       }
     },
     onContextMenu: (event) =>
-      report({ event: event.nativeEvent, element: event.currentTarget, agent, open, dismiss })
+      report({
+        event: event.nativeEvent,
+        element: event.currentTarget,
+        agent,
+        thread: captureThreadMenuTarget(agent.paneKey),
+        open
+      })
   }
 }
 

@@ -1,4 +1,4 @@
-import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentSessionHost } from './structured-agent-session-host'
 
 type AccountSwitchHost = Pick<

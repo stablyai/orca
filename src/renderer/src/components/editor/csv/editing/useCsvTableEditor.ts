@@ -133,7 +133,9 @@ export function useCsvTableEditor({
       let source = typed
       if (mutation) {
         const next =
-          typed === document.source ? document : parseCsvTextDocument(typed, document.delimiter)
+          typed === document.source
+            ? document
+            : parseCsvTextDocument(typed, document.delimiter, document.filePath)
         source = mutateCsvTextDocument(next, mutation)
       }
       if (source !== document.source) {
@@ -194,6 +196,7 @@ export function useCsvTableEditor({
       return
     }
     setSelected(moveCsvSelection(null, row, column, false))
+    setFocusVersion((previous) => previous + 1)
     setCellEditing({
       position: { row, column },
       sourceRow,
@@ -213,7 +216,12 @@ export function useCsvTableEditor({
     apply: (edits) => apply({ kind: 'cells', edits })
   })
   const { saving, save } = useCsvTableSave({ onSave, commitSource: update, fail })
-  const clear = (): void => pasteText('')
+  const clear = (): void => {
+    // The grid keeps focus until the edited cell scrolls in and mounts its input.
+    if (!editingRef.current) {
+      pasteText('')
+    }
+  }
   const interaction: CsvGridInteraction | undefined = onContentChange
     ? {
         selection,
@@ -234,7 +242,10 @@ export function useCsvTableEditor({
           )
         },
         commit,
-        save: () => void save(),
+        save: () => {
+          void save()
+          return editingRef.current === null
+        },
         cancel: () => {
           const previous = editingRef.current
           setCellEditing(null)
@@ -243,7 +254,7 @@ export function useCsvTableEditor({
           }
           setError(null)
         },
-        keyDown: (event) =>
+        keyDown: (event, scrollToTop) =>
           csvGridKeyDown(event, {
             selection,
             columns,
@@ -254,6 +265,7 @@ export function useCsvTableEditor({
             edit,
             clear,
             select,
+            scrollToTop,
             cancel: () => {
               setSelected(null)
               setCellEditing(null)

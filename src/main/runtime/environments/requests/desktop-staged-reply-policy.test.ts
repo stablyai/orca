@@ -6,7 +6,10 @@ import {
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
-import type { SharedControlRawRequest } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
+import type {
+  SharedControlRawRequest,
+  SharedControlRequestHandler
+} from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as staged from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
@@ -29,11 +32,13 @@ vi.mock('#shared/remote-runtime/requests/remote-runtime-request-own-socket', () 
 
 import {
   desktopDedicatedCapabilitiesForMethod,
-  handleDesktopSharedControlRequest,
+  createDesktopSharedControlRequestHandler,
   sendDesktopOneShotRequest
 } from './desktop-staged-reply-policy'
 
 const META = { runtimeId: 'rt-1' }
+const handleDesktopSharedControlRequest: SharedControlRequestHandler = (...args) =>
+  createDesktopSharedControlRequestHandler()(...args)
 const CONN: PairedRuntimeConnection = {
   endpoint: 'ws://127.0.0.1:1',
   hostPublicKeyB64: 'pk',
@@ -116,7 +121,7 @@ afterEach(() => {
 })
 
 describe('desktop staged reply policy', () => {
-  it('scopes rpc.staged-reply.v1 strictly to owner show/list dedicated sockets and never mixed sockets', () => {
+  it('keeps rpc.staged-reply.v1 off unrelated dedicated and mixed sockets', () => {
     expect(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
       staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
     )
@@ -133,7 +138,7 @@ describe('desktop staged reply policy', () => {
     expect(policy.clientCapabilities).not.toContain(
       staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
     )
-    expect(policy.handleRequest).toBe(handleDesktopSharedControlRequest)
+    expect(policy.handleRequest).toBeTypeOf('function')
   })
 
   it('keeps small <= 4 MiB calls at 0 extra RPCs and records no staged telemetry', async () => {
@@ -231,6 +236,35 @@ describe('desktop staged reply policy', () => {
     expect(telemetryMocks.recordRemoteOutcome).toHaveBeenCalledWith('bot_item_staged_reply_ok')
   })
 
+  it.each(['shared', 'dedicated'])(
+    'reads a large session list over %s control up to its cap without recording a bot item',
+    async (route) => {
+      const list = {
+        sessions: [{ sessionId: 's1', title: makeLargePayload(5 * 1024 * 1024).text }]
+      }
+      const server = createRealStagingServer(() => list)
+      const method = 'aiVault.listSessions'
+      const params = { unlimited: true }
+      const raw = makeRaw((m, p, _t, env) => server.dispatch(m, p, env))
+      socketMocks.sendOnSocket.mockImplementation((_conn, m, p, _t, env, _v, _s, caps) =>
+        server.dispatch(m, p, env, caps)
+      )
+
+      const request = () =>
+        route === 'shared'
+          ? handleDesktopSharedControlRequest(raw, () => () => {}, method, params, 15_000)
+          : sendDesktopOneShotRequest(CONN, { method, params, timeoutMs: 15_000 })
+
+      expect(await request()).toMatchObject({ ok: true, result: list })
+
+      list.sessions[0]!.title = makeLargePayload(7 * 1024 * 1024).text
+      server.calls.length = 0
+      expect(await request()).toMatchObject({ ok: false, error: { code: 'reply_too_large' } })
+      expect(server.calls).toHaveLength(1)
+      expect(telemetryMocks.recordRemoteOutcome).not.toHaveBeenCalled()
+    }
+  )
+
   it.each(['dedicated', 'one-link'])('counts a %s capacity refusal exactly once', async (route) => {
     const refusal = errorResponse('r', META, 'reply_too_large', 'Too large')
     if (route === 'one-link') {
@@ -311,6 +345,40 @@ describe('desktop staged reply policy', () => {
     expect(methods).toEqual([staged.RUNTIME_RPC_CALL_IN_PARTS_METHOD, 'bots.items.owner.show'])
     expect(onDispatched).toHaveBeenCalledTimes(1)
     expect(telemetryMocks.recordRemoteOutcome).not.toHaveBeenCalled()
+  })
+
+  it('remembers a wrapper refusal only until the socket is replaced', async () => {
+    const handle = createDesktopSharedControlRequestHandler()
+    const methods: string[] = []
+    let socket = 1
+    const raw = makeRaw(async (method, _p, _t, _e, _s, send) => {
+      methods.push(method)
+      send?.beforeSend?.()
+      return socket === 1 && method === 'rpc.callInParts'
+        ? errorResponse('r', META, 'method_not_found', 'Unknown method: rpc.callInParts')
+        : successResponse('r', META, {})
+    })
+    const captureSocket = () => {
+      const captured = socket
+      return () => {
+        if (captured !== socket) {
+          throw new Error('socket changed')
+        }
+      }
+    }
+    const show = () => handle(raw, captureSocket, 'bots.items.owner.show', {}, 15_000)
+    await show()
+    await show()
+    socket = 2
+    await show()
+    await show()
+    expect(methods).toEqual([
+      'rpc.callInParts',
+      'bots.items.owner.show',
+      'bots.items.owner.show',
+      'rpc.callInParts',
+      'rpc.callInParts'
+    ])
   })
 
   it('never retries an inner denial or size refusal', async () => {

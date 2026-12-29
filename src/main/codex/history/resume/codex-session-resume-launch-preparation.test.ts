@@ -2,8 +2,8 @@ import { link, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
 import * as writerLocks from '../shared-store/codex-thread-writer-locks'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../pty/host-env/codex-home'
@@ -127,7 +127,6 @@ describe('R1490 real-start Codex resume routing', () => {
     expect(await readFile(rolloutB, 'utf8')).toBe(ROLLOUT_BYTES)
     expect(
       resolveCodexPaneLaunchAccount({
-        pinnedByResume: true,
         launchCodexHomePath: env.homeB,
         systemCodexHomePath: env.systemHome,
         settings: env.getSettings(),

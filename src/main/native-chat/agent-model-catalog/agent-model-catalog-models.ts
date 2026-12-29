@@ -1,4 +1,5 @@
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { qoderCnModelKey } from '#shared/agent-session/options/model-catalog/qoder-cn-model-key'
 import { structuredModelEfforts } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type {
   AgentModelCatalogListing,
@@ -68,6 +69,22 @@ function lookupListedModel(listing: AgentModelCatalogListing | null) {
   }
 }
 
+/** Gives each model Qoder CN's command lists by name the key its chats list it under. */
+export function withQoderCnChatKeys(
+  discovered: AgentModelCatalogListing,
+  live: AgentModelCatalogListing
+): AgentModelCatalogListing {
+  const listedIds = new Set(discovered.models.map(({ id }) => id))
+  const chatIds = new Set(live.models.map(({ id }) => id))
+  return {
+    ...discovered,
+    models: discovered.models.map((row) => {
+      const key = chatIds.has(row.id) ? null : qoderCnModelKey(row.id, live.models)
+      return key && !listedIds.has(key) ? { ...row, id: key } : row
+    })
+  }
+}
+
 /** Newer listings own menus; configured facts then discovery/live determine defaults. */
 export function mergedAgentModelCatalogModels(
   discovered: AgentModelCatalogListing | null,
@@ -97,7 +114,8 @@ export function mergedAgentModelCatalogModels(
     const {
       efforts: keptEfforts,
       effortsKnown,
-      chatEfforts
+      chatEfforts,
+      ultracodeAtAnyLevel
     } = modelSpecificEfforts
       ? model.effortsKnown === false && olderModel
         ? olderModel
@@ -122,11 +140,16 @@ export function mergedAgentModelCatalogModels(
       declaredDefaultEffort: _declaration,
       effortsKnown: _known,
       chatEfforts: _newerChatEfforts,
+      ultracodeAtAnyLevel: _newerUltracode,
       ...rest
     } = model
     return {
       ...rest,
-      ...(chatEfforts && efforts === keptEfforts ? { chatEfforts } : {}),
+      // A running chat's rows cannot say this; only the listing knows the CLI.
+      ...(listed?.terminalIgnoresEffort ? { terminalIgnoresEffort: true as const } : {}),
+      ...(chatEfforts && efforts === keptEfforts
+        ? { chatEfforts, ...(ultracodeAtAnyLevel ? { ultracodeAtAnyLevel } : {}) }
+        : {}),
       // Efforts stay unknown only when neither listing knows this model's menu.
       ...(effortsKnown === false ? { effortsKnown } : {}),
       // Without discovery/configuration, live flags are the only available default evidence.

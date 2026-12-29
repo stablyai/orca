@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
 /** A fingerprinted byte window: the file's first bytes, or the bytes just before the offset. */
