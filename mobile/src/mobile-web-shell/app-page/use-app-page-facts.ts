@@ -63,7 +63,11 @@ function appSentWorkspace(sent: SentWorkspace): SentWorkspace {
       state.kind === 'failed'
         ? { ...state, message: state.message.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS) }
         : state.kind === 'ready'
-          ? { ...state, warning: clipped(state.warning) }
+          ? {
+              ...state,
+              name: state.name.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS),
+              warning: clipped(state.warning)
+            }
           : state
   }
 }
