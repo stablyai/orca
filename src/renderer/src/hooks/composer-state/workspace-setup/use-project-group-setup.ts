@@ -88,10 +88,14 @@ export function useProjectGroupSetup(
     ...derived,
     support,
     commitHooks: (result: GroupHookCheckResult) => {
-      // Another group selected by now keeps its own answer; coming back checks again.
-      if (context && selectedContext.current === context) {
-        setInspection({ context, result })
+      if (!context) {
+        return
       }
+      // Only the answer of another group selected by now stays; one left from before must not block this.
+      const selected = selectedContext.current
+      setInspection((stored) =>
+        selected !== context && stored?.context === selected ? stored : { context, result }
+      )
     },
     decision,
     setDecision,
