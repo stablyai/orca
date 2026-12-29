@@ -8,7 +8,10 @@ import {
   useState
 } from 'react'
 import type { ExtraProps } from 'react-markdown'
-import { useLocalImageSrcResult } from '@/components/editor/document-images/useLocalImageSrc'
+import {
+  isExternalUrl,
+  useLocalImageSrcResult
+} from '@/components/editor/document-images/useLocalImageSrc'
 import {
   reservedImageBoxStyle,
   type ImageBox
@@ -22,6 +25,7 @@ const imageSizes = new Map<string, ImageBox & { inTable: boolean }>()
 
 export type MarkdownPreviewImageContextValue = {
   imageContext: MarkdownCarouselImageContext
+  scrollCacheKey?: string
   onModifierClick?: (event: React.MouseEvent<HTMLImageElement>, src?: string) => boolean
 }
 
@@ -43,25 +47,23 @@ export function MarkdownPreviewImage({
   onSourceFailed,
   ...props
 }: React.ComponentProps<'img'> & ExtraProps & { onSourceFailed?: () => void }): React.JSX.Element {
-  const { imageContext, onModifierClick } = useContext(MarkdownPreviewImageContext)
+  const { imageContext, scrollCacheKey, onModifierClick } = useContext(MarkdownPreviewImageContext)
   // Why: preview images come from document text, so main limits them to the document's roots.
-  const {
-    src: resolvedSrc,
-    cacheKey,
-    status
-  } = useLocalImageSrcResult(
+  const { src: resolvedSrc, status } = useLocalImageSrcResult(
     src,
     imageContext.filePath,
     undefined,
     imageContext.runtimeContext,
     documentResourceAccess(imageContext.filePath)
   )
-  // The same picture can have another size elsewhere in the document; without a position they would share one.
+  // The first layout needs the saved size before the runtime owner (and image cache key) resolves.
   const sourceOffset = node?.position?.start.offset
   const sizeKey =
-    cacheKey && sourceOffset !== undefined ? `${cacheKey}\0${sourceOffset}` : undefined
-  // A failed IPC read never gives the image a src that could fire onError.
-  const sourceFailed = Boolean(src) && status === 'failed'
+    scrollCacheKey && sourceOffset !== undefined && src && !isExternalUrl(src)
+      ? `${scrollCacheKey}\0${sourceOffset}\0${src}`
+      : undefined
+  const waitingForOwner = sizeKey !== undefined && imageContext.runtimeContext === null
+  const sourceFailed = Boolean(src) && status === 'failed' && !waitingForOwner
   const releaseFailedSource = useEffectEvent(() => {
     if (sizeKey) {
       imageSizes.delete(sizeKey)
