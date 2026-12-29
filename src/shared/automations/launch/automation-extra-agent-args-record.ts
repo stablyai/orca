@@ -1,3 +1,4 @@
+import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { automationCanonicalLaunchSetup } from './automation-canonical-launch-setup'
 import { automationLaunchInputs } from './automation-launch-choices'
 import type { Automation } from '../automation-definition'
@@ -31,6 +32,9 @@ export function assertAutomationExtraAgentArgs(
     | 'launchSetup'
   >
 ): void {
+  if (!isTuiAgent(automation.agentId)) {
+    return
+  }
   const setup = automationCanonicalLaunchSetup(automation)
   const views = automationLaunchInputs(automation.agentId, setup)
   const consumed =

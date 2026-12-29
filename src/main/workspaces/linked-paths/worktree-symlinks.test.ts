@@ -102,6 +102,26 @@ describe('createWorktreeCopiedPaths', () => {
     writeFileSync(join(worktree, '.env'), 'SECRET=2\n')
     expect(readFileSync(join(primary, '.env.shared'), 'utf8')).toBe('SECRET=1\n')
   })
+
+  posixIt('points package links in a copied folder at the worktree, not the primary', async () => {
+    worktree = join(root, 'workspaces', 'feature')
+    for (const checkout of [primary, worktree]) {
+      mkdirSync(join(checkout, 'packages', 'ui'), { recursive: true })
+      writeFileSync(join(checkout, 'packages', 'ui', 'index.js'), 'original\n')
+    }
+    mkdirSync(join(root, 'sibling'))
+    mkdirSync(join(primary, 'node_modules'))
+    symlinkSync('../packages/ui', join(primary, 'node_modules', 'ui'))
+    symlinkSync('../../sibling', join(primary, 'node_modules', 'sibling'))
+
+    await createWorktreeCopiedPaths(primary, worktree, ['node_modules'], { platform: 'linux' })
+
+    writeFileSync(join(worktree, 'node_modules', 'ui', 'index.js'), 'edited\n')
+    expect(readFileSync(join(worktree, 'packages', 'ui', 'index.js'), 'utf8')).toBe('edited\n')
+    expect(readFileSync(join(primary, 'packages', 'ui', 'index.js'), 'utf8')).toBe('original\n')
+    // A project outside the repository has no copy in the worktree.
+    expect(statSync(join(worktree, 'node_modules', 'sibling')).isDirectory()).toBe(true)
+  })
 })
 
 describe('removeWorktreeSymlinks', () => {

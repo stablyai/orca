@@ -1,7 +1,6 @@
 import React from 'react'
 import { Minus, Plus, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
@@ -28,6 +27,7 @@ import type {
   RenderableSubmoduleListItem
 } from './submodule-expansion'
 import type { SourceControlRowOpenEvent } from './split-open'
+import { useRowActionFocusReturn } from './use-row-action-focus-return'
 
 const SECTION_LABELS: Record<SourceControlDisplaySectionArea, { key: string; fallback: string }> = {
   staged: {
@@ -94,6 +94,11 @@ export function SourceControlUncommittedSections(props: {
 }): React.JSX.Element {
   const embedded = useIsSourceControlCard()
   const t = useTranslate()
+  const rememberRowAction = useRowActionFocusReturn(
+    props.currentWorktreeId,
+    props.fileListScrollElement,
+    props.displaySections
+  )
   return (
     <>
       {props.displaySections.map((section) => {
@@ -111,7 +116,7 @@ export function SourceControlUncommittedSections(props: {
         const sectionLabel = id === 'conflicts' ? CONFLICTS_SECTION_LABEL : SECTION_LABELS[area]
         const sectionViewAction = getSourceControlSectionViewAction(actionSection)
         return (
-          <div key={id}>
+          <div key={id} data-source-control-section={id} onClickCapture={rememberRowAction}>
             <SectionHeader
               label={t(sectionLabel.key, sectionLabel.fallback)}
               count={items.length}
@@ -184,7 +189,7 @@ export function SourceControlUncommittedSections(props: {
                 </div>
               }
             />
-            <Collapse open={!isCollapsed}>
+            {!isCollapsed && (
               <div className={embedded ? 'py-px' : undefined}>
                 <SourceControlSectionFileList
                   treeRows={props.visibleTreeRowsBySection[id] ?? []}
@@ -217,7 +222,7 @@ export function SourceControlUncommittedSections(props: {
                   workingTreeAbsentPaths={props.workingTreeAbsentPaths}
                 />
               </div>
-            </Collapse>
+            )}
           </div>
         )
       })}

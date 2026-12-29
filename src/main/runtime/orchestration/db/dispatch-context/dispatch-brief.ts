@@ -1,5 +1,12 @@
 import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchBriefContext, DispatchBriefRowFields } from './dispatch-brief-record'
+import {
+  distinctAskers,
+  OWNER_ACTS_FOR,
+  type BotRequestAsker
+} from '#shared/bots/access/bot-acts-for'
+import { stampedActsFor } from '../../../../bots/access/bot-stamped-askers'
+import { STRUCTURED_WORKER_INCARNATION_PREFIX } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type { DispatchBriefContext, DispatchBriefRowFields }
@@ -71,10 +78,50 @@ export class DispatchBriefStore extends OrchestrationStore {
         this.orchestration.dispatches.getDispatchContextById(dispatchId)?.brief_context
       )
       const merged: DispatchBriefContext = { ...existing, ...context }
-      this.db
-        .prepare('UPDATE dispatch_contexts SET brief_context = ? WHERE id = ?')
-        .run(JSON.stringify(merged), dispatchId)
+      this.updateDispatch(dispatchId, 'brief_context', merged)
     })
+  }
+
+  /** Adds people to whom a running Dispatch acts for; no stamp is the owner's. Nobody ever leaves one. */
+  joinDispatchActsFor(dispatchId: string, people: readonly BotRequestAsker[]): void {
+    this.orchestration.withoutWorkerStatusNotice(() => {
+      const dispatch = this.orchestration.dispatches.getDispatchContextById(dispatchId)
+      if (dispatch?.status !== 'pending' && dispatch?.status !== 'dispatched') {
+        return
+      }
+      const now = dispatch.acts_for ? stampedActsFor(dispatch.acts_for) : OWNER_ACTS_FOR
+      this.updateDispatch(dispatchId, 'acts_for', distinctAskers([...now, ...people]))
+    })
+  }
+
+  /** Whom the newest Dispatch of a chat started as a worker acts for (`acts_for`), by the chat's root;
+   *  null for any other chat, one that was only handed a task included. */
+  workerChatStamp(root: string): string | null {
+    const worker = `assignee_orca_session_id = ?1
+      AND process_incarnation = '${STRUCTURED_WORKER_INCARNATION_PREFIX}' || ?1`
+    return this.readText('acts_for', worker, root)
+  }
+
+  /** The Dispatch Orca recorded a mail from. */
+  dispatchThatMailed(messageId: string): string | null {
+    const recorded = 'SELECT dispatch_id FROM message_dispatch_provenance WHERE message_id = ?1'
+    return this.readText('id', `id = (${recorded})`, messageId)
+  }
+
+  private readText(column: 'id' | 'brief_fetched_at' | 'acts_for', where: string, value: string) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT of one nullable TEXT column.
+    const row = this.db
+      .prepare(
+        `SELECT ${column} AS value FROM dispatch_contexts WHERE ${where} ORDER BY rowid DESC LIMIT 1`
+      )
+      .get(value) as { value: string | null } | undefined
+    return row?.value ?? null
+  }
+
+  private updateDispatch(id: string, column: 'brief_context' | 'acts_for', value: unknown): void {
+    this.db
+      .prepare(`UPDATE dispatch_contexts SET ${column} = ? WHERE id = ?`)
+      .run(JSON.stringify(value), id)
   }
 
   recordDispatchBriefFetched(dispatchId: string, at?: string): string {
@@ -86,11 +133,7 @@ export class DispatchBriefStore extends OrchestrationStore {
         )
         .run(timestamp, dispatchId)
     })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT of brief_fetched_at returns that single nullable TEXT column.
-    const row = this.db
-      .prepare('SELECT brief_fetched_at FROM dispatch_contexts WHERE id = ?')
-      .get(dispatchId) as { brief_fetched_at: string | null } | undefined
-    const fetchedAt = row?.brief_fetched_at ?? timestamp
+    const fetchedAt = this.readText('brief_fetched_at', 'id = ?1', dispatchId) ?? timestamp
     const listeners = this.orchestration.briefFetchedListeners.get(dispatchId)
     if (listeners) {
       for (const listener of listeners) {
