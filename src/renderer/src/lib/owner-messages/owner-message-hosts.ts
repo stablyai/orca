@@ -140,7 +140,9 @@ export function installOwnerMessageHostListing(webClient: boolean): () => void {
       timedOut ||
         (sharedAnswered &&
           state.runtimeEnvironmentCatalogSettled === true &&
-          environments.every(({ id }) => state.runtimeStatusByEnvironmentId.has(id)))
+          environments.every(
+            ({ id }) => (state.runtimeStatusByEnvironmentId.get(id)?.checkedAt ?? 0) > 0
+          ))
     )
   }
   const settleTimer = setTimeout(() => {
