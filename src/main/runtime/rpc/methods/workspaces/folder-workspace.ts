@@ -24,7 +24,6 @@ import {
   FolderWorkspaceSelector,
   FolderWorkspaceUpdate
 } from '../../../../../shared/rpc-contract/workspaces/folder-workspace-params'
-<<<<<<< HEAD
 import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 import { folderWorkspaceCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 
