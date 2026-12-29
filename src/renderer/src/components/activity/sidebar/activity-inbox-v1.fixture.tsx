@@ -24,12 +24,13 @@ import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
 import { ActivityInboxViewSwitch } from '../inbox/ActivityInboxViewSwitch'
 import { matchesActivityInboxView } from '../inbox/activity-inbox-filters'
 import type { ActivityInboxView } from '#shared/agent-status/presentation/agents-view-thread-filters'
-import type { OwnerMessageHost } from '../inbox/owner-message-hosts'
+import type { OwnerMessageHost } from '@/lib/owner-messages/owner-message-hosts'
 import { ActivityInboxToolbar } from '../inbox/ActivityInboxToolbar'
 import { ActivityInboxRowHandlersContext } from '../inbox/ActivityInboxRowControls'
 import { createActivityInboxSelection } from '../inbox/activity-inbox-selection'
 import { orderActivityInboxEntries } from '../inbox/activity-inbox-order'
 import {
+  hasReadState,
   isActivityInboxEntryNews,
   needsActivityInboxAttention
 } from '../inbox/activity-inbox-entry-state'
@@ -143,9 +144,9 @@ function InboxPreview({
       <ActivityInboxToolbar
         pickedCount={pickedEntries.length}
         pickableCount={pickable.length}
-        readCount={pickable.filter((entry) => entry.kind !== 'access' && entry.read).length}
-        pickedHasRead={pickedEntries.some((entry) => entry.kind !== 'access' && entry.read)}
-        pickedHasUnread={pickedEntries.some((entry) => entry.kind !== 'access' && !entry.read)}
+        readCount={pickable.filter((entry) => hasReadState(entry) && entry.read).length}
+        pickedHasRead={pickedEntries.some((entry) => hasReadState(entry) && entry.read)}
+        pickedHasUnread={pickedEntries.some((entry) => hasReadState(entry) && !entry.read)}
         pickedHasClearable={pickedEntries.length > 0}
         unreadsOnly={unreadsOnly}
         onUnreadsOnlyChange={noop}

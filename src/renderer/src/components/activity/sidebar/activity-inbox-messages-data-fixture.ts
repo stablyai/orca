@@ -1,7 +1,10 @@
 // What agents wrote for their owner in the inbox fixtures: two on this computer, one on a paired server.
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
-import { LOCAL_OWNER_MESSAGE_HOST, type OwnerMessageHost } from '../inbox/owner-message-hosts'
-import type { HostedOwnerMessage } from '../inbox/owner-messages'
+import {
+  LOCAL_OWNER_MESSAGE_HOST,
+  type OwnerMessageHost
+} from '@/lib/owner-messages/owner-message-hosts'
+import type { HostedOwnerMessage } from '@/lib/owner-messages/owner-messages'
 
 const MIN = 60_000
 

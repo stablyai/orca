@@ -37,8 +37,7 @@ export function filterActivityInboxEntries(
     if (unreadsOnly && !isListedUnderUnreads(entry, openedKey)) {
       return false
     }
-    // Messages have no status, and their view shows no status menu to undo a saved one.
-    const status = view === 'messages' ? 'all' : statusFilter
+    const status = effectiveStatusFilter(view, statusFilter)
     return (
       matchesActivityInboxView(entry, view) &&
       matchesActivityInboxStatusFilter(entry, status) &&
@@ -50,6 +49,14 @@ export function filterActivityInboxEntries(
 /** The opened row stays, read or not, until another opens. */
 export function isListedUnderUnreads(entry: ActivityInboxEntry, openedKey: string | null): boolean {
   return (!entry.gone && needsActivityInboxAttention(entry)) || entry.key === openedKey
+}
+
+/** The Messages view shows no status menu, so a saved status would hide rows with no way to undo it. */
+export function effectiveStatusFilter(
+  view: ActivityInboxView,
+  statusFilter: ActivityInboxStatusFilter
+): ActivityInboxStatusFilter {
+  return view === 'messages' ? 'all' : statusFilter
 }
 
 export function matchesActivityInboxView(
@@ -90,11 +97,12 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
   }
   switch (entry.kind) {
     case 'message': {
-      const { message, thread, host } = entry
+      const { thread, bot } = entry
+      if (includesComposedSearchText(entry.searchText, searchQuery)) {
+        return true
+      }
       return includesQuery(searchQuery, [
-        message.title,
-        message.body,
-        host.name,
+        bot?.name,
         thread?.paneTitle,
         thread?.tab.title,
         thread?.repo?.displayName,

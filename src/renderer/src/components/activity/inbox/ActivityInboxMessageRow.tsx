@@ -1,16 +1,9 @@
-// What an agent wrote for its owner, as a card: who wrote it, its title, then the whole text.
-// It stays until the owner clears it.
-import React, { useMemo } from 'react'
+import React from 'react'
 import { CircleHelp, StickyNote } from 'lucide-react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
-import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
-import { ownerMessageDisplayText } from '#shared/owner-messages/owner-message-display-text'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import {
@@ -22,14 +15,33 @@ import {
 import { activityInboxModelLabel } from './activity-inbox-model-label'
 import { RowTime } from './ActivityInboxRow'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
+import { AgentTypeMark } from './ActivityInboxThreadMarks'
 import { openOwnerMessageAgent } from './open-owner-message-agent'
 import type { MessageEntry } from './activity-inbox-message-entries'
 import { ActivityInboxMessageBody } from './ActivityInboxMessageBody'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
-// Session History's preview type: muted 12px, headings at body size.
 const BODY_CLASS =
-  'text-[12px] leading-4 text-muted-foreground [&_li]:leading-4 [&_p]:my-1.5 [&_:is(ol,ul)]:my-1.5 [&_:is(strong,b)]:font-medium! [&_:is(strong,b)]:text-foreground/80! [&_:is(h1,h2,h3,h4,h5,h6)]:text-[12px]!'
+  'text-xs leading-4 text-muted-foreground [&_li]:leading-4 [&_p]:my-1.5 [&_:is(ol,ul)]:my-1.5 [&_:is(strong,b)]:font-medium! [&_:is(strong,b)]:text-foreground/80! [&_:is(h1,h2,h3,h4,h5,h6)]:text-xs!'
+
+/** A local message names a workspace here or over SSH; a server's names one of its own. */
+function useMessagePlace({ message, thread, host }: MessageEntry): {
+  place: string | null
+  fileHostId: MessageEntry['host']['hostId'] | null
+} {
+  const { worktreeId } = message
+  const local = host.hostId === LOCAL_EXECUTION_HOST_ID
+  const place = useAppStoreFields(MESSAGE_SOURCE_KEYS, (s) => {
+    if (!worktreeId) {
+      return null
+    }
+    const hostId = local ? selectMessageHostId(s, worktreeId, thread) : host.hostId
+    return hostId ? selectMessageSourceLabel(s, worktreeId, hostId) : null
+  })
+  const fileHostId = useAppStoreFields(MESSAGE_SOURCE_KEYS, (s) =>
+    worktreeId && local ? selectProvenMessageHostId(s, worktreeId, thread) : host.hostId
+  )
+  return { place, fileHostId }
+}
 
 export function ActivityInboxMessageRow({
   entry,
@@ -42,59 +54,32 @@ export function ActivityInboxMessageRow({
   onOpened: (entry: MessageEntry) => void
   onOpenThread: (thread: AgentPaneThread) => void
 }): React.JSX.Element {
-  const { message, thread, host } = entry
-  const { worktreeId } = message
+  const { message, thread, host, bot } = entry
   const t = useTranslate()
   const controls = useActivityInboxRowControls(entry)
-  // This computer's message names a workspace here or over SSH; a server's names one of its own.
-  const hostId = useAppStoreFields(MESSAGE_SOURCE_KEYS, (s) =>
-    !worktreeId
-      ? null
-      : host.hostId === LOCAL_EXECUTION_HOST_ID
-        ? selectMessageHostId(s, worktreeId, thread)
-        : host.hostId
-  )
-  // A file opens only on a computer proven to hold it.
-  const fileHostId = useAppStoreFields(MESSAGE_SOURCE_KEYS, (s) =>
-    worktreeId && host.hostId === LOCAL_EXECUTION_HOST_ID
-      ? selectProvenMessageHostId(s, worktreeId, thread)
-      : host.hostId
-  )
-  const place = useAppStoreFields(MESSAGE_SOURCE_KEYS, (s) =>
-    worktreeId && hostId ? selectMessageSourceLabel(s, worktreeId, hostId) : null
-  )
-  const botsEnabled = useBotsEnabled()
-  const bots = useBots(botsEnabled)
-  // The bot's own home, else one nested under it.
-  const nestedBot = useWorktreeBot(
-    { id: worktreeId ?? '', hostId: hostId ?? undefined },
-    botsEnabled
-  )
-  const bot = findBotByWorkspace(bots, worktreeId, hostId ?? undefined) ?? nestedBot
+  const { place, fileHostId } = useMessagePlace(entry)
   const agent = message.agent ?? thread?.agentType ?? null
   const source = bot?.name ?? place ?? t('activityInbox.messageFromAgent', 'Agent')
   const model = activityInboxModelLabel({ agent, model: message.model })
-  // Another computer's message names it; a paired web window shows its server's alone.
-  const computer = isWebClientLocation() ? null : host.name
+  const computer = isPairedWebClientWindow() ? null : host.name
   const question = message.kind === 'question'
   const Icon = question ? CircleHelp : StickyNote
   const kind = question
     ? t('activityInbox.messageQuestion', 'Question')
     : t('activityInbox.messageNote', 'Note')
-  const body = useMemo(() => ownerMessageDisplayText(message.body), [message.body])
   return (
     <div role="listitem" data-activity-inbox-key={entry.key} className="relative pb-1.5">
       <div
         data-worktree-card-surface="true"
         data-worktree-card-active={selected ? 'primary' : undefined}
         data-worktree-card-v2-active-paint=""
-        className="flex flex-col rounded-[12px] bg-foreground/[0.035] inset-ring inset-ring-border dark:bg-muted"
+        className="flex flex-col rounded-xl bg-foreground/[0.035] inset-ring inset-ring-border dark:bg-muted"
       >
         <button
           type="button"
           data-activity-inbox-row-button=""
           aria-current={selected ? 'true' : undefined}
-          className="flex w-full flex-col gap-1.5 rounded-[12px] px-3 pt-2.5 pb-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="flex w-full flex-col gap-1.5 rounded-xl px-3 pt-2.5 pb-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           onClick={() => {
             onOpened(entry)
             if (thread) {
@@ -104,19 +89,12 @@ export function ActivityInboxMessageRow({
             }
           }}
         >
-          <span className="flex h-5 w-full min-w-0 items-center gap-1.5 pr-6 text-[11px] leading-4 text-muted-foreground">
+          <span className="flex h-5 w-full min-w-0 items-center gap-1.5 pr-6 text-2xs leading-4 text-muted-foreground">
             <span className="flex size-4 shrink-0 items-center justify-center">
               {bot ? (
                 <BotAvatar bot={bot} className="size-4 rounded-full" />
               ) : agent ? (
-                <span
-                  role="img"
-                  aria-label={formatAgentTypeLabel(agent)}
-                  title={formatAgentTypeLabel(agent)}
-                  className="inline-flex"
-                >
-                  <AgentTypeIcon agentType={agent} size={14} />
-                </span>
+                <AgentTypeMark agentType={agent} size={14} />
               ) : (
                 <Icon className="size-3.5" aria-hidden />
               )}
@@ -146,11 +124,11 @@ export function ActivityInboxMessageRow({
             {message.title}
           </span>
         </button>
-        {body.trim() ? (
+        {message.body.trim() ? (
           <div className="min-w-0 px-3 pb-2.5 [overflow-wrap:anywhere]">
             <ActivityInboxMessageBody
-              text={body}
-              worktreeId={worktreeId}
+              text={message.body}
+              worktreeId={message.worktreeId}
               hostId={fileHostId}
               markdownClassName={BODY_CLASS}
             />
