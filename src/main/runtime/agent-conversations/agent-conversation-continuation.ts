@@ -7,6 +7,10 @@ import { buildAgentSessionContinuationPrompt } from '#shared/agent-session/conve
 import { isTerminalHandle } from '#shared/terminal/terminal-handle-prefix'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import {
+  needsWslHostResolution,
+  toHostReadableTranscriptPath
+} from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import type { RpcContext } from '../rpc/core'
 import { resolveTabListTarget } from '../session-tabs/person/person-workspace-target'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
@@ -32,6 +36,19 @@ export async function prepareAgentContinuation(
   }
   const { orcaSessionId } = resolved
   const { source: transcript } = await locateTerminalAgentTranscript(ctx, orcaSessionId)
+  // A recorded file this host cannot open now would hand the new agent nothing. A path inside WSL
+  // is left unprobed: a distro that is not running reads as missing, and the launch starts it.
+  const recorded = transcript.providerSession.transcriptPath
+  if (
+    recorded &&
+    !needsWslHostResolution(recorded) &&
+    !(await toHostReadableTranscriptPath(recorded))
+  ) {
+    throw new AgentConversationRefusal(
+      CODES.noTranscript,
+      `Orca cannot open agent ${orcaSessionId}'s recorded transcript, so there is nothing to hand off. Start the next agent with \`orca agent launch --prompt\`.`
+    )
+  }
   // The prompt names the transcript by path, which a workspace on an SSH host cannot open; WSL
   // distros and the Windows side count as this machine. Read form: launch mode materializes.
   if (worktree !== undefined) {
