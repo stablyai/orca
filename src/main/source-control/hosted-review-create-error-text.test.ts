@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as gh from '../git/command-runner/hosted-cli/gh-exec-file'
+import * as glab from '../git/command-runner/hosted-cli/glab-exec-file'
 import { classifyCreatePRError } from '../github/client/create/create-pr-error-classification'
+import { findOpenPRByHeadBase } from '../github/client/create/pull-request-template'
 import { classifyCreateMRError } from '../gitlab/merge-requests/merge-request-creation'
+import { findOpenMRByHeadBase } from '../gitlab/merge-requests/merge-request-creation-lookup'
 import { classifyCreateError as classifyCreateGiteaPRError } from '../gitea/pull-request-creation'
 import { HostedReviewApiRequestError } from './hosted-review-api-request'
 
@@ -34,6 +38,50 @@ it.each([
   ['Post "https://api.github.com/graphql": net/http: TLS handshake timeout\n', 'unknown_completion']
 ])('gh: %j is %s', (stderr, code) => {
   expect(classifyCreatePRError(cliError(stderr))).toMatchObject({ ok: false, code })
+})
+
+const fork = { number: 7, url: 'https://github.com/acme/app/pull/7', isCrossRepository: true }
+const origin = { number: 8, url: 'https://github.com/acme/app/pull/8', isCrossRepository: false }
+const recovered = { number: 8, url: 'https://github.com/acme/app/pull/8' }
+
+it.each([
+  { scenario: 'a fork with the same branch name', prs: [fork], expected: null },
+  { scenario: 'a fork alongside the origin PR', prs: [fork, origin], expected: recovered }
+])('gh: PR creation recovery with $scenario', async ({ prs, expected }) => {
+  vi.spyOn(gh, 'ghExecFileAsync').mockImplementation(async (args) => ({
+    stdout: JSON.stringify(prs, args[args.indexOf('--json') + 1].split(',')),
+    stderr: ''
+  }))
+
+  const result = await findOpenPRByHeadBase({
+    repoPath: '/repo',
+    repo: { owner: 'acme', repo: 'app' },
+    head: 'feature',
+    base: 'main'
+  })
+  expect(result).toEqual(expected)
+})
+
+it('glab: ignores an open merge request from a foreign fork during creation recovery', async () => {
+  vi.spyOn(glab, 'glabExecFileAsync').mockResolvedValue({
+    stdout: JSON.stringify([
+      {
+        iid: 7,
+        web_url: 'https://gitlab.com/acme/app/-/merge_requests/7',
+        source_project_id: 99,
+        target_project_id: 42
+      }
+    ]),
+    stderr: ''
+  })
+
+  const result = await findOpenMRByHeadBase({
+    repoPath: '/repo',
+    projectRef: { host: 'gitlab.com', path: 'acme/app' },
+    head: 'feature',
+    base: 'main'
+  })
+  expect(result).toBeNull()
 })
 
 it.each([

@@ -80,6 +80,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'canUseSparseCheckout'
 > & {
   sparseDraftState?: SparsePresetDraftState
+  ownsSparseSave: (draft: SparsePresetDraft, selected: string | null, savedId?: string) => boolean
   sparseDraft: SparsePresetDraft | null
   onSparseDraftChange: (draft: SparsePresetDraft | null) => void
   onSparseDraftStateChange: (state: SparsePresetDraftState) => void
@@ -96,6 +97,7 @@ export function NewWorkspaceComposerAdvancedSection({
   onSetupChoiceRevealed,
   sparseDraftState = 'idle',
   sparseDraft,
+  ownsSparseSave,
   onSparseDraftChange,
   onSparseDraftStateChange,
   smartNameSelection,
@@ -298,9 +300,7 @@ export function NewWorkspaceComposerAdvancedSection({
                           )}
                         </span>
                         <div className="flex min-w-0 items-center">
-                          <React.Suspense
-                            fallback={<div className="h-7 w-full" aria-hidden="true" />}
-                          >
+                          <React.Suspense fallback={null}>
                             <LazyComposerParentWorktreePicker
                               repoId={repoId}
                               executionHostId={selectedRepoExecutionHostId}
@@ -356,13 +356,12 @@ export function NewWorkspaceComposerAdvancedSection({
                           {t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
                         </span>
                         <div className="flex min-w-0 flex-col">
-                          <React.Suspense
-                            fallback={<div className="h-7 w-full" aria-hidden="true" />}
-                          >
+                          <React.Suspense fallback={null}>
                             <LazySparseCheckoutPresetSelect
                               key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
                               repoId={repoId}
                               hostId={selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID}
+                              ownsSparseSave={ownsSparseSave}
                               draft={sparseDraft}
                               onDraftChange={onSparseDraftChange}
                               onDraftStateChange={onSparseDraftStateChange}

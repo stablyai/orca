@@ -72,7 +72,7 @@ export async function sendToBot(
     >
 ): Promise<{ receipt: BotSendReceipt; nudge: () => void } | null> {
   const { runtime } = context
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const reach = botAddressReach(runtime, db, mail.to, mail.sender)
   const found = await receivingBot(runtime, reach, mail.to)
   if (!found) {
@@ -130,10 +130,10 @@ async function admitBotRequestMail(
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
     assertOwnGroupSeat(runtime, acting.worker ? null : acting.sessionId, receiving)
-    const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({
-          enabled: runtime.bots.enabled(),
+          enabled: runtime.parts.bots.records.enabled(),
           target: bot,
           senderBotId: acting.bot?.id ?? null,
           toOtherChat: landsInOtherChat,
@@ -141,7 +141,7 @@ async function admitBotRequestMail(
           fromWorker: acting.worker !== undefined,
           inGroup
         })
-      : botNotFound(receiving.bot.name, runtime.bots.list())
+      : botNotFound(receiving.bot.name, runtime.parts.bots.records.list())
     if (refusal || !bot || !isBotRequestPurpose(params.type)) {
       return refuse(refusal ?? BOT_REQUEST_TYPE_REFUSAL)
     }
@@ -212,7 +212,9 @@ async function admitBotRequestMail(
       receipt: {
         ...(earlier ? { message: exposeMessage(earlier) } : {}),
         duplicate: true,
-        next: `${target.name} already has this request, so no second message was sent.`
+        next: earlier
+          ? `${target.name} already has this request, so no second message was sent.`
+          : `Orca cannot confirm that ${target.name} received the first request. Check that send's own result and your mail for a reply before deciding whether to ask again.`
       }
     }
   }

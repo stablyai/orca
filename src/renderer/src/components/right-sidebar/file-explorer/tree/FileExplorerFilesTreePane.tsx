@@ -80,7 +80,7 @@ export function FileExplorerFilesTreePane({
   } = paneState
   const { inlineInput, startNew, dismissInlineInput, handleInlineSubmit } = inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
-  const { handleClick, handleDoubleClick } = handlers
+  const { handleClick } = handlers
   const {
     handleMoveDrop,
     handleDragExpandDir,
@@ -101,6 +101,7 @@ export function FileExplorerFilesTreePane({
     handleContextMenuDelete,
     handleDuplicate,
     handleRowClick,
+    handleRowDoubleClick,
     handleCollapseFolderSubtree,
     handleFindInFolder,
     handleAddFolderAsProject,
@@ -220,7 +221,7 @@ export function FileExplorerFilesTreePane({
           dirCache={tree.shownDirCache}
           runtimeDownloadContext={runtimeDownloadContext}
           onClick={handleRowClick}
-          onDoubleClick={handleDoubleClick}
+          onDoubleClick={handleRowDoubleClick}
           onViewFile={handleClick}
           onContextMenuSelect={preserveSelectionForContextMenu}
           onCopyPaths={copyPathsForNode}
