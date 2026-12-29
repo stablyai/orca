@@ -143,7 +143,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
       continue
     }
 
-    sawReviewFilter ||= freeTextTokens.at(-1) !== 'NOT' && PR_REVIEW_FILTER.test(normalized)
+    sawReviewFilter ||= PR_REVIEW_FILTER.test(normalized)
     // Preserve unknown qualifiers/exact-phrase quoting for GitHub search semantics.
     freeTextTokens.push(raw)
   }
@@ -154,8 +154,11 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     query.state === 'merged' ||
     query.reviewRequested !== null ||
     query.reviewedBy !== null ||
-    // An explicit issue scope or an alternative that can match issues still owns the search.
-    (sawReviewFilter && !sawIssueScope && !freeTextTokens.includes('OR'))
+    // An explicit issue scope, or an alternative or negation that can match issues, still owns the search.
+    (sawReviewFilter &&
+      !sawIssueScope &&
+      !freeTextTokens.includes('OR') &&
+      !freeTextTokens.includes('NOT'))
   ) {
     query.scope = 'pr'
   }

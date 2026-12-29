@@ -25,6 +25,7 @@ it('routes unscoped GitHub review searches to PRs without rewriting the filter',
   for (const text of [
     '"review:approved"',
     '-review:approved',
+    'is:open NOT ( review:approved )',
     'review:later',
     'review:approved OR label:bug'
   ]) {
