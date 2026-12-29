@@ -8,7 +8,7 @@ const CLOSE_DELAY_MS = 150
  * out of the tab order: hover and keyboard focus open it, neither moves focus into it, Tab from the
  * link does, and Escape brings focus back.
  */
-export function usePluginLinkCardOpen(onOpening: () => void) {
+export function usePluginLinkCardOpen(onOpening: (link: DOMRect | undefined) => void) {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLAnchorElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -31,7 +31,7 @@ export function usePluginLinkCardOpen(onOpening: () => void) {
     cancel()
     if (!open && !blocked.current) {
       timer.current = setTimeout(() => {
-        onOpening()
+        onOpening(anchor.current?.getBoundingClientRect())
         setOpen(true)
       }, OPEN_DELAY_MS)
     }
@@ -75,7 +75,8 @@ export function usePluginLinkCardOpen(onOpening: () => void) {
 
   return {
     open,
-    anchor,
+    anchorRef: anchor,
+    contentRef: content,
     /** Call before the card goes away on its own, so focus inside it is not dropped. */
     keepFocus: (): void => {
       if (content.current?.contains(document.activeElement)) {
@@ -120,7 +121,6 @@ export function usePluginLinkCardOpen(onOpening: () => void) {
       return true
     },
     contentProps: {
-      ref: content,
       onPointerEnter: (event: React.PointerEvent) => pointer(event, true),
       onPointerLeave: (event: React.PointerEvent) => pointer(event, false),
       onBlur: (event: React.FocusEvent) => {

@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
@@ -132,9 +132,17 @@ export function NativeChatPluginLink({
     setKeyedCard((previous) => (previous.key === key ? { key, state } : previous))
   const [busy, setBusy] = useState<string | null>(null)
   const [side, setSide] = useState<'top' | 'bottom'>('bottom')
-  const preview = usePluginLinkCardOpen(() => {
+  const {
+    open: previewOpen,
+    anchorRef,
+    contentRef,
+    keepFocus,
+    onOpenChange,
+    linkProps,
+    contentProps,
+    tabIntoCard
+  } = usePluginLinkCardOpen((box) => {
     // Why measured: a card with buttons needs the taller side, or its answers scroll out of view.
-    const box = preview.anchor.current?.getBoundingClientRect()
     if (box) {
       setSide(box.top > window.innerHeight - box.bottom ? 'top' : 'bottom')
     }
@@ -143,7 +151,6 @@ export function NativeChatPluginLink({
       setCardFor(cardKey, IDLE)
     }
   })
-  const previewOpen = preview.open
 
   // Why an effect and not the open event: an open preview reports no second open, so a card whose
   // text grows under it (streaming) is asked for here too.
@@ -177,7 +184,7 @@ export function NativeChatPluginLink({
         }
         if (answer.result.card !== undefined) {
           if (answer.result.card === null) {
-            preview.keepFocus()
+            keepFocus()
           }
           setCardFor(key, { status: 'ready', card: answer.result.card })
         }
@@ -226,8 +233,8 @@ export function NativeChatPluginLink({
         }
       })
       onLinkClick?.(click, action.url)
-      if (!handled && /^https?:/i.test(action.url)) {
-        void window.api.shell.openUrl(action.url)
+      if (!handled) {
+        openAppHttpLink(action.url, { worktreeId: workspaceId, event, localSource: true })
       }
       return
     }
@@ -256,18 +263,18 @@ export function NativeChatPluginLink({
   }
 
   return (
-    <Popover open={previewOpen} onOpenChange={preview.onOpenChange}>
+    <Popover open={previewOpen} onOpenChange={onOpenChange}>
       <PopoverAnchor asChild>
         <a
-          ref={preview.anchor}
+          ref={anchorRef}
           role="link"
           tabIndex={0}
           data-plugin-chat-link={`${pluginKey} ${linkId}`}
           className="cursor-pointer text-primary underline decoration-dotted underline-offset-2 hover:text-primary/80"
-          {...preview.linkProps}
+          {...linkProps}
           onClick={open}
           onKeyDown={(event) => {
-            if (!preview.tabIntoCard(event) && event.key === 'Enter') {
+            if (!tabIntoCard(event) && event.key === 'Enter') {
               event.currentTarget.click()
             }
           }}
@@ -277,17 +284,16 @@ export function NativeChatPluginLink({
       </PopoverAnchor>
       {cardState.status === 'ready' && cardState.card === null ? null : (
         <PopoverContent
-          {...preview.contentProps}
+          {...contentProps}
+          ref={contentRef}
           aria-label={text}
           side={side}
           align="start"
           sideOffset={CARD_OFFSET}
           collisionPadding={WINDOW_MARGIN}
-          className={cn(
-            'flex max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-1rem)] flex-col p-4'
-          )}
+          className="flex max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-1rem)] flex-col"
         >
-          <div className="scrollbar-sleek min-h-0 overflow-y-auto">
+          <div className="scrollbar-sleek min-h-0 overflow-y-auto p-4">
             <PluginLinkCardBody state={cardState} busy={busy} onPress={press} />
           </div>
         </PopoverContent>
