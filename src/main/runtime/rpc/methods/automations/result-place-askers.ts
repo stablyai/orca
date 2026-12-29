@@ -1,5 +1,6 @@
 import type { PlaceAskers } from '../../../../bots/runs/bot-result-place'
 import { turnActsForOwner } from '../../../../bots/access/bot-request-asker'
+import { requestAskersOf } from '../../../../bots/access/bot-request-askers-of'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import { actsForOwner } from '#shared/bots/access/bot-acts-for'
 import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
@@ -17,20 +18,15 @@ export async function resultPlaceAskers(
   if (isPersonRpcCaller(context) || typeof resultsTo !== 'object' || !('channel' in resultsTo)) {
     return {}
   }
-  const { terminalHandle, paneKey } = context.orchestrationCompatibilityEvidence ?? {}
-  const terminal = { address: terminalHandle ?? '', paneKey: paneKey ?? null }
+  const { runtime, orchestrationCaller, orchestrationCompatibilityEvidence: evidence } = context
+  const terminal = { address: evidence?.terminalHandle ?? '', paneKey: evidence?.paneKey ?? null }
   try {
-    const acting = await callerActsIn(
-      context.runtime,
-      context.orchestrationCaller,
-      terminal,
-      caller
-    )
+    const acting = await callerActsIn(runtime, orchestrationCaller, terminal, caller)
     if (acting) {
-      const { askers, carried = [] } = acting.turn
+      const { carried = [] } = acting.turn
       const byOwner =
         turnActsForOwner(acting.turn) && (carried.length === 0 || actsForOwner(carried))
-      return byOwner ? {} : { askers: [...askers, ...carried] }
+      return byOwner ? {} : { askers: [...requestAskersOf(acting.turn), ...carried] }
     }
   } catch (error) {
     console.warn('[automations] could not read whom a result place is for', error)

@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   JournalConnectorReplyOutcome,
   JournalConnectorReplyRow
@@ -185,9 +185,17 @@ describe('Telegram reply drain', () => {
     expect(h.posts().map((p) => p.chatId)).toEqual([-1001, -1001, -1001, -1001, -100999])
     // A result longer than one cloud answer arrives whole.
     expect(await post('run-4', 'x'.repeat(20_000))).toEqual({})
+    expect(rows.at(-1)?.fill?.prose).toHaveLength(20_000)
     // The connection belongs to another assistant by now.
     expect((await post('run-5', 'Report', bot))?.error).toContain("isn't connected")
     expect(rows).toHaveLength(4)
+    // Telegram took the first part of this one only.
+    const paused = vi.spyOn(h.client, 'sendMessageWithHtmlFallback')
+    paused.mockImplementationOnce(async () => {
+      fault(403, 'Forbidden: bot was kicked from the group chat')
+      return { message_id: 1, date: 1, chat: { id: -1001, type: 'group' } }
+    })
+    expect((await post('run-6', 'word '.repeat(1_200)))?.error).toContain('Only its first part')
   })
 
   it('posts an answer whose rows span pages once, and every page’s answers', async () => {

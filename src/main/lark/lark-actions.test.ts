@@ -191,7 +191,7 @@ describe('Feishu / Lark local actions', () => {
       }))
     })
     const find = (written: string) =>
-      larkChatActions.resultPlace!(context.runtime, TEST_BOT, written)
+      larkChatActions.resultPlace(context.runtime, TEST_BOT, written)
     const place = await find('Ops Group')
     expect(place).toMatchObject({
       ref: `lark:${APP_ID}:${CHAT_ID}`,
@@ -227,7 +227,7 @@ describe('Feishu / Lark local actions', () => {
     })
     const { context } = makeFakeRig({ listChats })
     const find = (written: string) =>
-      larkChatActions.resultPlace!(context.runtime, TEST_BOT, written)
+      larkChatActions.resultPlace(context.runtime, TEST_BOT, written)
     await expect(find('Launch')).rejects.toThrow(`lark:${APP_ID}:oc_6x3`)
     expect((await find('feishu:oc_6x9')).ref).toBe(`lark:${APP_ID}:oc_6x9`)
     await expect(find('Lunch')).rejects.toBeInstanceOf(NoSuchLocalPlaceError)

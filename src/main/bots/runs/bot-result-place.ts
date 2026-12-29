@@ -11,7 +11,7 @@ import {
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import type { AutomationBotResultsTo } from '#shared/automation-bot-target'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
-import { botLarkApps, botTelegramBots, type Bot } from '#shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   ConnectorRefInexactError,
@@ -25,15 +25,12 @@ import {
   type LocalResultPlace
 } from '../../local-connectors/chat-actions'
 import {
+  localGroupConversation,
   localPostDeliveryId,
   localPostRefusal,
   localPostsSettled,
   localReplyAccount
 } from '../../external-conversations/local-connector-replies'
-import { parseLarkRef } from '../../lark/lark-action-refs'
-import { larkConversationExternalId } from '../../lark/lark-message-text'
-import { parseTelegramRef } from '../../telegram/telegram-action-refs'
-import { telegramConversationExternalId } from '../../telegram/telegram-addressing'
 import {
   enqueueLocalConversationPost,
   type PostToOwnerRuntime
@@ -157,24 +154,6 @@ async function localPlace(
   return place
 }
 
-/** Where the outbox posts a new message in a saved group, while the bot still has that connection. */
-function localConversation(bot: Bot, ref: string) {
-  const telegram = parseTelegramRef(ref)
-  if (telegram?.kind === 'chat') {
-    const { telegramBotId, chatId } = telegram
-    return botTelegramBots(bot).some((link) => link.telegramBotId === telegramBotId)
-      ? {
-          source: 'telegram',
-          externalId: telegramConversationExternalId({ telegramBotId, chatId, kind: 'dm' })
-        }
-      : null
-  }
-  const lark = parseLarkRef(ref)
-  return lark?.kind === 'chat' && botLarkApps(bot).some(({ appId }) => appId === lark.appId)
-    ? { source: 'lark', externalId: larkConversationExternalId(lark.appId, lark.chatId) }
-    : null
-}
-
 /** Posts a run's result in an app on this computer, through the saved outbox: one postId posts once, also
  *  when a restart delivers the run again. Null: the place is in an app of Orca Cloud's. */
 export async function postToLocalResultPlace(
@@ -187,16 +166,17 @@ export async function postToLocalResultPlace(
   if (!isLocalChatAppSource(app)) {
     return null
   }
-  const conversation = localConversation(bot, place.ref ?? place.channel)
+  const conversation = localGroupConversation(bot, place.ref ?? place.channel)
   const account = conversation && localReplyAccount(conversation)
   if (!account) {
     return { error: notAPlaceOf(bot, app) }
   }
   const deliveryId = localPostDeliveryId(post.postId, account, conversation.externalId)
   const refusal = localPostRefusal(deliveryId)
-  if (!(await enqueueLocalConversationPost(runtime, { conversation, ...post }))) {
-    localPostsSettled([deliveryId], 'Nothing was posted: the result could not be saved.')
+  const saved = await enqueueLocalConversationPost(runtime, { conversation, ...post })
+  if (!saved) {
+    localPostsSettled([deliveryId], null)
   }
-  const error = await refusal
+  const error = saved ? await refusal : 'Nothing was posted: the result could not be saved.'
   return error ? { error } : {}
 }

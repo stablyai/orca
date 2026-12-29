@@ -53,7 +53,11 @@ export async function larkResultPlace(
           })
         }
       }
-      if (!page.hasMore || !page.pageToken || (byId && found.length > 0)) {
+      if (
+        !page.hasMore ||
+        !page.pageToken ||
+        (byId && page.items.some(({ chatId }) => chatId === byId))
+      ) {
         return
       }
       pageToken = page.pageToken
