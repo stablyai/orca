@@ -33,6 +33,7 @@ import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
   setPluginShortcuts(overrides: KeybindingOverrides, floating: boolean): Promise<void>
+  prestageBunAotRuntime(version: string): Promise<void>
   trustFloatingDirectory(path: string): Promise<void>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
@@ -76,6 +77,9 @@ export function createBackendDesktopCoreCalls(
     async flushDiagnostics(signal) {
       const result = await invoke({ call: 'flushDiagnostics' }, signal)
       return RelayHistoryRecordSchema.safeParse(result).data ?? null
+    },
+    async prestageBunAotRuntime(version) {
+      await invoke({ call: 'prestageBunAotRuntime', args: { version } })
     },
     async trustFloatingDirectory(path) {
       if ((await invoke({ call: 'trustFloatingDirectory', args: { path } })) !== true) {

@@ -1,7 +1,11 @@
 import { routeWslHostSend } from './backend-wsl-signals'
 export { forwardFocusAndWslSignalsToBackend } from './backend-wsl-signals'
-import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
+import {
+  setInstalledBunAotRuntimePath,
+  setBunAotHelpersHeld
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
@@ -326,16 +330,7 @@ export async function handleDesktopHostAction(
     return null
   }
   if (parsed.op === 'appMetrics') {
-    const env = getAppEnvironment()
-    return {
-      mainPid: process.pid,
-      metrics: env.getAppMetrics().map(({ pid, type, cpu }) => ({
-        pid,
-        type,
-        cpu: { percentCPUUsage: cpu?.percentCPUUsage ?? 0 }
-      })),
-      browserPids: [...(env.getBrowserRendererPids?.() ?? [])]
-    }
+    return readDesktopMetrics()
   }
   if (parsed.op === 'desktopAway') {
     return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null
@@ -354,6 +349,31 @@ export async function handleDesktopHostAction(
     receiveNotificationEvent(parsed.event)
     return null
   }
+  if (parsed.op === 'speechMicrophone') {
+    await (await import('../lazy-speech-handlers')).requestSpeechMicrophone()
+    return null
+  }
+  if (parsed.op === 'speechLocale') {
+    return (await import('../../i18n/main-i18n')).getMainSystemLocale()
+  }
+  return handleDesktopProfileAction(parsed)
+}
+
+function handleDesktopProfileAction(
+  parsed: Extract<
+    BackendRuntimeCoreIpcHostParams,
+    {
+      op:
+        | 'teamRules'
+        | 'settingsSnapshot'
+        | 'bunAotRuntime'
+        | 'profileSaveDelay'
+        | 'openAccountSignInLink'
+        | 'resolveProxy'
+        | 'proxySettings'
+    }
+  >
+): unknown {
   if (parsed.op === 'teamRules') {
     applyBackendTeamRules(parsed)
     return null
@@ -364,6 +384,11 @@ export async function handleDesktopHostAction(
     settingsSnapshotHandler?.(settings, parsed.updateUi)
     return null
   }
+  if (parsed.op === 'bunAotRuntime') {
+    setBunAotHelpersHeld(parsed.held)
+    setInstalledBunAotRuntimePath(parsed.path)
+    return null
+  }
   if (parsed.op === 'profileSaveDelay') {
     reportProfileStateSaveDelay(parsed.delayed)
     return null
@@ -371,13 +396,6 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'openAccountSignInLink') {
     openAccountSignInLink(parsed.provider, parsed.signInLink)
     return null
-  }
-  if (parsed.op === 'speechMicrophone') {
-    await (await import('../lazy-speech-handlers')).requestSpeechMicrophone()
-    return null
-  }
-  if (parsed.op === 'speechLocale') {
-    return (await import('../../i18n/main-i18n')).getMainSystemLocale()
   }
   if (parsed.op === 'resolveProxy') {
     // A fixed rule omits credentials. Let the core use its original proxy URL.
@@ -441,6 +459,7 @@ export function routeBackendHostSend(
   }
   if (
     (parsed.channel === 'speech:downloadProgress' && parsed.senderId === null) ||
+    parsed.channel === 'bun-aot-runtime:progress' ||
     parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
     parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
   ) {

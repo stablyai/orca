@@ -11,6 +11,7 @@ export const ORCA_DAEMON_JIT_RUNTIME_ENV = 'ORCA_DAEMON_JIT_RUNTIME'
 export const ORCA_DISABLE_BUN_AOT_RUNTIME_ENV = 'ORCA_DISABLE_BUN_AOT_RUNTIME'
 
 const INSTALLED_PATH_SLOT = Symbol.for('orca.runtime.installedBunAotPath')
+const CHANGE_SLOT = Symbol.for('orca.runtime.installedBunAotChange')
 
 const HELPERS_HELD_SLOT = Symbol.for('orca.runtime.bunAotHelpersHeld')
 const STAGED_HELPER_SLOT = Symbol.for('orca.runtime.stagedBunAotHelperResolver')
@@ -18,6 +19,7 @@ const STAGED_HELPER_SLOT = Symbol.for('orca.runtime.stagedBunAotHelperResolver')
 type StagedHelperResolver = (helper: BunAotStagedHelper) => string | null
 
 type InstalledSlot = {
+  [CHANGE_SLOT]?: () => void
   [INSTALLED_PATH_SLOT]?: string | null
   [STAGED_HELPER_SLOT]?: StagedHelperResolver | null
   [HELPERS_HELD_SLOT]?: boolean
@@ -31,6 +33,19 @@ function installedSlot(): InstalledSlot {
 /** Records the verified on-demand AOT runtime path resolved at startup (zero sync fs on hot paths). */
 export function setInstalledBunAotRuntimePath(binaryPath: string | null): void {
   installedSlot()[INSTALLED_PATH_SLOT] = binaryPath && isAbsolute(binaryPath) ? binaryPath : null
+  installedSlot()[CHANGE_SLOT]?.()
+}
+
+export function observeInstalledBunAotRuntime(
+  publish: (path: string | null, held: boolean) => void
+): () => void {
+  const slot = installedSlot()
+  slot[CHANGE_SLOT] = () =>
+    publish(getInstalledBunAotRuntimePath(), slot[HELPERS_HELD_SLOT] === true)
+  slot[CHANGE_SLOT]()
+  return () => {
+    delete slot[CHANGE_SLOT]
+  }
 }
 
 export function getInstalledBunAotRuntimePath(): string | null {
@@ -67,6 +82,7 @@ export function resolveDesktopBunAotRuntimePath(
 
 export function setBunAotHelpersHeld(held: boolean): void {
   installedSlot()[HELPERS_HELD_SLOT] = held
+  installedSlot()[CHANGE_SLOT]?.()
 }
 
 /** For short-lived helpers someone may be waiting on: null while macOS has yet to scan the binary. */

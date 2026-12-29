@@ -76,6 +76,10 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       args: BackendPluginShortcutsSchema
     }),
     z.object({
+      call: z.literal('prestageBunAotRuntime'),
+      args: z.object({ version: z.string().min(1) })
+    }),
+    z.object({
       call: z.literal('trustFloatingDirectory'),
       args: z.object({ path: z.string().min(1) })
     }),

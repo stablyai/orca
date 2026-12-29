@@ -116,8 +116,6 @@ export function createBackendCoreIpcForwarder(
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
     }
-    const resourceView =
-      channel === 'memory:getSnapshot' && admitResourceView(event.sender, args[0])
     if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
       return
     }
@@ -133,7 +131,10 @@ export function createBackendCoreIpcForwarder(
         return false
       }
     }
-    if (FULL_TRUST_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
+    if (
+      (FULL_TRUST_IPC_CHANNELS.has(channel) || channel.startsWith('app:bunAotRuntime:')) &&
+      !isFullTrustRendererSender(event.sender)
+    ) {
       throw new Error(`Core IPC call (${channel}) requires a full Orca window`)
     }
     if (channel === 'workspacePorts:kill') {
@@ -185,6 +186,17 @@ export function createBackendCoreIpcForwarder(
         ...(channel === 'orcaProfiles:accountDeletionStart' && { errorCode: 'unauthorized_sender' })
       }
     }
+    return sendInvocation(channel, event, args, senderWindow)
+  }
+
+  const sendInvocation = async (
+    channel: BackendCoreIpcInvokeChannel,
+    event: IpcMainInvokeEvent,
+    args: unknown[],
+    senderWindow: ReturnType<typeof resolveCoreSenderWindow>
+  ): Promise<unknown> => {
+    const resourceView =
+      channel === 'memory:getSnapshot' && admitResourceView(event.sender, args[0])
     options.trackSender(event.sender)
     const provision: BackendRpcDispatch | undefined =
       channel === 'ephemeralVm:provision' ? {} : undefined

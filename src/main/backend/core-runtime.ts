@@ -69,6 +69,11 @@ export type BackendCoreHost = {
     store: Store,
     connectorLifetime: AbortSignal
   ): Promise<void>
+  helperRuntime?: {
+    beforeDaemonSpawn(): Promise<void>
+    prepare(store: Store): Promise<void>
+    cancel(): void
+  }
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(
