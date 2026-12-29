@@ -734,7 +734,8 @@ export class TextureAtlas implements ITextureAtlas {
     // RTL text starts at its right edge, so letters wider than a cell would push the start of a
     // joined run out of its cells. Canvas squeezes the whole run to this width, keeping letters joined.
     // Orca: Indic letters are often wider than their cells even alone, so single ones are squeezed too.
-    const maxTextWidth = (chars.length > 1 && STARTS_WITH_RTL.test(chars)) || STARTS_WITH_INDIC.test(chars) ? chWidth * this._config.deviceCellWidth : undefined;
+    // A mark cut off from its letter has width 0 but fills a cell, and canvas draws nothing at maxWidth 0.
+    const maxTextWidth = (chars.length > 1 && STARTS_WITH_RTL.test(chars)) || STARTS_WITH_INDIC.test(chars) ? Math.max(chWidth, 1) * this._config.deviceCellWidth : undefined;
 
     // Draw underline
     if (underline) {
