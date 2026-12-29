@@ -14,6 +14,7 @@ import { linearSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
+import { LinearProjectCell } from './task-page-linear-project-cell'
 import { LinearStateCell } from './task-page-linear-state-cell'
 import { LinearIssueDueDate } from './linear-issue-due-date'
 import { RelativeTimeLabel } from '@/components/relative-time-label'
@@ -262,6 +263,13 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
           <span>
             {issue.assignee?.displayName ?? t('auto.components.TaskPage.42a9160321', 'Unassigned')}
           </span>
+        ) : null}
+        {effectiveLinearDisplayProperties.has('project') ? (
+          <LinearProjectCell
+            issue={issue}
+            sourceContext={linearTaskSourceContext}
+            className="text-2xs"
+          />
         ) : null}
         {effectiveLinearDisplayProperties.has('team') ? (
           <span className="truncate">{teamLabel}</span>
