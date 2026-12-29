@@ -389,7 +389,7 @@ export function joinShellLines(
   const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
   const openSyntax = isPowerShell
     ? findWindowsOpenSyntax(lines)
-    : findOpenSyntax(lines, undefined, keepQuotedLineBreaks)
+    : findOpenSyntax(lines, undefined, isPosixHost && keepQuotedLineBreaks)
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {
