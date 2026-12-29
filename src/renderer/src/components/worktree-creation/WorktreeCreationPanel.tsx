@@ -13,16 +13,19 @@ import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import {
   retryBackgroundWorktreeCreation,
+  retryWithoutSetup,
   switchCreationToChat
 } from '@/lib/workspace/creation/worktree-creation-flow'
 import {
   canSwitchCreationToChat,
   getCreationProgressLabel,
   getVisibleCheckoutProgress,
+  needsSetupDecision,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
+import { getComposerWorkspaceSetupLabels } from '../new-workspace/setup/workspace-setup-composer-copy'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
 import { VmBuildSheet } from './VmBuildSheet'
@@ -125,6 +128,15 @@ export default function WorktreeCreationPanel({
             </span>
             {entry.errorHelp && !repair.state ? (
               <span className="basis-full text-muted-foreground">{entry.errorHelp}</span>
+            ) : null}
+            {!repair.state && needsSetupDecision(entry) ? (
+              <button
+                type="button"
+                onClick={() => retryWithoutSetup(creationId)}
+                className="text-foreground hover:underline"
+              >
+                {getComposerWorkspaceSetupLabels(t).kinds.setup.skipButtonLabel}
+              </button>
             ) : null}
             {repair.state === 'rejected' ? (
               <button

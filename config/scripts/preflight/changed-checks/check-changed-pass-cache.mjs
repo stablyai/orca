@@ -9,6 +9,7 @@ const CACHE_VERSION = 1
 // Inputs outside the diff that still decide what the checks report.
 const HASHED_CONFIG_FILES = [
   'pnpm-lock.yaml',
+  'config/.bun-version',
   'package.json',
   '.oxlintrc.json',
   '.oxfmtrc.json',

@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { Pressable, Text } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
 import { MobileNativeChatQuestion } from '../session/native-chat/input/prompts/MobileNativeChatQuestion'
 import { mobileChatPermissionKey } from '../session/native-chat/input/prompts/mobile-native-chat-permission'
+import { MobileNativeChatPromptCardSlot } from '../session/native-chat/input/prompts/MobileNativeChatPromptCardSlot'
 import { MobileNativeChatPromptStrip } from '../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import { useMobileComposerFocused } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useMobileNativeChatDraftHasText } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
@@ -16,6 +17,7 @@ import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import type { PhoneBot } from './core/host-bots-operations'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { groupStylesSheet } from './mobile-bot-group-styles'
+import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
 import { useThemedStyles } from '../theme/themed-styles'
 
 /** The room's waiting permission or question, one member's at a time, as the desktop's approval dock;
@@ -24,7 +26,8 @@ export function MobileBotGroupApprovalDock({
   group,
   bots,
   sessions,
-  composer
+  composer,
+  onShownSession
 }: {
   group: Pick<BotGroup, 'members'>
   bots: readonly Pick<PhoneBot, 'id' | 'name'>[]
@@ -40,6 +43,7 @@ export function MobileBotGroupApprovalDock({
     photos: { images: readonly unknown[]; uploading: boolean }
     mic: { micActive?: boolean; micStarting?: boolean; micProcessing?: boolean }
   }
+  onShownSession?: (sessionId: string | null) => void
 }) {
   const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
@@ -61,6 +65,11 @@ export function MobileBotGroupApprovalDock({
   })
   const requestMember = waiting.find((member) => member.botId === approvalBot) ?? waiting[0]
   const request = requestMember && sessions.get(requestMember.sessionId)
+  const shownId = request ? requestMember.sessionId : null
+  useEffect(() => {
+    onShownSession?.(shownId)
+    return () => onShownSession?.(null)
+  }, [onShownSession, shownId])
   const activePrompt = activeMobileNativeChatPrompt({
     surfaceId: requestMember?.sessionId,
     permission: request?.permission,
@@ -70,11 +79,14 @@ export function MobileBotGroupApprovalDock({
     activePrompt?.id ?? null,
     composerFocused || composerHasDraft || composerBusy
   )
+  const keyboardOpen = useKeyboardOcclusion() > 0
   if (!request || !requestMember) {
     return null
   }
+  // As in the chat, a typed answer may take the whole conversation area.
+  const answering = keyboardOpen && !composerFocused && !request.permission
   return (
-    <View>
+    <MobileNativeChatPromptCardSlot answering={answering}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('bots.groups.pendingRequests', 'Pending requests')}
@@ -131,6 +143,6 @@ export function MobileBotGroupApprovalDock({
         }))}
         onClose={() => setListing(false)}
       />
-    </View>
+    </MobileNativeChatPromptCardSlot>
   )
 }

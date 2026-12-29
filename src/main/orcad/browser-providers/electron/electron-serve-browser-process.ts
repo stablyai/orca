@@ -47,8 +47,14 @@ import {
   rewriteSidecarExpectUrlError
 } from './electron-sidecar-method-routing'
 import { ElectronSidecarDefaultProfileCache } from './electron-sidecar-default-profile'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
-type SidecarRequest = (method: string, params: unknown) => Promise<unknown>
+type SidecarRequest = <Method extends TypedReplyMethod>(
+  method: Method,
+  params: RpcSendParams<Method>
+) => Promise<RpcResultByMethod[Method]>
 const EMPTY_SIDECAR_SESSION_TABS: readonly RuntimeMobileSessionBrowserTab[] = Object.freeze([])
 
 export class ElectronServeBrowserProcess {
@@ -114,7 +120,9 @@ export class ElectronServeBrowserProcess {
     const kept = !persistent || this.sidecarProfile?.persistent === true
     const { metadata } = this
     return metadata && kept && this.isAvailable() && this.sidecarCapabilities.includes(capability)
-      ? (method, params) => this.request(metadata, method, params)
+      ? <Method extends TypedReplyMethod>(method: Method, params: RpcSendParams<Method>) =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a sidecar that advertises the capability answers with that method's own reply.
+          this.request(metadata, method, params) as Promise<RpcResultByMethod[Method]>
       : null
   }
 

@@ -9,8 +9,6 @@ import type { AgentJournalSubmission } from '../../../../../shared/agent-session
 import { mapSettledWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import type {
   AgentSessionQueuedMessage,
-  AgentSessionQueuedMessageDeleteResult,
-  AgentSessionQueuedMessagesResumeResult,
   AgentSessionQueuePause
 } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { useStructuredAgentSessionQueuedEdit } from './editing/use-structured-agent-session-queued-edit'
@@ -222,7 +220,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   const resume = useCallback(
     (): Promise<boolean> =>
       run([QUEUE_KEY], 'resume', async () => {
-        const result = await mutate<AgentSessionQueuedMessagesResumeResult>(
+        const result = await mutate(
           'agentSession.queuedMessagesResume',
           'agentSession.queuedMessagesResume',
           {}
@@ -271,11 +269,9 @@ export function useStructuredAgentSessionQueuedMessages(args: {
         messageIds,
         CLEAR_DELETE_CONCURRENCY,
         (messageId) =>
-          action.write<AgentSessionQueuedMessageDeleteResult>(
-            'agentSession.queuedMessageDelete',
-            'agentSession.queuedMessageDelete',
-            { messageId }
-          )
+          action.write('agentSession.queuedMessageDelete', 'agentSession.queuedMessageDelete', {
+            messageId
+          })
       )
       const dispatched = results.some(
         (result) =>

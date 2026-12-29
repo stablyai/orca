@@ -53,6 +53,7 @@ export type RequestActiveTerminalPaneCloseDetail = {
 
 export type CloseTerminalPaneDetail = {
   tabId: string
+  equalize?: boolean
   /** Who asked, for when the pane is its tab's last and the whole tab closes. */
   lastPaneCloseReason: TerminalTabCloseIntent
   paneRuntimeId?: number

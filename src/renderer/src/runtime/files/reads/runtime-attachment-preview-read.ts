@@ -1,6 +1,5 @@
 import type { RuntimeFilePreviewResult } from '../../../../../shared/file-content/runtime-file-read'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../shared/agent-session/agent-session-attachments'
 import { AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { readAttachmentBase64InRanges } from '../../../../../shared/agent-session/agent-session-attachment-paged-read'
@@ -26,12 +25,7 @@ export async function readRuntimeAttachmentPreview(
   )
   const options = { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
   try {
-    return await callRuntimeRpc<RuntimeFilePreviewResult>(
-      target,
-      'agentSessionAttachment.read',
-      { path },
-      options
-    )
+    return await callRuntimeRpc(target, 'agentSessionAttachment.read', { path }, options)
   } catch (error) {
     const mimeType = IMAGE_FILE_MIME_TYPES[filePreviewExtension(path)]
     if (
@@ -40,7 +34,7 @@ export async function readRuntimeAttachmentPreview(
     ) {
       throw error
     }
-    const host = await callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, options)
+    const host = await callRuntimeRpc(target, 'status.get', undefined, options)
     if (!host.capabilities?.includes(AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY)) {
       throw error
     }
