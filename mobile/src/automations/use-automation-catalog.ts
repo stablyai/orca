@@ -101,6 +101,8 @@ export function useAutomationCatalog(
   const rows = useRowsWithPausedBots(hostId, client, catalog.data?.rows ?? NO_ROWS, executionHost)
   // What went wrong, kept untranslated so its line follows a language change and its kind is read from the failure.
   const [actionWarning, setActionWarningState] = useState<ActionWarning | null>(null)
+  // The automation of the last action; null for one not created yet.
+  const [actedOn, setActedOn] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [connected, setConnected] = useState(client?.getState() === 'connected')
   const latestClient = useRef(client)
@@ -171,6 +173,7 @@ export function useAutomationCatalog(
   )
 
   async function perform<T>(
+    automationId: string | null,
     action: (port: RpcClient, current: () => boolean) => Promise<T>,
     accept: (value: T) => void
   ): Promise<void> {
@@ -179,6 +182,7 @@ export function useAutomationCatalog(
     }
     locked.current = true
     setBusy(true)
+    setActedOn(automationId)
     setActionWarning(null)
     const at = epoch.current
     const generation = client.getGeneration?.()
@@ -227,14 +231,19 @@ export function useAutomationCatalog(
       : actionWarning === OUTCOME_UNKNOWN
         ? null
         : actionWarning.failure
+  const error = actionError ?? readError
+  const hostOutdated = automationUpdateRefusal(shownFailure) === 'host'
   return {
     rows,
     setRows,
     capabilities: catalog.data?.capabilities ?? NO_CAPABILITIES,
     loaded: catalog.data !== undefined,
-    error: actionError ?? readError,
+    error,
+    /** The error for one automation's page: not the failed action of another. */
+    errorFor: (automationId: string) =>
+      automationId === actedOn || hostOutdated ? error : readError,
     /** The shown error is a computer too old for phone automations. */
-    hostOutdated: automationUpdateRefusal(shownFailure) === 'host',
+    hostOutdated,
     setError: setActionWarning,
     busy,
     connected,
