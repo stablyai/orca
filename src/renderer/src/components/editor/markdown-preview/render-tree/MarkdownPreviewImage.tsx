@@ -46,9 +46,7 @@ export function MarkdownPreviewImage({
       style={placeholder ? { ...placeholder, ...props.style } : props.style}
       onLoad={(event) => {
         const { naturalWidth: width, naturalHeight: height } = event.currentTarget
-        if (key && image.src) {
-          setSettledSrc(image.src)
-        }
+        setSettledSrc(image.src ?? null)
         if (key && width && height) {
           setWithLRU(placeholders, key, {
             display: 'inline-block',
@@ -62,8 +60,8 @@ export function MarkdownPreviewImage({
       onError={(event) => {
         if (key && image.src) {
           placeholders.delete(key)
-          setSettledSrc(image.src)
         }
+        setSettledSrc(image.src ?? null)
         props.onError?.(event)
       }}
       alt={alt ?? ''}
