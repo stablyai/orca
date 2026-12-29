@@ -1,5 +1,3 @@
-import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
-
 /** Codes a paired-server call keeps end to end, so callers can tell a stale pairing from an old or unreachable server. */
 export const ORCHESTRATION_FEDERATION_ERROR_CODES = [
   'server_required',
@@ -8,7 +6,7 @@ export const ORCHESTRATION_FEDERATION_ERROR_CODES = [
   'peer_changed',
   'remote_runtime_unavailable',
   'runtime_timeout',
-  RUNTIME_IDLE_STOPPED_ERROR_CODE,
+  'runtime_idle_stopped',
   'invalid_runtime_response',
   'capability_unsupported',
   'relay_quota_exceeded',
