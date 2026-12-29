@@ -29,8 +29,8 @@ export function installTabDragMissedEndListeners(onMissedEnd: () => void): () =>
     clearIfDndMissedEnd()
   }
 
-  window.addEventListener('pointerup', clearIfDndMissedEnd, true)
-  window.addEventListener('pointercancel', clearIfDndMissedEnd, true)
+  window.addEventListener('pointerup', clearIfDndMissedEnd)
+  window.addEventListener('pointercancel', clearIfDndMissedEnd)
   window.addEventListener('blur', onWindowBlur)
   window.addEventListener('focus', onWindowFocus)
 
@@ -38,8 +38,8 @@ export function installTabDragMissedEndListeners(onMissedEnd: () => void): () =>
     if (cleanupTimer !== null) {
       window.clearTimeout(cleanupTimer)
     }
-    window.removeEventListener('pointerup', clearIfDndMissedEnd, true)
-    window.removeEventListener('pointercancel', clearIfDndMissedEnd, true)
+    window.removeEventListener('pointerup', clearIfDndMissedEnd)
+    window.removeEventListener('pointercancel', clearIfDndMissedEnd)
     window.removeEventListener('blur', onWindowBlur)
     window.removeEventListener('focus', onWindowFocus)
   }
