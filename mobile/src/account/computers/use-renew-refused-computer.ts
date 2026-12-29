@@ -4,10 +4,11 @@ import { useAppScreenFocused } from '../../navigation/use-app-screen-focus'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import type { RpcClientContextValue } from '../../transport/connection/rpc-client-context-contract'
 
-/** Over the relay one refusal is no proof yet; `isPairingRejected` counts those. */
+/** Over the relay one refusal is no proof yet, so its counted ones are read. A removed phone often hears only the relay's own. */
 export function refusesPhone(clients: RpcClientContextValue, hostId: string): boolean {
   return (
     clients.isPairingRejected(hostId) ||
+    clients.getRelayHostReachability(hostId) === 'credential-refused' ||
     (clients.getState(hostId) === 'auth-failed' && clients.getActivePath(hostId) !== 'relay')
   )
 }

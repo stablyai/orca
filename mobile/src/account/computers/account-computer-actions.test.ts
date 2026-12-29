@@ -15,6 +15,7 @@ type App = {
   computers: PhoneComputersState
   path: 'lan' | 'relay'
   rejected: boolean
+  refusedByRelay: boolean
   opened: string[]
   stored: HostProfile[]
   redialed: string[]
@@ -28,6 +29,7 @@ const fresh = vi.hoisted(() => (): App => ({
   computers: { list: null, problem: null },
   path: 'lan',
   rejected: false,
+  refusedByRelay: false,
   opened: [],
   stored: [],
   redialed: [],
@@ -86,6 +88,7 @@ vi.mock('../../diagnostics/connection/connection-revival-signal', () => ({
 vi.mock('../../transport/connection/client-context', () => {
   const clients = {
     isPairingRejected: () => app.now.rejected,
+    getRelayHostReachability: () => (app.now.refusedByRelay ? 'credential-refused' : 'connecting'),
     getState: () => 'auth-failed',
     getActivePath: () => app.now.path,
     forceReconnect: async (id: string) => void app.now.redialed.push(id)
@@ -258,6 +261,11 @@ it('pairs anew on Reconnect only a computer from the sign-in that refuses the ph
   expect(app.now.pushed).toEqual([
     { pathname: '/open-computer', params: { key: 'studio', renew: '1' } }
   ])
+  // Removed on the computer, a phone away from it hears only the relay's refusal.
+  Object.assign(app.now, { rejected: false, refusedByRelay: true })
+  await tap({ ...scanned, openedBy: 'me' })
+  expect(app.now.redialed).toHaveLength(2)
+  expect(app.now.pushed).toHaveLength(2)
 })
 
 it('lets the sheet go before Reconnect only where that may open a page', () => {
