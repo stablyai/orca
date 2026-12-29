@@ -43,6 +43,11 @@ type ProviderOwnershipRecord = {
 const UUID_PATTERN =
   /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|0{8}-(?:0{4}-){3}0{12}|f{8}-(?:f{4}-){3}f{12})$/i
 
+// zod counts code points, not UTF-16 units.
+function fitsCodePoints(value: string, maximum: number): boolean {
+  return value.length <= maximum || Array.from(value).length <= maximum
+}
+
 function parseProcessRowRecord(value: unknown): ProcessRowRecord | null {
   if (!isRecord(value)) {
     return null
@@ -60,7 +65,7 @@ function parseProcessRowRecord(value: unknown): ProcessRowRecord | null {
     pgid < 1 ||
     typeof startedAt !== 'string' ||
     startedAt.length < 1 ||
-    startedAt.length > 255 ||
+    !fitsCodePoints(startedAt, 255) ||
     (startResolution !== 'clock-tick' &&
       startResolution !== 'microsecond' &&
       startResolution !== 'second')
@@ -80,12 +85,12 @@ function parseProviderOwnershipRecord(value: unknown): ProviderOwnershipRecord |
     typeof nonce !== 'string' ||
     !UUID_PATTERN.test(nonce) ||
     typeof host !== 'string' ||
-    host.length > 255 ||
+    !fitsCodePoints(host, 255) ||
     typeof statePath !== 'string' ||
-    statePath.length > 4096 ||
+    !fitsCodePoints(statePath, 4096) ||
     typeof bootId !== 'string' ||
     bootId.length < 1 ||
-    bootId.length > 255 ||
+    !fitsCodePoints(bootId, 255) ||
     typeof pgid !== 'number' ||
     !Number.isSafeInteger(pgid) ||
     pgid < 2

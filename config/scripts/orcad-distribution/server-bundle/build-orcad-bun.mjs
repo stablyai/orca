@@ -26,8 +26,7 @@ import {
   ORCAD_EXTERNAL_MODULES,
   ORCAD_PRODUCTION_DEFINES,
   ORCAD_SERVER_BUILD_TARGET,
-  orcadChildOutputFilename,
-  orcadTrimEnabled
+  orcadChildOutputFilename
 } from './orcad-entry-build.mjs'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
@@ -62,11 +61,7 @@ import { verifyNativeBinaryFormat } from '../../native-build/native-binary-forma
 import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import { prepareAgentLaunchSmoke, verifyAgentLaunch } from './orcad-agent-launch-smoke.mjs'
 import { recordOrcadAotOrderProfile, resolveOrcadAotOrderConfig } from './orcad-aot-order.mjs'
-import { buildOrcadCliBunArgs, compileOrcadBinary } from '../../desktop-build/bun-aot-compile.mjs'
-import {
-  BUN_AOT_TSCONFIG,
-  BUN_AOT_TYPED_SOURCE_ARGS
-} from '../../desktop-build/bun-aot-typed-source.mjs'
+import { BUN_AOT_TYPED_SOURCE_ARGS } from '../../desktop-build/bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
 const argv = process.argv.slice(2)
@@ -93,6 +88,7 @@ const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
 const explicitDisableAot = argv.includes('--no-aot') || process.env.ORCAD_BUN_AOT === '0'
 const explicitEnableAot =
   !explicitDisableAot && (argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1')
+const enableTrim = argv.includes('--trim') || process.env.ORCAD_BUN_TRIM === '1'
 const keepFunctionSource = argv.includes('--keep-function-source')
 const outDir = resolve(
   argValue('--out-dir') ??
@@ -109,7 +105,6 @@ const targetPlatform = bunTarget
       ? 'darwin'
       : 'linux'
   : process.platform
-const enableTrim = orcadTrimEnabled(argv, process.env.ORCAD_BUN_TRIM, targetPlatform)
 const targetArch = bunTarget ? (bunTarget.includes('arm64') ? 'arm64' : 'x64') : process.arch
 
 const hostLibc = detectHostLinuxLibc()
@@ -168,29 +163,38 @@ const allowUnsafeOutDir =
 const SMOKE_PROBE_TIMEOUT_MS = 60_000
 const SMOKE_SHUTDOWN_TIMEOUT_MS = 15_000
 const aotOrderConfig = resolveOrcadAotOrderConfig({ argv, root: ROOT, bunExecutable, enableAot })
-const ORCAD_BUN_ENTRY_POINT = join(
-  ROOT,
-  'config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts'
-)
+const ORCAD_BUN_ENTRY_POINT = 'config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts'
 const bunExternalModules = [...ORCAD_EXTERNAL_MODULES, 'cpu-features']
 const rootPackageVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
-// Bun aliases import.meta.env to process.env, so an undefined MODE would follow the host's environment.
-const orcadDefines = {
-  __ORCA_CLI_VERSION__: JSON.stringify(rootPackageVersion),
-  __ORCA_BUN_AOT__: enableAot ? 'true' : 'false',
-  ...ORCAD_PRODUCTION_DEFINES
-}
-const baseBunArgs = buildOrcadCliBunArgs({
-  entryPoint: ORCAD_BUN_ENTRY_POINT,
-  define: orcadDefines,
-  external: bunExternalModules,
-  typedSourceArgs: BUN_AOT_TYPED_SOURCE_ARGS,
-  enableAot,
-  allowAotCodeFromDisk,
-  enableTrim,
-  keepFunctionSource,
-  effectiveBunTarget
-})
+const baseBunArgs = [
+  'build',
+  join(ROOT, ORCAD_BUN_ENTRY_POINT),
+  '--compile',
+  '--minify',
+  '--no-compile-autoload-dotenv',
+  '--no-compile-autoload-bunfig',
+  '--define',
+  `__ORCA_CLI_VERSION__=${JSON.stringify(rootPackageVersion)}`,
+  '--define',
+  `__ORCA_BUN_AOT__=${enableAot ? 'true' : 'false'}`,
+  // Bun aliases import.meta.env to process.env, so an undefined MODE would follow the host's environment.
+  ...Object.entries(ORCAD_PRODUCTION_DEFINES).flatMap(([name, value]) => [
+    '--define',
+    `${name}=${value}`
+  ]),
+  ...(enableAot
+    ? [
+        '--aot',
+        ...BUN_AOT_TYPED_SOURCE_ARGS,
+        ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : []),
+        ...(enableTrim ? ['--trim'] : []),
+        ...(!keepFunctionSource ? ['--no-compile-function-source'] : [])
+      ]
+    : []),
+  // Native --aot compiles directly for the host without fetching remote cross-compile targets.
+  ...(!enableAot && effectiveBunTarget ? [`--target=${effectiveBunTarget}`] : []),
+  ...bunExternalModules.flatMap((mod) => ['--external', mod])
+]
 if (aotOrderConfig.recordOrder) {
   recordOrcadAotOrderProfile({
     bunExecutable,
@@ -209,22 +213,13 @@ assertSafeOrcadBunOutDir(outDir, {
 })
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(join(outDir, 'bin'), { recursive: true })
-const compileResult = compileOrcadBinary({
-  bunExecutable,
-  root: ROOT,
-  entryPoint: ORCAD_BUN_ENTRY_POINT,
-  outfile: orcadBinPath,
-  tsconfig: BUN_AOT_TSCONFIG,
-  define: orcadDefines,
-  external: bunExternalModules,
-  targetPlatform,
-  enableAot,
-  allowAotCodeFromDisk,
-  aotOrderPath: aotOrderConfig.useAotOrder ? aotOrderConfig.orderFilePath : null,
-  enableTrim,
-  keepFunctionSource,
-  baseBunArgs
-})
+const bunArgs = [
+  ...baseBunArgs,
+  ...(aotOrderConfig.useAotOrder ? [`--aot-order=${aotOrderConfig.bunOrderArgPath}`] : []),
+  '--outfile',
+  orcadBinPath
+]
+const compileResult = spawnSync(bunExecutable, bunArgs, { cwd: ROOT, stdio: 'inherit' })
 if (compileResult.status !== 0) {
   throw new Error(`bun build --compile failed with exit code ${compileResult.status ?? 'unknown'}`)
 }

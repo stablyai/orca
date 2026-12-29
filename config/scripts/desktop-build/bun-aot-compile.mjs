@@ -6,7 +6,7 @@ import process from 'node:process'
 
 export const BUN_AOT_COMPILE_RUNNER = join(import.meta.dirname, 'bun-aot-compile.mjs')
 
-// Standalone Bun subsystems verified unused across every Orca Bun AOT runtime.
+// Standalone Bun subsystems verified unused in both the daemon and the CLI.
 // Keep low-level Bun primitives (hash, crypto-hasher, alloc-unsafe, cookie, mmap) that Bun's Node-compat shims (`ws`, `node:http`, `node:crypto`) call internally.
 const SHARED_UNUSED_FEATURES = [
   'bundler',
@@ -47,18 +47,12 @@ const SHARED_UNUSED_FEATURES = [
   'password'
 ]
 
-// Node APIs that plugins, scripts and format-on-save reach at run time: path.matchesGlob and URLPattern.
-const DISK_CODE_FEATURES = new Set(['glob', 'url-pattern'])
-
-/** macOS keeps Bun's automatic trim: each removed feature splits __TEXT further, and every launch pays for it. */
+/**
+ * Trims a program that never loads code from disk. `orca-runtime` and `orcad` host plugins, so they never take a list.
+ * macOS keeps Bun's automatic trim: each removed feature splits __TEXT further, and every launch pays for it.
+ */
 export function bunAotTrim(platform, remove) {
   return platform === 'darwin' ? true : { remove }
-}
-
-/** Verified-unused features for `orca-runtime` and `orcad` (keeps interpreter, plugin, inspector, sqlite, intl, webassembly, node-vm, http2, temporal). */
-export function bunAotRuntimeTrimRemove(platform) {
-  const unused = SHARED_UNUSED_FEATURES.filter((name) => !DISK_CODE_FEATURES.has(name))
-  return platform === 'linux' ? unused : [...unused, 'ffi']
 }
 
 /** Verified-unused features for standalone `orca` CLI (no eval/plugins/FFI/inspector/WASM/HTTP2). */
@@ -101,89 +95,6 @@ export function bunAotDaemonTrimRemove(platform) {
     'process-report',
     ...(platform === 'linux' ? [] : ['ffi'])
   ]
-}
-
-/** CLI args for non-AOT cross-compile and `--record-order` `orcad` builds. */
-export function buildOrcadCliBunArgs({
-  entryPoint,
-  define,
-  external,
-  typedSourceArgs,
-  enableAot,
-  allowAotCodeFromDisk,
-  enableTrim,
-  keepFunctionSource,
-  effectiveBunTarget
-}) {
-  return [
-    'build',
-    entryPoint,
-    '--compile',
-    '--minify',
-    '--no-compile-autoload-dotenv',
-    '--no-compile-autoload-bunfig',
-    ...Object.entries(define).flatMap(([name, value]) => ['--define', `${name}=${value}`]),
-    ...(enableAot
-      ? [
-          '--aot',
-          ...typedSourceArgs,
-          ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : []),
-          ...(enableTrim ? ['--trim'] : []),
-          ...(!keepFunctionSource ? ['--no-compile-function-source'] : [])
-        ]
-      : []),
-    ...(!enableAot && effectiveBunTarget ? [`--target=${effectiveBunTarget}`] : []),
-    ...external.flatMap((mod) => ['--external', mod])
-  ]
-}
-
-/** Compile the standalone `orcad` binary using Bun AOT (with trim) or cross-target CLI compile. */
-export function compileOrcadBinary({
-  bunExecutable,
-  root,
-  entryPoint,
-  outfile,
-  tsconfig,
-  define,
-  external,
-  targetPlatform,
-  enableAot,
-  allowAotCodeFromDisk,
-  aotOrderPath,
-  enableTrim,
-  keepFunctionSource,
-  baseBunArgs
-}) {
-  if (enableAot) {
-    return runBunAotBuild(
-      bunExecutable,
-      {
-        entrypoints: [entryPoint],
-        minify: true,
-        conditions: ['orca-source'],
-        tsconfig,
-        define,
-        external,
-        compile: {
-          outfile,
-          aot: true,
-          ...(allowAotCodeFromDisk ? { aotAllowCodeFromDisk: true } : {}),
-          ...(aotOrderPath ? { aotOrder: aotOrderPath } : {}),
-          ...(enableTrim
-            ? { trim: bunAotTrim(targetPlatform, bunAotRuntimeTrimRemove(targetPlatform)) }
-            : {}),
-          ...(!keepFunctionSource ? { functionSource: false } : {}),
-          autoloadDotenv: false,
-          autoloadBunfig: false
-        }
-      },
-      root
-    )
-  }
-  return spawnSync(bunExecutable, [...baseBunArgs, '--outfile', outfile], {
-    cwd: root,
-    stdio: 'inherit'
-  })
 }
 
 export function runBunAotBuild(bunExecutable, config, cwd, invoke) {
