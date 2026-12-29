@@ -108,14 +108,6 @@ export function SourceControlTextGenerationDialogForm({
     baseParams?.commandInputTemplate ?? '{basePrompt}'
   )
   const [agentArgs, setAgentArgs] = useState(baseParams?.agentArgs ?? '')
-  const hasUnsavedDraft =
-    agentId !== (baseParams?.agentId ?? '') ||
-    commandTemplate.trim() !== (baseParams?.commandInputTemplate ?? '{basePrompt}').trim() ||
-    agentArgs.trim() !== (baseParams?.agentArgs ?? '').trim()
-  useEffect(() => {
-    onUnsavedDraftChange(hasUnsavedDraft)
-    return () => onUnsavedDraftChange(false)
-  }, [hasUnsavedDraft, onUnsavedDraftChange])
   const saved = useInlineSuccess()
   const revision = useRef(0)
   const [generationError, setGenerationError] = useState<string | null>(null)
@@ -160,6 +152,16 @@ export function SourceControlTextGenerationDialogForm({
       repo
     })
   )
+  // A global save can match while a repository override keeps `baseParams` different.
+  const hasUnsavedDraft =
+    !defaultsAlreadySaved &&
+    (agentId !== (baseParams?.agentId ?? '') ||
+      commandTemplate.trim() !== (baseParams?.commandInputTemplate ?? '{basePrompt}').trim() ||
+      agentArgs.trim() !== (baseParams?.agentArgs ?? '').trim())
+  useEffect(() => {
+    onUnsavedDraftChange(hasUnsavedDraft)
+    return () => onUnsavedDraftChange(false)
+  }, [hasUnsavedDraft, onUnsavedDraftChange])
   const allSaveTargetsAlreadySaved = Boolean(
     params &&
     saveTargets.length > 0 &&
