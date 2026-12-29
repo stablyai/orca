@@ -1701,7 +1701,12 @@
       "signInFailedDetail": "浏览器仍然打开了控制台，请在其中登录后继续"
     },
     "mobile": {
-      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网"
+      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网",
+      "viewsBanner": {
+        "title": "移动端即将推出“对话”",
+        "body": "工作区和 Bots 现已可在移动端使用。“对话”将随下次应用更新推出",
+        "eta": "预计 {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "你的团队已关闭“计算机控制”"
@@ -26512,6 +26517,10 @@
     },
     "request": {
       "pairedServerWorkspace": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页",
+      "pairedServerWorkspaceCreate": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页，或加上 --on-this-device，改用此电脑的网络打开页面",
+      "wslHostNotRunning": "此工作区的 WSL 主机未运行。请在 Orca 中打开此工作区以启动该主机",
+      "notOnThisDevice": "此工作区无法在此设备上打开标签页。请去掉 --on-this-device，以使用此工作区自己的浏览器设置",
+      "noWorkspaceForWslFolder": "Orca 列出的工作区都不包含 {{folder}}。请加上 --worktree 指定一个工作区",
       "floatingWorkspaceDisabled": "此桌面端已停用浮动工作区。"
     },
     "managedProfile": {

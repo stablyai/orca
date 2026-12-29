@@ -2194,7 +2194,12 @@
       "signInFailedDetail": "Votre navigateur l’a ouverte malgré tout. Connectez-vous-y pour continuer."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay est désactivé par votre équipe. Utilisez le LAN."
+      "teamDisabledRelay": "Orca Relay est désactivé par votre équipe. Utilisez le LAN.",
+      "viewsBanner": {
+        "title": "Les fils arrivent bientôt sur mobile",
+        "body": "Les espaces de travail et les bots fonctionnent déjà sur mobile. Les fils arriveront dans la prochaine mise à jour de l’app.",
+        "eta": "Prévu : {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Computer Use est désactivé par votre équipe."
@@ -28069,7 +28074,23 @@
       "filter": "Filtrer",
       "doneThreads": "Fils marqués comme terminés",
       "plainTerminals": "Terminaux simples",
-      "closedThreads": "Fils fermés"
+      "closedThreads": "Fils fermés",
+      "intro": {
+        "title": "Commencez n’importe où, suivez tout dans Fils",
+        "body": "Saisissez une tâche et choisissez où l’exécuter. La nouvelle vue Fils regroupe les chats de tous vos espaces de travail.",
+        "task": "Corriger le bug de paiement",
+        "workspace": "checkout-fix",
+        "otherTask": "Afficher le nombre d’articles du panier",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "Nouveau : vue Fils",
+        "threadsBody": "Tous vos chats dans une seule liste.",
+        "seeThreads": "Afficher les fils",
+        "backTitle": "Revenez en arrière à tout moment",
+        "settingPath": "Paramètres › Expérimental › Barre latérale unifiée",
+        "close": "Fermer",
+        "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez.",
+        "laterTitle": "Essayez la vue Fils à tout moment"
+      }
     }
   },
   "editor": {
@@ -37713,6 +37734,7 @@
     "openElsewhere": "Cet espace de travail est ouvert dans une autre fenêtre. Démarrez-y le fil.",
     "loading": "Attendez le chargement des paramètres, puis réessayez.",
     "host": "Les fils sans projet ne sont pas disponibles sur cet hôte. Commencez plutôt dans un espace de travail ouvert.",
+    "hostPending": "Attendez qu’Orca vérifie cet hôte, puis réessayez.",
     "homeError": "Impossible de démarrer un fil sans projet.",
     "noAgent": "Pour démarrer un fil, choisissez un agent par défaut disponible dans les paramètres.",
     "moved": "L’hôte de l’espace de travail a changé. Réessayez.",
@@ -37725,6 +37747,29 @@
     "status": "Indicateur d’état",
     "limited": "Limité",
     "unconfirmed": "Non confirmé",
+    "snooze": {
+      "until": "Reporter jusqu’à",
+      "time": "Heure",
+      "pickLater": "Choisissez une heure ultérieure",
+      "untilTime": "Reporter jusqu’à {{time}}",
+      "action": "Reporter le fil",
+      "menu": "Reporter",
+      "pick": "Choisir l’heure…",
+      "forHours_one": "{{count}} heure",
+      "forHours_other": "{{count}} heures",
+      "forHours_many": "{{count}} heures",
+      "tomorrow": "Demain",
+      "nextWeek": "La semaine prochaine",
+      "now": "maintenant",
+      "inMinutes": "dans {{minutes}} min",
+      "inHours": "dans {{hours}} h",
+      "inDays": "dans {{days}} j",
+      "wake": "Réactiver le fil",
+      "woke": "Réactivé",
+      "section": "Reportés",
+      "wokeFrom": "Réactivé après un report",
+      "quarterHour": "15 minutes"
+    },
     "newChat": "Nouveau chat",
     "options": "Options des fils",
     "optionsActiveFilters_one": "Options des fils ({{count}} filtre actif)",
@@ -38005,6 +38050,10 @@
     "showClosedIssues": "Afficher les issues fermées",
     "showClosedPullRequests": "Afficher fusionnées et fermées",
     "noTypedSources": "Aucune issue ni pull request pour l’instant",
+    "hostNeedsProject": "Nécessite un projet",
+    "hostChanged": "Cet hôte a changé. Choisissez de nouveau un hôte avant l’envoi.",
+    "chooseDraftHost": "Choisissez un hôte pour ce brouillon avant l’envoi.",
+    "hostUnavailable": "Cet hôte n’est pas disponible. Choisissez un autre hôte.",
     "alwaysStartNew": "Toujours démarrer dans un nouvel espace de travail ?",
     "alwaysStartLast": "Toujours démarrer dans le dernier espace de travail ?",
     "hostUpdate": {
