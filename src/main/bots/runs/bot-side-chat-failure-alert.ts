@@ -222,8 +222,9 @@ export async function alertBotSideChatFailure(
     !currentBot ||
     botHomeOfSession(currentBot, failure.sessionId, rootOf) !== null ||
     (record && clearedInto(record) !== null) ||
-    isBotBackgroundRun(runtime.lookAround, record ?? { sessionId: failure.sessionId }) ||
-    (root !== failure.sessionId && isBotBackgroundRun(runtime.lookAround, { sessionId: root }))
+    isBotBackgroundRun(runtime.parts.bots.lookAround, record ?? { sessionId: failure.sessionId }) ||
+    (root !== failure.sessionId &&
+      isBotBackgroundRun(runtime.parts.bots.lookAround, { sessionId: root }))
   ) {
     return
   }

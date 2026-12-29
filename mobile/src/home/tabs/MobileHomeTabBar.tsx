@@ -162,7 +162,8 @@ function TabBadge({ count }: { count: number }) {
   if (shown && count !== lastCount) {
     setLastCount(count)
   }
-  const progress = useSharedValue(0)
+  // Seed from `shown` so a newly mounted overlay bar keeps existing badges steady instead of blinking them in.
+  const progress = useSharedValue(shown ? 1 : 0)
   useEffect(() => {
     progress.set(
       withTiming(shown ? 1 : 0, {

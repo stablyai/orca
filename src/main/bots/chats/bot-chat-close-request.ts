@@ -53,7 +53,7 @@ export async function closeBotChatOnRequest(
     resolved?.kind !== 'here' ||
     !isOrcaSessionId(resolved.sessionId) ||
     !botOfHomeWorkspace([bot], resolved.record.location.workspaceId) ||
-    isBotBackgroundRun(runtime.lookAround, resolved.record)
+    isBotBackgroundRun(runtime.parts.bots.lookAround, resolved.record)
   ) {
     return { chatId, title: null, status: 'refused', reason: `${bot.name} has no such chat here.` }
   }
@@ -135,9 +135,9 @@ export async function closeBotChatOnRequest(
   if (reason) {
     return refused(reason)
   }
-  const itemsRev = runtime.botItems?.itemWrites?.value
+  const itemsRev = runtime.parts.bots.botItems?.itemWrites?.value
   try {
-    const items = await runtime.botItems?.existingStore?.()
+    const items = await runtime.parts.bots.botItems?.existingStore?.()
     if (items && (await items.openInChats(bot.id, chatIds, 1)).total > 0) {
       return refused('It has open items.')
     }
@@ -172,7 +172,7 @@ export async function closeBotChatOnRequest(
             ? WORKING
             : UNKNOWN
           : !same ||
-              runtime.botItems?.itemWrites?.value !== itemsRev ||
+              runtime.parts.bots.botItems?.itemWrites?.value !== itemsRev ||
               isThreadLinkedChat(runtime, chatIds) !== threadLinked
             ? CHANGED
             : threadLinked && tabPinned()

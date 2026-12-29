@@ -30,8 +30,9 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
   parts.window.graphSyncCallbacks.push(() =>
     parts.recovery.terminalWorkerRestartResume.recheckHeldPanes()
   )
-  parts.commands.automation.botChat = (bot, id) => botChatTakingMail(parts.host.service, bot, id)
-  parts.commands.automation.localTriggerRefs = (bot, on, saved) =>
+  parts.commands.automationController.botChat = (bot, id) =>
+    botChatTakingMail(parts.host.service, bot, id)
+  parts.commands.automationController.localTriggerRefs = (bot, on, saved) =>
     withLocalTriggerRefs(parts.host.service, bot, on, saved)
   followAgentChanges(parts)
   publishHostChanges(parts)
@@ -95,18 +96,21 @@ function publishHostChanges({ host, catalog, events, commands, bots }: RuntimePa
   // Every listed bot carries these, and a computer without bots still tells its other windows.
   onSettingsChanged?.((updates) => {
     if (updates.botCodeWork ?? updates.botQuestions ?? updates.botWorkIntro) {
-      service.notifyConnectorStatusChanged()
+      service.parts.bots.notifyConnectorStatusChanged()
     }
   })
   watchManualAccountSwitches(service, store)
   events.wireActivityMarkChanges()
   announceAgentCliUpdatesFinished(emit)
   announceCodexHistorySizeChanges(() => events.workspaceChanges.notifyCodexHistorySizeChanged())
-  commands.automation.promptsWithdrawn = BotHosts.settlesWithdrawnGroupTurns(service)
+  commands.automationController.promptsWithdrawn = BotHosts.settlesWithdrawnGroupTurns(service)
   withBotHosts((hosts) => {
     bots.setBotSessions(hosts.botSessionHooks(service))
     bots.setBotChatTree(hosts.runtimeBotChatTreeIndex(service))
-    commands.automation.botChat = hosts.withGroupRoomChats(service, commands.automation.botChat)
+    commands.automationController.botChat = hosts.withGroupRoomChats(
+      service,
+      commands.automationController.botChat
+    )
     hosts.followBotPermissionDefault(service, onSettingsChanged)
   })
   watchPairedServerAskListening(service, onSettingsChanged)

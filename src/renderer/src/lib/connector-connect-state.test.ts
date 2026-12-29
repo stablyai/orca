@@ -567,7 +567,11 @@ it('opens only Microsoft’s own page for Teams, and no foreign link ends the si
   expect(await redeemTeamsLink(foreign)).toBeNull()
   expect(result.current).toEqual({ status: 'idle' })
 
-  const local = { bot: { id: 'bot', hostId: 'local' }, destination: 'regular' } as const
+  const local = {
+    bot: { id: 'bot', hostId: 'local' },
+    destination: 'regular',
+    owner: 'setup'
+  } as const
   await act(() => startTeamsSetup('local', 'bot', local))
   expect(openUrl).not.toHaveBeenCalled()
   expect(result.current.status).toBe('failed')
@@ -587,6 +591,12 @@ it('opens only Microsoft’s own page for Teams, and no foreign link ends the si
   answer = { ok: true, value: teamsLink }
   await act(() => redeemTeamsLink('o'.repeat(43)))
   expect(result.current).toEqual({ status: 'linked', link: teamsLink })
+
+  // "It's me" says it is connected only after a sign-in of its own, and closing it ends no other.
+  const itsMe = renderHook(() => useConnectorConnect('local', 'teams', 'its-me'))
+  expect(itsMe.result.current).toEqual({ status: 'idle' })
+  act(() => cancelConnectorConnect('local', 'teams', 'its-me'))
+  expect(result.current.status).toBe('linked')
 })
 
 it('leaves another window’s paired sign-in alone when an idle window closes', async () => {

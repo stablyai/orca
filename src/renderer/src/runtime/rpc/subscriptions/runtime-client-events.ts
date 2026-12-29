@@ -168,6 +168,9 @@ function handleRuntimeClientEventResponse(
     if (Array.isArray(message.keys) && message.keys.includes('customAcpAgents')) {
       emitHostCustomAcpAgentsChanged(environmentId)
     }
+    if (Array.isArray(message.keys)) {
+      onEvent(message)
+    }
     return
   }
   if (message.type === 'sshStateChanged') {

@@ -12,8 +12,7 @@ export type ChangeOriginContext = Pick<
   'caller' | 'pairedDeviceId' | 'plugin' | 'orchestrationCompatibilityEvidence'
 > & {
   runtime?: {
-    parts?: Partial<BotCallerRuntime['parts']>
-    lookAround?: BotCallerRuntime['lookAround']
+    parts?: { bots?: Partial<BotCallerRuntime['parts']['bots']> }
   }
 }
 
@@ -42,14 +41,12 @@ function resolveOrigin(
   const rt = ctx.runtime
   const bots =
     typeof rt?.parts?.bots?.records?.enabled === 'function' ? rt.parts.bots.records : null
-  const botOf = (id: string) =>
-    bots && rt?.lookAround
-      ? botOfCaller(
-          { parts: { bots: { records: bots } }, lookAround: rt.lookAround },
-          id,
-          undefined
-        )
+  const botOf = (id: string) => {
+    const lookAround = rt?.parts?.bots?.lookAround
+    return bots && lookAround
+      ? botOfCaller({ parts: { bots: { records: bots, lookAround } } }, id, undefined)
       : null
+  }
   const tok = botToken?.trim()
   const tokRes =
     tok && bots
