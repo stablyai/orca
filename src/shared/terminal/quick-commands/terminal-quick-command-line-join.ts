@@ -16,6 +16,8 @@ const WINDOWS_STOP_PARSING_RE = /(?<=\s)--%(?=\s|$)/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
+// A line break inside quotes is text, such as a JSON body or a prompt, so the line goes on after it.
+const POSIX_LINE_RE = /(?:\\[\s\S]|\$'(?:\\[\s\S]|[^'\\])*'|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|[^\n])+/g
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
 const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
@@ -296,7 +298,7 @@ function findCasePatternLines(lines: string[], opensCase: boolean[]): boolean[] 
   })
 }
 
-/** One line that runs the same commands as the saved ones. */
+/** One line that runs the same commands as the saved ones; only quoted text keeps its line breaks. */
 export function joinShellLines(
   rawLines: string[],
   hostPlatform: NodeJS.Platform | undefined,
@@ -314,8 +316,11 @@ export function joinShellLines(
         .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) =>
           comment ? '' : match
         )
-  const lines = (isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script)
-    .split('\n')
+  const lines = (
+    isPosixHost
+      ? (script.replace(LINE_CONTINUATION_RE, '$1').match(POSIX_LINE_RE) ?? [])
+      : script.split('\n')
+  )
     .map((line) => {
       if (isPosixHost) {
         return trimEscapedLine(line, ENDS_WITH_ESCAPE_RE)

@@ -2,6 +2,10 @@ import { isTuiAgent, TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-age
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { isPlainRecord } from '../../validation/plain-record'
+import {
+  normalizeTerminalPasteLineEndings,
+  wrapTerminalBracketedPasteText
+} from '../input/terminal-bracketed-paste-text'
 import type {
   TerminalAgentQuickCommand,
   TerminalCommandQuickCommand,
@@ -259,8 +263,16 @@ export function applyTerminalQuickCommandMutation(
   return commands.map((command, index) => (index === existingIndex ? mutation.command : command))
 }
 
-export function buildTerminalQuickCommandInput(command: TerminalCommandQuickCommand): string {
-  return command.appendEnter ? `${command.command}\r` : command.command
+export function buildTerminalQuickCommandInput(
+  { command, appendEnter }: TerminalCommandQuickCommand,
+  bracketedPasteMode: boolean
+): string {
+  // Typed as keys, a tab that indents quoted text would complete a file name.
+  const input =
+    bracketedPasteMode && LINE_BREAK_RE.test(command)
+      ? wrapTerminalBracketedPasteText(command)
+      : normalizeTerminalPasteLineEndings(command)
+  return appendEnter ? `${input}\r` : input
 }
 
 const LINE_BREAK_RE = /\r\n|\r|\n/

@@ -89,7 +89,7 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'heading inside quotes',
     'linux',
     ['claude "don\'t', '# Tests', 'skip"', '# note', 'ls'],
-    'claude "don\'t; # Tests; skip"; ls'
+    'claude "don\'t\n# Tests\nskip"; ls'
   ],
   [
     'case block',
@@ -193,9 +193,15 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'call that looks like a function header in an open string',
     'linux',
     ['python3 -c "a=1', 'print()', '(b, c) = (1, 2)"', 'ls'],
-    'python3 -c "a=1; print(); (b, c) = (1, 2)"; ls'
+    'python3 -c "a=1\nprint()\n(b, c) = (1, 2)"; ls'
   ],
-  ['array text in an open string', 'linux', ['echo " a=(', 'b"', 'ls'], 'echo " a=(; b"; ls'],
+  ['array text in an open string', 'linux', ['echo " a=(', 'b"', 'ls'], 'echo " a=(\nb"; ls'],
+  [
+    'JSON body in quotes',
+    'darwin',
+    ['curl localhost \\', "  -d '{", '    "name": "Ann",', '', '    "age": 3', "  }'", 'ls'],
+    'curl localhost   -d \'{\n    "name": "Ann",\n\n    "age": 3\n  }\'; ls'
+  ],
   [
     'fish blocks',
     'linux',
