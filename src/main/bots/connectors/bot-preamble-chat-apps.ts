@@ -21,7 +21,7 @@ const TAG_LINES: Partial<Record<ChatAppSource, string>> = {
   discord:
     '- On Discord, writing `<@id>` notifies that person: use it only when they need to see it.',
   teams:
-    '- On Microsoft Teams, writing `<@id>` notifies that person: use it only when they need to see it. `orca bot reply --choice` puts buttons under your `--text`.',
+    '- On Microsoft Teams, writing `<@id>` notifies that person: use it only when they need to see it. `orca bot reply --choice` puts buttons under your `--text`. `orca teams read` may read the waking thread too, and `react` works only there.',
   lark: '- On Feishu / Lark, writing `<@ou_…>` notifies that person or bot in the chat: use it only when they need to see it.'
 }
 

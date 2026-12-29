@@ -26,7 +26,8 @@ import {
   CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE,
   CONNECTOR_SHARE_PHONES_FEATURE,
-  CONNECTOR_SHARES_HELD_FEATURE
+  CONNECTOR_SHARES_HELD_FEATURE,
+  CONNECTOR_TEAMS_READ_FEATURE
 } from '../../shared/connector-cloud-features'
 import type { ConnectorResult } from './connector-cloud-request'
 import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
@@ -227,7 +228,8 @@ export function connectorHello(
       ...FEATURES,
       ...(machine.prEvent ? ['prEvents'] : []),
       ...(said.itemAskCard ? [CONNECTOR_ITEM_ASK_CARD_FEATURE] : []),
-      ...(said.sharePhones ? [CONNECTOR_SHARE_PHONES_FEATURE] : [])
+      ...(said.sharePhones ? [CONNECTOR_SHARE_PHONES_FEATURE] : []),
+      ...(said.teams ? [CONNECTOR_TEAMS_READ_FEATURE] : [])
     ],
     sources: said.teams ? [...SOURCES, 'teams'] : SOURCES,
     ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {})

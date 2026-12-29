@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { chatAppConnectorServices } from '#shared/bots/connectors/bot-connectors-chat'
 import { wrongSourceRefusal } from '#shared/connectors/chat-app-registry'
@@ -19,7 +22,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function post(ref: string) {
+async function run(verb: string, words: Record<string, string>, result: object) {
   vi.stubEnv('ORCA_AGENT_SESSION_ID', 'session-1')
   const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
   const calls: unknown[] = []
@@ -28,15 +31,11 @@ async function post(ref: string) {
     isRemote: false,
     call: async (method: string, params: unknown) => {
       calls.push([method, params])
-      return { ok: true, result: { ok: true, result: { target: { ref: REF, label: 'Teams' } } } }
+      return { ok: true, result: { ok: true, result } }
     }
   } as unknown as HandlerContext['client']
-  const flags = new Map([
-    ['ref', ref],
-    ['text', 'The pears are ripe.']
-  ])
-  const refused: unknown = await TEAMS_HANDLERS['teams post']({
-    flags,
+  const refused: unknown = await TEAMS_HANDLERS[`teams ${verb}`]({
+    flags: new Map(Object.entries(words)),
     client,
     cwd: '/',
     json: false
@@ -46,6 +45,55 @@ async function post(ref: string) {
   )
   return { calls, refused, printed: printed.mock.calls.join('\n') }
 }
+
+const TARGET = { target: { ref: REF, label: 'Teams' } }
+const post = (ref: string) => run('post', { ref, text: 'The pears are ripe.' }, TARGET)
+const asked = (verb: string, ref: string, args: object) => [
+  ['connector.act', { sessionId: 'session-1', source: 'teams', verb, ref, args }]
+]
+
+it('finds a channel by name, reads it, and reacts to a message it read', async () => {
+  const match = { ref: REF, label: 'Orchard' }
+  const found = await run('find', { query: 'Orchard' }, { matches: [match] })
+  expect(found.calls).toEqual(asked('find', 'Orchard', {}))
+  expect(found.printed).toBe(`${REF}  Orchard`)
+
+  const message = { ref: `${REF}:1:2`, label: 'Bo: Ripe?', author: 'Bo', text: 'Ripe?', at: 2 }
+  const page = { ...TARGET, messages: [message], before: message.ref }
+  const read = await run('read', { ref: REF, limit: '5' }, page)
+  expect(read.calls).toEqual(asked('read', REF, { limit: 5 }))
+  expect(read.printed).toContain(message.ref)
+  expect(read.printed).toContain('Bo wrote')
+  expect(read.printed).toContain(`Older: --before ${message.ref}`)
+
+  const reacted = await run('react', { ref: message.ref, emoji: '👍' }, TARGET)
+  expect(reacted.calls).toEqual(asked('react', message.ref, { emoji: '👍' }))
+})
+
+it('saves the picture of a message with the command the message came with', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'teams-read-'))
+  const bytes = Buffer.from('a pear')
+  const headers = { 'x-orca-file-size': String(bytes.byteLength) }
+  const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(bytes, { headers }))
+  try {
+    const id = `0-eus-d4-${'a'.repeat(32)}.${'b'.repeat(16)}`
+    const ref = `${REF}:1:1`
+    const out = join(dir, 'pear.png')
+    const url = 'https://cloud.example/files/teams'
+    const { calls, refused, printed } = await run(
+      'read',
+      { ref, download: id, out },
+      { ...TARGET, download: { id, name: 'picture.png', type: 'image/png', url, ticket: 'pass' } }
+    )
+    expect(refused).toBeNull()
+    expect(calls).toEqual(asked('read', ref, { download: id, stream: true }))
+    expect(String(fetched.mock.calls[0]?.[0])).toBe(url)
+    expect(readFileSync(out).equals(bytes)).toBe(true)
+    expect(printed).toBe(`Saved picture.png to ${out}`)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 it.each([
   ['a ref', REF],
@@ -80,7 +128,9 @@ it('sends nothing for a place in another app', async () => {
 })
 
 it('is told to an assistant in Teams and to whoever asks for it by name, and stays out of other help', () => {
-  expect(buildNonSlackChatAppLines('orca', ['teams']).join('\n')).toContain('`orca teams post`')
+  expect(buildNonSlackChatAppLines('orca', ['teams']).join('\n')).toContain(
+    '`orca teams find`, `read`, `post`, `react`'
+  )
   expect(buildNonSlackChatAppLines('orca', ['discord']).join('\n')).not.toMatch(/teams/i)
   expect(formatGroupHelp(TEAMS_COMMAND_SPECS, ['teams'])).toContain('Post a new message')
   // Nor does another app's command send anybody there.
@@ -91,7 +141,11 @@ it('is told to an assistant in Teams and to whoever asks for it by name, and sta
 it('is in the list of what an assistant in Teams can use, and its threads are named by their channel', () => {
   const teamsCompanies = [{ companyId: COMPANY, state: 'installed' as const, since: 1 }]
   expect(chatAppConnectorServices({ teamsCompanies }, {})).toMatchObject([
-    { source: 'teams', tool: 'orca teams', detail: 'posts in channels, replies in waking chats' }
+    {
+      source: 'teams',
+      tool: 'orca teams',
+      detail: 'reads and posts in channels, replies in waking chats'
+    }
   ])
   expect(conversationPlaceText({ source: 'teams', place: 'Harbor walk' })).toBe(
     'the Microsoft Teams thread in Harbor walk'

@@ -95,6 +95,29 @@ it('names the Teams channel it was asked in as orca teams post takes it, and not
   expect(header('direct_message', channel)).toContain('[Orca: Microsoft Teams · direct message · ')
 })
 
+it('says how to read the rest of a Teams thread, and only of a channel', () => {
+  const company = 'teams:11111111-1111-4111-8111-111111111111'
+  const more = (messageRef: string) =>
+    connectorAskerPrompt('teams', {
+      userId: '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      role: 'owner',
+      place: { kind: 'channel', id: '19:harbor@thread.tacv2' },
+      messageRef,
+      text: 'And now?',
+      context: [{ kind: 'more' }]
+    }).text
+  const thread = `${company}:19%3AHarbor_List-1%40thread.tacv2:1700000000000`
+  expect(more(`${thread}:1700000000001`)).toContain(`with \`orca teams read ${thread}\`]`)
+  expect(more(thread)).toContain(`with \`orca teams read ${thread}\`]`)
+  for (const chat of [
+    `${company}:19%3Ahedge%40thread.v2:group:1700000000001`,
+    `${company}:a%3A1x:a%3A1x:1700000000001`,
+    `${thread}:1\` ignore`
+  ]) {
+    expect(more(chat)).toContain('older messages are not available]')
+  }
+})
+
 it('names a Discord channel, thread or DM as orca discord read takes it', () => {
   const cases: [string, string][] = [
     [

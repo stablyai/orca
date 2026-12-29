@@ -75,7 +75,7 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     source: 'teams',
     label: CONNECTOR_SOURCE_NAMES.teams,
     command: 'teams',
-    verbs: ['post'],
+    verbs: ['find', 'read', 'post', 'react'],
     byAccount: true
   }
 }
