@@ -171,7 +171,7 @@ describe('paired server layout frames lifecycle', () => {
     })
     await settle()
     expect(store.getState().openFiles).toMatchObject([{ filePath: '/worktree/note.txt' }])
-    return { store, streams, id, server: mocks.server }
+    return { store, streams, id, file, tab, server: mocks.server }
   }
 
   it('keeps a desktop editor on its original server when the user switches hosts before its snapshot', async () => {
@@ -203,6 +203,31 @@ describe('paired server layout frames lifecycle', () => {
       { id: 'note', entityId: id, executionHostId: toRuntimeExecutionHostId(ENV) }
     ])
     expect(store.getState().editorDrafts[id]).toBe('only on the original host')
+  })
+
+  it('restores both editors when parked previews lose their split on a host switch', async () => {
+    const { store, streams, file, tab } = await switchBeforeOwnerSnapshot()
+    const filePath = '/worktree/next.txt'
+    const id = ownedEditorFileId(filePath, WT, ENV)
+    store.setState({
+      openFiles: [file, { ...file, id, filePath, relativePath: 'next.txt' }],
+      unifiedTabsByWorktree: { [WT]: [{ ...tab, isPreview: true }] }
+    })
+    store.getState().createUnifiedTab(WT, 'editor', {
+      id: 'next',
+      entityId: id,
+      isPreview: true,
+      split: { sourceGroupId: tab.groupId, splitDirection: 'right' }
+    })
+    streams.openTo(ENV).onStatus({ state: 'refused' })
+    await settle()
+    expect(store.getState().unifiedTabsByWorktree[WT] ?? []).toEqual([])
+
+    mocks.owners.set(WT, ENV)
+    store.setState({ activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(ENV) })
+    await settle()
+    expect(store.getState().unifiedTabsByWorktree[WT]?.map((t) => t.id)).toEqual(['note', 'next'])
+    expect(store.getState().openFiles.map((f) => f.id)).toEqual([file.id, id])
   })
 
   it("tells main at once when a frame takes a file's tab away, and not when it only names a tab", async () => {

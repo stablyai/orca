@@ -393,11 +393,23 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
       } else if (mirroredRuntimeEnvironmentIdForWorkspace(state, key) === host) {
         servers.parked.delete(id)
         for (const tab of tabs) {
-          if (store.getState().unifiedTabsByWorktree[key]?.some((t) => t.id === tab.id)) {
+          const current = store.getState()
+          const existing = current.unifiedTabsByWorktree[key] ?? []
+          if (existing.some((t) => t.id === tab.id)) {
             continue
           }
-          state.createUnifiedTab(key, tab.contentType, {
+          const groups = current.groupsByWorktree[key] ?? []
+          const targetGroupId =
+            groups.find((g) => g.id === tab.groupId)?.id ??
+            groups.find((g) => g.id === current.activeGroupIdByWorktree[key])?.id ??
+            groups[0]?.id
+          // Restoring a preview must not close another tab when split groups collapse.
+          const isPreview =
+            tab.isPreview && !existing.some((t) => t.isPreview && t.groupId === targetGroupId)
+          current.createUnifiedTab(key, tab.contentType, {
             ...tab,
+            targetGroupId,
+            isPreview,
             executionHostId: toRuntimeExecutionHostId(host),
             recordFocus: false,
             recordInteraction: false
