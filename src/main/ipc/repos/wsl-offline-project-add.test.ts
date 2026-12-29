@@ -10,6 +10,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
+import type { Repo } from '#shared/repository/repo-types'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import {
@@ -38,6 +39,29 @@ afterEach(async () => {
   resetWslBridgeOfflineForTests()
   await closeTestStores()
 })
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused create reads only what each stub holds.
+const stub = (parts: object = {}) => parts as never
+
+function workspaceCreates(store: Store, repo: Repo) {
+  const handlers = new Map<string, (...args: unknown[]) => unknown>()
+  registerWorktreeCreateHandlers(
+    stub({ store, mainWindow: null, runtime: { parts: { workspaces: {} } } }),
+    stub({ handle: handlers.set.bind(handlers) }),
+    stub()
+  )
+  const managed = new ManagedWorktreeCreation(
+    stub({ requireStore: () => store, resolveRepo: async () => repo, getLifecycle: () => null }),
+    stub(),
+    stub(),
+    stub(),
+    stub()
+  )
+  return {
+    fromWindow: () => handlers.get('worktrees:create')?.({}, { repoId: repo.id, name: 'task' }),
+    fromClient: () => managed.create({ repoSelector: `id:${repo.id}`, name: 'task' })
+  }
+}
 
 it('saves a distro folder only while the bridge is online, and still finds it afterwards', async () => {
   const store = createSqliteTestStore(Store)
@@ -146,31 +170,42 @@ it('saves no workspace in an offline distro project, from the window, a client o
   setWslBridgeOfflineProjectRoots(() => wslBridgeOfflineProjectRoots(store))
   noteWslBridgeOffline(true)
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused create reads only what each stub holds.
-  const stub = (parts: object = {}) => parts as never
-  const handlers = new Map<string, (...args: unknown[]) => unknown>()
-  registerWorktreeCreateHandlers(
-    stub({ store, mainWindow: null, runtime: { parts: { workspaces: {} } } }),
-    stub({ handle: handlers.set.bind(handlers) }),
-    stub()
-  )
-  const managed = new ManagedWorktreeCreation(
-    stub({ requireStore: () => store, resolveRepo: async () => repo, getLifecycle: () => null }),
-    stub(),
-    stub(),
-    stub(),
-    stub()
-  )
+  const { fromWindow, fromClient } = workspaceCreates(store, repo)
   const groups = new RuntimeProjectGroupController(
     stub({ getStore: () => store, notifyReposChanged: () => {} })
   )
   for (const create of [
-    () => handlers.get('worktrees:create')?.({}, { repoId: repo.id, name: 'task' }),
-    () => managed.create({ repoSelector: `id:${repo.id}`, name: 'task' }),
+    fromWindow,
+    fromClient,
     () => groups.createFolderWorkspace({ projectGroupId: group.id, name: 'task' })
   ]) {
     await expect(create()).rejects.toThrow("WSL_BRIDGE_OFFLINE 'Ubuntu'")
   }
   expect(Object.keys(store.getAllWorktreeMeta())).toEqual([])
   expect(store.getFolderWorkspaces()).toEqual([])
+})
+
+it('creates no worktree of a Windows project inside an offline distro', async () => {
+  const store = createSqliteTestStore(Store)
+  const location = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\trees'
+  const repo: Repo = {
+    id: 'drive',
+    path: 'C:\\src\\app',
+    displayName: 'app',
+    badgeColor: '#000',
+    addedAt: 1,
+    kind: 'git',
+    worktreeBasePath: location
+  }
+  store.addRepo(repo)
+  noteWslBridgeOffline(true)
+  const { fromWindow, fromClient } = workspaceCreates(store, repo)
+  for (const create of [fromWindow, fromClient]) {
+    await expect(create()).rejects.toThrow(
+      `New worktrees go to ${location}, which is inside Ubuntu and offline. Change Worktree location in the project's settings.`
+    )
+  }
+  store.updateRepo(repo, { worktreeBasePath: '' })
+  store.updateSettings({ workspaceDir: location })
+  await expect(fromWindow()).rejects.toThrow('Change Workspace directory in General settings.')
 })

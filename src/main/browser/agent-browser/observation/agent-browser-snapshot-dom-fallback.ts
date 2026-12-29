@@ -49,7 +49,7 @@ export function formatSnapshotDomFallbackText(
   if (probe.items.length === 0) {
     return undefined
   }
-  const namedClickableListItemCounts = countNamedClickableListItemRefs(snapshot)
+  const namedClickableContainerCounts = countNamedClickableContainerRefs(snapshot)
   const filtered: SnapshotDomFallbackItem[] = []
   for (const item of probe.items) {
     const selector = sanitizeSelector(item.selector)
@@ -57,11 +57,11 @@ export function formatSnapshotDomFallbackText(
       continue
     }
     const label = sanitizeLabel(item.label)
-    // Only skip cursor-clickable container fallbacks already surfaced with a label and ref (e.g. `snapshot -i`).
+    // Only skip interactive container fallbacks already surfaced with a label and ref (e.g. `snapshot -i`).
     if (item.kind === 'container' && label.length > 0) {
-      const remaining = namedClickableListItemCounts.get(label) ?? 0
+      const remaining = namedClickableContainerCounts.get(label) ?? 0
       if (remaining > 0) {
-        namedClickableListItemCounts.set(label, remaining - 1)
+        namedClickableContainerCounts.set(label, remaining - 1)
         continue
       }
     }
@@ -235,13 +235,14 @@ function escapeSnapshotQuotes(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
-const NAMED_CLICKABLE_LISTITEM_REF =
-  /\blistitem "((?:[^"\\]|\\.)+)" \[[^\]]*\bref=e\d+\b[^\]]*\] clickable \[cursor:pointer\]/
+// agent-browser marks LI/TR containers clickable [cursor:pointer, onclick], focusable [tabindex], with an optional hint.
+const NAMED_CLICKABLE_CONTAINER_REF =
+  /^\s*- (?:listitem|row|LayoutTableRow) "((?:[^"\\]|\\.)+)" \[[^\]]*\bref=e\d+\b[^\]]*\](?: hint="(?:[^"\\]|\\.)*")? (?:clickable|focusable) \[[^\]]*\]/
 
-function countNamedClickableListItemRefs(snapshot: string): Map<string, number> {
+function countNamedClickableContainerRefs(snapshot: string): Map<string, number> {
   const counts = new Map<string, number>()
   for (const line of snapshot.split('\n')) {
-    const match = NAMED_CLICKABLE_LISTITEM_REF.exec(line)
+    const match = NAMED_CLICKABLE_CONTAINER_REF.exec(line)
     if (!match) {
       continue
     }
