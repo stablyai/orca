@@ -52,7 +52,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         'Change deletion protection on its own, without other updates.'
       )
     }
-    return { bot: await context.runtime.bots.setProtected(params.botId, u.protected) }
+    return { bot: await context.runtime.parts.bots.records.setProtected(params.botId, u.protected) }
   }
   if (u.codeWork !== undefined || u.questions !== undefined) {
     await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, {
