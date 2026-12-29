@@ -96,6 +96,11 @@ export function isEnumMember(decl: Node): boolean {
   )
 }
 
+/** Fields of a Rust struct-like enum variant: `id` in `Sub { id: u64 }`. */
+export function isEnumVariantField(decl: Node): boolean {
+  return decl.type === 'field_declaration' && decl.parent?.parent?.type === 'enum_variant'
+}
+
 /** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration` and promoted constructor parameters, TypeScript `public_field_definition`s and constructor parameter properties (the only parameters the definition query captures), JavaScript `field_definition`s, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
   if (decl.type === 'call') {

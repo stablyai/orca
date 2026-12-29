@@ -1,6 +1,6 @@
 import { access, open, readFile } from 'node:fs/promises'
 import { homedir, platform } from 'node:os'
-import { delimiter, dirname, join, resolve as resolvePath } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, resolve as resolvePath } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import {
   resolveStructuredAgentCommandAsync,
@@ -237,6 +237,15 @@ async function findNode22Executable(env: Readonly<Record<string, string>>): Prom
     }
   }
   return null
+}
+
+/** The ZCode program itself: a command override may put flags or a runner before it. */
+export function zcodeRuntimeEntry(runtime: ResolvedZcodeRuntime): string {
+  return (
+    runtime.bundlePath ??
+    runtime.prefixArgs.find((arg) => isAbsolute(arg) && /[/\\]zcode\.[cm]?js$/iu.test(arg)) ??
+    runtime.command
+  )
 }
 
 export async function resolveZcodeCli(

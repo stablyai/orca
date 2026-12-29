@@ -145,6 +145,7 @@ export const RUST_DEFINITIONS = `
   (macro_invocation) @import
   (macro_definition) @import
   (struct_item (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
+  (enum_variant (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
   (enum_variant name: (identifier) @outline_name)
 `
 
