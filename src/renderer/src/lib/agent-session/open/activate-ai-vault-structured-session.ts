@@ -69,6 +69,19 @@ export type ChatOpenReport = {
   failed: (reason: StructuredSessionOpenFailure['reason']) => void
 }
 
+function reportChatOpen(
+  report: ChatOpenReport | undefined,
+  result: StructuredSessionOpenResult
+): void {
+  if (result.kind === 'opened') {
+    report?.shown(result.target.sessionId)
+  } else if (result.kind === 'failed') {
+    report?.failed(result.failure.reason)
+  } else if (result.kind === 'terminal') {
+    report?.failed('unknown')
+  }
+}
+
 /** History clicks and drag payloads follow the same reveal path. */
 export async function activateAiVaultStructuredSession(
   session: Pick<AiVaultSession, 'structuredSession'> & {
@@ -125,7 +138,7 @@ export async function activateAiVaultStructuredSession(
         feedback: options?.feedback ?? options?.deps ?? structuredSessionOpenFeedback,
         retry,
         signal: options?.deps?.signal,
-        ...(report ? { onGone: () => report.failed('gone') } : {})
+        onGone: report && (() => report.failed('gone'))
       })
       if (outcome === 'superseded') {
         options?.onSuperseded?.()
@@ -140,11 +153,7 @@ export async function activateAiVaultStructuredSession(
     if (result.kind === 'superseded') {
       options?.onSuperseded?.()
     }
-    if (result.kind === 'opened') {
-      report?.shown(result.target.sessionId)
-    } else if (result.kind === 'failed') {
-      report?.failed(result.failure.reason)
-    }
+    reportChatOpen(report, result)
     // A failed or superseded open placed nothing, so its chat is not opened.
     return result.kind === 'opened'
   } finally {

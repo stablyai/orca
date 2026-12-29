@@ -9,6 +9,7 @@ import {
   openDesktopStructuredSession
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { readBotsEnabled } from '@/lib/bot-catalog'
+import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { tellBotLinkItem } from '@/lib/agent-session/open/bot-link-item-outcome'
 import { useBotLinkItemTarget } from '@/lib/agent-session/open/bot-link-item-target'
@@ -17,8 +18,8 @@ import {
   PLUGIN_CHAT_REFUSED_CODE,
   PLUGIN_CHAT_RETRY_CODE,
   PLUGIN_OPEN_CHAT_TIMEOUT_MS
-} from '../../../../../shared/plugins/view/plugin-view-protocol'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/plugins/view/plugin-view-protocol'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { runtimeEnvironment } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { openPluginChat } from './plugin-view-chat-open'
@@ -227,6 +228,28 @@ describe("an agent's chat", () => {
     expect(target).toMatchObject({ sessionId, itemId: 'm-1' })
     tellBotLinkItem(target!, 'shown')
     expect(await reply).toEqual({ requestId: 'r', ok: true, message: 'shown' })
+  })
+
+  it('leaves no jump behind for a room that another window shows', async () => {
+    const sessionId = 'bot-group-member-1'
+    publishBotGroups([
+      {
+        id: 'group-1',
+        hostId: 'local',
+        name: 'Room',
+        folderWorkspaceId: 'group-home',
+        revision: 1,
+        createdAt: 1,
+        folder: '/room',
+        replyMode: { kind: 'all' },
+        members: [{ botId: bot.id, sessionId }]
+      }
+    ])
+    vi.mocked(openReviewedBotChat).mockResolvedValueOnce(true)
+    const reply = await openChat({ workspaceId: home, sessionId, messageId: 'm-1' })
+    publishBotGroups([])
+    expect(reply).toEqual({ requestId: 'r', ok: true, message: 'unknown' })
+    expect(useBotLinkItemTarget.getState().target).toBeNull()
   })
 
   it('follows the chat that opened, and says why one did not', async () => {

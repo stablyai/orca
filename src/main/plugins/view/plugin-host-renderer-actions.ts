@@ -8,7 +8,7 @@ import {
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
-import type { PluginErrorCode } from '../../../shared/plugins/frames/plugin-protocol'
+import type { PluginErrorCode } from '#shared/plugins/frames/plugin-protocol'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 

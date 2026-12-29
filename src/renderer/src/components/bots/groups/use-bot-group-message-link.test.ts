@@ -56,7 +56,7 @@ const post: BotGroupMessage = {
 }
 
 it("finds a message of a member's own chat where its room shows it", () => {
-  const room = { messages: [post], hasEarlier: false }
+  const room = { messages: [post], hasEarlier: false, isRead: true }
   const find = (itemId: string, chats = chat(items, false)) =>
     findBotGroupMemberMessage(room, chats, { sessionId: MEMBER, itemId })
   expect(find('answer')).toEqual({ rowId: 'answer' })
@@ -70,7 +70,18 @@ it("finds a message of a member's own chat where its room shows it", () => {
 })
 
 it('reads the room back to its start before a message counts as missing', () => {
-  const room = { messages: [], hasEarlier: true }
+  const room = { messages: [], hasEarlier: true, isRead: true }
   const target = { sessionId: MEMBER, itemId: 'answer' }
   expect(findBotGroupMemberMessage(room, chat([], false), target)).toBe('load-earlier')
+})
+
+it('does not wait for the chat of a removed member, which its room no longer reads', () => {
+  const find = (itemId: string, hasEarlier: boolean) =>
+    findBotGroupMemberMessage({ messages: [post], hasEarlier, isRead: false }, new Map(), {
+      sessionId: MEMBER,
+      itemId
+    })
+  expect(find('answer', true)).toBe('load-earlier')
+  expect(find('answer', false)).toBe('cannot-tell')
+  expect(find(asked, false)).toEqual({ rowId: 'post-1' })
 })

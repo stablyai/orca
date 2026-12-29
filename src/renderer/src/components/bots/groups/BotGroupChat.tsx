@@ -207,6 +207,7 @@ export function BotGroupChat({
     isVisible,
     messages,
     hasEarlier: data?.hasEarlier,
+    readers,
     chats: sessions,
     loadEarlier,
     scrollRef

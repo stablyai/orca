@@ -40,13 +40,14 @@ export function botGroupRowHasItem(
   return row.turns.some((turn) => turnItems(turn, chats).some((item) => item.itemId === itemId))
 }
 
-/** Where a room draws a message of a member's own chat: the id of its row, or `wait` while the room
- *  or the member's chat is still being read. */
+/** Where a room draws a message of a member's own chat: the id of its row, or `wait` while the
+ *  member's chat is still being read. A room reads no chat of a removed member (`isRead`), so it can't
+ *  tell which rows that one's turns have. */
 export function findBotGroupMemberMessage(
-  room: { messages: readonly BotGroupMessage[]; hasEarlier: boolean },
+  room: { messages: readonly BotGroupMessage[]; hasEarlier: boolean; isRead: boolean },
   chats: BotGroupMemberChats,
   { sessionId, itemId }: { sessionId: string; itemId: string }
-): { rowId: string } | 'load-earlier' | 'wait' | 'missing' {
+): { rowId: string } | 'load-earlier' | 'wait' | 'missing' | 'cannot-tell' {
   const chat = chats.get(sessionId)
   const chatRead = chat?.readCurrent === true && !chat.hasOlder
   let unread = !chat?.readCurrent
@@ -70,11 +71,14 @@ export function findBotGroupMemberMessage(
       unread ||= items.length === 0 && turn.error === undefined && !chatRead
     }
   }
-  return unread ? 'wait' : room.hasEarlier ? 'load-earlier' : 'missing'
+  if (unread && room.isRead) {
+    return 'wait'
+  }
+  return room.hasEarlier ? 'load-earlier' : unread ? 'cannot-tell' : 'missing'
 }
 
 /** A step inside a turn has only its row's key; the rows that offer Copy name their message. */
-function messageRow(root: HTMLElement, id: string): HTMLElement | null {
+export function botGroupMessageRow(root: HTMLElement, id: string): HTMLElement | null {
   const named = CSS.escape(id)
   return (
     root.querySelector<HTMLElement>(`[data-native-chat-message-id="${named}"]`) ??
@@ -98,6 +102,7 @@ export function useBotGroupMessageLink({
   isVisible,
   messages,
   hasEarlier,
+  readers,
   chats,
   loadEarlier,
   scrollRef
@@ -108,6 +113,7 @@ export function useBotGroupMessageLink({
   messages: readonly BotGroupMessage[]
   /** Undefined until the room is read. */
   hasEarlier: boolean | undefined
+  readers: readonly { sessionId: string }[]
   chats: BotGroupMemberChats
   loadEarlier: () => void
   scrollRef: RefObject<HTMLElement | null>
@@ -126,7 +132,9 @@ export function useBotGroupMessageLink({
       return
     }
     const { sessionId, itemId } = linked
-    const found = findBotGroupMemberMessage({ messages, hasEarlier }, chats, { sessionId, itemId })
+    const isRead = readers.some((reader) => reader.sessionId === sessionId)
+    const room = { messages, hasEarlier, isRead }
+    const found = findBotGroupMemberMessage(room, chats, { sessionId, itemId })
     if (found === 'wait') {
       return
     }
@@ -134,9 +142,9 @@ export function useBotGroupMessageLink({
       loadMore()
       return
     }
-    if (found === 'missing') {
+    if (found === 'missing' || found === 'cannot-tell') {
       consumeBotLinkItem(linked)
-      tellBotLinkItem(linked, 'not_found')
+      tellBotLinkItem(linked, found === 'missing' ? 'not_found' : 'unknown')
       toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
       return
     }
@@ -145,14 +153,14 @@ export function useBotGroupMessageLink({
     if (root) {
       revealed.current = linked
       requestNativeChatMessageReveal(root, { messageId: rowId }, { probe: false })
-      const row = () => messageRow(root, rowId)
+      const row = () => botGroupMessageRow(root, rowId)
       // The turn that hides the message reads the link too, so it stays until the row is drawn.
       tellOnceInView(root, row, (inView) => {
         consumeBotLinkItem(linked)
         tellBotLinkItem(linked, inView ? 'shown' : 'unknown')
       })
     }
-  }, [linked, messages, hasEarlier, chats, scrollRef])
+  }, [linked, messages, hasEarlier, readers, chats, scrollRef])
 }
 
 /** Opens a closed turn that hides the linked message, then goes to the message. */
@@ -181,7 +189,7 @@ export function useBotGroupTurnMessageLink({
       onFolded()
     } else if (itemId !== undefined && opened.current === itemId) {
       opened.current = undefined
-      const row = rootRef.current && messageRow(rootRef.current, itemId)
+      const row = rootRef.current && botGroupMessageRow(rootRef.current, itemId)
       if (row) {
         scrollMessageToTop(row)
       }

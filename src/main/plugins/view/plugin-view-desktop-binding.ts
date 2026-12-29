@@ -12,9 +12,9 @@ import {
   livePluginFrameGuests,
   setPluginFrameGuestLogSink
 } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
-import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
-import { PLUGIN_OPEN_CHAT_TIMEOUT_MS } from '../../../shared/plugins/view/plugin-view-protocol'
+import { PLUGIN_OPEN_CHAT_TIMEOUT_MS } from '#shared/plugins/view/plugin-view-protocol'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 
 const HOST_ACTION_TIMEOUT_MS = 10_000

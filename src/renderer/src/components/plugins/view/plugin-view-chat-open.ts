@@ -5,10 +5,13 @@ import {
   type PluginChatMessageOutcome,
   type PluginViewReply,
   type PluginViewRequest
-} from '../../../../../shared/plugins/view/plugin-view-protocol'
-import type { Bot } from '../../../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
-import type { StructuredSessionOpenFailure } from '../../../../../shared/agent-session/view/open-structured-agent-session'
+} from '#shared/plugins/view/plugin-view-protocol'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { findBotGroupRoomOfSession, isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
+import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
+import type { StructuredSessionOpenFailure } from '#shared/agent-session/view/open-structured-agent-session'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
 import { resolveWorkspaceAction } from '@/components/bots/work/workspace-agent-target'
@@ -28,7 +31,7 @@ import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import {
   isConnectedRuntimeHostState,
   runtimeHostConnectionStateForEntry
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+} from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
@@ -105,7 +108,8 @@ function someHostIsAway(): boolean {
 
 /** Runs one of the lists' own opens, which answers only whether it opened. */
 async function reported(
-  sessionId: string,
+  { sessionId }: OpenChatRequest,
+  hostId: ExecutionHostId,
   open: (report: ChatOpenReport) => Promise<boolean>
 ): Promise<Shown | NotOpened> {
   let chatSessionId = sessionId
@@ -118,7 +122,20 @@ async function reported(
       failure = reason
     }
   })
-  return opened ? { chatSessionId } : failure
+  if (!opened) {
+    return failure
+  }
+  return isRoomElsewhere(sessionId, hostId) ? 'in-another-window' : { chatSessionId }
+}
+
+/** A group's room opens in the window that holds it, which this one's jump can't reach. */
+function isRoomElsewhere(sessionId: string, hostId: ExecutionHostId): boolean {
+  if (!isBotGroupMemberSession(sessionId)) {
+    return false
+  }
+  const room = findBotGroupRoomOfSession(readBotGroupsOnHost(hostId) ?? [], sessionId)
+  const shown = selectActiveBotGroupRoomId(useAppStore.getState())
+  return room !== null && shown !== (room.threadId ?? room.group.id)
 }
 
 /** One of an agent's chats, in the workspace asked for: a viewed teammate's stays in their view, and a
@@ -129,13 +146,14 @@ async function openAgentChat(
   request: OpenChatRequest
 ): Promise<Shown | NotOpened> {
   const { sessionId, messageId } = request
+  const { hostId } = bot
   const resolved = resolveWorkspaceAction(bot, workspaceId)
   const retry = () => openPluginChat(request)
   if (!resolved.isOwnWorkspace) {
     if (resolved.target === null) {
       return 'unreachable'
     }
-    return reported(sessionId, (report) =>
+    return reported(request, hostId, (report) =>
       activateAiVaultStructuredSession(
         { structuredSession: { sessionId, workspaceId: resolved.workspaceId } },
         { retry, report },
@@ -152,7 +170,7 @@ async function openAgentChat(
   if (taken !== null) {
     return taken ? 'in-another-window' : 'unreachable'
   }
-  return reported(sessionId, (report) =>
+  return reported(request, hostId, (report) =>
     openReviewedBotChat(bot, sessionId, undefined, retry, report)
   )
 }
@@ -162,14 +180,15 @@ async function openWorkspaceAgent(
   request: OpenChatRequest
 ): Promise<Shown | NotOpened> {
   const { sessionId } = request
-  const host = ipcOrRuntimeTargetForHostId(workspace.hostId)
+  const { hostId } = workspace
+  const host = ipcOrRuntimeTargetForHostId(hostId)
   if (!host) {
     return 'unreachable'
   }
   const session = { workspaceId: workspace.id, sessionId }
   const retry = () => openPluginChat(request)
   if (isBotGroupMemberSession(sessionId)) {
-    return reported(sessionId, (report) =>
+    return reported(request, hostId, (report) =>
       activateAiVaultStructuredSession({ structuredSession: session }, { retry, report }, host)
     )
   }
