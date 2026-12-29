@@ -6,6 +6,8 @@ const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
 // Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation and bold or italic marks out.
 const HTTP_URL_IN_TEXT_RE =
   /https?:\/\/(?:\[[\da-f:.]+\]|[^\s/<>()[\]"'`])+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}*_]/gi
+// Markdown pairs exactly two tildes, within one paragraph; `~~~` is a code fence.
+const STRUCK_TEXT_RE = /(^|[^~\\])~~(?![\s~])(?:[^~\n]|~(?!~)|\n(?![^\S\n]*\n))*?[^\s~\\]~~(?!~)/g
 
 export type RepoSlug = {
   owner: string
@@ -115,16 +117,18 @@ function readGitHubItemLink(url: URL): GitHubIssueOrPRLink | null {
   }
 }
 
-/** Parse text that is, or contains, a GitHub issue/PR URL; the first one wins. */
+/** Parse text that is, or contains, a GitHub issue/PR URL; the first one not struck through wins. */
 export function findGitHubIssueOrPRLinkInText(input: string): GitHubIssueOrPRLink | null {
   const direct = parseGitHubIssueOrPRLink(input)
   if (direct) {
     return direct
   }
   // URL hosts may use the full stops as dots; escaped to keep this chunk one-byte in V8.
-  const normalized = input.replace(/https?:\/\/[^\s/?#]+/gi, (authority) =>
-    authority.replace(/[\u3002\uFF0E\uFF61]/g, '.')
-  )
+  const normalized = input
+    .replace(STRUCK_TEXT_RE, '$1 ')
+    .replace(/https?:\/\/[^\s/?#]+/gi, (authority) =>
+      authority.replace(/[\u3002\uFF0E\uFF61]/g, '.')
+    )
   const segments = splitAtProseUrlTerminators(normalized)
   for (let i = 0; i < segments.length; i += 2) {
     for (const [url] of segments[i].matchAll(HTTP_URL_IN_TEXT_RE)) {
