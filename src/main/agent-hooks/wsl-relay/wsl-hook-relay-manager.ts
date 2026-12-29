@@ -31,7 +31,8 @@ import {
   createWslRelayRecoveryForManager,
   markWslRelayFailed,
   resolveWslDefaultDistro,
-  resumeWslStoppedRelays
+  resumeWslStoppedRelays,
+  type StoppedWslRelay
 } from './wsl-hook-relay-state-machine'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 import { createWslRelayIdleStopForManager, type WslRelayIdleStop } from './wsl-hook-relay-idle-stop'
@@ -41,7 +42,8 @@ export class WslHookRelayManager {
   private recovery: WslRelayRecovery
   private idle: WslRelayIdleStop
   private states = new Map<string, WslRelayDistroState>()
-  private stoppedByHooksOff = new Map<string, string | undefined>()
+  /** By state key, until `ensureInternal` creates the distro's next relay from it. */
+  private stoppedByHooksOff = new Map<string, StoppedWslRelay>()
   private reportedHookDistros = new Set<string>()
   private defaultDistro: string | null = null
   private disposed = false
@@ -107,7 +109,10 @@ export class WslHookRelayManager {
       state.mux?.dispose()
       state.child?.kill()
       if (!permanent) {
-        this.stoppedByHooksOff.set(state.distro, state.codexHomePath)
+        const key = wslHookRelayStateKey(state.distro)
+        // An entry still here is newer than a state seeded from an older relay's setup.
+        const codexHomePath = this.stoppedByHooksOff.get(key)?.codexHomePath ?? state.codexHomePath
+        this.stoppedByHooksOff.set(key, { distro: state.distro, codexHomePath })
       }
     }
     this.states.clear()
@@ -119,12 +124,7 @@ export class WslHookRelayManager {
     resumeWslStoppedRelays(
       this.stoppedByHooksOff,
       { isDistroRunning, deferUntilRunning, isAllowed },
-      (distro, home) => {
-        // A terminal may have started a newer relay while this one waited; keep its settings.
-        if (!this.states.has(wslHookRelayStateKey(distro))) {
-          void this.ensureForDistro(distro, home)
-        }
-      }
+      (distro) => void this.ensureForDistro(distro)
     )
   }
   private async ensureInternal(
@@ -136,12 +136,16 @@ export class WslHookRelayManager {
     if (!distro || this.disposed) {
       return
     }
+    const key = wslHookRelayStateKey(distro)
+    const stopped = this.stoppedByHooksOff.get(key)
+    if (stopped && requestedCodexHomePath) {
+      stopped.codexHomePath = requestedCodexHomePath
+    }
     // Before the state check, so concurrent ensures still join one start. A passive restore's env
     // prep ensures the relay before its hold (#35813): its wsl.exe must not start the distro.
     if ((await this.deps.blockedForExec(distro)) || this.disposed) {
       return
     }
-    const key = wslHookRelayStateKey(distro)
     this.idle.restoreParked(distro)
     const existing = this.states.get(key)
     if (requestedCodexHomePath) {
@@ -198,10 +202,14 @@ export class WslHookRelayManager {
       piAgentDir: existing?.piAgentDir,
       ompStatusExtension: existing?.ompStatusExtension,
       launchKinds: new Set(existing?.launchKinds ?? (launchKind ? [launchKind] : [])),
-      codexHomePath: requestedCodexHomePath ?? existing?.codexHomePath,
+      codexHomePath:
+        requestedCodexHomePath ??
+        this.stoppedByHooksOff.get(key)?.codexHomePath ??
+        existing?.codexHomePath,
       cooldownUntil: 0
     }
     this.states.set(key, state)
+    this.stoppedByHooksOff.delete(key)
     const env = buildWslRelaySpawnEnv(coords, bundle.version, instanceKey)
     state.startup = launchWslRelayWithInstall({
       distro: state.distro,

@@ -46,34 +46,35 @@ export function markWslRelayFailed(
   recovery.scheduleRestart(state)
 }
 
-/** A distro stays in `stopped` until its relay is really started, so a later "hooks on" can still resume it. */
+export type StoppedWslRelay = { distro: string; codexHomePath?: string }
+
+/** `start` takes a distro out of `stopped` once its relay is created, so a later "hooks on" can still resume it. */
 export function resumeWslStoppedRelays(
-  stopped: Map<string, string | undefined>,
+  stopped: ReadonlyMap<string, StoppedWslRelay>,
   io: Pick<WslHookRelayManagerDeps, 'isDistroRunning' | 'deferUntilRunning'> & {
     isAllowed: () => boolean
   },
-  start: (distro: string, home: string | undefined) => void
+  start: (distro: string) => void
 ): void {
-  const resume = async (distro: string): Promise<void> => {
-    if (!stopped.has(distro) || !io.isAllowed()) {
+  const resume = async (key: string): Promise<void> => {
+    const distro = stopped.get(key)?.distro
+    if (!distro || !io.isAllowed()) {
       return
     }
     const running = await io.isDistroRunning(distro).catch(() => false)
     // Hooks may be off again, or another round may have started it meanwhile.
-    if (!stopped.has(distro) || !io.isAllowed()) {
+    if (!stopped.has(key) || !io.isAllowed()) {
       return
     }
     if (running) {
-      const home = stopped.get(distro)
-      stopped.delete(distro)
-      start(distro, home)
+      start(distro)
       return
     }
     // "Not running" also covers a failed check, so look again once the distro is seen running.
-    io.deferUntilRunning(distro, 'wsl-hook-relay-resume', () => resume(distro))
+    io.deferUntilRunning(distro, 'wsl-hook-relay-resume', () => resume(key))
   }
-  for (const distro of stopped.keys()) {
-    void resume(distro)
+  for (const key of stopped.keys()) {
+    void resume(key)
   }
 }
 
