@@ -38,7 +38,11 @@ function ultracodeBesideEffort(session: ClaudeSession, value: string): { ultraco
   const leaves =
     session.options.get('effort') === 'ultracode' ||
     session.appliedInputOptions.get('effort') === 'ultracode'
-  return on || leaves ? { ultracode: on } : {}
+  if (on || leaves) {
+    return { ultracode: on }
+  }
+  // Turned on outside this chat's own choices: a new level alone would turn it off.
+  return session.appliedOptions?.ultracode ? { ultracode: true } : {}
 }
 
 const OPTION_ORDER = ['model', 'effort', 'ultracode', 'fastMode'] as const
@@ -165,15 +169,14 @@ export async function setClaudeStructuredOption(
       'this Claude Code version cannot change effort or Fast mode in a running chat; update Claude Code'
     )
   }
+  // Read before the write retires the evidence it rests on.
+  const beside = input.key === 'effort' ? ultracodeBesideEffort(session, input.value) : {}
   const apply =
     input.key === 'model'
       ? () => session.connection.setModel(input.value, { timeoutMs })
       : input.key === 'effort' && effort !== undefined
         ? () =>
-            session.connection.applyFlagSettings(
-              { effortLevel: effort, ...ultracodeBesideEffort(session, input.value) },
-              { timeoutMs }
-            )
+            session.connection.applyFlagSettings({ effortLevel: effort, ...beside }, { timeoutMs })
         : typeof ultracode === 'boolean'
           ? () => session.connection.applyFlagSettings({ ultracode }, { timeoutMs })
           : input.key === 'fastMode' && typeof fastMode === 'boolean'
@@ -198,6 +201,9 @@ export async function setClaudeStructuredOption(
     await apply()
     if (mutationSequence === session.optionMutationSequence) {
       session.appliedInputOptions.set(input.key, input.value)
+      if (session.appliedOptions) {
+        session.appliedOptions = { ...session.appliedOptions, ...beside }
+      }
     }
     // Notify the translator even if a newer write superseded this applied control.
     if (input.key === 'model' && input.value !== held) {
