@@ -7,7 +7,7 @@ import type { HostedMetadataActionsModel } from './use-mobile-tasks-hosted-metad
 import { scheduleMobileTaskCopyFeedbackReset } from '../screen/mobile-task-copy-feedback-timer'
 import { useCallback } from 'react'
 import type { DetailComment, GitHubAssignableUser } from '../mobile-tasks-provider-detail-types'
-import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
 import { splitReviewerList } from './mobile-tasks-reviewer-linear'
 import {
   githubIssueCommentWrite,
@@ -179,7 +179,7 @@ export function useMobileTasksHostedCommentReviewActions<
   )
 
   const copyTaskLink = useCallback(
-    async (key: string, url: string): Promise<void> => {
+    async (key: string, url: string, item?: ActionableTaskItem): Promise<void> => {
       try {
         await clipboard.writeText(url)
         setCopiedLinkKey(key)
@@ -189,7 +189,8 @@ export function useMobileTasksHostedCommentReviewActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.copyLinkFailed', 'Failed to copy link')
+            : translate('tasks.itemActions.copyLinkFailed', 'Failed to copy link'),
+          item
         )
       }
     },
@@ -197,7 +198,7 @@ export function useMobileTasksHostedCommentReviewActions<
   )
 
   const copyTextToClipboard = useCallback(
-    async (key: string, value: string): Promise<void> => {
+    async (key: string, value: string, item?: ActionableTaskItem): Promise<void> => {
       try {
         await clipboard.writeText(value)
         setCopiedLinkKey(key)
@@ -207,7 +208,8 @@ export function useMobileTasksHostedCommentReviewActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.copyTextFailed', 'Failed to copy text')
+            : translate('tasks.itemActions.copyTextFailed', 'Failed to copy text'),
+          item
         )
       }
     },

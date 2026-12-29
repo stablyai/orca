@@ -229,8 +229,8 @@ function DetailNavBar({
               icon: Copy,
               onPress: () =>
                 item.provider === 'github'
-                  ? void model.copyTaskLink(copyKey, item.source.url)
-                  : void model.copyTextToClipboard(copyKey, item.source.url)
+                  ? void model.copyTaskLink(copyKey, item.source.url, item)
+                  : void model.copyTextToClipboard(copyKey, item.source.url, item)
             },
             {
               label: taskExternalOpenLabel(item, t),
