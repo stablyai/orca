@@ -154,7 +154,8 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
       orderedIds,
       // Cards dragged along from other groups keep their place, so their ranks stay too.
       movedIds: args.draggedIds.filter((id) => sourceIds.has(id)),
-      rankByWorktreeId: args.sortBy === 'manual' ? args.rankByWorktreeId : undefined,
+      sortBy: args.sortBy,
+      rankByWorktreeId: args.rankByWorktreeId,
       allWorktreeIds: args.allWorktreeIds,
       now: args.now
     })
@@ -234,7 +235,8 @@ export function buildManualOrderUpdatesForGroupDrop(args: {
     updates: buildSparseManualOrderUpdates({
       orderedIds,
       movedIds: orderedDraggedIds,
-      rankByWorktreeId: args.sortBy === 'manual' ? args.rankByWorktreeId : undefined,
+      sortBy: args.sortBy,
+      rankByWorktreeId: args.rankByWorktreeId,
       allWorktreeIds: args.allWorktreeIds,
       now: args.now
     })
