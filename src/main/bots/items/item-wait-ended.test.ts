@@ -98,8 +98,8 @@ describe('a linked automation ending', () => {
       listAutomationRuns: (id?: string) => store.listAutomationRuns(id),
       deleteAutomation: remove,
       removeEndedWait: remove,
-      bots: { update: async () => undefined },
       parts: {
+        bots: { records: { update: async () => undefined } },
         host: {
           openAgentSessionRecordStore: async () => ({ cardsQueuedByAutomation: async () => [] })
         }

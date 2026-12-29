@@ -35,6 +35,8 @@ import type {
 import type {
   ConnectorBotTeamsCompany,
   ConnectorBotTeamsFileResponse,
+  ConnectorBotTeamsPeopleResponse,
+  ConnectorBotTeamsRemoveResponse,
   ConnectorBotTeamsSetupResponse
 } from '#shared/connector-bot-teams-contract'
 import type {
@@ -146,6 +148,8 @@ export type ConnectorRpcResults = {
   'bots.teams.offered': BotSlackResult<undefined>
   'bots.teams.state': BotSlackResult<{ companies: ConnectorBotTeamsCompany[] }>
   'bots.teams.setUp': BotSlackResult<Partial<ConnectorBotTeamsSetupResponse> & ConnectorTripStart>
+  'bots.teams.disconnect': BotSlackResult<ConnectorBotTeamsRemoveResponse | undefined>
+  'bots.teams.people': BotSlackResult<ConnectorBotTeamsPeopleResponse>
   'bots.teams.file': BotSlackResult<ConnectorBotTeamsFileResponse>
   'bots.telegram.people': BotSlackResult<ConnectorTelegramPeopleResult>
   'bots.telegram.pollPairing': BotSlackResult<ConnectorTelegramPairingPollResult>

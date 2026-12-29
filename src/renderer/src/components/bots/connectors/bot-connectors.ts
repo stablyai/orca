@@ -237,12 +237,17 @@ export function localConnectorAvailable(view: { status: string; error?: string }
 
 /** The action that adds access to a connected account connector, on its chat card and its row: GitHub's
  *  install page adds repositories or organizations, Slack and Linear another workspace. */
-export function connectorAddAccessLabel(id: 'slack' | 'linear' | 'github' | 'discord'): string {
+export function connectorAddAccessLabel(
+  id: 'slack' | 'linear' | 'github' | 'discord' | 'teams'
+): string {
   if (id === 'github') {
     return translate('bots.connectors.addGitHubAccess', 'Add repositories or organizations')
   }
   if (id === 'discord') {
     return translate('bots.connectors.addAnotherServer', 'Add another server')
+  }
+  if (id === 'teams') {
+    return translate('bots.teams.connection.addCompany', 'Add to another company')
   }
   return translate('bots.connectors.addAnotherWorkspace', 'Add another workspace')
 }
