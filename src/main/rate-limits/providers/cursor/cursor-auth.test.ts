@@ -13,6 +13,7 @@ import {
 } from '../../../../shared/secure-storage/windows-security-addon'
 import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
 import { readCursorAuthSession } from './cursor-auth'
+import { CursorKeychainPrompt } from './cursor-keychain-prompt'
 import { clearRejectedCursorTokens } from './cursor-session-token'
 import { resetCursorSafeStorageCacheForTests } from './cursor-windows-safe-storage'
 
@@ -138,6 +139,46 @@ function nextKeychainPrompt() {
   })
   return started.promise
 }
+
+it('keeps one Keychain prompt open until it is answered, for polls and clicks (#91381)', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  const unanswered = { status: 'error', failureKind: 'keychain-unavailable' }
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'mac-safe-storage-secret', 1003))
+  const shown = nextKeychainPrompt()
+  const poll = readCursorAuthSession(desktopSessionOptions())
+  const prompt = await shown
+  await vi.advanceTimersByTimeAsync(3_250)
+  expect(await poll).toMatchObject(unanswered)
+  expect(prompt.kill).not.toHaveBeenCalled()
+
+  const reachedKey = Promise.withResolvers<void>()
+  const profile = await readCursorDesktopProfile('')
+  vi.mocked(readCursorDesktopProfile).mockImplementationOnce(async () => {
+    reachedKey.resolve()
+    return profile
+  })
+  const settled = vi.fn()
+  const click = readCursorAuthSession({
+    ...desktopSessionOptions(),
+    prompt: new CursorKeychainPrompt(new AbortController().signal)
+  }).finally(settled)
+  await reachedKey.promise
+  await vi.advanceTimersByTimeAsync(29_000)
+  expect(settled).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1_250)
+  expect(await click).toMatchObject(unanswered)
+  expect(prompt.kill).not.toHaveBeenCalled()
+
+  prompt.finish(null, 'mac-safe-storage-secret\n')
+  expect(
+    await readCursorAuthSession({
+      ...desktopSessionOptions(),
+      prompt: new CursorKeychainPrompt(new AbortController().signal)
+    })
+  ).toMatchObject({ status: 'ok', session: { source: 'desktop', token: { raw: jwt } } })
+  expect(execFile).toHaveBeenCalledTimes(1)
+})
 
 it('decrypts cursor-safe-storage:v1: IDE tokens on macOS and Linux (#37785)', async () => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')

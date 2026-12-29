@@ -167,6 +167,8 @@ export type RuntimeStore = {
       branchPrefix: GlobalSettings['branchPrefix']
       branchPrefixCustom: string
       defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
+      experimentalUnifiedSidebar?: GlobalSettings['experimentalUnifiedSidebar']
+      unifiedSidebarView?: GlobalSettings['unifiedSidebarView']
       newWorkspaceSetupOnly?: GlobalSettings['newWorkspaceSetupOnly']
       terminalWindowsShell?: GlobalSettings['terminalWindowsShell']
       // Read by the launch-line carry rule to name the shell a local line is typed into.
