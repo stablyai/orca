@@ -139,11 +139,7 @@ export async function patchBotAutomationUpdate(
     typeof kept === 'object' &&
     isDeepStrictEqual(patch.bot?.resultsTo ?? kept, kept)
   ) {
-    await lookups.resultPlaces(
-      bot,
-      updates.askers,
-      kept.ref ?? resultPlaceValue(kept),
-      async () => kept
-    )
+    const words = kept.ref ?? resultPlaceValue(kept)
+    await lookups.resultPlaces(bot, updates.askers, words, async () => kept)
   }
 }
