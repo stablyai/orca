@@ -91,6 +91,7 @@ export const ptyStreamAndSerializationApi = {
       ptySourceDisowned?: true
       replacedByRestart?: true
       hostLost?: true
+      hostStopping?: true
     }) => void
   ): (() => void) => {
     return subscribeToPty('pty:exit', callback)
