@@ -23,6 +23,33 @@ export async function pathStatFingerprint(hostPath: string): Promise<string> {
   }
 }
 
+type HostLocation = { hostBaseDir: string; hostPath: string; wslDistro?: string | null }
+
+/** The topmost linked folder above the path, inside the workspace. */
+export async function findLinkedParent(entry: HostLocation): Promise<string | null> {
+  let linked: string | null = null
+  let folder = path.dirname(entry.hostPath)
+  while (folder !== entry.hostBaseDir && folder !== path.dirname(folder)) {
+    const info = await lstat(folder).catch(() => null)
+    if (info?.isSymbolicLink()) {
+      linked = folder
+    }
+    folder = path.dirname(folder)
+  }
+  return linked
+}
+
+/**
+ * Like `pathStatFingerprint`, but as Git sees the path: nothing exists beyond a linked folder.
+ * Git for Windows can write through a junction, so there the file behind the link counts.
+ */
+export async function gitPathFingerprint(entry: HostLocation): Promise<string> {
+  const nativeWindows = process.platform === 'win32' && !entry.wslDistro
+  return !nativeWindows && (await findLinkedParent(entry))
+    ? 'absent'
+    : pathStatFingerprint(entry.hostPath)
+}
+
 /** Verify `targetPath`'s parent directory resolves inside `rootDir` (rejecting symlink escapes). */
 export async function assertParentContainedInRoot(
   rootDir: string,
@@ -250,6 +277,7 @@ export async function isEmptyDirectoryTree(hostPath: string): Promise<boolean> {
 export type RollbackCandidateEntry = {
   kind: 'absent' | 'file' | 'moved' | 'symlink'
   baseDir: string
+  hostBaseDir: string
   relPath: string
   hostPath: string
   wslDistro?: string | null
@@ -264,7 +292,10 @@ export type RollbackCandidateEntry = {
 export async function canSafelyOverwriteForRollback(
   entry: RollbackCandidateEntry
 ): Promise<'overwrite' | 'already-original' | 'conflict'> {
-  const currentFingerprint = await pathStatFingerprint(entry.hostPath)
+  const currentFingerprint =
+    entry.kind === 'absent'
+      ? await gitPathFingerprint(entry)
+      : await pathStatFingerprint(entry.hostPath)
   if (entry.kind === 'moved' && !entry.expectedBlobOid) {
     return currentFingerprint === 'absent' ? 'overwrite' : 'conflict'
   }

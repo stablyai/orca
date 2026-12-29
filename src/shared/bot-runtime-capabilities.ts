@@ -112,6 +112,10 @@ export const BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY = 'bots.item-cancel-no-reason
 // on its own (one generated while the picker was closed) only where this is advertised.
 export const BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY = 'bots.avatar-revision.v3' as const
 
+/** Takes who does code work and where questions go, per bot (bots.update) and as the host's default
+ *  (settings.update); an older host refuses both. */
+export const BOTS_WORK_CHOICES_RUNTIME_CAPABILITY = 'bots.work-choices.v1' as const
+
 // Host lets a phone change who Slack replies post as (bots.slack.setPostAs); an older host refuses it, so the
 // phone keeps the read-only row.
 export const BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY = 'bots.slack-post-as.v1' as const
@@ -216,6 +220,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_ITEM_REASSIGN_CAPABILITY,
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
+  BOTS_WORK_CHOICES_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
   BOTS_SHARE_WORKSPACES_CAPABILITY,
   BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY,
