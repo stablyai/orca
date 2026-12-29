@@ -410,6 +410,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     telemetry: backendTelemetry,
     awaitAfterProfileSave
   })
+  coreIpcHost.reportMissingHandlers()
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   setTeammateViewHost({ runtime, dispatcher })
   registerCleanup(() => setTeammateViewHost(null))
