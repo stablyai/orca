@@ -35437,14 +35437,10 @@
       }
     },
     "workIntro": {
-      "title": "İşçi ajanlar ve görev takibi artık isteğe bağlı",
-      "body": "Botlarınız işi kendileri de yapabilir ve görevlerle soruları yalnızca sohbette tutabilir.",
-      "openSettings": "Ayarları aç",
-      "keep": "Olduğu gibi bırak",
-      "exampleRequest": "Giriş hatasını düzelt",
-      "exampleTask": "Nedeni bul ve düzelt",
-      "exampleWorker": "Giriş düzeltmesi",
-      "exampleQuestion": "Node 18 kaldırılsın mı?"
+      "eyebrow": "Botlar’da yeni",
+      "title": "Botların işçi ajanları artık isteğe bağlı",
+      "body": "Botlarınız kod işini kendileri yapabilir. Görev takibi de isteğe bağlı.",
+      "openSettings": "Ayarları aç"
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",

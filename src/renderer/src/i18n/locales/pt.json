@@ -36220,14 +36220,10 @@
       }
     },
     "workIntro": {
-      "title": "Agentes worker e acompanhamento de tarefas agora são opcionais",
-      "body": "Seus bots também podem fazer o trabalho sozinhos e manter tarefas e perguntas apenas no chat.",
-      "openSettings": "Abrir configurações",
-      "keep": "Manter como está",
-      "exampleRequest": "Corrigir o bug de login",
-      "exampleTask": "Encontrar e corrigir a causa",
-      "exampleWorker": "Correção de login",
-      "exampleQuestion": "Abandonar o Node 18?"
+      "eyebrow": "Novidade em Bots",
+      "title": "Os agentes worker dos bots agora são opcionais",
+      "body": "Seus bots podem cuidar do código sozinhos. O acompanhamento de tarefas também é opcional.",
+      "openSettings": "Abrir configurações"
     },
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",

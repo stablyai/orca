@@ -1,5 +1,5 @@
 // Which first-run surfaces the sidebar sections intro waits for, and whether it is itself waiting:
-// the bottom-left cards take their turn by these.
+// the one-time cards take their turn by these.
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import type { AppState } from '@/store/types'
 import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'

@@ -31718,14 +31718,10 @@
   },
   "bots": {
     "workIntro": {
-      "title": "Worker agents and task tracking are now optional",
-      "body": "Your bots can also do the work themselves, and keep tasks and questions only in the chat.",
-      "openSettings": "Open settings",
-      "keep": "Keep as is",
-      "exampleRequest": "Fix the login bug",
-      "exampleTask": "Find and fix the cause",
-      "exampleWorker": "Login fix",
-      "exampleQuestion": "Drop Node 18?"
+      "eyebrow": "New in Bots",
+      "title": "Bots’ worker agents are now optional",
+      "body": "Your bots can do the code work themselves. Task tracking is optional too.",
+      "openSettings": "Open settings"
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
