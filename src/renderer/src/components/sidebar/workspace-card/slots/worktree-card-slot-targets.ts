@@ -210,7 +210,14 @@ export function workspaceUnreadTargetsOutsideAgentRows(
 
 /** Open the target the way its own row would, after unfolding its card's agent list. */
 export function openSlotTarget(target: SlotTarget): void {
+  const expandList = (): void =>
+    expandWorktreeAgentList(
+      target.worktreeId,
+      target.executionHostId,
+      useAppStore.getState().agentActivityDisplayMode
+    )
   if (target.tabId !== undefined) {
+    expandList()
     activateUnreadTab(
       target.worktreeId,
       target.tabId,
@@ -229,11 +236,7 @@ export function openSlotTarget(target: SlotTarget): void {
     activateAndRevealWorkspace(target.worktreeId, { executionHostId: target.executionHostId })
     return
   }
-  expandWorktreeAgentList(
-    target.worktreeId,
-    target.executionHostId,
-    useAppStore.getState().agentActivityDisplayMode
-  )
+  expandList()
   activateWorktreeAgentPane(target.worktreeId, tabId, target.paneKey, target.executionHostId)
 }
 
