@@ -20,7 +20,7 @@ export type DocumentEditDraftOffer = {
 type DraftState = {
   key: string | null
   phase: 'pending' | 'ready'
-  // Edits saved before the page was killed, waiting for Restore or Discard; the row is left alone until then.
+  // Edits saved before the page was killed, waiting for a decision or superseded by new typing.
   offer: DocumentEditDraft | null
 }
 
@@ -51,6 +51,7 @@ export function useDocumentEditDraft({
     // Saved by hand without Restore: the host now has these edits.
     setState({ ...state, offer: null })
   }
+  const hasNewEdits = editable && base !== null && live !== base
   const baseHash = useMemo(() => (base === null ? null : hashMarkdownContent(base)), [base])
   const latest = useRef({ base, live, markdown })
   useEffect(() => {
@@ -91,7 +92,14 @@ export function useDocumentEditDraft({
   useEffect(() => (draftKey ? () => releaseDocumentEditDraft(draftKey) : undefined), [draftKey])
 
   useEffect(() => {
-    if (state.phase !== 'ready' || state.offer || !editable || !draftKey || baseHash === null) {
+    if (
+      state.key !== draftKey ||
+      state.phase !== 'ready' ||
+      (state.offer && !hasNewEdits) ||
+      !editable ||
+      !draftKey ||
+      baseHash === null
+    ) {
       return
     }
     holdDocumentEditDraftOffer(draftKey, false)
@@ -100,10 +108,13 @@ export function useDocumentEditDraft({
       live === base ? null : { content: live, baseHash, savedAt: Date.now() },
       latest.current.markdown
     )
-  }, [base, baseHash, draftKey, editable, live, state])
+    if (state.offer) {
+      setState({ ...state, offer: null })
+    }
+  }, [base, baseHash, draftKey, editable, hasNewEdits, live, state])
 
   const offer: DocumentEditDraftOffer | null =
-    state.key === draftKey && state.offer && base !== null
+    state.key === draftKey && state.offer && base !== null && !hasNewEdits
       ? {
           content: state.offer.content,
           baseHash: state.offer.baseHash,
@@ -124,10 +135,11 @@ export function useDocumentEditDraft({
       }
     },
     discardOffer: () => {
-      if (draftKey) {
-        holdDocumentEditDraftOffer(draftKey, false)
-        saveDocumentEditDraft(draftKey, null, latest.current.markdown)
+      if (!draftKey || !offer) {
+        return
       }
+      holdDocumentEditDraftOffer(draftKey, false)
+      saveDocumentEditDraft(draftKey, null, latest.current.markdown)
       setState((current) => ({ ...current, offer: null }))
     }
   }

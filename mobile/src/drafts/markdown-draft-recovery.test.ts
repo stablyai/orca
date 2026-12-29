@@ -1,5 +1,5 @@
 import type { OrphanedMarkdownDraftsScope } from '../files/session-documents/orphaned-markdown-drafts-scope'
-import { createElement } from 'react'
+import { createElement, useState } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hashMarkdownContent } from '../../../src/shared/editor/markdown/mobile-markdown-document'
@@ -19,6 +19,7 @@ import {
   saveDocumentEditDraft
 } from './document-edit-draft-rows'
 import { markdownDraftIndexKey } from './markdown-draft-index'
+import { useDocumentEditDraft } from './use-document-edit-draft'
 import {
   matchOrphanedMarkdownDraftByBaseHash,
   orphanedMarkdownDraftTabs
@@ -110,6 +111,51 @@ afterEach(() => {
   resetDocumentEditDraftRowsForTests()
   publishPageDeviceStore(null)
   vi.useRealTimers()
+})
+
+it('recovers newer document edits after typing over a pending restore offer', async () => {
+  vi.useFakeTimers()
+  installStore()
+  const draftKey = 'document-restore-newer-edits'
+  const base = '# Notes\n'
+  await loadDocumentEditDraft(draftKey)
+  saveDocumentEditDraft(draftKey, {
+    content: '# Old draft\n',
+    baseHash: hashMarkdownContent(base),
+    savedAt: 1
+  })
+  await vi.runAllTimersAsync()
+  resetDocumentEditDraftRowsForTests()
+
+  let typeText!: (content: string) => void
+  let restore!: () => void
+  function DocumentEditor() {
+    const [live, setLive] = useState(base)
+    typeText = setLive
+    restore = useDocumentEditDraft({
+      draftKey,
+      base,
+      editable: true,
+      live,
+      onRestore: setLive
+    }).restore
+    return null
+  }
+
+  let renderer!: ReturnType<typeof create>
+  await act(async () => {
+    renderer = create(createElement(DocumentEditor))
+  })
+  try {
+    await act(async () => typeText('# New typing\n'))
+    await act(async () => restore())
+    await vi.runAllTimersAsync()
+  } finally {
+    await act(async () => renderer.unmount())
+  }
+
+  resetDocumentEditDraftRowsForTests()
+  expect(await loadDocumentEditDraft(draftKey)).toMatchObject({ content: '# New typing\n' })
 })
 
 describe('markdown draft recovery across host-side renames', () => {
