@@ -145,10 +145,16 @@ export function useBotTeamShareList(
     return saved
   }
   const people = teamSharePeople(bot.shares).flatMap((person) =>
-    // Who declined is listed, to be asked again.
+    // Who declined is listed, to be asked again, while the team can be.
     everyone &&
     isTeamShareId(person.key) &&
-    !(person.kind === 'account' && person.answer === 'declined')
+    !(
+      person.kind === 'account' &&
+      person.answer === 'declined' &&
+      everyone.on &&
+      everyone.readable &&
+      !everyone.paused
+    )
       ? []
       : person.kind === 'account' && everyone?.roles[person.key] === 'member'
         ? { ...person, member: true }
