@@ -1,16 +1,29 @@
 import { translate } from '../i18n/mobile-i18n'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { AutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import {
+  toAutomationOwnerPrecondition,
+  type AutomationOwnerPrecondition
+} from '../../../src/shared/automations/ownership/automation-owner-precondition'
 import { compareAutomationRunsNewestFirst } from '../../../src/shared/automations/history/automation-run-cursor'
 import { automationRunsRead } from './automation-operations'
 import { automationErrorMessage } from './automation-error'
-import type { MobileAutomationRun } from './automation-reply-schema'
+import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 
 export type AutomationRunScope = {
   automationId: string
   expectedOwner: AutomationOwnerPrecondition
 } | null
+/** One automation's runs, read only while it still has the owner it was listed with. */
+export const automationRunScope = (row: MobileAutomationRow): NonNullable<AutomationRunScope> => ({
+  automationId: row.automation.id,
+  expectedOwner: toAutomationOwnerPrecondition(row.item.selector)
+})
+/** Writes to one automation, refused if its owner changed since it was listed. */
+export const automationOwnedBy = (row: MobileAutomationRow) => ({
+  id: row.automation.id,
+  expectedOwner: toAutomationOwnerPrecondition(row.item.selector)
+})
 const GLOBAL_SCOPE = 'global'
 type History = {
   ids: string[]

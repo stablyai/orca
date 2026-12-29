@@ -98,6 +98,7 @@ export const ghPullRequestsAndWorkItemsApi = {
   issue: (args: {
     repoPath: string
     repoId?: string | null
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     number: number
     ownerRepo?: GitHubOwnerRepo

@@ -104,9 +104,9 @@ const STARTING_DISPATCH_CONTEXT_SQL = `INSERT INTO dispatch_contexts (
    id, run_id, task_id, contract_version, launch_token_hash, retry_of_dispatch_id,
    creator_dispatch_id, creator_handle, creator_pane_key, creator_orca_session_id,
    creator_turn_source, creator_answer_delivery_id, depth, status, failure_count, dispatched_at, follow_up_of_dispatch_id,
-   origin_ref, for_message_id, chat_lineage, acts_for, starter_person
+   origin_ref, for_message_id, chat_lineage, handoff_message_id, acts_for, starter_person
  )
- SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, datetime('now'), ?, ?, ?, ?,
+ SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, datetime('now'), ?, ?, ?, ?, ?,
    -- A retry or follow-up the owner makes keeps the narrower stamp of the worker it continues.
    CASE WHEN ${OWNERS_STAMP_SQL}
      THEN COALESCE((SELECT prior.acts_for FROM dispatch_contexts prior WHERE prior.id = ?), creator.stamp)
@@ -205,6 +205,7 @@ export function insertStartingDispatchContextRow(
     originRef?: string | null
     forMessageId?: string | null
     chatLineage?: boolean
+    handoffMessageId?: string | null
   }
 ): void {
   assertStampedDepth(params.depth)
@@ -227,6 +228,7 @@ export function insertStartingDispatchContextRow(
     params.originRef ?? null,
     params.forMessageId ?? null,
     params.chatLineage ? 1 : null,
+    params.handoffMessageId ?? null,
     params.retryOfDispatchId ?? params.followUpOfDispatchId ?? null,
     // Bound in the statement's order: the starter's CASE comes before the creator subquery.
     ...starterArgs(params),

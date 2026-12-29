@@ -50,7 +50,7 @@ export function TabBarCreateEntryResults({
   return (
     <>
       {/* Keep a mounted live region above usable rows so stale-target failures announce without removing other choices. */}
-      <div role="status" className={hasStatusRows ? 'space-y-1 px-1' : undefined}>
+      <div role="status" className={hasStatusRows ? 'space-y-1' : undefined}>
         {error ? (
           <div id="tab-create-entry-error">
             <EntryStatusRow message={error} />
@@ -64,7 +64,7 @@ export function TabBarCreateEntryResults({
       </div>
       {hasResultRows ? (
         <div
-          className={cn('space-y-0.5 px-1', hasStatusRows && 'mt-1')}
+          className={cn(hasStatusRows && 'mt-1')}
           id={RESULT_LISTBOX_ID}
           role={activeOptions.length > 0 ? 'listbox' : undefined}
         >
