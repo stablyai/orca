@@ -101,11 +101,21 @@ export function useMonacoRevealScheduler(): MonacoRevealScheduler {
             if (waits) {
               if (!isLoading && !isEndShown) {
                 isEndShown = true
-                userMoveRef.current = editorInstance.onDidChangeCursorPosition(({ source }) => {
-                  if (source === 'keyboard' || source === 'mouse') {
-                    hasUserMoved = true
-                  }
-                })
+                const stopFollowing = (): void => {
+                  hasUserMoved = true
+                }
+                const listeners = [
+                  // A click on the caret's own place does not move it.
+                  editorInstance.onMouseDown(stopFollowing),
+                  editorInstance.onDidChangeCursorPosition(({ source }) => {
+                    if (source === 'keyboard' || source === 'mouse') {
+                      stopFollowing()
+                    }
+                  })
+                ]
+                userMoveRef.current = {
+                  dispose: () => listeners.forEach((listener) => listener.dispose())
+                }
               }
               waitFrames += 2
               schedule()
