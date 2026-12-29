@@ -88,6 +88,7 @@ export const ROOT_HELP_GROUP_ROWS: LabeledRow[] = [
   { label: 'terminal focus', section: 'Terminals', order: 1, summary: 'Alias for terminal switch' },
   { label: 'linear', section: 'Linear', summary: 'Read and write Linear issues for agents' },
   { label: 'jira', section: 'Jira', summary: 'Read and write Jira issues for agents' },
+  { label: 'modal', section: 'Modal', summary: 'Connect Modal and list its running containers' },
   {
     label: 'browser',
     section: 'Browser Automation',

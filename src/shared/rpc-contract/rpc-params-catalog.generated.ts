@@ -811,6 +811,7 @@ import {
   McpServerUpdate,
   McpServersList
 } from './mcp-servers-params'
+import { ModalConnectParams, ModalContainersListParams } from './modal/modal-params'
 import { NativeChatSession, NativeChatUnsubscribe } from './native-chat/native-chat-params'
 import {
   NotificationGetMissedSinceParams,
@@ -2328,6 +2329,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'mobileWeb.bundle.packStream': MobileWebBundlePackStreamParamsSchema,
   'mobileWeb.bundle.packStream.cancel': MobileWebBundlePackStreamCancelParamsSchema,
   'mobileWeb.bundle.range': MobileWebBundleChunkParamsSchema,
+  'modal.connect': ModalConnectParams,
+  'modal.containers.list': ModalContainersListParams,
+  'modal.disconnect': null,
+  'modal.status': null,
   'nativeChat.readSession': NativeChatSession,
   'nativeChat.subscribe': NativeChatSession,
   'nativeChat.unsubscribe': NativeChatUnsubscribe,

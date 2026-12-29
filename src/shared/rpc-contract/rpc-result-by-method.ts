@@ -29,6 +29,7 @@ import type { JiraRpcResults } from './jira/jira-rpc-results'
 import type { LinearRpcResults } from './linear/linear-rpc-results'
 import type { LinkPreviewRpcResults } from './link-preview/link-preview-rpc-results'
 import type { McpServerRpcResults } from './mcp-servers-rpc-results'
+import type { ModalRpcResults } from './modal/modal-rpc-results'
 import type { OrchestrationRpcResults } from './orchestration/orchestration-rpc-results'
 import type { PairedServerAskRpcResults } from './paired-server-asks-rpc-results'
 import type { PluginRpcResults } from './plugins/plugin-rpc-results'
@@ -95,6 +96,7 @@ export type RpcResultByMethod = AccountRpcResults &
   ManagedRuntimeRpcResults &
   ManagedServerRpcResults &
   McpServerRpcResults &
+  ModalRpcResults &
   OrcaAccountRpcResults &
   OrchestrationRpcResults &
   PairedServerAskRpcResults &

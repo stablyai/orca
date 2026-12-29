@@ -153,6 +153,10 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   page: '--page <id>            Stable browser page id from `orca browser tab list --json`',
   'expect-url':
     '--expect-url <url>     Fail before acting unless the page is at this exact absolute URL',
+  'token-id':
+    '--token-id <id>        Modal token id (starts with ak-); the secret is read from stdin',
+  'modal-environment':
+    '--modal-environment <name> Modal environment to list; defaults to the one the modal CLI uses',
   profile: '--profile <id>        Browser profile id',
   'show-profile': '--show-profile        Include tab profile in text output',
   format: '--format <png|jpeg>    Screenshot image format'
