@@ -3,7 +3,7 @@ import { sourceImportPath } from '../../workspace/source-imports/source-import-p
 import { isGrowthExempt } from './growth-rule-scope.mjs'
 
 const WAY_OUT = 'upward-import-ok:'
-/** Add a folder once nothing in it imports up. Not a coding agent's own folder: that one registers with the runtime. */
+/** Add a folder once it imports nothing from `upper` below. A coding agent's own folder stays out: its chat may need the runtime. */
 const FINISHED_MAIN_FOLDERS = [
   'ai-vault-search',
   'archive',
