@@ -59,6 +59,7 @@ export class BridgeHostSubscriptions {
 
   constructor(
     private readonly options: {
+      hostId: string
       client: RpcClient
       post: (json: string) => void
       onBinaryFrameDropped: (dropped: BridgeDroppedBinaryFrame) => void
@@ -112,6 +113,7 @@ export class BridgeHostSubscriptions {
     try {
       unsubscribe = openBridgeHostSubscription({
         id,
+        hostId: this.options.hostId,
         method,
         params,
         client: this.options.client,

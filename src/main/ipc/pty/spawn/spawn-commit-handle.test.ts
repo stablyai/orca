@@ -45,7 +45,7 @@ it('lists a new terminal under its own handle while its pane binding is still sa
     }
   })
   const listedHandle = async (): Promise<unknown> => {
-    const { tabs } = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+    const { tabs } = await runtime.parts.tabs.listMobileSessionTabs(`id:${WORKTREE_ID}`)
     const tab = tabs.find((row) => row.type === 'terminal' && row.parentTabId === TAB_ID)
     return tab?.type === 'terminal' ? tab.terminal : undefined
   }
@@ -64,7 +64,7 @@ it('lists a new terminal under its own handle while its pane binding is still sa
     }
   } as unknown as Store
   try {
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null,
@@ -95,14 +95,14 @@ async function sleepingWorker() {
   const rows: AgentStatusIpcPayload[] = []
   const { runtime } = await createRuntime(db, { getAgentStatusSnapshotForPane: () => rows })
   await driveToLiveIdle(runtime)
-  const handle = runtime.getTerminalHandleForPaneKey(PANE_KEY)!
+  const handle = runtime.parts.records.getTerminalHandleForPaneKey(PANE_KEY)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slept-pane paths read only paneKey, receivedAt and paneSleep.
   rows.push({
     paneKey: PANE_KEY,
     receivedAt: 1,
     paneSleep: { ptyId: WORKER_PTY_ID }
   } as AgentStatusIpcPayload)
-  const settleStop = runtime.intentionalPtyStops.mark(
+  const settleStop = runtime.parts.records.intentionalPtyStops.mark(
     WORKER_PTY_ID,
     'reversible',
     'mailbox-incarnation'

@@ -15,7 +15,6 @@ import { readDragEnds } from './browser-older-host-replies'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   atomicMouseClickIncompatibleMessage,
   dispatchPositionedMouseButton,
@@ -32,7 +31,7 @@ const mouseButtonHandler =
     const position = getOptionalMousePositionFlags(flags)
     const runtimeCapabilities =
       position.x !== undefined
-        ? ((await client.call<RuntimeStatus>('status.get')).result.capabilities ?? [])
+        ? ((await client.call('status.get')).result.capabilities ?? [])
         : undefined
     const target = await getBrowserCommandTarget(flags, cwd, client, { runtimeCapabilities })
     const result = await dispatchPositionedMouseButton({
@@ -217,7 +216,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     const x = getRequiredFiniteNumber(flags, 'x')
     const y = getRequiredFiniteNumber(flags, 'y')
     const button = getOptionalMouseClickButtonFlag(flags)
-    const runtimeCapabilities = (await client.call<RuntimeStatus>('status.get')).result.capabilities
+    const runtimeCapabilities = (await client.call('status.get')).result.capabilities
     const target = await getBrowserCommandTarget(flags, cwd, client, {
       requiredExpectUrlCapability: BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
       runtimeCapabilities

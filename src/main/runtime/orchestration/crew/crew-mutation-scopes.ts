@@ -61,7 +61,8 @@ const NOTICED_MUTATIONS = [
   'transitionLifecycle',
   'createWorkerTerminalResourceStatement',
   'transferWorkerTerminalResourceStatement',
-  'rekeyWorkerTerminalResourcePaneKey'
+  'rekeyWorkerTerminalResourcePaneKey',
+  'refileWorkerTerminalResources'
 ] as const
 
 /** Mail and question writes: they change what a crew's rows say, not who it shows. */

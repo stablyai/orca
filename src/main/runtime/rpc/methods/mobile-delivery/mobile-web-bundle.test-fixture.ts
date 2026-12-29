@@ -13,6 +13,7 @@ import {
   type MobileWebBundleAsset,
   type MobileWebBundleCatalog
 } from '#shared/mobile-web-bundle/manifest-contract'
+import { noClientBrowserPages } from '../../testing/no-client-browser-pages.test-fixtures'
 
 export const sha256Hex = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 
@@ -110,10 +111,17 @@ export function writeSyntheticMobileWebBundle(
   return { root, buildId, assets, catalogs }
 }
 
-/** Only the envelope reads runtimeId; bundle methods read directly from this install. */
+/** Only the dispatcher reads this runtime; bundle methods read directly from this install. */
 export function mobileWebBundleDispatcher(): RpcDispatcher {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: neither mobileWeb.bundle method takes a runtime argument, so getRuntimeId (read once, to stamp the envelope) is the only member this dispatcher can reach.
-  const runtime = { getRuntimeId: () => 'test-runtime' } as unknown as OrcaRuntimeService
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: neither mobileWeb.bundle method takes a runtime argument, so the dispatcher reads only its id and its browser routing.
+  const runtime = {
+    parts: {
+      host: {
+        getRuntimeId: () => 'test-runtime'
+      },
+      browser: noClientBrowserPages
+    }
+  } as unknown as OrcaRuntimeService
   return new RpcDispatcher({ runtime, methods: MOBILE_WEB_BUNDLE_METHODS })
 }
 
