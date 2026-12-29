@@ -1,10 +1,9 @@
 import { installSshBridgeBeforeReady } from './ssh-connect-flow'
-import { awaitSshStartupReady } from './ssh-startup-ready'
+import { awaitSshStartupReady } from '../../ssh/application/ssh-startup-ready'
 import { ipcMain, type BrowserWindow } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SshConnectionStore } from '../../ssh/targets/ssh-connection-store'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
-import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { registerSshBrowseHandler } from './ssh-browse'
 import { submitCredential } from './ssh-passphrase'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -59,8 +58,9 @@ export async function registerSshHandlers(
 
   const result = await started
   if (runtime) {
-    const { installDesktopBrowserBridge } = await import('../browser/desktop-browser-bridge-wiring')
-    installDesktopBrowserBridge({
+    const { installLocalDesktopBrowserBridge } =
+      await import('../browser/local-desktop-browser-bridge')
+    installLocalDesktopBrowserBridge({
       userDataPath: getAppEnvironment().getPath('userData'),
       runtime,
       getMainWindow: getCurrentMainWindow,
@@ -68,8 +68,4 @@ export async function registerSshHandlers(
     })
   }
   return result
-}
-
-export function getSshConnectionStore(): SshConnectionStore | null {
-  return getSshTargetRegistryStore()
 }

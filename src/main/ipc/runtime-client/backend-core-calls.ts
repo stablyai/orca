@@ -50,7 +50,7 @@ export type BackendDesktopCoreClient = {
   recordSystemSessionEnd(): Promise<void>
   settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
-  getSshTarget(connectionId: string): Promise<GetSshTargetResult>
+  getSshTarget(connectionId: string, signal?: AbortSignal): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
   listLocalSshTargetIds(): Promise<ListLocalSshTargetIdsResult>
   watchSavedBrowserTabs(watching: boolean): Promise<void>
@@ -72,8 +72,15 @@ export function createBackendDesktopCoreCalls(
       senderId: 0,
       args: [call]
     }
-    return (call.call === 'restoreTerminals' || call.call === 'openBotDeepLink') && signal
-      ? backend.readRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
+    return call.call === 'restoreTerminals' ||
+      call.call === 'openBotDeepLink' ||
+      call.call === 'getSshTarget' ||
+      call.call === 'listLocalSshTargetIds'
+      ? backend.readRuntimeControl(
+          BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+          params,
+          signal ?? AbortSignal.timeout(60_000)
+        )
       : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
   }
 
@@ -167,8 +174,8 @@ export function createBackendDesktopCoreCalls(
       return parsed.data
     },
 
-    async getSshTarget(connectionId) {
-      const raw = await invoke({ call: 'getSshTarget', args: { connectionId } })
+    async getSshTarget(connectionId, signal) {
+      const raw = await invoke({ call: 'getSshTarget', args: { connectionId } }, signal)
       const parsed = GetSshTargetResultSchema.safeParse(raw)
       if (!parsed.success) {
         throw new Error('Backend returned an invalid SSH target.')

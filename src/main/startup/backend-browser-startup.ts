@@ -1,8 +1,10 @@
 import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { createBackendSavedBrowserTabs } from '../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
+import type { DesktopBrowserBridgeManager } from '../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isTeamBrowserExtensionsBlocked,
+  isTeamBrowserUseBlocked,
   setAgentBrowserUseEnabledResolver
 } from '../browser/browser-team-policy'
 import {
@@ -60,6 +62,36 @@ export function startBackendBrowserStartup(
   let extensionChange = Promise.resolve()
   let connectionGeneration = 0
   let disposed = false
+  let manager: Pick<DesktopBrowserBridgeManager, 'reconcile' | 'dispose'> | undefined
+  let starting = false
+  let hasSettings = false
+  async function syncBridge() {
+    if (disposed || !hasSettings || starting) {
+      return
+    }
+    if (manager) {
+      manager.reconcile()
+      return
+    }
+    starting = true
+    try {
+      await whenBackendTeamCapabilitiesReady()
+      if (disposed || !areBackendTeamCapabilitiesKnown()) {
+        return
+      }
+      const { prepareBackendBrowserBridge } = await import('./backend-browser-bridge')
+      const install = await prepareBackendBrowserBridge(nativeSettings)
+      if (!disposed && areBackendTeamCapabilitiesKnown()) {
+        manager = install()
+      }
+    } catch {
+      console.warn('[desktop-browser-bridge] Failed to start browser bridge')
+    } finally {
+      starting = false
+    }
+  }
+  const offRules = onBrowserPermissionChanged(() => void syncBridge())
+  let disposeSsh: (() => void) | undefined
 
   setAgentBrowserUseEnabledResolver(
     () =>
@@ -126,6 +158,15 @@ export function startBackendBrowserStartup(
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
+      const { installHostedSshBrowserRoutes } =
+        await import('../backend-desktop/backend-hosted-ssh-route')
+      if (disposed) {
+        return
+      }
+      disposeSsh = installHostedSshBrowserRoutes(coreCalls, async (targetId) => {
+        const { clearTargetBrowserStorage } = await import('../ipc/ssh/ssh-electron-desktop-host')
+        await clearTargetBrowserStorage(targetId)
+      })
       await whenBackendTeamCapabilitiesReady()
       await applyExtensions(false)
       await hub.initializeBrowserSessionsForApp({
@@ -182,6 +223,10 @@ export function startBackendBrowserStartup(
 
     onSettingsSnapshot(next) {
       if (!disposed) {
+        if (!hasSettings) {
+          hasSettings = true
+          void syncBridge()
+        }
         const candidate = next ?? nativeSettings.getSettings()
         syncExtensions(candidate.browserExtensionsEnabled !== false)
         confirmedAgentBrowserUseEnabled =
@@ -211,10 +256,25 @@ export function startBackendBrowserStartup(
       disposed = true
       stopFollowingPolicy()
       savedBrowserTabs.dispose()
+      offRules()
+      manager?.dispose()
+      disposeSsh?.()
       connectionGeneration += 1
       confirmedAgentBrowserUseEnabled = null
       setAgentBrowserUseEnabledResolver(null)
       resetBackendTeamCapabilities()
     }
   }
+}
+
+function onBrowserPermissionChanged(onChange: () => void): () => void {
+  const rulesAllowBridge = () => areBackendTeamCapabilitiesKnown() && !isTeamBrowserUseBlocked()
+  let allowed = rulesAllowBridge()
+  return onTeamCapabilitiesInvalidated(() => {
+    const next = rulesAllowBridge()
+    if (next !== allowed) {
+      allowed = next
+      onChange()
+    }
+  })
 }

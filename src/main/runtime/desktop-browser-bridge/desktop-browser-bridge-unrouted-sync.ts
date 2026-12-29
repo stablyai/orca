@@ -10,8 +10,9 @@ import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-m
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { sharedControlConnections } from '../../runtime/environments/connections/runtime-environment-connection-caches'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { persistedStore } from '../../ssh/application/ssh-application-context'
-import { isDesktopBrowserBridgeHostStopped } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
+import { isDesktopBrowserBridgeHostStopped } from './desktop-browser-bridge-reconcile'
 
 const UNROUTED_STATUS_TIMEOUT_MS = 10_000
 
@@ -24,10 +25,10 @@ type ReportedUnroutedEntry = {
 const reportedUnroutedByEnvironmentId = new Map<string, ReportedUnroutedEntry>()
 
 export function sshTargetBrowserUnroutedReason(
-  targetId: string
+  targetId: string,
+  settings: GlobalSettings | undefined
 ): DesktopBrowserBridgeUnroutedReason | undefined {
-  const settings = persistedStore?.getSettings()
-  const globalDisabled = settings?.browserSshWorkspaceRoutingEnabled === false
+  const globalDisabled = !settings || settings.browserSshWorkspaceRoutingEnabled === false
   const hostDisabled =
     settings?.browserSshWorkspaceRoutingDisabledTargetIds?.includes(targetId) === true
   if (globalDisabled && hostDisabled) {
@@ -43,7 +44,7 @@ export function sshTargetBrowserUnroutedReason(
 }
 
 export function isSshTargetBrowsingRouted(targetId: string): boolean {
-  return sshTargetBrowserUnroutedReason(targetId) === undefined
+  return sshTargetBrowserUnroutedReason(targetId, persistedStore?.getSettings()) === undefined
 }
 
 export function clearDesktopBrowserBridgeUnroutedStatusCache(): void {
@@ -69,7 +70,9 @@ export function syncDesktopBrowserBridgeUnroutedStatuses(
       !isRuntimeEnvironmentManuallyDisconnected(environmentId)
     desiredByEnv.set(
       environmentId,
-      eligible ? (sshTargetBrowserUnroutedReason(target.id) ?? null) : null
+      eligible
+        ? (sshTargetBrowserUnroutedReason(target.id, persistedStore?.getSettings()) ?? null)
+        : null
     )
   }
   // Clear environments we previously reported as unrouted if their target disappeared, and prune closed sockets.

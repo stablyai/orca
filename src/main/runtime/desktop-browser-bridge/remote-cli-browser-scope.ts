@@ -20,6 +20,7 @@ export type RemoteCliBrowserController = {
 }
 
 type RemoteCliBrowserScope = {
+  commandId?: string
   workspaceId: string
   controller?: RemoteCliBrowserController
   revoked?: AbortSignal
@@ -36,11 +37,13 @@ export function runInRemoteCliBrowserScope<T>(
   revoked?: AbortSignal,
   admitGuest?: (webContentsId: number) => boolean,
   hostRevoked?: AbortSignal,
-  controller?: RemoteCliBrowserController
+  controller?: RemoteCliBrowserController,
+  commandId?: string
 ): Promise<T> {
   return scope.run(
     {
       workspaceId,
+      commandId,
       ...(revoked ? { revoked } : {}),
       ...(admitGuest ? { admitGuest } : {}),
       ...(hostRevoked ? { hostRevoked } : {}),
@@ -86,6 +89,10 @@ export function captureRemoteCliBrowserScope(): {
     hostRevoked: active?.hostRevoked,
     run: (work) => (active ? scope.run(active, work) : scope.exit(work))
   }
+}
+
+export function remoteCliBrowserCommandId(): string | undefined {
+  return scope.getStore()?.commandId
 }
 
 /** The workspace an SSH host's command is scoped to, if this call came through the bridge. */
