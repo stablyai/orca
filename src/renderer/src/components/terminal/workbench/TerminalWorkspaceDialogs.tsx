@@ -7,7 +7,6 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { DialogError } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
@@ -26,7 +25,6 @@ export function TerminalWorkspaceDialogs({
     handleSaveDialogCancel,
     handleSaveDialogDiscard,
     handleSaveDialogSave,
-    saveDialogError,
     saveDialogFile,
     saveDialogFileId,
     setWindowCloseDialogOpen,
@@ -78,7 +76,6 @@ export function TerminalWorkspaceDialogs({
               {saveBlockedReason ? <span className="block pt-1">{saveBlockedReason}</span> : null}
             </DialogDescription>
           </DialogHeader>
-          {saveDialogError ? <DialogError>{saveDialogError}</DialogError> : null}
           <DialogFooter>
             <Button type="button" variant="outline" size="sm" onClick={cancelSaveDialog}>
               {t('auto.components.Terminal.f82e9f02df', 'Cancel')}
