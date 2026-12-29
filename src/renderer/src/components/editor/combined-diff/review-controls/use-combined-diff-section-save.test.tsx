@@ -95,12 +95,14 @@ function renderSectionSave(
       const [sections, setSections] = useState([section])
       const sectionsRef = useRef(sections)
       sectionsRef.current = sections
+      const modifiedEditorsRef = useRef(new Map())
       return {
         sections,
         setSections,
         ...useCombinedDiffSectionSave({
           file,
           isVisible: true,
+          modifiedEditorsRef,
           sections,
           sectionsRef,
           setSections

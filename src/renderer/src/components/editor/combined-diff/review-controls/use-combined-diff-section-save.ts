@@ -51,17 +51,18 @@ type SectionSaveTrigger = Extract<EditorSaveTrigger, 'user' | 'stage' | 'autosav
 export function useCombinedDiffSectionSave({
   file,
   isVisible,
+  modifiedEditorsRef,
   sections,
   sectionsRef,
   setSections
 }: {
   file: OpenFile
   isVisible: boolean
+  modifiedEditorsRef: React.RefObject<Map<number, monacoEditor.IStandaloneCodeEditor>>
   sections: readonly DiffSection[]
   sectionsRef: React.RefObject<DiffSection[]>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }) {
-  const modifiedEditorsRef = useRef<Map<number, monacoEditor.IStandaloneCodeEditor>>(new Map())
   const runSectionSave = useCallback(
     async (
       sectionKey: string,
@@ -257,7 +258,7 @@ export function useCombinedDiffSectionSave({
       }
       return undefined
     },
-    [file, sectionsRef, setSections]
+    [file, modifiedEditorsRef, sectionsRef, setSections]
   )
 
   const confirm = useContext(ConfirmationDialogContext)
@@ -340,5 +341,5 @@ export function useCombinedDiffSectionSave({
     handleSectionSaveRef.current = handleSectionSave
   }, [handleSectionSave])
 
-  return { handleSectionSaveRef, modifiedEditorsRef }
+  return { handleSectionSaveRef }
 }

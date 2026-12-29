@@ -230,28 +230,24 @@ export default function CombinedDiffViewer({
     shouldAutoReloadFromGitStatus: entrySet.shouldAutoReloadFromGitStatus,
     treeMode: entrySet.treeMode
   })
-  const {
-    handleSectionSaveRef,
-    modifiedEditorsRef,
-    openSection,
-    openSectionPreview,
-    openAlternateDiff
-  } = useCombinedDiffSectionActions({
-    activeGroupId,
-    viewStateScopeId,
-    branchSummary,
-    branchCompare: entrySet.branchCompare,
-    canOpenWorkspaceFileBrowserForPath,
-    commitCompare: entrySet.commitCompare,
-    file,
-    isAllMode: entrySet.isAllMode,
-    isBranchMode: entrySet.isBranchMode,
-    isCommitMode: entrySet.isCommitMode,
-    isVisible,
-    sections,
-    sectionsRef: registry.sectionsRef,
-    setSections
-  })
+  const { handleSectionSaveRef, openSection, openSectionPreview, openAlternateDiff } =
+    useCombinedDiffSectionActions({
+      activeGroupId,
+      viewStateScopeId,
+      branchSummary,
+      branchCompare: entrySet.branchCompare,
+      canOpenWorkspaceFileBrowserForPath,
+      commitCompare: entrySet.commitCompare,
+      file,
+      isAllMode: entrySet.isAllMode,
+      isBranchMode: entrySet.isBranchMode,
+      isCommitMode: entrySet.isCommitMode,
+      isVisible,
+      modifiedEditorsRef: registry.modifiedEditorsRef,
+      sections,
+      sectionsRef: registry.sectionsRef,
+      setSections
+    })
 
   useCombinedDiffViewPersist({
     combinedGitStatusSignature,
@@ -396,7 +392,7 @@ export default function CombinedDiffViewer({
           loadSection={loadSection}
           loadDeferredSection={loadDeferredSection}
           markDirectScrollInput={markDirectScrollInput}
-          modifiedEditorsRef={modifiedEditorsRef}
+          modifiedEditorsRef={registry.modifiedEditorsRef}
           onScrollbarPointerDown={handleScrollbarPointerDown}
           openSection={openSection}
           openSectionPreview={openSectionPreview}

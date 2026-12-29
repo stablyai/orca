@@ -4,6 +4,7 @@ import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { useCallback, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
@@ -121,7 +122,8 @@ async function openReview(file = reviewFile) {
       sections,
       viewStateKey: file.id
     })
-    return { sections, setSections, requestSectionReload }
+    const { modifiedEditorsRef } = registry
+    return { sections, setSections, requestSectionReload, modifiedEditorsRef }
   })
   await waitFor(() =>
     expect(view.result.current.sections).toMatchObject([
@@ -162,8 +164,10 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   clearCombinedDiffViewMemory()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
+  monaco.editor.getEditors().forEach((editor) => editor.dispose())
   monaco.editor.getModels().forEach((model) => model.dispose())
 })
 
@@ -175,6 +179,29 @@ it('keeps unsaved edits when the edited file itself is staged', async () => {
     { ...draft, area: 'unstaged' },
     { path: other.path }
   ])
+})
+
+// Data loss: panes share a row's model, so taking the new text here would drop the other pane's draft.
+it('gives a row a new editor when its editor shows a draft typed in another pane', async () => {
+  stubCanvasMeasureText()
+  const { result } = await openReview()
+  const model = monaco.editor.createModel(draft.modifiedContent, 'plaintext')
+  // The canvas stub cannot paint an overview ruler.
+  const editor = monaco.editor.create(document.createElement('div'), {
+    model,
+    overviewRulerLanes: 0
+  })
+  result.current.modifiedEditorsRef.current.set(0, editor)
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, modifiedContent: 'agent\n' }) }
+  })
+  act(() => result.current.requestSectionReload(0))
+  await waitFor(() =>
+    expect(result.current.sections[0]).toMatchObject({
+      modifiedContent: 'agent\n',
+      contentGeneration: 1
+    })
+  )
 })
 
 /** Stages the edited file under its draft, then undoes the draft; the staged copy is now the old side. */

@@ -2,8 +2,17 @@ import type {
   DiffLineCounts,
   LargeDiffRenderLimit
 } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
-import { LONE_LINE_BREAK_RE } from '../../model-lifetime/buffer-text/monaco-content-sync'
-import { isEditableDiffSection, type DiffSection } from '../../diff/sections/diff-section-types'
+import type { editor } from 'monaco-editor'
+import {
+  LONE_LINE_BREAK_RE,
+  normalizeToModelEol
+} from '../../model-lifetime/buffer-text/monaco-content-sync'
+import { diffModelText } from '../../diff/monaco-view/diff-model-file-text'
+import {
+  diffSectionHasBom,
+  isEditableDiffSection,
+  type DiffSection
+} from '../../diff/sections/diff-section-types'
 
 // Null diff results already imply clean state: dirty can only come from a mounted, loaded editor.
 export function shouldRequestCombinedDiffSectionLoad(
@@ -91,18 +100,32 @@ function showsText(section: ReloadedDiffSectionContent): boolean {
   )
 }
 
+function modelShowsSection(model: editor.ITextModel, section: DiffSection): boolean {
+  const shown = model.getValue()
+  const text = diffModelText(section.modifiedContent, diffSectionHasBom(section))
+  return normalizeToModelEol(text, model, shown) === shown
+}
+
 /** Whether a reload changed only the text of an editable file, which its open editor can take. */
-export function isEditableTextReload(
+export function canEditorTakeReload(
+  model: editor.ITextModel | null | undefined,
   section: DiffSection,
   next: ReloadedDiffSectionContent
 ): boolean {
   return (
+    !!model &&
     showsText(section) &&
     showsText(next) &&
     section.originalContent === next.originalContent &&
     isEditableDiffSection(section) &&
     isEditableDiffSection({ area: section.area, diffResult: next.diffResult }) &&
     // Monaco holds one line ending, so @monaco-editor/react would rewrite mixed text and move the caret.
-    !(next.modifiedContent.includes('\r') && next.modifiedContent.search(LONE_LINE_BREAK_RE) !== -1)
+    !(
+      next.modifiedContent.includes('\r') && next.modifiedContent.search(LONE_LINE_BREAK_RE) !== -1
+    ) &&
+    // Panes share this model: other text in it is another pane's draft, which a write would drop.
+    (modelShowsSection(model, section) ||
+      // The other pane may have taken this reload first.
+      modelShowsSection(model, { ...section, ...next, bom: undefined }))
   )
 }

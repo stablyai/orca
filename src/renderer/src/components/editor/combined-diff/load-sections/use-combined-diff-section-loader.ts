@@ -17,8 +17,8 @@ import {
 } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
 import {
+  canEditorTakeReload,
   hasUnsavedEdit,
-  isEditableTextReload,
   isUnchangedDiffSectionReload
 } from './combined-diff-section-load-state'
 import { isRetiredIndexPin, takeIndexPin } from './combined-diff-index-pin'
@@ -68,8 +68,8 @@ export function useCombinedDiffSectionLoader({
     loadSectionRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    modifiedEditorsRef,
     pendingIndexOidReloadsRef,
-    renderedIndicesRef,
     requestSectionReloadRef,
     sectionLoadTokensRef,
     sectionsRef,
@@ -225,8 +225,7 @@ export function useCombinedDiffSectionLoader({
       // A new editor would drop the keyboard while someone types in this one.
       const keepsEditor =
         wasShowingContent &&
-        renderedIndicesRef.current.has(index) &&
-        isEditableTextReload(current, reloaded)
+        canEditorTakeReload(modifiedEditorsRef.current.get(index)?.getModel(), current, reloaded)
       const rebuildsEditor = wasShowingContent && !keepsEditor
       if (rebuildsEditor) {
         setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, index))
