@@ -44,7 +44,7 @@ function tagToText(tagName: string, isEndTag: boolean): string {
     return '\n'
   }
   if (tagName === 'td' || tagName === 'th') {
-    // NUL marks a cell edge until entities are decoded, so htmlToText can space cells apart only
+    // NUL marks a cell edge until runs are joined, so htmlToText can space cells apart only
     // between visible text. Mail text has no use for NUL, so a NUL in the message reads the same way.
     return '\0'
   }
@@ -88,7 +88,7 @@ function linkText(label: string, address: string): string {
   return `${words} (${address})${label.slice(words.length)}`
 }
 
-// Text between two `<a>` or `</a>` tags, not decoded yet; a link's label if the first set an `href`.
+// Decoded text between two `<a>` or `</a>` tags; a link's label if the first set an `href`.
 type TextRun = { text: string; href: string }
 
 // Line breaks and tabs in an attribute, typed or as references, so one alt text stays on one line.
@@ -103,18 +103,18 @@ const SOURCE_LINE_BREAK = /^[ \t\r]*\n/
 // HTML drops only a line break right after `<pre>`; spaces before it are shown.
 const PRE_LINE_BREAK = /^\r?\n/
 
-// The alt text mail apps show without the picture, not decoded yet; none for a tracking pixel.
+// The alt text mail apps show without the picture, none for a tracking pixel.
 function imageText(tag: string): string {
   const attributes = parseHtmlAttributes(tag.slice('<img'.length, -1))
-  const words = attributes.get('alt')?.replace(ENCODED_SPACE_RUN, ' ').trim()
+  const words = decodeText(attributes.get('alt')?.replace(ENCODED_SPACE_RUN, ' ').trim() ?? '')
   const isInvisible = ['width', 'height'].some((side) =>
     INVISIBLE_SIZE.test(attributes.get(side) ?? '')
   )
-  return words && !isInvisible && decodeText(words).trim() ? words : ''
+  return !isInvisible && words.trim() ? words : ''
 }
 
 const spacedFromImage = (text: string, afterImage: boolean): string =>
-  afterImage && STARTS_APART.test(decodeText(text)) ? ` ${text}` : text
+  afterImage && STARTS_APART.test(text) ? ` ${text}` : text
 
 function readTextRuns(html: string): TextRun[] {
   const markup = new RegExp(MARKUP)
@@ -140,8 +140,8 @@ function readTextRuns(html: string): TextRun[] {
     const between: string = dropNewline ? source.replace(dropNewline, '') : source
     if (between) {
       // `\v` is a line break typed inside `<pre>`, so blank lines there are not collapsed.
-      text += spacedFromImage(inPre ? between.replaceAll('\n', '\v') : between, afterImage)
       const shown = between.includes('&') ? decodeText(between) : between
+      text += spacedFromImage(inPre ? shown.replaceAll('\n', '\v') : shown, afterImage)
       needsGap = /[^\s(]/.test(shown.at(-1) ?? '')
       afterImage = false
       ownBreak &&= COLLAPSIBLE.test(between)
@@ -221,14 +221,13 @@ function readTextRuns(html: string): TextRun[] {
   }
   const source = html.slice(last)
   const rest = dropNewline ? source.replace(dropNewline, '') : source
-  runs.push({ text: text + spacedFromImage(rest, afterImage), href })
+  runs.push({ text: text + spacedFromImage(decodeText(rest), afterImage), href })
   return runs
 }
 
 function textRunsToText(runs: TextRun[]): string {
   let shown = ''
-  for (const { text, href } of runs) {
-    const label = decodeText(text)
+  for (const { text: label, href } of runs) {
     const address = href && linkAddress(href)
     shown += address ? linkText(label, address) : label
   }

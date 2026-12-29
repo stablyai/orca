@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { htmlToText } from './google-html-text'
 
 describe('htmlToText tag boundaries', () => {
+  it('does not assemble a character reference across inline markup', () => {
+    expect(htmlToText('R&<b>copy</b>; &amp; &amp;lt;')).toBe('R&copy; & &lt;')
+  })
+
   it('keeps blank lines between functions in pre and collapses them outside it', () => {
     expect(
       htmlToText(
