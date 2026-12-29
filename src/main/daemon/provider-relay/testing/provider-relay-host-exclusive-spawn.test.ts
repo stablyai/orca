@@ -191,7 +191,7 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
         }
       }
     })
-    const fence = { instance: 'start-a', deadlineAtMs: Date.now() + 60_000 }
+    const fence = { instance: 'start-a', deadlineAtMs: Number.MAX_SAFE_INTEGER }
     const spawned = spawn('chat-a', true, 'claude', fence)
     await cleaning.promise
 
