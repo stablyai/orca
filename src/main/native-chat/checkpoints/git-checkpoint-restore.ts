@@ -288,7 +288,11 @@ async function restoreGitCheckpointWithContext(
       backup: options.backup,
       assertFolderHolds: options.assertFolderHolds,
       recreateWorkspace,
-      unopened: { paths: ctx.unopenedFolders, onKeptFiles: options.onKeptFilesOfUnknownAge },
+      unopened: {
+        paths: ctx.unopenedFolders,
+        cwdPrefix,
+        onKeptFiles: options.onKeptFilesOfUnknownAge
+      },
       findOlderFiles: findOlderFiles && ((files) => findFilesToKeep(files, findOlderFiles))
     })
     for (const sub of submodulesToRestore) {

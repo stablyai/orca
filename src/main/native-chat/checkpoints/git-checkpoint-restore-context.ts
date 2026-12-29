@@ -26,6 +26,7 @@ import {
   resolveCheckpointGitCommonDir,
   resolveLocalGitCommonDir
 } from './git-checkpoint-repo-probe'
+import { foldersBelow } from './git-checkpoint-unread-files'
 import { resolveWslRevParsePath } from './git-checkpoint-wsl-paths'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
@@ -202,13 +203,7 @@ export async function prepareSeededRestoreContext(
       topTarget,
       lfsFilters,
       lfsFilterConfig,
-      unopenedFolders: captured.unopenedFolders.flatMap((folder) =>
-        cwdPrefix.startsWith(folder)
-          ? ['']
-          : folder.startsWith(cwdPrefix)
-            ? [folder.slice(cwdPrefix.length)]
-            : []
-      ),
+      unopenedFolders: foldersBelow(cwdPrefix, captured.unopenedFolders),
       liveAttrsTracker
     }
   } catch (error) {

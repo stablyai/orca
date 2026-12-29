@@ -399,6 +399,41 @@ describe('RewindCheckpointService', () => {
     }
   )
 
+  // Root and Windows can look into the folder anyway.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'does not move a closed folder away whose parent the agent renamed',
+    async () => {
+      const repo = await createRepo()
+      await mkdir(path.join(repo, 'wrap', 'data'), { recursive: true })
+      await writeFile(path.join(repo, 'wrap', 'a.txt'), 'a\n', 'utf8')
+      await writeFile(path.join(repo, 'wrap', 'data', 'user.txt'), 'user text\n', 'utf8')
+      await chmod(path.join(repo, 'wrap', 'data'), 0)
+      const { storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger)
+      await service.captureTurnBaseline({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m1',
+        cwd: repo,
+        wslDistro: null
+      })
+      await rename(path.join(repo, 'wrap'), path.join(repo, 'wrap2'))
+
+      const restored = await service.restoreForRewind({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m1',
+        operationId: 'op-1',
+        isWorkspaceBusy: notBusy
+      })
+      await chmod(path.join(repo, 'wrap2', 'data'), 0o755)
+      expect(restored).toEqual({ ok: true, keptFilesOfUnknownAge: true })
+      expect(await readdir(path.join(repo, 'wrap2'))).toEqual(['data'])
+      expect(await readFile(path.join(repo, 'wrap2', 'data', 'user.txt'), 'utf8')).toBe(
+        'user text\n'
+      )
+      expect(await readFile(path.join(repo, 'wrap', 'a.txt'), 'utf8')).toBe('a\n')
+    }
+  )
+
   it('keeps a renamed ignored file that equals a checkpoint file only after a clean filter', async () => {
     isolateProcessGitConfig()
     const repo = await createRepo()
