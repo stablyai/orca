@@ -38,7 +38,7 @@ export function simulatorKeyFrames(
 type HeldInput =
   | { kind: 'key'; press: SimulatorKeyPress; layout: number }
   | { kind: 'text'; text: string }
-  | { kind: 'paste'; send: () => Promise<unknown>; cancel: () => void }
+  | { kind: 'paste'; send: () => Promise<void> }
 
 export type HeldSimulatorInputSinks = {
   /** The key's frames under the simulator's current layout, or null when it has no key for it. */
@@ -109,7 +109,7 @@ export class HeldSimulatorInput {
   pasteText(send: () => Promise<boolean>, sinks: HeldSimulatorInputSinks): Promise<boolean> {
     this.sinks = sinks
     return new Promise((resolve) => {
-      const paste: HeldInput = {
+      this.held.push({
         kind: 'paste',
         send: async () => {
           try {
@@ -117,14 +117,9 @@ export class HeldSimulatorInput {
           } catch {
             resolve(false)
           }
-        },
-        cancel: () => resolve(false)
-      }
-      if (this.holding) {
-        this.held.push(paste)
-      } else {
-        this.runText(paste.send, paste.cancel)
-      }
+        }
+      })
+      this.release()
     })
   }
 
@@ -139,14 +134,10 @@ export class HeldSimulatorInput {
     this.release()
   }
 
-  /** Drops held input so nothing typed in one capture (or pane) lands in a later one. */
+  /** Drops held typing so none lands in a later capture (or pane); a paste names its device, so it still goes. */
   clear(): void {
     this.generation += 1
-    for (const item of this.held) {
-      if (item.kind === 'paste') {
-        item.cancel()
-      }
-    }
+    const held = this.held
     this.held = []
     this.syncing = false
     this.typing = false
@@ -154,6 +145,11 @@ export class HeldSimulatorInput {
     if (this.framesTimer !== null) {
       clearTimeout(this.framesTimer)
       this.framesTimer = null
+    }
+    for (const item of held) {
+      if (item.kind === 'paste') {
+        void item.send()
+      }
     }
   }
 
@@ -186,10 +182,10 @@ export class HeldSimulatorInput {
     return true
   }
 
-  private runText(send: () => Promise<unknown>, cancel?: () => void): void {
+  private runText(send: () => Promise<unknown>): void {
     this.typing = true
     const generation = this.generation
-    const start = (): unknown => (generation === this.generation ? send() : cancel?.())
+    const start = (): unknown => (generation === this.generation ? send() : undefined)
     const wait = this.framesDoneAt - Date.now()
     const typed =
       wait > 0
@@ -250,11 +246,14 @@ export class HeldSimulatorInput {
     }
     if (text) {
       this.runText(() => sinks.typeText(text))
+    } else if (frames.length > 0) {
+      // A paste behind these keys stays held until their frames are out.
+      this.release()
     } else {
       const next = this.held[0]
       if (next?.kind === 'paste') {
         this.held.shift()
-        this.runText(next.send, next.cancel)
+        this.runText(next.send)
       }
     }
   }
