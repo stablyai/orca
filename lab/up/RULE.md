@@ -198,3 +198,7 @@ treatment of control and of runner faults. Added to it, for the programs that go
   The Mac's service on Bun is a separate download that hourly builds don't publish, so it isn't tested here.
 
 Round 6600, on the hourly before it, is a trial of the new steps. It is not counted, whatever it shows.
+
+Trial (52621793098), not counted: every new step works; the one failure is the first plugin start after the switch, which ran on Node on both systems.
+Orca remembers per update channel that a profile uses the compiled programs, and 1.4.327 to an hourly changes the channel, so the first start goes
+without them. A stable to stable update doesn't. Every profile therefore now starts with both channels remembered. Round 6599 tries that, not counted.

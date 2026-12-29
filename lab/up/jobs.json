@@ -1,7 +1,7 @@
 {
-  "note": "trial of the CLI, plugin and service steps, not counted",
+  "note": "second trial of the CLI, plugin and service steps, not counted",
   "jobs": [
-    { "os": "ubuntu-24.04", "rounds": "6600", "kinds": "up327", "control": "6600" },
-    { "os": "windows-2025", "rounds": "6600", "kinds": "up327", "control": "6600" }
+    { "os": "ubuntu-24.04", "rounds": "6599", "kinds": "up327", "control": "6599" },
+    { "os": "windows-2025", "rounds": "6599", "kinds": "up327", "control": "6599" }
   ]
 }

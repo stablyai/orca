@@ -168,6 +168,8 @@ export const newProfile = (name) => {
         terminalGpuAcceleration: 'off',
         sidebarSectionsIntro: 'dismissed',
         aiVaultSearch: { enabled: true },
+        // As for people already on the compiled programs; else a stable to hourly switch starts one round without them.
+        bunAotRolloutEnrolledChannels: { stable: true, next: true },
         telemetry: { optedIn: false, installId: randomUUID(), existedBeforeTelemetryRelease: false }
       },
       onboarding: { flowVersion: 4, closedAt: 1, outcome: 'completed', lastCompletedStep: 5 },
