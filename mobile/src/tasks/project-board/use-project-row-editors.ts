@@ -1,4 +1,4 @@
-import type { ItemDetailMetadataEffectsModel } from '../item-detail/use-mobile-tasks-item-detail-metadata-effects'
+import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import type { OpenProjectRow } from './use-open-project-row'
 import type { ProjectBoard } from './use-project-board'
 import { useMobileTasksProjectFileMergeActions } from './use-mobile-tasks-project-file-merge-actions'
@@ -12,7 +12,7 @@ import { useProjectRowProjection, type ProjectRowProjection } from './use-projec
 
 /** What editing a board row takes from the Tasks screen; nothing else of the screen reaches it. */
 export type ProjectRowEditorsScreen = Pick<
-  ItemDetailMetadataEffectsModel & ProjectBoard & OpenProjectRow,
+  ListAndDetailEffectsModel & ProjectBoard & OpenProjectRow,
   | 'activeGitHubProjectHost'
   | 'beginFileLoad'
   | 'captureTaskListRefresh'

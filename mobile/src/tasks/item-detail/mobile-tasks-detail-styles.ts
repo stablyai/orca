@@ -4,7 +4,6 @@ import {
   composerInputStylesSheet,
   COMPOSER_TEXT_SIZE
 } from '../../components/composer-input/composer-input-styles'
-import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 
 export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) => ({
   sheetHeader: {
@@ -30,11 +29,6 @@ export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) =>
     fontSize: 12,
     color: colors.textMuted,
     marginTop: 2
-  },
-  // Lines prose up with the row text of the groups above it.
-  itemSectionBody: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    gap: spacing.sm
   },
   detailGroup: {
     backgroundColor: colors.sheetGroup,

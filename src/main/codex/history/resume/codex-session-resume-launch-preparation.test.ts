@@ -424,6 +424,18 @@ describe('R1490 real-start Codex resume routing', () => {
     expect(await second).toMatchObject({ codexHomePath: env.homeA })
   })
 
+  it('can finish a missing rollout lookup after account discovery goes offline', async () => {
+    const env = await setupSeededHomes({ automaticAccountSwitching: false })
+    await rm(env.rolloutA)
+    env.runtimeHome.getHostCodexHomePathsForSessionDiscovery = () => {
+      env.runtimeHome.getHostCodexHomePathsForSessionDiscovery = () => {
+        throw new Error('account storage offline')
+      }
+      return [env.homeA]
+    }
+    expect(await env.prepare(env.args)).toMatchObject({ outcome: 'fresh' })
+  })
+
   it('refuses a removed account on wake but moves shared history on explicit Restart', async () => {
     const env = await setupSeededHomes({ automaticAccountSwitching: false })
     await rename(join(env.homeA, 'sessions'), join(env.systemHome, 'sessions'))
@@ -535,7 +547,10 @@ describe('R1490 real-start Codex resume routing', () => {
     await writeFile(systemPath, ROLLOUT_BYTES)
     await rm(env.rolloutA)
     const { prepare, args } = env
-    expect(await prepare(args)).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
+    expect(await prepare({ ...args, savedCodexAccountId: 'acc-a' })).toMatchObject({
+      outcome: 'resume',
+      transcriptPath: systemPath
+    })
     env.setSettings({ codexShareHistoryAcrossAccounts: false })
     expect(await prepare(args)).toMatchObject({
       outcome: 'resume',

@@ -6385,9 +6385,6 @@
       "comments_many": "{{count}} комментариев",
       "comments_one": "{{count}} комментарий",
       "comments_other": "{{count}} комментария",
-      "reopenThread": "Возобновить обсуждение",
-      "reply": "Ответить",
-      "resolveThread": "Закрыть обсуждение",
       "resolvedCommentBy": "Закрытый комментарий от {{author}}",
       "resolvedThreadBy": "Закрытое обсуждение от {{author}}",
       "sendComment": "Отправить комментарий",
@@ -6466,8 +6463,6 @@
       "addReviewCommentFailed": "Не удалось добавить комментарий ревью",
       "copyLinkFailed": "Не удалось скопировать ссылку",
       "copyTextFailed": "Не удалось скопировать текст",
-      "createLinearSubIssueFailed": "Не удалось создать подзадачу Linear",
-      "createSubIssueFailed": "Не удалось создать подзадачу",
       "githubMergeConflicts": "GitHub сообщает о конфликтах слияния. Откройте в GitHub, чтобы продолжить.",
       "linearSubIssueNotFound": "Подзадача не найдена",
       "loadAssigneesFailed": "Не удалось загрузить исполнителей",
@@ -6485,8 +6480,6 @@
       "resolveThreadFailed": "Не удалось закрыть обсуждение",
       "syncViewedStateFailed": "Не удалось синхронизировать статус просмотра с GitHub.",
       "syncViewedStateUnavailable": "Невозможно синхронизировать статус просмотра для этого пул-реквеста.",
-      "updateGitHubIssueFailed": "Не удалось обновить задачу GitHub",
-      "updateGitHubPullRequestFailed": "Не удалось обновить пул-реквест GitHub",
       "updateGitLabItemFailed": "Не удалось обновить элемент GitLab",
       "updateLinearIssueFailed": "Не удалось обновить задачу Linear",
       "updateReviewThreadFailed": "Не удалось обновить обсуждение ревью",
@@ -6510,39 +6503,10 @@
       "checksUnresolved": "Не определено"
     },
     "itemFieldEditors": {
-      "addLabels": "Метки для добавления (через запятую)",
-      "addUsernames": "Логины для добавления (через запятую)",
-      "assignees": "Исполнители",
-      "labels": "Метки",
-      "loadingAssignees": "Загрузка исполнителей…",
-      "loadingLabels": "Загрузка меток…",
-      "noAssignableUsers": "В этом репозитории не найдены пользователи, которых можно назначить исполнителями.",
-      "noLabels": "В этом репозитории нет меток.",
-      "none": "Нет",
-      "removeLabels": "Метки для удаления (через запятую)",
-      "removeUsernames": "Логины для удаления (через запятую)",
-      "saveTitle": "Сохранить заголовок",
-      "title": "Заголовок",
-      "updateAssignees": "Обновить исполнителей",
-      "updateLabels": "Обновить метки"
+      "none": "Нет"
     },
     "itemReviewSections": {
-      "binaryFile": "Двоичный файл.",
-      "changedFilesTitle": "Изменённые файлы",
-      "descriptionPlaceholder": "Описание",
-      "fileContentsUnavailable": "Содержимое файла недоступно.",
-      "hideFile": "Скрыть",
-      "loadingReviewers": "Загрузка рецензентов…",
-      "markUnviewed": "Отметить непросмотренным",
-      "markViewed": "Отметить просмотренным",
-      "noDescription": "Описания нет.",
-      "noReviewerSuggestions": "Кандидаты в рецензенты не найдены.",
-      "noReviewersRequested": "Проверка ещё ни у кого не запрошена.",
-      "requestReview": "Запросить проверку",
-      "reviewersPlaceholder": "Пригласить рецензентов",
-      "reviewersTitle": "Рецензенты",
-      "saveDescription": "Сохранить описание",
-      "viewFile": "Просмотреть"
+      "noDescription": "Описания нет."
     },
     "legacySurface": {
       "loadIssuesFailed": "Не удалось загрузить задачи из {{source}}.",
@@ -6984,7 +6948,8 @@
       "loadLinearContextFailed": "Не удалось загрузить контекст Linear",
       "loadMoreGitHubTasksFailed": "Не удалось загрузить больше задач GitHub",
       "loadTasksFailed": "Не удалось загрузить задачи",
-      "updateIssueSourceFailed": "Не удалось обновить источник задач"
+      "updateIssueSourceFailed": "Не удалось обновить источник задач",
+      "selectLinearTeam": "Сначала выберите команду Linear."
     },
     "projectBoard": {
       "addProjectFailed": "Не удалось добавить проект.",
@@ -10244,7 +10209,8 @@
     },
     "settingsView": {
       "sharing": "Общий доступ",
-      "sharingOn": "Включено"
+      "sharingOn": "Включено",
+      "effort": "Усилие"
     },
     "memory": {
       "cancel": "Отмена",
