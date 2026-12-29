@@ -323,7 +323,10 @@ export function eventLoopEntryFiles(root) {
     cliList.elements.every(ts.isStringLiteral)
   const cli = validCli ? cliList.elements.map((element) => `src/main/${element.text}.ts`) : []
   const preload = listWorkingTreeFiles(root, ['src/preload']).filter(
-    (file) => file.split('/').length === 3 && isMainBlockingSource(file)
+    (file) =>
+      file.split('/').length === 3 &&
+      isMainBlockingSource(file) &&
+      existsSync(path.join(root, file))
   )
   const entries = [...built, ...cli, 'src/main/index.ts', 'src/main/orcad/main.ts', ...preload]
   if (realRepo) {

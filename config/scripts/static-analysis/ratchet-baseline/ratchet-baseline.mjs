@@ -325,11 +325,13 @@ export function totalCount(counts) {
 
 /** Renames since `base` as [from, to]; `env` can name another index. */
 function listRenames(root, base, env = process.env) {
-  const fields = execFileSync(
-    'git',
-    ['diff', '-M', '--name-status', '-z', '--diff-filter=R', base],
-    { cwd: root, encoding: 'utf8', env }
-  )
+  // Refreshing the copied index could expire the shared part of a split one in the real git folder.
+  const diff = ['-c', 'diff.autoRefreshIndex=false', 'diff', '-M', '--name-status', '-z']
+  const fields = execFileSync('git', [...diff, '--diff-filter=R', base], {
+    cwd: root,
+    encoding: 'utf8',
+    env
+  })
     .split('\0')
     .filter(Boolean)
   const renames = []
@@ -355,7 +357,7 @@ function listRenamesToNewFiles(root, base) {
     fs.copyFileSync(path.resolve(root, ownIndex), index)
     const env = { ...process.env, GIT_INDEX_FILE: index, GIT_LITERAL_PATHSPECS: '1' }
     // A split index would keep its shared part in the real git folder.
-    const add = ['-c', 'core.splitIndex=false', 'add', '-N']
+    const add = ['-c', 'core.splitIndex=false', 'add', '-N', '--sparse']
     execFileSync('git', [...add, '--pathspec-from-file=-', '--pathspec-file-nul'], {
       cwd: root,
       env,
