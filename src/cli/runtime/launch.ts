@@ -43,6 +43,7 @@ import {
   serveSelectedOrcadRuntime
 } from './serve/startup/serve-orcad-launch'
 import {
+  foregroundReplacementServeArgs,
   serveOptionArgs,
   type ServeOrcaAppArgs
 } from '../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
@@ -248,6 +249,9 @@ export async function runForegroundOrcadServe(
     while (!stopped) {
       const code = await orcadUpdate.runGeneration(null)
       const outcome = orcadUpdate.takeOutcome()
+      if (outcome === 'failed') {
+        return code === 0 ? 1 : code
+      }
       if (stopped || (outcome !== 'activated' && outcome !== 'again')) {
         return code
       }
@@ -265,18 +269,19 @@ async function serveForegroundLinuxOrcad(
   args: ServeOrcaAppArgs,
   userDataPath: string
 ): Promise<number> {
+  const replacementArgs = foregroundReplacementServeArgs(args)
   let attempt = 0
   const orcadUpdate = await loadSupervisedOrcadUpdate({
     executable,
     appRoot: resolveAppRoot(),
     userDataPath,
     // Cutover candidates must not print a stray pairing link to stdout/logs.
-    args: { ...args, noPairing: true },
+    args: replacementArgs,
     serve: (slot, onChild, appImageRelaunchTarget) =>
       serveOnce(
         executable,
         {
-          ...(attempt++ === 0 ? args : { ...args, force: false, noPairing: true }),
+          ...(attempt++ === 0 ? args : replacementArgs),
           appImageRelaunchTarget
         },
         userDataPath,

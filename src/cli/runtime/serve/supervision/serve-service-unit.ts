@@ -151,12 +151,18 @@ export function systemdQuote(value: string): string {
     : escaped
 }
 
-export const ORCA_SYSTEMD_UNIT_MARKER = '# Managed by Orca (orca serve service install)'
+export const ORCA_SYSTEMD_UNIT_MARKER_PREFIX = '# Managed by Orca (orca-serve.service) sha256='
 
-const STOCK_EXEC_VALUE_FLAGS = new Set(['--port', '--bind', '--pairing-address'])
-const STOCK_EXEC_BOOL_FLAGS = new Set(['--allow-public', '--refuse-public'])
+export type ExpectedStockSystemdUnit = {
+  userDataPath: string
+  path: string
+}
 
 const SYSTEMD_TOKEN = /("(?:\\.|[^"\\])*"|[^\s"]+)(?=$|[ \t])/g
+
+function systemdBodyHash(body: string): string {
+  return createHash('sha256').update(body, 'utf8').digest('hex')
+}
 
 function splitSystemdArgs(raw: string): string[] | null {
   const tokens: string[] = []
@@ -173,47 +179,106 @@ function splitSystemdArgs(raw: string): string[] | null {
   return tokens
 }
 
-function isStockServeExecStart(value: string): boolean {
-  const tokens = splitSystemdArgs(value)
-  if (
-    !tokens ||
-    tokens.length < 4 ||
-    tokens.slice(1, 4).join(' ') !== 'serve --supervise --no-pairing'
-  ) {
-    return false
-  }
-  for (let i = 4; i < tokens.length;) {
-    if (STOCK_EXEC_VALUE_FLAGS.has(tokens[i])) {
-      if (!tokens[i + 1]) {
-        return false
+function unquoteSystemdToken(token: string): string | null {
+  let raw: string
+  if (token.startsWith('"')) {
+    if (token.length < 2 || !token.endsWith('"')) {
+      return null
+    }
+    raw = ''
+    for (let i = 1; i < token.length - 1; i += 1) {
+      const ch = token[i]!
+      if (ch === '\\') {
+        const next = token[++i]
+        if (next === undefined || i >= token.length - 1) {
+          return null
+        }
+        raw += next
+      } else if (ch === '"') {
+        return null
+      } else {
+        raw += ch
       }
-      i += 2
-    } else if (STOCK_EXEC_BOOL_FLAGS.has(tokens[i])) {
+    }
+  } else {
+    if (token.includes('"')) {
+      return null
+    }
+    raw = token
+  }
+  let unescaped = ''
+  for (let i = 0; i < raw.length; i += 1) {
+    if (raw[i] === '%') {
+      if (raw[i + 1] !== '%') {
+        return null
+      }
+      unescaped += '%'
       i += 1
     } else {
-      return false
+      unescaped += raw[i]
     }
   }
-  return true
+  return systemdQuote(unescaped) === token ? unescaped : null
 }
 
-function isStockEnvLine(line: string, key: 'PATH' | 'ORCA_USER_DATA_PATH'): boolean {
-  const tokens = line.startsWith('Environment=') ? splitSystemdArgs(line.slice(12)) : null
-  return (
-    tokens !== null &&
-    tokens.length === 1 &&
-    (tokens[0].startsWith(`${key}=`) || tokens[0].startsWith(`"${key}=`))
-  )
-}
-
-/** True only for an unmodified unit written by `orca serve service install` (with or without marker). */
-export function isStockOrcaSystemdUnit(content: string): boolean {
-  const lines = content.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n')
-  let i = 0
-  if (lines[i] === ORCA_SYSTEMD_UNIT_MARKER) {
+function isStockLegacyExecStart(value: string): boolean {
+  const tokens = splitSystemdArgs(value)
+  if (!tokens || tokens.join(' ') !== value) {
+    return false
+  }
+  if (tokens.length < 4 || tokens.slice(1, 4).join(' ') !== 'serve --supervise --no-pairing') {
+    return false
+  }
+  const command = unquoteSystemdToken(tokens[0]!)
+  if (!command || !command.startsWith('/')) {
+    return false
+  }
+  let i = 4
+  if (tokens[i] === '--port') {
+    if (!tokens[i + 1] || !/^\d+$/.test(tokens[i + 1]!)) {
+      return false
+    }
+    i += 2
+  }
+  if (tokens[i] === '--bind') {
+    if (!tokens[i + 1] || unquoteSystemdToken(tokens[i + 1]!) === null) {
+      return false
+    }
+    i += 2
+  }
+  if (tokens[i] === '--pairing-address') {
+    if (!tokens[i + 1] || unquoteSystemdToken(tokens[i + 1]!) === null) {
+      return false
+    }
+    i += 2
+  }
+  if (tokens[i] === '--allow-public' || tokens[i] === '--refuse-public') {
     i += 1
   }
-  const expect = (expected: string): boolean => lines[i++] === expected
+  return i === tokens.length
+}
+
+/** True only for an unmodified unit written by `orca serve service install` for this profile. */
+export function isStockOrcaSystemdUnit(
+  content: string,
+  expected: ExpectedStockSystemdUnit
+): boolean {
+  const expectedUserDataLine = `Environment=${systemdQuote(`ORCA_USER_DATA_PATH=${expected.userDataPath}`)}`
+  const firstNewline = content.indexOf('\n')
+  if (firstNewline !== -1 && content.startsWith(ORCA_SYSTEMD_UNIT_MARKER_PREFIX)) {
+    const hash = content.slice(ORCA_SYSTEMD_UNIT_MARKER_PREFIX.length, firstNewline)
+    if (!/^[a-f0-9]{64}$/.test(hash)) {
+      return false
+    }
+    const body = content.slice(firstNewline + 1)
+    return systemdBodyHash(body) === hash && body.split('\n').includes(expectedUserDataLine)
+  }
+  if (content.startsWith('#')) {
+    return false
+  }
+  const lines = content.replace(/\n$/, '').split('\n')
+  let i = 0
+  const expect = (line: string): boolean => lines[i++] === line
   if (
     !expect('[Unit]') ||
     !expect('Description=Orca server (orca serve --supervise)') ||
@@ -228,13 +293,14 @@ export function isStockOrcaSystemdUnit(content: string): boolean {
   const execLine = lines[i++] ?? ''
   if (
     !execLine.startsWith('ExecStart=') ||
-    !isStockServeExecStart(execLine.slice('ExecStart='.length))
+    !isStockLegacyExecStart(execLine.slice('ExecStart='.length))
   ) {
     return false
   }
+  const expectedPathLine = `Environment=${systemdQuote(`PATH=${expected.path}`)}`
   if (
-    !isStockEnvLine(lines[i++] ?? '', 'PATH') ||
-    !isStockEnvLine(lines[i++] ?? '', 'ORCA_USER_DATA_PATH') ||
+    !expect(expectedPathLine) ||
+    !expect(expectedUserDataLine) ||
     !expect('Restart=on-failure') ||
     !expect('RestartSec=10') ||
     !expect('TimeoutStopSec=90') ||
@@ -255,8 +321,7 @@ function renderSystemdUnit(argv: string[], env: Record<string, string>): string 
     .map(([key, value]) => `Environment=${systemdQuote(`${key}=${value}`)}`)
     .join('\n')
   // Kill only the supervisor: it stops its server while the terminal daemon survives.
-  return `${ORCA_SYSTEMD_UNIT_MARKER}
-[Unit]
+  const body = `[Unit]
 Description=Orca server (orca serve --supervise)
 StartLimitIntervalSec=900
 StartLimitBurst=5
@@ -274,4 +339,5 @@ TasksMax=infinity
 [Install]
 WantedBy=default.target
 `
+  return `${ORCA_SYSTEMD_UNIT_MARKER_PREFIX}${systemdBodyHash(body)}\n${body}`
 }

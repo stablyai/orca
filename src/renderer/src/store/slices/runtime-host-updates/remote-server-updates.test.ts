@@ -6,6 +6,7 @@ import {
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { classifyRemoteServerUpdateErrorReason } from '@/diagnostics/telemetry/remote-outcome-telemetry'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { RemoteServerUpdaterStatusError } from '#shared/remote-runtime/host-updates/remote-server-updater-polling'
 import { remoteOutcomesEventSchemas } from '#shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
@@ -234,10 +235,23 @@ it('classifies releaseNotReady and requested-version-unavailable errors with sch
     'checking-update',
     false
   )
+  const structuredUnavailable = classifyRemoteServerUpdateErrorReason(
+    new RuntimeRpcCallError({
+      id: 'rpc-1',
+      ok: false,
+      error: {
+        code: 'remote_update_requested_version_unavailable',
+        message: 'The requested Orca version is not available for this server.'
+      }
+    }),
+    'checking-update',
+    false
+  )
 
   expect(releaseGap).toBe('release_not_ready')
   expect(unavailable).toBe('requested_version_unavailable')
-  for (const reason of [releaseGap, unavailable]) {
+  expect(structuredUnavailable).toBe('requested_version_unavailable')
+  for (const reason of [releaseGap, unavailable, structuredUnavailable]) {
     expect(
       remoteOutcomesEventSchemas.remote_server_update_result.safeParse({
         source: 'supervised_orcad',

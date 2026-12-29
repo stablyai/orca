@@ -62,6 +62,10 @@ export function classifyRemoteServerUpdateErrorReason(e: unknown, p: Phase, mgd:
     if (isMethodMissing(e, HOSTS_BEFORE.v1_4_153)) {
       return 'status_unavailable'
     }
+    const code = readCode(e)
+    if (typeof code === 'string' && Object.hasOwn(SENTINELS, code)) {
+      return SENTINELS[code]
+    }
     const msg = e instanceof Error && typeof e.message === 'string' ? e.message : ''
     if (msg.startsWith('remote_update_')) {
       return Object.hasOwn(SENTINELS, msg) ? SENTINELS[msg] : 'other'

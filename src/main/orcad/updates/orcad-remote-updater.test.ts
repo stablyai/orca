@@ -4,8 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import {
+  foregroundReplacementServeArgs,
+  orcadServeArgs
+} from '#shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import { orcadPendingActivationPath } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { UPDATER_FAILURE_COPY } from '#shared/updater/updater-failure-copy'
+import { parseArgs } from '../serve-startup/orcad-command-arguments'
 import type { LiveDaemonGeneration } from '../../daemon/launch/daemon-generation-liveness'
 import {
   TerminalUpdateAdmission,
@@ -354,4 +359,42 @@ describe('operation ownership', () => {
       expect(() => server.updater.download('runtime')).toThrow(/stopping/)
     }
   )
+})
+
+describe('foreground cutover replacement args', () => {
+  it('parses replacement argv cleanly in orcad parseArgs when initial serve used --mobile-pairing or --grant-desktop-control', () => {
+    const mobileInitial = {
+      mobilePairing: true,
+      bind: '100.64.0.1',
+      port: '6769',
+      force: true
+    }
+    const desktopControlInitial = {
+      grantDesktopControl: true,
+      allowPublic: true,
+      force: true
+    }
+
+    expect(parseArgs(orcadServeArgs(mobileInitial))).toMatchObject({
+      bind: '100.64.0.1',
+      port: 6769,
+      mobilePairing: true
+    })
+    expect(parseArgs(orcadServeArgs(desktopControlInitial))).toMatchObject({
+      grantDesktopControl: true,
+      allowPublic: true
+    })
+
+    expect(parseArgs(orcadServeArgs(foregroundReplacementServeArgs(mobileInitial)))).toMatchObject({
+      bind: '100.64.0.1',
+      port: 6769,
+      noPairing: true
+    })
+    expect(
+      parseArgs(orcadServeArgs(foregroundReplacementServeArgs(desktopControlInitial)))
+    ).toMatchObject({
+      noPairing: true,
+      allowPublic: true
+    })
+  })
 })

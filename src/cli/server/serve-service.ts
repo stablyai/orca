@@ -1,5 +1,5 @@
 import { reenterPackagedElectron } from '../runtime/app-launch/packaged-cli-interpreter'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -19,6 +19,10 @@ import {
   resolveServeServiceManager,
   type ServeServiceSpec
 } from '../runtime/serve/supervision/serve-service-unit'
+import {
+  readExistingSystemdUnit,
+  writeSystemdUnitSafely
+} from '../runtime/serve/supervision/serve-systemd-unit-file'
 import { resolveSystemdServeUnitDirectory } from '../../shared/remote-runtime/serve-supervisor/systemd-serve-unit-directory'
 import { resolveServiceCommand, resolveServicePath } from '../runtime/app-launch/serve-app-launcher'
 import {
@@ -115,17 +119,6 @@ async function mustRun(deps: ServeServiceDeps, program: string, args: string[]):
   }
 }
 
-function readExistingUnit(unitPath: string): string | null {
-  try {
-    return readFileSync(unitPath, 'utf8')
-  } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
-      return null
-    }
-    throw error
-  }
-}
-
 /** Render and optionally install the supervised serve service for the current platform. */
 export async function installServeService(
   options: {
@@ -141,6 +134,8 @@ export async function installServeService(
   deps: ServeServiceDeps = defaultDeps()
 ): Promise<Record<string, unknown>> {
   requireManager(deps.platform)
+  const userDataPath = resolveLaunchUserDataPath(deps.env)
+  const servicePath = resolveServicePath(deps.env)
   const spec = await serviceSpec(deps, {
     ...options,
     command: resolveServiceCommand(options.command, deps)
@@ -148,22 +143,41 @@ export async function installServeService(
   if (options.dryRun) {
     return { installed: false, dryRun: true, ...spec }
   }
-  if (spec.manager === 'systemd' && !options.force) {
-    const existing = readExistingUnit(spec.unitPath)
-    if (existing !== null && !isStockOrcaSystemdUnit(existing)) {
+  if (spec.manager === 'systemd') {
+    const existing = readExistingSystemdUnit(spec.unitPath)
+    if (existing.kind === 'directory') {
       throw new RuntimeClientError(
         'service_unit_customized',
-        `Refusing to overwrite customized or unmanaged systemd unit at ${spec.unitPath}. Move customizations into ${spec.unitPath}.d/override.conf so reinstalls keep them, or re-run with --force to replace it.`
+        `Refusing to overwrite directory at ${spec.unitPath}.`
       )
     }
+    if (!options.force && existing.kind !== 'absent') {
+      if (existing.kind === 'nonregular') {
+        throw new RuntimeClientError(
+          'service_unit_customized',
+          `Refusing to overwrite non-regular systemd unit path at ${spec.unitPath}. Replace it manually or re-run with --force to replace the unit entry itself.`
+        )
+      }
+      if (
+        existing.kind === 'too-large' ||
+        !isStockOrcaSystemdUnit(existing.content, { userDataPath, path: servicePath })
+      ) {
+        throw new RuntimeClientError(
+          'service_unit_customized',
+          `Refusing to overwrite customized or unmanaged systemd unit at ${spec.unitPath}. Move customizations into ${spec.unitPath}.d/override.conf so reinstalls keep them, or re-run with --force to replace it.`
+        )
+      }
+    }
+    writeSystemdUnitSafely(spec.unitPath, spec.content, existing, options.force === true)
+  } else {
+    mkdirSync(dirname(spec.unitPath), { recursive: true })
+    writeFileSync(spec.unitPath, spec.content, { mode: 0o644 })
   }
-  mkdirSync(dirname(spec.unitPath), { recursive: true })
-  writeFileSync(spec.unitPath, spec.content, { mode: 0o644 })
   if (spec.logPath) {
     mkdirSync(dirname(spec.logPath), { recursive: true, mode: 0o700 })
   }
   // Reinstalling retries a supervisor stopped by the crash-loop brake.
-  clearServeSupervisorBrake(resolveLaunchUserDataPath(deps.env))
+  clearServeSupervisorBrake(userDataPath)
   if (spec.manager === 'launchd') {
     await deps.run('launchctl', ['bootout', `gui/${deps.uid}/${spec.name}`])
     await mustRun(deps, 'launchctl', ['bootstrap', `gui/${deps.uid}`, spec.unitPath])
