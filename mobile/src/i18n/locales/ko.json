@@ -7588,6 +7588,8 @@
       "snoozeHour": "1시간",
       "snoozeThreeHours": "3시간",
       "snoozeEarly": "확인이 필요하거나 실패하면 더 일찍 돌아옵니다.",
+      "notDone": "미완료",
+      "wake": "해제",
       "wakeNow": "지금 해제",
       "running": "실행 중",
       "stillRunning": "아직 실행 중입니다. 멈춘 뒤 다시 시도하세요.",

@@ -1,8 +1,11 @@
 import { AlarmClockOff, Check, Clock, Undo2, type LucideIcon } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
+import type { FullSwipeAction } from '../../components/list/SwipeFullActions'
 import type { Translate } from '../../i18n/mobile-i18n'
+import type { MobilePalette } from '../../theme/mobile-theme'
+import type { AgentListRow } from '../agent-list-rows'
 import { threadPlace, type RowThread } from './row-thread'
-import type { ThreadSubject } from './thread-subject'
+import { rowThreadSubject, type ThreadSubject } from './thread-subject'
 
 export type ThreadHandlers = Readonly<{
   onDone: (subject: ThreadSubject) => void
@@ -16,6 +19,7 @@ export type ThreadHandlers = Readonly<{
 
 type Offered = 'reopen' | 'wake' | 'snooze' | 'done'
 
+/** In the order a swipe uncovers them; the last one is what a full swipe does. */
 function offered(thread: RowThread): Offered[] {
   const place = threadPlace(thread)
   if (place === 'done') {
@@ -44,6 +48,34 @@ const pressOf = (action: Offered, subject: ThreadSubject, handlers: ThreadHandle
     case 'done':
       return handlers.onDone(subject)
   }
+}
+
+export function threadSwipeActions(
+  row: AgentListRow,
+  handlers: ThreadHandlers,
+  colors: MobilePalette,
+  t: Translate
+): FullSwipeAction[] {
+  const subject = rowThreadSubject(row)
+  if (!subject || row.offline) {
+    return []
+  }
+  const labels: Record<Offered, string> = {
+    reopen: t('agents.threads.notDone', 'Not done'),
+    wake: t('agents.threads.wake', 'Wake'),
+    snooze: t('agents.threads.snooze', 'Snooze'),
+    done: t('agents.threads.done', 'Done')
+  }
+  return offered(subject.thread).map((action) => ({
+    id: action,
+    label: labels[action],
+    accessibilityLabel: menuLabel(action, t),
+    icon: ICONS[action],
+    background: action === 'done' ? colors.mergeGreen : colors.answerCardRow,
+    foreground: action === 'done' ? colors.onMergeGreen : colors.textPrimary,
+    leaves: action !== 'snooze',
+    onPress: pressOf(action, subject, handlers)
+  }))
 }
 
 function menuLabel(action: Offered, t: Translate): string {

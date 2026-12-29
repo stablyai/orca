@@ -10272,6 +10272,8 @@
       "snoozeHour": "1 小时",
       "snoozeThreeHours": "3 小时",
       "snoozeEarly": "需要你或失败时会提前回来。",
+      "notDone": "未完成",
+      "wake": "取消暂缓",
       "wakeNow": "立即取消暂缓",
       "running": "运行中",
       "stillRunning": "仍在运行。停止后请重试。",

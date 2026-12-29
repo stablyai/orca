@@ -7762,6 +7762,8 @@
       "snoozeHour": "1 hora",
       "snoozeThreeHours": "3 horas",
       "snoozeEarly": "Volta antes se precisar de você ou falhar.",
+      "notDone": "Não concluída",
+      "wake": "Reativar",
       "wakeNow": "Reativar agora",
       "running": "Em execução",
       "stillRunning": "Ainda está em execução. Tente de novo quando parar.",

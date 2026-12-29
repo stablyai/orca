@@ -7582,6 +7582,8 @@
       "snoozeHour": "1 時間",
       "snoozeThreeHours": "3 時間",
       "snoozeEarly": "確認が必要なときや失敗したときは早めに戻ります。",
+      "notDone": "未完了",
+      "wake": "解除",
       "wakeNow": "今すぐ解除",
       "running": "実行中",
       "stillRunning": "まだ実行中です。停止してからもう一度お試しください。",

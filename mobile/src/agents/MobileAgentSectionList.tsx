@@ -20,6 +20,7 @@ import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styl
 import { MobileHomeSectionHeading } from '../home/MobileHomeSectionHeading'
 import type { MobileHomeTabTitleState } from '../home/tabs/MobileHomeTabHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { closeSwipedRow } from '../components/list/swiped-row'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -243,6 +244,7 @@ export function MobileAgentSectionList(props: {
       <Animated.SectionList<AgentListWindowItem, AgentListWindowSection>
         {...props.tabTitle.scrollProps}
         {...viewability.listProps}
+        onScrollBeginDrag={closeSwipedRow}
         sections={folds.sections}
         extraData={colorScheme}
         keyExtractor={(item) => item.key}

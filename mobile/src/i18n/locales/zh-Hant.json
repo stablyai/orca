@@ -7513,6 +7513,8 @@
       "snoozeHour": "1 小時",
       "snoozeThreeHours": "3 小時",
       "snoozeEarly": "需要你或失敗時會提前回來。",
+      "notDone": "未完成",
+      "wake": "取消延後",
       "wakeNow": "立即取消延後",
       "running": "執行中",
       "stillRunning": "仍在執行。停止後請再試一次。",

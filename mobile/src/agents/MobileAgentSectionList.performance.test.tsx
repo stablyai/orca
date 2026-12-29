@@ -128,6 +128,11 @@ vi.mock('../components/list/SwipeRowActions', () => ({
   SwipeRowActions: (props: { children: (guard: (fn: () => void) => () => void) => ReactNode }) =>
     props.children((fn) => fn)
 }))
+vi.mock('../components/list/SwipeFullActions', () => ({
+  SwipeFullActions: (props: { children: (guard: (fn: () => void) => () => void) => ReactNode }) =>
+    props.children((fn) => fn)
+}))
+vi.mock('../components/list/swiped-row', () => ({ closeSwipedRow: () => {} }))
 vi.mock('../components/motion/css-transition', () => ({
   MotionView: 'View',
   cssTransition: () => ({})

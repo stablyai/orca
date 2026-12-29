@@ -10282,6 +10282,8 @@
       "snoozeNextWeek": "Next week",
       "snooze": "Snooze",
       "snoozeEarly": "Comes back early if it needs you or fails.",
+      "notDone": "Not done",
+      "wake": "Wake",
       "markNotDone": "Mark as not done",
       "wakeNow": "Wake now",
       "markDone": "Mark as done",

@@ -7589,6 +7589,8 @@
       "snoozeHour": "1 Stunde",
       "snoozeThreeHours": "3 Stunden",
       "snoozeEarly": "Kommt früher zurück, wenn er dich braucht oder fehlschlägt.",
+      "notDone": "Nicht erledigt",
+      "wake": "Aufwecken",
       "wakeNow": "Jetzt aufwecken",
       "running": "Läuft",
       "stillRunning": "Er läuft noch. Versuche es erneut, wenn er fertig ist.",

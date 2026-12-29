@@ -10292,6 +10292,8 @@
       "snoozeHour": "1 saat",
       "snoozeThreeHours": "3 saat",
       "snoozeEarly": "Size ihtiyaç duyarsa veya başarısız olursa erken döner.",
+      "notDone": "Tamamlanmadı",
+      "wake": "Uyandır",
       "wakeNow": "Şimdi uyandır",
       "running": "Çalışıyor",
       "stillRunning": "Hâlâ çalışıyor. Durduğunda yeniden deneyin.",
