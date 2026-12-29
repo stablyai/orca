@@ -205,6 +205,9 @@ export function createPureClientDesktopOverlaySync(
             }
           }
         }
+        for (const key of patch.workspacesGone ?? []) {
+          workspacesGone.add(key)
+        }
         flushedOpenFiles = null
         if (patch.browserAnnotationsSet || patch.browserAnnotationsRemove) {
           flushedAnnotations = null

@@ -444,11 +444,16 @@ describe('createPureClientDesktopOverlaySync', () => {
       true
     )
     await Promise.resolve()
-    overlaySync.flush({
+    const goneState: AppState = {
       ...cleanState,
       browserPagesByWorkspace: {},
       groupsByWorktree: {}
-    })
+    }
+    // Reject the departure removal itself, then verify the retry still carries workspacesGone.
+    rejectNext = true
+    overlaySync.flush(goneState)
+    await Promise.resolve()
+    overlaySync.flush(goneState)
     expect(patches.at(-1)).toMatchObject({
       browserAnnotationsRemove: ['remote-page-2'],
       workspacesGone: [WORKTREE_ID]
