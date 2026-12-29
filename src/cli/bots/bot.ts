@@ -24,7 +24,36 @@ import { callBots, findBot } from './bot-client'
 
 export { callBots, findBot }
 
+const migrate =
+  (whole: boolean): CommandHandler =>
+  async ({ flags, client, json }) => {
+    const to = getPresentStringFlag(flags, 'to')
+    const bot = whole ? getPresentStringFlag(flags, 'bot') : undefined
+    const chat = getPresentStringFlag(flags, 'chat')
+    const includeChats = flags.has('include-chats')
+    if (!to || !(whole ? bot : chat) || (chat && includeChats)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Specify a source and --to. Use either --chat or --include-chats.'
+      )
+    }
+    const result = await callBots(client, 'bots.migrate', {
+      to,
+      bot,
+      chat,
+      includeChats,
+      archiveLocal: flags.has('archive-local')
+    })
+    printResult(
+      result,
+      json,
+      (value) => `Moved to ${to} as ${value.name} (${value.chats.length} chats).`
+    )
+  }
+
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
+  'bot migrate': migrate(true),
+  'chat migrate': migrate(false),
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined

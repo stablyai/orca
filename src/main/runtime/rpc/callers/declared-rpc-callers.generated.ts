@@ -445,6 +445,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.memory.forget': CALLERS_1,
   'bots.memory.history': CALLERS_1,
   'bots.memory.undo': CALLERS_1,
+  'bots.migrate': CALLERS_0,
+  'bots.migration.import': CALLERS_0,
+  'bots.migration.peer': CALLERS_0,
+  'bots.migration.targets': CALLERS_0,
   'bots.offer.abandon': CALLERS_0,
   'bots.offer.answer': {
     phone: 'execution-host',

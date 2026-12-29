@@ -190,6 +190,7 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from './bot-avatar-params'
+import { MigrationImport, MigrationPeer, MigrationRequest } from './bot-migration'
 import {
   BotOfferKey,
   BotRemoteOfferReceipt,
@@ -1670,6 +1671,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.memory.forget': BotMemoryForget,
   'bots.memory.history': BotChat,
   'bots.memory.undo': BotMemoryUndo,
+  'bots.migrate': MigrationRequest,
+  'bots.migration.import': MigrationImport,
+  'bots.migration.peer': MigrationPeer,
+  'bots.migration.targets': null,
   'bots.offer.abandon': BotRemoteOfferReservation,
   'bots.offer.answer': BotOfferAnswerParams,
   'bots.offer.create': BotRemoteOfferSubmit,

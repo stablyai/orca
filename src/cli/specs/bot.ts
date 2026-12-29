@@ -7,6 +7,27 @@ const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orc
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['bot', 'migrate'],
+    booleanFlags: ['include-chats', 'archive-local'],
+    summary: 'Move a bot and optionally its chats to a paired server',
+    usage:
+      'orca bot migrate <bot-name> --to <environment> [--include-chats | --chat <chat-id>] [--archive-local] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'to', 'include-chats', 'chat', 'archive-local'],
+    positionalArgs: ['bot'],
+    notes: [
+      'Pauses the source bot. Moved chats become read-only. Retry the same command if the connection drops.'
+    ]
+  },
+  {
+    path: ['chat', 'migrate'],
+    booleanFlags: ['archive-local'],
+    summary: 'Move one bot chat to a paired server',
+    usage: 'orca chat migrate <chat-id> --to <environment> [--archive-local] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'chat', 'to', 'archive-local'],
+    positionalArgs: ['chat'],
+    notes: ['Includes the bot’s files and memory. The original chat becomes read-only.']
+  },
+  {
     path: ['bot', 'create'],
     summary:
       'Propose a new bot to your owner as a card in your chat; it is created only when they accept',

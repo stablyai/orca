@@ -1,3 +1,4 @@
+import type { MigrationReceipt } from './bot-migration'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionCancelResult,
@@ -126,6 +127,10 @@ type BotGoogleSetupAnswer = {
 }
 
 export type BotRpcResults = {
+  'bots.migrate': MigrationReceipt
+  'bots.migration.peer': { target: string }
+  'bots.migration.import': MigrationReceipt | null
+  'bots.migration.targets': { environmentId: string; name: string }[]
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
   'bots.access.redeem': BotAccessRedeemOutcome

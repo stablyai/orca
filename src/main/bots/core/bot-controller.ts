@@ -1,3 +1,5 @@
+import { BOT_NAME_MAX_LENGTH, type Bot } from '#shared/bot-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
 import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
@@ -23,7 +25,6 @@ import { saveClearedHome, type ClearedBotChat } from '../workspaces/bot-home-cle
 import { BOT_IMPORT_REPLY_FILE } from '../../../shared/bots/create/bot-import'
 import { join } from 'node:path'
 import type { BotPictureRevision } from '../../../shared/bot-avatar'
-import type { Bot } from '../../../shared/bot-types'
 import { botFolderName } from '../../../shared/bots/folders/bot-folder-name'
 import { assertBotNameFree, freeBotName } from '../create/bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from '../access/bot-team-policy'
@@ -199,6 +200,29 @@ export class BotController {
     })
   }
 
+  createForMigration(
+    input: BotCreateParams,
+    checkpoint: BotAllocationCheckpoint,
+    prepare: (path: string) => Promise<void>
+  ): Promise<Bot> {
+    return this.serialize(async () => {
+      const store = requireBotStore(this.deps.getStore())
+      const names = new Set(store.getBotsIncludingPending().map((bot) => bot.name.toLowerCase()))
+      let name = input.name.trim()
+      for (let n = 2; names.has(name.toLowerCase()); n++) {
+        const suffix = ` (${n})`
+        name = `${sliceAtCodeUnitLimit(input.name, BOT_NAME_MAX_LENGTH - suffix.length)}${suffix}`
+      }
+      const bot = {
+        ...(await this.makeBot(store, { ...input, name }, {}, checkpoint, prepare)),
+        paused: true
+      }
+      store.saveBot(bot)
+      await persistBotStore(store)
+      return bot
+    })
+  }
+
   readonly offers = botOfferCreation({
     queue: (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),
     makeBot: (store, input, origin, checkpoint) => this.makeBot(store, input, origin, checkpoint),
@@ -212,11 +236,15 @@ export class BotController {
     store: BotStore,
     input: BotCreateParams,
     origin: BotOrigin = {},
-    checkpoint?: BotAllocationCheckpoint
+    checkpoint?: BotAllocationCheckpoint,
+    prepare?: (path: string) => Promise<void>
   ): Promise<Bot> {
     const name = freeBotName(store.getBotsIncludingPending(), input.name)
     const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
-    const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
+    const bot = {
+      ...draft,
+      ...(await allocateBotHome(this.deps, store, draft, input, checkpoint, prepare))
+    }
     const reply = input.importFrom?.reply?.trim()
     if (reply) {
       // The old bot's own words: read as data by the import, never sent as a turn.

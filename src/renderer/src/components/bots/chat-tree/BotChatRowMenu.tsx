@@ -1,3 +1,4 @@
+import { BotMigrationMenu } from '../chats/BotMigrationMenu'
 // A bot chat row's menu, the same from its ⋯ and a right-click, in the Chats tab and the sidebar:
 // Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
 // Home, where the agent's mail and connectors land, has no Delete.
@@ -58,6 +59,9 @@ function BotChatMenuItems({
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
+      {!memberReason && !bot.shareViewer ? (
+        <BotMigrationMenu bot={bot} kind={kind} chat={chat.chatId} />
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />
@@ -123,7 +127,7 @@ export function BotChatContextMenu({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-44">
+      <ContextMenuContent className="w-64">
         <BotChatMenuItems bot={bot} chat={chat} kind="context" onOpen={onOpen} />
       </ContextMenuContent>
     </ContextMenu>
@@ -173,7 +177,7 @@ export function BotChatMoreButton({
       {/* React bubbles portal events to the row, which would open the chat on a menu pick. */}
       <DropdownMenuContent
         align="end"
-        className="w-44"
+        className="w-64"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
       >
