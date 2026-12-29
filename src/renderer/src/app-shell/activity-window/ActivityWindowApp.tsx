@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { isManagedAuthBlocked } from '#shared/orca-profiles/orca-managed-auth-gate'
+import { stepUIZoomLevel } from '#shared/app-lifecycle/windows/ui-zoom-level'
 import { useDocumentAppearance } from '@/app-shell/appearance/use-document-appearance'
+import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
+import { subscribeTerminalZoom } from '@/app-shell/chrome/zoom-dispatch'
 import {
   hasCustomWindowControls,
   hasMacTrafficLights,
@@ -58,6 +61,14 @@ export default function ActivityWindowApp(): React.JSX.Element {
   useTitleBarOverlayThemeResync(nativeControls.active)
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null)
   const [countTarget, setCountTarget] = useState<HTMLSpanElement | null>(null)
+
+  useEffect(
+    () =>
+      subscribeTerminalZoom((direction) =>
+        applyUIZoom(stepUIZoomLevel(window.api.ui.getZoomLevel(), direction))
+      ),
+    []
+  )
 
   useEffect(() => {
     if (activityOff) {

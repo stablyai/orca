@@ -4,7 +4,6 @@ import { senderIs } from '../window/app-window-registry'
 const ACTIVITY_WINDOW_RUNTIME_METHODS: ReadonlySet<string> = new Set([
   'layout.subscribe',
   'agentSession.subscribeStatus',
-  'agentActivity.mark',
   'bots.list',
   'bots.activity',
   'bots.access.list',
@@ -17,6 +16,8 @@ const ACTIVITY_WINDOW_RUNTIME_METHODS: ReadonlySet<string> = new Set([
   'bots.items.owner.mark',
   'bots.items.owner.comment',
   'bots.items.owner.snooze',
+  'bots.items.owner.status',
+  'bots.items.owner.reassign',
   'pairedServerAsks.list',
   'pairedServerAsks.servers'
 ])

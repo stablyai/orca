@@ -97,12 +97,15 @@ export function sendToFocusedFullWindow(channel: string, ...args: unknown[]): bo
   return safeSend(focusedFullWindow()?.window.webContents, channel, args)
 }
 
-/** Focused-window: route menu zoom to a focused companion directly, else to the focused full window. */
+/** Focused-window: zoom a focused companion directly, else let the focused renderer zoom itself. */
 export function routeMenuZoomToFocusedWindow(direction: UIZoomDirection): boolean {
   const focused = focusedWindow()
-  if (focused && focused.trust !== 'full') {
+  if (focused?.trust === 'companion') {
     zoomCompanionWindow(focused.window, direction)
     return true
+  }
+  if (focused?.trust === 'activity') {
+    return safeSend(focused.window.webContents, 'terminal:zoom', [direction])
   }
   return sendToFocusedFullWindow('terminal:zoom', direction)
 }
