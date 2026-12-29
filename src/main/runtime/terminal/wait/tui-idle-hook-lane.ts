@@ -213,6 +213,12 @@ export function evaluateHookTurn(
     // Why the hook decides a hold: Claude reports working until its background shells end, yet its composer is free.
     return turn.taskWakeupPending ? { kind: 'working' } : { kind: 'ready-weak' }
   }
+  // Qoder reports an open question before the composer returns. Only the composer proves readiness.
+  if (agent === 'qoder' || agent === 'qoder-cn') {
+    const turn = readHookTurn()
+    const reason = turn?.state === 'permission' ? turn.readBlockedReason() : null
+    return reason ? { kind: 'blocked', reason } : null
+  }
   const authority = hookAuthority(agent)
   if (authority === 'identity-only') {
     return null
