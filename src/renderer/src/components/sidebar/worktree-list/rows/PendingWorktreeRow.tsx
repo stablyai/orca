@@ -2,7 +2,8 @@ import React from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 import { appStoreActions } from '@/store/actions'
 import { useStartPageFocused } from '../../use-start-page-focused'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
+import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { TextSweep } from '@/components/ui/text-sweep'
 import { cn } from '@/lib/class-names'
 import {
@@ -103,6 +104,11 @@ export function PendingWorktreeRow({
     'activePendingCreationId',
     (activePendingCreationId) => activePendingCreationId === creationId
   )
+  const drawsV2Cards = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawsWorktreeCardV2
+  )
+  const v2Paint = layout === 'threads' || drawsV2Cards
   if (!entry) {
     return <HostCreationRow repoName={repoName} layout={layout} />
   }
@@ -112,7 +118,7 @@ export function PendingWorktreeRow({
   return (
     <div
       data-worktree-card-surface="true"
-      data-worktree-card-v2=""
+      data-worktree-card-v2={v2Paint ? '' : undefined}
       data-thread-row-card={layout === 'threads' ? '' : undefined}
       data-worktree-card-active={selected ? 'primary' : undefined}
       className={cn(

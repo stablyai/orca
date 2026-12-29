@@ -66,7 +66,7 @@ const HEADING_HEIGHT_PX = 30
 const LINE_HEIGHT_PX = {
   gap: 8,
   more: 28,
-  pending: 54,
+  pending: 38,
   header: HEADING_HEIGHT_PX,
   workspace: HEADING_HEIGHT_PX
 }
