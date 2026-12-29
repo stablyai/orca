@@ -1,12 +1,13 @@
 // The file reads a teammate may make in a shared bot's home folder. Admission already confined the
 // call (bot-share-folder.ts); these check again once a read has run, and end a watch whose folder moved
 // or was replaced, so nothing swapped in between admission and the read reaches the teammate.
-import { SHARE_BY_BOT_FOLDER } from '../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT_FOLDER } from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   confineBotShareFolderRead,
   folderIdentity
 } from '../../../../bots/team-share/bot-share-folder'
 import { folderConfinedTeammateOf } from '../../../../bots/team-share/teammate-workspace-view'
+import type { PathExistenceResult } from '#shared/file-access/path-existence-batch'
 import type { RpcContext } from '../../core'
 
 export const BOT_FOLDER_READ = { permission: 'workspace', share: SHARE_BY_BOT_FOLDER } as const
@@ -30,6 +31,25 @@ export function confinedFolderRead<P extends FolderReadParams, R>(
   }
 }
 
+/** A teammate's check of several paths: one that resolves outside the folder reads as missing. */
+export function confinedPathsExist<P extends { worktree: string; relativePaths: string[] }>(
+  read: (params: P, context: RpcContext) => Promise<PathExistenceResult[]>
+): (params: P, context: RpcContext) => Promise<PathExistenceResult[]> {
+  return async (params, context) => {
+    const scope = folderConfinedTeammateOf(context)
+    if (!scope) {
+      return read(params, context)
+    }
+    const { worktree, relativePaths } = params
+    return Promise.all(
+      relativePaths.map(async (relativePath) => {
+        const read = { worktree, relativePath }
+        return { exists: (await confineBotShareFolderRead(context.runtime, scope, read)) !== null }
+      })
+    )
+  }
+}
+
 /** For a teammate's watch: each batch passes only while the folder is the one it started on (same
  *  path, device and inode); otherwise the watch ends, so a moved or swapped folder is never followed. */
 export async function confinedFolderWatch(
@@ -45,9 +65,11 @@ export async function confinedFolderWatch(
   const started = confined ? await folderIdentity(confined.realRoot) : null
   const ended = new AbortController()
   const end = (): void => ended.abort(new Error('path_not_found'))
-  context.signal?.addEventListener('abort', () => ended.abort(context.signal?.reason), {
-    once: true
-  })
+  const cancel = (): void => ended.abort(context.signal?.reason)
+  context.signal?.addEventListener('abort', cancel, { once: true })
+  if (context.signal?.aborted) {
+    cancel()
+  }
   if (!confined || !started) {
     end()
   }

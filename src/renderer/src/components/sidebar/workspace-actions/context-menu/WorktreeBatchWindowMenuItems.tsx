@@ -6,10 +6,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  canMoveBetweenWindows,
   claimWindowItems,
   currentWindowKey,
   focusWindowByKey,
-  releaseWindowItem,
   releaseWindowItems,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -19,6 +19,10 @@ import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { resolveWorkspaceBatchWindowMenuPlan } from './workspace-batch-window-policy'
 import { formatClaimRefusal } from './WorktreeWindowMenuItems'
+import {
+  landsOnlyInMain,
+  releaseDestinationsOf
+} from '../../../../../../shared/window-ownership/window-release-destinations'
 
 export function WorktreeBatchWindowMenuItems({
   worktrees,
@@ -28,10 +32,7 @@ export function WorktreeBatchWindowMenuItems({
   disabled?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const supportsWindows =
-    typeof window !== 'undefined' &&
-    Boolean(window.api?.ownership) &&
-    typeof window.api?.runtime?.call === 'function'
+  const supportsWindows = canMoveBetweenWindows()
   const repos = useAppStoreKey('repos')
   const repoMap = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const defaultHostId = LOCAL_EXECUTION_HOST_ID
@@ -96,9 +97,7 @@ export function WorktreeBatchWindowMenuItems({
   }
 
   const handleMoveBack = (): void => {
-    const work = soleTargetWindowKey
-      ? releaseWindowItem(soleTargetWindowKey)
-      : releaseWindowItems(poppedDirectClaims)
+    const work = releaseWindowItems(poppedDirectClaims, soleTargetWindowKey ?? undefined)
     void work.catch((error: unknown) => {
       toast.error(
         error instanceof Error
@@ -116,11 +115,13 @@ export function WorktreeBatchWindowMenuItems({
         })
       : t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')
 
-  const moveBackLabel = allEligiblePopped
-    ? t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')
-    : t('sidebar.windowMenu.moveCountBackToMainWindow', 'Move {{count}} Back to Main Window', {
-        count: poppedDirectClaims.length
-      })
+  const moveBackLabel = !landsOnlyInMain(releaseDestinationsOf(poppedDirectClaims, snapshot))
+    ? t('tabWindow.moveBack', 'Move Back')
+    : allEligiblePopped
+      ? t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')
+      : t('sidebar.windowMenu.moveCountBackToMainWindow', 'Move {{count}} to Main Window', {
+          count: poppedDirectClaims.length
+        })
 
   return (
     <>
@@ -133,7 +134,7 @@ export function WorktreeBatchWindowMenuItems({
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={handleMoveBack} disabled={disabled}>
             <LogIn className="size-3.5 rotate-180" />
-            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
+            {moveBackLabel}
           </DropdownMenuItem>
         </>
       ) : (

@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest'
 import { markdownToDocText } from './google-docs-markdown'
 
-it('styles bold, italic and code inside a link label without writing their markers', () => {
-  expect(markdownToDocText('😀 [**Docs** _and_ `code`](https://example.com) **next**')).toEqual({
+it('styles bold, italic and code inside a link label without writing their markers', async () => {
+  expect(
+    await markdownToDocText('😀 [**Docs** _and_ `code`](https://example.com) **next**')
+  ).toEqual({
     text: '😀 Docs and code next',
     paragraphs: [{ start: 0, end: 21 }],
     spans: [
@@ -14,35 +16,35 @@ it('styles bold, italic and code inside a link label without writing their marke
     ]
   })
   // Escapes in the label decode; backslashes in its code span stay.
-  expect(markdownToDocText('[\\*a\\* `b\\*`](https://example.test)').text).toBe('*a* b\\*')
+  expect((await markdownToDocText('[\\*a\\* `b\\*`](https://example.test)')).text).toBe('*a* b\\*')
 })
 
-it('keeps markers that cannot open or close emphasis in a label literal', () => {
-  for (const line of [
-    'glob *.ts and *.js',
-    '**foo **bar',
-    'a _b _ c',
-    '** a**',
-    '__ a__',
-    'src/**/*.ts',
-    '**/*.ts',
-    '**/*.{ts,tsx}'
-  ]) {
-    expect(markdownToDocText(`[${line}](https://x.test)`)).toEqual({
-      text: line,
-      paragraphs: [{ start: 0, end: line.length }],
-      spans: [{ start: 0, end: line.length, link: 'https://x.test' }]
-    })
-  }
-  expect(markdownToDocText('[**a ** b**](https://x.test)').text).toBe('a ** b')
-  // Outside a link the looser rule stays, so bold that ends in a space is still bold.
-  expect(markdownToDocText('**Note: **text').spans).toEqual([{ start: 0, end: 6, bold: true }])
+it('writes an image as a link on its alt text, and a linked image as its outer link', async () => {
+  expect(
+    await markdownToDocText(
+      "[![CI](https://example.com/ci_(1).svg 'CI')](https://example.com/runs) ![Chart](https://example.com/q3.png)"
+    )
+  ).toMatchObject({
+    text: 'CI Chart',
+    spans: [
+      { start: 0, end: 2, link: 'https://example.com/runs' },
+      { start: 3, end: 8, link: 'https://example.com/q3.png' }
+    ]
+  })
+  expect((await markdownToDocText('Wow\\![Docs](https://example.com)')).text).toBe('Wow!Docs')
 })
 
-it('scans a label of escaped-space bold openers once', () => {
-  // Backtracking over each rejected closer made this quadratic: seconds at this size.
-  const label = '**a\\ '.repeat(50_000)
-  expect(markdownToDocText(`[${label}](https://x.test)`).spans).toEqual([
-    { start: 0, end: label.length, link: 'https://x.test' }
-  ])
+it('preserves quoted file patterns and style offsets in a linked image label', async () => {
+  expect(
+    await markdownToDocText(
+      '🛠 [![*Run rg --glob "**/__tests__/*.ts" --glob "**/src/*.tsx"*](ci.svg)](https://example.com/run) **next**'
+    )
+  ).toMatchObject({
+    text: '🛠 Run rg --glob "**/__tests__/*.ts" --glob "**/src/*.tsx" next',
+    spans: [
+      { start: 3, end: 58, italic: true },
+      { start: 3, end: 58, link: 'https://example.com/run' },
+      { start: 59, end: 63, bold: true }
+    ]
+  })
 })

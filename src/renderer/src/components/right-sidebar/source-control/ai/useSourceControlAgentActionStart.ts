@@ -15,10 +15,8 @@ import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import { buildSourceControlAgentDeliveryPlan } from './buildSourceControlAgentDeliveryPlan'
 import type { SourceControlAgentActionDeliveryPlanState } from './SourceControlAgentActionDialogForm'
-import {
-  runSourceControlAgentActionStart,
-  type RunSourceControlAgentActionStartArgs
-} from './runSourceControlAgentActionStart'
+import { runSourceControlAgentActionStart } from './runSourceControlAgentActionStart'
+import type { RunSourceControlAgentActionStartArgs } from './source-control-agent-action-start-args'
 import { buildSourceControlAgentConnectionErrorPlan } from './source-control-agent-action-dialog-support'
 import { runWithFinally } from '@/lib/run-with-finally'
 

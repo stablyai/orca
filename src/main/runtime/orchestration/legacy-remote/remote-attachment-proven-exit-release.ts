@@ -1,5 +1,8 @@
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
-import type { WorkerTerminalReleaseRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
+import type {
+  BoundTerminalCloseRuntime,
+  WorkerObservationRuntime
+} from '../terminal-authority/release/worker-terminal-release-runtime'
 import {
   decideWorkerTerminalRelease,
   type WorkerTerminalResourceRow,
@@ -22,14 +25,14 @@ type RemoteReleaseReceipt = WorkerReleaseReceipt & { output?: unknown }
 
 /** Settle a remote attachment whose exact process is proven gone after host restart or exit (#49602). */
 export async function settleProvenExitedRemoteAttachmentRelease(args: {
-  runtime: WorkerTerminalReleaseRuntime
+  runtime: WorkerObservationRuntime & BoundTerminalCloseRuntime
   attachment: RemoteDispatchAttachmentRow
   resource: WorkerTerminalResourceRow | null
   expectedAttempt?: number
   settleActiveAttachmentTo?: 'abandoned' | 'stopped'
 }): Promise<RemoteReleaseReceipt | null> {
   const { runtime, attachment, resource } = args
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const dispatchId = attachment.dispatch_id
   if (resource) {
     const incarnation = resource.process_incarnation
@@ -41,13 +44,13 @@ export async function settleProvenExitedRemoteAttachmentRelease(args: {
     ) {
       return null
     }
-    const liveness = await runtime
+    const liveness = await runtime.parts.ptyHost
       .inspectTerminalProcessIncarnationLiveness(incarnation, resource.host_scope)
       .catch(() => 'unverifiable' as const)
     if (liveness !== 'exited') {
       return null
     }
-    const settled = db.settleDeadRemoteAttachmentTerminalRelease({
+    const settled = db.remoteReleases.settleDeadRemoteAttachmentTerminalRelease({
       dispatchId,
       resourceId: resource.id,
       processIncarnation: incarnation,
@@ -69,7 +72,7 @@ export async function settleProvenExitedRemoteAttachmentRelease(args: {
     }
     const output = await readRemoteAttachmentOutputIfAvailable({
       runtime,
-      attachment: db.getRemoteDispatchAttachment(dispatchId) ?? attachment,
+      attachment: db.remoteAttachments.getRemoteDispatchAttachment(dispatchId) ?? attachment,
       liveness: 'exited'
     })
     return {
@@ -92,7 +95,7 @@ export async function settleProvenExitedRemoteAttachmentRelease(args: {
   if (liveness.terminal !== null || !liveness.exact || liveness.status !== 'exited') {
     return null
   }
-  const settled = db.settleDeadRemoteAttachmentTerminalRelease({
+  const settled = db.remoteReleases.settleDeadRemoteAttachmentTerminalRelease({
     dispatchId,
     resourceId: null,
     processIncarnation: attachment.process_incarnation,
@@ -112,7 +115,7 @@ export async function settleProvenExitedRemoteAttachmentRelease(args: {
 
 /** Attempt proven-exit release on an active/stop_unknown attachment when Home already settled it. */
 export async function trySettleHomeSettledExitedRemoteAttachment(args: {
-  runtime: WorkerTerminalReleaseRuntime
+  runtime: WorkerObservationRuntime & BoundTerminalCloseRuntime
   attachment: RemoteDispatchAttachmentRow
   homeSettledState: 'abandoned' | 'stopped'
 }): Promise<RemoteReleaseReceipt | null> {
@@ -120,8 +123,9 @@ export async function trySettleHomeSettledExitedRemoteAttachment(args: {
   if (attachment.state !== 'ready' && attachment.state !== 'stop_unknown') {
     return null
   }
-  const db = runtime.getOrchestrationDb()
-  const resource = db.getWorkerTerminalResourceByOwner(attachment.dispatch_id) ?? null
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const resource =
+    db.workerTerminals.getWorkerTerminalResourceByOwner(attachment.dispatch_id) ?? null
   const expectedAttempt = resource ? readWorkerTerminalReleaseAttempt(db, resource.id) : undefined
   return settleProvenExitedRemoteAttachmentRelease({
     runtime,
@@ -134,14 +138,14 @@ export async function trySettleHomeSettledExitedRemoteAttachment(args: {
 
 /** Re-read retained receipt after a proven-exit check did not settle (keep-open/transfer/release may have landed). */
 export function buildRetainedRemoteReleaseReceipt(args: {
-  runtime: WorkerTerminalReleaseRuntime
+  runtime: WorkerObservationRuntime
   dispatchId: string
   resource: WorkerTerminalResourceRow
   seenReason: WorkerTerminalRetainedReason
   seenAttempt?: number
 }): RemoteReleaseReceipt {
   const current = readRetainedWorkerReleaseState(
-    args.runtime.getOrchestrationDb(),
+    args.runtime.parts.orchestration.getOrchestrationDb(),
     args.dispatchId,
     args.resource,
     args.seenReason,
@@ -165,7 +169,7 @@ export function buildRetainedRemoteReleaseReceipt(args: {
 }
 
 export async function resolveRetainedRemoteAttachmentRelease(args: {
-  runtime: WorkerTerminalReleaseRuntime
+  runtime: WorkerObservationRuntime & BoundTerminalCloseRuntime
   attachment: RemoteDispatchAttachmentRow
   mode?: 'interactive' | 'recovery'
   resource: WorkerTerminalResourceRow | null
@@ -204,29 +208,31 @@ export async function resolveRetainedRemoteAttachmentRelease(args: {
 }
 
 export function remoteAttachmentLeaseIsCurrent(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   attachment: RemoteDispatchAttachmentRow,
   observation: { exact: boolean; terminal: { handle: string } | null },
   resource: WorkerTerminalResourceRow
 ): boolean {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   return Boolean(
     observation.exact &&
     observation.terminal?.handle === resource.terminal_handle &&
     attachment.terminal_handle === resource.terminal_handle &&
     resource.owner_dispatch_id === attachment.dispatch_id &&
     resource.ownership_state === 'owned' &&
-    db.isRemoteAttachmentProcessCurrent({
+    db.remoteAuthority.isRemoteAttachmentProcessCurrent({
       dispatchId: attachment.dispatch_id,
-      paneKey: runtime.getTerminalPaneKey(resource.terminal_handle),
-      processIncarnation: runtime.getTerminalProcessIncarnation(resource.terminal_handle)
+      paneKey: runtime.parts.records.getTerminalPaneKey(resource.terminal_handle),
+      processIncarnation: runtime.parts.records.getTerminalProcessIncarnation(
+        resource.terminal_handle
+      )
     }) &&
-    !db.workerTerminalResourceHasIdentityConflict(resource.id)
+    !db.terminalTransfers.workerTerminalResourceHasIdentityConflict(resource.id)
   )
 }
 
 export function projectArchivedOutputLiveness<
-  T extends { status: { terminal: string; liveness: string } }
+  T extends { status: { terminal: string; liveness?: string } }
 >(output: T, liveness: 'live' | 'unverifiable' | 'exited'): T {
   return {
     ...output,

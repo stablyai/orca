@@ -1,29 +1,43 @@
 import {
   BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
   requiredBrowserExpectUrlCapability
-} from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
 import {
   BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
   BrowserExpectedUrlMismatch
-} from '../../../../shared/browser/client-hosting/browser-expected-url'
+} from '#shared/browser/client-hosting/browser-expected-url'
 import { BrowserError } from '../../../browser/browser-error'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
+import { isForwardedPersonInput } from '../../../runtime/rpc/callers/sidecar-person-input'
 import { browserExpectedUrlMismatchError } from '../../../browser/cdp/input/browser-expected-page-url'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type {
   ElectronSidecarPage,
   ElectronSidecarTabRegistry
 } from './electron-sidecar-tab-registry'
+import {
+  SidecarBrowserPageResult,
+  SidecarBrowserTabListResult,
+  type ElectronSidecarTab
+} from './electron-sidecar-tab-schemas'
 import { publishSidecarSwitchedTab } from './electron-sidecar-session-tabs'
 
 export function buildSidecarRequestParams(
+  method: string,
   original: Record<string, unknown>
 ): Record<string, unknown> {
   const params: Record<string, unknown> = {
     ...original,
     worktree: undefined,
-    clipboardViewerId: undefined
+    clipboardViewerId: undefined,
+    // An older sidecar drops it and keeps treating the input as an agent's.
+    personInput: isForwardedPersonInput(electronSidecarRuntimeMethodName(method)) || undefined
+  }
+  // The engine sees a local CLI request even for a viewer's scroll. Only agents need page reports.
+  if (method === 'browserMouseMove' || method === 'browserMouseWheel') {
+    const caller = getActiveRpcCaller()
+    params.skipPointerEffects = caller && !isAgentRpcCaller(caller) ? true : undefined
   }
   if (params.captureClipboard === true) {
     const caller = getActiveRpcCaller()
@@ -171,14 +185,31 @@ export function resolveSidecarRequestTarget(args: {
   return { rpcMethod, targetPage }
 }
 
+export function reconcileSidecarTabList(
+  host: RuntimeBrowserCommandHost,
+  tabs: ElectronSidecarTabRegistry,
+  result: unknown,
+  worktreeId: string | undefined,
+  canStream: boolean,
+  onRemoved: (page: ElectronSidecarPage) => void
+): { tabs: ElectronSidecarTab[]; [key: string]: unknown } {
+  const listed = SidecarBrowserTabListResult.parse(result)
+  const reconciled = tabs.reconcileTabs(listed.tabs, worktreeId, {
+    onRemoved,
+    onChangedWorktree: (id) => canStream && host.notifyHeadlessBrowserSessionTabsChanged?.(id)
+  })
+  return { ...listed, tabs: reconciled }
+}
+
 export async function recordSidecarSwitchedTab(
   host: RuntimeBrowserCommandHost,
   tabs: ElectronSidecarTabRegistry,
-  switched: { browserPageId: string },
+  result: unknown,
   requestedIndex: number | undefined,
   focus: boolean | undefined,
   canStream: boolean
 ): Promise<{ browserPageId: string; switched?: number }> {
+  const switched = SidecarBrowserPageResult.parse(result)
   const page = tabs.pageForSidecar(switched.browserPageId)
   if (page) {
     tabs.setActive(page)
@@ -191,4 +222,23 @@ export async function recordSidecarSwitchedTab(
     ...(requestedIndex !== undefined ? { switched: requestedIndex } : {}),
     browserPageId: tabs.publicPageId(switched.browserPageId)
   }
+}
+
+export function recordSidecarClonedTab(
+  host: RuntimeBrowserCommandHost,
+  tabs: ElectronSidecarTabRegistry,
+  result: unknown,
+  targetPage: ElectronSidecarPage | undefined,
+  profileId: unknown,
+  canStream: boolean
+): unknown {
+  const cloned = SidecarBrowserPageResult.parse(result)
+  const page = tabs.register(cloned.browserPageId, undefined, targetPage?.worktreeId, {
+    ...(targetPage ? { url: targetPage.url, title: targetPage.title } : {}),
+    profileId: typeof profileId === 'string' ? profileId : targetPage?.profileId
+  })
+  if (page.worktreeId && canStream) {
+    host.notifyHeadlessBrowserSessionTabsChanged?.(page.worktreeId)
+  }
+  return tabs.rewriteResult(result)
 }

@@ -24,7 +24,8 @@ import {
 import { noteLastVisitedWorktree } from '../../worktree/navigation/last-visited-worktree-by-host'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { worktreeActivate, worktreePinWrite, worktreeSleep } from '../host-screen-operations'
+import { worktreeActivate, worktreeSleep } from '../host-screen-operations'
+import { useNativeLauncher } from '../../new-workspace/use-native-launcher'
 import type { HostScreenState } from '../use-host-screen-state'
 import { removeHostErrorMessage, useHostWorktreeDelete } from './use-host-worktree-delete'
 import { useHostWorktreeRowWrites } from './use-host-worktree-row-writes'
@@ -41,6 +42,7 @@ export function useHostWorktreeActions(args: {
   forgetHostClient: ReturnType<typeof useForgetHostClient>
   hostCapabilities: readonly string[]
   hostId: string | undefined
+  onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
   pathname: string
   router: ReturnType<typeof useRouter>
   state: HostScreenState
@@ -53,6 +55,7 @@ export function useHostWorktreeActions(args: {
     forgetHostClient,
     hostCapabilities,
     hostId,
+    onRowTaken,
     pathname,
     router,
     state
@@ -62,15 +65,12 @@ export function useHostWorktreeActions(args: {
     pinnedIds,
     setActionError,
     setConfirmRemoveHost,
-    setLastKnownWorktrees,
     setOptimisticActiveWorktreeIdentity,
     setPinnedIds,
     serverWorkspaces,
     setNewWorktreeVisible,
     setServerNotice,
-    setServerWorkspaces,
     setSleptIds,
-    setWorktrees,
     worktrees
   } = state
 
@@ -88,10 +88,16 @@ export function useHostWorktreeActions(args: {
     }
   }, [router])
 
-  const openNewWorktreeModal = useCallback(
-    () => setNewWorktreeVisible(true),
-    [setNewWorktreeVisible]
+  const openNativeLauncher = useNativeLauncher(router)
+  const openLauncherOn = useCallback(
+    (launcherHostId: string | undefined) => {
+      if (!launcherHostId || !openNativeLauncher(launcherHostId)) {
+        setNewWorktreeVisible(true)
+      }
+    },
+    [openNativeLauncher, setNewWorktreeVisible]
   )
+  const openNewWorktreeModal = useCallback(() => openLauncherOn(hostId), [hostId, openLauncherOn])
   const closeNewWorktreeModal = useCallback(
     () => setNewWorktreeVisible(false),
     [setNewWorktreeVisible]
@@ -116,55 +122,35 @@ export function useHostWorktreeActions(args: {
         return next
       })
     },
-    [hostId]
+    [hostId, setPinnedIds]
+  )
+
+  const { setWorktreePin, ...rowWrites } = useHostWorktreeRowWrites({
+    clientForRow,
+    hostId,
+    state,
+    updateLocalPins
+  })
+
+  // A list drawn elsewhere is never told of a tap, so only the row it read says what the desktop has.
+  const isRowPinned = useCallback(
+    (row: Worktree) => (onRowTaken ? row.isPinned : isWorktreePinned(row, pinnedIds)),
+    [onRowTaken, pinnedIds]
   )
 
   const togglePin = useCallback(
     (item: Worktree) => {
-      // Why: the desktop pins a server's workspace on that server (worktree.set at its owner).
-      if (item.hostId?.startsWith('runtime:')) {
-        const rowClient = clientForRow(item)
-        if (!rowClient) {
-          return
-        }
-        const isPinned = !item.isPinned
-        setServerWorkspaces((prev) => ({
-          ...prev,
-          worktrees: prev.worktrees.map((w) =>
-            isSameWorktreeRow(w, item) ? { ...w, isPinned } : w
-          )
-        }))
-        void worktreePinWrite
-          .request(rowClient, { worktree: `id:${item.worktreeId}`, isPinned })
-          .catch(() => {})
-        return
-      }
-      const { worktreeId } = item
-      const worktree = worktrees.find((w) => w.worktreeId === worktreeId)
-      const currentlyPinned = worktree
-        ? isWorktreePinned(worktree, pinnedIds)
-        : pinnedIds.has(worktreeId)
-      const newPinned = !currentlyPinned
-
-      setWorktrees((prev) =>
-        prev.map((w) => (w.worktreeId === worktreeId ? { ...w, isPinned: newPinned } : w))
-      )
-      setLastKnownWorktrees((prev) =>
-        prev.map((w) => (w.worktreeId === worktreeId ? { ...w, isPinned: newPinned } : w))
-      )
-
-      updateLocalPins(worktreeId, newPinned)
-
-      if (client) {
-        worktreePinWrite
-          .request(client, {
-            worktree: `id:${worktreeId}`,
-            isPinned: newPinned
-          })
-          .catch(() => {})
-      }
+      // A list drawn elsewhere leaves this one unread, so the pressed row decides.
+      const worktree =
+        onRowTaken || item.hostId?.startsWith('runtime:')
+          ? item
+          : worktrees.find((w) => isSameWorktreeRow(w, item))
+      const locallyPinned = pinnedIds.has(item.worktreeId)
+      const isPinned = worktree ? isRowPinned(worktree) : locallyPinned
+      // That row can be older than the last tap, so a refusal restores this phone's own pin.
+      setWorktreePin(item, !isPinned, onRowTaken ? locallyPinned : isPinned)
     },
-    [client, clientForRow, worktrees, pinnedIds, updateLocalPins]
+    [isRowPinned, onRowTaken, worktrees, pinnedIds, setWorktreePin]
   )
 
   const putWorktreeToSleep = useCallback(
@@ -213,8 +199,13 @@ export function useHostWorktreeActions(args: {
     [mutateWorkspaceName, hostCapabilities, fetchWorktrees]
   )
 
-  const worktreeDelete = useHostWorktreeDelete({ client, clientForRow, fetchWorktrees, state })
-  const rowWrites = useHostWorktreeRowWrites({ clientForRow, state })
+  const worktreeDelete = useHostWorktreeDelete({
+    client,
+    clientForRow,
+    fetchWorktrees,
+    onRowTaken,
+    state
+  })
 
   const handleRemoveHost = useCallback(async () => {
     if (!hostId) {
@@ -325,14 +316,14 @@ export function useHostWorktreeActions(args: {
     navigateFromHostList,
     navigationSeqRef,
     openFloatingWorkspace,
+    openLauncherOn,
     openNewWorktreeModal,
     closeNewWorktreeModal,
     openWorktreeSession,
     putWorktreeToSleep,
     renameWorktree,
     workspaceRenameWrite,
+    isRowPinned,
     togglePin
   }
 }
-
-export type HostWorktreeActions = ReturnType<typeof useHostWorktreeActions>

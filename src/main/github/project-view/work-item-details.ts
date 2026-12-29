@@ -1,4 +1,6 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { githubBodyImageUrls } from '../attachments/body-image-urls'
+import { hiddenCommentFields } from '../comments/hidden-comment-fields'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
 import { runGraphql } from './project-graphql'
@@ -8,14 +10,14 @@ import {
   WORK_ITEM_COMMENTS_CONNECTION,
   type WorkItemCommentConnection
 } from './work-item-comment-pages'
-import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import { issueStateReasonFieldFromUnknown } from '../client/map/work-item-field-coercion'
-import type { PRComment } from '../../../shared/github/comments/comment-types'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
-import { extractGitHubLabelData } from '../../../shared/github/work-items/label-colors'
-import type { GitHubWorkItemDetails } from '../../../shared/github/work-items/work-item-types'
-import type { ProjectWorkItemDetailsBySlugResult } from '../../../shared/github/projects/project-result-types'
-import type { ProjectWorkItemDetailsBySlugArgs } from '../../../shared/github/projects/project-request-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import { extractGitHubLabelData } from '#shared/github/work-items/label-colors'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { ProjectWorkItemDetailsBySlugResult } from '#shared/github/projects/project-result-types'
+import type { ProjectWorkItemDetailsBySlugArgs } from '#shared/github/projects/project-request-types'
 
 type RawUser = { login?: string; name?: string | null; avatarUrl?: string | null }
 type RawLabel = { name?: string; color?: string }
@@ -27,6 +29,8 @@ type RawComment = {
   bodyHTML?: unknown
   createdAt?: string
   url?: string
+  isMinimized?: boolean
+  minimizedReason?: string | null
 }
 type RawWorkItemContent = {
   id?: string
@@ -143,7 +147,8 @@ async function mapWorkItemDetails(
       bodyImageUrls: await githubBodyImageUrls(comment.body, comment.bodyHTML),
       createdAt: typeof comment.createdAt === 'string' ? comment.createdAt : '',
       url: typeof comment.url === 'string' ? comment.url : '',
-      isBot: comment.author?.__typename === 'Bot'
+      isBot: comment.author?.__typename === 'Bot',
+      ...hiddenCommentFields(comment)
     })
   }
   const participants: GitHubAssignableUser[] = []
@@ -191,6 +196,6 @@ async function mapWorkItemDetails(
     comments,
     participants,
     assignees,
-    ...(headSha ? { headSha } : {})
+    ...(headSha ? ({ headSha } satisfies AddedReplyField<GitHubWorkItemDetails, 'headSha'>) : {})
   }
 }

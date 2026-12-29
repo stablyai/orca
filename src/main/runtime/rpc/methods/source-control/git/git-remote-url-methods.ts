@@ -10,6 +10,7 @@ export const GIT_REMOTE_URL_METHODS = [
     name: 'git.remoteFileUrl',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitRemoteFileUrl,
     handler: async ({ worktree, relativePath, line, endLine, wakeWslDistro }, { runtime }) =>
       runtime.getRuntimeGitRemoteFileUrl(
@@ -24,6 +25,7 @@ export const GIT_REMOTE_URL_METHODS = [
     name: 'git.remoteCommitUrl',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitRemoteCommitUrl,
     handler: async (params, { runtime }) =>
       runtime.getRuntimeGitRemoteCommitUrl(
@@ -36,6 +38,10 @@ export const GIT_REMOTE_URL_METHODS = [
     name: 'git.remoteRepoLink',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: GitRemoteRepoLink,
     handler: async (params, { runtime }) => runtime.getRuntimeGitRemoteRepoLink(params.worktree)
   })

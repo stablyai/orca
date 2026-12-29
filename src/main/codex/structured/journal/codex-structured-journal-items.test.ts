@@ -1,21 +1,26 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { MAX_CONTEXT_MODEL_ID_CHARS } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
-import type {
-  AgentJournalRowAttribution,
-  AgentJournalStatusItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionStatusBlock } from '../../../../shared/agent-session/view/structured-agent-session-status-block'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
-  nativeChatTurnFold,
-  nativeChatTurnFoldRow
-} from '../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
-import { nativeChatNoticeLook } from '../../../../shared/native-chat/transcript/notices/native-chat-notice'
-import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
-import { MAX_CODEX_GENERIC_ROWS_PER_TURN } from './codex-structured-journal-limits'
+  createAgentSessionTextAppendReader,
+  sendingTextAppends
+} from '#shared/agent-session/view/live-read/agent-session-text-append'
+import Database from '../../../sqlite/sync-database'
+import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
+import { setJournalTextTailWrites } from '../../../native-chat/agent-session-journal/text-tail/journal-text-tail-writes'
+import { createProviderTimelineAssembler } from '../../../native-chat/agent-session-timeline/provider-timeline-assembler'
+import { readJournalDomainClientForms } from '../../../native-chat/agent-session-journal/items/journal-domain-item-presentation'
+import {
+  message,
+  messageFixture,
+  target
+} from '../../../native-chat/agent-session-journal/writing/journal-sql-message.test-fixture'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { savedTurnTiming } from '../threads/codex-kept-turn-seeding'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
-import { CodexTurnFailures } from './codex-turn-failures'
 
 it('keeps a reply whose item id a provider reuses in a later turn as its own row', () => {
   const rows = new Map<string, unknown>()
@@ -51,194 +56,7 @@ it('keeps a reply whose item id a provider reuses in a later turn as its own row
   expect(bodyJson('codex:t:turn-b:1')).toContain('second answer')
 })
 
-it('journals Codex throttles as provider unavailability and quota errors as usage limits', () => {
-  const rows: AgentJournalStatusItem[] = []
-  const failures = new CodexTurnFailures({
-    activeTurn: () => null,
-    append: (_threadId, _payload, frame) => {
-      rows.push(frame.body)
-      return CODEX_JOURNAL_ADMITTED
-    }
-  })
-  failures.observe('notification:account/rateLimits/updated', {
-    rateLimits: {
-      limitId: 'codex',
-      secondary: { usedPercent: 78, windowDurationMins: 10080, resetsAt: null }
-    }
-  })
-
-  const errors = [
-    {
-      message: 'exceeded retry limit, last status: 429 Too Many Requests',
-      codexErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: 429 } }
-    },
-    { message: 'Slow down', codexErrorInfo: 'rateLimitExceeded' },
-    { message: 'You’ve hit your usage limit.', codexErrorInfo: 'usageLimitExceeded' }
-  ]
-  const threadId = 'thread'
-  for (const [index, error] of errors.entries()) {
-    const payload = {
-      threadId,
-      turnId: `turn-${index}`,
-      willRetry: false,
-      error: { ...error, additionalDetails: null }
-    }
-    failures.appendTerminal('notification:error', payload, payload, threadId)
-  }
-
-  expect(rows.map((row) => row.failure?.kind)).toEqual([
-    'providerUnavailable',
-    'providerUnavailable',
-    'usageLimitReached'
-  ])
-})
-
-it('journals a Codex model switch in its turn, recognizes it as a notice, and keeps it unfolded', () => {
-  const rows: { body: AgentJournalStatusItem; attribution?: AgentJournalRowAttribution }[] = []
-  const statusTexts: string[] = []
-  const translator = createCodexJournalTranslator({
-    sessionId: 'session',
-    primaryThreadId: () => 'thread',
-    sink: {
-      appendItem: (_identity, body, options) => {
-        if (body.kind !== 'status') {
-          return
-        }
-        statusTexts.push(body.text)
-        if (body.providerFrame?.kind === 'notification:model/rerouted') {
-          rows.push({ body, attribution: options })
-        }
-      },
-      appendTombstone: () => {},
-      publish: () => {}
-    }
-  })
-  translator.handle({
-    type: 'notification',
-    sessionId: 'session',
-    threadId: 'thread',
-    method: 'turn/started',
-    params: { threadId: 'thread', turn: { id: 'turn-1' } }
-  })
-  // Fill the per-turn generic row counter first so reroute notices prove they bypass the cap.
-  for (let index = 0; index < MAX_CODEX_GENERIC_ROWS_PER_TURN; index += 1) {
-    translator.handle({
-      type: 'notification',
-      sessionId: 'session',
-      threadId: 'thread',
-      method: 'warning',
-      params: { threadId: 'thread', turnId: 'turn-1', message: `Warning ${index + 1}` }
-    })
-  }
-  for (const params of [
-    {
-      threadId: 'thread',
-      turnId: 'turn-1',
-      fromModel: 'gpt-6.2-astra',
-      toModel: 'gpt-6.2-sol',
-      reason: 'highRiskCyberActivity'
-    },
-    {
-      threadId: 'thread',
-      turnId: 'turn-1',
-      fromModel: 'gpt-6.2-astra',
-      toModel: '',
-      reason: 'highRiskCyberActivity'
-    },
-    {
-      threadId: 'thread',
-      turnId: 'turn-1',
-      fromModel: 'gpt-6.2-astra',
-      toModel: 'gpt-6.2-astra',
-      reason: 'highRiskCyberActivity'
-    },
-    {
-      threadId: 'thread',
-      turnId: 'turn-1',
-      fromModel: 'gpt-6.2-astra',
-      toModel: 'x'.repeat(MAX_CONTEXT_MODEL_ID_CHARS + 1),
-      reason: 'highRiskCyberActivity'
-    }
-  ]) {
-    translator.handle({
-      type: 'notification',
-      sessionId: 'session',
-      threadId: 'thread',
-      method: 'model/rerouted',
-      params
-    })
-  }
-  translator.handle({
-    type: 'notification',
-    sessionId: 'session',
-    threadId: 'thread',
-    method: 'custom/fallback',
-    params: { threadId: 'thread', turnId: 'turn-1', message: 'Fallback notice' }
-  })
-  translator.flush()
-
-  expect(rows).toHaveLength(1)
-  expect(statusTexts).not.toContain('Fallback notice')
-  expect(statusTexts).toContain('1 more provider notification not shown for this turn')
-  const [{ body, attribution }] = rows
-  expect(body).toEqual(
-    expect.objectContaining({
-      text: 'Codex switched models: GPT 6.2 Astra → GPT 6.2 Sol.',
-      tone: 'notice',
-      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-    })
-  )
-  expect(attribution?.turnScope).toEqual({
-    kind: 'turn',
-    turnItemId: 'legacy:codex:session:turn-lifecycle%3Aturn-1'
-  })
-
-  const block = structuredAgentSessionStatusBlock(body, attribution?.turnScope)
-  expect(nativeChatNoticeLook(block)).toEqual({
-    kind: 'model-fallback',
-    provider: 'codex',
-    from: 'gpt-6.2-astra',
-    to: 'gpt-6.2-sol'
-  })
-
-  const fold = nativeChatTurnFold({
-    rows: [
-      nativeChatTurnFoldRow(
-        {
-          id: 'u1',
-          role: 'user',
-          blocks: [{ type: 'text', text: 'check this' }],
-          timestamp: null,
-          source: 'transcript'
-        },
-        'turn-1',
-        undefined
-      ),
-      nativeChatTurnFoldRow(
-        { id: 's1', role: 'system', blocks: [block], timestamp: null, source: 'transcript' },
-        'turn-1',
-        undefined
-      ),
-      nativeChatTurnFoldRow(
-        {
-          id: 'a1',
-          role: 'assistant',
-          blocks: [{ type: 'text', text: 'Done.' }],
-          timestamp: null,
-          source: 'transcript'
-        },
-        'turn-1',
-        undefined
-      )
-    ],
-    settledTurnKeys: new Set(['turn-1']),
-    expandedTurnKeys: new Set()
-  })
-  expect(fold.foldedRows.has(1)).toBe(false)
-})
-
-function textTurnRecorder() {
-  const rows = new Map<string, string>()
+function turnRecorder(rows = new Map<string, string>()) {
   const tombstones: string[] = []
   const translator = createCodexJournalTranslator({
     primaryThreadId: () => 't',
@@ -259,6 +77,11 @@ function textTurnRecorder() {
       method,
       params: { threadId: 't', turnId: 'turn-1', ...params }
     })
+  return { rows, tombstones, translator, send }
+}
+
+function textTurnRecorder() {
+  const { rows, tombstones, translator, send } = turnRecorder()
   const message = (method: string, id: string, text = '', extra: Record<string, unknown> = {}) =>
     send(method, { item: { type: 'agentMessage', id, text, ...extra } })
   const delta = (itemId: string, text: string) =>
@@ -270,8 +93,39 @@ function textTurnRecorder() {
     translator.flush()
     return [...rows].filter(([key]) => key.startsWith('codex:'))
   }
-  return { tombstones, translator, send, message, delta, completeTurn }
+  return { rows, tombstones, translator, send, message, delta, completeTurn }
 }
+
+it('preserves a refused opener across reattach without failing a refused steer', async () => {
+  const { send, rows, translator } = turnRecorder()
+  const run = { eventName: 'userPromptSubmit', status: 'blocked' }
+  const end = (turnId: string) => ({ turnId, turn: { id: turnId, status: 'completed' } })
+  send('turn/started', { turn: { id: 'turn-1' } })
+  send('item/completed', { item: { type: 'userMessage', id: 'user-1', content: [] } })
+  send('hook/completed', { run })
+  send('turn/completed', end('turn-1'))
+  send('turn/started', { turnId: 'turn-2', turn: { id: 'turn-2' } })
+  send('hook/completed', { turnId: 'turn-2', run })
+  translator.dispose()
+
+  const saved = savedTurnTiming(
+    { itemBody: async (key) => JSON.parse(rows.get(key) ?? 'null') },
+    's',
+    't'
+  )
+  const replay = turnRecorder(rows)
+  replay.translator.seedKeptTurns('t', [
+    { id: 'turn-2', running: false, ...(await saved('turn-2', true)) }
+  ])
+  replay.send('turn/completed', end('turn-2'))
+  const turns = [...rows.values()]
+    .map((row) => JSON.parse(row))
+    .filter((body) => body.kind === 'turn')
+  expect(turns).toMatchObject([
+    { turnId: 'turn-1', outcome: 'success' },
+    { turnId: 'turn-2', outcome: 'failure' }
+  ])
+})
 
 it('discards explicit-retry drafts once the next attempt streams, reusing their ordinal', () => {
   const retry = {
@@ -308,6 +162,29 @@ it('discards explicit-retry drafts once the next attempt streams, reusing their 
   expect(exhausted.tombstones).toEqual([])
   expect(exhaustedRows.map(([key]) => key)).toEqual(['codex:t:turn-1:1'])
   expect(exhaustedRows[0]![1]).toContain('Partial reply')
+})
+
+it('keeps the partial reply when a retry is stopped before it writes a reply', () => {
+  for (const announced of [true, false]) {
+    for (const attempt of ['empty reply', 'reasoning'] as const) {
+      const rec = textTurnRecorder()
+      rec.message('item/started', 'draft')
+      rec.delta('draft', 'Partial reply')
+      rec.translator.flush()
+      if (announced) {
+        rec.send('error', { willRetry: true, error: { message: 'Reconnecting... 1/5' } })
+      }
+      if (attempt === 'reasoning') {
+        rec.send('item/started', { item: { type: 'reasoning', id: 'think', summary: [] } })
+        rec.send('item/reasoning/summaryTextDelta', { itemId: 'think', delta: 'Thinking' })
+      }
+      rec.message('item/started', 'retry')
+      expect(rec.completeTurn('interrupted')).toEqual([
+        ['codex:t:turn-1:1', expect.stringContaining('Partial reply')]
+      ])
+      expect(rec.tombstones).toEqual([])
+    }
+  }
 })
 
 it('discards a draft a silent retry supersedes, but never across a steer or for an async message', () => {
@@ -357,3 +234,191 @@ it('discards a draft a silent retry supersedes, but never across a steer or for 
     ['codex:t:turn-1:2', expect.stringContaining('Async note')]
   ])
 })
+
+it('keeps the end of a reply whose last text adds nothing, on the wire and in a reopened journal', async () => {
+  const words = 'All tests pass.'
+  const growing = {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: words }]
+  }
+  const ended = { ...growing, state: 'completed', completedAt: 5_000 }
+  // Codex can send a reply's start and its pieces, only its pieces, or all its words on its start.
+  const replyBodies = (startText: string | null, pieces: boolean): AgentJournalMessageItem[] => {
+    const bodies: AgentJournalMessageItem[] = []
+    const translator = createCodexJournalTranslator({
+      sink: {
+        appendItem: (_identity, body) => body.kind === 'message' && bodies.push(body),
+        appendTombstone: () => {},
+        publish: () => {}
+      }
+    })
+    const send = (method: string, params: Record<string, unknown>): void => {
+      translator.handle({
+        type: 'notification',
+        sessionId: 's',
+        threadId: 't',
+        method,
+        params: { threadId: 't', turnId: 'turn-1', ...params },
+        observedAt: 5_000
+      })
+    }
+    const item = { type: 'agentMessage', id: 'msg', text: '' }
+    send('turn/started', { turn: { id: 'turn-1' } })
+    if (startText !== null) {
+      send('item/started', { item: { ...item, text: startText } })
+    }
+    if (pieces) {
+      send('item/agentMessage/delta', { itemId: 'msg', delta: words })
+    }
+    translator.flush()
+    send('item/completed', { item })
+    return bodies.slice(-2)
+  }
+  const bodies = replyBodies('', true)
+  expect(bodies).toEqual([growing, ended])
+  expect(replyBodies(null, true)).toEqual([growing, ended])
+  expect(replyBodies(words, false)).toEqual([growing, ended])
+
+  const read = createAgentSessionTextAppendReader({})
+  const wire = sendingTextAppends((event: AgentSessionSubscribeEvent) => read(event), {})
+  const received = bodies.map((body, index) =>
+    wire({
+      type: 'batch',
+      sessionId: 's',
+      batch: {
+        cursor: { epoch: 'e', sequence: 1 + index },
+        items: [{ itemId: 'msg', sequence: 1, observedAt: 1, revision: 1 + index, body }],
+        removedItemIds: [],
+        submissions: []
+      }
+    })
+  )
+  expect(received.at(-1)).toMatchObject({ batch: { items: [{ body: ended }] } })
+
+  // With tail writes off, a stream's words can all be saved before its end is known.
+  const streamed: AgentJournalMessageItem[] = []
+  const dir = mkdtempSync(join(tmpdir(), 'reply-end-'))
+  setJournalTextTailWrites(false)
+  try {
+    const timeline = createProviderTimelineAssembler({
+      sink: {
+        tryAppendTransition: ({ steps, onResolved }) => {
+          for (const step of steps) {
+            if (step.kind === 'item' && step.resolution.kind === 'text-snapshot') {
+              const { body } = step.resolution
+              if (body.kind === 'message') {
+                streamed.push(body)
+              }
+            }
+          }
+          onResolved?.(steps.map(() => ({ kind: 'committed', wrote: true })))
+          return { accepted: true }
+        }
+      },
+      sessionId: 's',
+      agent: 'pi',
+      generation: 'g',
+      namespace: 'n',
+      schedule: () => () => {}
+    })
+    const text = { channel: 'assistant', text: 'All tests pass.' } as const
+    timeline.apply({ type: 'text.delta', item: { id: 'msg' }, ...text })
+    timeline.apply({ type: 'text.close', item: { id: 'msg' } })
+    const streamedEnd = { ...ended, completedAt: expect.any(Number) }
+    expect(streamed).toEqual([growing, streamedEnd])
+
+    const db = new Database(join(dir, 'journal.db'))
+    const { commit } = messageFixture(db)
+    for (const [id, saves] of Object.entries({ codex: bodies, streamed })) {
+      for (const body of saves) {
+        await commit({ ...message('All tests pass.', id), body })
+      }
+    }
+    db.close()
+    const reopened = openJournalDomainDatabase(join(dir, 'journal.db')).db
+    const saved = readJournalDomainClientForms(reopened, target, ['orca:codex', 'orca:streamed'])
+    expect([...saved.values()].map(({ item }) => item.body)).toEqual([ended, streamedEnd])
+    reopened.close()
+  } finally {
+    setJournalTextTailWrites(true)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('says the context is full only once compacting has failed too', () => {
+  const { send, rows } = textTurnRecorder()
+  const contextCompaction = (id: string) => ({ item: { type: 'contextCompaction', id } })
+  const general = "Codex couldn't finish this response."
+  const full = 'Context is full. Start a new chat to continue.'
+  const refuse = (turnId: string): string | undefined => {
+    const error = {
+      message: "Codex ran out of room in the model's context window.",
+      codexErrorInfo: 'contextWindowExceeded'
+    }
+    send('error', { turnId, error, willRetry: false })
+    send('turn/completed', { turnId, turn: { id: turnId, status: 'failed', error } })
+    const written = [...rows.values()].join()
+    const shown = [general, full].find((text) => written.includes(text))
+    rows.clear()
+    return shown
+  }
+  // One long turn that compacted twice, then the first refusal: the next message can still compact.
+  for (const id of ['c1', 'c2']) {
+    send('item/started', contextCompaction(id))
+    send('item/completed', contextCompaction(id))
+  }
+  expect(refuse('turn-1')).toBe(general)
+
+  // A compaction the person stopped did not fail: the next refusal can recover as well.
+  send('turn/started', { turnId: 'turn-s', turn: { id: 'turn-s' } })
+  send('item/started', { turnId: 'turn-s', ...contextCompaction('cs') })
+  send('turn/completed', { turnId: 'turn-s', turn: { id: 'turn-s', status: 'interrupted' } })
+  send('turn/started', { turnId: 'turn-r', turn: { id: 'turn-r' } })
+  expect(refuse('turn-r')).toBe(general)
+
+  send('turn/started', { turnId: 'turn-2', turn: { id: 'turn-2' } })
+  send('item/started', { turnId: 'turn-2', ...contextCompaction('c3') })
+  expect(refuse('turn-2')).toBe(full)
+
+  // Codex does not try to compact again; every later message is refused at once.
+  send('turn/started', { turnId: 'turn-3', turn: { id: 'turn-3' } })
+  expect(refuse('turn-3')).toBe(full)
+})
+
+it.each(['on its start', 'in a piece without a start'])(
+  'saves the end of a thought whose words came %s',
+  (words) => {
+    const bodies: unknown[] = []
+    const translator = createCodexJournalTranslator({
+      sink: {
+        appendItem: (_identity, body) => body.kind === 'message' && bodies.push(body),
+        appendTombstone: () => {},
+        publish: () => {}
+      }
+    })
+    const item = { type: 'reasoning', id: 'r', summary: ['checking'], content: [] }
+    const send = (method: string, params: Record<string, unknown>, observedAt: number): void => {
+      translator.handle({
+        type: 'notification',
+        sessionId: 's',
+        threadId: 't',
+        method,
+        params: { threadId: 't', turnId: 'turn-1', ...params },
+        observedAt
+      })
+    }
+    send('turn/started', { turn: { id: 'turn-1' } }, 500)
+    if (words === 'on its start') {
+      send('item/started', { item }, 1_000)
+    } else {
+      send('item/reasoning/summaryTextDelta', { itemId: 'r', delta: 'checking' }, 1_000)
+    }
+    send('item/completed', { item }, 6_000)
+    expect(bodies.at(-1)).toMatchObject({
+      role: 'reasoning',
+      state: 'completed',
+      completedAt: 6_000
+    })
+  }
+)

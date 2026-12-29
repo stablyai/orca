@@ -47,10 +47,9 @@ export function revealCreatedTerminal(args: {
     tabId,
     leafId
   } = args
-  const reveal = notifier?.revealTerminalSession?.bind(notifier)
   const rememberLaunchRecipe = (): void => {
     if (effectiveLaunchConfig && !adoptedStablePane) {
-      notifier?.rememberLaunchRecipe?.(
+      notifier?.rememberLaunchRecipe(
         {
           tabId,
           leafId,
@@ -62,12 +61,12 @@ export function revealCreatedTerminal(args: {
       )
     }
   }
-  // Why: background skips focus, not the tab on window-owned builds; main-owned builds already hold the tab in layout (#40721).
+  // Why: main's layout already holds the tab, so a background create needs no window reveal (#40721).
   const background = presentation === 'background'
-  if (!background && reveal) {
+  if (!background && notifier) {
     return (async () => {
       try {
-        await reveal(workspace.id, {
+        await notifier.revealTerminalSession(workspace.id, {
           ptyId,
           title: launchOpts.title ?? null,
           ...(cwd !== workspace.path ? { cwd } : {}),

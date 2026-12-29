@@ -1,32 +1,31 @@
 import React, { useEffect, useState } from 'react'
-import { ExternalLink, Gitlab } from 'lucide-react'
+import { Gitlab } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { AzureDevOpsIcon } from '@/components/icons/AzureDevOpsIcon'
+import { BitbucketIcon } from '@/components/icons/BitbucketIcon'
+import { GiteaIcon } from '@/components/icons/GiteaIcon'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import { getRuntimeGitRemoteRepoLink } from '@/runtime/source-control/git/runtime-git-working-tree-client'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { WorktreeRowOpenInOwner } from '@/lib/workspace/ownership/worktree-row-open-in-owner'
 import type { RemoteRepoWebLink } from '../../../../../../shared/git/remotes/remote-repo-web-link'
 
-const PROVIDER_LABELS: Record<RemoteRepoWebLink['provider'], string> = {
-  github: 'GitHub',
-  gitlab: 'GitLab',
-  bitbucket: 'Bitbucket'
+const PROVIDERS: Record<
+  RemoteRepoWebLink['provider'],
+  { label: string; Icon: (props: { className?: string }) => React.ReactNode }
+> = {
+  github: { label: 'GitHub', Icon: GitHubIcon },
+  gitlab: { label: 'GitLab', Icon: Gitlab },
+  bitbucket: { label: 'Bitbucket', Icon: BitbucketIcon },
+  gitea: { label: 'Gitea', Icon: GiteaIcon },
+  'azure-devops': { label: 'Azure DevOps', Icon: AzureDevOpsIcon }
 }
 
-function ProviderIcon({
-  provider
-}: {
-  provider: RemoteRepoWebLink['provider']
-}): React.JSX.Element {
-  if (provider === 'github') {
-    return <GitHubIcon className="size-3.5" />
-  }
-  return provider === 'gitlab' ? (
-    <Gitlab className="size-3.5" />
-  ) : (
-    <ExternalLink className="size-3.5" />
-  )
+// Codeberg runs Forgejo and parses as Gitea, but goes by its own name.
+function providerLabel({ url, provider }: RemoteRepoWebLink): string {
+  return new URL(url).hostname === 'codeberg.org' ? 'Codeberg' : PROVIDERS[provider].label
 }
 
 /** The workspace's default remote as a forge web page; null for folders and unknown hosts. */
@@ -46,12 +45,13 @@ export function useWorktreeRemoteRepoLink(
       return
     }
     let cancelled = false
-    getRuntimeGitRemoteRepoLink({
-      target: runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
-      worktreeId,
-      worktreePath,
-      connectionId: connectionId ?? undefined
-    })
+    callRuntimeRpc<RemoteRepoWebLink | null>(
+      runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
+      'git.remoteRepoLink',
+      { worktree: toRuntimeWorktreeSelector(worktreeId) },
+      // Read when the row menu opens, so it must not wake a sleeping host.
+      { timeoutMs: 15_000, background: true, wake: false }
+    )
       .then((next) => {
         if (!cancelled) {
           setResult({ key: lookupKey, link: next })
@@ -90,6 +90,7 @@ export function WorktreeRemoteRepoMenuItem({
   if (!shownLink) {
     return null
   }
+  const { Icon } = PROVIDERS[shownLink.provider]
   return (
     <>
       <DropdownMenuItem
@@ -99,8 +100,8 @@ export function WorktreeRemoteRepoMenuItem({
         }}
         disabled={disabled}
       >
-        <ProviderIcon provider={shownLink.provider} />
-        <span className="min-w-0 truncate">{PROVIDER_LABELS[shownLink.provider]}</span>
+        <Icon className="size-3.5" />
+        <span className="min-w-0 truncate">{providerLabel(shownLink)}</span>
       </DropdownMenuItem>
       <DropdownMenuSeparator />
     </>

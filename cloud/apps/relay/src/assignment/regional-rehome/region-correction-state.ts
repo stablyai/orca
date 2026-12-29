@@ -1,6 +1,9 @@
 import { relayHostLogDigest } from '../../observability/relay-host-log-digest.js'
 import { hostCohortBucket } from '../host-cohort-bucket.js'
-import type { RegionCorrectionRequest, RegionCorrectionResponse } from '@orca-cloud/relay-contract/region-correction'
+import type {
+  RegionCorrectionRequest,
+  RegionCorrectionResponse
+} from '@orca-cloud/relay-contract/region-correction'
 import type { RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import type { RelayDatabase } from '../../database/database.js'
 
@@ -40,7 +43,9 @@ export async function exchangeRegionCorrection(
     )[0]
     if (request.action === 'issue-window') {
       const generation = Number(prior?.generation ?? 0) + 1
-      if (!Number.isSafeInteger(generation)) throw new Error('region_generation_exhausted')
+      if (!Number.isSafeInteger(generation)) {
+        throw new Error('region_generation_exhausted')
+      }
       const expiresAt = now + REGION_DECISION_TTL_MS
       const cohortBucket = hostCohortBucket(identity)
       await transaction.query(
@@ -75,11 +80,15 @@ export async function exchangeRegionCorrection(
         }
       }
     }
-    if (!prior || Number(prior.generation) !== request.generation)
+    if (!prior || Number(prior.generation) !== request.generation) {
       return { v: 1, reportStatus: 'stale' }
-    if (Number(prior.policy_version) !== request.policyVersion)
+    }
+    if (Number(prior.policy_version) !== request.policyVersion) {
       return { v: 1, reportStatus: 'stale' }
-    if (Number(prior.expires_at) <= now) return { v: 1, reportStatus: 'expired' }
+    }
+    if (Number(prior.expires_at) <= now) {
+      return { v: 1, reportStatus: 'expired' }
+    }
     if (
       request.assignmentEpoch !== assignmentEpoch ||
       Number(prior.assignment_epoch) !== assignmentEpoch ||
@@ -88,13 +97,17 @@ export async function exchangeRegionCorrection(
       return { v: 1, reportStatus: 'basis-changed' }
     }
     // The first report wins, including an inconclusive tombstone.
-    if (prior.outcome !== 'pending') return { v: 1, reportStatus: 'duplicate' }
+    if (prior.outcome !== 'pending') {
+      return { v: 1, reportStatus: 'duplicate' }
+    }
     let preferredRegion: RelayRegion | null = null
     if (request.outcome === 'conclusive') {
       const incumbent = request.measurements[region.region as RelayRegion]
       const target: RelayRegion = region.region === 'us-central1' ? 'asia-east2' : 'us-central1'
       const targetRtt = request.measurements[target]
-      if (incumbent - targetRtt >= 25 && targetRtt <= incumbent * 0.8) preferredRegion = target
+      if (incumbent - targetRtt >= 25 && targetRtt <= incumbent * 0.8) {
+        preferredRegion = target
+      }
     }
     await transaction.query(
       `UPDATE relay_region_decisions SET outcome = ?, preferred_region = ?, report_json = ?

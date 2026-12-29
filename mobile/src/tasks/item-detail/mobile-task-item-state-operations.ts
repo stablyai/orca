@@ -3,9 +3,9 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import {
   githubPullRequestChecksSchema,
   githubPullRequestFileContentsSchema,
+  githubPullRequestMergeSchema,
   hostedIssueCreatedSchema,
   linearIssueCreatedSchema,
-  linearIssueUpdatedSchema,
   taskItemMutationSchema
 } from './task-item-state-reply-schema'
 import { githubPrMutationConfirmationSchema as taskMutationConfirmationSchema } from '../../source-control/review/github-operations/github-pr-mutation-reply-schema'
@@ -111,7 +111,7 @@ export const linearIssueUpdate = bindDeferredRpcOperation(
     method: 'linear.updateIssue',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('linear-updated-issue', linearIssueUpdatedSchema)
+    read: taskItemMutationReader
   })
 )
 
@@ -171,7 +171,7 @@ export const githubPullRequestMerge = bindDeferredRpcOperation(
     method: 'github.mergePR',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
+    read: rpcResultVariant('github-pull-request-merge', githubPullRequestMergeSchema)
   })
 )
 

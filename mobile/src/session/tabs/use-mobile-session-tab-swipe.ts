@@ -13,6 +13,7 @@ import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { mobileSessionSwipeStops, type MobileSessionTabSummary } from './mobile-session-tab-rows'
 import type { MobileSessionTab } from './mobile-session-tabs'
+import type { SwitchSessionTabOptions } from './use-mobile-session-tab-switching'
 
 const FLICK_VELOCITY = 600
 // With no other tab, the title gives only this share of the drag.
@@ -26,7 +27,7 @@ const DRAG_CLICK_WINDOW_MS = 400
 export function useMobileSessionTabSwipe(
   tabs: readonly MobileSessionTabSummary[],
   activeTabId: string | null,
-  switchSessionTab: (tab: MobileSessionTab) => void
+  switchSessionTab: (tab: MobileSessionTab, options?: SwitchSessionTabOptions) => void
 ) {
   const reducedMotion = useReduceMotion()
   const offset = useSharedValue(0)
@@ -92,7 +93,7 @@ export function useMobileSessionTabSwipe(
             const shift = -direction * width.value
             arrivingRef.current = { tabId: target.tab.id, shift, velocity: event.velocityX }
             triggerSelection()
-            switchTab(target.tab)
+            switchTab(target.tab, { wakeWslDistro: true })
             return
           }
           offset.value = settle(
@@ -104,8 +105,12 @@ export function useMobileSessionTabSwipe(
   )
   const layerStyle = (place: -1 | 0 | 1) => () => {
     'worklet'
-    const x = offset.value + place * width.value
-    const away = Math.min(Math.abs(x) / Math.max(width.value, 1), 1)
+    const trackWidth = width.value
+    if (place !== 0 && trackWidth <= 0) {
+      return { transform: [{ translateX: 0 }], opacity: 0 }
+    }
+    const x = offset.value + place * trackWidth
+    const away = Math.min(Math.abs(x) / Math.max(trackWidth, 1), 1)
     return { transform: [{ translateX: x }], opacity: 1 - away * (1 - SIDE_OPACITY) }
   }
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.

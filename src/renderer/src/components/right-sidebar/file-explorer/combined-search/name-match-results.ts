@@ -1,9 +1,14 @@
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
-import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  isDotfileRelativePath,
+  normalizeRelativePath
+} from '#shared/file-access/cross-platform-path'
 import { compareFileNames } from '../../../../../../shared/file-listing/file-name-sort'
 import {
   createFileNameFilterMatcher,
+  foldFinalSigma,
   isFileNameFilterQueryTooLarge,
+  lowerFileNameFilterText,
   prepareFileNameFilterPaths,
   splitFileNameFilterTokens
 } from '../../../../../../shared/file-listing/file-name-filter-tokens'
@@ -16,7 +21,6 @@ import {
   composeQuickOpenText,
   NON_ASCII
 } from '../../../../../../shared/quick-open/quick-open-path-search'
-import { isDotfileRelativePath } from '../tree/file-explorer-entries'
 
 export const NAME_MATCH_PREVIEW_LIMIT = 5
 
@@ -83,22 +87,21 @@ export function getNameMatchRanges(
   name: string,
   tokens: readonly string[]
 ): (readonly [number, number])[] {
-  const lower = name.toLowerCase()
-  // Case folding that changes length would misalign ranges with the visible name.
-  if (lower.length !== name.length) {
-    return []
-  }
+  // Fold ς like the matcher, so a σ token highlights a name whose Σ ends the word.
+  const lower = lowerFileNameFilterText(name)
+  // Folding can drop a combining dot (I + U+0307), so its offsets must be mapped back onto `name`.
+  const offsetsAlign = lower.length === name.length
   let folded: NormalizedText | undefined
   const ranges: [number, number][] = []
   for (const token of tokens) {
-    const start = lower.indexOf(token)
+    const start = offsetsAlign ? lower.indexOf(token) : -1
     if (start !== -1 && token.length > 0) {
       ranges.push([start, start + token.length])
-    } else if (NON_ASCII.test(token)) {
+    } else if (!offsetsAlign || NON_ASCII.test(token)) {
       // Like the matcher, retry composed for decomposed (NFD) names, then map back onto `name`.
       const composed = composeQuickOpenText(token)
       // Fold `lower` so case rules that read context (final sigma) agree with the matcher.
-      folded ??= normalizePaletteText(lower)
+      folded ??= normalizePaletteText(offsetsAlign ? lower : foldFinalSigma(name))
       const at = folded.normalized.indexOf(composed)
       if (at !== -1) {
         const range = mapNormalizedRange(folded, at, at + composed.length)
@@ -168,11 +171,11 @@ export function findNameMatches({
       }
     }
     const nameStart = getBasenameStart(relativePath)
-    // A lowercase mapping can expand a directory segment.
+    // Folding can shorten a directory segment.
     const lowerName =
       lowerPath.length === relativePath.length
         ? lowerPath.slice(nameStart)
-        : relativePath.slice(nameStart).toLowerCase()
+        : lowerFileNameFilterText(relativePath.slice(nameStart))
     const candidate = {
       relativePath,
       nameStart,

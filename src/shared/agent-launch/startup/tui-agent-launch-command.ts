@@ -2,7 +2,8 @@ import { uniqueSourceArgValue } from '../choices/agent-choice-args'
 import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
   removeOverriddenAgentSessionArgs,
-  resolveAgentSessionOptionLaunch
+  resolveAgentSessionOptionLaunch,
+  type AgentLaunchOptionInputs
 } from '../../agent-session/options/launch/agent-session-option-launch'
 import {
   isAntigravityDashLeveledModel,
@@ -26,6 +27,7 @@ import {
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { OPENCODE_STARTUP_EFFORT_ENV } from './opencode-startup-prompt'
 import {
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS,
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV
@@ -80,22 +82,22 @@ export type ResolvedAgentLaunchCommand =
     }
   | { ok: false; error: string }
 
-export function resolveAgentLaunchCommand(args: {
-  agent: TuiAgent
-  cmdOverrides: Partial<Record<TuiAgent, string>>
-  platform: NodeJS.Platform
-  shell: AgentStartupShell
-  agentArgs?: string | null
-  sessionOptions?: Record<string, SessionOptionValue>
-  sessionOptionsOverrideAgentArgs?: boolean
-  isRemote?: boolean
-  /** Launch-only, like session options: a resumed session must not inherit it. */
-  suppressStartupUpdatePrompt?: boolean
-  /** Launch-only: disable agy's Agent View on Start so post-start prompts land in the composer. */
-  suppressAntigravityAgentView?: boolean
-  /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
-  agentHostPlatform?: NodeJS.Platform | null
-}): ResolvedAgentLaunchCommand {
+export function resolveAgentLaunchCommand(
+  args: AgentLaunchOptionInputs & {
+    agent: TuiAgent
+    cmdOverrides: Partial<Record<TuiAgent, string>>
+    platform: NodeJS.Platform
+    shell: AgentStartupShell
+    agentArgs?: string | null
+    isRemote?: boolean
+    /** Launch-only, like session options: a resumed session must not inherit it. */
+    suppressStartupUpdatePrompt?: boolean
+    /** Launch-only: disable agy's Agent View on Start so post-start prompts land in the composer. */
+    suppressAntigravityAgentView?: boolean
+    /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
+    agentHostPlatform?: NodeJS.Platform | null
+  }
+): ResolvedAgentLaunchCommand {
   const override = args.cmdOverrides[args.agent]
   const command =
     override ||
@@ -135,7 +137,8 @@ export function resolveAgentLaunchCommand(args: {
     !args.sessionOptionsOverrideAgentArgs,
     trailingTokens.tokens,
     modelContext,
-    effortContext
+    effortContext,
+    args.listedEfforts
   )
   if (override && args.sessionOptionsOverrideAgentArgs) {
     const overrideTokens = tokenizeStartupCommand(override, args.shell)
@@ -149,7 +152,8 @@ export function resolveAgentLaunchCommand(args: {
       false,
       overrideTokens.tokens,
       modelContext,
-      effortContext
+      effortContext,
+      args.listedEfforts
     )
     if (
       Object.entries(resolvedOptions.appliedValues).some(
@@ -185,7 +189,7 @@ export function resolveAgentLaunchCommand(args: {
     args.shell,
     args.suppressAntigravityAgentView
   )
-  // Claude resumes keep the launch model; agy also needs it, but must not replay --effort (#39556).
+  // Claude resumes keep the launch model; agy also keeps its composed --effort so restart preserves effort.
   const resumeOptionArgs = [
     ...getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
     ...(resolvedOptions.permissionArgs ?? [])
@@ -193,6 +197,15 @@ export function resolveAgentLaunchCommand(args: {
   const resumeArgs = render(
     insertBeforeAgentArgTerminator(args.agent, keptTokens, resumeOptionArgs)
   )
+  const effort = args.sessionOptions?.effort
+  const startupEnv = {
+    ...(args.suppressStartupUpdatePrompt ? STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] : {}),
+    ...(args.agent === 'opencode' &&
+    typeof effort === 'string' &&
+    resolvedOptions.appliedValues.model !== undefined
+      ? { [OPENCODE_STARTUP_EFFORT_ENV]: effort }
+      : {})
+  }
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -206,9 +219,7 @@ export function resolveAgentLaunchCommand(args: {
         : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
-    ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
-      ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
-      : {})
+    ...(Object.keys(startupEnv).length > 0 ? { startupEnv } : {})
   }
 }
 

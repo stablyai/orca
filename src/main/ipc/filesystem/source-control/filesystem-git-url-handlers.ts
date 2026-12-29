@@ -1,23 +1,17 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { awaitWindowsHostGitEnvironmentReady } from '../../../git/command-runner/host-routing/windows-host-git-environment'
-import {
-  getRemoteCommitUrl,
-  getRemoteFileUrl,
-  getRemoteRepoLink
-} from '../../../git/remotes/repo-remote-queries'
-import type { RemoteRepoWebLink } from '../../../../shared/git/remotes/remote-repo-web-link'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { getRemoteCommitUrl, getRemoteFileUrl } from '../../../git/remotes/repo-remote-queries'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { validateFullGitObjectId } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
+import { forgeRemotes } from '../../../providers/git/forge-web-remote'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
 
 export function registerFilesystemGitUrlHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
   ipc.handle(
@@ -41,7 +35,10 @@ export function registerFilesystemGitUrlHandlers(
         worktreePath
       )
       await awaitWindowsHostGitEnvironmentReady({ ...gitOptions, cwd: worktreePath })
-      return getRemoteFileUrl(worktreePath, args.relativePath, args.line, args.endLine, gitOptions)
+      return getRemoteFileUrl(worktreePath, args.relativePath, args.line, args.endLine, {
+        ...gitOptions,
+        forgeRemotes
+      })
     }
   )
 
@@ -56,27 +53,7 @@ export function registerFilesystemGitUrlHandlers(
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       await awaitWindowsHostGitEnvironmentReady({ cwd: worktreePath })
-      return getRemoteCommitUrl(worktreePath, sha)
-    }
-  )
-
-  ipc.handle(
-    'git:remoteRepoLink',
-    async (
-      _event,
-      args: { worktreePath: string; connectionId?: string }
-    ): Promise<RemoteRepoWebLink | null> => {
-      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // Looked up when the row menu opens, so it must not boot a stopped WSL distro (E9).
-      return readWorktreeGitUnlessWslStopped(
-        store,
-        args.worktreePath,
-        false,
-        async (worktreePath, gitOptions) => {
-          await awaitWindowsHostGitEnvironmentReady({ ...gitOptions, cwd: worktreePath })
-          return getRemoteRepoLink(worktreePath, gitOptions)
-        }
-      )
+      return getRemoteCommitUrl(worktreePath, sha, { forgeRemotes })
     }
   )
 }
