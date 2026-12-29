@@ -35,7 +35,7 @@ function withPortableCodePoints(query: string): string {
 
 // Every spelling of LF that rg's engines accept, once \u and \U are spelled \x.
 const LINE_FEED_ESCAPE = /\\(?:n|c[jJ]|012|o\{0*12\}|x0[aA]|x\{0*[aA]\}|N\{U\+0*[aA]\})/y
-const INLINE_FLAGS = /\(\?\^?[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]/y
+const INLINE_FLAGS = /\((?:\p{White_Space}|#[^\n]*\n)*\?\^?[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]/uy
 const ANY_CHARACTER_CLASS = /\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
 // Backtracking over a whole file can time out, and a greedy class returns the whole file as one record.
 const PCRE2_BACKTRACKING = /\\[1-9gk]|\(\?(?:<?[=!]|P[=>]|[>(&R]|[+-]?\d)/y
@@ -90,7 +90,11 @@ function analyzeRegex(
       }
     }
     const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
-    const flags = ch === '(' && classDepth === 0 ? matchAt(INLINE_FLAGS, query, index) : undefined
+    // Only extended mode skips whitespace and comments between ( and ? in a flag group.
+    const flags: string | undefined =
+      ch === '(' && classDepth === 0 && (extended || query[index + 1] === '?')
+        ? matchAt(INLINE_FLAGS, query, index)
+        : undefined
     const token =
       lineFeed ??
       flags ??
@@ -99,6 +103,8 @@ function analyzeRegex(
     const isLineBreak = lineFeed !== undefined
     const tokenStart = index
     index += token.length - 1
+    // Horizontal whitespace escapes require PCRE2 even inside a character class.
+    needsPCRE2 ||= token === '\\h' || token === '\\H'
     if (classDepth > 0) {
       namesLineBreak ||= isLineBreak && !negatedClass
       // Set operations can remove CR from the excluded set.
@@ -125,7 +131,13 @@ function analyzeRegex(
         extended = extendedScopes.pop() ?? false
       }
       if (flags) {
-        const [on, off = ''] = flags.split('-')
+        // A skipped comment can itself contain ?, flag letters or a CR escape.
+        const marker = flags.lastIndexOf('?')
+        if (marker > 1) {
+          crlfCheck += query.slice(copyFrom, tokenStart + 1)
+          copyFrom = tokenStart + marker
+        }
+        const [on, off = '']: string[] = flags.slice(marker).split('-')
         extended = on.includes('x') || (extended && !on.includes('^') && !off.includes('x'))
         namesLineBreak ||= on.includes('s')
       }

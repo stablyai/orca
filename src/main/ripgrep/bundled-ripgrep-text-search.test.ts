@@ -115,12 +115,42 @@ it('treats # literally after leaving an extended-mode group', async () => {
   ])
 })
 
+it.each(['(?x)( ?-x)#1;\\r$', '(?x)(\t?-x:#1;\\x0D)$', '(?x)( # x\n?-x)#1;\\r$'])(
+  'treats # literally after a spaced flag change: %j',
+  async (query) => {
+    writeFileSync(join(root, 'flags.txt'), '#1;\r\n')
+    expect(await matchesByFile(query, 'flags.txt')).toEqual([['flags.txt', [[1, 1, 4]]]])
+  }
+)
+
+it('keeps a space before ? significant outside extended mode', async () => {
+  writeFileSync(join(root, 'flags.txt'), 'x#1;\r\n')
+  expect(await matchesByFile('( ?x)#1;\\r$', 'flags.txt')).toEqual([['flags.txt', [[1, 1, 5]]]])
+})
+
+it('ignores CR in a comment before the flag change', async () => {
+  expect(await matchesByFile('(?x)( # \\r\n?-x)1;$', 'win.txt')).toEqual([['win.txt', [[1, 5, 2]]]])
+})
+
 it.each(['\n', '\r\n'])('uses PCRE2 class boundaries before %j with a lookahead', async (eol) => {
   writeFileSync(join(root, 'lookahead.txt'), `[${eol}q]`)
   expect(await matchesByFile('(?=\\[)[[a]\\nq]', 'lookahead.txt')).toEqual([
     ['lookahead.txt', [[1, 1, 1]]]
   ])
 })
+
+it.each([
+  ['\\h[[a]\\nq]', ' [', 2],
+  ['\\H[[a]\\nq]', 'x[', 2],
+  ['[[\\h]\\nq]', ' ', 1],
+  ['^[[\\H]\\nq]', 'x', 1]
+] as const)(
+  'uses PCRE2 class boundaries for horizontal whitespace escapes: %j',
+  async (query, prefix, width) => {
+    writeFileSync(join(root, 'space.txt'), `${prefix}\r\nq]`)
+    expect(await matchesByFile(query, 'space.txt')).toEqual([['space.txt', [[1, 1, width]]]])
+  }
+)
 
 it('keeps a nested class intact in the default engine', async () => {
   // Rewriting \n inside the class would add ? as a literal member.
