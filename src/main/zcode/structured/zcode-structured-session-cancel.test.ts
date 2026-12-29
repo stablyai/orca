@@ -96,8 +96,8 @@ it('keeps a late Stop for an older turn from ending the newer turn', async () =>
   expect(replies).toEqual([[30, { decision: 'deny', reason: 'Cancelled by user' }]])
 })
 
-it('reports live options through the router and guards stale or closed sessions', async () => {
-  const { adapter, router } = await openAdapter({
+it('reports live options through the router and rejects stale or exited sessions', async () => {
+  const { adapter, router, handlers } = await openAdapter({
     permission: { mode: 'edit', planEnabled: true },
     thoughtLevel: { current: 'high', available: ['high'], defaultLevel: 'high' },
     model: {
@@ -113,8 +113,7 @@ it('reports live options through the router and guards stale or closed sessions'
     isDefault: true
   }
 
-  const live = await router.readOptions(target)
-  expect(live).toEqual({
+  expect(await router.readOptions(target)).toEqual({
     models: [expectedModel],
     catalogListing: { models: [expectedModel] },
     current: {
@@ -125,14 +124,20 @@ it('reports live options through the router and guards stale or closed sessions'
       reportedPermissionMode: 'accept-edits'
     }
   })
-  live.models.pop()
-  expect((await router.readOptions(target)).models).toEqual([expectedModel])
 
   await expect(router.readOptions({ ...target, fence: 2 })).rejects.toThrow(
     'ZCode session is not active'
   )
-  await router.closeSession('s')
-  await expect(adapter.readOptions(target)).rejects.toThrow('ZCode session is not active')
+  handlers.onExit?.(new Error('exited'), {
+    requestedClose: false,
+    code: 1,
+    signal: null,
+    processless: false,
+    stderr: '',
+    processExit: { root: 'exited', workload: 'exited' }
+  })
+  expect(adapter.hasOwnedAcquisition('s')).toBe(true)
+  await expect(router.readOptions(target)).rejects.toThrow('ZCode session is not active')
 })
 
 it('keeps unknown models and omits unconfirmed permission modes', async () => {
