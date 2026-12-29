@@ -73,7 +73,10 @@ export class TelegramHostService {
       new TelegramCredentialStore(defaultTelegramCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath(deps.userDataPath))
-    const findBot = (botId: string) => deps.getBots().find((b) => b.id === botId) ?? null
+    const findBot = (botId: string) => {
+      const bot = deps.getBots().find((b) => b.id === botId)
+      return bot ? this.stateStore.withGroupsNow(bot) : null
+    }
     this.bridge = new TelegramBridge({
       seam: deps.seam,
       host: deps.host,
