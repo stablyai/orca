@@ -21,7 +21,7 @@ export { getPtyActiveProcessLimit }
 
 /** Kernel job handles own ConPTY descendants across PID reuse/reparenting (#9045/#10475/#10087). Per-PTY jobs make explicit teardown exact without kill-on-close, preserving background children on clean shell exit. */
 
-const requireFromMain = installSiblingRequire(__filename)
+declare const __ORCA_BUN_AOT__: boolean | undefined
 
 type ConptyNative = {
   terminateJob: (id: number, shellPid: number) => boolean
@@ -53,11 +53,12 @@ function loadConptyNative(): ConptyNative | null {
   if (cachedNative !== undefined) {
     return cachedNative
   }
-  if (process.platform !== 'win32') {
+  if (process.platform !== 'win32' || (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__)) {
     cachedNative = null
     return cachedNative
   }
   try {
+    const requireFromMain = installSiblingRequire(__filename)
     const { loadNativeModule } = requireFromMain('node-pty/lib/utils') as {
       loadNativeModule: (name: string) => { module: unknown }
     }
