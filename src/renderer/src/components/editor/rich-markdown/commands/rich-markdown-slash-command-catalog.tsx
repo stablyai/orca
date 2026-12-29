@@ -19,6 +19,7 @@ import {
   type SlashCommand
 } from './rich-markdown-slash-command-primitives'
 import { headingSlashCommands } from './rich-markdown-heading-slash-commands'
+import { editMathFrom } from '../schema/rich-markdown-inline-math'
 
 export const slashCommands: SlashCommand[] = [
   ...headingSlashCommands,
@@ -252,7 +253,8 @@ export const slashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
-      editor.commands.insertInlineMath({ latex: 'x' })
+      const { from } = editor.state.selection
+      editor.chain().insertInlineMath({ latex: 'x' }).command(editMathFrom(from)).run()
     }
   },
   {
@@ -274,7 +276,13 @@ export const slashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
-      editor.commands.insertBlockMath({ latex: 'x' })
+      const { from } = editor.state.selection
+      // The block replaces an empty paragraph, so it can start one position earlier.
+      editor
+        .chain()
+        .insertBlockMath({ latex: 'x' })
+        .command(editMathFrom(from - 1))
+        .run()
     }
   },
   {
