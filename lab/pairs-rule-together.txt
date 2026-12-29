@@ -131,3 +131,7 @@ in turn against the same kind of server and daemon, and output time is compared 
 pause limit. The 16 jobs also weigh double in the freeze difference over all servers.
 Holds of about 13 s in the forced part, trial 4: all 34 were in floods whose program missed an answer, none of the 117 floods with all answers had a hold over 2 s. The program waits 12 s for the
 answer and 1 s for a second one and prints nothing. The holds are therefore shown a second time for floods whose program got every answer.
+
+Trial 5 (builds 52560112864 and 52560112890, forced 52562201321, natural 52562299795): clean by the trial's rule. Output time over all servers +2.1%, upper end +4.1%; no freeze
+against 4; pause median 83 against 323 ms; nothing missing, no gap, no lost query. Each server alone has two jobs here, too few for its own verdict (Bun: +3.2%, upper end +8.2%).
+The counted run starts now, as fixed above.
