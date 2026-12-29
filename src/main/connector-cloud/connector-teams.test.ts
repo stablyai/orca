@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { partitionPersistedBots, type Bot } from '#shared/bot-types'
 import { ConnectorAccessRequestList } from '#shared/connector-bot-access-contract'
+import { grantAccessRequest } from '#shared/bots/access/bot-access-request'
 import { botLinkedPlaces } from '#shared/bot-roster'
 import {
   CONNECTOR_CONNECT_SOURCES,
@@ -90,21 +91,20 @@ afterEach(async () => {
 })
 
 function call(name: string, params: object, callerScope?: object): Promise<unknown> {
+  const records = {
+    assertEnabled: () => {},
+    list: () => [bot],
+    update: async (_id: string, edit: (now: Bot) => BotHostUpdates | null) => {
+      const updates = edit(bot)
+      bot = updates ? stampBotLinkOwners(bot, applyBotUpdates(bot, updates), () => account) : bot
+    }
+  }
   const runtime = {
     notifyConnectorStatusChanged: () => void told++,
     getConnectorCloud: () => cloud,
-    bots: {
-      assertEnabled: () => {},
-      list: () => [bot],
-      update: async (_id: string, edit: (now: Bot) => BotHostUpdates | null) => {
-        const updates = edit(bot)
-        bot = updates ? stampBotLinkOwners(bot, applyBotUpdates(bot, updates), () => account) : bot
-      }
-    }
+    parts: { bots: { records } }
   }
-  const method = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS].find(
-    (entry) => entry.name === name
-  )!
+  const method = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS].find((m) => m.name === name)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
   const parsed = method.params!.parse(params) as never
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only this much of the context.
@@ -342,8 +342,32 @@ describe('Teams on this computer', () => {
       createdAt: 1,
       expiresAt: 2
     }
-    const requests = [{ ...request, source: 'teams' }, request]
+    const requests = [{ ...request, source: 'newer' }, request]
     expect(ConnectorAccessRequestList.parse({ requests })).toEqual({ requests: [request] })
+  })
+
+  it('lets a person who asked in Teams in at the company they asked from, and nowhere else', () => {
+    const asked = (workspaceId: string) =>
+      ConnectorAccessRequestList.parse({
+        requests: [
+          {
+            requestId: 'r1',
+            botId: 'scout',
+            source: 'teams',
+            workspaceId,
+            workspaceName: '',
+            requester: { id: guid(9), name: 'Dana Kim', handle: '', detail: 'dana@acme.example' },
+            createdAt: 1,
+            expiresAt: 2
+          }
+        ]
+      }).requests[0]!
+    bot = savedBot({ teamsCompanies: [company(ACME, 'installed', 5)] })
+    expect(grantAccessRequest(bot, asked(ACME))).toEqual({
+      kind: 'add',
+      members: [{ id: guid(9), name: 'Dana Kim', source: 'teams', workspaceId: ACME }]
+    })
+    expect(grantAccessRequest(bot, asked(GLOBEX))).toEqual({ kind: 'not-this-bot' })
   })
 
   it('reads “teams:” as a Teams ref only with a company after it', () => {
@@ -842,6 +866,12 @@ describe('the limits of a report', () => {
     const oneMore = { addMembers: people('teams', 1, () => guid(901)) }
     expect(() => applyBotUpdates(full, oneMore)).toThrow(
       'bot_members_full:{"scope":"bot","limit":200'
+    )
+    // One company takes 50, as the cloud does.
+    const one = people('teams', 51, guid).map((who) => ({ ...who, workspaceId: guid(1) }))
+    const packed = savedBot({ teamsCompanies, members: one.slice(1) })
+    expect(() => applyBotUpdates(packed, { addMembers: one.slice(0, 1) })).toThrow(
+      'bot_members_full:{"scope":"workspace","limit":50'
     )
     // A company's five people leave with it, and make room.
     const left = applyBotUpdates(full, { teamsCompanies: teamsCompanies.slice(0, 7) })

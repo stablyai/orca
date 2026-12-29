@@ -49,7 +49,7 @@ async function emailInvites(
     return { bot, emailed }
   }
   const at = Date.now()
-  const marked = await context.runtime.bots.update(bot.id, (saved) => ({
+  const marked = await context.runtime.parts.bots.records.update(bot.id, (saved) => ({
     shares: withBotSharesEmailed(saved.shares ?? [], new Set(emailed), at)
   }))
   return { bot: marked, emailed }
@@ -66,7 +66,7 @@ export const BOT_TEAM_SHARES_METHODS = [
     handler: async ({ botId, emails }, context) => {
       sharerOnly(context)
       const minted = new Set<string>()
-      const saved = await context.runtime.bots.update(botId, (current) => ({
+      const saved = await context.runtime.parts.bots.records.update(botId, (current) => ({
         shares: withBotShareInvites(current.shares ?? [], emails, () => {
           const shareId = randomUUID()
           minted.add(shareId)
@@ -92,11 +92,11 @@ export const BOT_TEAM_SHARES_METHODS = [
     params: BotTeamSharesResend,
     handler: async ({ botId, shareId }, context) => {
       sharerOnly(context)
-      const saved = context.runtime.bots.list().find((entry) => entry.id === botId)
+      const saved = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       const invite = saved?.shares?.find((share) => share.shareId === shareId)
       // A declined account is asked again under a new share id: its old one is never offered again.
       if (saved && invite?.kind === 'account' && invite.declinedAt !== undefined) {
-        const bot = await context.runtime.bots.update(botId, (current) => ({
+        const bot = await context.runtime.parts.bots.records.update(botId, (current) => ({
           shares: [
             ...withBotShareRenewed(current.shares ?? [], shareId, () => ({
               shareId: randomUUID(),
@@ -123,8 +123,8 @@ export const BOT_TEAM_SHARES_METHODS = [
       sharerOnly(context)
       const bot = await removeBotShare(
         {
-          update: (id, edit) => context.runtime.bots.update(id, edit),
-          devices: context.runtime.botShareDevices,
+          update: (id, edit) => context.runtime.parts.bots.records.update(id, edit),
+          devices: context.runtime.parts.host.botShareDevices,
           automations: {
             list: () => context.runtime.listAutomationsForScope().automations,
             pause: async (ids) => {

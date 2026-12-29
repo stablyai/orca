@@ -1,8 +1,8 @@
-import { useRouter } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { refusesPhone } from '../account/computers/use-renew-refused-computer'
 import { computersServiceUrl } from '../account/sign-in-service-url'
 import type { HostProfile } from '../host-catalog/host-profile'
+import { useRouteHandoff } from '../navigation/route-handoff'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import type { ForceReconnect } from '../transport/connection/rpc-client-context-contract'
@@ -11,7 +11,7 @@ import type { ForceReconnect } from '../transport/connection/rpc-client-context-
 export function useHomeReconnect(
   hosts: readonly Pick<HostProfile, 'id' | 'openedBy' | 'publicKeyB64'>[]
 ): ForceReconnect {
-  const router = useRouter()
+  const router = useRouteHandoff()
   const clients = useRpcClientContext()
   const forceReconnect = useForceReconnect()
   const reconnect = useCallback(
