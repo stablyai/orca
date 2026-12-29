@@ -424,6 +424,11 @@ export class BotController {
       this.avatarUploads.forget(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
+      if (this.shareRoles.teamOf(bot.id)) {
+        await this.shareRoles
+          .saveTeams(new Map([[bot.id, null]]))
+          .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed', error))
+      }
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)
       return { deleted: true }

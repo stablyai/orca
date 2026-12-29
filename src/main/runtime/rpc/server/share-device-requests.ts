@@ -54,7 +54,13 @@ export class ShareDeviceRequests {
       share
     )
     const { shareRoles } = this.host.runtime.parts.bots.records
-    if (!shareDevice || shareRoles.accessOf(shareDevice) === 'none') {
+    if (shareDevice && shareRoles.accessOf(shareDevice) !== 'full') {
+      // Their list and refusals name the owner, whose sign-in a desktop loads on first use.
+      await resolveOrcaServerSignIn().catch(() => null)
+    }
+    // Read after the wait: it may have ended meanwhile.
+    const access = shareDevice ? shareRoles.accessOf(shareDevice) : 'none'
+    if (!shareDevice || access === 'none') {
       reply(JSON.stringify(this.host.buildError(request.id, 'unauthorized', 'Invalid device')))
       return
     }
@@ -63,15 +69,7 @@ export class ShareDeviceRequests {
       reply(JSON.stringify(this.host.buildError(request.id, 'phone_pass_required', 'No pass')))
       return
     }
-    if (shareRoles.accessOf(shareDevice) !== 'full') {
-      // Their list and refusals name the owner, whose sign-in a desktop loads on first use.
-      await resolveOrcaServerSignIn().catch(() => null)
-    }
-    const callerScope = botShareCallerScopeOf(
-      shareDevice,
-      socket.clientCapabilities,
-      shareRoles.accessOf(shareDevice)
-    )
+    const callerScope = botShareCallerScopeOf(shareDevice, socket.clientCapabilities, access)
     const route = routePeerViewRequest(
       request,
       {

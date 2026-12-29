@@ -1,7 +1,7 @@
 // A team Member uses a shared agent and cannot change it or reach the owner's computer, through the
 // host's real sockets, dispatcher, runtime and stores. What this catches is somebody getting access
 // their team took away.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
@@ -19,13 +19,31 @@ import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-r
 import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
 import { OWNER_VIEW_ACCOUNT } from '#shared/workspace/identity/person-workspace-key'
+import type * as SecureFileWrite from '#shared/secure-storage/secure-file-async-write'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { LarkRestClient } from '../../lark/lark-rest-client'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { BotShareRoles } from './bot-share-roles'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
-import { B, C, O, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { B, C, O, OTHER, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+
+const disk = vi.hoisted(() => ({ syncFails: false }))
+vi.mock('#shared/secure-storage/secure-file-async-write', async (original) => {
+  const real = await original<typeof SecureFileWrite>()
+  return {
+    ...real,
+    // The file is in place, then its folder can't be synced.
+    writeSecureFileAsync: async (...write: Parameters<typeof real.writeSecureFileAsync>) => {
+      const written = await real.writeSecureFileAsync(...write)
+      if (disk.syncFails) {
+        throw new Error('EIO: fsync')
+      }
+      return written
+    }
+  }
+})
 
 withTeamSharingOn()
 const cleanups: (() => Promise<void> | void)[] = []
@@ -276,9 +294,97 @@ describe('a team Member', () => {
     expect(
       await inOwnersView('session.tabs.close', { worktree, tabId: `agent-session:${O}` })
     ).toMatchObject(refusedAsMember)
+    for (const method of ['bots.session.start', 'bots.chat.open']) {
+      const answer = await inOwnersView(method, { botId: TEAMMATE.botId })
+      expect(answer, method).toMatchObject(refusedAsMember)
+    }
+    expect(
+      await inOwnersView('agentSession.reveal', { sessionId: B, navigation: 'caller' })
+    ).toMatchObject(refusedAsMember)
     expect(await inOwnersView('bots.list', {})).toMatchObject({
       result: { bots: [{ shareViewer: { role: 'member' } }] }
     })
+  })
+
+  it('closes no tab of somebody else by naming them', async () => {
+    const r = await rig()
+    startTerminalsOnTheHost(r)
+    await saveTeam(r, team('member'))
+    const mate = await matesComputer(r)
+    const owners = await openTerminal(r, 'owner-desk', r.home)
+    const worktree = `id:${r.home}`
+    const close = { worktree, tabId: owners.id, person: 'owner', reason: 'user', force: true }
+    expect(await mate.call('session.tabs.close', close)).toMatchObject(refusedAsMember)
+    const { tabs } = await r.list('owner-desk', worktree)
+    expect(tabs.map((tab) => tab.id)).toContain(owners.id)
+  })
+
+  it.each(['desktop', 'older app'])(
+    'sets no permissions, and picks options and edits queues only in their own chats: %s',
+    async (app) => {
+      const r = await rig()
+      await saveTeam(r, team('member'))
+      const mate = await matesComputer(r, { worksInWorkspaces: app === 'desktop' })
+      const call = (method: string, sessionId: string, params: object) =>
+        mate.call(`agentSession.${method}`, {
+          envelope: {
+            sessionId,
+            clientOperationId: `op-${method}-${sessionId}`,
+            expectedRuntimeFence: 1,
+            payloadFingerprint: 'a'.repeat(64)
+          },
+          ...params
+        })
+      const fullAccess = { targetSelection: { agent: 'codex', permissionMode: 'full-access' } }
+      const body = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Hi' }] }
+      for (const chat of [B, O]) {
+        const option = { key: 'permissionMode', value: 'full-access' }
+        expect(await call('setOption', chat, option)).toMatchObject(refusedAsMember)
+        expect(await call('setTargetSelection', chat, fullAccess)).toMatchObject(refusedAsMember)
+        expect(await call('send', chat, { body, ...fullAccess })).toMatchObject(refusedAsMember)
+      }
+      const own: [string, object][] = [
+        ['setOption', { key: 'model', value: 'opus' }],
+        ['setTargetSelection', { targetSelection: { agent: 'codex' } }],
+        ['queuedMessageDelete', { messageId: 'm-1' }]
+      ]
+      for (const [method, params] of own) {
+        expect(await call(method, O, params), method).toMatchObject(refusedAsMember)
+        expect(await call(method, B, params), method).not.toMatchObject({
+          error: { code: expect.stringMatching(/forbidden|invalid_argument/) }
+        })
+      }
+    }
+  )
+
+  it('saves no Lark app once made one while its key is being checked', async () => {
+    const r = await rig()
+    await saveTeam(r, team('admin'))
+    const mate = await matesComputer(r)
+    const saveApp = vi.fn()
+    Reflect.set(r.runtime.parts.bots, 'larkHost', {
+      credentialStore: { getApp: async () => null, saveApp }
+    })
+    const checked = Promise.withResolvers<{ status: 'connected' }>()
+    const probe = vi
+      .spyOn(LarkRestClient.prototype, 'probeAccess')
+      .mockReturnValue(checked.promise as never)
+    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null as never)
+    cleanups.push(() => void vi.restoreAllMocks())
+    const connecting = mate
+      .call('bots.lark.connectManual', {
+        botId: TEAMMATE.botId,
+        region: 'lark',
+        appId: 'cli_a1b2c3d4e5f60001',
+        appSecret: 'secret'
+      })
+      .catch(() => null)
+    await vi.waitFor(() => expect(probe).toHaveBeenCalled())
+    await saveTeam(r, team('member'))
+    checked.resolve({ status: 'connected' })
+    await connecting
+    await new Promise((settled) => setImmediate(settled))
+    expect(saveApp).not.toHaveBeenCalled()
   })
 
   it('reads no image a chat names by a path on the computer', async () => {
@@ -379,6 +485,29 @@ describe('a team Member', () => {
   })
 })
 
+it('is told the share is gone when it ends while their call waits', async () => {
+  const r = await rig()
+  await saveTeam(r, team('member'))
+  const mate = await matesComputer(r)
+  vi.spyOn(rolesOf(r), 'accessOf').mockReturnValueOnce('member').mockReturnValue('none')
+  expect(await mate.call('status.get')).toMatchObject({
+    ok: false,
+    error: { code: 'unauthorized' }
+  })
+})
+
+it('answers an app that only chats as before, by hand, about the folder’s files', async () => {
+  const r = await rig()
+  const old = await matesComputer(r, { worksInWorkspaces: false })
+  const params = { worktree: `id:${r.home}`, query: 'a', relativePaths: ['a'] }
+  for (const name of ['listAll', 'listMarkdownDocuments', 'pathsExist', 'search']) {
+    expect(await old.call(`files.${name}`, params), name).toMatchObject({
+      ok: false,
+      error: { code: 'forbidden', message: expect.stringContaining('not available') }
+    })
+  }
+})
+
 describe('where a share’s role is kept', () => {
   const file = () => join(getProfileUserDataPath(), 'bot-share-roles.json')
   const again = (r: Rig, now = NOW) =>
@@ -402,6 +531,61 @@ describe('where a share’s role is kept', () => {
     expect(again(r).accessOf(TEAMMATE)).toBe('full')
     await saveTeam(r, null)
     expect(again(r).accessOf(TEAMMATE)).toBe('full')
+  })
+
+  it('keeps the last of overlapping saves, after one that failed too', async () => {
+    const r = await rig()
+    const roles = again(r)
+    const save = (saved: BotTeam | null) => roles.saveTeams(new Map([[TEAMMATE.botId, saved]]))
+    const agree = (role: TeamRole, key: string) => {
+      for (const kept of [roles, again(r)]) {
+        expect(kept.teamOf(TEAMMATE.botId)).toMatchObject({ key, people: [{ role }] })
+      }
+    }
+    await save(team('admin'))
+    await Promise.all([save(null), save(team('member'))])
+    agree('member', 'key-1')
+    await Promise.all([save(team('admin')), save({ ...team('member'), key: 'key-2' })])
+    agree('member', 'key-2')
+
+    const saved = readFileSync(file())
+    rmSync(file())
+    mkdirSync(file())
+    const off = save(null)
+    await expect(off).rejects.toThrow()
+    rmSync(file(), { recursive: true })
+    writeFileSync(file(), saved)
+    await save({ ...team('admin'), key: 'key-3' })
+    agree('admin', 'key-3')
+  })
+
+  it('counts what reached the file even when its folder can’t be synced', async () => {
+    const r = await rig()
+    const roles = again(r)
+    disk.syncFails = true
+    cleanups.push(() => {
+      disk.syncFails = false
+    })
+    await expect(roles.saveTeams(new Map([[TEAMMATE.botId, team('member')]]))).rejects.toThrow(
+      'fsync'
+    )
+    expect([roles, again(r)].map((kept) => kept.accessOf(TEAMMATE))).toEqual(['member', 'member'])
+  })
+
+  it('forgets a deleted bot’s team, and deletes a bot whose file it can’t read', async () => {
+    const r = await rig()
+    const { records } = r.runtime.parts.bots
+    await saveTeam(r, team('member'))
+    await records.delete({ botId: TEAMMATE.botId, deleteFolder: false })
+    expect(readFileSync(file(), 'utf8')).not.toContain('mate@example.com')
+
+    const other = await rig()
+    writeFileSync(file(), '{"v":2}')
+    const { records: unreadable } = other.runtime.parts.bots
+    expect(await unreadable.delete({ botId: TEAMMATE.botId, deleteFolder: false })).toEqual({
+      deleted: true
+    })
+    expect(readFileSync(file(), 'utf8')).toBe('{"v":2}')
   })
 
   it('closes what is open once time alone has paused the team', async () => {
@@ -436,12 +620,14 @@ describe('where a share’s role is kept', () => {
     await saveTeam(r, team('admin'))
     writeFileSync(file(), '{"v":1,"tea')
     let now = NOW
+    const changed = vi.fn()
     const damaged = new BotShareRoles({
       file,
       bots: () => r.runtime.parts.bots.records.list(),
       now: () => now,
-      changed: () => {}
+      changed
     })
+    expect(damaged.roleOf({ ...TEAMMATE, accountId: 'usr_stranger' })).toBeUndefined()
     expect(damaged.accessOf(TEAMMATE)).toBe('member')
     await expect(damaged.saveTeams(new Map([[TEAMMATE.botId, null]]))).rejects.toThrow(
       'refusing to overwrite'
@@ -452,7 +638,11 @@ describe('where a share’s role is kept', () => {
     const repaired = { v: 1, teams: { [TEAMMATE.botId]: team('admin') } }
     writeFileSync(file(), JSON.stringify(repaired))
     now += 60_000
+    const told = vi.fn()
+    damaged.onAccessChanged(told)
     expect(damaged.accessOf(TEAMMATE)).toBe('full')
+    expect(told).toHaveBeenCalledExactlyOnceWith([TEAMMATE, OTHER])
+    expect(changed).toHaveBeenCalledTimes(1)
   })
 
   it('ends a sign-in whose person is made a Member while it is still starting', async () => {

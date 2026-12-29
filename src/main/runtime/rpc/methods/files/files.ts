@@ -295,7 +295,7 @@ export const FILE_METHODS = [
   ...FILE_SEARCH_METHODS,
   defineMethod({
     name: 'files.listAll',
-    ...BOT_FOLDER_READ,
+    ...notShared('workspace'),
     callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: FileListAll,
     handler: async (params, { runtime, clientKind, requestId, signal }) => {
@@ -313,14 +313,14 @@ export const FILE_METHODS = [
   }),
   defineMethod({
     name: 'files.listMarkdownDocuments',
-    ...BOT_FOLDER_READ,
+    ...notShared('workspace'),
     callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: WorktreeSelector,
     handler: async (params, { runtime }) => runtime.listRuntimeMarkdownDocuments(params.worktree)
   }),
   defineMethod({
     name: 'files.pathsExist',
-    ...BOT_FOLDER_READ,
+    ...notShared('workspace'),
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
