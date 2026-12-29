@@ -35,6 +35,8 @@ const EMPTY_LISTING: FolderListing = {
 }
 const LOADING_LISTING: FolderListing = { ...EMPTY_LISTING, loading: true }
 const IGNORE_BATCH = 256
+/** Rest between walk cycles while files keep changing. */
+export const FOLDER_WALK_COOLDOWN_MS = 5000
 
 export function useFileExplorerFolderList({
   enabled,
@@ -199,14 +201,20 @@ export function useFileExplorerFolderList({
 
     let walking = false
     let changedWhileWalking = false
+    let cooldownTimer: number | undefined
     const walk = async (): Promise<void> => {
       // Why: restarting on each change could keep a large walk from ever finishing under a busy build.
       if (walking) {
         changedWhileWalking = true
         return
       }
+      // The walk at the end of the cooldown also covers this change.
+      if (cooldownTimer !== undefined) {
+        return
+      }
       walking = true
-      do {
+      // One walk, then at most one follow-up for changes that arrived during it.
+      for (let remaining = 2; remaining > 0; remaining -= 1) {
         changedWhileWalking = false
         try {
           const listing = await scan()
@@ -228,8 +236,18 @@ export function useFileExplorerFolderList({
             error: describeFileExplorerReadError(error)
           })
         }
-      } while (changedWhileWalking)
+        if (!changedWhileWalking) {
+          break
+        }
+      }
       walking = false
+      // Why: changes during the follow-up must still show up, but must not chain walks back to back.
+      if (changedWhileWalking) {
+        cooldownTimer = window.setTimeout(() => {
+          cooldownTimer = undefined
+          void walk()
+        }, FOLDER_WALK_COOLDOWN_MS)
+      }
     }
     // The last listing stays up while a watch event's walk runs.
     const requestWalk = (): void => void walk()
@@ -238,6 +256,7 @@ export function useFileExplorerFolderList({
       requestWalk()
     }
     return () => {
+      window.clearTimeout(cooldownTimer)
       controller.abort()
       if (requestWalkRef.current === requestWalk) {
         requestWalkRef.current = null

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useFileExplorerFolderList } from './use-file-explorer-folder-list'
+import { FOLDER_WALK_COOLDOWN_MS, useFileExplorerFolderList } from './use-file-explorer-folder-list'
 
 type Walk = {
   rootPath: string
@@ -63,6 +63,23 @@ function render(initial: Props) {
   )
 }
 
+function changeFolders(): void {
+  window.dispatchEvent(
+    new CustomEvent('orca:worktree-file-change', {
+      detail: {
+        runtimeEnvironmentId: 'env-1',
+        payload: {
+          worktreePath: '/repo',
+          events: [{ kind: 'delete', absolutePath: '/repo/out.o' }]
+        }
+      }
+    })
+  )
+  act(() => {
+    vi.advanceTimersByTime(600)
+  })
+}
+
 beforeEach(() => {
   state.walks = []
   state.runtimeConnection = 'connected'
@@ -112,25 +129,9 @@ describe('useFileExplorerFolderList', () => {
   it('finishes a running walk before one follow-up walk for changes that arrived', async () => {
     vi.useFakeTimers()
     const { result, unmount } = render({ rootPath: '/repo' })
-    const change = (): void => {
-      window.dispatchEvent(
-        new CustomEvent('orca:worktree-file-change', {
-          detail: {
-            runtimeEnvironmentId: 'env-1',
-            payload: {
-              worktreePath: '/repo',
-              events: [{ kind: 'delete', absolutePath: '/repo/out.o' }]
-            }
-          }
-        })
-      )
-      act(() => {
-        vi.advanceTimersByTime(600)
-      })
-    }
     try {
-      change()
-      change()
+      changeFolders()
+      changeFolders()
       expect(state.walks).toHaveLength(1)
 
       await act(async () => state.walks[0].resolve({ paths: ['empty'], truncated: false }))
@@ -142,6 +143,58 @@ describe('useFileExplorerFolderList', () => {
       expect(result.current).toMatchObject({ loading: false, paths: ['next'] })
     } finally {
       unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it('rests after one follow-up walk when changes keep arriving, then walks again', async () => {
+    vi.useFakeTimers()
+    const { result, unmount } = render({ rootPath: '/repo' })
+    const finishWalk = (index: number, path: string): Promise<void> =>
+      act(async () => state.walks[index].resolve({ paths: [path], truncated: false }))
+    try {
+      changeFolders()
+      await finishWalk(0, 'first')
+      expect(state.walks).toHaveLength(2)
+
+      changeFolders()
+      await finishWalk(1, 'second')
+      expect(state.walks).toHaveLength(2)
+      expect(result.current).toMatchObject({ loading: false, paths: ['second'] })
+
+      // Changes during the rest do not start a walk or delay the next one.
+      changeFolders()
+      changeFolders()
+      expect(state.walks).toHaveLength(2)
+      act(() => {
+        vi.advanceTimersByTime(FOLDER_WALK_COOLDOWN_MS - 1200)
+      })
+      expect(state.walks).toHaveLength(3)
+
+      await finishWalk(2, 'third')
+      act(() => {
+        vi.advanceTimersByTime(FOLDER_WALK_COOLDOWN_MS * 2)
+      })
+      expect(state.walks).toHaveLength(3)
+      expect(result.current).toMatchObject({ loading: false, paths: ['third'] })
+    } finally {
+      unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it('drops the pending walk when the search closes during the rest', async () => {
+    vi.useFakeTimers()
+    const { unmount } = render({ rootPath: '/repo' })
+    try {
+      for (const index of [0, 1]) {
+        changeFolders()
+        await act(async () => state.walks[index].resolve({ paths: [], truncated: false }))
+      }
+      unmount()
+      vi.advanceTimersByTime(FOLDER_WALK_COOLDOWN_MS * 2)
+      expect(state.walks).toHaveLength(2)
+    } finally {
       vi.useRealTimers()
     }
   })
