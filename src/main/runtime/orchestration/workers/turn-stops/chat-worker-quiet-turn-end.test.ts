@@ -79,7 +79,7 @@ afterEach(async () => {
   }
 })
 
-function openDispatch() {
+function openDispatch(waitingForMail = false) {
   const db = new OrchestrationDb(':memory:')
   disposals.push(() => db.close())
   const run = db.runs.createRun({
@@ -92,7 +92,7 @@ function openDispatch() {
     db.tasks.createTask({ spec: 'work', runId: run.id }).id,
     formatOrcaSessionAddress(SESSION)
   )
-  const deps = { getDb: () => db, notify: () => {}, isWaitingForMail: () => false }
+  const deps = { getDb: () => db, notify: () => {}, isWaitingForMail: () => waitingForMail }
   return { db, run, dispatch, deps }
 }
 
@@ -350,9 +350,9 @@ it('keeps a silent turn end inferred when the initial running-turn lookup finish
 })
 
 // #93246: a prompt left out waits unseen, since nothing raises it again.
-it('reports each open approval of a burst once, while a person is alerted once', async () => {
+it.each([false, true])('reports each approval of a burst once, mail wait %s', async (waiting) => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const { db, run, deps } = openDispatch()
+  const { db, run, deps } = openDispatch(waiting)
   const location = {
     executionHostId: 'local' as const,
     workspaceId: 'workspace',

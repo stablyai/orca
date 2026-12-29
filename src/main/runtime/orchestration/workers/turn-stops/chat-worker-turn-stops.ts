@@ -234,7 +234,8 @@ export function chatWorkerTurnStopReporter(
                   ...(payload ? { approval: payload } : {})
                 }
               },
-              deps
+              // A mail wait answers no approval, and a held one would be lost to the next prompt.
+              payload ? { ...deps, isWaitingForMail: () => false } : deps
             )
             if (payload) {
               approvals.track(stop.sessionId, payload.approvalId, dispatch.id)
