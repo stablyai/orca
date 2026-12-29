@@ -37,7 +37,7 @@ export type PtySpawnHostEnv = {
   baseEnv: Record<string, string> | undefined
   env: Record<string, string> | undefined
   selectedCodexHomePath: string | null
-  /** Decided with the home, so an account switch during the start cannot rename it. */
+  /** Owner of the selected home, decided with it so a switch during the start cannot rename it. */
   codexLaunchAccount: CodexPaneAccountRecord | null
   codexResumeHomeSelected: boolean
   skipCodexHomeEnv: boolean

@@ -100,13 +100,15 @@ afterEach(async () => {
 })
 
 it.each([
-  ['a window', 'acc-a'],
-  ['a window', null],
-  ['the runtime', 'acc-a'],
-  ['the runtime', null]
-])('records the account of the home %s start was given: %s', async (from, account) => {
-  select(account)
-  const args = { cols: 80, rows: 24, cwd: dir, worktreeId: `r1::${dir}` }
+  ['a window', 'acc-a', undefined, 'acc-a'],
+  ['a window', null, undefined, null],
+  ['a window', 'acc-a', ['CODEX_HOME', 'ORCA_CODEX_HOME'], null],
+  ['the runtime', 'acc-a', undefined, 'acc-a'],
+  ['the runtime', null, undefined, null],
+  ['the runtime', 'acc-a', ['CODEX_HOME', 'ORCA_CODEX_HOME'], null]
+])('%s start on %s without %s records %s', async (from, selected, envToDelete, account) => {
+  select(selected)
+  const args = { cols: 80, rows: 24, cwd: dir, worktreeId: `r1::${dir}`, envToDelete }
 
   const { id } =
     from === 'a window'

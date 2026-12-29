@@ -223,6 +223,7 @@ function commit(
       isDaemonHostSpawn: false,
       selectedCodexHomePath: null,
       codexLaunchAccount: null,
+      spawnOptions: {},
       codexSelectionTarget: { runtime: 'host' },
       codexHomeLaunchStartedAt: undefined,
       codexHomeLaunchStartedSequence: undefined,
