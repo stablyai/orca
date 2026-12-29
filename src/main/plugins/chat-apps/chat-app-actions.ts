@@ -132,11 +132,7 @@ export class ChatAppActions {
     const { account, connection } = live
     const isWanted = ({ names }: ChatAppDest) =>
       names.some((name) => name?.toLowerCase().includes(query.toLowerCase()) ?? false)
-    const said =
-      connection.can.includes('find') && query
-        ? await connection.find({ text: query, want: 'groups' }, signal)
-        : null
-    const byApp = said?.kind === 'done' ? (said.chats ?? []) : []
+    const byApp = await this.groupsOfApp(live, query, signal)
     const isByApp = new Set(byApp.map(({ id }) => this.deps.state.chatNow(account.id, id)))
     const groups = this.reach
       .groups(live, byApp)
@@ -151,6 +147,14 @@ export class ChatAppActions {
       )
     const { open } = await this.reach.open(groups.slice(0, MOST_GROUPS), whom, signal)
     return { open: [...people, ...open], isCut: groups.length > MOST_GROUPS }
+  }
+
+  private async groupsOfApp({ connection }: ChatAppLive, text: string, signal: AbortSignal) {
+    const said =
+      connection.can.includes('find') && text
+        ? await connection.find({ text, want: 'groups' }, signal)
+        : null
+    return said?.kind === 'done' ? (said.chats ?? []) : []
   }
 
   /** The chat of two with somebody, opened if the app can do that. */
@@ -191,7 +195,7 @@ export class ChatAppActions {
     if (place === null) {
       return fail('invalid_args', BAD_REF)
     }
-    const named = place ? this.atRef(lives, place) : this.byName(lives, written)
+    const named = place ? this.atRef(lives, place) : await this.byName(lives, written, signal)
     const { open, closed } = await this.reach.open(named, whom, signal)
     if (open.length > 1) {
       const list = open.slice(0, 8).map((each) => `  ${refOf(each)}  ${each.label}`)
@@ -238,16 +242,28 @@ export class ChatAppActions {
       : [this.reach.groupAt(live, chat)]
   }
 
-  private byName(lives: ChatAppLive[], written: string): ChatAppDest[] {
+  /** Only a name that Orca never heard is looked up in the apps. */
+  private async byName(
+    lives: ChatAppLive[],
+    written: string,
+    signal: AbortSignal
+  ): Promise<ChatAppDest[]> {
     const wanted = written.toLowerCase()
-    return lives
-      .flatMap((live): ChatAppDest[] => [...this.reach.people(live), ...this.reach.groups(live)])
-      .filter((each) =>
-        wanted === 'owner'
-          ? each.kind === 'person' && each.isOwner
-          : each.names.some((known) => known?.toLowerCase() === wanted)
+    const isNamed = ({ names }: ChatAppDest) => names.some((name) => name?.toLowerCase() === wanted)
+    const people = lives.flatMap((live) => this.reach.people(live))
+    if (wanted === 'owner') {
+      return people.filter(({ isOwner }) => isOwner)
+    }
+    const known = [...people, ...lives.flatMap((live) => this.reach.groups(live))].filter(isNamed)
+    if (known.length > 0) {
+      return known.slice(0, MOST_GROUPS)
+    }
+    const found = await Promise.all(
+      lives.map(async (live) =>
+        this.reach.groups(live, await this.groupsOfApp(live, written, signal))
       )
-      .slice(0, MOST_GROUPS)
+    )
+    return found.flat().filter(isNamed).slice(0, MOST_GROUPS)
   }
 
   private async directIn(

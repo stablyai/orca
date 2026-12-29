@@ -219,11 +219,8 @@ export class ChatAppStateStore {
 
   /** The kind of a chat never changes, so what it was first stays, whatever is said later. */
   isGroup(account: string, chat: ChatIncoming['chat']): boolean {
-    const { groups, directs, chatNames } = this.of(account)
-    if (chat.name && chatNames.get(chat.id) !== chat.name) {
-      keep(chatNames, chat.id, chat.name, MAX_CHATS)
-      this.file.changed()
-    }
+    const { groups, directs } = this.of(account)
+    this.called(account, chat)
     if (groups.has(chat.id) || directs.has(chat.id)) {
       return groups.has(chat.id)
     }
@@ -236,13 +233,28 @@ export class ChatAppStateStore {
     return isGroup
   }
 
+  /** Its name, also of a group that only a search brought. */
+  called(account: string, { id, name }: ChatIncoming['chat']): void {
+    const { chatNames } = this.of(account)
+    if (name && chatNames.get(id) !== name) {
+      keep(chatNames, id, name, MAX_CHATS)
+      this.file.changed()
+    }
+  }
+
+  group = (account: string, id: string): ChatIncoming['chat'] => ({
+    id,
+    kind: 'group',
+    name: this.accounts.get(account)?.chatNames.get(id)
+  })
+
   /** The groups that Orca had a message from, the newest first, under the ids of now. */
   groupsOf(account: string): ChatIncoming['chat'][] {
-    const { groups, chatNames } = this.accounts.get(account) ?? {}
+    const { groups } = this.accounts.get(account) ?? {}
     return [...(groups ?? [])]
       .toReversed()
       .filter((id) => this.chatNow(account, id) === id)
-      .map((id) => ({ id, kind: 'group', name: chatNames?.get(id) }))
+      .map((id) => this.group(account, id))
   }
 
   isDirect = (account: string, chat: string): boolean =>
