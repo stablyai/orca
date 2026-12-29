@@ -174,16 +174,24 @@ export function NativeChatPluginLink({
       .finally(() => setBusy(null))
   }
 
+  const openFailedMessage = t(
+    'components.native-chat.pluginLink.openFailed',
+    'Could not open {{text}}.',
+    { text }
+  )
+
   const run = (action: PluginChatLinkAction, event: React.MouseEvent<HTMLElement>): void => {
     if (action.kind === 'panel') {
       const plugin = usePluginPanelsStore
         .getState()
         .plugins.find((entry) => entry.pluginKey === pluginKey)
       const panel = plugin?.panels.find((entry) => entry.id === action.panel)
-      if (panel) {
-        appStoreActions.setRightSidebarTab(panel.tabKey)
-        appStoreActions.setRightSidebarOpen(true)
+      if (!panel) {
+        toast.error(openFailedMessage)
+        return
       }
+      appStoreActions.setRightSidebarTab(panel.tabKey)
+      appStoreActions.setRightSidebarOpen(true)
       return
     }
     if (action.kind === 'url') {
@@ -208,12 +216,9 @@ export function NativeChatPluginLink({
         }
       })
       .catch((error: unknown) =>
-        toast.error(
-          t('components.native-chat.pluginLink.openFailed', 'Could not open {{text}}.', { text }),
-          {
-            description: error instanceof Error ? error.message : undefined
-          }
-        )
+        toast.error(openFailedMessage, {
+          description: error instanceof Error ? error.message : undefined
+        })
       )
   }
 
