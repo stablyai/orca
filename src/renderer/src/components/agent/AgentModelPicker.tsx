@@ -16,7 +16,8 @@ import {
   AgentModelPickerSkeleton,
   type AgentModelPickerRow as Row
 } from './AgentModelPickerSection'
-import { AgentModelPickerSetup, AgentModelPickerSetupDock } from './AgentModelPickerSetup'
+import { AgentModelPickerSetup } from './AgentModelPickerSetup'
+import { AgentModelPickerSetupDock } from './AgentModelPickerSetupDock'
 import { AgentPickerRowIcon } from './AgentPickerRowIcon'
 import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup-beside'
 import { agentPickBlocked } from './AgentLaunchOpenIn'
@@ -375,7 +376,7 @@ export function AgentModelPicker({
       >
         <AgentModelPickerSetup
           draftScope={draftScope}
-          immediate={shown?.current || shown?.key === edited}
+          selected={shown?.current || shown?.key === edited}
           entry={shownEntry}
           draft={shownDraft}
           disabled={disabled}
@@ -487,7 +488,10 @@ export function AgentModelPicker({
         beside={beside}
         rootRef={root}
         anchorRef={shownRow}
-        anchorKey={shown ? `${searching ? 's' : 'h'}:${shown.key}` : undefined}
+        // Rows that load above the shown one move it, so its place counts too.
+        anchorKey={
+          shown ? `${searching ? 's' : 'h'}:${rows.indexOf(shown)}:${shown.key}` : undefined
+        }
         label={shown?.label}
         hasQuery={Boolean(query)}
         onClose={onClose}
