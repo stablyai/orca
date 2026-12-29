@@ -126,7 +126,7 @@ function useSendActions(
   only: readonly string[] | undefined
 ) {
   const t = useMobileTranslation()
-  // New Agent Session on a computer too old to start one from a phone says so as the shared line.
+  // New Agent Thread on a computer too old to start one from a phone says so as the shared line.
   const hostUpdateLine = useHostUpdateToast().message
   return useMemo<ActionSheetAction[]>(() => {
     const comments = only
@@ -150,7 +150,7 @@ function useSendActions(
       ...terminalActions,
       {
         id: 'newAgentSession',
-        label: t('components.diffReviewDrawers.newAgentSession', 'New Agent Session'),
+        label: t('components.diffReviewDrawers.newAgentSession', 'New Agent Thread'),
         icon: Plus,
         disabled: comments.length === 0 || controller.agentLaunchAvailability !== 'available',
         ...(controller.agentLaunchAvailability === 'update-required'

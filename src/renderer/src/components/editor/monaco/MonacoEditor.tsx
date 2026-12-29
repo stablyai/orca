@@ -4,6 +4,7 @@ import type { editor, IRange } from 'monaco-editor'
 import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store/index'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import '@/lib/editor/monaco/monaco-setup'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
@@ -118,6 +119,7 @@ export default function MonacoEditor({
   const scrollThrottleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const propsRef = useRef({ relativePath, language, onSave, onContentChange })
   const readOnlyRef = useRef(readOnly)
+  const readOnlyReason = useWorkspaceMemberReason(readOnly ? (worktreeId ?? null) : null)
   const contentSyncMode: MonacoContentSyncMode =
     readOnly && liveTail ? 'read-only-live-tail' : 'undoable'
   const contentSyncModeRef = useRef<MonacoContentSyncMode>(contentSyncMode)
@@ -191,6 +193,7 @@ export default function MonacoEditor({
     onContentChange
   })
   const annotations = useMonacoMarkdownAnnotations({
+    viewStateKey,
     mountedEditor,
     editorContainerRef,
     relativePath,
@@ -304,6 +307,7 @@ export default function MonacoEditor({
       target.line,
       target.column,
       revealMatchLength ?? 0,
+      reveal?.diskMatch,
       () => {
         reveal?.onApplied?.()
         // Why: a newer request may arrive during the editor-owned reveal frames.
@@ -344,6 +348,7 @@ export default function MonacoEditor({
       unicodeHighlight,
       tabSize: 2,
       readOnly,
+      readOnlyMessage: readOnlyReason ? { value: readOnlyReason } : undefined,
       linkedEditing: !readOnly,
       scrollbar: autoHeight
         ? {
@@ -365,6 +370,7 @@ export default function MonacoEditor({
       unicodeHighlight,
       minimapEnabled,
       readOnly,
+      readOnlyReason,
       selectionClipboard,
       typographyOptions
     ]

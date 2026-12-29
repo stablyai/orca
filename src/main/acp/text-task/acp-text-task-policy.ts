@@ -81,8 +81,9 @@ export async function cleanupAcpTextTaskProtocol(
 ): Promise<void> {
   try {
     await waitForPromiseWithSignal(work(), AbortSignal.timeout(2_000))
-  } catch (error) {
-    logger?.warn('Naming helper protocol cleanup failed', { scope: 'acp-text-task', error })
+  } catch {
+    // A closed connection's error carries the agent's stderr, so only the fixed line is logged.
+    logger?.warn('Naming helper protocol cleanup failed', { scope: 'acp-text-task' })
   }
 }
 
@@ -155,7 +156,8 @@ export async function removeAcpTextTaskDir(
   if (!cwd) {
     return
   }
-  await rm(cwd, { recursive: true, force: true }).catch((error) =>
-    logger?.warn('Naming helper files could not be removed', { scope: 'acp-text-task', error })
+  // The error names the temp path, so only the fixed line is logged.
+  await rm(cwd, { recursive: true, force: true }).catch(() =>
+    logger?.warn('Naming helper files could not be removed', { scope: 'acp-text-task' })
   )
 }

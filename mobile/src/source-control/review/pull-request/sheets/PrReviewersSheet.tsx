@@ -16,6 +16,7 @@ import {
   classifyConnection,
   verdictDisplayLabel
 } from '../../../../transport/connection/connection-health'
+import { isSessionErrorVerdict } from '../../../../session/session-connection-verdict'
 import { useReviewerPeople } from './use-reviewer-people'
 import { filterReviewerCandidates } from './reviewer-candidate-search'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
@@ -90,10 +91,12 @@ export function PrReviewersSheet({
   const error = client ? people.error : null
   const { hostConnection, connState } = tab
   const presentedConnState = useCalmConnectionState(connState, hostConnection.lastConnectedAt)
-  // Without candidates, an outage the calm presentation reveals explains the wait with the header's verdict.
+  const verdict = classifyConnection({ state: connState, ...hostConnection }, t)
+  const revealed = presentedConnState !== 'connected' || isSessionErrorVerdict(verdict)
+  // Without candidates, the header's verdict explains the wait, as soon as the header shows it.
   const connectionLabel =
-    !users && !error && connState !== 'connected' && presentedConnState !== 'connected'
-      ? verdictDisplayLabel(classifyConnection({ state: connState, ...hostConnection }, t), t)
+    !users && !error && connState !== 'connected' && revealed
+      ? verdictDisplayLabel(verdict, t)
       : null
 
   const rows = useMemo(

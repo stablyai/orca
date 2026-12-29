@@ -56,6 +56,8 @@ export type UseNativeChatComposerKeyDownArgs = {
   chordSteersHead?: boolean
   /** What the alternate chord does for a typed draft, when it differs from a plain send. */
   alternateSend?: NativeChatFollowUpBehavior | undefined
+  /** Set where the box is a page's, not a chat's: Escape goes to the page, and either send chord sends. */
+  onPageEscape?: () => void
   /** Shared hold tracker from the chord preview hook. */
   chordHold?: NativeChatSteerChordHold
   setActiveSuggestion: Dispatch<SetStateAction<number>>
@@ -83,6 +85,7 @@ export function useNativeChatComposerKeyDown({
   steerHead,
   chordSteersHead = false,
   alternateSend,
+  onPageEscape,
   chordHold,
   setActiveSuggestion,
   setDraft,
@@ -176,6 +179,11 @@ export function useNativeChatComposerKeyDown({
 
       if (event.key === 'Escape') {
         event.preventDefault()
+        // The editor claims every Escape for itself, so the page cannot see one it was not told of.
+        if (onPageEscape) {
+          onPageEscape()
+          return
+        }
         // With no picker open, Esc first drops a reply the message box holds, then interrupts.
         if (!cancelNativeChatReplyFrom(event.target)) {
           interrupt?.()
@@ -212,7 +220,7 @@ export function useNativeChatComposerKeyDown({
         if (event.repeat) {
           return
         }
-        if (enter === 'send') {
+        if (enter === 'send' || onPageEscape) {
           send()
         } else if (draft.trim() !== '' || hasAttachments) {
           // The other thing than the setting, for this one message.
@@ -275,6 +283,7 @@ export function useNativeChatComposerKeyDown({
       steerHead,
       chordSteersHead,
       alternateSend,
+      onPageEscape,
       chordHold,
       setActiveSuggestion,
       setCaret,
