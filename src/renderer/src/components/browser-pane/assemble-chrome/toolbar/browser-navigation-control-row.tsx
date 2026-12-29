@@ -17,6 +17,7 @@ export type BrowserNavigationControls = {
   reload: () => void
   navigate: (url: string) => void
   focusPage?: () => void
+  webviewRef?: React.RefObject<Electron.WebviewTag | null>
 }
 
 /** Share history/tool layout while the identity slot varies between editable URLs and read-only document paths. */
@@ -58,13 +59,28 @@ export function BrowserNavigationControlRow({
       className={`relative z-10 flex shrink-0 items-center gap-1 px-2 py-1 ${STRIP_TINTED_TOOLBAR_CLASS}`}
       {...(showTourAnchors ? { 'data-contextual-tour-target': 'browser-toolbar' } : {})}
     >
-      {/* As in Chrome, a click leaves the keyboard with the page; Space on a focused Back would go back again. */}
+      {/* As in Chrome, a mouse click leaves the keyboard with the page; Space on a focused Back would go back again. */}
       <span
         className="contents"
         onClick={(event) => {
-          // A click made with the keyboard has no detail and keeps its place in the toolbar.
-          if (event.detail > 0) {
-            controls.focusPage?.()
+          if (
+            !controls.focusPage ||
+            !('pointerType' in event.nativeEvent) ||
+            event.nativeEvent.pointerType !== 'mouse' ||
+            !(event.target instanceof Element)
+          ) {
+            return
+          }
+          const button = event.target.closest('button')
+          if (!button || !event.currentTarget.contains(button)) {
+            return
+          }
+          // Reload suppresses button focus. Only break the delayed blur of this page's guest.
+          if (document.activeElement === controls.webviewRef?.current) {
+            button.focus({ preventScroll: true })
+          }
+          if (document.activeElement === button) {
+            controls.focusPage()
           }
         }}
       >

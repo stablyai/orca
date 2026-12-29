@@ -177,6 +177,7 @@ export function BrowserPageToolbar({
         },
         reload: () => runReloadTrigger('button'),
         navigate: navigateToUrl,
+        webviewRef,
         focusPage: () => requestBrowserFocus({ pageId: browserPageId, target: 'webview' })
       }}
       addressSlot={

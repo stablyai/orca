@@ -105,6 +105,7 @@ export function ClientHostedBrowserPageToolbar({
             issueBrowserGuestNavigation(webviewRef.current, (webview) => webview.goForward()),
           reload: () => reload.runReloadTrigger('button'),
           navigate: navigateToUrl,
+          webviewRef,
           focusPage: () => requestBrowserFocus({ pageId: browserPageId, target: 'webview' })
         }}
         addressSlot={
