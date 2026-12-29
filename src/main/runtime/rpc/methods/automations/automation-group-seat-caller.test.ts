@@ -302,6 +302,27 @@ describe('group room seat automation caller authorization', () => {
     }
   )
 
+  it("refuses results into another chat's thread when it can't tell who asks", async () => {
+    const { create, createAutomation } = setup()
+    const response = await create(
+      {
+        bot: {
+          botId: BOT_B.id,
+          runsIn: 'chat',
+          chat: { sessionId: BOT_B_SIDE_THREAD },
+          resultsTo: 'thread'
+        },
+        callerSessionId: BOT_B_HOME
+      },
+      { caller: { kind: 'local-cli' } }
+    )
+    expect(response).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("is in that chat's thread") }
+    })
+    expect(createAutomation).not.toHaveBeenCalled()
+  })
+
   it.each(unauthorizedCallers)(
     'refuses automation.update retargeting into seat B from $label',
     async ({ callerSessionId, options }) => {
