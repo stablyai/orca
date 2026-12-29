@@ -887,7 +887,12 @@ export class TextureAtlas implements ITextureAtlas {
             this._tmpCtx.clip(clipRegion);
             this._tmpCtx.lineWidth = this._config.devicePixelRatio * 3;
             this._tmpCtx.strokeStyle = backgroundColor.css;
-            this._tmpCtx.strokeText(chars, padding, padding + this._config.deviceCharHeight, maxTextWidth);
+            // Orca: outline Indic phrases at their fitted positions, as they are filled below.
+            if (chWidth > 1 && CONTAINS_INDIC.test(chars)) {
+              this._drawIndicText(chars, chWidth * this._config.deviceCellWidth, padding, true);
+            } else {
+              this._tmpCtx.strokeText(chars, padding, padding + this._config.deviceCharHeight, maxTextWidth);
+            }
             this._tmpCtx.restore();
           }
         }
@@ -909,7 +914,7 @@ export class TextureAtlas implements ITextureAtlas {
     // Draw the character
     if (!customGlyph) {
       if (chWidth > 1 && CONTAINS_INDIC.test(chars)) {
-        this._fillIndicText(chars, chWidth * this._config.deviceCellWidth, padding);
+        this._drawIndicText(chars, chWidth * this._config.deviceCellWidth, padding, false);
       } else {
         this._tmpCtx.fillText(chars, padding, padding + this._config.deviceCharHeight, maxTextWidth);
       }
@@ -1122,12 +1127,19 @@ export class TextureAtlas implements ITextureAtlas {
   }
 
   // Orca: condense a joined Indic phrase wider than its cells; widen the spaces of a narrower one.
-  private _fillIndicText(text: string, cellsWidth: number, padding: number): void {
+  private _drawIndicText(text: string, cellsWidth: number, padding: number, stroke: boolean): void {
+    const draw = (part: string, x: number, y: number, maxWidth?: number): void => {
+      if (stroke) {
+        this._tmpCtx.strokeText(part, x, y, maxWidth);
+      } else {
+        this._tmpCtx.fillText(part, x, y, maxWidth);
+      }
+    };
     const y = padding + this._config.deviceCharHeight;
     const textWidth = this._tmpCtx.measureText(text).width;
     const words = text.split(' ');
     if (textWidth >= cellsWidth || words.length === 1) {
-      this._tmpCtx.fillText(text, padding, y, cellsWidth);
+      draw(text, padding, y, cellsWidth);
       return;
     }
     // At most half a cell per space, so words still read as one phrase; any rest stays at the end.
@@ -1136,7 +1148,7 @@ export class TextureAtlas implements ITextureAtlas {
     let x = padding;
     for (const word of words) {
       if (word) {
-        this._tmpCtx.fillText(word, x, y);
+        draw(word, x, y);
         x += this._tmpCtx.measureText(word).width;
       }
       x += spaceWidth;
