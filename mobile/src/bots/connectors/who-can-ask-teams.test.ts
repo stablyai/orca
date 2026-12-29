@@ -86,12 +86,15 @@ it('asks nobody on an older computer, or before the company has the assistant', 
   expect(ready?.search).not.toBeNull()
 })
 
-it('only lists who is already there while Teams is off for the account', () => {
-  const { lists } = listsOf(true, { on: false, state: 'review', listedIn: COMPANY })
-  expect(lists).toHaveLength(1)
-  expect(lists[0]).toMatchObject({ key: `teams:${COMPANY}`, search: null, notYet: '' })
-  expect(lists[0]).not.toHaveProperty('needsUpdate')
-})
+it.each(['installed', 'review'] as const)(
+  'only lists who is already there while Teams is off for the account: %s',
+  (state) => {
+    const { lists } = listsOf(true, { on: false, state, listedIn: COMPANY })
+    expect(lists).toHaveLength(1)
+    expect(lists[0]).toMatchObject({ key: `teams:${COMPANY}`, search: null, notYet: '' })
+    expect(lists[0]).not.toHaveProperty('needsUpdate')
+  }
+)
 
 it('tells two companies of one domain apart, in Connectors and where access is given', () => {
   const { bot, lists } = listsOf(true, { domain: 'harbor.example' })
