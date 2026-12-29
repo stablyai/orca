@@ -1,6 +1,6 @@
 {
- "name": "drop",
- "forced": false,
+ "name": "forcedold",
+ "forced": true,
  "modes": [
   "node-ab",
   "bun-ab",
@@ -12,32 +12,44 @@
   3,
   4
  ],
- "atOnce": 8,
- "floods": 120,
+ "atOnce": 12,
+ "floods": 45,
  "appRun": 52423472756,
  "serverRun": 52423472751,
  "arms": {
-  "old": {
+  "main": {
    "app": "main",
-   "server": "main"
+   "server": "mainslow"
   },
-  "new": {
-   "app": "main",
-   "server": "fix"
+  "oldapp": {
+   "app": "324",
+   "server": "fixslow"
+  },
+  "oldmain": {
+   "app": "324",
+   "server": "mainslow"
   }
  },
  "orders": [
   [
-   "old",
-   "new",
-   "new",
-   "old"
+   "main",
+   "oldapp",
+   "oldmain"
   ],
   [
-   "new",
-   "old",
-   "old",
-   "new"
+   "oldmain",
+   "oldapp",
+   "main"
+  ],
+  [
+   "oldapp",
+   "main",
+   "oldmain"
+  ],
+  [
+   "oldmain",
+   "main",
+   "oldapp"
   ]
  ]
 }

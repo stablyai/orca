@@ -40,6 +40,11 @@ for mode, want in SERVERS.items():
                     for k, v in zip(('floods with repeats', 'floods with missing lines', 'floods with changed lines'), (q[1] + w[6] + w[13], q[2] + w[7], q[3])):
                         c[k] += v > 0
                     c['floods with odd lines at the end'] += sum(q[1:4]) > 0
+                for x in n.get('found', []):
+                    print('  SELF-TEST', os.path.basename(p), os.path.basename(d), json.dumps(x)[:500])
+                    c['floods with repeats'] += x['r']['repeats'] > (x['check'] == 'repeats')
+                    c['floods with missing lines'] += x['r']['missing'] > (x['check'] == 'missing')
+                    c['floods with changed lines'] += x['r']['changed'] > 0
                 for q in n['pos']:
                     for k, v in zip(('pictures', 'blocks across a picture', 'blocks shown already', 'gaps in positions', 'blocks', 'joints read', '', '', 'joints after output that the app threw away', 'times the app threw held output away', 'crossings drawn', 'crossings already in a newer picture', 'crossings that the app threw away', 'joints where the app drew held output over a newer picture'), q):
                         c[k] += v

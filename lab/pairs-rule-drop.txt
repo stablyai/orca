@@ -106,3 +106,21 @@ ADDED 2026-12-29 02:28 UTC, by decision of the coordinator, before any counted r
 In part 2 the app is main's, which should have no such joint. Any there is counted as a repeat without asking for proof, and is shown.
 The first start of the counted part "forced" (run 52432566956) was cancelled minutes after it began and none of it was read: it kept no record of these joints, so condition 1 could not have been judged.
 It is started again in full with the same builds, sizes and limits; only the saving of that record is new.
+
+ADDED 2026-12-29 03:39 UTC, by decision of the coordinator. NO RESULT OF ANY COUNTED FLOOD HAD BEEN READ, in either part; only whether the sessions of the first part were complete.
+47 of its 48 were (run 52433348830). In forced-bun-ab-1 the oldapp session ended in the self-test of the line check, before its floods: besides the made-up repeat, the end marker stood twice in the
+history, with about 5,000 rows after the first copy. The self-test kept no positions, so the cause is not recorded.
+1. THIS CASE COUNTS as a repeat against the fix, "cause not recorded". So the limit "oldapp: 0 floods with repeats" is MISSED, whatever the rest shows.
+2. SELF-TEST. It now keeps the positions. If it finds more than its made-up fault, that is a finding: it counts in its arm, repeats by the same proof as in a flood, and the self-test runs again, twice at
+   most. A self-test that does not see its made-up fault is void as before.
+3. REPEATS THAT STILL STAND AT THE END OF A FLOOD go on the old app's own line only if that flood's record proves the very spot: the output that the app drew over a newer picture was sent once and in
+   order, and the number at which the second copy starts stands where that output starts (forced.py, proven_at_end(); room of 500 characters for prompt, marker and queries). Else, or without a record,
+   they count as repeats of the build under test. The same on main's server. In the first run a session kept the records of its first 12 such floods only; now all are kept.
+4. THE JOB forced-bun-ab-1 IS RUN AGAIN IN FULL ("forcedredo"), all four pairs, and only its new floods are used. The case of point 1 still counts.
+
+MERGE CRITERION, written at the same time and apart from this rule's verdict. v1.4.324 repeats lines by itself, so its limit of 0 can't answer whether to merge.
+a. Today's app and the natural floods: every limit met as written, no exceptions.
+b. The old app: nothing missing, no query lost, no crossing or gap sent by the fixed server (all 24 jobs). And in the 12 "forcedold" jobs all repeats together (proven, unproven, at the end of a flood, and in the
+   self-test) are in one flood on average not more with the fixed server (oldapp) than with main's (oldmain).
+c. If b comes out higher, but too rare to tell from chance, one larger run of the old app decides, with its size committed first. No other reruns. "Too rare to tell" = the lower end of the one-sided 95% interval of
+   the mean difference over the jobs is not above 0. If it is above 0, b is not met.

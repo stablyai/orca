@@ -1193,15 +1193,24 @@ if (MODE.endsWith('-ab')) {
     if (FORCED) execFileSync('docker', ['cp', 'ask.py', 'h1:/usr/local/bin/ask.py'])
     {
       // The checks themselves: a host program repeats eleven numbers, then leaves nine out.
+      // More than the made-up fault is a finding: its record is kept, it counts, and the check is tried again, twice at most.
       n.checks = {}
+      n.found = []
       for (const [k, from] of [['repeats', 999490], ['missing', 999510]]) {
-        const id = `c${k}${Date.now().toString(36)}`
-        await ui.type(`seq 1 999500; seq ${from} 1000000; echo done-${id}-$((40+2))`)
-        await ui.see(new RegExp(`done-${id}-42`), 25000)
-        await sleep(600)
-        const r = await p().evaluate((id) => __meter.lines(id), id)
-        n.checks[k] = r
-        must(r[k] === 1 && r.repeats + r.missing + r.changed === 1, `the line check: ${JSON.stringify(r)}`)
+        for (let tries = 0; ; tries++) {
+          const id = `c${k}${Date.now().toString(36)}`
+          await p().evaluate(() => { __meter.at.log.length = 0 })
+          await ui.type(`seq 1 999500; seq ${from} 1000000; echo done-${id}-$((40+2))`)
+          await ui.see(new RegExp(`done-${id}-42`), 25000)
+          await sleep(600)
+          const r = await p().evaluate((id) => __meter.lines(id), id)
+          n.checks[k] = r
+          const all = r.repeats + r.missing + r.changed
+          if (r[k] === 1 && all === 1) break
+          must(r[k] >= 1 && tries < 2, `the line check: ${JSON.stringify(r)}`)
+          n.found.push({ check: k, tries, r })
+          fs.writeFileSync(`${OUT}/check-${k}-${tries}.json`, JSON.stringify({ id, r, log: await p().evaluate(() => __meter.at.log) }))
+        }
       }
     }
     n.starts = []
@@ -1242,7 +1251,7 @@ if (MODE.endsWith('-ab')) {
         if (!(froze || wrong) && count(r)) await sleep(5000)
         const later = await p().evaluate((id) => __meter.lines(id), id)
         n.odd.push({ at: i, ask, r, pos: n.pos.at(-1), later: froze || wrong ? null : { repeats: later.repeats, missing: later.missing, changed: later.changed } })
-        if (n.odd.length <= 12) fs.writeFileSync(`${OUT}/odd-${i}.json`, JSON.stringify({ id, r, later, log }))
+        fs.writeFileSync(`${OUT}/odd-${i}.json`, JSON.stringify({ id, r, later, log }))
       }
       if (!froze) n.ms.push(ms)
       if (froze || wrong) {
