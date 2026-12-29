@@ -171,6 +171,10 @@ function compareNumericColumn(
   }
 }
 
+function foldCsvFilterText(text: string): string {
+  return foldSearchText(text.normalize('NFC'))
+}
+
 export function csvInspectionRows(
   rows: readonly string[][],
   filter: string,
@@ -181,10 +185,10 @@ export function csvInspectionRows(
   if (!filter && !sort) {
     return null
   }
-  const query = foldSearchText(filter)
+  const query = foldCsvFilterText(filter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
-    if (!query || rows[row]!.some((cell) => foldSearchText(cell).includes(query))) {
+    if (!query || rows[row]!.some((cell) => foldCsvFilterText(cell).includes(query))) {
       result.push(row)
     }
   }
