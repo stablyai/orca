@@ -208,7 +208,11 @@ export function useMobileSourceControlNextStep({
         provider,
         pr,
         prDetails: readyPr?.details ?? null,
-        createBlocked: reviewAbsent && createPrAction.visible && Boolean(createPrAction.hint),
+        createBlocked:
+          status?.head !== '(initial)' &&
+          reviewAbsent &&
+          createPrAction.visible &&
+          Boolean(createPrAction.hint),
         agentName,
         t,
         busy: {

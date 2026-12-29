@@ -17,7 +17,7 @@ const grid = { cols: 80, rows: 24 }
 
 class SurvivorRuntime extends OrcaRuntimeService {
   recordSurvivor(): string {
-    this.setPtyController({
+    this.parts.ptyHost.setPtyController({
       write: () => false,
       kill: () => false,
       getForegroundProcess: async () => null,
