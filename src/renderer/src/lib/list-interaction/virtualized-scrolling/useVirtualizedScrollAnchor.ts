@@ -46,7 +46,7 @@ type UseVirtualizedScrollAnchorOptions<
   rekeyedRowKeys?: ReadonlyMap<string, string>
   // Reuse a caller’s stable key/index map to avoid rebuilding it; it must agree with getRowKey over rows.
   rowIndexByKey?: ReadonlyMap<string, number>
-  // Disable when the virtualizer already starts at the saved offset (initialOffset).
+  // Constant per list. Disable when the virtualizer already starts at the saved offset (initialOffset).
   restoreOffsetOnAttach?: boolean
   // Restore on structural signal changes or pending convergence; measurement churn belongs to the virtualizer.
   restoreSignal?: string
@@ -160,8 +160,6 @@ export function useVirtualizedScrollAnchor<
   recordAnchorOnCleanupRef.current = recordAnchorOnCleanup
   const recordAnchorOnScrollRef = useRef(recordAnchorOnScroll)
   recordAnchorOnScrollRef.current = recordAnchorOnScroll
-  const restoreOffsetOnAttachRef = useRef(restoreOffsetOnAttach)
-  restoreOffsetOnAttachRef.current = restoreOffsetOnAttach
   const programmaticScrollMarksRef = useRef(programmaticScrollMarks)
   programmaticScrollMarksRef.current = programmaticScrollMarks
   const prevRestoreSignalRef = useRef<string | undefined>(undefined)
@@ -222,7 +220,7 @@ export function useVirtualizedScrollAnchor<
         recordVirtualScrollAnchorRef.current(scrollTop)
         scheduleRecordAnchor()
       },
-      targetOffset: restoreOffsetOnAttachRef.current ? scrollOffsetRef.current : 0,
+      targetOffset: restoreOffsetOnAttach ? scrollOffsetRef.current : 0,
       scrollOffsetRef
     })
     const recordRequestedAnchor = (event: Event): void => {
@@ -258,8 +256,8 @@ export function useVirtualizedScrollAnchor<
       el.removeEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, recordRequestedAnchor)
       el.removeEventListener('scroll', onScroll)
     }
-    // Otherwise only stable refs: cleanup on every row change would overwrite the pre-delete anchor.
-  }, [anchorRef, hasRows, scrollElementRef, scrollOffsetRef])
+    // Otherwise only stable values: cleanup on every row change would overwrite the pre-delete anchor.
+  }, [anchorRef, hasRows, restoreOffsetOnAttach, scrollElementRef, scrollOffsetRef])
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current
