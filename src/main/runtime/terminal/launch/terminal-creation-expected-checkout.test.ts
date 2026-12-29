@@ -4,6 +4,8 @@ import { dispatchPtySpawn } from '../../../ipc/pty/spawn/spawn-dispatch'
 import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { ProjectTerminalSpawnAdmission } from '../stop/project-terminal-spawn-admission'
 import { WorktreeTerminalLeases } from '../stop/worktree-terminal-leases'
+import { resolveSshWorktreeIdFallback } from '../../workspaces/catalog/resolved-worktree-row'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { TerminalCreationHost, TerminalCreationStarts } from './terminal-creation-contract'
 
 function makeSyntheticHarness(args: {
@@ -612,5 +614,155 @@ describe('TerminalCreation late checkout identity enforcement (#89648)', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
     await dispatchPtySpawn(makeLegacyAdapter(origCreatedAt) as never)
     expect(providerSpawn).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses legacy SSH fallback row lacking instanceId when current host metadata already swapped to a new instance', async () => {
+    const worktreeId = 'repo-1::/synthetic/wt-ssh-fallback'
+    const hostId = 'ssh:ssh-synthetic-conn'
+    const origCreatedAt = Date.parse('2026-12-28T11:55:00.000Z')
+    let currentMetaInstanceId: string | undefined = 'inst-ssh-orig'
+    const leases = new WorktreeTerminalLeases(() => {})
+    const store = {
+      getRepos: () => [
+        { id: 'repo-1', path: '/synthetic/repo', connectionId: 'ssh-synthetic-conn' }
+      ],
+      getWorktreeMeta: () => ({
+        displayName: 'wt',
+        comment: '',
+        linkedIssue: null,
+        linkedPR: null,
+        linkedLinearIssue: null,
+        isArchived: false,
+        isUnread: false,
+        sortOrder: 0,
+        lastActivityAt: origCreatedAt,
+        createdAt: origCreatedAt
+      }),
+      peekWorktreeMetaForHost: (id: string, targetHostId: string) =>
+        id === worktreeId && targetHostId === hostId
+          ? currentMetaInstanceId !== undefined
+            ? { instanceId: currentMetaInstanceId }
+            : {}
+          : undefined
+    }
+    const admission = new ProjectTerminalSpawnAdmission(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store covers repo ownership and read-only metadata lookup.
+      () => store as never,
+      leases
+    )
+    const providerSpawn = vi.fn(async () => ({ id: 'pty-ssh-1', incarnationId: 'inc-ssh-1' }))
+    const adapter = {
+      state: {
+        spawnOptions: { cwd: '/synthetic/wt-ssh-fallback' },
+        cwd: '/synthetic/wt-ssh-fallback',
+        provider: { spawn: vi.fn(async () => providerSpawn()) },
+        result: { id: '' },
+        releaseWorktreeSpawn: undefined,
+        preAdoptedStablePane: null,
+        stablePaneOwner: null,
+        stablePaneBindingPersisted: false,
+        pendingRegistrationPtyId: null,
+        pendingRegistrationClaim: undefined,
+        rejectedRegistrationCandidate: null,
+        provedSnapshotSeq: undefined,
+        preparedProvisionalExecutionContext: false,
+        paneSpawnReservationKey: null,
+        paneSpawnReservation: null,
+        finishTerminalInstall: () => {},
+        effectiveSessionAppId: undefined,
+        isDaemonHostSpawn: false,
+        expectedWslDistro: null,
+        isClaudeLaunch: false,
+        provisionalPtySize: undefined,
+        ownsNewIncarnation: false,
+        resumeAdmission: null,
+        codexHomeLaunchStartedAt: undefined,
+        codexHomeLaunchStartedSequence: undefined,
+        reattachedCodexHomeRoutes: new Map(),
+        deps: {
+          store,
+          trustedTerminalHandleEnv: new Set<string>(),
+          runtime: {
+            parts: {
+              ptyHost: {
+                acquireWorktreeTerminalSpawn: (
+                  target: Parameters<ProjectTerminalSpawnAdmission['acquire']>[0],
+                  leaseOpts: Parameters<ProjectTerminalSpawnAdmission['acquire']>[1]
+                ) => admission.acquire(target, leaseOpts),
+                ptyExecutionContexts: { prepare: () => false },
+                ptyRegistrationClaims: { narrow: () => true }
+              },
+              catalog: {
+                showManagedTerminalWorkspace: async (
+                  _selector: string,
+                  requiredHostId?: ExecutionHostId
+                ) => {
+                  // Simulate SSH listing empty: without requiredHostId, resolveSshWorktreeIdFallback returns a stale row without instanceId.
+                  const [fallback] = resolveSshWorktreeIdFallback(
+                    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store satisfies resolveSshWorktreeIdFallback.
+                    store as never,
+                    worktreeId,
+                    requiredHostId
+                  )
+                  // Before await resolves, current execution-host metadata swaps to a replacement instance (12:00:03).
+                  currentMetaInstanceId = 'inst-ssh-new-120003'
+                  return fallback ?? null
+                }
+              },
+              window: { windowOwnership: undefined },
+              registry: {
+                beginPtyRegistration: () => undefined,
+                cancelPendingPtyRegistration: () => {},
+                assertPtyRegistrationAllowed: () => {}
+              },
+              output: { getPtyOutputSequence: () => 0 },
+              screens: {
+                resolveProviderSnapshotSequence: () => undefined,
+                synchronizePtyOutputSequenceFromProvider: () => null
+              },
+              launches: { getTerminalLaunchResult: () => ({}) },
+              resume: { agentSessionResumeClaims: undefined }
+            }
+          }
+        },
+        args: {
+          worktreeId,
+          connectionId: 'ssh-synthetic-conn',
+          expectedCheckout: {
+            recordedInstanceId: null,
+            recordedCreatedAt: '2026-12-28 12:00:00'
+          }
+        }
+      },
+      prepare: async () => {},
+      commit: async () => ({ kind: 'fresh' }),
+      facts: () => ({ sessionId: undefined, paneKey: null })
+    }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
+    await expect(dispatchPtySpawn(adapter as never)).rejects.toThrow('checkout_identity_changed')
+    expect(providerSpawn).not.toHaveBeenCalled()
+
+    // Even if a caller directly returns a fallback row lacking instanceId (ignoring requiredHostId), admission must refuse.
+    adapter.state.deps.runtime.parts.catalog.showManagedTerminalWorkspace = async () => {
+      const [fallback] = resolveSshWorktreeIdFallback(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store satisfies resolveSshWorktreeIdFallback.
+        store as never,
+        worktreeId,
+        undefined
+      )
+      currentMetaInstanceId = 'inst-ssh-new-120003'
+      return fallback ?? null
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
+    await expect(dispatchPtySpawn(adapter as never)).rejects.toThrow('checkout_identity_changed')
+    expect(providerSpawn).not.toHaveBeenCalled()
+
+    // Ordinary open without expectedCheckout still spawns once.
+    const ordinary = makeSyntheticHarness({ initialInstanceId: 'inst-original' })
+    const ordinaryCreated = await ordinary.creation.create(`id:${ordinary.worktreeId}`)
+    expect(ordinaryCreated.ptyId).toBe('pty-synthetic-1')
+    expect(ordinary.panePublications).toHaveLength(1)
+    expect(ordinary.providerSpawns).toHaveLength(1)
   })
 })

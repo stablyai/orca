@@ -31,7 +31,7 @@ export async function dispatchPtySpawn<State extends PtySpawnOperationState>(
               resolveExpectedCheckoutWorkspace: () =>
                 spawnTarget
                   ? runtime.parts.catalog
-                      .showManagedTerminalWorkspace(`id:${spawnTarget.id}`)
+                      .showManagedTerminalWorkspace(`id:${spawnTarget.id}`, spawnTarget.hostId)
                       .catch(() => null)
                   : Promise.resolve(null),
               onExpectedCheckoutConfirmed: (instanceId) => {
