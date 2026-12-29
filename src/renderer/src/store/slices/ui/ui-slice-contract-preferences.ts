@@ -306,6 +306,8 @@ export type UISlicePersistence = {
   setBrowserDefaultSearchEngine: (engine: 'google' | 'duckduckgo' | 'bing' | 'kagi' | null) => void
   browserDefaultZoomLevel: number
   setBrowserDefaultZoomLevel: (level: number) => void
+  browserAlwaysShowFullUrl: boolean
+  setBrowserAlwaysShowFullUrl: (value: boolean) => void
   browserKagiSessionLink: string | null
   setBrowserKagiSessionLink: (link: string | null) => void
   browserDevToolsDock: BrowserDevToolsDockLayout
