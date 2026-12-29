@@ -391,7 +391,7 @@ export function AgentCatalogRow({
               <p className="mt-2 text-[11px] text-muted-foreground">
                 {t(
                   'auto.components.settings.AgentsPane.f9f127d664',
-                  'Override the binary path or name, and edit the default launch arguments or environment for this agent.'
+                  'Override the binary path or name, and edit the default launch arguments or environment variables for this agent.'
                 )}
               </p>
             </div>
