@@ -3209,10 +3209,13 @@
       "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
       "retry": "Try again",
       "unlinkTitle": "Unlink {{name}} on {{service}}?",
+      "unlinkNoteTeams": "Bots shared with you won’t know it’s you there, and your own bots there stop answering until you sign in to Microsoft again.",
       "unlinkNoteWorkspace": "Bots shared with you won’t know it’s you in that workspace.",
       "unlinkNote": "Bots shared with you won’t know it’s you on {{service}}.",
       "slackOff": "Linking Slack isn’t available yet.",
-      "unlinkTitleIn": "Unlink {{name}} in {{workspace}}?"
+      "unlinkTitleIn": "Unlink {{name}} in {{workspace}}?",
+      "unlinkTitleService": "Unlink {{service}}?",
+      "linkedOn": "Linked {{date}}"
     },
     "integrations": {
       "gitea": {
@@ -5007,7 +5010,8 @@
           "branch": "was {{branch}}",
           "mr": "was MR !{{number}}",
           "pr": "was PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "The setup script or its run setting was changed elsewhere. Check it, then create again."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Failed to upload dropped files.",
@@ -31052,6 +31056,8 @@
     "contactBot": "Bot",
     "reasoning": "Reasoning",
     "openInTerminal": "Open in terminal",
+    "commandNotRunnable": "Command can’t run",
+    "otherAgents": "Other agents",
     "terminalIgnoresModel": "{{agent}} uses its own model in the terminal. Your pick applies to chats.",
     "bots": "Bots",
     "models": "Models",

@@ -162,6 +162,9 @@ export const BOT_LARK_METHODS = [
         if (!LARK_APP_ID_PATTERN.test(params.appId)) {
           return ok({ status: 'auth_error', error: 'invalid_credentials' })
         }
+        // Stops it before the secret is saved, as a cancelled scan: past that, linking has to finish.
+        const ended = new AbortController()
+        endSignInWithAccess(ctx, () => ended.abort(new Error('denied')))
         try {
           const res = await saveAndConnectLarkApp(
             host,
@@ -176,7 +179,8 @@ export const BOT_LARK_METHODS = [
                   }
                 : {})
             },
-            recovery
+            recovery,
+            ended.signal
           )
           if (res.status === 'auth_error') {
             return ok(res)

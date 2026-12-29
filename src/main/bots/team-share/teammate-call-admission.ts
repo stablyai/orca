@@ -33,6 +33,8 @@ import {
   refuseBotShareCall,
   type BotShareRefusal
 } from '../../runtime/rpc/dispatch/bot-share-call-admission'
+import { SHARE_BY_BOT_FOLDER } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { namesHome } from './bot-share-folder'
 import { actingShareScopeOf } from './teammate-view-caller'
@@ -220,15 +222,71 @@ const MEMBERS_OWN_CHAT: ReadonlySet<string> = new Set([
   'agentSession.conversationCommand',
   'agentSession.rename',
   'agentSession.delete',
-  'agentSession.rewind'
+  'agentSession.rewind',
+  'agentSession.setOption',
+  'agentSession.setTargetSelection',
+  'agentSession.queuedMessageUpdate',
+  'agentSession.queuedMessageEditHold',
+  'agentSession.queuedMessageMove',
+  'agentSession.queuedMessageDelete'
 ])
 
-/** A Member rewinds the talk, never the files it changed. */
-const restoresFiles = (params: unknown): boolean =>
-  typeof params === 'object' &&
-  params !== null &&
-  'restoreFiles' in params &&
-  params.restoreFiles === true
+/** In a Member's own workspace only, like every write of a tab list. */
+const MEMBERS_OWN_WORKSPACE: ReadonlySet<string> = new Set([
+  'session.tabs.close',
+  'agentSession.reveal',
+  'bots.chat.open',
+  'bots.chat.reset',
+  'bots.session.start'
+])
+
+/** Not for a teammate who only chats, so their `share` refuses them; a Member's are kept to the Home. */
+const MEMBERS_FOLDER_READS: ReadonlySet<string> = new Set([
+  'files.listAll',
+  'files.listMarkdownDocuments',
+  'files.pathsExist',
+  'files.search'
+])
+
+const MemberParams = lazyZodSchema(() =>
+  z.looseObject({
+    key: z.unknown().optional(),
+    restoreFiles: z.unknown().optional(),
+    person: z.unknown().optional(),
+    targetSelection: z.looseObject({ permissionMode: z.unknown().optional() }).nullish()
+  })
+)
+
+/** Why a Member may not make this marked call, by what it names; the chats and Home come after. */
+function onlyAnAdminMay(
+  context: RpcContext,
+  scope: BotShareCallerScope,
+  { method: { name }, params }: Admitted,
+  chats: readonly string[]
+): boolean {
+  const named = MemberParams.safeParse(params ?? {}).data
+  if (!named) {
+    return true
+  }
+  const elsewhere =
+    scope.viewedBy !== undefined || scope.viewsOwnerList === true || named.person !== undefined
+  if (elsewhere && (MEMBERS_OWN_WORKSPACE.has(name) || writesNamedTabList(name))) {
+    return true
+  }
+  // The talk is theirs to take back or steer, never the files it changed or what it may do unasked.
+  const pick = named.targetSelection
+  if (
+    named.restoreFiles === true ||
+    named.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID ||
+    pick?.permissionMode !== undefined
+  ) {
+    return true
+  }
+  const caller = actingShareScopeOf(scope)
+  const own = (sessionId: string) =>
+    caller !== null && isWorkOf(workPersonOfSession(context.runtime, sessionId), caller)
+  return (MEMBERS_OWN_CHAT.has(name) || Boolean(pick)) && !chats.every(own)
+}
 
 async function namesItemOf(context: RpcContext, botId: string, params: unknown): Promise<boolean> {
   const { item } = NamedItem.safeParse(params).data ?? {}
@@ -246,22 +304,15 @@ async function holdMemberCall(
   scope: BotShareCallerScope,
   { method, params }: Admitted
 ): Promise<{ params: unknown } | { refusal: BotShareRefusal }> {
-  // Someone else's Home and tabs are theirs to start over, close and arrange.
-  const views = scope.viewedBy !== undefined || scope.viewsOwnerList === true
-  if (
-    views &&
-    (writesNamedTabList(method.name) ||
-      method.name === 'session.tabs.close' ||
-      method.name === 'bots.chat.reset')
-  ) {
+  const chats = chatsNamed(params)
+  if (onlyAnAdminMay(context, scope, { method, params }, chats)) {
     return { refusal: 'member_refused' }
   }
-  const chats = chatsNamed(params)
+  const share = MEMBERS_FOLDER_READS.has(method.name) ? SHARE_BY_BOT_FOLDER : method.share
   // A chat's method may name the agent's Home or an item instead, before there is a chat.
-  const beforeChat =
-    method.share !== 'not-shared' && method.share.kind === 'chat' && chats.length === 0
-  if (method.share !== 'not-shared' && !beforeChat) {
-    return admitBotShareCall(context.runtime, scope, method.share, params)
+  const beforeChat = share !== 'not-shared' && share.kind === 'chat' && chats.length === 0
+  if (share !== 'not-shared' && !beforeChat) {
+    return admitBotShareCall(context.runtime, scope, share, params)
   }
   if (teammateMethodClass(method.name) !== 'scoped') {
     return { params }
@@ -284,17 +335,10 @@ async function holdMemberCall(
       return { refusal }
     }
   }
-  if (MEMBERS_OWN_CHAT.has(method.name)) {
-    const caller = actingShareScopeOf(scope)
-    const own = (sessionId: string) =>
-      caller !== null && isWorkOf(workPersonOfSession(context.runtime, sessionId), caller)
-    if (restoresFiles(params) || !chats.every(own)) {
-      return { refusal: 'member_refused' }
-    }
-  }
   return named === 'none' && chats.length === 0 ? { refusal: 'member_refused' } : { params }
 }
 
+/** A teammate's call, either tier. */
 export async function admitTeammateCall<A extends Admitted>(
   context: RpcContext,
   scope: BotShareCallerScope,
@@ -306,6 +350,10 @@ export async function admitTeammateCall<A extends Admitted>(
   }
   const admitted = { ...call, params: held.params }
   const { method, params } = admitted
+  if (!scope.workspaceTier) {
+    const answer = await admitBotShareCall(context.runtime, scope, method.share, params)
+    return 'refusal' in answer ? answer : { ...admitted, params: answer.params }
+  }
   // The shared agent itself, its views, and the caller's own connection: as for any teammate.
   if (method.share !== 'not-shared' && ['bot', 'scoped', 'self'].includes(method.share.kind)) {
     const answer = await admitBotShareCall(context.runtime, scope, method.share, params)
