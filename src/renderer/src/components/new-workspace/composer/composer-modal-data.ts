@@ -35,6 +35,7 @@ export type ComposerAgentPick = {
 }
 
 export type ComposerModalData = {
+  restoreBrowserFocus?: boolean
   recovery?: ComposerAgentPick & { note: string }
   directSetup?: DirectWorkItemSetupRequest
   initialNote?: string

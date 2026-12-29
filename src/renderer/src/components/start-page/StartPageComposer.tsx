@@ -282,7 +282,7 @@ export function StartPageComposer({
       <ComposerAgentPicker
         {...props}
         onPicked={focusOpenStartPage}
-        inline="chip"
+        chip
         disabled={uploading}
         modelPill={modelPill}
         stepEffortRef={stepEffortRef}
