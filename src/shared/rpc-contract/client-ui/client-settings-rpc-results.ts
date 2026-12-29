@@ -46,6 +46,7 @@ export type ClientReadableSettingKey =
   | 'sourceControlGroupOrder'
   | 'sourceControlCompareAgainstUpstream'
   | 'prAutoRefresh'
+  | 'jiraIssueKeyCasing'
   | 'diffShowWhitespace'
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'

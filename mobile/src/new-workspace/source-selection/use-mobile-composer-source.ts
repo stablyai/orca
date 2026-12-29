@@ -29,6 +29,7 @@ import type {
   SmartNameSelection
 } from './mobile-composer-source-types'
 import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '../../../../src/shared/new-workspace/workspace-source'
+import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { getBaseResolveError } from './composer-source-copy'
 import { useComposerSourceState, type ComposerSourceState } from './use-composer-source-state'
 
@@ -37,11 +38,19 @@ export type UseMobileComposerSourceArgs = {
   client: RpcClient | null
   selectedRepoId: string | null
   worktreeBranches?: readonly string[]
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
   onError?: (message: string) => void
 }
 
 export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
-  const { initial, client, selectedRepoId, worktreeBranches = [], onError } = args
+  const {
+    initial,
+    client,
+    selectedRepoId,
+    worktreeBranches = [],
+    jiraIssueKeyCasing,
+    onError
+  } = args
   const {
     linkedWorkItem,
     setLinkedWorkItem,
@@ -208,10 +217,10 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
     (issue: JiraIssue) =>
       selectIdentifiedIssue({
         linked: buildJiraLinkedWorkItem(issue),
-        suggested: resolveJiraAutoName(issue),
+        suggested: resolveJiraAutoName(issue, jiraIssueKeyCasing),
         identifier: issue.key
       }),
-    [selectIdentifiedIssue]
+    [jiraIssueKeyCasing, selectIdentifiedIssue]
   )
 
   const handleSmartBranchSelect = useCallback(

@@ -59,6 +59,11 @@ const CLIENT_READABLE_SETTINGS = {
   sourceControlGroupOrder: { read: normalizeSourceControlGroupOrder },
   sourceControlCompareAgainstUpstream: OFF_UNLESS_ON,
   prAutoRefresh: { read: normalizePRAutoRefreshCadence },
+  // Phones name a workspace made from a Jira issue the way this desktop does.
+  jiraIssueKeyCasing: {
+    read: (saved) => (saved === 'preserve' ? 'preserve' : 'lowercase'),
+    leftOutOfUpdateReply: true
+  },
   diffShowWhitespace: OFF_UNLESS_ON,
   // Paired clients render the same + menu customization they can edit.
   newTabMenuLayout: { read: normalizeNewTabMenuLayout },
