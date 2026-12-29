@@ -21,9 +21,6 @@ async function findExistingCheckoutsOnHost(
   if (!target) {
     return []
   }
-  if (target.kind === 'local') {
-    return window.api.projects.findExistingCheckouts(args)
-  }
   const result = await callRuntimeRpc(
     target,
     'projectHostSetup.findExistingCheckouts',
