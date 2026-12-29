@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { TeamRole } from '#shared/bots/sharing/bot-share-role'
 import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { BotShareRoles } from '../../../../../bots/team-share/bot-share-roles'
@@ -66,13 +67,17 @@ let folder = ''
 let run: (method: string, sessionId?: string) => Promise<string>
 let refusedAutomation: (method: string, sessionId: string, params: object) => Promise<boolean>
 let saved: object
-let save: BotShareRoles['save']
+let saveTeam: (roles: Record<string, TeamRole>) => Promise<void>
 let shares: BotShare[]
 
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'orca-member-turn-'))
   const { db, runtime } = setupBotMail(h)
-  shares = [share('lea', 'Lea'), share('ben', 'Ben'), share('ana', 'Ana')]
+  shares = [
+    { ...share('lea', 'Lea'), shareId: 'team-t1-lea' },
+    share('ben', 'Ben'),
+    share('ana', 'Ana')
+  ]
   const list = () => [makeTestBot({ id: 'ranger', name: 'Scout', shares })]
   vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(list)
   const roles = new BotShareRoles({
@@ -81,11 +86,28 @@ beforeEach(async () => {
     changed: () => {}
   })
   Object.assign(runtime.parts.bots.records, { shareRoles: roles })
-  save = roles.save.bind(roles)
-  await save({
-    'share-lea': { from: 'team', orgId: 'acme', role: 'member' },
-    'share-ben': { from: 'team', orgId: 'acme', role: 'admin' }
-  })
+  saveTeam = (people) =>
+    roles.saveTeams(
+      new Map([
+        [
+          'ranger',
+          {
+            key: 't1',
+            orgId: 'acme',
+            teamName: 'Acme',
+            ownerId: 'maya',
+            readAt: Date.now(),
+            people: Object.entries(people).map(([id, role]) => ({
+              accountId: id,
+              name: id === 'ben' ? 'Ben' : 'Lea',
+              email: `${id}@example.invalid`,
+              role
+            }))
+          }
+        ]
+      ])
+    )
+  await saveTeam({ lea: 'member', ben: 'admin' })
   db.botConversationActsFor.recordBotConversationActsFor(RANGER_CHAT, { actsFor: leasChat })
   db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
     actsFor: [{ kind: 'owner' }]
@@ -175,10 +197,10 @@ it.each<[string, Record<string, unknown>[], refused: boolean, chat?: string]>([
 
 it('reads the role as it is when the command runs', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('ben'))]
-  await save({ 'share-ben': { from: 'team', orgId: 'acme', role: 'member' } })
+  await saveTeam({ lea: 'member', ben: 'member' })
   expect(await run('bots.memory.forget')).toMatch(/^forbidden/)
   journals[RANGER_CHAT] = [message('m2', typed('lea'))]
-  shares = shares.filter((entry) => entry.shareId !== 'share-lea')
+  shares = shares.filter((entry) => entry.shareId !== 'team-t1-lea')
   expect(await run('bots.memory.forget', RANGER_CHAT)).toMatch(/^forbidden/)
 })
 
