@@ -55,9 +55,12 @@ describe('terminal path helpers', () => {
       ['src/a.ts:12-20', 'src/a.ts', 12, null],
       ['b.ts:12:5-18:10', 'b.ts', 12, 5]
     ])
-    expect(links('logs/app.log:2026-12-29 started, src/a.ts:12:5-18:10text')).toEqual([
+    expect(
+      links('logs/app.log:2026-12-29 started, src/a.ts:12:5-18:10text src/a.ts:12-20.txt')
+    ).toEqual([
       ['logs/app.log:2026', 'logs/app.log', 2026, null],
-      ['src/a.ts:12:5', 'src/a.ts', 12, 5]
+      ['src/a.ts:12:5', 'src/a.ts', 12, 5],
+      ['src/a.ts:12', 'src/a.ts', 12, null]
     ])
   })
 
