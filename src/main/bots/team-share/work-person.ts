@@ -17,6 +17,7 @@ import {
   readTaskCreatorStarters
 } from '../../runtime/orchestration/db/dispatch-context/dispatch-starters'
 import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
 import {
   readBotConversationActsFor,
   readBotConversationActsForMany,
@@ -28,7 +29,7 @@ export { chatWorkPerson, type WorkPerson }
 
 export type WorkPersonSources = BotConversationActsForSources & {
   bots: { list: () => readonly Pick<Bot, 'shares'>[] }
-  getTerminalHandleForPaneKey?: (paneKey: string) => string | null
+  parts: { records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'> }
 }
 
 /** A Run's person, by its Dispatch's `starter_person`: `account:<id>` a teammate, anything else (the
@@ -91,7 +92,7 @@ export function workPersonOfPane(
   const run = sources.parts.orchestration
     .getExistingOrchestrationDb()
     ?.dispatchLookup.findActiveDispatchForAssignee(
-      sources.getTerminalHandleForPaneKey?.(paneKey) ?? '',
+      sources.parts.records.getTerminalHandleForPaneKey(paneKey) ?? '',
       paneKey
     )
   return run ? runWorkPerson(run.starter_person) : 'owner'

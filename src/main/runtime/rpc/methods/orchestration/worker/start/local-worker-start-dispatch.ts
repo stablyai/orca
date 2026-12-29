@@ -118,7 +118,8 @@ export function createLocalWorkerStartDispatch(
     taskCreatedByTerminalHandle: coordinator?.terminalHandle ?? undefined,
     taskCreatedByPaneKey: coordinator?.paneKey ?? undefined,
     taskCreatedByProcessIncarnation: coordinator?.terminalHandle
-      ? (runtime.getTerminalProcessIncarnation(coordinator.terminalHandle) ?? undefined)
+      ? (runtime.parts.records.getTerminalProcessIncarnation(coordinator.terminalHandle) ??
+        undefined)
       : undefined,
     taskCreatedByRunGeneration: run.consumer_generation,
     retryOf: params.retryOf,

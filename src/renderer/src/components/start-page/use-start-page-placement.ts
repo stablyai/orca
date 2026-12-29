@@ -81,7 +81,12 @@ async function openThread(
   onClose: (outcome: ComposerSubmitOutcome) => void,
   options: NonNullable<Parameters<typeof startThread>[2]>
 ): Promise<void> {
-  const sends = Boolean(options.launch?.prompt || options.terminalCommand)
+  const sends = Boolean(
+    options.launch?.prompt ||
+    options.launch?.promptAttachments?.length ||
+    options.agent === null ||
+    options.terminalCommand
+  )
   const sent: { arrived: boolean | Promise<boolean> } = { arrived: false }
   const putAway = (): void => onClose(sends ? 'sending' : 'created')
   const launch: typeof options = {

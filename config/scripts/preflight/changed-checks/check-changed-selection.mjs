@@ -85,6 +85,7 @@ const RATCHET_INPUTS = {
     'src/cli/'
   ],
   'check-relative-shared-import-ratchet.mjs': ['src/'],
+  'check-render-write-ratchet.mjs': ['src/renderer/src/', 'mobile/src/'],
   'check-render-path-translate-ratchet.mjs': ['src/renderer/src/'],
   'check-repo-host-read-ratchet.mjs': ['src/cli/', 'src/main/', 'src/shared/'],
   'check-runtime-electron-ratchet.mjs': ['src/main/', 'src/cli/', 'src/shared/'],
@@ -469,6 +470,7 @@ export function selectTypecheckProjects(files) {
 
 // These scans exclude main and shared unit tests from their inputs.
 const PRODUCT_RATCHETS = new Set([
+  'check-render-write-ratchet.mjs',
   'check-bot-card-field-reader-ratchet.mjs',
   'check-compat-tag-ratchet.mjs',
   'check-daemon-blocking-call-ratchet.mjs',
@@ -537,7 +539,8 @@ const RATCHET_SHARED_MODULES = {
     'check-main-blocking-helper-ratchet.mjs'
   ],
   'config/scripts/static-analysis/ratchets/react-compiler/mobile-module-graph.mjs': [
-    'check-mobile-react-compiler-hazard-ratchet.mjs'
+    'check-mobile-react-compiler-hazard-ratchet.mjs',
+    'check-render-write-ratchet.mjs'
   ],
   'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-render-ownership-hazards.mjs':
     ['check-mobile-react-compiler-hazard-ratchet.mjs'],
@@ -565,6 +568,7 @@ const RATCHET_SHARED_MODULES = {
   'config/react-compiler-uncompiled-files.txt': ['check-react-compiler-compat-ratchet.mjs'],
   'config/scripts/localization/reactive-translate/render-path-translate.mjs': [
     'check-mobile-react-compiler-hazard-ratchet.mjs',
+    'check-render-write-ratchet.mjs',
     'check-render-path-translate-ratchet.mjs'
   ]
 }
