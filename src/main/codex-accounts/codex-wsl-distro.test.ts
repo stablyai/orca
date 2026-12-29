@@ -2,12 +2,12 @@ import { expect, it, vi } from 'vitest'
 import type {
   CodexManagedAccount,
   CodexManagedAccountSummary
-} from '../../shared/agent-accounts/managed-account-types'
-import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-accounts/managed-account-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   buildActiveCodexResetCreditExpectedScope,
   type CodexResetCreditExpectedScope
-} from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
+} from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import { createPtyShellLaunchPlan } from '../daemon/pty-subprocess/shell-launch-plan'
 import { createLocalPtyLaunchPlan } from '../providers/local-pty/local-pty-launch-plan'
 import { finalizeWindowsLocalPtySpawnEnvironment } from '../providers/local-pty/local-pty-windows-spawn-environment'
