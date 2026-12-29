@@ -13,6 +13,7 @@ import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
+import { emitHostCustomAcpAgentsChanged } from '@/runtime/native-chat/agent-catalogs/host-custom-acp-agents-changes'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   beginSleptRemoteMirroredPtyDropBatch,
@@ -22,21 +23,6 @@ import {
 const automaticAccountSwitchChanged = hostWindowEvent('orca:automatic-account-switch-changed')
 export const onAutomaticAccountSwitchChanged = automaticAccountSwitchChanged.on
 
-const customAcpAgentsListeners = new Set<(environmentId: string) => void>()
-
-/** A paired host's custom ACP agents may have changed, so its agent list should be reread. */
-export function onHostCustomAcpAgentsChanged(
-  listener: (environmentId: string) => void
-): () => void {
-  customAcpAgentsListeners.add(listener)
-  return () => customAcpAgentsListeners.delete(listener)
-}
-
-function emitHostCustomAcpAgentsChanged(environmentId: string): void {
-  for (const listener of customAcpAgentsListeners) {
-    listener(environmentId)
-  }
-}
 export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
 }
