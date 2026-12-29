@@ -63,7 +63,12 @@ export function chatRunAgentSetupRefusal(): string {
   return "A run in a chat continues on that chat's agent, so --agent, --model and --effort need --runs-in new."
 }
 
-export type BotSetupEditFields = { agent?: BotAgent; model?: string | null; effort?: string | null }
+export type BotSetupEditFields = {
+  agent?: BotAgent
+  model?: string | null
+  effort?: string | null
+  serviceTier?: 'default' | 'priority' | null
+}
 type ReconcileOptions = (
   agent: BotAgent,
   modelId: string,
@@ -79,7 +84,7 @@ export function mergeBotAgentSetup(
   const agent = edit.agent ?? base.agent
   const kept = base.agent !== undefined && agent !== base.agent ? undefined : base.launch
   const model = edit.model === null ? undefined : (edit.model ?? kept?.model)
-  const options =
+  const options: Record<string, string> =
     edit.model === null
       ? typeof edit.effort === 'string'
         ? { effort: edit.effort }
@@ -102,9 +107,20 @@ export function mergeBotAgentSetup(
       }
     }
   }
+  if (edit.serviceTier !== undefined) {
+    if (agent !== 'codex') {
+      return { ok: false, reason: 'invalid_launch_choice' }
+    }
+    if (edit.serviceTier === null) {
+      delete options.serviceTier
+    } else {
+      options.serviceTier = edit.serviceTier
+    }
+  }
   const launch = botLaunchFromChoices({ ...(model ? { model } : {}), options })
   return (typeof edit.model === 'string' && launch?.model !== edit.model) ||
-    (typeof edit.effort === 'string' && launch?.options?.effort !== edit.effort)
+    (typeof edit.effort === 'string' && launch?.options?.effort !== edit.effort) ||
+    (typeof edit.serviceTier === 'string' && launch?.options?.serviceTier !== edit.serviceTier)
     ? { ok: false, reason: 'invalid_launch_choice' }
     : { ok: true, setup: { ...(agent ? { agent } : {}), ...(launch ? { launch } : {}) } }
 }

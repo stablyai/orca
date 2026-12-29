@@ -185,6 +185,9 @@ function computeNextSetup(
 ) {
   if (updates.setupEdit) {
     const edit = updates.setupEdit
+    if (edit.serviceTier !== undefined && (edit.agent ?? current.agent) !== 'codex') {
+      invalid('The service tier is available only for Codex bots.')
+    }
     const merged = mergeBotAgentSetup(setupOf(current), edit, {
       reconcileModelOptions: ctx ? (a, m, c) => reconcileCarriedOptions(a, m, c, ctx) : undefined
     })
@@ -193,7 +196,10 @@ function computeNextSetup(
     }
     const { agent = current.agent, launch } = merged.setup
     const check =
-      launch !== undefined && (typeof edit.model === 'string' || typeof edit.effort === 'string')
+      launch !== undefined &&
+      (typeof edit.model === 'string' ||
+        typeof edit.effort === 'string' ||
+        typeof edit.serviceTier === 'string')
     return finalizeSetup(agent, launch, check)
   }
   const agent = updates.agent ?? current.agent

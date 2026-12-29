@@ -170,12 +170,17 @@ export const BotSetupEditSchema = lazyZodSchema(() =>
     .object({
       agent: z.enum(BOT_AGENTS).optional(),
       model: BotSetupEditChoice.nullable().optional(),
-      effort: BotSetupEditChoice.nullable().optional()
+      effort: BotSetupEditChoice.nullable().optional(),
+      serviceTier: z.enum(['default', 'priority']).nullable().optional()
     })
     .strict()
     .refine(
-      (e) => e.agent !== undefined || e.model !== undefined || e.effort !== undefined,
-      'Pass --agent, --model, --effort, or a combination.'
+      (e) =>
+        e.agent !== undefined ||
+        e.model !== undefined ||
+        e.effort !== undefined ||
+        e.serviceTier !== undefined,
+      'Pass --agent, --model, --effort, --service-tier, or a combination.'
     )
 )
 export type BotSetupEdit = z.infer<typeof BotSetupEditSchema>

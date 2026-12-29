@@ -51,26 +51,31 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set an existing bot’s default agent, model or reasoning effort, or how it works',
+    summary: 'Set bot defaults, including the Codex speed for one or more selected bots',
     usage:
-      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
+      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--service-tier <priority|default|inherit>] [--json]\n  orca bot set --bot-ids <id,id,...> --service-tier <priority|default|inherit> [--model <id|default>] [--effort <level|default>] [--dry-run] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
       'agent',
       'model',
       'effort',
+      'service-tier',
+      'bot-ids',
+      'dry-run',
       'code-work',
       'questions',
       'all-bots'
     ],
-    booleanFlags: ['all-bots'],
+    booleanFlags: ['all-bots', 'dry-run'],
     notes: [
       '--code-work is "Use worker agents" in Orca: who does repo code work, the bot itself (self) or worker agents (workers). --questions is "Track tasks and questions": where it asks its owner, only in the chat (chat) or on items in Needs you too (needs-you). default follows --all-bots again. Without --bot, a bot changes itself. The owner and teammates it is shared with change them, a bot only while it answers a message of theirs; --all-bots is the owner’s.',
-      'Pass --agent, --model, --effort, or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
-      'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
-      'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
-      'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.'
+      'On Codex, --service-tier priority selects Fast, default selects Standard, and inherit removes the bot override. Fast can consume usage limits more quickly.',
+      'Use --bot-ids with comma-separated IDs from this host. Add --dry-run to see current choices and requested edits without saving. The host checks each update separately when saving. If one fails, earlier updates remain saved and later bots are skipped.',
+      'Pass --agent, --model, --effort, --service-tier, or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
+      'Pass --model default to reset the saved model and options back to defaults (applying any --effort and --service-tier passed in the same call), or --effort default to clear only the saved effort.',
+      'The bot’s host validates the target agent, model, effort and service tier before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
+      'Changes the bot’s default agent, model, reasoning effort, or Codex speed for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.'
     ]
   },
   {

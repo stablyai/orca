@@ -24,8 +24,14 @@ function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdi
   const rawAgent = getPresentNonBlankStringFlag(flags, 'agent')
   const rawModel = getPresentNonBlankStringFlag(flags, 'model')
   const rawEffort = getPresentNonBlankStringFlag(flags, 'effort')
-  if (rawAgent === undefined && rawModel === undefined && rawEffort === undefined) {
-    invalid('Pass --agent, --model, --effort, or a combination; or --code-work, --questions.')
+  const tier = getPresentNonBlankStringFlag(flags, 'service-tier')
+  if (tier !== undefined && !['priority', 'default', 'inherit'].includes(tier)) {
+    invalid('Use priority, default or inherit for --service-tier.')
+  }
+  if ([rawAgent, rawModel, rawEffort, tier].every((value) => value === undefined)) {
+    invalid(
+      'Pass --agent, --model, --effort, --service-tier, or a combination; or --code-work, --questions.'
+    )
   }
   if (rawAgent === 'bot') {
     invalid(`--agent bot is only for bot automations; pass one of: ${BOT_AGENTS.join(', ')}.`)
@@ -39,7 +45,8 @@ function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdi
   const parsed = BotSetupEditSchema.safeParse({
     ...(rawAgent !== undefined ? { agent: rawAgent } : {}),
     ...(rawModel !== undefined ? { model: defaultToNull(rawModel) } : {}),
-    ...(rawEffort !== undefined ? { effort: defaultToNull(rawEffort) } : {})
+    ...(rawEffort !== undefined ? { effort: defaultToNull(rawEffort) } : {}),
+    ...(tier !== undefined ? { serviceTier: tier === 'inherit' ? null : tier } : {})
   })
   if (!parsed.success) {
     invalid(parsed.error.issues[0]?.message ?? 'Invalid launch choice')
@@ -72,7 +79,7 @@ async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
     if (
       error instanceof RuntimeClientError &&
       error.code === 'invalid_argument' &&
-      /unrecognized key.*(setupEdit|codeWork|questions)/i.test(error.message)
+      /unrecognized key.*(setupEdit|codeWork|questions|serviceTier)/i.test(error.message)
     ) {
       throw new RuntimeClientError(
         'incompatible_runtime',
@@ -128,28 +135,120 @@ async function setWorkChoices(
   printResult(result, json, (value) => savedChoices(value.bot.name, choices))
 }
 
+async function saveSetupEdit(
+  client: HandlerContext['client'],
+  botId: string,
+  setupEdit: BotSetupEdit
+) {
+  const botToken = !client.isRemote ? readInjectedBotToken() : undefined
+  const reply = await onNewEnoughHost(
+    callBots(client, 'bots.update', {
+      botId,
+      ...(botToken ? { botToken } : {}),
+      updates: { setupEdit }
+    })
+  )
+  const { bot } = reply.result
+  if (
+    setupEdit.serviceTier !== undefined &&
+    (bot.id !== botId ||
+      bot.agent !== 'codex' ||
+      (bot.launch?.options?.serviceTier ?? null) !== setupEdit.serviceTier)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'The host did not confirm the requested tier.'
+    )
+  }
+  return reply
+}
+
+// Resolve every ID on this host before making any writes. Each save uses the single-bot RPC,
+// so caller checks and catalog validation still run against that bot's current setup.
+async function setCodexDefaults(
+  { flags, client, json }: HandlerContext,
+  rawIds: string,
+  setupEdit: BotSetupEdit
+): Promise<void> {
+  if (flags.has('bot') || flags.has('agent') || setupEdit.serviceTier === undefined) {
+    invalid('Pass --bot-ids with --service-tier, without --bot or --agent.')
+  }
+  const ids = rawIds.split(',').map((id) => id.trim())
+  if (ids.some((id) => !id) || new Set(ids).size !== ids.length) {
+    invalid('Pass unique, non-empty bot IDs separated by commas.')
+  }
+  const roster = await callBots(client, 'bots.list')
+  const available = new Map(roster.result.bots.map((b) => [b.id, b] as const))
+  const targets = ids.map((id) => {
+    const bot = available.get(id)
+    if (!bot || bot.agent !== 'codex') {
+      invalid(`Expected a Codex bot on this host: ${id}`)
+    }
+    return bot
+  })
+  const describe = (bot: Pick<(typeof targets)[number], 'id' | 'name' | 'launch'>) => ({
+    id: bot.id,
+    name: bot.name,
+    model: bot.launch?.model ?? null,
+    effort: bot.launch?.options?.effort ?? null,
+    serviceTier: bot.launch?.options?.serviceTier ?? null
+  })
+  if (flags.has('dry-run')) {
+    const result = { dryRun: true, current: targets.map(describe), requested: setupEdit }
+    printResult({ ...roster, result }, json, (plan) => JSON.stringify(plan, null, 2))
+    return
+  }
+  const saved: ReturnType<typeof describe>[] = []
+  for (const bot of targets) {
+    try {
+      const reply = await saveSetupEdit(client, bot.id, setupEdit)
+      saved.push(describe(reply.result.bot))
+    } catch (error) {
+      const completed = saved.map((row) => row.id).join(', ') || 'none'
+      const reason = error instanceof Error ? error.message : 'Unknown update result'
+      throw new RuntimeClientError(
+        error instanceof RuntimeClientError ? error.code : 'internal_error',
+        `Stopped at ${bot.id}: ${reason}. Confirmed IDs: ${completed}. Check the stopped bot before retrying.`,
+        { saved, unconfirmed: bot.id, unattempted: ids.slice(saved.length + 1) }
+      )
+    }
+  }
+  printResult({ ...roster, result: { saved } }, json, ({ saved: rows }) =>
+    rows
+      .map((r) => `${r.name} (${r.id}): saved Codex tier ${r.serviceTier ?? 'inherit'}`)
+      .join('\n')
+  )
+}
+
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async (ctx) => {
     const { flags, client, json } = ctx
+    const ids = getPresentNonBlankStringFlag(flags, 'bot-ids')
     const choices = parseWorkChoices(flags)
+    if (choices && (ids !== undefined || flags.has('service-tier') || flags.has('dry-run'))) {
+      invalid('Set launch defaults separately from --code-work and --questions.')
+    }
     if (choices) {
       await onNewEnoughHost(setWorkChoices(ctx, choices))
       return
     }
+    if (flags.has('all-bots') || (flags.has('dry-run') && ids === undefined)) {
+      invalid('Use --bot-ids to preview or set launch choices for multiple bots.')
+    }
     const setupEdit = parseBotSetSetupEdit(flags)
+    if (ids !== undefined) {
+      return setCodexDefaults(ctx, ids, setupEdit)
+    }
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
-    const botToken = !client.isRemote ? readInjectedBotToken() : undefined
-    const result = await onNewEnoughHost(
-      callBots(client, 'bots.update', {
-        botId: bot.id,
-        ...(botToken ? { botToken } : {}),
-        updates: { setupEdit }
-      })
-    )
+    const result = await saveSetupEdit(client, bot.id, setupEdit)
     printResult(result, json, ({ bot: updated }) => {
+      const tier =
+        setupEdit.serviceTier === undefined
+          ? ''
+          : ` (tier ${updated.launch?.options?.serviceTier ?? 'inherit'})`
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort
-      return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
+      return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}${tier}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
     })
   }
 }
