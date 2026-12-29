@@ -9,7 +9,10 @@ import type {
   LayoutCommandResult,
   LayoutEffects
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import {
+  paneKeyOf,
+  type WorkspaceLayout
+} from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
@@ -18,7 +21,13 @@ import {
   type LayoutLiveContext,
   type PaneLayoutChange
 } from '../pane-admission/terminal-pane-admission'
-import { writeMovedLeafProfileRecords } from '../pane-moves/terminal-leaf-move'
+import {
+  refileSshLeases,
+  writeMovedLeafProfileRecords,
+  writeRekeyedProfileRecords
+} from '../pane-moves/terminal-leaf-move'
+import { leafIdsOf } from '#shared/workspace-layout/commands/workspace-layout-command-steps'
+import { movesWholeTab } from '#shared/workspace-layout/commands/workspace-layout-whole-tab-move'
 import { writeRestorable } from './restorable-write'
 import { assignWorkspaceSessionPartition } from '../pane-ownership/terminal-topology-membership'
 import {
@@ -40,6 +49,24 @@ export type LayoutCommandRun = {
     result: LayoutCommandResult,
     workspace: WorkspaceLayout | undefined
   ) => boolean | void
+  /** Inside the write too: the terminals a tab took to another workspace, before any window draws it there. */
+  /** Returns what undoes it, run only when the layout itself is put back. */
+  onTabMoved?: (panes: readonly MovedTabPane[]) => () => void
+}
+
+export type MovedTabPane = { paneKey: string; ptyId: string | null }
+
+function movedTabPanes(
+  workspace: WorkspaceLayout | undefined,
+  tabId: string | undefined
+): MovedTabPane[] {
+  const tab = workspace?.tabs.find((entry) => entry.id === tabId)
+  return tab?.kind === 'terminal'
+    ? leafIdsOf(tab).map((leafId) => ({
+        paneKey: paneKeyOf(tab.entityId, leafId),
+        ptyId: workspace?.leaves?.[leafId]?.ptyId ?? null
+      }))
+    : []
 }
 
 // Preserve quiesced WSL rows.
@@ -154,6 +181,27 @@ export function commitLayoutCommand(
     changes.filter(({ change }) => change.value.ok),
     context
   )
+  if (command.type === 'moveTabToWorkspace' && movesWholeTab(command)) {
+    const target = changes[0]!.change.model?.workspaces[command.toWorkspace]
+    const panes = movedTabPanes(target, command.tabs[0]!.tabId)
+    const restores = writeRekeyedProfileRecords(
+      refileSshLeases(
+        context.state,
+        new Set(panes.map((pane) => pane.paneKey)),
+        command.toWorkspace
+      ),
+      context
+    )
+    const undoTabMoved = run.onTabMoved?.(panes)
+    return {
+      ...committed,
+      rollback: () => {
+        restores.forEach((restore) => restore())
+        committed.rollback?.()
+        undoTabMoved?.()
+      }
+    }
+  }
   return move ? withMovedPaneRecords(committed, move, context) : committed
 }
 
