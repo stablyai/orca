@@ -1,7 +1,11 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
-export type TerminalDropWriteFailureReason = 'operation-timeout' | 'target-stale' | 'write-rejected'
+export type TerminalDropWriteFailureReason =
+  | 'operation-timeout'
+  | 'target-stale'
+  | 'write-rejected'
+  | 'draft-typed'
 
 export function showTerminalDropWriteFailure({
   skippedControlPaths,
@@ -18,7 +22,7 @@ export function showTerminalDropWriteFailure({
       )
     )
   }
-  if (!reason || reason === 'target-stale') {
+  if (!reason || reason === 'target-stale' || reason === 'draft-typed') {
     return
   }
   toast.error(

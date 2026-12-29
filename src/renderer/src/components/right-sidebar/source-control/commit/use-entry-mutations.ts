@@ -98,7 +98,12 @@ export function useSourceControlEntryMutations({
       runEntryMutation('stage', filePath, async (context, path) => {
         if (activeWorktreeId && worktreePath) {
           await saveEditorsBeforeStage(
-            { worktreeId: activeWorktreeId, worktreePath, repoTarget: activeRepoTarget },
+            {
+              worktreeId: activeWorktreeId,
+              worktreePath,
+              repoTarget: activeRepoTarget,
+              connectionId: context.connectionId
+            },
             [path]
           )
         }

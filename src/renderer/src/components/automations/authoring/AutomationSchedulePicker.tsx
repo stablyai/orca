@@ -1,5 +1,4 @@
 import { cn } from '@/lib/class-names'
-import { Collapse } from '@/components/ui/collapse'
 import {
   Select,
   SelectContent,
@@ -110,7 +109,7 @@ export function AutomationSchedulePicker({
   }
 
   return (
-    <div className="flex flex-col">
+    <div className="grid gap-3">
       <Select
         value={draft.eventsOnly ? NO_SCHEDULE : draft.preset}
         onValueChange={(value) => {
@@ -158,44 +157,39 @@ export function AutomationSchedulePicker({
           ) : null}
         </SelectContent>
       </Select>
-      <Collapse open={!draft.eventsOnly && draft.preset === 'custom'}>
-        <div className="pt-3">
-          <AutomationCustomCronPanel
-            draft={draft}
-            customScheduleInvalid={customScheduleInvalid}
-            validateAdvancedSchedule={acceptsSchedule}
-            onDraftChange={onDraftChange}
-          />
-        </div>
-      </Collapse>
-      <Collapse open={!draft.eventsOnly && draft.preset === 'weekly'}>
-        <div className="pt-3">
-          <Field label={dayLabel}>
-            <Select
-              value={draft.dayOfWeek}
-              onValueChange={(dayOfWeek) =>
-                onDraftChange((current) => ({ ...current, dayOfWeek, scheduleWarning: null }))
-              }
-            >
-              <SelectTrigger
-                aria-label={dayLabel}
-                className={cn('w-full min-w-0', FIELD_CONTROL_CLASS)}
+      {draft.eventsOnly ? null : draft.preset === 'custom' ? (
+        <AutomationCustomCronPanel
+          draft={draft}
+          customScheduleInvalid={customScheduleInvalid}
+          validateAdvancedSchedule={acceptsSchedule}
+          onDraftChange={onDraftChange}
+        />
+      ) : (
+        <>
+          {draft.preset === 'weekly' ? (
+            <Field label={dayLabel}>
+              <Select
+                value={draft.dayOfWeek}
+                onValueChange={(dayOfWeek) =>
+                  onDraftChange((current) => ({ ...current, dayOfWeek, scheduleWarning: null }))
+                }
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {AUTOMATION_WEEKDAY_VALUES.map((value) => (
-                  <SelectItem key={value} value={value}>
-                    {weekdayNames[Number(value)]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
-      </Collapse>
-      <Collapse open={!draft.eventsOnly && draft.preset !== 'custom'}>
-        <div className="pt-3">
+                <SelectTrigger
+                  aria-label={dayLabel}
+                  className={cn('w-full min-w-0', FIELD_CONTROL_CLASS)}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {AUTOMATION_WEEKDAY_VALUES.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {weekdayNames[Number(value)]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : null}
           {draft.preset === 'hourly' ? (
             <Field
               label={t('auto.components.automations.AutomationSchedulePicker.9e677335b0', 'Minute')}
@@ -209,8 +203,8 @@ export function AutomationSchedulePicker({
               <AutomationTimeField time={draft.time} mode="time" onTimeChange={setTime} />
             </Field>
           )}
-        </div>
-      </Collapse>
+        </>
+      )}
     </div>
   )
 }

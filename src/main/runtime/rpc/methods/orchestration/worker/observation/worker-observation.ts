@@ -57,7 +57,7 @@ export async function inspectWorkerTerminal(
     // Remint by exact incarnation after durable-handle loss so show/release reach the live process; workerList never performs this inspection.
     const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
     const reminted = resource?.process_incarnation
-      ? runtime.resolveTerminalHandleByProcessIncarnation(
+      ? runtime.parts.records.resolveTerminalHandleByProcessIncarnation(
           resource.process_incarnation,
           resource.host_scope
         )
@@ -74,8 +74,8 @@ export async function inspectWorkerTerminal(
     // The re-mint above failed, so no live handle resolved; report the durable handle unresolved.
     return { terminal: null, exact: false, status: 'missing', terminalHandle: null }
   }
-  const paneKey = runtime.getTerminalPaneKey(effectiveHandle)
-  const processIncarnation = runtime.getTerminalProcessIncarnation(effectiveHandle)
+  const paneKey = runtime.parts.records.getTerminalPaneKey(effectiveHandle)
+  const processIncarnation = runtime.parts.records.getTerminalProcessIncarnation(effectiveHandle)
   const exact = db.workerAuthority.isObservedWorkerProcessCurrent({
     dispatchId,
     paneKey,
@@ -120,7 +120,8 @@ export async function inspectWorkerTerminal(
     const persistedHostScope = parseWorkerTerminalHostScope(
       dispatch?.host_scope ?? resource?.host_scope ?? null
     )
-    const currentHostScope = runtime.getOrchestrationDispatchAuthority?.(effectiveHandle)?.hostScope
+    const currentHostScope =
+      runtime.parts.orchestration.getOrchestrationDispatchAuthority(effectiveHandle)?.hostScope
     if (persistedHostScope?.kind === 'ssh' || currentHostScope?.kind === 'ssh') {
       return {
         terminal,
@@ -244,7 +245,7 @@ export function readShownWorkerStatuses(
   return confirmRestingAgents(
     runtime,
     db.terminalListing.listWorkerTerminalResources({ dispatchIds: [dispatchId], limit: 1 }),
-    runtime.getOrchestrationFleetAgentStatusSnapshot(),
+    runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot(),
     Date.now()
   )
 }
@@ -266,7 +267,8 @@ export function projectFleetWorkerPage(
     return null
   }
   const now = Date.now()
-  const statuses = options?.statuses ?? runtime.getOrchestrationFleetAgentStatusSnapshot()
+  const statuses =
+    options?.statuses ?? runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot()
   return projectWorkerFleet({
     rows,
     attentionFacts: db.terminalListing.getWorkerAttentionFactsForDispatches([dispatchId], now),
@@ -343,7 +345,8 @@ export async function callFederatedWorkerShow(
   }
 }> {
   const server = await resolvePinnedFederatedServer(runtime, federated)
-  return (await runtime.callOrchestrationWorkerServer(
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationShow answers this shape; fields older hosts lack are optional.
+  return (await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     'orchestration.federationShow',
     { dispatchId: federated.dispatch_id },

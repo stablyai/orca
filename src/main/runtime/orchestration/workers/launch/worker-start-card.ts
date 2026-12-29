@@ -108,7 +108,8 @@ export async function prepareWorkerStartCard(
     {
       bots: runtime.bots,
       botWork: runtime.botWork,
-      hostOf: (dispatchId) => botWorkHostOf(runtime.getOrchestrationDb(), dispatchId)
+      hostOf: (dispatchId) =>
+        botWorkHostOf(runtime.parts.orchestration.getOrchestrationDb(), dispatchId)
     },
     callerSession
   )

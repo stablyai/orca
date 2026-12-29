@@ -10,7 +10,6 @@ import {
   X
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -100,7 +99,7 @@ export function RichMarkdownSearchBar({
       >
         {isReplaceMode ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
       </Button>
-      <div className="rich-markdown-search-rows !gap-0">
+      <div className="rich-markdown-search-rows">
         <div className="rich-markdown-search-row">
           <div className="rich-markdown-search-field">
             <Input
@@ -226,8 +225,8 @@ export function RichMarkdownSearchBar({
             <X size={14} />
           </Button>
         </div>
-        <Collapse open={isReplaceMode}>
-          <div className="rich-markdown-search-row pt-1">
+        {isReplaceMode ? (
+          <div className="rich-markdown-search-row">
             <div className="rich-markdown-search-field">
               <Input
                 value={replaceQuery}
@@ -302,7 +301,7 @@ export function RichMarkdownSearchBar({
               </span>
             ) : null}
           </div>
-        </Collapse>
+        ) : null}
       </div>
     </div>
   )

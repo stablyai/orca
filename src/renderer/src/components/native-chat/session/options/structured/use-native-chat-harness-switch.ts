@@ -84,7 +84,8 @@ export type NativeChatHarnessSwitchControl = {
   switchTo: (
     agent: string,
     options?: Readonly<Record<string, string>>,
-    modelLabel?: string
+    modelLabel?: string,
+    confirmedHomeSwitch?: boolean
   ) => Promise<boolean>
   /** What each send carries while switching is released: the pick, or the chat's own agent. */
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -321,7 +322,8 @@ export function useNativeChatHarnessSwitch(args: {
     async (
       agent: string,
       options?: Readonly<Record<string, string>>,
-      modelLabel?: string
+      modelLabel?: string,
+      confirmedHomeSwitch?: boolean
     ): Promise<boolean> => {
       if (unavailable) {
         return agent === activeAgent
@@ -362,8 +364,14 @@ export function useNativeChatHarnessSwitch(args: {
         target: nextDraft ?? null,
         pending: true
       })
-      const nextTargetSelection: StructuredAgentSessionTargetSelection | null =
-        agent === activeAgent ? null : { agent, ...(options ? { options } : {}) }
+      const nextTargetSelection =
+        agent === activeAgent
+          ? null
+          : {
+              agent,
+              ...(options && { options }),
+              ...(confirmedHomeSwitch && { confirmedHomeSwitch })
+            }
       const result = await setStructuredSessionStagedTarget({
         target,
         sessionId,

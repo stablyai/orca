@@ -290,10 +290,10 @@ export function runtimeBotChatTreeHost(
   return {
     ...runtimeBotActivityHost(runtime),
     sessionRecords: async () => {
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       return readAgentSessionRecordStore()
     },
-    db: () => runtime.getOrchestrationDb(),
+    db: () => runtime.parts.orchestration.getOrchestrationDb(),
     dispatchWorkers: async (dispatchIds) => {
       const { readDispatchWorkers } =
         await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
@@ -303,11 +303,12 @@ export function runtimeBotChatTreeHost(
     unreadForTree: () => botChatUnreadForTree(runtime.parts.events),
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
-    pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
+    pairedServerCards: (botId) =>
+      hasPairedServerCards(runtime.parts.orchestration.getOrchestrationDb(), botId),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
-    ...botNewChatOptions(() => runtime.requireStore().getSettings()),
+    ...botNewChatOptions(() => runtime.parts.host.requireStore().getSettings()),
     fellBackToAsk: (chatId) =>
       getStructuredAgentSessionHost()?.firstStartFellBackToAsk(chatId) ?? false
   }
@@ -320,11 +321,14 @@ export function runtimeBotChatTreeIndex(runtime: OrcaRuntimeService): BotChatTre
   return createBotChatTreeIndex({
     bots: () => runtime.bots.list(),
     records: readAgentSessionRecordStore,
-    db: () => runtime.getOrchestrationDb(),
+    db: () => runtime.parts.orchestration.getOrchestrationDb(),
     backgroundRuns: runtime.lookAround,
     inputs: (bot) => readBotChatInputs(activity, bot),
     changed: (scope) => runtime.notifyBotsChanged(scope),
     // Full checks wait for a host with nothing working.
-    idle: () => !(runtime.getAgentStatusSnapshotFn?.() ?? []).some((row) => row.state === 'working')
+    idle: () =>
+      !(runtime.parts.host.getAgentStatusSnapshotFn?.() ?? []).some(
+        (row) => row.state === 'working'
+      )
   })
 }
