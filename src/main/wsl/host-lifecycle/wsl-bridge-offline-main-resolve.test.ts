@@ -226,11 +226,13 @@ it('comes back online only once the next launch would know, or the disk is stuck
   saves.disk = disk.promise
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW })
   try {
-    const noted = noteWslMoveStopped('Ubuntu', 'attempts_exhausted')
+    let settled = false
+    const noted = noteWslMoveStopped('Ubuntu', 'attempts_exhausted').then(() => (settled = true))
     await vi.advanceTimersByTimeAsync(2900)
     expect(wslBridgeOfflineState()).toBe('on')
     await vi.advanceTimersByTimeAsync(200)
     await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+    await vi.waitFor(() => expect(settled).toBe(true))
     disk.resolve()
     await noted
   } finally {
@@ -622,6 +624,7 @@ it.each<Partial<WslMoveOrchestratorRecord>>([
 
     // A move that fails for good leaves the user no way to bring the projects back.
     moves.save(moveIn({ kind: 'parked', reason: 'manifest-too-large' }))
+    moves.save(moveIn({ kind: 'backoff', nextAttemptAt: NOW, reason, waits: 30 }))
     moves.save(new Map([[key, record]]))
     await launch()
     expect(wslBridgeOfflineState()).toBe('setup_hold')

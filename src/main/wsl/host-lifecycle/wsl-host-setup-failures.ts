@@ -194,16 +194,12 @@ class WslHostSetupFailures {
     if (!told) {
       this.failed.set(key, { at: Date.now(), ...hold })
     }
-    const saved = told ? this.writing : this.save()
-    if (wslBridgeOffline()) {
-      // Saved first, for a crash right after; a stuck disk must not keep the bridge away.
-      await withTimeout(saved, SAVE_WAIT_MS, undefined)
-    }
+    // Saved first, for a crash right after; a stuck disk must keep neither the bridge nor a dialog.
+    await withTimeout(told ? this.writing : this.save(), SAVE_WAIT_MS, undefined)
     // The registry read takes a moment: the hold may have ended meanwhile.
     if (wslBridgeOffline() && (await this.holds([key])) && this.failed.has(key)) {
       holdWslBridgeOnlineForSetup()
     }
-    await saved
   }
 
   /** Orca no longer tries this distro, so nothing would end the hold later. */
@@ -348,6 +344,11 @@ export async function noteWslMoveStopped(
   distro: string,
   reason: WslMoveStoppedReason
 ): Promise<void> {
+  if (reason === 'window_unavailable') {
+    // Says nothing about an earlier failure, which only a finished move ends.
+    await failures?.addReason(moveKey(distro), reason)
+    return
+  }
   await failures?.keep(moveKey(distro), { reason })
 }
 
