@@ -21,7 +21,7 @@ async function one(kind) {
   const w = kind === 'chat' ? 'upd1' : 'ds' + Date.now().toString(36).slice(-5), tag = K ? 'upd' : w, U = `\\\\wsl.localhost\\${D}\\home\\u\\${w}\\cw`, L = `/home/u/${w}/cw`
   const facts = () => js(`return {off:g().wslBridgeOffline??null,active:(g().activeWorktreeId||'').replace(/^.*?::/,''),strip:(${STRIP})?.innerText.replace(/\\n+/g,' | ').slice(0,200)??null,repos:g().repos.map(r=>[r.path,r.executionHostId??'local']),hosts:(await window.api.runtimeEnvironments.wslHosts.getStatuses().catch(()=>[])).map(x=>[x.distro,x.state])}`).catch(() => null)
   const holds = () => { try { const f = q.stateFiles(tag).find((x) => /wsl-host-setup-failures\.json$/.test(x)); return f ? JSON.parse(readFileSync(f, 'utf8')) : {} } catch (e) { return String(e) } }
-  const server = () => guest(`for p in $(pgrep -f '^(python3 -m http.server 8123|bash ./dev-server.sh)'); do echo $p $(stat -c %Y /proc/$p); done; true`).trim()
+  const server = () => guest(`for p in $(pgrep -f '^(python3 -m http.server 8123|bash ./dev-server.sh)'); do echo $p $(sed 's/.*) //' /proc/$p/stat | cut -d' ' -f20); done 2>/dev/null; true`).trim()
   const screen = () => js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>(e.querySelector('.xterm-rows')??e).innerText.replace(/\\u00a0/g,' ')).join('\\n').trim().slice(-600)`)
   const front = () => js(`const id=g().activeWorktreeId;return {active:(id||'').replace(/^.*?::/,''),tab:g().activeTabId??g().activeTabIdByWorktree?.[id]??null,tabs:(g().tabsByWorktree[id]||[]).map(t=>[t.id,t.title,t.ptyId!=null])}`)
   const enter = async () => { const k = await q.win(); await k.press('Enter', 13); k.close() }
