@@ -160,7 +160,8 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
     )
   }
   const to = people([...replyTo, ...args.to], new Set([me]))
-  const originalText = await gmailBodyText(api, original)\n  const messageId = header(original, 'Message-ID')
+  const originalText = await gmailBodyText(api, original)
+  const messageId = header(original, 'Message-ID')
   const references = replyReferences(original, messageId)
   return {
     kind: 'reply',
