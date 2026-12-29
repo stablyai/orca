@@ -16,7 +16,10 @@ import { useHostProtocolGates } from '../components/host-connection/host-protoco
 // Use a transparent drawer page; close returns to its opener and creation replaces it with the new workspace session.
 export function NewWorkspacePageScreen() {
   const params = useLocalSearchParams<{ hostId?: string | string[] }>()
-  const hostId = firstParam(params.hostId)
+  return <NewWorkspaceLauncher hostId={firstParam(params.hostId)} />
+}
+
+export function NewWorkspaceLauncher({ hostId }: { hostId: string }) {
   const router = useRouteHandoff()
   const { client, state: connState } = useHostClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()

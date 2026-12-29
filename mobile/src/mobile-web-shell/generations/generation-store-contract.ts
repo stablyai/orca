@@ -21,7 +21,7 @@ export type StagedGeneration = {
 }
 
 export type GenerationStore = {
-  readActiveGeneration(hostKey: string, mode?: 'inspect'): Promise<ActiveGeneration | null>
+  readActiveGeneration(hostKey: string): Promise<ActiveGeneration | null>
   // Name the build about to be fetched to reuse, and keep, its own assets from an earlier cut-off fetch.
   openReusableAssets(
     hostKey: string,

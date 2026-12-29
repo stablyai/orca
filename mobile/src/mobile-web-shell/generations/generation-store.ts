@@ -215,7 +215,7 @@ export function createGenerationStore(options: {
     return active
   }
 
-  async function openActive(hostKey: string, mode?: 'inspect'): Promise<ActiveGeneration | null> {
+  async function openActive(hostKey: string): Promise<ActiveGeneration | null> {
     // A stage that cannot commit is only a missed update; the active build stays and the next entry downloads again.
     await deferred.commitUnread(hostKey, commit, (failed) =>
       fs.delete(failed.directory).catch(() => undefined)
@@ -228,9 +228,7 @@ export function createGenerationStore(options: {
     // Opening counts as use even if the host’s bundle was downloaded long ago.
     if (active !== null) {
       activeMemo.set(hostKey, active)
-      if (mode !== 'inspect') {
-        await hostOrder.touch(hostKey)
-      }
+      await hostOrder.touch(hostKey)
     }
     return active
   }
@@ -308,8 +306,7 @@ export function createGenerationStore(options: {
   }
 
   return {
-    readActiveGeneration: (hostKey, mode) =>
-      serialize(() => sweep().then(() => openActive(hostKey, mode))),
+    readActiveGeneration: (hostKey) => serialize(() => sweep().then(() => openActive(hostKey))),
     openReusableAssets: (hostKey, fetching) => serialize(() => openReusable(hostKey, fetching)),
     stageGeneration: (hostKey, result, signal, reusable) =>
       serialize(() => stage(hostKey, result, signal, reusable)),

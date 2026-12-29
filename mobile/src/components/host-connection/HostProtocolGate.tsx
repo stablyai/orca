@@ -50,6 +50,7 @@ export function HostProtocolGate({
   const { isWideLayout } = useResponsiveLayout()
   const pageRoute =
     !isWideLayout &&
+    pathname !== '/new-workspace' &&
     !NATIVE_HOST_ROUTE.test(pathname) &&
     !isRemoteExecutionHostId(firstParam(executionHost))
   const pending = statusPending && resolvedHostIdRef.current !== hostKey && !pageRoute

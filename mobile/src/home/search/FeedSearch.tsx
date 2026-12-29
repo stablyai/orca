@@ -1,13 +1,5 @@
 import { Plus } from 'lucide-react-native'
-import {
-  useState,
-  useCallback,
-  useMemo,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  type ReactNode
-} from 'react'
+import { useState, useCallback, useMemo, useEffect, type ReactNode } from 'react'
 import { Keyboard, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -17,12 +9,8 @@ import type { HomeBotRow } from '../bots/home-bot-rows'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { asTopLevel, everyRow, hostAgents } from '../../agents/agent-list-rows'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
-import { BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import { connectionHostStatus } from '../../query/host-status-query'
-import { useRpcClientContext } from '../../transport/connection/client-context'
 import { createHomeSearch, EMPTY_RESULTS, type HomeSearchWorkspace } from './home-search-model'
 import { MobileHomeFeedSearchResults } from './MobileHomeFeedSearchResults'
-import { savedFormsLackBots } from './saved-forms-lack-bots'
 import { HomeFeedStartSheet } from './HomeFeedStartSheet'
 import { homeSideChatBots, useStartHomeBotSideChat } from '../bots/use-start-home-bot-side-chat'
 
@@ -43,7 +31,6 @@ export type FeedSearchProps = {
 export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()
-  const clients = useRpcClientContext()
   const { data, onBarHeightChange, barHeight, onOpenBot } = props
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -56,48 +43,6 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
   const hasBots = sideChatBots.length > 0
   if (startOpen && !hasBots) {
     setStartOpen(false)
-  }
-  const openingRef = useRef<symbol | null>(null)
-  useLayoutEffect(() => {
-    return () => {
-      openingRef.current = null
-    }
-  }, [props.active, hasBots])
-  const formsLackBots = () =>
-    clients
-      .getAllClients()
-      .some(
-        ({ client }) =>
-          connectionHostStatus(client)?.status.capabilities?.includes(
-            BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY
-          ) === false
-      )
-  const openNew = async () => {
-    const { onNewWorkspace } = props
-    if (!onNewWorkspace || (hasBots && formsLackBots())) {
-      setStartOpen(true)
-      return
-    }
-    if (!hasBots) {
-      onNewWorkspace()
-      return
-    }
-    if (openingRef.current) {
-      return
-    }
-    const opening = Symbol()
-    openingRef.current = opening
-    // Only connected computers are offered in the launcher; an offline one's old page can't open.
-    const lackBots = await savedFormsLackBots(data.connectedHosts.map(({ id }) => id))
-    if (openingRef.current !== opening) {
-      return
-    }
-    openingRef.current = null
-    if (lackBots) {
-      setStartOpen(true)
-    } else {
-      onNewWorkspace()
-    }
   }
   const [debouncedQuery, setDebouncedQuery] = useState('')
   useEffect(() => {
@@ -199,19 +144,14 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       hasSearch={open}
       onClear={done}
       primary={
-        // + opens the launcher, as on every tab; holding it lists the bots on every computer, and so does
-        // a tap while some computer's form is too old to offer its bots.
         hasBots || props.onNewWorkspace
           ? {
               icon: Plus,
               accessibilityLabel: t('home.bottomBar.new', 'New'),
-              onPress: () => void openNew(),
+              onPress: props.onNewWorkspace ?? (() => setStartOpen(true)),
               ...(hasBots
                 ? {
-                    onLongPress: () => {
-                      openingRef.current = null
-                      setStartOpen(true)
-                    },
+                    onLongPress: () => setStartOpen(true),
                     accessibilityHint: t('home.start.hold', 'Hold for bots')
                   }
                 : {}),
