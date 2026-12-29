@@ -88,6 +88,10 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const screen = flags.get('screen') === true
+    const attributes = flags.get('attributes') === true
+    if (attributes && !(screen && json)) {
+      throw new RuntimeClientError('invalid_argument', '--attributes requires --screen --json')
+    }
     // A screen is one current frame; a cursor would falsely imply pageable history.
     if (screen && cursorFlag !== undefined) {
       throw new RuntimeClientError(
@@ -100,6 +104,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       terminal: await getTerminalHandle(flags, cwd, client),
       ...(cursor !== undefined ? { cursor } : {}),
       ...(screen ? { screen: true } : {}),
+      ...(attributes ? { attributes: true } : {}),
       limit
     })
     // Older hosts ignore screen and return a stream without source; never present that as a screen.
@@ -107,6 +112,16 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca host does not support --screen reads, so it answered with accumulated output instead of the rendered screen. Update Orca on the host, or drop --screen to read accumulated output deliberately.'
+      )
+    }
+    if (
+      attributes &&
+      result.result.terminal.source === 'screen' &&
+      !result.result.terminal.cursor
+    ) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This Orca host does not provide screen attributes. Update the host or omit --attributes.'
       )
     }
     const invocation = {

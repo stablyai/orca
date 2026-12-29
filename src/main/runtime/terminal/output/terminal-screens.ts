@@ -78,7 +78,14 @@ export class TerminalScreens {
       : preview
   }
 
-  async readVisible(ptyId: string): Promise<RuntimeVisibleTerminalState | null> {
+  async readVisible(
+    ptyId: string,
+    attributes = false
+  ): Promise<RuntimeVisibleTerminalState | null> {
+    // Shared projections are text-only. Ask for ANSI before using a partial local model.
+    if (attributes) {
+      return this.host.prefersProvider(ptyId) ? null : this.readModelVisible(ptyId, true)
+    }
     const generation = this.host.getLifecycleGeneration(ptyId)
     const pending = this.pendingReads.get(ptyId)
     if (pending?.generation === generation) {
@@ -201,7 +208,10 @@ export class TerminalScreens {
     return visibleState
   }
 
-  async readModelVisible(ptyId: string): Promise<RuntimeVisibleTerminalState | null> {
+  async readModelVisible(
+    ptyId: string,
+    attributes = false
+  ): Promise<RuntimeVisibleTerminalState | null> {
     const state = this.host.getModel(ptyId)
     if (!state || state.emulator.hasWriteGap) {
       return null
@@ -216,7 +226,7 @@ export class TerminalScreens {
       return null
     }
     return {
-      ...projectTerminalVisibleLines(state.emulator),
+      ...projectTerminalVisibleLines(state.emulator, { attributes }),
       isAlternateScreen: state.emulator.isAlternateScreen,
       sequence: state.outputSequence,
       generation

@@ -170,7 +170,8 @@ export const TERMINAL_QUERY_METHODS = [
       terminal: await runtime.parts.queries.readTerminal(params.terminal, {
         cursor: params.cursor,
         limit: params.limit,
-        screen: params.screen
+        screen: params.screen,
+        attributes: params.attributes
       })
     })
   }),

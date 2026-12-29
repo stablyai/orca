@@ -8,11 +8,12 @@ import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-
 
 export async function projectAnsiSnapshot(
   snapshot: Pick<PtyProviderBufferSnapshot, 'cols' | 'rows' | 'data' | 'scrollbackAnsi'>,
-  tailLimit?: number
+  tailLimit?: number,
+  attributes = false
 ): Promise<RuntimeTerminalProjection | null> {
   const data =
     tailLimit === undefined ? snapshot.data : (snapshot.scrollbackAnsi ?? '') + snapshot.data
-  if (!data) {
+  if (!data && !attributes) {
     return { lines: [] }
   }
   const emulation = await loadHeadlessEmulator().catch(() => null)
@@ -27,7 +28,7 @@ export async function projectAnsiSnapshot(
   try {
     if (tailLimit === undefined) {
       await emulator.write(`\x1b[2J\x1b[3J\x1b[H${data}`)
-      return projectTerminalVisibleLines(emulator)
+      return projectTerminalVisibleLines(emulator, { attributes })
     }
     await emulator.write(data)
     return projectTerminalTailLines(emulator, tailLimit)

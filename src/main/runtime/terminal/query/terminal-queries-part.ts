@@ -66,7 +66,7 @@ export class TerminalQueriesPart implements TerminalQueries {
 
   readTerminal(
     handle: string,
-    opts: { cursor?: number; limit?: number; screen?: boolean } = {},
+    opts: { cursor?: number; limit?: number; screen?: boolean; attributes?: boolean } = {},
     providerSnapshot: RuntimeProviderSnapshotReadOptions = {}
   ): Promise<RuntimeTerminalRead> {
     return this.controls.terminalReads.read(handle, opts, providerSnapshot)

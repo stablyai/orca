@@ -147,11 +147,16 @@ export const TerminalRead = lazyZodSchema(() =>
       .optional(),
     limit: OptionalFiniteNumber,
     // Old hosts strip screen and return streams; callers must read response.source.
-    screen: z.literal(true).optional()
-  }).refine((params) => !(params.screen === true && params.cursor !== undefined), {
-    // Cursor pages accumulated output; screen is one current frame. Mixing them would attach misleading stream pagination metadata.
-    message: 'Cursor cannot be combined with a screen read'
+    screen: z.literal(true).optional(),
+    attributes: z.literal(true).optional()
   })
+    .refine((params) => !params.attributes || params.screen, {
+      message: 'Attributes require a screen read'
+    })
+    .refine((params) => !(params.screen === true && params.cursor !== undefined), {
+      // Cursor pages accumulated output; screen is one current frame. Mixing them would attach misleading stream pagination metadata.
+      message: 'Cursor cannot be combined with a screen read'
+    })
 )
 
 // Why: preserve the legacy contract — `title: string | null` only, `undefined` rejected, so the CLI's "reset" signal stays distinct.

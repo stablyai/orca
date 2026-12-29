@@ -390,6 +390,10 @@ export class HeadlessEmulator {
     return emulatorRows.readHeadlessTerminalRowBesidePane(this.terminal, row, pane, text)
   }
 
+  annotateScreenRows(rows: emulatorRows.HeadlessTerminalRow[], promptRow?: number) {
+    return emulatorRows.annotateScreenRows(this.terminal, rows, promptRow)
+  }
+
   getBufferTailRows(limit: number): emulatorRows.HeadlessTerminalRow[] {
     return emulatorRows.readHeadlessTerminalRows(this.terminal, limit)
   }

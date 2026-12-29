@@ -210,12 +210,27 @@ export type RuntimeTerminalShow = RuntimeTerminalSummary & {
 
 export type RuntimeTerminalState = 'running' | 'exited' | 'unknown'
 
+export type TerminalStyleRun = {
+  start: number
+  end: number
+  inverse: boolean
+  bold: boolean
+  dim: boolean
+  fg: number | string | null
+  bg: number | string | null
+}
+
 export type RuntimeTerminalRowMetadata = {
+  screenRow?: number
+  styles?: TerminalStyleRun[]
   wrapped: boolean
   trailingSpaces: number
 }
 
-export type RuntimeTerminalProjection = Pick<RuntimeTerminalRead, 'draft' | 'tailRows'> & {
+export type RuntimeTerminalProjection = Pick<
+  RuntimeTerminalRead,
+  'draft' | 'tailRows' | 'cursor'
+> & {
   lines: string[]
   /** The composer as painted, dim suggestions included, for internal held-prompt checks. */
   composerDraft?: string
@@ -227,6 +242,7 @@ export type RuntimeTerminalRead = {
   tail: string[]
   /** Execution-host wrap evidence, aligned with tail; absent on older peers. */
   tailRows?: RuntimeTerminalRowMetadata[]
+  cursor?: { row: number; col: number; visible: boolean }
   truncated: boolean
   limited?: boolean
   oldestCursor?: string

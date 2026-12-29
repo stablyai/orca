@@ -101,21 +101,20 @@ export function projectTerminalTailLines(
 }
 
 export function projectTerminalVisibleLines(
-  emulator: TerminalProjectionEmulator,
-  options?: TerminalGridReadOptions
-): {
-  lines: string[]
-  tailRows: RuntimeTerminalRowMetadata[]
-  draft?: string
-  composerDraft?: string
-} {
+  emulator: TerminalProjectionEmulator & Pick<HeadlessEmulator, 'annotateScreenRows'>,
+  options?: TerminalGridReadOptions & { attributes?: boolean }
+): RuntimeTerminalProjection & { tailRows: RuntimeTerminalRowMetadata[] } {
   const visible = emulator.getVisibleRows(options)
   const { region, typed, pane } = projectComposer(emulator, options)
   if (region) {
     blankComposerRows(emulator, visible, region, pane)
   }
+  const cursor = options?.attributes
+    ? emulator.annotateScreenRows(visible, region?.promptRow)
+    : undefined
   return {
     ...projectTerminalRows(visible),
+    ...(cursor ? { cursor } : {}),
     ...(typed ? { draft: typed } : {}),
     ...(region ? { composerDraft: region.text } : {})
   }

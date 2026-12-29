@@ -5,10 +5,74 @@ import {
   translateClippedTerminalLine,
   type TerminalGridReadOptions
 } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
-import type { RuntimeTerminalRowMetadata } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalPaneColumns } from '#shared/terminal/input/terminal-composer-draft'
+import type {
+  RuntimeTerminalRowMetadata,
+  TerminalStyleRun
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 export type HeadlessTerminalRow = { text: string; metadata: RuntimeTerminalRowMetadata }
+
+function color(value: number, rgb: boolean, palette: boolean): string | number | null {
+  if (rgb) {
+    return `#${value.toString(16).padStart(6, '0')}`
+  }
+  return palette ? value : null
+}
+
+function styleRuns(line: IBufferLine, cols: number, cell: IBufferCell) {
+  const runs: TerminalStyleRun[] = []
+  for (let col = 0; col < cols; col++) {
+    if (!line.getCell(col, cell) || cell.getWidth() === 0) {
+      continue
+    }
+    const inverse = Boolean(cell.isInverse())
+    const bold = Boolean(cell.isBold())
+    const dim = Boolean(cell.isDim())
+    const fg = color(cell.getFgColor(), cell.isFgRGB(), cell.isFgPalette())
+    const bg = color(cell.getBgColor(), cell.isBgRGB(), cell.isBgPalette())
+    if (!inverse && !bold && !dim && fg === null && bg === null) {
+      continue
+    }
+    const last = runs.at(-1)
+    const end = Math.min(cols, col + cell.getWidth())
+    if (
+      last &&
+      last.end === col &&
+      last.inverse === inverse &&
+      last.bold === bold &&
+      last.dim === dim &&
+      last.fg === fg &&
+      last.bg === bg
+    ) {
+      last.end = end
+    } else {
+      runs.push({ start: col, end, inverse, bold, dim, fg, bg })
+    }
+  }
+  return runs
+}
+
+export function annotateScreenRows(
+  terminal: Terminal,
+  rows: HeadlessTerminalRow[],
+  promptRow?: number
+) {
+  const buffer = terminal.buffer.active
+  const cell = buffer.getNullCell()
+  for (const [screenRow, { text, metadata }] of rows.entries()) {
+    const line = buffer.getLine(buffer.viewportY + screenRow)
+    metadata.screenRow = screenRow
+    metadata.styles =
+      line && text && screenRow !== promptRow ? styleRuns(line, terminal.cols, cell) : []
+  }
+  const row = buffer.baseY + buffer.cursorY - buffer.viewportY
+  return {
+    row,
+    col: Math.min(buffer.cursorX, terminal.cols - 1),
+    visible: terminal.modes.showCursor && row >= 0 && row < terminal.rows
+  }
+}
 
 function terminalRowRange(terminal: Terminal, limit?: number) {
   const buffer = terminal.buffer.active
