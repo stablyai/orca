@@ -163,9 +163,23 @@ type LiveStepSource = {
   readCurrent?: boolean
 }
 
-/** The host's time for the step on the turn's latched clock, else when this chat first saw it. Outside
- *  the hook, where the React Compiler would keep the first clock it read. */
-function seeStep(
+/** Earliest start already counted for a live step. Switching sessions unmounts the chat, so this
+ *  outlives the component state that used to hold the clock. */
+const liveStepStarts = new Map<string, number>()
+
+function startedAtForLiveStep(key: string, fresh: number): number {
+  const earlier = liveStepStarts.get(key)
+  const startedAt = earlier === undefined ? fresh : Math.min(earlier, fresh)
+  if (startedAt !== earlier) {
+    liveStepStarts.set(key, startedAt)
+  }
+  return startedAt
+}
+
+/** The host's time for the step on the turn's latched clock, else when this chat first saw it.
+ *  That first sighting stays with the step, so leaving the chat and coming back does not start the
+ *  clock over. Outside the hook, where the React Compiler would keep the first clock it read. */
+export function seeNativeChatLiveStep(
   seen: SeenStep | null,
   tail: NativeChatLiveTail,
   { transcriptKey, liveTurnKey, journalItems, hostClockOffsetMs, heldUp }: LiveStepSource
@@ -188,10 +202,11 @@ function seeStep(
     )?.observedAt
   }
   const now = Date.now()
-  if (hostStart === undefined || hostClockOffsetMs === undefined) {
-    return { key, startedAt: now }
-  }
-  return { key, startedAt: Math.min(now, hostStart + hostClockOffsetMs) }
+  const fresh =
+    hostStart === undefined || hostClockOffsetMs === undefined
+      ? now
+      : Math.min(now, hostStart + hostClockOffsetMs)
+  return { key, startedAt: startedAtForLiveStep(key, fresh) }
 }
 
 /** The live step and when it began. */
@@ -201,7 +216,7 @@ export function useNativeChatLiveStep(
 ): NativeChatLiveStep {
   const [seen, setSeen] = useState<SeenStep | null>(null)
   // Derive during render so a step's first paint already has its start.
-  const step = seeStep(seen, tail, source)
+  const step = seeNativeChatLiveStep(seen, tail, source)
   if (step !== seen) {
     setSeen(step)
   }
