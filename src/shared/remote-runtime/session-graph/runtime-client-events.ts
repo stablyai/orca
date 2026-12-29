@@ -1,4 +1,4 @@
-import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfileChange } from '../../browser/workspaces/browser-workspace-types'
 import type { BotChangeScope } from '../../bots/core/bot-change-scope'
 import type { NotificationAttentionAcknowledgement } from '../../notifications/notification-settings-types'
 import type { CreateWorktreeResult } from '../../worktree/create-types'

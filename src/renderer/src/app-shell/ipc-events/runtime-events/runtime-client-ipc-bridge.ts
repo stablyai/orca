@@ -39,7 +39,10 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
-import { isDefaultBrowserProfileUnverified } from '@/store/slices/browser/hosts/browser-host-state'
+import {
+  isDefaultBrowserProfileUnverified,
+  noteBrowserProfileChange
+} from '@/store/slices/browser/hosts/browser-host-state'
 import { invalidateRemoteWorktreeLineage } from '@/store/slices/worktrees/metadata/worktree-lineage-readiness'
 import {
   adoptFromEndpoint,
@@ -166,10 +169,9 @@ export function registerRuntimeClientIpcBridge(
       return
     }
     if (event.type === 'browserProfilesChanged') {
-      void appStoreActions.fetchBrowserSessionProfiles(
-        toRuntimeExecutionHostId(environmentId),
-        event
-      )
+      const hostId = toRuntimeExecutionHostId(environmentId)
+      noteBrowserProfileChange(useAppStore.getState(), hostId, event)
+      void appStoreActions.fetchBrowserSessionProfiles(hostId, event)
       return
     }
     if (event.type === 'sshStateChanged') {

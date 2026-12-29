@@ -2,8 +2,9 @@ import type { AppState } from '../../../types'
 import type {
   BrowserCookieImportResult,
   BrowserPage,
-  BrowserSessionProfile
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+  BrowserSessionProfile,
+  BrowserSessionProfileChange
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   getSettingsFocusedExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -237,6 +238,28 @@ export const setDefaultBrowserProfileSynced = (
     saveSyncedHosts(hosts)
   }
 }
+
+export function deletedBrowserProfileId(change?: BrowserSessionProfileChange): string | undefined {
+  const id = change?.deletedProfileId
+  return typeof id === 'string' && id !== 'default' && id.trim() === id ? id : undefined
+}
+
+// Block reuse before the deferred profile actions load, even if their import fails.
+export function noteBrowserProfileChange(
+  state: Pick<AppState, 'settings' | 'removedRuntimeEnvironmentIds'>,
+  hostId: ExecutionHostId,
+  change: BrowserSessionProfileChange
+): void {
+  const deleted = deletedBrowserProfileId(change)
+  if (
+    !isRemovedRuntimeHostId(hostId, state.removedRuntimeEnvironmentIds) &&
+    (change.defaultProfileSet === true ||
+      (deleted && deleted === getDefaultBrowserProfileForHost(state, hostId)))
+  ) {
+    setDefaultBrowserProfileSynced(hostId, 'pending')
+  }
+}
+
 export const getDefaultBrowserProfileEpoch = (id: ExecutionHostId): number =>
   defaultProfileEpochByHost.get(id) ?? 0
 export const bumpDefaultBrowserProfileEpoch = (id: ExecutionHostId): number => {

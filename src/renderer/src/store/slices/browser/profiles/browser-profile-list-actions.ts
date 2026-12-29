@@ -13,6 +13,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
 import {
   bumpDefaultBrowserProfileEpoch,
+  deletedBrowserProfileId,
   getBrowserProfileHostId,
   getBrowserProfilesForHost,
   getBrowserSettingsHostId,
@@ -21,6 +22,7 @@ import {
   getDefaultBrowserProfileForHost,
   hasSyncedDefaultBrowserProfile,
   isDefaultBrowserProfileUnverified,
+  noteBrowserProfileChange,
   profileListByHostUpdate,
   setDefaultBrowserProfileSynced,
   updateDefaultBrowserProfileForHost
@@ -98,7 +100,11 @@ function createProfileListUpdater(set: AppStoreSet, get: AppStoreGet) {
       return
     }
     await syncSaved(hostDefault)
-    if (isLatest() && getDefaultBrowserProfileForHost(get(), pHost) === hostDefault) {
+    if (
+      isLatest() &&
+      getDefaultBrowserProfileEpoch(pHost) === epoch &&
+      getDefaultBrowserProfileForHost(get(), pHost) === hostDefault
+    ) {
       setDefaultBrowserProfileSynced(pHost, true)
     }
   }
@@ -146,14 +152,9 @@ export function createBrowserProfileListActions(
       if (runtimeEnvironmentId) {
         const canLand = () =>
           isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
-        const id = change?.deletedProfileId
-        const deleted =
-          typeof id === 'string' && id !== 'default' && id.trim() === id ? id : undefined
-        if (
-          change?.defaultProfileSet === true ||
-          (deleted && deleted === getDefaultBrowserProfileForHost(get(), hostId))
-        ) {
-          setDefaultBrowserProfileSynced(hostId, 'pending')
+        const deleted = deletedBrowserProfileId(change)
+        if (change && !isDefaultBrowserProfileUnverified(hostId)) {
+          noteBrowserProfileChange(get(), hostId, change)
         }
         // Creating a profile can populate the cache while the host listing is still pending.
         const setPending = (pending: boolean): void => {
