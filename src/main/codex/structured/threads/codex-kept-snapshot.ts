@@ -130,7 +130,7 @@ export async function readKeptThread(input: {
   const items = (Array.isArray(turn.items) ? turn.items : []).flatMap(
     (value) => readCodexThreadItem(value) ?? []
   )
-  const { savedOutcome, ...saved } = (await input.savedTurn?.(turn.id)) ?? {}
+  const { savedOutcome, ...saved } = (await input.savedTurn?.(turn.id, items.length === 0)) ?? {}
   input.signal?.throwIfAborted()
   // Shared servers don't replay completions. A snapshot alone can't settle missing replies or tool results.
   if (paged && connection.relay?.rebuilt) {
@@ -359,7 +359,10 @@ export async function openKeptCodexState(input: {
   const snapshot = await readKeptCodexSnapshot({
     ...input,
     ...(journal
-      ? { savedTurn: savedTurnTiming(journal.reads, input.chatKey), savedRows: journal.reads }
+      ? {
+          savedTurn: savedTurnTiming(journal.reads, input.chatKey, input.threadId),
+          savedRows: journal.reads
+        }
       : {}),
     ...(saved ? { savedRunning: saved.running } : {}),
     carriedThreadIds: [...keptCodexThreadIds(connection.relay), ...(saved?.helpers ?? [])],

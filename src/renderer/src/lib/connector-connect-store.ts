@@ -114,12 +114,14 @@ export function subscribeToConnectorTrips(listener: () => void): () => void {
 
 export function useConnectorConnect(
   hostId: ExecutionHostId,
-  source: ConnectorConnectSource
+  source: ConnectorConnectSource,
+  /** Reads only a trip this surface started (see `owner` in Trip): another's is idle here. */
+  owner?: string
 ): ConnectorConnectView {
-  return useSyncExternalStore(
-    subscribeToConnectorTrips,
-    () => readConnectorTrip(hostId, source)?.view ?? IDLE
-  )
+  return useSyncExternalStore(subscribeToConnectorTrips, () => {
+    const trip = readConnectorTrip(hostId, source)
+    return trip && (owner === undefined || trip.owner === owner) ? trip.view : IDLE
+  })
 }
 
 let watching = false
