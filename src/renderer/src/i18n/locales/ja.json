@@ -8217,10 +8217,6 @@
           "linkedWorkspaceWarning_one": "このプロジェクト内の {{count}} 件のワークスペースも Orca から削除されます。",
           "openTerminalWarning_one": "このプロジェクト内で開いている {{count}} 個のターミナルが閉じられます。"
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "サイドバーから非表示",
-          "88d402b71d": "オンボーディングチェックリスト"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "折りたたむ",
           "showMore_other": "さらに {{count}} 行を表示",
@@ -9524,8 +9520,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Orca を並列 Agent 作業に活用するためのコアワークフローを完了します。",
-            "48a9e5ef2d": "はじめる",
-            "f3b5ffb2a6": "チェックリストを非表示"
+            "48a9e5ef2d": "はじめる"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}}/{{value1}} のセットアップ手順が完了しました"

@@ -16519,10 +16519,6 @@
           "creatingWorkspace": "Criando espaço de trabalho…",
           "creationFailed": "Falha na criação"
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Ocultar da barra lateral",
-          "88d402b71d": "Checklist de introdução"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Mostrar menos",
           "showMore_one": "Mostrar mais {{count}} linha",
@@ -23880,8 +23876,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Termine os fluxos principais que tornam o Orca útil para trabalho paralelo de agentes.",
-            "48a9e5ef2d": "Primeiros passos",
-            "f3b5ffb2a6": "Ocultar lista"
+            "48a9e5ef2d": "Primeiros passos"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} de {{value1}} etapas de configuração concluídas"

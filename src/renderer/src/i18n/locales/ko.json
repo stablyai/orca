@@ -8219,10 +8219,6 @@
           "openTerminalWarning_one": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다.",
           "openTerminalWarning_other": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "사이드바에서 숨기기",
-          "88d402b71d": "온보딩 체크리스트"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "간략히 보기",
           "showMore_one": "{{count}}줄 더 보기",
@@ -9526,8 +9522,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Orca를 병렬 에이전트 작업에 유용하게 만드는 핵심 워크플로를 완료합니다.",
-            "48a9e5ef2d": "시작하기",
-            "f3b5ffb2a6": "체크리스트 숨기기"
+            "48a9e5ef2d": "시작하기"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "설정 단계 {{value1}}개 중 {{value0}}개 완료"
