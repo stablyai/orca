@@ -25329,7 +25329,8 @@
         "localOnlyNotice": "兼容性设置仅适用于此电脑。{{host}} 保留自己的设置。"
       },
       "repositoryHooks": {
-        "availableEnvVars": "可用的环境变量"
+        "availableEnvVars": "可用的环境变量",
+        "saveFailed": "{{name}} 的钩子设置可能尚未保存。请检查后重试。"
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "批准",
