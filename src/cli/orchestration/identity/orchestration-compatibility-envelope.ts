@@ -46,9 +46,15 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
 ])
 
 const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
+  'automation.runNow',
+  'folderWorkspace.delete',
+  'projectHostSetup.clone',
+  'projectHostSetup.setupExistingFolder',
+  'repo.add',
   'terminal.create',
   'terminal.split',
   'worktree.create',
+  'worktree.rm',
   'bots.update',
   'settings.update'
 ])
