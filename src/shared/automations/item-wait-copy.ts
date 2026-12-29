@@ -18,13 +18,18 @@ export function itemWaitEndedText(
 ): string {
   const { ending } = ended
   switch (ending.kind) {
-    case 'event':
-      return ending.event
-        ? t('bots.items.activity.waitWokeOn', 'Wait {{name}} woke when {{event}}', {
-            name,
-            event: lowerFirst(eventWhat(ending.event, say))
-          })
-        : t('bots.items.activity.waitWoke', 'Wait {{name}} woke', { name })
+    case 'event': {
+      const { event } = ending
+      if (!event) {
+        return t('bots.items.activity.waitWoke', 'Wait {{name}} woke', { name })
+      }
+      // Why: webhook calls have no what.* key; the chat run row words them as webhookCall.
+      const what = event.source === 'webhook' ? say('webhookCall') : eventWhat(event, say)
+      return t('bots.items.activity.waitWokeOn', 'Wait {{name}} woke when {{event}}', {
+        name,
+        event: lowerFirst(what)
+      })
+    }
     case 'deadline':
       return t('bots.items.activity.waitWokeAtDeadline', 'Wait {{name}} woke at its deadline', {
         name

@@ -87,9 +87,13 @@ describe('multi-connector leave-thread RPC, authority, and leave-line delivery',
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime with only leave-thread deps.
         {
           runtime: {
-            bots: { enabled: () => true },
             lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-            requireStore: () => store,
+            parts: {
+              bots: { records: { enabled: () => true } },
+              host: {
+                requireStore: () => store
+              }
+            },
             getConnectorCloud: () => ({ cloudFeatures: () => new Set(cloudFeatures) }),
             getExternalConversationSeam: () => ({
               replyTarget: () => ({ key, turnId }),

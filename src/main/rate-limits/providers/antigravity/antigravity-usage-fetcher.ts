@@ -14,7 +14,6 @@ import { isWslDistroRefusal } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { isWslDistroRunningForBackgroundWork } from '../../../wsl/discovery/wsl-background-distro-gate'
 import type { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import type { AntigravityCredentialSlot } from '../../../antigravity/credentials/native-credential-slot'
 import {
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
@@ -59,6 +58,7 @@ import {
   formatAgyErrorForDisplay,
   stderrShowsInteractiveSignIn
 } from './antigravity-usage-error'
+import type { AntigravityUsageProxySettings } from './antigravity-usage-proxy-env'
 
 // Unsupported /usage spends quota; latch each runtime for the process lifetime.
 const unsupportedUsageRuntimes = new Set<string>()
@@ -88,7 +88,7 @@ export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
   signal?: AbortSignal
   /** A WSL target reads the agy installed and signed in inside that distro. */
   target?: LocalAccountRuntimeTarget
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: AntigravityUsageProxySettings
   /** Explicit user refresh: revalidate any cached WSL guest proxy snapshot before probing. */
   refreshProxy?: boolean
 }

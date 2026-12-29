@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
@@ -24,8 +24,7 @@ const COMPARE_WITH_BASE = new Set([
   'check-folder-cycle-ratchet.mjs',
   'check-ipc-rpc-twin-ratchet.mjs',
   'check-older-host-reply-ratchet.mjs',
-  'check-relative-shared-import-ratchet.mjs',
-  'check-runtime-shortcut-name-ratchet.mjs'
+  'check-relative-shared-import-ratchet.mjs'
 ])
 /** run-main-blocking-ratchets.mjs checks these together over one shared import graph. */
 export const MAIN_BLOCKING_RATCHETS = new Set([
@@ -79,24 +78,7 @@ function resolveBunRuntime(root) {
   if (process.env.ORCA_MAIN_BLOCKING_RATCHET_RUNTIME === 'bun') {
     return 'bun'
   }
-  return resolvePinnedBunExecutable(
-    root,
-    ({ program, args, cwd, env, timeoutMs, maxOutputBytes }) => {
-      const res = spawnSync(program, args, {
-        cwd,
-        env,
-        timeout: timeoutMs,
-        maxBuffer: maxOutputBytes,
-        encoding: 'utf8'
-      })
-      return {
-        code: res.status ?? 1,
-        signal: res.signal,
-        timedOut: res.error?.code === 'ETIMEDOUT',
-        stdout: res.stdout ?? ''
-      }
-    }
-  )
+  return resolvePinnedBunExecutable(root)
 }
 
 /** Below this many ratchets, reading the tree once up front costs more than it saves. */

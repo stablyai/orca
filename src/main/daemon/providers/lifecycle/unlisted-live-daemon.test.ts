@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -64,10 +65,12 @@ it('cannot rule out a daemon process whose endpoint is gone', async () => {
   const { socketPath, tokenPath } = endpoint(OLDER)
   const child = spawn(
     process.execPath,
-    ['-e', 'process.stdin.resume()', 'daemon-entry', socketPath, tokenPath],
+    ['-e', "process.stdin.resume(); console.log('up')", 'daemon-entry', socketPath, tokenPath],
     { windowsHide: true }
   )
   try {
+    // Its command line is only readable once it has really started.
+    await once(child.stdout, 'data')
     publishDaemonPidFile(getDaemonPidPath(dir, OLDER), {
       pid: child.pid!,
       startedAtMs: null,

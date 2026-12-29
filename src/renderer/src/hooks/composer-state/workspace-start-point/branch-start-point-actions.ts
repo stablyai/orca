@@ -1,6 +1,6 @@
+import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { SparsePreset } from '../../../../../shared/worktree/create-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
@@ -36,15 +36,8 @@ export function useBranchStartPointActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const {
-    branchAutoNameRef,
-    lastAutoNoteRef,
-    noteRef,
-    setSparseDirectories,
-    setSparseEnabled,
-    setSparseSelectedPresetId,
-    smartSourceSelectionRef
-  } = groups.asyncComposerState
+  const { branchAutoNameRef, lastAutoNoteRef, noteRef, smartSourceSelectionRef } =
+    groups.asyncComposerState
   const { applyLinkedWorkItem } = groups.githubSourceApplication
   const { applyLinkedGitLabWorkItem } = groups.sourceIdentityActions
   const { handleRepoChange } = groups.targetChangeActions
@@ -64,21 +57,6 @@ export function useBranchStartPointActions(
         ?.focus()
     })
   }, [setProjectError])
-
-  const handleSparseSelectPreset = useCallback(
-    (preset: SparsePreset | null): void => {
-      if (preset) {
-        setSparseEnabled(true)
-        setSparseDirectories(preset.directories.join('\n'))
-        setSparseSelectedPresetId(preset.id)
-      } else {
-        setSparseEnabled(false)
-        setSparseDirectories('')
-        setSparseSelectedPresetId(null)
-      }
-    },
-    [setSparseDirectories, setSparseEnabled, setSparseSelectedPresetId]
-  )
 
   const handleBaseBranchChange = useCallback(
     (next: string | undefined): void => {
@@ -141,7 +119,7 @@ export function useBranchStartPointActions(
       // Replace notes only while empty or still auto-filled; preserve user instructions.
       const identity = resolveGitHubWorkItemIdentity(item)
       if (identity.type === 'pr') {
-        const suggestedNote = `PR #${identity.number} — ${item.title}`
+        const suggestedNote = linkedReviewNote('pr', identity.number, item.title)
         const currentNote = noteRef.current
         if (!currentNote.trim() || currentNote === lastAutoNoteRef.current) {
           setNote(suggestedNote)
@@ -190,7 +168,7 @@ export function useBranchStartPointActions(
       setBranchNameOverride(nextBranchNameOverride)
       setBranchNameOverridePreservesNameEdits(Boolean(nextBranchNameOverride))
       if (item.type === 'mr') {
-        const suggestedNote = `MR !${item.number} — ${item.title}`
+        const suggestedNote = linkedReviewNote('mr', item.number, item.title)
         const currentNote = noteRef.current
         if (!currentNote.trim() || currentNote === lastAutoNoteRef.current) {
           setNote(suggestedNote)
@@ -227,7 +205,6 @@ export function useBranchStartPointActions(
 
   return {
     showProjectRequiredError,
-    handleSparseSelectPreset,
     handleBaseBranchChange,
     handleBaseBranchPrSelect,
     handleBaseBranchMrSelect,

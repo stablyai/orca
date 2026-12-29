@@ -96,7 +96,7 @@ export function getBrowserExtensionNamespace(name: string): BrowserExtensionName
 }
 
 type GrantedPermissionsLookup = (
-  extension: Electron.Extension,
+  extension: Pick<Electron.Extension, 'id'>,
   session: Electron.Session,
   perRequest: boolean
 ) => readonly string[]
@@ -112,7 +112,7 @@ export function setBrowserExtensionGrantedPermissionsLookup(
 
 /** Declared in the manifest, or (given the session) granted through permissions.request. */
 export function extensionHasPermission(
-  extension: Electron.Extension,
+  extension: Pick<Electron.Extension, 'id' | 'manifest'>,
   permission: string,
   session?: Electron.Session,
   perRequest = false

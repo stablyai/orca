@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -194,13 +195,17 @@ async function createRig() {
   const makeRuntime = (): OrcaRuntimeService =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises sendBotItemMail against real item, orchestration, and journal SQLite stores.
     ({
-      getOrchestrationDb: () => mail,
-      ensureStructuredAgentSessionHost: async () => {},
-      notifyMessageArrived: (to: string, type: string) => {
-        wakes.push({ to, type })
+      parts: {
+        bots: {
+          records: { list: () => [bot, otherBot], workChoices: () => BOT_WORK_CHOICE_DEFAULTS }
+        },
+        orchestration: { getOrchestrationDb: () => mail },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        mail: {
+          notifyMessageArrived: (to: string, type: string) => void wakes.push({ to, type })
+        }
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: { list: () => [bot, otherBot] },
       botItems: {
         openedStore: () => items,
         chatRootOf: (sessionId: string) => sessionId,
