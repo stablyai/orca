@@ -82,7 +82,7 @@ type AgentsPaneProps = AgentSettingProps & {
   hostScope: SettingsHostScope
   /** Settings > Agents only; the New Workspace composer's Agents dialog leaves out this destructive switch. */
   showDeleteAgentHistory?: boolean
-  /** Settings > Agents only; the shared fallback list is not a launch choice for one workspace. */
+  /** Settings > Agents only; the shared fallback lists are not a launch choice for one workspace. */
   showFallbackAgents?: boolean
   wslSupportedPlatform?: boolean
   wslAvailable?: boolean

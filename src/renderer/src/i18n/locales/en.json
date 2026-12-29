@@ -2922,7 +2922,7 @@
       "fallbackSharedUnknown": "Follows the shared list on {{host}}.",
       "fallbackNone": "No agent to move to, so a usage limit never moves its chats.",
       "fallbackOrder": "After {{agent}}: {{names}}.",
-      "fallbackDescription": "When the agent hits a usage limit, the same chat continues on the next agent. The shared list is in Settings → Agents.",
+      "fallbackDescription": "When the agent hits a usage limit, the same chat continues on the next agent. The shared Bot chats list is in Settings → Agents.",
       "fallbackShared": "Shared list",
       "fallbackOwn": "Own list",
       "fallbackOffLabel": "Off",
