@@ -114,10 +114,10 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..150efae1692a96eaec16d704226d9a6b
      this._state.cachedSearchTerm = term;
  
 diff --git a/src/SearchEngine.ts b/src/SearchEngine.ts
-index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c335c642a2 100644
+index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..d1e3977632fbab0ce7efade385df09cddda0c26e 100644
 --- a/src/SearchEngine.ts
 +++ b/src/SearchEngine.ts
-@@ -37,11 +37,21 @@ const enum Constants {
+@@ -37,11 +37,23 @@ const enum Constants {
    NON_WORD_CHARACTERS = ' ~!@#$%^&*()+`-=[]{}|\\;:"\',./<>?'
  }
  
@@ -125,7 +125,9 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
 +// every match after it off the buffer columns. Folding it to i keeps the lowercase line as long.
 +function toLowerCaseSameLength(text: string): string {
 +  const lower = text.toLowerCase();
-+  return lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
++  const folded = lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
++  // Orca: the Σ in ΚΟΣ lowercases to ς on its own but σ in ΚΟΣΜΟΣ.
++  return folded.includes('\u03c2') ? folded.replace(/\u03c2/g, '\u03c3') : folded;
 +}
 +
  /**
@@ -139,7 +141,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
    constructor(
      private readonly _terminal: Terminal,
      private readonly _lineCache: SearchLineCache
-@@ -76,6 +86,9 @@ export class SearchEngine {
+@@ -76,6 +88,9 @@ export class SearchEngine {
      // Search from startRow + 1 to end
      if (!result) {
        for (let y = startRow + 1; y < this._terminal.buffer.active.baseY + this._terminal.rows; y++) {
@@ -149,7 +151,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
          searchPosition.startRow = y;
          searchPosition.startCol = 0;
          result = this._findInLine(term, searchPosition, searchOptions);
-@@ -127,6 +140,9 @@ export class SearchEngine {
+@@ -127,6 +142,9 @@ export class SearchEngine {
      // Search from startRow + 1 to end
      if (!result) {
        for (let y = startRow + 1; y < this._terminal.buffer.active.baseY + this._terminal.rows; y++) {
@@ -159,7 +161,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
          searchPosition.startRow = y;
          searchPosition.startCol = 0;
          result = this._findInLine(term, searchPosition, searchOptions);
-@@ -138,6 +154,11 @@ export class SearchEngine {
+@@ -138,6 +156,11 @@ export class SearchEngine {
      // If we hit the bottom and didn't search from the very top wrap back up
      if (!result && startRow !== 0) {
        for (let y = 0; y < startRow; y++) {
@@ -171,7 +173,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
          searchPosition.startRow = y;
          searchPosition.startCol = 0;
          result = this._findInLine(term, searchPosition, searchOptions);
-@@ -173,7 +194,8 @@ export class SearchEngine {
+@@ -173,7 +196,8 @@ export class SearchEngine {
      const prevSelectedPos = this._terminal.getSelectionPosition();
      this._terminal.clearSelection();
  
@@ -181,7 +183,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
      const startCol = this._terminal.cols;
      const isReverseSearch = true;
  
-@@ -211,9 +233,13 @@ export class SearchEngine {
+@@ -211,9 +235,13 @@ export class SearchEngine {
          }
        }
      }
@@ -198,7 +200,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
          searchPosition.startRow = y;
          result = this._findInLine(term, searchPosition, searchOptions, isReverseSearch);
          if (result) {
-@@ -237,6 +263,32 @@ export class SearchEngine {
+@@ -237,6 +265,32 @@ export class SearchEngine {
        (((searchIndex + term.length) === line.length) || (Constants.NON_WORD_CHARACTERS.includes(line[searchIndex + term.length])));
    }
  
@@ -231,7 +233,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
    /**
     * Searches a line for a search term. Takes the provided terminal line and searches the text line,
     * which may contain subsequent terminal lines if the text is wrapped. If the provided line number
-@@ -250,23 +302,26 @@ export class SearchEngine {
+@@ -250,23 +304,26 @@ export class SearchEngine {
     * @returns The search result if it was found.
     */
    private _findInLine(term: string, searchPosition: ISearchPosition, searchOptions: ISearchOptions = {}, isReverseSearch: boolean = false): ISearchResult | undefined {
@@ -270,7 +272,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
      let cache = this._lineCache.getLineFromCache(row);
      if (!cache) {
        cache = this._lineCache.translateBufferLineToStringWithWrap(row, true);
-@@ -274,47 +329,65 @@ export class SearchEngine {
+@@ -274,47 +331,65 @@ export class SearchEngine {
      }
      const [stringLine, offsets] = cache;
  
@@ -358,7 +360,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
        // Adjust the row number and search index if needed since a "line" of text can span multiple
        // rows
        let startRowOffset = 0;
-@@ -322,13 +395,14 @@ export class SearchEngine {
+@@ -322,13 +397,14 @@ export class SearchEngine {
          startRowOffset++;
        }
        let endRowOffset = startRowOffset;
@@ -375,7 +377,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
        const size = endColIndex - startColIndex + this._terminal.cols * (endRowOffset - startRowOffset);
  
        return {
-@@ -340,7 +414,7 @@ export class SearchEngine {
+@@ -340,7 +416,7 @@ export class SearchEngine {
      }
    }
  
@@ -384,7 +386,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
      const line = this._terminal.buffer.active.getLine(row);
      if (!line) {
        return 0;
-@@ -353,6 +427,10 @@ export class SearchEngine {
+@@ -353,6 +429,10 @@ export class SearchEngine {
        // Adjust the searchIndex to normalize emoji into single chars
        const char = cell.getChars();
        if (char.length > 1) {
@@ -395,7 +397,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
          offset -= char.length - 1;
        }
        // Adjust the searchIndex for empty characters following wide unicode
-@@ -365,12 +443,21 @@ export class SearchEngine {
+@@ -365,12 +445,21 @@ export class SearchEngine {
      return offset;
    }
  
@@ -423,7 +425,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c3
          const cell = line.getCell(i);
          if (!cell) {
            break;
-@@ -380,13 +467,8 @@ export class SearchEngine {
+@@ -380,13 +469,8 @@ export class SearchEngine {
            offset += cell.getCode() === 0 ? 1 : cell.getChars().length;
          }
        }
