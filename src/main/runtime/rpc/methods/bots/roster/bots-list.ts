@@ -33,6 +33,7 @@ export const BOT_LIST_METHOD = defineMethod({
     const scope = botShareScopeOf(context)
     const legacy = needsLegacyBotCounts(context)
     const workChoiceDefaults = runtime.parts.bots.records.workChoices(null)
+    const linkedBots = new Set(await runtime.parts.orchestration.readLinkedBotIds().catch(() => []))
     if (share && scope) {
       // None of this host's own state; the teammate's own Needs you count.
       return {
@@ -55,7 +56,8 @@ export const BOT_LIST_METHOD = defineMethod({
         ...bot,
         workChoiceDefaults,
         itemsSeen: itemsSeenForViewer(viewer, bot),
-        itemActivityMarks: bot.itemActivityMarks ?? {}
+        itemActivityMarks: bot.itemActivityMarks ?? {},
+        hasChatWorkspaceLinks: linkedBots.has(bot.id)
       })),
       ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
       ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
