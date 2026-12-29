@@ -52,10 +52,11 @@ import {
 import { PluginReconciledRevisions } from './activation/plugin-reconciled-revisions'
 import { invokePluginWorkerCommand } from './commands/plugin-command-invocation'
 import { deliverPluginEvent, pluginWorkersWantEvent } from './events/plugin-event-delivery'
-import type {
-  PluginEventAudience,
-  PluginEventDeliveryContext
-} from './events/plugin-event-delivery'
+import type { PluginEventDeliveryContext } from './events/plugin-event-delivery'
+import {
+  noteWorkspaceContextReads,
+  PluginWorkspaceChangeFilter
+} from './events/plugin-workspace-change-filter'
 import { PluginInstallationState } from './installation/plugin-installation-state'
 
 export class PluginService {
@@ -67,6 +68,8 @@ export class PluginService {
   readonly panels: LazyPluginPanelController
   readonly panelBridge: LazyPluginPanelBridge
   private readonly hostCall: PluginServiceHostCall
+  // Which workspace context each plugin's worker may hold, so it hears only real changes.
+  private readonly workerWorkspaceChanges = new PluginWorkspaceChangeFilter()
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
   private readonly discovery = new PluginDiscoveryTracker()
   private readonly housekeeping = new PluginServiceHousekeeping()
@@ -128,8 +131,17 @@ export class PluginService {
       capabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
       isCurrentApproved: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey)),
       isApprovalKept: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey, true)),
-      executeHostCall: (pluginKey, method, params, signal) =>
-        this.executeHostCall(pluginKey, method, params, 'worker', signal ? { signal } : undefined),
+      executeHostCall: noteWorkspaceContextReads(
+        (pluginKey, method, params: unknown, signal?: AbortSignal) =>
+          this.executeHostCall(
+            pluginKey,
+            method,
+            params,
+            'worker',
+            signal ? { signal } : undefined
+          ),
+        this.workerWorkspaceChanges
+      ),
       onPanelPost: (pluginKey, post) => this.panelBridge.onWorkerPost(pluginKey, post),
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
       onStateChanged: () => this.notifyChanged(false)
@@ -310,10 +322,11 @@ export class PluginService {
     )
   }
 
-  emitEvent(event: PluginEventName, payload: unknown, audience?: PluginEventAudience): void {
+  /** `previous`: for `workspace.changed`, the payload of the watcher's previous read. */
+  emitEvent(event: PluginEventName, payload: unknown, previous?: unknown): void {
     if (this.options.isPluginSystemEnabled() && !this.disposed) {
-      deliverPluginEvent({ event, payload, audience, ...this.eventDelivery })
-      this.panelBridge.publishEvent(event, payload, undefined, audience)
+      deliverPluginEvent({ event, payload, previous, ...this.eventDelivery })
+      this.panelBridge.publishEvent(event, payload, undefined, previous)
     }
   }
 
@@ -323,7 +336,8 @@ export class PluginService {
     ensureWorker: (plugin) => this.workerController.ensure(plugin),
     isRuntimeApproved: (plugin) => this.isApprovedPlugin(plugin),
     grantedCapabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
-    logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn')
+    logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn'),
+    workspaceChanges: this.workerWorkspaceChanges
   }
 
   /** Its files are still there, but it must not come back. */

@@ -41,7 +41,7 @@ import {
   pluginGrantedEventPayload,
   pluginGrantedWorkspaceContext
 } from '../workers/host-api/plugin-workspace-projection'
-import { pluginInEventAudience, type PluginEventAudience } from '../events/plugin-event-delivery'
+import { PluginWorkspaceChangeFilter } from '../events/plugin-workspace-change-filter'
 
 type PushChannel = {
   pluginKey: string
@@ -82,6 +82,16 @@ export class PluginPanelBridge {
   private readonly subscriptions = new Map<string, Set<PluginEventName>>()
   // Subscriptions still owed their current state, delivered once the panel's channel is open.
   private readonly replays = new Map<string, Set<PluginEventName>>()
+  // Which workspace context each panel holds, so it hears only changes it can see.
+  private readonly workspaceChanges = new PluginWorkspaceChangeFilter()
+  // Each panel's newest replay still reading. An event that reaches the panel first is newer
+  // than that read, and a newer replay outdates an older one.
+  private readonly replaying = new Map<string, symbol>()
+  private readonly replayToken = (panelId: string): symbol => {
+    const token = Symbol(panelId)
+    this.replaying.set(panelId, token)
+    return token
+  }
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
@@ -102,6 +112,8 @@ export class PluginPanelBridge {
     this.channels.delete(panelId)
     this.subscriptions.delete(panelId)
     this.replays.delete(panelId)
+    this.replaying.delete(panelId)
+    this.workspaceChanges.forget(panelId)
     this.lifetimes.get(panelId)?.abort()
     this.lifetimes.delete(panelId)
   }
@@ -137,17 +149,25 @@ export class PluginPanelBridge {
     }
     this.replays.delete(panelId)
     for (const event of owed) {
+      const token = this.replayToken(panelId)
       const { context } = (await readPluginWorkspaceChange(delegate)).change
-      const granted = this.deps.grantedCapabilities(channel.pluginKey)
-      const payload = {
-        context: pluginFrameWorkspaceContext(pluginGrantedWorkspaceContext(context, granted))
+      if (this.replaying.get(panelId) !== token) {
+        continue
       }
+      this.replaying.delete(panelId)
+      const granted = this.deps.grantedCapabilities(channel.pluginKey)
+      const seen = { context: pluginGrantedWorkspaceContext(context, granted) }
       if (
         this.channels.get(panelId) === channel &&
         this.subscriptions.get(panelId)?.has(event) &&
         pluginEventCapabilityGranted(event, granted)
       ) {
-        channel.deliver({ kind: 'event', event, payload })
+        this.workspaceChanges.sent(panelId, seen)
+        channel.deliver({
+          kind: 'event',
+          event,
+          payload: { context: pluginFrameWorkspaceContext(seen.context) }
+        })
       }
     }
   }
@@ -225,37 +245,52 @@ export class PluginPanelBridge {
     }
   }
 
-  /** A projected workspace or agent event, to panels that subscribed and may read its domain. */
-  /** Returns how many open panels heard it; `pluginKey` limits it to one plugin's panels. */
+  /**
+   * A projected workspace or agent event, to panels that subscribed and may read its domain.
+   * Returns how many open panels heard it; `pluginKey` limits it to one plugin's panels.
+   * `previous`: for `workspace.changed`, the payload of the watcher's previous read.
+   */
   publishEvent(
     event: PluginEventName,
     raw: unknown,
     only?: { pluginKey: string },
-    audience?: PluginEventAudience
+    previous?: unknown
   ): number {
     // Why: payloads are bounded projections, so a malformed one never reaches a panel.
     const projected = PLUGIN_EVENT_PAYLOAD_SCHEMAS[event].safeParse(raw)
     if (!projected.success) {
       return 0
     }
-    const payload = pluginFrameEventPayload(event, projected.data)
     let delivered = 0
     for (const [panelId, channel] of this.channels) {
       const granted = this.deps.grantedCapabilities(channel.pluginKey)
       if (
-        (!only || channel.pluginKey === only.pluginKey) &&
-        this.subscriptions.get(panelId)?.has(event) === true &&
-        this.deps.findApprovedPlugin(channel.pluginKey) &&
-        pluginEventCapabilityGranted(event, granted) &&
-        pluginInEventAudience(audience, granted)
+        (only && channel.pluginKey !== only.pluginKey) ||
+        this.subscriptions.get(panelId)?.has(event) !== true ||
+        !this.deps.findApprovedPlugin(channel.pluginKey) ||
+        !pluginEventCapabilityGranted(event, granted)
       ) {
-        channel.deliver({
-          kind: 'event',
-          event,
-          payload: pluginGrantedEventPayload(event, payload, granted)
-        })
-        delivered += 1
+        continue
       }
+      // Checked with the raw workspace id still in, so a move between look-alike workspaces counts.
+      const seen = pluginGrantedEventPayload(event, projected.data, granted)
+      if (event === 'workspace.changed') {
+        // Why: a replay still reading is owed to a new handler, and this newer context answers it,
+        // changed or not. A development emit (`only`) always arrives too.
+        if (this.replaying.delete(panelId) || only) {
+          this.workspaceChanges.sent(panelId, seen)
+        } else if (
+          !this.workspaceChanges.admit(
+            panelId,
+            seen,
+            previous === undefined ? undefined : pluginGrantedEventPayload(event, previous, granted)
+          )
+        ) {
+          continue
+        }
+      }
+      channel.deliver({ kind: 'event', event, payload: pluginFrameEventPayload(event, seen) })
+      delivered += 1
     }
     return delivered
   }

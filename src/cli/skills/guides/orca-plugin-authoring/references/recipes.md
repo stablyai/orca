@@ -48,13 +48,16 @@ agent events with `on(...)` (frames: `orca.on`) without `contributes.events`.
 2. Push `on('agent.status.changed', ...)` into `ctx.subscriptions` and re-run `agents.list`.
    Don't merge the event into a row: a native chat's row has `terminalId: null`, and its event
    has no `terminalId`. (`terminalId` is the id `workspace.readContext` lists and
-   `terminal.sendText` takes; `paneKey` is Orca's own id.)
+   `terminal.sendText` takes; `paneKey` is Orca's own id.) Two calls can finish out of order, so
+   number each call and keep an answer only from the newest one.
 3. Push `on('workspace.changed', ...)` too and re-run `agents.list`: it fires once with the
    current context as you subscribe, then when focus moves, terminals open, close or are renamed,
    or a tab or pane switch changes what `readContext` answers, with that answer in `context`.
-   `context` is null when no workspace is focused: clear the highlight then. Otherwise highlight
-   the row whose `sessionId` is `context.activeSessionId` (or whose `terminalId` is
-   `context.activeTerminalId`): that is the agent in the tab in front, a native chat included.
+   Highlight the agent in the tab in front, a native chat included: the row whose `sessionId` is
+   `context.activeSessionId` when that is set, else the row whose `terminalId` is
+   `context.activeTerminalId` when that is set. Compare only an id that is set: hosts before
+   API 1.8 give rows no `sessionId`. Clear the highlight when `context` is null or neither id is
+   set.
 4. Keep the rows in an atom and render them as a `Table` (or `List`/`ListItem`); show "since" with
    a `{ type: 'relative', at: stateStartedAt }` cell, which Orca keeps current. Never poll.
 5. Test it with `mockHost({ results: { 'agents.list': { agents: [...] } } })` and

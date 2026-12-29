@@ -117,7 +117,8 @@ export async function mountWorker(module: WorkerModule, options: MountWorkerOpti
     get refusals() {
       return host.refusals
     },
-    /** Delivers an event as Orca would, and resolves once every handler has finished. */
+    /** Delivers an event as Orca would, and resolves once every handler has finished. A
+     *  `workspace.changed` handler skips a context it already holds. */
     async emit(event: string, payload: unknown): Promise<void> {
       if (!isEventName(event)) {
         throw new Error(`emit: "${event}" is not an event Orca sends to workers`)

@@ -206,6 +206,8 @@ It follows the normal rules: the plugin must be approved and granted the event's
 event in `contributes.events` (it starts if it is not running), and each of the plugin's open
 panels hears it once it has subscribed with `orca.on(event, …)`; with neither, it is refused.
 Installed plugins are refused. `--json` prints `{ pluginKey, event, delivered: { worker, panels } }`.
+A worker's `workspace.changed` handler skips a context it already holds, so emitting the same
+context twice calls it once.
 A handler's errors land in `orca plugin logs` and `orca plugin dev watch`.
 
 To call a worker's `orca.panels.handle(name, …)` handler without opening its panel, use

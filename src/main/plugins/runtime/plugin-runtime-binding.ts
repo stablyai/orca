@@ -25,7 +25,6 @@ import type { TerminalInputPart } from '../../runtime/terminal/input/terminal-in
 import type { TerminalQueriesPart } from '../../runtime/terminal/query/terminal-queries-part'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
 import {
-  pluginGrantedWorkspaceContext,
   pluginWorkspaceTerminal,
   projectPluginWorkspaceContext,
   terminalForPane,
@@ -34,7 +33,6 @@ import {
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
 import type { MobileSessionSnapshotsByWorktree } from '../../runtime/session-tabs/publication/mobile-session-snapshots-by-worktree'
-import type { PluginEventAudience } from '../events/plugin-event-delivery'
 import { pluginActiveTab } from './plugin-active-tab'
 import type {
   AgentHookStatusRowIdentity,
@@ -42,7 +40,8 @@ import type {
 } from '../../agent-hooks/server/rows/status-subscribers'
 
 type PluginEvents = {
-  emitEvent(event: PluginEventName, payload: unknown, audience?: PluginEventAudience): void
+  /** `previous`: for `workspace.changed`, the payload of the watcher's previous read. */
+  emitEvent(event: PluginEventName, payload: unknown, previous?: unknown): void
   /** Whether any approved worker or open panel listens, so unheard events cost nothing. */
   wantsEvent(event: PluginEventName): boolean
 }
@@ -268,18 +267,6 @@ export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate)
   }
 }
 
-/** Which plugins a context change is news to: everyone, only `agent:read` holders, or nobody. */
-function pluginWorkspaceChangeAudience(
-  previous: { full: string; shared: string } | null,
-  next: { full: string; shared: string }
-): 'all' | PluginEventAudience | null {
-  if (next.shared !== previous?.shared) {
-    return 'all'
-  }
-  // Only `activeSessionId` moved, which plugins without `agent:read` never see.
-  return next.full !== previous.full ? { alsoRequires: 'agent:read' } : null
-}
-
 /** The parts of an agent row that `activeSessionId` reads: where the row is, and its session. */
 function agentRowKey(row: AgentHookStatusRowIdentity | null): string {
   return row
@@ -290,9 +277,10 @@ function agentRowKey(row: AgentHookStatusRowIdentity | null): string {
 /**
  * `workspace.changed`: after workspace session writes settle (focus moves, terminals open, close
  * or are renamed), the focused workspace's tab in front or focused pane changes, or an agent row
- * gains, loses or changes its session, re-read the context and emit when it differs from the last
- * one sent.
- * Why: compare by worktree id too, so focus moving between identical-looking workspaces still emits.
+ * gains, loses or changes its session, re-read the context and emit it.
+ * Why: every read is emitted, and delivery tells each subscriber only of a context it does not
+ * hold yet (`PluginWorkspaceChangeFilter`). One shared "last sent" here would hide a change from a
+ * subscriber that started from a newer read.
  */
 export function watchPluginWorkspaceContext(input: {
   delegate: PluginRuntimeDelegate
@@ -306,14 +294,15 @@ export function watchPluginWorkspaceContext(input: {
   delayMs?: number
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
-  let last: { full: string; shared: string; worktreeId: string | null } | null = null
+  // The last read, and its focused worktree; undefined until a read finishes.
+  let last: { change: { context: PluginWorkspaceContext }; worktreeId: string | null } | undefined
   let started = 0
   const check = async (): Promise<void> => {
     timer = null
     if (!input.events.wantsEvent('workspace.changed')) {
       // A read still running was for subscribers that are gone.
       started++
-      last = null
+      last = undefined
       return
     }
     const read = ++started
@@ -323,21 +312,9 @@ export function watchPluginWorkspaceContext(input: {
     if (read !== started) {
       return
     }
-    const next = {
-      full: JSON.stringify({ worktreeId, change }),
-      shared: JSON.stringify({
-        worktreeId,
-        change: { context: pluginGrantedWorkspaceContext(change.context, []) }
-      }),
-      worktreeId
-    }
-    const audience = pluginWorkspaceChangeAudience(last, next)
-    last = next
-    if (audience === 'all') {
-      input.events.emitEvent('workspace.changed', change)
-    } else if (audience) {
-      input.events.emitEvent('workspace.changed', change, audience)
-    }
+    const previous = last?.change
+    last = { change, worktreeId }
+    input.events.emitEvent('workspace.changed', change, previous)
   }
   const schedule = (): void => {
     timer ??= setTimeout(() => void check(), input.delayMs ?? WORKSPACE_CHANGE_DEBOUNCE_MS)

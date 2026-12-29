@@ -10,18 +10,7 @@ import {
 } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 import { pluginGrantedEventPayload } from '../workers/host-api/plugin-workspace-projection'
-
-/** Narrows an event to plugins also granted a capability: news only to them, such as a change
- *  in a field only they see. */
-export type PluginEventAudience = { alsoRequires: PluginCapabilityKind }
-
-/** Whether a plugin with these grants is in the audience. */
-export function pluginInEventAudience(
-  audience: PluginEventAudience | undefined,
-  granted: readonly PluginCapabilityKind[] | null
-): boolean {
-  return !audience || granted?.includes(audience.alsoRequires) === true
-}
+import type { PluginWorkspaceChangeFilter } from './plugin-workspace-change-filter'
 
 /** Whether an approved worker subscribes to `event` (open panels are asked separately). */
 export function pluginWorkersWantEvent(
@@ -44,6 +33,8 @@ export type PluginEventDeliveryContext = {
   isRuntimeApproved: (plugin: ValidDiscoveredPlugin) => boolean
   grantedCapabilities: (pluginKey: string) => readonly PluginCapabilityKind[] | null
   logWarning: (pluginKey: string) => (line: string) => void
+  /** Which workspace context each worker holds, so it hears only changes it can see. */
+  workspaceChanges?: Pick<PluginWorkspaceChangeFilter, 'admit' | 'sent'>
 }
 
 /** Why a plugin does not receive an event; the dev emit command reports it instead of skipping. */
@@ -95,7 +86,8 @@ export function deliverPluginEvent(
   options: {
     event: PluginEventName
     payload: unknown
-    audience?: PluginEventAudience
+    /** For `workspace.changed`: the payload of the watcher's previous read, when there was one. */
+    previous?: unknown
   } & PluginEventDeliveryContext
 ): void {
   // Why: payloads are bounded projections, so a malformed one never reaches a plugin.
@@ -106,10 +98,21 @@ export function deliverPluginEvent(
   for (const plugin of options.plugins()) {
     if (
       isInvalidDiscoveredPlugin(plugin) ||
-      pluginEventSkipReason(plugin, options.event, options) ||
-      !pluginInEventAudience(options.audience, options.grantedCapabilities(plugin.pluginKey))
+      pluginEventSkipReason(plugin, options.event, options)
     ) {
       continue
+    }
+    // Why: checked before the worker starts, so an unchanged context never wakes one.
+    if (options.event === 'workspace.changed' && options.workspaceChanges) {
+      const granted = options.grantedCapabilities(plugin.pluginKey)
+      const previous =
+        options.previous === undefined
+          ? undefined
+          : pluginGrantedEventPayload(options.event, options.previous, granted)
+      const seen = pluginGrantedEventPayload(options.event, projected.data, granted)
+      if (!options.workspaceChanges.admit(plugin.pluginKey, seen, previous)) {
+        continue
+      }
     }
     const logWarning = options.logWarning(plugin.pluginKey)
     void deliverPluginEventToWorker(plugin, options.event, projected.data, options).catch(

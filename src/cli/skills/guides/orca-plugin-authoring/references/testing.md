@@ -61,7 +61,7 @@
 - `logs: readonly string[]`: What the worker passed to `orca.log`.
 - `refusals: readonly MockHostRefusal[]`
 - `posts: readonly { event: string; payload?: unknown; panel?: string }[]`: What the worker sent with `orca.panels.post`, in order.
-- `emit(event: E, payload: PluginEvents[E])`: Delivers an event as Orca would (checked against Orca's payload schema) and waits for every handler.
+- `emit(event: E, payload: PluginEvents[E])`: Delivers an event as Orca would (checked against Orca's payload schema) and waits for every handler. A `workspace.changed` handler skips a context it already holds, such as the one it started from.
 - `hooks: { fire<H extends PluginHookName>(hook: H, event: PluginHooks[H]['event']): Promise<HookDecision<H>> }`
 - `command(commandId: string, args?: unknown)`: Runs a registered command and resolves with its result.
 - `request(name: K, input?: PluginRequestInput<K>, caller?: { panel?: string })`: A panel's `plugin.request`, answered by the worker's `orca.panels.handle`; `panel` names the calling panel's contribution id. An unhandled name rejects with `unknown_method`.

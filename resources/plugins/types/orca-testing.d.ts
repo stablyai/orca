@@ -270,7 +270,7 @@ declare module 'orca/testing' {
     readonly refusals: readonly MockHostRefusal[]
     /** What the worker sent with `orca.panels.post`, in order. */
     readonly posts: readonly { event: string; payload?: unknown; panel?: string }[]
-    /** Delivers an event as Orca would (checked against Orca's payload schema) and waits for every handler. */
+    /** Delivers an event as Orca would (checked against Orca's payload schema) and waits for every handler. A `workspace.changed` handler skips a context it already holds, such as the one it started from. */
     emit<E extends PluginEventName>(event: E, payload: PluginEvents[E]): Promise<void>
     readonly hooks: {
       /** Runs a hook as Orca would, with this worker as the only plugin: the same deadline, the

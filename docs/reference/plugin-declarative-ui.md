@@ -269,7 +269,8 @@ test('notifies when an agent is blocked', async () => {
 
 - `emit(event, payload)` delivers an event only if `contributes.events` lists it (events default to
   the manifest's), checks the payload against Orca's schema, and resolves once every handler and
-  host call has finished.
+  host call has finished. As in Orca, a `workspace.changed` handler skips a context it already
+  holds, such as the one its subscription started from.
 - `command(id, args)` runs a registered command. Registering an id the manifest does not list fails
   activation, as it stops the worker in Orca.
 - `logs` holds what the worker passed to `orca.log`; `refusals` and `host.calls` record host calls.

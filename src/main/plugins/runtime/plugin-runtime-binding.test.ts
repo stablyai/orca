@@ -7,14 +7,12 @@ import type {
 } from '../../agent-hooks/server/rows/status-subscribers'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import type { PluginActiveTab } from '../workers/host-api/plugin-workspace-projection'
-import type { PluginEventAudience } from '../events/plugin-event-delivery'
 import { watchPluginWorkspaceContext } from './plugin-runtime-binding'
 
 type Emitted = {
   workspace?: string
   terminal?: string
   session?: string
-  audience?: PluginEventAudience
 }
 
 const DEBOUNCE_PASSED_MS = 200
@@ -26,6 +24,7 @@ function workspace(worktreeId: string) {
 /** Starts the watcher over a delegate, and gives the test each signal Orca would send it. */
 function watch(delegate: Partial<PluginRuntimeDelegate>) {
   const emitted: Emitted[] = []
+  const previous: (string | undefined)[] = []
   let reads = 0
   let wants = true
   const listeners = {
@@ -48,13 +47,17 @@ function watch(delegate: Partial<PluginRuntimeDelegate>) {
     },
     events: {
       wantsEvent: () => wants,
-      emitEvent: (_event, payload, audience) => {
+      emitEvent: (_event, payload, previousRead) => {
+        previous.push(
+          previousRead === undefined
+            ? undefined
+            : workspaceChangedPayloadSchema.parse(previousRead).context?.displayName
+        )
         const { context } = workspaceChangedPayloadSchema.parse(payload)
         emitted.push({
           workspace: context?.displayName,
           terminal: context?.activeTerminalId,
-          session: context?.activeSessionId,
-          audience
+          session: context?.activeSessionId
         })
       }
     },
@@ -77,6 +80,7 @@ function watch(delegate: Partial<PluginRuntimeDelegate>) {
   }
   return {
     emitted,
+    previous,
     reads: () => reads,
     setWants: (value: boolean) => {
       wants = value
@@ -116,7 +120,8 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('emits workspace.changed once per tab switch, and a session-only change only to agent readers', async () => {
+// Which subscribers hear each read is decided at delivery (plugin-workspace-change-delivery.test.ts).
+it('emits the context after each tab switch, a chat in front included', async () => {
   let front: PluginActiveTab | null = { type: 'terminal', paneKey: 'tab-1:leaf-1' }
   const watcher = watch({
     listTerminals: async () => ({
@@ -145,10 +150,9 @@ it('emits workspace.changed once per tab switch, and a session-only change only 
 
   expect(watcher.emitted).toEqual([
     { workspace: 'wt', terminal: 'term-1' },
-    // Nothing a plugin sees changed on the repeat, so nothing was sent.
+    { workspace: 'wt', terminal: 'term-1' },
     { workspace: 'wt', session: 'session-of-chat-a' },
-    // Chat to chat changes only the session, which plugins without agent:read never see.
-    { workspace: 'wt', session: 'session-of-chat-b', audience: { alsoRequires: 'agent:read' } }
+    { workspace: 'wt', session: 'session-of-chat-b' }
   ])
 })
 
@@ -228,7 +232,7 @@ it('reads once for a burst of agent row changes', async () => {
   expect(watcher.reads()).toBe(1)
 })
 
-it('tells only agent readers when the chat in front gets its session', async () => {
+it('emits the new session when the chat in front gets one', async () => {
   let sessionId: string | undefined
   const chat = chatPaneKey('chat-a')
   const watcher = watch({
@@ -256,10 +260,7 @@ it('tells only agent readers when the chat in front gets its session', async () 
   })
   watcher.stop()
 
-  expect(watcher.emitted).toEqual([
-    { workspace: 'wt' },
-    { workspace: 'wt', session: 'session-1', audience: { alsoRequires: 'agent:read' } }
-  ])
+  expect(watcher.emitted).toEqual([{ workspace: 'wt' }, { workspace: 'wt', session: 'session-1' }])
 })
 
 it('drops a slow read that a newer one overtook, and still follows tab switches after it', async () => {
@@ -327,4 +328,20 @@ it('sends nothing for a read that finishes after the watcher stops', async () =>
   await vi.advanceTimersByTimeAsync(0)
 
   expect(watcher.emitted).toEqual([])
+})
+
+it('passes each emit the previous read, and none after subscribers left', async () => {
+  let focused = 'wt-a'
+  const watcher = watch({ resolveActiveWorktreeContext: async () => workspace(focused) })
+
+  await watcher.sessionWritten()
+  focused = 'wt-b'
+  await watcher.sessionWritten()
+  watcher.setWants(false)
+  await watcher.sessionWritten()
+  watcher.setWants(true)
+  await watcher.sessionWritten()
+  watcher.stop()
+
+  expect(watcher.previous).toEqual([undefined, 'wt-a', undefined])
 })
