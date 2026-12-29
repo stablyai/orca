@@ -34,24 +34,31 @@ export class HeadlessTerminalLiveOutput {
     data: string,
     outputSequence: number,
     forwardQueryReplies = false,
-    preScanned?: PreScannedHeadlessTerminalChunk
+    preScanned?: PreScannedHeadlessTerminalChunk,
+    sequenceChars = data.length
   ): void {
     const state = this.models.getOrCreate(ptyId)
     const outputObservedAt = Date.now()
     const completion = state.writeChain.then(async () => {
       // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.
       state.ownership.scan(data)
+      let unseeded = data
       if (state.rendererSeedSeq !== undefined) {
-        if (outputSequence <= state.rendererSeedSeq) {
-          state.rendererSeedEscapeTail = advancePartialEscapeTail(
-            state.rendererSeedEscapeTail ?? '',
-            data
-          )
+        const unseededChars = outputSequence - state.rendererSeedSeq
+        // The daemon joins output into batches, so one chunk can hold both sides of the seed's end.
+        const isSplit = unseededChars < sequenceChars && sequenceChars === data.length
+        const seeded = unseededChars <= 0 ? data : isSplit ? data.slice(0, -unseededChars) : ''
+        state.rendererSeedEscapeTail = advancePartialEscapeTail(
+          state.rendererSeedEscapeTail ?? '',
+          seeded
+        )
+        if (unseededChars <= 0) {
           if (!state.emulator.hasWriteGap) {
             state.outputSequence = outputSequence
           }
           return
         }
+        unseeded = data.slice(seeded.length)
         const escapeTail = state.rendererSeedEscapeTail
         state.rendererSeedSeq = undefined
         state.rendererSeedEscapeTail = undefined
@@ -59,7 +66,7 @@ export class HeadlessTerminalLiveOutput {
           await state.emulator.write(escapeTail)
         }
       }
-      const chunks = splitFreebuffScreenUpdates(data, state.emulator.partialEscapeTailAnsi)
+      const chunks = splitFreebuffScreenUpdates(unseeded, state.emulator.partialEscapeTailAnsi)
       const isWholeChunk = chunks.length === 1 && chunks[0] === data
       const wholeWriteOpts = isWholeChunk
         ? {

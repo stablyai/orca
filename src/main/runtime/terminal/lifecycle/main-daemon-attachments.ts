@@ -69,6 +69,11 @@ export class MainDaemonAttachments {
     return this.attaching.get(ptyId)
   }
 
+  /** Main is attaching a session an earlier run left: it has seen none of that session's screen. */
+  isAdopting(ptyId: string): boolean {
+    return this.attaching.has(ptyId) && !this.endpointLosses.has(ptyId)
+  }
+
   /** Inventory proved the session live; attach it, or retry once an in-flight refusal settles. */
   reconcile(ptyId: string): void {
     const attempt = this.attaching.get(ptyId)

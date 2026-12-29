@@ -9,6 +9,7 @@ export type HeadlessTerminalSeedsHost = {
   readonly providerPreferred: Set<string>
   getController(): RuntimePtyController | null
   getOutputSequence(ptyId: string): number
+  rebuildFromProvider(ptyId: string): void
   /** Seeded bytes count as printed for cwd and recent-output readers. */
   recordOutput(ptyId: string, data: string): void
   getTrackedTitle(ptyId: string): string | null
@@ -131,6 +132,16 @@ export class HeadlessTerminalSeeds {
       // every byte. The seed is only valid when the emulator is fresh.
       if (metadata.preferProviderIfExisting) {
         this.host.providerPreferred.add(ptyId)
+      }
+      // Why: an agent at work prints before its reattach brings this seed, and with no window to
+      // hydrate from, its model would lack the rest of the screen until the process ends.
+      const controller = this.host.getController()
+      if (
+        this.host.providerPreferred.has(ptyId) &&
+        controller?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true &&
+        controller.hasRendererSerializer?.(ptyId) !== true
+      ) {
+        this.host.rebuildFromProvider(ptyId)
       }
       return
     }

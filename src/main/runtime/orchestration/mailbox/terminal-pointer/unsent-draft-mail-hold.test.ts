@@ -2,6 +2,14 @@ import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { PtyRuntimeControllerDeps } from '../../../../ipc/pty/runtime/controller-deps'
+import { attachPtyFromRuntimeController } from '../../../../ipc/pty/runtime/operations'
+import {
+  canProvideAuthoritativeBufferSnapshotFromRuntimeController,
+  serializeProviderBufferFromRuntimeController
+} from '../../../../ipc/pty/runtime/provider-buffer-snapshot'
+import type { IPtyProvider } from '../../../../providers/pty/provider-contract'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../../providers/pty/registry'
 import {
   createBoundRun,
   createDatabase,
@@ -106,6 +114,72 @@ it.each([
     expect(deliveredAt()).toEqual(expect.any(String))
   } finally {
     claude.db.close()
+  }
+})
+
+it('never submits a draft whose agent printed while a restarted Orca was reattaching it', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-unsent-draft-reattach-')
+  const size = { cols: 160, rows: 40 }
+  const { runtime, write } = await createRuntime(db, {
+    headless: true,
+    launchAgent: 'claude',
+    size
+  })
+  const { ingestion, mail, ptyHost, screens } = runtime.parts
+  const daemonScreen = claudeComposer('do not deploy unless ')
+  const printed = '\x1b]0;⠂ Claude Code\x07\x1b7\x1b[19;1H✻ Working…\x1b8'
+  const daemon = {
+    attach: async () => {
+      // An agent at work prints before the daemon's answer gets here.
+      ingestion.onPtyData(PTY_ID, printed, 1)
+      await vi.advanceTimersByTimeAsync(100)
+      return {
+        id: PTY_ID,
+        isReattach: true,
+        snapshot: daemonScreen,
+        snapshotCols: size.cols,
+        snapshotRows: size.rows,
+        providerSequence: { value: daemonScreen.length, generation: 'continued' }
+      }
+    },
+    canProvideAuthoritativeBufferSnapshot: () => true,
+    getBufferSnapshot: async () => ({
+      data: daemonScreen + printed,
+      ...size,
+      seq: daemonScreen.length + printed.length,
+      source: 'headless'
+    })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an attach reads only the runtime.
+  const deps = { runtime } as unknown as PtyRuntimeControllerDeps
+  const previousProvider = getLocalPtyProvider()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a reattach calls only these.
+  setLocalPtyProvider(daemon as unknown as IPtyProvider)
+  try {
+    const run = createBoundRun(db, 'Unsent draft')
+    insertDirectRunMessage(db, run.id, 'Worker finished')
+    ptyHost.setPtyController({
+      ...ptyHost.ptyController!,
+      attach: (id) => attachPtyFromRuntimeController(deps, id),
+      canProvideAuthoritativeBufferSnapshot:
+        canProvideAuthoritativeBufferSnapshotFromRuntimeController,
+      serializeProviderBuffer: serializeProviderBufferFromRuntimeController
+    })
+    ptyHost.mainDaemonAttachments.forget(PTY_ID)
+    ptyHost.mainDaemonAttachments.ensure(PTY_ID)
+    await vi.advanceTimersByTimeAsync(5_000)
+    mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(5 * MINUTE)
+    expect(write).not.toHaveBeenCalled()
+
+    ingestion.onPtyData(PTY_ID, claudeComposer(), 2)
+    await screens.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+  } finally {
+    setLocalPtyProvider(previousProvider)
+    db.close()
   }
 })
 

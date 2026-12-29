@@ -92,8 +92,6 @@ export function evaluatePtyDeliveryHold(args: {
   }
   const holdSince = drivingInputAt ?? unattributedSince
   const holding =
-    (draft || (unattributed && restoring)) &&
-    holdSince !== null &&
-    Date.now() - holdSince <= USER_INPUT_HOLD_CAP_MS
+    (draft || restoring) && holdSince !== null && Date.now() - holdSince <= USER_INPUT_HOLD_CAP_MS
   return holding ? (draft ? 'draft' : 'restoring') : null
 }

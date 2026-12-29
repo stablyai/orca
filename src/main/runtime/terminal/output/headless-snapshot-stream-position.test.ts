@@ -1,6 +1,7 @@
 import { assert, expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 
 const grid = { cols: 80, rows: 24 }
 const partial = 'prompt\r\n> \x1b[?'
@@ -163,5 +164,36 @@ it('resolves exact continued provider snapshotSeq even while live output advance
     ).toBe(45)
   } finally {
     await runtime.parts.exits.onPtyExit(ptyId, 0)
+  }
+})
+
+it('completes a reattached screen from the daemon without repeating output its snapshot holds', async () => {
+  const runtime = createRuntime()
+  const id = 'pty-reattach-busy'
+  const { ingestion, ptyHost, screens } = runtime.parts
+  const snapshot = Promise.withResolvers<PtyProviderBufferSnapshot>()
+  try {
+    ptyHost.setPtyController({
+      ...ptyHost.ptyController!,
+      canProvideAuthoritativeBufferSnapshot: () => true,
+      serializeProviderBuffer: () => snapshot.promise
+    })
+    // The program printed on before the attach that brings `first` was answered.
+    ingestion.onPtyData(id, 'second\r\n', 1)
+    screens.synchronizePtyOutputSequenceFromProvider(id, { value: 7, generation: 'continued' }, 0)
+    screens.seedHeadlessTerminal(id, 'first\r\n', grid)
+    // One batch of daemon output, with the snapshot taken in the middle of it.
+    ingestion.onPtyData(id, 'third\r\nfourth', 2)
+    snapshot.resolve({ data: 'first\r\nsecond\r\nthird', ...grid, seq: 20, source: 'headless' })
+    await screens.headlessTerminals.get(id)?.writeChain
+    const rows = screens.terminalScreens.caughtUpModel(id)?.emulator.getVisibleLines() ?? []
+    expect(rows.map((row) => row.trimEnd()).filter(Boolean)).toEqual([
+      'first',
+      'second',
+      'third',
+      'fourth'
+    ])
+  } finally {
+    await runtime.parts.exits.onPtyExit(id, 0)
   }
 })

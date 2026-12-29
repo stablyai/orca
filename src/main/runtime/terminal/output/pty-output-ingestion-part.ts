@@ -59,10 +59,17 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
     const forwardQueryReplies = views.shouldAnswerQueriesForLiveChunk(ptyId)
     // Before the live bytes, which a late seed would overwrite.
     screens.maybeHydrateHeadlessFromRenderer(ptyId)
-    screens.headlessLiveOutput.track(ptyId, data, outputSequence, forwardQueryReplies, {
-      escapeTail,
-      ...(titleScan.headlessOscTitle ? { oscTitle: titleScan.headlessOscTitle } : {})
-    })
+    screens.headlessLiveOutput.track(
+      ptyId,
+      data,
+      outputSequence,
+      forwardQueryReplies,
+      {
+        escapeTail,
+        ...(titleScan.headlessOscTitle ? { oscTitle: titleScan.headlessOscTitle } : {})
+      },
+      sequenceChars
+    )
     this.chunkTails.record(ptyId, data, at)
     this.applyTitlesAndStatus(ptyId, statusChunk, titleScan, previousTitleTail)
     output.terminalStreamConsumers.publish(

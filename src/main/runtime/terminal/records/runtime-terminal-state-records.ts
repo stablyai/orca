@@ -262,7 +262,7 @@ export type RuntimeHeadlessTerminal = {
   ownership: PtyShellOwnershipMirror
   /** True when the owning daemon holds authoritative scrollback, so main mirrors only the viewport. */
   providerOwnsScrollback?: boolean
-  /** Output seq a renderer hydration seed already painted; queued live chunks at/below it are not rewritten. */
+  /** Output seq a renderer or provider seed already painted; queued live output at/below it is not rewritten. */
   rendererSeedSeq?: number
   /** Unfinished escape from skipped seed-covered chunks, written before the next uncovered chunk. */
   rendererSeedEscapeTail?: string

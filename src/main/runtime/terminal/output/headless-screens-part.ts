@@ -60,6 +60,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
       live: this.headlessTerminals,
       providerPreferred: this.providerSnapshotPreferredPtys,
       prefersProvider: (ptyId: string) => this.prefersProviderSnapshot(ptyId),
+      isHydrating: (ptyId: string) => this.isHydrating(ptyId),
       hydration: this.headlessHydrationState
     }
     const models = createHeadlessScreenModels(deps, state)
@@ -102,7 +103,11 @@ export class HeadlessScreensPart implements HeadlessScreens {
   }
 
   isHydrating(ptyId: string): boolean {
-    return this.headlessHydrationState.get(ptyId) === 'pending'
+    return (
+      this.headlessHydrationState.get(ptyId) === 'pending' ||
+      // Until the attach brings the screen so far, the model holds only what was printed since.
+      this.deps.ptyHost.mainDaemonAttachments.isAdopting(ptyId)
+    )
   }
 
   hasHeadlessTerminalState(ptyId: string): boolean {

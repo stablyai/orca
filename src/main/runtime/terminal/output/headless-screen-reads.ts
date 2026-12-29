@@ -13,7 +13,7 @@ export function createHeadlessScreenReads(
   { headlessRetention, providerBuffers, terminalScreens }: HeadlessScreenModels
 ) {
   const getModel = (ptyId: string) => state.live.get(ptyId)
-  const { prefersProvider } = state
+  const { prefersProvider, isHydrating } = state
   const getController = () => ptyHost.ptyController
   const getOutputSequence = (ptyId: string) => output.getPtyOutputSequence(ptyId)
   const getLifecycleGeneration = (ptyId: string) => records.ptyGenerations.of(ptyId)
@@ -58,7 +58,7 @@ export function createHeadlessScreenReads(
     {
       getModel,
       prefersProvider,
-      isHydrating: (ptyId) => state.hydration.get(ptyId) === 'pending',
+      isHydrating,
       getOutputSequence,
       getLifecycleGeneration,
       isMailGuardTarget: (ptyId) => agents().antigravityMailGuard.isTarget(ptyId)

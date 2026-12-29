@@ -3,21 +3,23 @@ import type { TerminalCwdTracker } from './terminal-cwd-tracker'
 import type { HeadlessTerminalRetention } from './headless-terminal-retention'
 import type { HeadlessTerminalModels } from './headless-terminal-models'
 
-/** Rebuilds a terminal's headless model after its PTY proves to run on another host or shell. */
+/** Rebuilds a terminal's headless model from the provider's own snapshot: its PTY proved to run on
+ *  another host or shell, or main missed the start of its screen. */
 export class HeadlessTerminalReplacement {
   constructor(
     private readonly models: HeadlessTerminalModels,
     private readonly retention: HeadlessTerminalRetention,
     private readonly providerSnapshotPreferredPtys: Set<string>,
+    private readonly hydration: Map<string, 'pending' | 'done'>,
     private readonly providerBuffers: ProviderTerminalBuffers,
     private readonly terminalCwds: TerminalCwdTracker,
     private readonly getLifecycleGeneration: (ptyId: string) => number
   ) {}
 
-  /** The old model ran under the wrong path rules; rebuild it from the provider's own snapshot. */
   replace(ptyId: string, retryLateSeed = true): void {
     this.retention.dispose(ptyId)
     this.providerSnapshotPreferredPtys.add(ptyId)
+    this.hydration.set(ptyId, 'pending')
     const dims = this.models.sizeOf(ptyId)
     const state = this.models.create(ptyId, dims)
     this.models.live.set(ptyId, state)
@@ -28,7 +30,9 @@ export class HeadlessTerminalReplacement {
         if (this.models.live.get(ptyId) !== state) {
           return
         }
-        const { snapshot, late } = await this.providerBuffers.await(ptyId)
+        const { snapshot, late } = await this.providerBuffers.await(ptyId, {
+          scrollbackRows: state.providerOwnsScrollback ? 0 : this.models.scrollbackRows
+        })
         if (this.models.live.get(ptyId) !== state) {
           return
         }
@@ -61,6 +65,12 @@ export class HeadlessTerminalReplacement {
           this.terminalCwds.recordOutput(ptyId, data)
         }
         await state.emulator.write(data)
+        if (typeof snapshot.kittyKeyboardFlags === 'number') {
+          await state.emulator.applyKittyKeyboardFlags(snapshot.kittyKeyboardFlags)
+        }
+        if (snapshot.pendingEscapeTailAnsi) {
+          await state.emulator.write(snapshot.pendingEscapeTailAnsi)
+        }
         if (this.models.live.get(ptyId) !== state) {
           return
         }
@@ -75,14 +85,20 @@ export class HeadlessTerminalReplacement {
           alternateScreen: state.emulator.isAlternateScreen
         })
         state.outputSequence = snapshot.seq
+        // Output queued while the provider answered may already be in its snapshot.
+        state.rendererSeedSeq = snapshot.seq
         trustLiveModel = true
       })
       .catch(() => {
         // Best-effort: live bytes already chain behind this replacement state.
       })
       .finally(() => {
+        if (this.models.live.get(ptyId) !== state) {
+          return
+        }
+        this.hydration.delete(ptyId)
         // A failed seed leaves a partial model even when the provider answered on time.
-        if (trustLiveModel && this.models.live.get(ptyId) === state) {
+        if (trustLiveModel) {
           this.providerSnapshotPreferredPtys.delete(ptyId)
         }
       })
