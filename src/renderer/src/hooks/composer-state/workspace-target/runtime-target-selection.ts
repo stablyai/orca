@@ -2,7 +2,7 @@ import { needsVisibleRunTargetHost } from '@/lib/workspace/creation/run-target-h
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useComposerProjectHostSetupOptions } from './use-composer-project-options'
 import { useMemo } from 'react'
-import { useRestoredTarget } from './use-is-restored-target'
+import { currentTarget, openedTarget, useRestoredTarget } from './use-is-restored-target'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 // oxfmt-ignore
 import { parseExecutionHostId, getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -46,7 +46,6 @@ export function useComposerRuntimeTargetSelection(
     workspaceHostScope
   } = groups.composerTargetStore
   const {
-    resolvedInitialWorkspaceTarget,
     pendingInitialWorkspaceTarget,
     skipDefaultRepo,
     requestedRepoId,
@@ -157,36 +156,10 @@ export function useComposerRuntimeTargetSelection(
       ? selectedWorkspaceTarget.target.repo
       : undefined
 
-  const { initialChoices, initialProjectGroupId, initialRepoId, initialWorkspaceTarget } =
-    groups.composerTargetStore
-  const openedSetupId = initialWorkspaceTarget?.projectHostSetupId ?? null
-  // Older data can list one checkout twice; the resolver then answers with its first row.
-  const openedCheckout =
-    resolvedInitialWorkspaceTarget.status === 'ready' &&
-    projectHostSetups.some(({ id, repoId }) => id === openedSetupId && repoId === initialRepoId)
-      ? resolvedInitialWorkspaceTarget.target
-      : null
   const { isRestoredTarget, isRestoredStartPoint, moveStartPoint } = useRestoredTarget(
-    initialChoices && (initialProjectGroupId || initialRepoId)
-      ? {
-          groupId: initialProjectGroupId ?? null,
-          repoId: openedCheckout?.repoId ?? initialRepoId ?? '',
-          hostId: initialWorkspaceTarget?.hostId ?? null,
-          setupId: openedCheckout?.projectHostSetupId ?? openedSetupId
-        }
-      : null,
-    selectedProjectGroup || resolvedRepoId
-      ? {
-          groupId: selectedProjectGroup?.id ?? null,
-          repoId: resolvedRepoId,
-          hostId: selectedRepo ? getRepoExecutionHostId(selectedRepo) : null,
-          setupId:
-            selectedRepo && selectedWorkspaceTarget.status === 'ready'
-              ? selectedWorkspaceTarget.target.projectHostSetupId
-              : null
-        }
-      : null,
-    initialChoices === undefined
+    openedTarget(groups),
+    currentTarget(selectedProjectGroup, resolvedRepoId, selectedRepo, selectedWorkspaceTarget),
+    groups.composerTargetStore.initialChoices === undefined
   )
 
   const selectedRepoIsGit = selectedRepo ? isGitRepoKind(selectedRepo) : false

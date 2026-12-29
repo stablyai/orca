@@ -1,6 +1,10 @@
 import { useCallback, useState } from 'react'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceCreationTargetResolution } from '@/lib/workspace/creation/project-host-workspace-target'
 import { sameExecutionHostId } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
+import type { ComposerGroups } from '../composer-groups'
 
 /** Null while the host is not known yet. */
 export type RepoOnHost = { repoId: string; hostId: ExecutionHostId | null }
@@ -13,6 +17,54 @@ export function isSameRepoOnHost(a: RepoOnHost, b: RepoOnHost): boolean {
   return (
     a.repoId === b.repoId && (!a.hostId || !b.hostId || sameExecutionHostId(a.hostId, b.hostId))
   )
+}
+
+/** What the opening data's choices were made for; null where there are none or it names no project. */
+export function openedTarget({
+  composerTargetStore,
+  initialTargetState
+}: Pick<ComposerGroups, 'composerTargetStore' | 'initialTargetState'>): ComposerTarget | null {
+  const {
+    initialChoices,
+    initialProjectGroupId,
+    initialRepoId,
+    initialWorkspaceTarget,
+    projectHostSetups
+  } = composerTargetStore
+  if (!initialChoices || !(initialProjectGroupId || initialRepoId)) {
+    return null
+  }
+  const openedSetupId = initialWorkspaceTarget?.projectHostSetupId ?? null
+  const resolved = initialTargetState.resolvedInitialWorkspaceTarget
+  // Older data can list one checkout twice; the resolver then answers with its first row.
+  const checkout =
+    resolved.status === 'ready' &&
+    projectHostSetups.some(({ id, repoId }) => id === openedSetupId && repoId === initialRepoId)
+      ? resolved.target
+      : null
+  return {
+    groupId: initialProjectGroupId ?? null,
+    repoId: checkout?.repoId ?? initialRepoId ?? '',
+    hostId: initialWorkspaceTarget?.hostId ?? null,
+    setupId: checkout?.projectHostSetupId ?? openedSetupId
+  }
+}
+
+export function currentTarget(
+  group: Pick<ProjectGroup, 'id'> | null,
+  repoId: string,
+  repo: Repo | undefined,
+  resolution: WorkspaceCreationTargetResolution
+): ComposerTarget | null {
+  if (!group && !repoId) {
+    return null
+  }
+  return {
+    groupId: group?.id ?? null,
+    repoId,
+    hostId: repo ? getRepoExecutionHostId(repo) : null,
+    setupId: repo && resolution.status === 'ready' ? resolution.target.projectHostSetupId : null
+  }
 }
 
 function isSameTarget(a: ComposerTarget, b: ComposerTarget): boolean {
