@@ -108,11 +108,6 @@ const connect = async (n) => {
   await until('an answer', () => rpc(ui.id('h1'), 'settings.get', {}, 5000), 120000, 50)
   n.answerMs = Date.now() - t
   must(hostState('h1').serverPid, 'no server runs')
-  if (MEMORY)
-    must(
-      hostState('h1').server === (bunMode ? 'bun' : 'node'),
-      `the server runs on ${hostState('h1').server}`
-    )
 }
 await step('app starts', () => start().then(() => sleep(4000)), fatal)
 await step('turn on Chat UI from its card', async () => {

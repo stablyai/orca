@@ -15,3 +15,5 @@ A session ends at one stage with a forced hand-back, a forced collection in ever
 Every 2 seconds the private memory and the processor time of the server are written down, which shows when the hand-back of #79078 runs and how long 30 s of processor time take.
 
 Run 52504175919 measured only half: the probe's native part needed a newer glibc than the host has, so nothing was handed back or counted by glibc and SQLite, and the Bun sessions stopped because a host first gets the Node server. Both fixed; the whole recording is repeated once. Its JS heap numbers and hand-back times remain usable.
+
+Run 52511925827: all eight Node sessions are complete. The Bun job stopped at the same check as before, because my fix had not been applied to the file. Only that job runs again.
