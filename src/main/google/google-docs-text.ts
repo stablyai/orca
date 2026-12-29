@@ -183,6 +183,14 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
               : text
         ]
       })
+    const hasText = (content: Element[]): boolean =>
+      content.some((element) =>
+        element.paragraph
+          ? paragraphText(element).trim() !== ''
+          : (element.table?.tableRows ?? []).some((row) =>
+              (row.tableCells ?? []).some((cell) => hasText(cell.content ?? []))
+            )
+      )
     const body = render(tab.documentTab?.body?.content ?? []).join('\n')
     const notes = [...footnotes].map(([id, label]) => {
       const content = tab.documentTab?.footnotes?.[id]?.content
@@ -194,7 +202,23 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         ...lines.slice(1).map((line) => `    ${line}`)
       ].join('\n')
     })
-    const text = [body, ...notes].join('\n\n')
+    // `docs replace` edits these too, so what it matches has to be readable here.
+    const edges = [
+      ['Header', tab.documentTab?.headers] as const,
+      ['Footer', tab.documentTab?.footers] as const
+    ].flatMap(([label, group]) => {
+      const texts = Object.values(group ?? {})
+        .filter(({ content }) => hasText(content))
+        .map(({ content }) =>
+          render(content)
+            .join('\n')
+            .replace(/\n{3,}/g, '\n\n')
+            .replace(/^\n+|\s+$/g, '')
+        )
+      // The first or even pages may have one of their own, often the same.
+      return [...new Set(texts)].map((text) => `[${label}]\n${text}`)
+    })
+    const text = [body, ...notes, ...edges].join('\n\n')
     const title = tab.tabProperties?.title
     return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${text}` : text
   })
