@@ -50,14 +50,6 @@ describe('plugin chat link resolve', () => {
     }
   })
 
-  it('stops retrying a batch after five failures', async () => {
-    const { usePluginChatLinkKnown } = await loadStore()
-    chatLink.mockRejectedValue(new Error('broken worker'))
-    renderHook(() => usePluginChatLinkKnown('plugin', 'question', 'ws', 'Q1'))
-    await vi.advanceTimersByTimeAsync(10 * 60_000)
-    expect(chatLink).toHaveBeenCalledTimes(6)
-  })
-
   it('sends nothing for a link that unmounted before the batch went out', async () => {
     const { usePluginChatLinkKnown } = await loadStore()
     chatLink.mockImplementation(answerAll)

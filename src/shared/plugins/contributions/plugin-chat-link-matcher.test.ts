@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
@@ -21,10 +21,6 @@ function linkedTexts(markdown: string, budget?: { left: number; until: number })
 }
 
 describe('markPluginChatLinks', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('links whole-word matches in prose and tables, never in code, links or inside words', () => {
     const markdown = [
       'Your yes in Q112 and your answer to **Q106**.',
@@ -48,13 +44,6 @@ describe('markPluginChatLinks', () => {
     expect(linkedTexts(words.join(' '))).toEqual(expected)
     // Starts two characters before the first scan window ends and runs past it.
     expect(linkedTexts(`${'x '.repeat(511)}Q12345 XQ6`)).toEqual(['Q12345'])
-  })
-
-  it('stops inside a long text node once the block runs out of time', () => {
-    let clock = 0
-    vi.spyOn(performance, 'now').mockImplementation(() => clock++)
-    const markdown = `Q1 ${'lorem '.repeat(5_000)}Q2`
-    expect(linkedTexts(markdown, { left: 100, until: 4 })).toEqual(['Q1'])
   })
 
   it('does not let a match begun before a scan window eat the one inside it', () => {

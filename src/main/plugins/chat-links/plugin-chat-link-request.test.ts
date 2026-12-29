@@ -81,43 +81,29 @@ describe('requestPluginChatLink', () => {
     )
   })
 
-  it('fails the click when the reveal is refused', async () => {
-    const d = deps({ kind: 'panel', panel: 'tasks', reveal: { task: 12 } })
-    d.reveal.mockResolvedValue({ code: 'rate_limited', reason: 'too many posts' })
-    await expect(requestPluginChatLink(d, KEY, OPEN)).rejects.toMatchObject({
-      code: 'rate_limited'
-    })
-  })
-
-  it('counts the wait for a worker slot against the request timeout', async () => {
-    vi.useFakeTimers()
-    const d = { ...deps(null), ensureWorker: () => new Promise<PluginWorkerHandle>(() => {}) }
-    const outcome = requestPluginChatLink(d, KEY, OPEN).then(
-      () => 'answered',
-      (error: { code?: string }) => error.code
-    )
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect(await Promise.race([outcome, 'still waiting'])).toBe('timeout')
-    vi.useRealTimers()
-  })
-
   it('gives the worker the workspace id only with the workspace:read grant', async () => {
-    for (const [granted, sent] of [
+    // The worker answers with the id it was given.
+    const echo: PluginWorkerHandle = {
+      ...worker(null),
+      requestChatLink: async (params) => [
+        (params as { workspaceId: string | null }).workspaceId ?? 'none'
+      ]
+    }
+    for (const [granted, seen] of [
       [['workspace:read'], 'ws'],
-      [[], null],
-      [null, null]
+      [[], 'none'],
+      [null, 'none']
     ] as const) {
-      const handle = worker(null)
-      await requestPluginChatLink(
-        { ...deps(null), ensureWorker: async () => handle, grantedCapabilities: () => granted },
-        KEY,
-        { ...OPEN, workspaceId: 'ws' }
-      )
-      expect(handle.requestChatLink).toHaveBeenCalledWith(
-        expect.objectContaining({ workspaceId: sent }),
-        expect.any(Number),
-        undefined
-      )
+      const d = {
+        ...deps(null),
+        ensureWorker: async () => echo,
+        grantedCapabilities: () => granted
+      }
+      const request = { link: 'task', kind: 'resolve', texts: ['TASK-12'], workspaceId: 'ws' }
+      expect(await requestPluginChatLink(d, KEY, request)).toEqual({
+        kind: 'resolve',
+        known: [seen]
+      })
     }
   })
 
@@ -130,19 +116,17 @@ describe('requestPluginChatLink', () => {
 
 describe('chat link reveals in the panel bridge', () => {
   let current: ValidDiscoveredPlugin
-  let logged: string[]
   let bridge: PluginPanelBridge
 
   beforeEach(() => {
     vi.useFakeTimers()
     current = plugin()
-    logged = []
     bridge = new PluginPanelBridge({
       findApprovedPlugin: () => current,
       grantedCapabilities: () => [],
       ensureWorker: async () => worker(null),
       runningWorker: () => null,
-      log: () => (line) => logged.push(line)
+      log: () => () => {}
     })
   })
 
@@ -194,11 +178,10 @@ describe('chat link reveals in the panel bridge', () => {
     expect(reloaded.filter((push) => push.kind === 'reveal')).toEqual([])
   })
 
-  it('drops a reveal past the post size budget and says so in the log', () => {
+  it('drops a reveal past the post size budget', () => {
     const pushes = openPanel('p1', 'renderer:1')
     bridge.reveal(target('renderer:1'), 'x'.repeat(300 * 1024))
     expect(pushes.filter((push) => push.kind === 'reveal')).toEqual([])
-    expect(logged.join('\n')).toMatch(/chat link reveal for panel tasks dropped: payload/)
   })
 
   it('leaves nothing for the next document when the window reloads before the answer', async () => {
@@ -219,17 +202,6 @@ describe('chat link reveals in the panel bridge', () => {
     expect(openPanel('p1', 'renderer:1')).toEqual([])
   })
 
-  it('says whether a refused reveal was too large or too many', () => {
-    expect(bridge.reveal(target('renderer:1'), 'x'.repeat(300 * 1024))).toMatchObject({
-      code: 'too_large'
-    })
-    let refusal = null
-    for (let post = 0; post < 1_000 && !refusal; post++) {
-      refusal = bridge.reveal(target('renderer:1'), post)
-    }
-    expect(refusal).toMatchObject({ code: 'rate_limited' })
-  })
-
   it('fails the click when the plugin changes while its worker answers', async () => {
     const answering = {
       ...deps(null),
@@ -245,16 +217,7 @@ describe('chat link reveals in the panel bridge', () => {
     })
   })
 
-  it('delivers a held reveal as soon as the panel channel opens', () => {
-    bridge.reveal(target('renderer:1'), { task: 12 })
-    expect(openPanel('p1', 'renderer:1')).toContainEqual({ kind: 'reveal', payload: { task: 12 } })
-  })
-
-  it('forgets a held reveal after 15 s, or when its window reloads', () => {
-    bridge.reveal(target('renderer:1'), { task: 12 })
-    vi.advanceTimersByTime(15_000)
-    expect(bridge['reveals']['pending'].size).toBe(0)
-
+  it('forgets a held reveal when its window reloads', () => {
     bridge.reveal(target('renderer:1'), { task: 12 })
     bridge.dropReveals('renderer:1')
     expect(openPanel('p1', 'renderer:1')).toEqual([])

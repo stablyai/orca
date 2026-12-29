@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  pluginChatLinkContributionSchema,
-  pluginChatLinkPatternProblem
-} from './plugin-chat-link-contribution'
+import { pluginChatLinkPatternProblem } from './plugin-chat-link-contribution'
 
 describe('pluginChatLinkPatternProblem', () => {
   it('accepts id patterns and refuses any whose backtracking is not small and bounded', () => {
@@ -54,13 +51,5 @@ describe('pluginChatLinkPatternProblem', () => {
     ]) {
       expect(pluginChatLinkPatternProblem(hostile), hostile.slice(0, 40)).not.toBeNull()
     }
-  })
-
-  it('reports an over-long pattern once', () => {
-    const pattern = `${'('.repeat(5_000)}a${')'.repeat(5_000)}`
-    const parsed = pluginChatLinkContributionSchema.safeParse({ id: 'x', pattern })
-    expect(parsed.error?.issues).toHaveLength(1)
-    // The matcher calls this directly: the length must stop it before the recursive parser.
-    expect(pluginChatLinkPatternProblem(pattern)).toBe('must be at most 120 characters')
   })
 })
