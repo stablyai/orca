@@ -35,7 +35,7 @@ export default function activate(orca: OrcaWorkerApi) {
         const me = await api.call<User>('getMe', {}, { signal })
         const { url } = await api.call<{ url: string }>('getWebhookInfo', {}, { signal })
         if (url) {
-          show({ text: 'Another program uses this bot. Take it over?' })
+          await show({ text: 'Another program uses this bot. Take it over?' })
           await ask({})
           await api.call('deleteWebhook', {}, { signal })
         }
@@ -167,7 +167,7 @@ const signedOut = (chat: Chat): Promise<void> =>
 async function whoOpens(
   api: TelegramApi,
   me: User,
-  show: (step: SignInStep) => void,
+  show: (step: SignInStep) => Promise<void>,
   signal: AbortSignal
 ): Promise<Person> {
   let offset = 0
@@ -175,7 +175,7 @@ async function whoOpens(
     const word = randomBytes(12).toString('hex')
     const link = `https://t.me/${me.username}?start=${word}`
     const until = Date.now() + LINK_MS
-    show({
+    await show({
       qr: link,
       link,
       text: 'Scan with your phone, or open Telegram. Then press Start.',
