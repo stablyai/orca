@@ -46,9 +46,9 @@ it('adds a slash only to dotted SSH folders in VS Code and Cursor', async () => 
   ])
   expect(await args(CODE, '/srv/app', true)).toEqual([...remote, '/srv/app'])
   expect(await args(CODE, '/srv/next.js/app', true)).toEqual([...remote, '/srv/next.js/app'])
-  expect(await args(CODE, 'C:\\next.js\\app', true)).toEqual([...remote, 'C:\\next.js\\app'])
+  expect(await args(CODE, 'C:\\next.js\\app', true)).toEqual([...remote, 'C:\\next.js\\app/'])
   const windowsFolder = 'C:\\src\\next.js\\'
-  expect(await args(CODE, windowsFolder, true)).toEqual([...remote, windowsFolder])
+  expect(await args(CODE, windowsFolder, true)).toEqual([...remote, `${windowsFolder}/`])
   expect(await args(CODE, '/srv/app.js/', true)).toEqual([...remote, '/srv/app.js/'])
   expect(await args('/opt/editor/bin/zed', '/home/me/next.js', true)).toEqual([
     'ssh://dev-box/home/me/next.js'

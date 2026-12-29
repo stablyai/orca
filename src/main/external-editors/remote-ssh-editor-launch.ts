@@ -1,4 +1,4 @@
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import {
   getRemoteSshEditorKind,
   isCursorLauncherExecutable
@@ -43,11 +43,9 @@ export async function resolveRemoteSshEditorLaunchSpec(
       return authority
     }
     // VS Code treats a dotted remote folder name as a file without a trailing slash.
-    const pathApi = posix.isAbsolute(pathValue) ? posix : win32
-    const looksLikeFile = pathApi.basename(pathValue).includes('.')
-    const hasTrailingSeparator = pathValue.endsWith('/') || pathValue.endsWith(pathApi.sep)
+    const looksLikeFile = posix.basename(pathValue).includes('.')
     const remotePath =
-      options.targetIsDirectory === true && looksLikeFile && !hasTrailingSeparator
+      options.targetIsDirectory === true && looksLikeFile && !pathValue.endsWith('/')
         ? `${pathValue}/`
         : pathValue
     spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, remotePath]
