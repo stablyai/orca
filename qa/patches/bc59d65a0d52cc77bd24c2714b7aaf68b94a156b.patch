@@ -1,0 +1,1114 @@
+diff --git a/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts b/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts
+index 440a86dee8910397cc850c35acae6d80e1422c23..ff6959d34cc5cf97f9cb25c39c0d4d924c7e9f1a 100644
+--- a/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts
++++ b/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts
+@@ -33,7 +33,10 @@ export function bindOrcadIdleShutdown(request: OrcadShutdownTrigger): void {
+ }
+ 
+ type OrcadIdleExitRuntimePorts = {
+-  rpc: { readClientActivity(): RuntimeRpcClientActivity; fenceForIdleStop(): void }
++  rpc: {
++    readClientActivity(): RuntimeRpcClientActivity
++    fenceForIdleStop(terminalsGone: boolean): void
++  }
+   agentStates: () => readonly { state: string }[]
+   hasStagedMigration: () => boolean
+   automationsBusy: () => boolean
+@@ -137,7 +140,7 @@ async function startOrcadManagedIdleExit(
+         if (daemon === 'serving' || (await hasNonTerminalWork())) {
+           return false
+         }
+-        commitIdleStop(input.rpc, idleRecord)
++        commitIdleStop(input.rpc, idleRecord, outcome.retirement === 'retired')
+         return true
+       }
+       if (idleStopMayReleaseWslHolder(process.env, outcome)) {
+@@ -148,7 +151,7 @@ async function startOrcadManagedIdleExit(
+         }
+       }
+       // Same turn as the check above: no request can slip in between and be lost to the exit.
+-      commitIdleStop(input.rpc, idleRecord)
++      commitIdleStop(input.rpc, idleRecord, outcome.retirement === 'retired')
+       return true
+     }
+   })
+@@ -162,10 +165,11 @@ async function startOrcadManagedIdleExit(
+  *  this idle stop owns the stop: a SIGTERM stop already under way is no idle stop. */
+ function commitIdleStop(
+   rpc: OrcadIdleExitRuntimePorts['rpc'],
+-  idleRecord: ReturnType<typeof createIdleStopRecordOwnership>
++  idleRecord: ReturnType<typeof createIdleStopRecordOwnership>,
++  terminalsGone: boolean
+ ): void {
+   if (idleRecord.requestShutdown(requestIdleShutdown)) {
+-    rpc.fenceForIdleStop()
++    rpc.fenceForIdleStop(terminalsGone)
+   }
+ }
+ 
+diff --git a/src/main/runtime/environments/connections/runtime-environment-shared-control-policy.ts b/src/main/runtime/environments/connections/runtime-environment-shared-control-policy.ts
+index 766d360610d59459286ce56d5dd9763334eee597..b0c1bddeb3fa6cbaf2de7976ae2e0ff78e315a50 100644
+--- a/src/main/runtime/environments/connections/runtime-environment-shared-control-policy.ts
++++ b/src/main/runtime/environments/connections/runtime-environment-shared-control-policy.ts
+@@ -50,7 +50,7 @@ export function sharedControlEnvironmentPolicy(
+     ...(isWslOrcadEnvironmentId(environmentId)
+       ? {
+           isIdleStopped: () => isWslHostIdleStopped(environmentId),
+-          onIdleStop: () => noteWslHostIdleStop(environmentId)
++          onIdleStop: (terminalsGone) => noteWslHostIdleStop(environmentId, terminalsGone)
+         }
+       : {}),
+     prepareSleepCheck: () => prepareRecipeVmServerSleepCheck(environmentId),
+diff --git a/src/main/runtime/environments/requests/runtime-environment-call-failure.ts b/src/main/runtime/environments/requests/runtime-environment-call-failure.ts
+index 360403d680dda86975042fc9c0b9b8c20c7c04e5..4dd8f21cd40a11e1745d46e41a99e93db1e462f5 100644
+--- a/src/main/runtime/environments/requests/runtime-environment-call-failure.ts
++++ b/src/main/runtime/environments/requests/runtime-environment-call-failure.ts
+@@ -23,11 +23,17 @@ export function manuallyDisconnectedResponse(
+   }
+ }
+ 
+-function isRequestUnsent(error: Error): boolean {
++/** The only fields of an error's data a window needs. */
++function windowErrorData(error: Error): { data?: Record<string, boolean> } {
+   const data = error instanceof RemoteRuntimeClientError ? error.data : undefined
+-  return (
+-    typeof data === 'object' && data !== null && 'requestSent' in data && data.requestSent === false
+-  )
++  if (typeof data !== 'object' || data === null) {
++    return {}
++  }
++  const known = {
++    ...('requestSent' in data && data.requestSent === false ? { requestSent: false } : {}),
++    ...('terminalsGone' in data && data.terminalsGone === true ? { terminalsGone: true } : {})
++  }
++  return Object.keys(known).length > 0 ? { data: known } : {}
+ }
+ 
+ export function runtimeEnvironmentCallFailure(
+@@ -47,7 +53,7 @@ export function runtimeEnvironmentCallFailure(
+     error: {
+       code: error.code,
+       message: error.message,
+-      ...(isRequestUnsent(error) ? { data: { requestSent: false } } : {})
++      ...windowErrorData(error)
+     },
+     _meta: { runtimeId: environment.runtimeId }
+   }
+diff --git a/src/main/runtime/rpc/server/runtime-rpc-candidate-fence.test.ts b/src/main/runtime/rpc/server/runtime-rpc-candidate-fence.test.ts
+index 94730329b5d9f056c22fd55583cf76f5765ffe28..18e4189047959547623e9147c65f3080a7e82feb 100644
+--- a/src/main/runtime/rpc/server/runtime-rpc-candidate-fence.test.ts
++++ b/src/main/runtime/rpc/server/runtime-rpc-candidate-fence.test.ts
+@@ -1,9 +1,11 @@
+ import '../dispatch/testing/unused-default-rpc-methods.test-fixture'
++import { once } from 'node:events'
+ import { mkdtempSync } from 'node:fs'
+ import { tmpdir } from 'node:os'
+ import { join } from 'node:path'
+ import { describe, expect, it, vi } from 'vitest'
+ import WebSocket from 'ws'
++import { isTerminalsEndedClose } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+ import { OrcaRuntimeService } from '../../orca-runtime'
+ import { STATUS_METHODS } from '../methods/host-management/status'
+ import { readRuntimeMetadata } from './runtime-metadata'
+@@ -22,6 +24,14 @@ function connects(endpoint: string): Promise<boolean> {
+   })
+ }
+ 
++class IdleStopServer extends OrcaRuntimeRpcServer {
++  holdRequest(): () => void {
++    const held = Promise.withResolvers<void>()
++    void this.parts.admission.trackRequest(() => held.promise)
++    return held.resolve
++  }
++}
++
+ describe('update candidate admission fence', () => {
+   it('names no runtime and accepts no client until the cutover commits', async () => {
+     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-candidate-fence-'))
+@@ -83,3 +93,35 @@ describe('update candidate admission fence', () => {
+     }
+   })
+ })
++
++// Desktops up to v1.4.308 redial after anything but 4410; newer ones read the reason too.
++describe('idle stop close', () => {
++  it.each([
++    { terminalsGone: true, busy: false, code: 4410, reason: 'orcad stopped idle, terminals ended' },
++    { terminalsGone: false, busy: false, code: 4410, reason: 'orcad stopped idle' },
++    { terminalsGone: true, busy: true, code: 1012, reason: 'orcad stopping' }
++  ])('sends $code "$reason"', async ({ terminalsGone, busy, code, reason }) => {
++    const server = new IdleStopServer({
++      runtime: new OrcaRuntimeService(),
++      methods: STATUS_METHODS,
++      userDataPath: mkdtempSync(join(tmpdir(), 'orca-idle-stop-close-')),
++      enableWebSocket: true,
++      wsPort: 0
++    })
++    await server.start()
++    try {
++      const socket = new WebSocket(server.getWebSocketEndpoint()!)
++      await once(socket, 'open')
++      const release = busy ? server.holdRequest() : null
++      const closed = once(socket, 'close')
++      server.fenceForIdleStop(terminalsGone)
++      socket.send('{}')
++      const [closeCode, closeReason] = await closed
++      release?.()
++      expect([closeCode, String(closeReason)]).toEqual([code, reason])
++      expect(isTerminalsEndedClose(closeCode, String(closeReason))).toBe(terminalsGone && !busy)
++    } finally {
++      await server.stop()
++    }
++  })
++})
+diff --git a/src/main/runtime/rpc/server/runtime-rpc.ts b/src/main/runtime/rpc/server/runtime-rpc.ts
+index 1f075e4eb03caf5a19bed0291cc064b623971cee..35f1b280428e4b1ee9033a2592ab1d76ae289ffa 100644
+--- a/src/main/runtime/rpc/server/runtime-rpc.ts
++++ b/src/main/runtime/rpc/server/runtime-rpc.ts
+@@ -4,6 +4,7 @@ import type { DesktopPairingNotification } from '../../../../shared/remote-runti
+ import {
+   ORCAD_IDLE_STOP_CLOSE_CODE,
+   ORCAD_IDLE_STOP_CLOSE_REASON,
++  ORCAD_IDLE_STOP_TERMINALS_ENDED_REASON,
+   ORCAD_STOPPING_CLOSE_CODE,
+   ORCAD_STOPPING_CLOSE_REASON
+ } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+@@ -77,12 +78,16 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
+     }
+   }
+ 
+-  /** Refuses every later message undispatched; 4410 promises nothing unanswered ran, else 1012. */
+-  fenceForIdleStop(): void {
++  /** Refuses every later message undispatched; 4410 promises nothing unanswered ran, else 1012.
++   *  Only the reason tells that no terminal is left: older desktops redial after a 1012. */
++  fenceForIdleStop(terminalsGone: boolean): void {
+     const clean = this.parts.admission.fenceForIdleStop()
++    const idleReason = terminalsGone
++      ? ORCAD_IDLE_STOP_TERMINALS_ENDED_REASON
++      : ORCAD_IDLE_STOP_CLOSE_REASON
+     this.parts.sockets.current?.closeAllConnections(
+       clean ? ORCAD_IDLE_STOP_CLOSE_CODE : ORCAD_STOPPING_CLOSE_CODE,
+-      clean ? ORCAD_IDLE_STOP_CLOSE_REASON : ORCAD_STOPPING_CLOSE_REASON
++      clean ? idleReason : ORCAD_STOPPING_CLOSE_REASON
+     )
+   }
+ 
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-gate.ts b/src/main/wsl/host-lifecycle/wsl-host-gate.ts
+index 3c97c4a6f5f7fa48416f24f889ca677427178ba6..49b1a8e0cd800e2dcf3c95e1c33ad952072d2e9e 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-gate.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-gate.ts
+@@ -259,12 +259,13 @@ export function assertWslHostRunAllowed(
+ 
+ export function wslHostRuntimeCallGuard(
+   message: string,
+-  reason: 'parked' | 'unavailable' | 'idle'
++  reason: 'parked' | 'unavailable' | 'idle',
++  data?: { terminalsGone: boolean }
+ ): Error {
+   return noteWslHostFailure(
+     // Only this class reaches a window with its code; IPC keeps nothing but another error's message.
+     reason === 'idle'
+-      ? new RemoteRuntimeClientError(RUNTIME_IDLE_STOPPED_ERROR_CODE, message)
++      ? new RemoteRuntimeClientError(RUNTIME_IDLE_STOPPED_ERROR_CODE, message, { data })
+       : new Error(message),
+     reason === 'parked' ? 'distro_stopped' : 'not_connected'
+   )
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-idle-stop-wake.test.ts b/src/main/wsl/host-lifecycle/wsl-host-idle-stop-wake.test.ts
+index f3e8fe58a76c897eb9bde75cc446179016a08bfd..3042a3d29b4944bfbe2d526772edc07a4b2967ea 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-idle-stop-wake.test.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-idle-stop-wake.test.ts
+@@ -117,7 +117,9 @@ describe('waking a WSL host Orca stopped idle', () => {
+       record: { kind: 'wsl', distro: DISTRO, localPort: 9, remotePort: 9 }
+     })
+     adoptWslHostsGate({ state: 'serve-only', policy: null, movedProjects: 'keep' })
+-    noteWslHostIdleStop(ENVIRONMENT_ID)
++    // The stop the test before left standing would keep its own answer.
++    withWslHostIdleStop(DISTRO, null, { state: 'ready', census: null })
++    noteWslHostIdleStop(ENVIRONMENT_ID, true)
+     const connects = { count: 0 }
+     const port = portFor(connects, Promise.resolve())
+     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a runtime call uses only these.
+@@ -132,7 +134,7 @@ describe('waking a WSL host Orca stopped idle', () => {
+       const args = { selector: ENVIRONMENT_ID, method, params: {} }
+       await expect(callFromWindow(() => userDataPath, undefined, args)).resolves.toMatchObject({
+         ok: false,
+-        error: { code: 'runtime_idle_stopped' }
++        error: { code: 'runtime_idle_stopped', data: { terminalsGone: true } }
+       })
+     }
+     expect(connects.count).toBe(0)
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-idle-stop.ts b/src/main/wsl/host-lifecycle/wsl-host-idle-stop.ts
+index ae8f5b030cf44e6f2df18371c838a66b47224fb0..27bbfb08b9a7c8e4d431c3c8f55ec11772a72d71 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-idle-stop.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-idle-stop.ts
+@@ -9,6 +9,8 @@ import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-environment-id'
+ const OLD_ORCAD_EXIT_WAIT_MS = 16_000
+ 
+ type IdleStop = {
++  /** The host proved its terminal daemon ended; without that a program may still run there. */
++  terminalsGone: boolean
+   /** Monotonic: the first close of this stop fixes it, so a late wake waits only the remainder. */
+   exitDeadline: number
+   /** Resolves once liveness saw the stopped orcad exit, so a wake cannot reach the dying one. */
+@@ -21,9 +23,10 @@ const idleStopped = new Map<string, IdleStop>()
+ const clearedListeners = new Set<(environmentId: string) => void>()
+ 
+ /** The host's own close said idle stop; that close was an answer, so it is no lost contact. */
+-export function noteWslHostIdleStop(environmentId: string): void {
++export function noteWslHostIdleStop(environmentId: string, terminalsGone = false): void {
+   if (!idleStopped.has(environmentId)) {
+     idleStopped.set(environmentId, {
++      terminalsGone,
+       exitDeadline: performance.now() + OLD_ORCAD_EXIT_WAIT_MS,
+       exited: Promise.withResolvers<void>(),
+       waking: null
+@@ -37,6 +40,10 @@ export function isWslHostIdleStopped(environmentId: string): boolean {
+   return idleStopped.has(environmentId)
+ }
+ 
++export function idleStopEndedTerminals(environmentId: string): boolean {
++  return idleStopped.get(environmentId)?.terminalsGone ?? false
++}
++
+ /** Hears every end of a hold, so held control sockets reopen and replay their streams. */
+ export function onWslHostIdleStopCleared(listener: (environmentId: string) => void): () => void {
+   clearedListeners.add(listener)
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-runtime-call.ts b/src/main/wsl/host-lifecycle/wsl-host-runtime-call.ts
+index e94891e5eb009bba16effb0a6c47e45781eb9be4..04b8cb4ea650bf8f4d63c9992d864914ef1578a6 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-runtime-call.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-runtime-call.ts
+@@ -26,6 +26,7 @@ import {
+ } from './wsl-host-switch-off-gate'
+ import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+ import {
++  idleStopEndedTerminals,
+   isWslHostIdleStopped,
+   pendingWslHostWake,
+   wakeWslHostAfterIdleStop
+@@ -187,6 +188,12 @@ async function refuseFirstConnect(
+     : wslHostRuntimeCallGuard(wslHostConnectByHandMessage(distro), 'unavailable')
+ }
+ 
++function idleStopRefusal(environmentId: string): Error {
++  return wslHostRuntimeCallGuard(RUNTIME_IDLE_STOPPED_MESSAGE, 'idle', {
++    terminalsGone: idleStopEndedTerminals(environmentId)
++  })
++}
++
+ /** Orca stopped this host idle (#46567): only a user's call wakes it, booting the distro if needed. */
+ async function wakeIdleStoppedHost(
+   record: WslHostDeploymentRecord,
+@@ -196,13 +203,11 @@ async function wakeIdleStoppedHost(
+   if (!port.wake) {
+     const pending = port.background ? null : pendingWslHostWake(environmentId)
+     if (!pending) {
+-      throw wslHostRuntimeCallGuard(RUNTIME_IDLE_STOPPED_MESSAGE, 'idle')
++      throw idleStopRefusal(environmentId)
+     }
+     // The wake's own caller hears why it failed; one that only joined waits for the next wake.
+     return pending.catch((error: unknown) => {
+-      throw isWslHostIdleStopped(environmentId)
+-        ? wslHostRuntimeCallGuard(RUNTIME_IDLE_STOPPED_MESSAGE, 'idle')
+-        : error
++      throw isWslHostIdleStopped(environmentId) ? idleStopRefusal(environmentId) : error
+     })
+   }
+   assertWslHostRunAllowed(port.deps, port.removing, environmentId)
+diff --git a/src/renderer/src/components/terminal-pane/layout/close/use-terminal-pane-close-actions.ts b/src/renderer/src/components/terminal-pane/layout/close/use-terminal-pane-close-actions.ts
+index 7e41f305c6e2458023dda926cf7f6a2d1674f145..dc781f911bb916ef177c02a2326e8284ee857ed3 100644
+--- a/src/renderer/src/components/terminal-pane/layout/close/use-terminal-pane-close-actions.ts
++++ b/src/renderer/src/components/terminal-pane/layout/close/use-terminal-pane-close-actions.ts
+@@ -207,7 +207,10 @@ export function useTerminalPaneCloseActions({
+         RUNNING_CLOSE_PROBE_TIMEOUT_MS
+       )
+       // Reuse tab-close admission so unanswered-host behavior cannot drift between split and tab closes.
+-      void probePtyRunningWork([ptyId], { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })
++      void probePtyRunningWork([ptyId], {
++        timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS,
++        leaveStoppedHost: true
++      })
+         .then((probes) => {
+           clearTimeout(probeTimeout)
+           decide(() => {
+diff --git a/src/renderer/src/components/terminal/tab-lifecycle/pty-running-work-probe.ts b/src/renderer/src/components/terminal/tab-lifecycle/pty-running-work-probe.ts
+index 9a132679bf4754861411d7daf3fb741a1a17c410..e594ba6da719298157f3cc05633b7babe504f181 100644
+--- a/src/renderer/src/components/terminal/tab-lifecycle/pty-running-work-probe.ts
++++ b/src/renderer/src/components/terminal/tab-lifecycle/pty-running-work-probe.ts
+@@ -6,10 +6,13 @@ import {
+ 
+ export function probePtyRunningWork(
+   ptyIds: readonly string[],
+-  options: { timeoutMs: number }
++  options: { timeoutMs: number; leaveStoppedHost?: boolean }
+ ): Promise<PtyRunningWorkProbe[]> {
+   return probePtyRunningWorkWithInspection(ptyIds, options, (ptyId) =>
+     // Close guards require host child-process evidence before acting.
+-    inspectRuntimeTerminalProcess(ptyId, { scanChildProcesses: true })
++    inspectRuntimeTerminalProcess(ptyId, {
++      scanChildProcesses: true,
++      ...(options.leaveStoppedHost ? { leaveStoppedHost: true } : {})
++    })
+   )
+ }
+diff --git a/src/renderer/src/components/terminal/tab-lifecycle/running-terminal-close-guard.ts b/src/renderer/src/components/terminal/tab-lifecycle/running-terminal-close-guard.ts
+index d96979149039513ac44edf6e6eff38904abb8242..bfefb09938bc70bb1d2b9bafcc7da80795aa8b1b 100644
+--- a/src/renderer/src/components/terminal/tab-lifecycle/running-terminal-close-guard.ts
++++ b/src/renderer/src/components/terminal/tab-lifecycle/running-terminal-close-guard.ts
+@@ -1,4 +1,5 @@
+ import { useAppStore } from '@/store'
++import { noteUserClosesTab } from '@/runtime/rpc/calls/focused-host-gesture-wake'
+ import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
+ import type { TerminalTabCloseReason } from '@/store/terminals/retirement/terminal-tab-retirement'
+ import type { TerminalTabCloseIntent } from './terminal-tab-close-intent'
+@@ -44,6 +45,8 @@ export function guardRunningTerminalClose(params: {
+   terminalTabId: string
+   /** Only this split pane closes, so only its work is asked about. */
+   leafId?: string
++  /** The user goes on elsewhere in this workspace, so the click still counts for its host. */
++  replacesTab?: boolean
+   /** The workspace owning the tab; names it in the prompt. */
+   worktreeId?: string
+   /** Work the user already agreed to stop is not running work to ask about. */
+@@ -52,6 +55,10 @@ export function guardRunningTerminalClose(params: {
+   onCancel?: () => void
+ }): void {
+   const { terminalTabId, leafId, worktreeId, consentedPtyId } = params
++  // A split pane's host closes it first, so that click may still start the host.
++  const noteUserAct = (): void =>
++    leafId || params.replacesTab ? undefined : noteUserClosesTab(worktreeId)
++  noteUserAct()
+   const state = useAppStore.getState()
+   const settings = state.settings
+   const ptyIds = leafId
+@@ -123,7 +130,10 @@ export function guardRunningTerminalClose(params: {
+       ...(leafId ? { paneSubject: subjectKey } : {}),
+       ...resolveBusyPtyCloseSubject(terminalTabId, busyPtyIds),
+       ...(worktreeId ? { worktreeId } : {}),
+-      onConfirm: onClose,
++      onConfirm: () => {
++        noteUserAct()
++        onClose()
++      },
+       onCancel
+     })
+     // Claim ownership only once the prompt opens so thrown lookups can still fall through.
+@@ -131,7 +141,10 @@ export function guardRunningTerminalClose(params: {
+     pendingCloses.delete(subjectKey)
+   }
+ 
+-  void probePtyRunningWork(ptyIds, { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })
++  void probePtyRunningWork(ptyIds, {
++    timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS,
++    leaveStoppedHost: true
++  })
+     .then((probes) => {
+       if (decided) {
+         return
+diff --git a/src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-actions.ts b/src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-actions.ts
+index 25806ca5393e1146d9932603d8381a8a846d7139..084308fdac4e5013e56a445fd1a2199cce006e7f 100644
+--- a/src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-actions.ts
++++ b/src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-actions.ts
+@@ -3,6 +3,7 @@ import {
+   retireTerminalNoticeLifetime
+ } from '@/store/terminals/retirement/terminal-notice-lifetime'
+ import { useAppStore } from '@/store'
++import { noteUserClosesTab } from '@/runtime/rpc/calls/focused-host-gesture-wake'
+ import { closeWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
+ import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
+ import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+@@ -47,6 +48,8 @@ type CloseTerminalTabOptions = {
+   lifecyclePtyId?: string
+   /** Skip modals for unattended/bulk/CLI/RPC paths and confirmed re-entry. */
+   skipRunningProcessConfirm?: boolean
++  /** The running-process guard already noted the user's act; noting it now would void a newer one. */
++  userCloseNoted?: boolean
+   captureRecentlyClosed?: boolean
+   localPtyTeardownOwnedExternally?: boolean
+   precomputedRetirementPlan?: TerminalTabRetirementPlan
+@@ -104,8 +107,14 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
+       terminalTabId,
+       worktreeId,
+       ...(options.consentedPtyId ? { consentedPtyId: options.consentedPtyId } : {}),
++      ...(options.preserveWorktreeSelection ? { replacesTab: true } : {}),
+       // Re-enter after consent to revalidate pinned, route, and precomputed state against the latest store.
+-      onClose: () => closeTerminalTab(tabId, { ...options, skipRunningProcessConfirm: true }),
++      onClose: () =>
++        closeTerminalTab(tabId, {
++          ...options,
++          skipRunningProcessConfirm: true,
++          userCloseNoted: true
++        }),
+       ...(options.onCancel ? { onCancel: options.onCancel } : {})
+     })
+     return
+@@ -116,6 +125,9 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
+     return
+   }
+ 
++  if (options.reason === 'user' && !options.preserveWorktreeSelection && !options.userCloseNoted) {
++    noteUserClosesTab(worktreeId)
++  }
+   const runtimeEnvironmentId = worktreeRoute?.runtimeEnvironmentId ?? null
+   if (runtimeEnvironmentId && isWebRuntimeSessionActive(runtimeEnvironmentId)) {
+     if (options.reason === 'pty-exit') {
+diff --git a/src/renderer/src/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection.ts b/src/renderer/src/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection.ts
+index 42dfcd4b17d0d47568fb3e70c95eb1957ab70b9f..e490136e4cc3b9b22de7b3f9bec4f2409b1e4426 100644
+--- a/src/renderer/src/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection.ts
++++ b/src/renderer/src/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection.ts
+@@ -1,4 +1,6 @@
+ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
++import { runtimeRpcErrorData } from '../../rpc/calls/runtime-rpc-result'
++import { isIdleStopRefusal } from '../../rpc/compatibility/runtime-compatibility-probe'
+ import {
+   getRemoteRuntimePtyEnvironmentId,
+   getRemoteRuntimePtyOwner
+@@ -56,14 +58,17 @@ export async function inspectRuntimeTerminalProcess(
+     jobMembershipOnly?: boolean
+     /** Local/daemon panes only: a fresh, terminal-scoped read of the PTY's foreground group. */
+     foregroundOnly?: boolean
++    /** Never start a host that stopped while idle; nothing runs there once it proved its terminals ended. */
++    leaveStoppedHost?: boolean
+   }
+ ): Promise<RuntimeTerminalProcessInspection> {
+   const owner = getRemoteRuntimePtyOwner(ptyId)
+   const remote = isRemoteInspectionPtyId(ptyId)
++  const { leaveStoppedHost, ...localOptions } = options ?? {}
+   if (!owner) {
+     try {
+       const result = await (options
+-        ? window.api.pty.inspectProcess(ptyId, options)
++        ? window.api.pty.inspectProcess(ptyId, localOptions)
+         : window.api.pty.inspectProcess(ptyId))
+       return normalizeInspectionResult(result, remote)
+     } catch (error) {
+@@ -90,10 +95,16 @@ export async function inspectRuntimeTerminalProcess(
+           ? { includeForegroundCommandLines: true }
+           : {})
+       },
+-      { timeoutMs: 15_000 }
++      { timeoutMs: 15_000, ...(leaveStoppedHost ? { wake: false } : {}) }
+     )
+     return normalizeInspectionResult(result.process, true)
+   } catch (error) {
++    if (leaveStoppedHost && isIdleStopRefusal(error)) {
++      const data = runtimeRpcErrorData(error)
++      return 'terminalsGone' in data && data.terminalsGone === true
++        ? { foregroundProcess: null, hasChildProcesses: false }
++        : clientOnlyUnverifiableInspection('host_stopped')
++    }
+     const reason = classifyTerminalProcessInspectionFailure(error)
+     if (reason) {
+       return clientOnlyUnverifiableInspection(reason)
+diff --git a/src/renderer/src/runtime/hosts/wsl/wsl-host-focus-automatic-open.test.ts b/src/renderer/src/runtime/hosts/wsl/wsl-host-focus-automatic-open.test.ts
+index d9e62a329c085cbe4d6ffa607f1121570248d59e..b8f5bade15cdfea34c427093ac28bb0cb1a096d4 100644
+--- a/src/renderer/src/runtime/hosts/wsl/wsl-host-focus-automatic-open.test.ts
++++ b/src/renderer/src/runtime/hosts/wsl/wsl-host-focus-automatic-open.test.ts
+@@ -5,8 +5,13 @@ import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-a
+ import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
+ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+ import { installFocusedHostGestureWake } from '@/runtime/rpc/calls/focused-host-gesture-wake'
++import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
+ import { useAppStore } from '@/store/index'
++import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
++import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+ import type { AppState } from '@/store/types'
++import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
++import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+ import { registerWslHostIpcBridge } from './wsl-host-ipc-bridge'
+ 
+ vi.mock('@/runtime/hosts/wsl/use-wsl-hosts-enabled', () => ({ selectWslHostsConnect: () => true }))
+@@ -21,9 +26,11 @@ const row = (name: string) => ({
+   branch: name,
+   linkedIssue: null
+ })
++type InputStub = { isTrusted: boolean; repeat?: boolean }
+ const reports: { environmentId: string | null; automatic?: boolean }[] = []
+ const unsubs: (() => void)[] = []
+-const inputListeners = new Map<string, (event: { isTrusted: boolean }) => void>()
++const inputListeners = new Map<string, (event: InputStub) => void>()
++let terminalsGone = true
+ const sent: { method: string; wake?: boolean }[] = []
+ 
+ beforeEach(() => {
+@@ -31,14 +38,23 @@ beforeEach(() => {
+   sent.length = 0
+   vi.stubGlobal('window', {
+     dispatchEvent: () => true,
+-    addEventListener: (type: string, listener: (event: { isTrusted: boolean }) => void) =>
++    addEventListener: (type: string, listener: (event: InputStub) => void) =>
+       inputListeners.set(type, listener),
+     removeEventListener: () => {},
+     api: {
+       runtimeEnvironments: {
+         call: async (request: (typeof sent)[number]) => {
+           sent.push(request)
+-          throw new Error('stopped')
++          return {
++            id: '1',
++            ok: false,
++            error: {
++              code: RUNTIME_IDLE_STOPPED_ERROR_CODE,
++              message: 'stopped',
++              data: { terminalsGone }
++            },
++            _meta: { runtimeId: null }
++          }
+         },
+         wslHosts: {
+           onStatusChanged: () => () => {},
+@@ -144,6 +160,51 @@ it("counts no click made before Orca's own switch as one on the stopped host it
+   activateAndRevealWorktree('repo::/restored', { executionHostId: hostId })
+   expect(await wakes()).toBe(true)
+ 
++  // Closing a tab is no wish to start the next one, however long its key is held.
++  const ptyId = toRemoteRuntimePtyId('term_1', 'wsl:qarun')
++  useAppStore.setState({
++    tabsByWorktree: {
++      'repo::/restored': ['first', 'second', 'next'].map((id) =>
++        makeTab({ id, worktreeId: 'repo::/restored' })
++      )
++    },
++    // One slept tab, and one whose terminal still counts as live.
++    terminalLayoutsByTabId: {
++      first: { root: null, activeLeafId: null, expandedLeafId: null, ptyIdsByLeafId: { a: ptyId } }
++    },
++    ptyIdsByTabId: { second: [ptyId] }
++  })
++  const openTabs = (): string[] =>
++    (useAppStore.getState().tabsByWorktree['repo::/restored'] ?? []).map((tab) => tab.id)
++
++  sent.length = 0
++  closeTerminalTab('first', { reason: 'user' })
++  await vi.waitFor(() => expect(openTabs()).toEqual(['second', 'next']))
++  expect(sent.map((request) => request.method)).toContain('status.get')
++  expect(sent.filter((request) => request.wake)).toEqual([])
++  expect(await wakes()).toBe(false)
++  inputListeners.get('keydown')?.({ isTrusted: true, repeat: true })
++  expect(await wakes()).toBe(false)
++  inputListeners.get('keydown')?.({ isTrusted: true })
++  expect(await wakes()).toBe(true)
++
++  // A click made while the host is still being asked is newer than the close.
++  closeTerminalTab('second', { reason: 'user' })
++  inputListeners.get('pointerdown')?.({ isTrusted: true })
++  await vi.waitFor(() => expect(openTabs()).toEqual(['next']))
++  expect(await wakes()).toBe(true)
++
++  // A host that stopped without proving its programs ended: ask before one is lost.
++  terminalsGone = false
++  useAppStore.setState({ ptyIdsByTabId: { next: [ptyId] } })
++  closeTerminalTab('next', { reason: 'user' })
++  await vi.waitFor(() =>
++    expect(
++      useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm
++    ).not.toBeNull()
++  )
++  expect(openTabs()).toEqual(['next'])
++
+   // A host that is no WSL host keeps counting the click.
+   useAppStore.setState({ activeWorktreeId: null, runtimeEnvironments: [] })
+   useAppStore.setState({ runtimeEnvironmentCatalogHydrated: false })
+diff --git a/src/renderer/src/runtime/rpc/calls/focused-host-gesture-wake.ts b/src/renderer/src/runtime/rpc/calls/focused-host-gesture-wake.ts
+index 50bf9481f300eadf9b7ce8ccddaadc0bacf96e6a..e62eedf55a5d885deeb66f3db9e9d8459b931b5d 100644
+--- a/src/renderer/src/runtime/rpc/calls/focused-host-gesture-wake.ts
++++ b/src/renderer/src/runtime/rpc/calls/focused-host-gesture-wake.ts
+@@ -22,11 +22,25 @@ function isWslHost(state: AppState, environmentId: string): boolean {
+   )
+ }
+ 
++function wslHostOrNull(state: AppState, environmentId: string | null): string | null {
++  return environmentId !== null && isWslHost(state, environmentId) ? environmentId : null
++}
++
++let ignoreGestureSoFar = (): void => {}
++
++/** The user is closing a tab of `worktreeId`: that click or key must not boot a stopped distro for
++ *  the tab shown next. Call it as the act happens; later it would void a newer one. */
++export function noteUserClosesTab(worktreeId: string | undefined): void {
++  if (worktreeId && useAppStore.getState().activeWorktreeId === worktreeId) {
++    ignoreGestureSoFar()
++  }
++}
++
+ /** Lets a gesture's wake find the focused workspace's host without rpc calls importing the store.
+  *  A WSL host Orca itself switched to counts only from the user's next act: the last click was
+  *  made elsewhere, and would boot a stopped distro. */
+ export function installFocusedHostGestureWake(): () => void {
+-  let openedByOrca: string | null = null
++  let untouchedHost: string | null = null
+   let { activeWorktreeId, activeWorkspaceExecutionHostId } = useAppStore.getState()
+   let focusedHost = focusedEnvironmentId(useAppStore.getState())
+   const noteSwitch = (): void => {
+@@ -42,11 +56,15 @@ export function installFocusedHostGestureWake(): () => void {
+     activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId
+     focusedHost = focusedEnvironmentId(state)
+     if (!isAutomaticWorkspaceOpen()) {
+-      openedByOrca = null
++      untouchedHost = null
+     } else if (focusedHost !== previousHost) {
+-      openedByOrca = focusedHost !== null && isWslHost(state, focusedHost) ? focusedHost : null
++      untouchedHost = wslHostOrNull(state, focusedHost)
+     }
+   }
++  ignoreGestureSoFar = () => {
++    noteSwitch()
++    untouchedHost = wslHostOrNull(useAppStore.getState(), focusedHost)
++  }
+   const unsubscribeStore = subscribeAppStoreKeys(
+     ['activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+     noteSwitch
+@@ -54,12 +72,13 @@ export function installFocusedHostGestureWake(): () => void {
+   // Picking the workspace Orca opened changes no store field.
+   const unsubscribeActivation = onWorkspaceActivation(() => {
+     if (!isAutomaticWorkspaceOpen()) {
+-      openedByOrca = null
++      untouchedHost = null
+     }
+   })
+   const noteInput = (event: Event): void => {
+-    if (event.isTrusted) {
+-      openedByOrca = null
++    // A held close shortcut repeats; that is no new act.
++    if (event.isTrusted && !('repeat' in event && event.repeat === true)) {
++      untouchedHost = null
+     }
+   }
+   window.addEventListener('pointerdown', noteInput, true)
+@@ -68,9 +87,10 @@ export function installFocusedHostGestureWake(): () => void {
+     // A store listener that ran before this one may already be calling.
+     noteSwitch()
+     const host = focusedEnvironmentId(useAppStore.getState())
+-    return host === openedByOrca ? null : host
++    return host === untouchedHost ? null : host
+   })
+   return () => {
++    ignoreGestureSoFar = () => {}
+     unsubscribeStore()
+     unsubscribeActivation()
+     window.removeEventListener('pointerdown', noteInput, true)
+diff --git a/src/renderer/src/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle.ts b/src/renderer/src/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle.ts
+index 335b815dbd201e87716d04cc87fe4827e6531e68..89773d856d16c170976427196a31db8284bc69ad 100644
+--- a/src/renderer/src/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle.ts
++++ b/src/renderer/src/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle.ts
+@@ -38,7 +38,11 @@ import {
+ } from '../identity/web-runtime-session-environment'
+ import { refreshWebRuntimeSessionTabsSnapshot } from '../inventory/web-runtime-session-snapshot'
+ import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
+-import { redrawServerLayoutWorkspace } from '../../workspace-layout/server/server-layout-apply-routes'
++import {
++  redrawAfterKeptClose,
++  showFrameDrawnTabAgain,
++  whileFrameDrawnCloseIsUnanswered
++} from '../closing/frame-drawn-user-close'
+ import { userTabCloseParams } from '../closing/web-session-user-tab-close-params'
+ 
+ type TabActivation = {
+@@ -101,7 +105,9 @@ export async function closeWebRuntimeSessionTab(args: {
+   /** A held close re-sent, not a fresh click; marked so only to hosts that accept the mark. */
+   replay?: true
+ }): Promise<WebRuntimeSessionTabCloseOutcome> {
+-  return callWebRuntimeSessionTabMethod('session.tabs.close', args)
++  return whileFrameDrawnCloseIsUnanswered(resolveTabEnvironmentId(args.environmentId), args, () =>
++    callWebRuntimeSessionTabMethod('session.tabs.close', args)
++  )
+ }
+ 
+ /** Sends again the user closes a host snapshot proved reachable; see `takeDueWebSessionCloseReplays`. */
+@@ -137,6 +143,8 @@ export async function replayWebSessionTabCloses(
+       continue
+     }
+     if (settled === 'done') {
++      // The host may have answered that it keeps the tab.
++      redrawAfterKeptClose(environmentId, replay.worktreeId)
+       continue
+     }
+     // The host kept failing the close and its tab is shown again rather than hidden forever.
+@@ -281,7 +289,7 @@ async function callWebRuntimeSessionTabMethod(
+     )
+     if (isClose) {
+       if (frameDrawn && result?.refused === true) {
+-        redrawServerLayoutWorkspace(environmentId, args.worktreeId)
++        showFrameDrawnTabAgain(environmentId, args.worktreeId, args.tabId)
+       }
+       if (result?.refused === true && result.snapshotRepublished === true) {
+         // Restore authoritative live PTYs only on republication; keep dead-leaf refusals hidden.
+@@ -308,7 +316,7 @@ async function callWebRuntimeSessionTabMethod(
+       isClose && args.reason === 'user' && !hostHasNoSuchTab && isUndeliveredCloseFailure(error)
+     if (isClose && frameDrawn && !undeliveredUserClose) {
+       // The window dropped the tab; a refused close (a pinned tab, say) draws what the server kept.
+-      redrawServerLayoutWorkspace(environmentId, args.worktreeId)
++      showFrameDrawnTabAgain(environmentId, args.worktreeId, args.tabId)
+     }
+     if (undeliveredUserClose) {
+       // Why: clearing here let the host's next snapshot bring back a tab the user closed (STA-6224).
+diff --git a/src/renderer/src/runtime/web-session-tabs-sync/closing/frame-drawn-user-close.ts b/src/renderer/src/runtime/web-session-tabs-sync/closing/frame-drawn-user-close.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..144a8e0e4f02dc0f98839e2b4a00cfcd0bc4a7f3
+--- /dev/null
++++ b/src/renderer/src/runtime/web-session-tabs-sync/closing/frame-drawn-user-close.ts
+@@ -0,0 +1,76 @@
++// A stopped host's last frames still list a tab the user closed; drawn again, it would come back.
++import type { AppState } from '@/store/types'
++import { isWslOrcadEnvironmentId } from '#shared/remote-runtime/wsl-hosts/wsl-host-environment-id'
++import {
++  isWebTerminalSurfaceTabId,
++  toHostSessionTabId
++} from '#shared/workspace-layout/terminal-surface-id'
++import { redrawServerLayoutWorkspace } from '../../workspace-layout/server/server-layout-apply-routes'
++
++const unanswered = new Set<string>()
++
++const closeKey = (environmentId: string, worktreeId: string, tabId: string): string =>
++  JSON.stringify([environmentId, worktreeId, toHostSessionTabId(tabId)])
++
++export async function whileFrameDrawnCloseIsUnanswered<T>(
++  environmentId: string | null,
++  close: { worktreeId: string; tabId: string; reason: string },
++  send: () => Promise<T>
++): Promise<T> {
++  if (!environmentId || close.reason !== 'user') {
++    return send()
++  }
++  const key = closeKey(environmentId, close.worktreeId, close.tabId)
++  unanswered.add(key)
++  try {
++    return await send()
++  } finally {
++    unanswered.delete(key)
++  }
++}
++
++/** The server kept the tab: its frames show it again. */
++export function showFrameDrawnTabAgain(
++  environmentId: string,
++  worktreeId: string,
++  tabId: string
++): void {
++  unanswered.delete(closeKey(environmentId, worktreeId, tabId))
++  redrawServerLayoutWorkspace(environmentId, worktreeId)
++}
++
++/** A WSL host's kept close was settled or dropped: its frames decide about the tab again. */
++export function redrawAfterKeptClose(environmentId: string, worktreeId: string): void {
++  if (isWslOrcadEnvironmentId(environmentId)) {
++    redrawServerLayoutWorkspace(environmentId, worktreeId)
++  }
++}
++
++/** A terminal tab the user closed on a stopped WSL host, or whose close never arrived there. The
++ *  host's frames decide about every tab the window still draws. */
++export function isClosedTerminalAwaitingHost(
++  state: Pick<
++    AppState,
++    'pairedTerminalTabCloseIntentsByEnvironment' | 'tabsByWorktree' | 'wslHostStatuses'
++  >,
++  environmentId: string,
++  worktreeId: string,
++  tabId: string
++): boolean {
++  if (
++    !isWslOrcadEnvironmentId(environmentId) ||
++    !isWebTerminalSurfaceTabId(tabId) ||
++    (state.tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === tabId)
++  ) {
++    return false
++  }
++  const hostTabId = toHostSessionTabId(tabId)
++  const hostState = state.wslHostStatuses[environmentId]?.state
++  return (
++    ((hostState === 'idle' || hostState === 'distro-stopped') &&
++      unanswered.has(closeKey(environmentId, worktreeId, tabId))) ||
++    (state.pairedTerminalTabCloseIntentsByEnvironment[environmentId] ?? []).some(
++      (intent) => intent.worktreeId === worktreeId && intent.hostTabIds.includes(hostTabId)
++    )
++  )
++}
+diff --git a/src/renderer/src/runtime/web-session-tabs-sync/closing/web-session-close-replay.ts b/src/renderer/src/runtime/web-session-tabs-sync/closing/web-session-close-replay.ts
+index 3312d2f6c3235d9a161be92502d59e3cf7733e20..5f581be718995b13ab96720e7d4e22f806ee2807 100644
+--- a/src/renderer/src/runtime/web-session-tabs-sync/closing/web-session-close-replay.ts
++++ b/src/renderer/src/runtime/web-session-tabs-sync/closing/web-session-close-replay.ts
+@@ -22,6 +22,7 @@ import {
+ } from './web-session-close-intent'
+ import type { WebSessionIntentOwner } from '../identity/web-session-intent-owner'
+ import { acceptReplayedWebSessionTabsSnapshot } from '../state'
++import { redrawAfterKeptClose } from './frame-drawn-user-close'
+ 
+ /** Bounded so a host that keeps failing the close hands the tab back instead of hiding it forever. */
+ export const MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS = 3
+@@ -126,6 +127,7 @@ function changeHeldIntents(
+   }
+   for (const worktreeId of revealedWorktreeIds) {
+     acceptReplayedWebSessionTabsSnapshot(environmentId, worktreeId)
++    redrawAfterKeptClose(environmentId, worktreeId)
+   }
+ }
+ 
+diff --git a/src/renderer/src/runtime/workspace-layout/server/server-layout-frames-lifecycle.test.ts b/src/renderer/src/runtime/workspace-layout/server/server-layout-frames-lifecycle.test.ts
+index a7f6518f3bd0c5b9fccabab6b4f7d102fe5e6007..02ebcb80afebfb1b97d04fb7434836f3bb41d5a9 100644
+--- a/src/renderer/src/runtime/workspace-layout/server/server-layout-frames-lifecycle.test.ts
++++ b/src/renderer/src/runtime/workspace-layout/server/server-layout-frames-lifecycle.test.ts
+@@ -19,7 +19,15 @@ import { LAYOUT_EMPTY_GROUPS_CAPABILITY } from '#shared/workspace-layout/publish
+ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+ import { VISIBILITY_INVENTORY_REMOVAL_EPOCH } from '../../web-session-tabs-sync/state'
+-import { serverLayoutApplyRoute } from './server-layout-apply-routes'
++import { whileFrameDrawnCloseIsUnanswered } from '../../web-session-tabs-sync/closing/frame-drawn-user-close'
++import {
++  holdWebSessionCloseForReplay,
++  MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS,
++  pairedTerminalTabCloseIntentStoreOf,
++  settleWebSessionCloseReplay,
++  takeDueWebSessionCloseReplays
++} from '../../web-session-tabs-sync/closing/web-session-close-replay'
++import { redrawServerLayoutWorkspace, serverLayoutApplyRoute } from './server-layout-apply-routes'
+ import { serverShowsNoTabs } from './awaited-server-frames'
+ import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
+ import {
+@@ -77,6 +85,8 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
+   }
+ }))
+ 
++const WSL = 'wsl:ubuntu'
++
+ describe('paired server layout frames lifecycle', () => {
+   const harness = createServerHarness(mocks)
+ 
+@@ -93,8 +103,10 @@ describe('paired server layout frames lifecycle', () => {
+ 
+   afterEach(() => {
+     harness.uninstallAll()
+-    setFrameDrawnServerWorkspaces(ENV, new Set())
+-    setPureClientServerEnvironment(ENV, null)
++    for (const environmentId of [ENV, WSL]) {
++      setFrameDrawnServerWorkspaces(environmentId, new Set())
++      setPureClientServerEnvironment(environmentId, null)
++    }
+     resetMirroredTerminalTabsForTests()
+     vi.unstubAllGlobals()
+   })
+@@ -175,6 +187,105 @@ describe('paired server layout frames lifecycle', () => {
+     ])
+   })
+ 
++  it('keeps a tab closed on a stopped host away from redraws until the host takes or refuses it', async () => {
++    const store = harness.mirroredStore(WSL)
++    harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
++    harness.install(store)
++    const stream = mocks.streams!.openTo(WSL)
++    const layout = serverLayout(
++      ['host-tab-1', 'host-tab-2'].map((id) => serverTerminalTab(id, LEAF_ID, `pty-${id}`))
++    )
++    mocks.streams!.send(stream, senderSnapshot(mainLayoutFrameSender(), { [WT]: layout }, 1))
++    await settle()
++    const tabs = (): string[] | undefined => store.getState().groupsByWorktree[WT]?.[0]?.tabOrder
++    const [first, second] = ['web-terminal-host-tab-1', 'web-terminal-host-tab-2']
++    expect(tabs()).toEqual([first, second])
++
++    store.setState({
++      wslHostStatuses: {
++        [WSL]: { environmentId: WSL, distro: 'Ubuntu', state: 'idle', detail: null }
++      }
++    })
++    // The tab shown next asks to start its terminal; that refusal draws the workspace again.
++    const answer = Promise.withResolvers<void>()
++    store.getState().closeTab(first, { reason: 'user', remoteCloseOwnedByHost: true })
++    const sent = whileFrameDrawnCloseIsUnanswered(
++      WSL,
++      { worktreeId: WT, tabId: 'host-tab-1', reason: 'user' },
++      () => answer.promise
++    )
++    redrawServerLayoutWorkspace(WSL, WT)
++    await settle()
++    expect(tabs()).toEqual([second])
++
++    const closes = pairedTerminalTabCloseIntentStoreOf(store.getState)
++    holdWebSessionCloseForReplay(closes, { environmentId: WSL }, WT, ['host-tab-1'])
++    answer.resolve()
++    await sent
++    redrawServerLayoutWorkspace(WSL, WT)
++    await settle()
++    expect(tabs()).toEqual([second])
++
++    for (let attempt = 0; attempt < MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS; attempt++) {
++      const due = takeDueWebSessionCloseReplays(closes, WSL, WT, new Set(['host-tab-1']))
++      settleWebSessionCloseReplay(closes, due[0]!, false)
++    }
++    await settle()
++    expect(tabs()).toEqual([first, second])
++  })
++
++  it('drops a browser tab closed on a running host with the frame that comes before the answer', async () => {
++    const store = harness.mirroredStore(WSL)
++    harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
++    harness.install(store)
++    const stream = mocks.streams!.openTo(WSL)
++    const sender = mainLayoutFrameSender()
++    const terminal = serverTerminalTab('host-tab-1', LEAF_ID, 'pty-1')
++    const page: PublishedTab = {
++      id: 'web-1',
++      kind: 'browser',
++      entityId: 'web-1',
++      executionHostId: 'local',
++      createdAt: NOW,
++      customTitle: null,
++      color: null
++    }
++    const tabs = (): string[] | undefined => store.getState().groupsByWorktree[WT]?.[0]?.tabOrder
++    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminal, page]) }, 1))
++    await settle()
++    expect(tabs()).toHaveLength(2)
++
++    const answer = Promise.withResolvers<void>()
++    const close = { worktreeId: WT, tabId: tabs()![1]!, reason: 'user' }
++    const sent = whileFrameDrawnCloseIsUnanswered(WSL, close, () => answer.promise)
++    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminal]) }, 2))
++    await settle()
++    expect(tabs()).toEqual(['web-terminal-host-tab-1'])
++    answer.resolve()
++    await sent
++  })
++
++  it('lets the host end a tab that is still drawn while its close is kept', async () => {
++    const store = harness.mirroredStore(WSL)
++    harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
++    harness.install(store)
++    const stream = mocks.streams!.openTo(WSL)
++    const sender = mainLayoutFrameSender()
++    const [closed, open] = ['host-tab-1', 'host-tab-2'].map((id) =>
++      serverTerminalTab(id, LEAF_ID, `pty-${id}`)
++    )
++    const both = serverLayout([closed!, open!])
++    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: both }, 1))
++    await settle()
++    const closes = pairedTerminalTabCloseIntentStoreOf(store.getState)
++    holdWebSessionCloseForReplay(closes, { environmentId: WSL }, WT, ['host-tab-1'])
++    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([open!]) }, 2))
++    await settle()
++    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([
++      'web-terminal-host-tab-2'
++    ])
++  })
++
+   it.each<[string, Record<string, PublishedWorkspaceLayout>, boolean]>([
+     ['no layout of the workspace', {}, true],
+     [
+diff --git a/src/renderer/src/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture.ts b/src/renderer/src/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture.ts
+index d950e0a1e0239d7985214791eedade9cd7e27501..da0b8682c27448f32655d63f251d0e7e64bf09a5 100644
+--- a/src/renderer/src/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture.ts
++++ b/src/renderer/src/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture.ts
+@@ -281,11 +281,15 @@ export function createServerHarness(mocks: { owners: Map<string, string> }) {
+         )
+       })
+     },
+-    /** A store whose WT mirrors ENV's one terminal, bound to `terminal-1`. */
+-    mirroredStore: (): TestStore => {
++    /** A store whose WT mirrors the server's one terminal, bound to `terminal-1`. */
++    mirroredStore: (environmentId = ENV): TestStore => {
+       const store = createTestStore()
+-      mocks.owners.set(WT, ENV)
+-      mirrorSnapshot(store, ENV, sessionTabs([surface('host-tab-1', LEAF_ID, 'terminal-1')], 1))
++      mocks.owners.set(WT, environmentId)
++      mirrorSnapshot(
++        store,
++        environmentId,
++        sessionTabs([surface('host-tab-1', LEAF_ID, 'terminal-1')], 1)
++      )
+       return store
+     },
+     install: (store: TestStore): void => {
+diff --git a/src/renderer/src/store/workspace-layout/frames/paired-desktop-browser-tabs.ts b/src/renderer/src/store/workspace-layout/frames/paired-desktop-browser-tabs.ts
+index cf30dba06c1a771cf5b961391513c589f4a5f4b9..b1a61e555314ab23b6c9977efdb37fd31e034497 100644
+--- a/src/renderer/src/store/workspace-layout/frames/paired-desktop-browser-tabs.ts
++++ b/src/renderer/src/store/workspace-layout/frames/paired-desktop-browser-tabs.ts
+@@ -5,6 +5,7 @@ import {
+   isLiveEnvironment,
+   type RuntimeEnvironmentCatalogState
+ } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
++import { isClosedTerminalAwaitingHost } from '@/runtime/web-session-tabs-sync/closing/frame-drawn-user-close'
+ import { heldServerTabs } from '@/store/repos/wsl-moved-folder-chats'
+ import { mirroredRuntimeEnvironmentIdForWorkspace } from '@/runtime/web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
+ import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+@@ -111,8 +112,8 @@ export function browserPagesServerTakesBack(
+   return takenBack
+ }
+ 
+-/** What a server's frames keep as drawn: heldServerTabs, and a paired desktop's until the server
+- *  draws that tab itself or drops the workspace. */
++/** What a server's frames keep as drawn: heldServerTabs, a terminal closed on a stopped host,
++ *  and a paired desktop's until the server draws that tab itself or drops the workspace. */
+ export function serverFrameTabHolds(
+   serverEnvironmentId: string,
+   getState: () => AppState,
+@@ -130,7 +131,9 @@ export function serverFrameTabHolds(
+     )
+   }
+   return eitherHeld(heldServerTabs(getState), {
+-    isTabHeld: isHeld,
++    isTabHeld: (workspace, id) =>
++      isHeld(workspace, id) ||
++      isClosedTerminalAwaitingHost(getState(), serverEnvironmentId, workspace, id),
+     isGroupLayoutHeld: () => false,
+     keepsInMainGroups: isHeld
+   })
+diff --git a/src/shared/remote-runtime/control/remote-runtime-shared-control-open.ts b/src/shared/remote-runtime/control/remote-runtime-shared-control-open.ts
+index 62f0ceca0682adfa30c95183e1f80cf2702bf4c1..c0e313831c088505cd7e2ceeddb884061e1c5eec 100644
+--- a/src/shared/remote-runtime/control/remote-runtime-shared-control-open.ts
++++ b/src/shared/remote-runtime/control/remote-runtime-shared-control-open.ts
+@@ -11,6 +11,7 @@ import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+ import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
+ import {
+   isOrcadIdleStopClose,
++  isTerminalsEndedClose,
+   ORCAD_IDLE_STOP_CLOSE_CODE,
+   RUNTIME_IDLE_STOPPED_ERROR_CODE,
+   RUNTIME_IDLE_STOPPED_MESSAGE
+@@ -212,7 +213,7 @@ export async function openPreparedSharedControlChannel(
+         // "orcad stopping" is the same idle stop with a request still running: its requests fail
+         // as possibly run (above), but the host is held down all the same.
+         if (isOrcadIdleStopClose(close?.code, close?.reason)) {
+-          options.onIdleStop?.()
++          options.onIdleStop?.(isTerminalsEndedClose(close?.code, close?.reason))
+         }
+         onClosed(error, cause, close)
+       }
+diff --git a/src/shared/remote-runtime/control/remote-runtime-shared-control-types.ts b/src/shared/remote-runtime/control/remote-runtime-shared-control-types.ts
+index 02b40575fb96c38ffd7c2b236d0f16cf89271f41..f27503b508aae8847b5bb55d9bac053bc1e7926d 100644
+--- a/src/shared/remote-runtime/control/remote-runtime-shared-control-types.ts
++++ b/src/shared/remote-runtime/control/remote-runtime-shared-control-types.ts
+@@ -169,8 +169,9 @@ export type RemoteRuntimeSharedControlConnectionOptions = {
+   isCapabilityPaused?: () => boolean
+   /** Orca's own idle stop holds this server down: no socket is opened or retried until cleared. */
+   isIdleStopped?: () => boolean
+-  /** The server closed this socket saying it stopped idle, before the close is handled. */
+-  onIdleStop?: () => void
++  /** The server closed this socket saying it stopped idle, before the close is handled.
++   *  `terminalsGone`: it also proved that no terminal is left. */
++  onIdleStop?: (terminalsGone: boolean) => void
+   /** The server's VM is asleep: no socket is opened or retried until its workspace wakes it. */
+   prepareSleepCheck?: () => (() => boolean) | Promise<() => boolean>
+   /** Opens what the endpoint is reached through (an SSH tunnel) before each dial; failing is a failed dial. */
+diff --git a/src/shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal.ts b/src/shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal.ts
+index 78439d17b700a54017050a906e844ca5ff8b52fe..4f4648d99371e674c50efdad1eb9b30e23c6d562 100644
+--- a/src/shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal.ts
++++ b/src/shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal.ts
+@@ -3,6 +3,8 @@
+ /** Sent after admission is fenced with no counted request in flight: nothing unanswered ran. */
+ export const ORCAD_IDLE_STOP_CLOSE_CODE = 4410
+ export const ORCAD_IDLE_STOP_CLOSE_REASON = 'orcad stopped idle'
++/** The same close when the terminal daemon also retired: no terminal is left. */
++export const ORCAD_IDLE_STOP_TERMINALS_ENDED_REASON = 'orcad stopped idle, terminals ended'
+ /** The same idle stop with a counted request still running: that request may have run. */
+ export const ORCAD_STOPPING_CLOSE_CODE = 1012
+ export const ORCAD_STOPPING_CLOSE_REASON = 'orcad stopping'
+@@ -15,6 +17,11 @@ export function isOrcadIdleStopClose(code: number | undefined, reason?: string):
+   )
+ }
+ 
++/** Whether an idle stop also proves that no terminal is left; older hosts never say so. */
++export function isTerminalsEndedClose(code: number | undefined, reason?: string): boolean {
++  return code === ORCAD_IDLE_STOP_CLOSE_CODE && reason === ORCAD_IDLE_STOP_TERMINALS_ENDED_REASON
++}
++
+ /** A request refused, undispatched, because its host stopped idle (or is stopping). */
+ export const RUNTIME_IDLE_STOPPED_ERROR_CODE = 'runtime_idle_stopped'
+ export const RUNTIME_IDLE_STOPPED_MESSAGE =
