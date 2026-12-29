@@ -2,6 +2,7 @@ import type {
   DiffLineCounts,
   LargeDiffRenderLimit
 } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+import { LONE_LINE_BREAK_RE } from '../../model-lifetime/buffer-text/monaco-content-sync'
 import { isEditableDiffSection, type DiffSection } from '../../diff/sections/diff-section-types'
 
 // Null diff results already imply clean state: dirty can only come from a mounted, loaded editor.
@@ -84,16 +85,24 @@ export function isUnchangedDiffSectionReload(
   )
 }
 
+function showsText(section: ReloadedDiffSectionContent): boolean {
+  return (
+    section.diffResult?.kind === 'text' && !section.error && !section.largeDiffRenderLimit?.limited
+  )
+}
+
 /** Whether a reload changed only the text of an editable file, which its open editor can take. */
 export function isEditableTextReload(
   section: DiffSection,
-  next: Pick<DiffSection, 'diffResult' | 'originalContent'>
+  next: ReloadedDiffSectionContent
 ): boolean {
   return (
-    section.diffResult?.kind === 'text' &&
-    next.diffResult?.kind === 'text' &&
+    showsText(section) &&
+    showsText(next) &&
     section.originalContent === next.originalContent &&
     isEditableDiffSection(section) &&
-    isEditableDiffSection({ area: section.area, diffResult: next.diffResult })
+    isEditableDiffSection({ area: section.area, diffResult: next.diffResult }) &&
+    // Monaco holds one line ending, so @monaco-editor/react would rewrite mixed text and move the caret.
+    !(next.modifiedContent.includes('\r') && next.modifiedContent.search(LONE_LINE_BREAK_RE) !== -1)
   )
 }

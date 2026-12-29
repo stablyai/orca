@@ -195,16 +195,14 @@ export function useCombinedDiffSectionLoader({
       const current = sectionsRef.current[index]
       // Identical revalidation must not swap Monaco models or remeasure an unchanged row.
       const wasShowingContent = current !== undefined && !current.loading
-      if (
-        wasShowingContent &&
-        isUnchangedDiffSectionReload(current, {
-          diffResult: storedResult,
-          error,
-          largeDiffRenderLimit,
-          originalContent: storedContent.originalContent,
-          modifiedContent: storedContent.modifiedContent
-        })
-      ) {
+      const reloaded = {
+        diffResult: storedResult,
+        error,
+        largeDiffRenderLimit,
+        originalContent: storedContent.originalContent,
+        modifiedContent: storedContent.modifiedContent
+      }
+      if (wasShowingContent && isUnchangedDiffSectionReload(current, reloaded)) {
         const metadataChanged =
           current.encodingKey !== readEncodingKey ||
           JSON.stringify(current.operation?.provenance) !== JSON.stringify(operation?.provenance)
@@ -228,10 +226,7 @@ export function useCombinedDiffSectionLoader({
       const keepsEditor =
         wasShowingContent &&
         renderedIndicesRef.current.has(index) &&
-        isEditableTextReload(current, {
-          diffResult: storedResult,
-          originalContent: storedContent.originalContent
-        })
+        isEditableTextReload(current, reloaded)
       const rebuildsEditor = wasShowingContent && !keepsEditor
       if (rebuildsEditor) {
         setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, index))
