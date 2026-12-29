@@ -125,9 +125,13 @@ export function slackOrcaStart(
     return { kind: 'adding', teamId: id }
   }
   const left = botId === undefined ? undefined : leftUnopened.get(leftKey(botId, id))
-  const screen = step === 'allow' ? 'already' : (left ?? 'waiting')
+  const stale = left === 'first' && inAnotherWorkspace(state, id)
+  const screen = step === 'allow' ? 'already' : stale ? 'unopened' : (left ?? 'waiting')
   return { kind: 'orca', teamId: id, teamName, screen, link: null }
 }
+
+const inAnotherWorkspace = (state: ConnectorBotSlackStateResponse, teamId: string): boolean =>
+  state.viaOrca?.some((entry) => entry.teamId !== teamId) === true
 
 /** Slack's answer to a setup was a page to approve Orca on: what to say before it opens. */
 function slackOrcaLinkScreen(
@@ -144,8 +148,10 @@ function slackOrcaLinkScreen(
   }
   // "Only once" holds where Orca is in none of their workspaces, not even waiting for an admin.
   const left = place === 'waiting' && leftUnopened.get(leftKey(botId, teamId)) === 'first'
-  const known = before?.viaOrca?.some((entry) => !left || entry.teamId !== teamId)
-  return before && !known && slackTeamState(before, teamId).state === 'not_created'
+  return before &&
+    (place === undefined || left) &&
+    !inAnotherWorkspace(before, teamId) &&
+    slackTeamState(before, teamId).state === 'not_created'
     ? 'first'
     : 'unopened'
 }
@@ -217,6 +223,12 @@ export async function settleSlackSetup(
   const until = Date.now() + ADDING_POLL_FOR_MS
   while (options.current()) {
     const result = await send()
+    const link = result.ok && 'state' in result.value && result.value.state === 'allow'
+    const screen = link ? slackOrcaLinkScreen(teamId, options) : null
+    if (screen) {
+      // Also for a setup closed meanwhile: its page never opened.
+      leftUnopened.set(leftKey(options.botId, teamId), screen)
+    }
     if (!options.current()) {
       return null
     }
@@ -235,9 +247,7 @@ export async function settleSlackSetup(
     if (value.state === 'installed') {
       return { step: { kind: 'installed', teamId } }
     }
-    if (value.state === 'allow') {
-      const screen = slackOrcaLinkScreen(teamId, options)
-      leftUnopened.set(leftKey(options.botId, teamId), screen)
+    if (value.state === 'allow' && screen) {
       const teamName = options.orca?.teamName
       return { step: { kind: 'orca', teamId, teamName, screen, link: value } }
     }
