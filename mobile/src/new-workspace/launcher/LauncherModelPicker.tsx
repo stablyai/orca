@@ -121,6 +121,7 @@ export function LauncherModelPicker(props: {
       value={
         option.valueSource === 'unknown' ? defaultLabel : mobileSessionOptionSummaryValue(option, t)
       }
+      valueLines={to === 'model' ? 3 : undefined}
       disabled={false}
       onPress={() => setPage(to)}
     />
