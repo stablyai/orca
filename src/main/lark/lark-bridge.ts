@@ -27,6 +27,7 @@ import type { LarkInboundMessageEvent } from './lark-ws-events'
 import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
+  openLarkMessageTurn,
   type LarkTurnUi
 } from './lark-status-cards'
 import {
@@ -213,7 +214,21 @@ export class LarkBridge {
       !routed.isGroup || routed.mentionedBot === true || routed.regexTriggered === true
     // Decided in the queue: a step before it may be posting the card it joins.
     const openTurn = () =>
-      this.turns.openOrJoin(externalId, liveClient, routed, statusMessageId, replyToMessageId)
+      this.turns.run(externalId, async () => {
+        const currentClient = liveClient()
+        return !currentClient
+          ? undefined
+          : ((statusMessageId ? undefined : this.turns.joinable(externalId)) ??
+              openLarkMessageTurn(
+                this.turnUi,
+                this.deps.stateStore,
+                currentClient,
+                routed,
+                externalId,
+                statusMessageId,
+                replyToMessageId
+              ))
+      })
     const card = opensStatusCard ? await openTurn() : undefined
     const turn = card?.deliveryIds.includes(messageId) ? card : undefined
     const refused = async () => turn && this.turns.refused(turn, messageId)

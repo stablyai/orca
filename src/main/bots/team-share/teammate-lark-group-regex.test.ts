@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '#shared/bot-types'
-import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
+import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
@@ -49,11 +49,28 @@ function fake<T>(value: unknown): T {
   return value as T
 }
 
+type BotRecordsApi = {
+  list: () => Bot[]
+  update: (
+    id: string,
+    edit: BotHostUpdates | ((current: Bot) => BotHostUpdates | null)
+  ) => Promise<Bot>
+}
+
+function botRecordsOf(service: OrcaRuntimeService): BotRecordsApi {
+  const botsPart: unknown = service.parts.bots
+  const records =
+    typeof botsPart === 'object' && botsPart !== null
+      ? (Reflect.get(botsPart, 'records') ?? Reflect.get(botsPart, 'bots'))
+      : undefined
+  return fake<BotRecordsApi>(records)
+}
+
 beforeEach(() => {
   runtime = new OrcaRuntimeService(
     fake(withInMemorySessions({ getBots: () => [AGENT], getSettings: () => ({}) }))
   )
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([AGENT])
+  vi.spyOn(botRecordsOf(runtime), 'list').mockReturnValue([AGENT])
   dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
 })
 
@@ -90,7 +107,7 @@ function attachInMemoryBotStore(initial: Bot): {
   ) => ReturnType<RpcDispatcher['dispatch']>
 } {
   let savedBot = initial
-  vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
+  vi.spyOn(botRecordsOf(runtime), 'update').mockImplementation(async (_id, edit) => {
     const patch = typeof edit === 'function' ? edit(savedBot) : edit
     if (patch) {
       savedBot = applyBotUpdates(savedBot, patch)
@@ -116,7 +133,7 @@ function attachInMemoryBotStore(initial: Bot): {
 }
 
 it('refuses teammates and agent CLI callers from mutating group regex triggers and hides rules from teammates', async () => {
-  const updateSpy = vi.spyOn(runtime.bots, 'update')
+  const updateSpy = vi.spyOn(botRecordsOf(runtime), 'update')
   await expect(
     callAsTeammate(TEAMMATE, 'bots.update', {
       botId: AGENT.id,
