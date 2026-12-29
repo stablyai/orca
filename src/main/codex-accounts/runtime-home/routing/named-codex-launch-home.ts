@@ -58,12 +58,17 @@ function requireLaunch(condition: unknown): asserts condition {
 }
 
 /** The folder a session named to this saved account launches in; throws when it can't start there. */
-export function codexSavedAccountHome(
+export async function codexSavedAccountHome(
   codexManagedAccounts: GlobalSettings['codexManagedAccounts'],
   id: string
-): string {
+): Promise<string> {
   const account = namedAccount({ codexManagedAccounts }, id)
   requireLaunch(account)
+  let login: string | null = null
+  const read = async () =>
+    (login = await readCodexHomeFile(account.managedHomePath, 'auth.json').catch(() => null))
+  requireLaunch(await waitForNamedCodexAuth(read, () => true))
+  requireLaunch(login && readMatchedNamedCodexLogin(login, account))
   return account.managedHomePath
 }
 

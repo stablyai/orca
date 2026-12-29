@@ -3,6 +3,7 @@ import type { OrchestrationEntryCaller } from '../../../../../orchestration/addr
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { BotSessionStarter } from '../../../../../../bots/accounts/bot-session-accounts'
 import { BotAccountError } from '../../../../../../bots/accounts/bot-account-error'
+import { readAgentSessionRecordStore } from '../../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
 
 function starterOf(
@@ -32,19 +33,30 @@ export function assertWorkerKeepsBotAccount(
     agent: string | null
     from: string | undefined
     callerSession: OrchestrationEntryCaller | undefined
-    place: 'terminal' | 'server'
+    place: 'terminal' | 'server' | { chat: string }
+    /** A follow-up may already have closed its last worker's leftover shell. */
+    isFollowUp?: boolean
   }
 ): void {
   try {
     const starter = starterOf(runtime, worker.from, worker.callerSession)
-    if (starter) {
-      runtime.parts.chatHost.botSessionAccounts.assertStartable(worker.agent, starter, worker.place)
+    const { place } = worker
+    const accounts = runtime.parts.chatHost.botSessionAccounts
+    if (starter && typeof place === 'string') {
+      accounts.assertStartable(worker.agent, starter, place)
+    } else if (starter && typeof place === 'object') {
+      const chat = readAgentSessionRecordStore()?.getRecord(place.chat)
+      if (chat) {
+        accounts.assertTakesWork(chat, starter)
+      }
     }
   } catch (error) {
     throw error instanceof BotAccountError
-      ? new OrchestrationError('invalid_argument', `${error.message} No effects were applied.`, {
-          effectsApplied: false
-        })
+      ? worker.isFollowUp
+        ? new OrchestrationError('invalid_argument', `${error.message} No worker was started.`)
+        : new OrchestrationError('invalid_argument', `${error.message} No effects were applied.`, {
+            effectsApplied: false
+          })
       : error
   }
 }

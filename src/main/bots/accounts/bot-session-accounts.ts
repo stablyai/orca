@@ -98,7 +98,7 @@ export class BotSessionAccounts implements ChosenSessionAccounts {
   }
 
   /** Refuses a worker that would run where a bot's own account can't follow it. `agent` is null
-   *  when the other computer picks it, so any choice may be the one it would ignore. */
+   *  when Orca can't tell which one it is, so any choice may be the one it would ignore. */
   assertStartable(
     agent: string | null,
     starter: BotSessionStarter,
@@ -116,8 +116,21 @@ export class BotSessionAccounts implements ChosenSessionAccounts {
       agent && (savedAccountProviderOfAgent(agent, this.providers)?.entry.label ?? agent)
     throw new BotAccountError(
       place === 'terminal'
-        ? `This bot has its own ${label} account, which only chat workers can use, and this worker would run in a terminal.`
+        ? `This bot has its own ${label ? `${label} account` : 'accounts'}, which only chat workers can use, and this worker would run in a terminal.`
         : `This bot has its own ${label ? `${label} account` : 'accounts'} on this computer, which a worker on another computer can't use. Start it here, without --on.`
+    )
+  }
+
+  /** Refuses handing work to an open chat that isn't held to the same account as its starter. */
+  assertTakesWork(chat: ChosenAccountSession, starter: BotSessionStarter): void {
+    const pin = this.pinFor(chat.provider, () => this.botOf(starter))
+    if (pin === undefined || (pin !== null && this.pinOf(chat) === pin)) {
+      return
+    }
+    const label =
+      savedAccountProviderOfAgent(chat.provider, this.providers)?.entry.label ?? chat.provider
+    throw new BotAccountError(
+      `This bot has its own ${label} account, which the chat --terminal names isn't set to use. Start a new worker without --terminal.`
     )
   }
 

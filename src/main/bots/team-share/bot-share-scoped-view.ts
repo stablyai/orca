@@ -8,6 +8,7 @@ import { botRosterFields, type BotRosterEntry } from '../../../shared/bot-roster
 import type { BotShareScopedMethod } from '../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcContext } from '../../runtime/rpc/core'
+import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots/roster/agent-choices'
 import { botShareListedBots } from './bot-share-access'
 import type { BotShareRoles } from './bot-share-roles'
@@ -206,13 +207,23 @@ function botShareStatus(status: RuntimeStatus): RuntimeStatus & Record<CheckedBy
   }
 }
 
+/** `bot` without the accounts its owner chose, for an agent or plugin: anyone may be asking through it. */
+export function withoutBotAccounts(context: Pick<RpcContext, 'caller' | 'plugin'>, bot: Bot): Bot {
+  if (!isAgentRpcCaller(context.caller) && context.plugin === undefined) {
+    return bot
+  }
+  const { accounts: _accounts, ...shown } = bot
+  return shown
+}
+
 /** `bot` as an answer to its change shows it: a teammate's copy, as their list has it, never the
  *  share list and their own Home; and the host's defaults, as each listed bot carries. */
 export function changedBotAnswer(
-  context: Parameters<typeof botShareScopedView>[0],
+  context: Parameters<typeof botShareScopedView>[0] & Pick<RpcContext, 'caller' | 'plugin'>,
   bot: Bot
 ): { bot: Bot } {
-  const shown = botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot
+  const shown =
+    botShareScopedView(context)?.['bots.list']([bot])[0] ?? withoutBotAccounts(context, bot)
   return {
     bot: { ...shown, workChoiceDefaults: context.runtime.parts.bots.records.workChoices(null) }
   }

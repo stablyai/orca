@@ -158,7 +158,7 @@ export const SAVED_ACCOUNT_PROVIDERS: Readonly<
       home: async (id, host) =>
         agentSessionAccountHome(
           CODEX_STRUCTURED_AGENT,
-          codexSavedAccountHome(host.settings().codexManagedAccounts ?? [], id)
+          await codexSavedAccountHome(host.settings().codexManagedAccounts ?? [], id)
         )
     }
   },

@@ -95,12 +95,17 @@ export function namedBotAccounts(
 /** `accounts` with one provider's account changed to the one its owner named; throws, saving
  *  nothing, unless exactly one usable account on this host answers to that name. */
 export function changedBotAccounts(
-  accounts: BotAccounts | undefined,
+  saved: BotAccounts | undefined,
   edit: BotAccountEdit,
   host: SavedAccountHost,
   providers: SavedAccountProviders = SAVED_ACCOUNT_PROVIDERS
 ): BotAccounts | undefined {
   const { provider, account: wanted } = edit
+  // An unreadable value is settled one provider at a time: the others keep refusing to start.
+  const accounts =
+    saved && provider !== BOT_ACCOUNTS_UNREADABLE && hasOwnProvider(saved, BOT_ACCOUNTS_UNREADABLE)
+      ? Object.fromEntries(Object.keys(providers).map((key) => [key, null]))
+      : saved
   // Whatever is saved can be cleared, even for a provider this version doesn't know.
   if (
     wanted === null &&
@@ -126,12 +131,12 @@ export function changedBotAccounts(
   if (wanted === null) {
     return accounts
   }
-  const saved = sessions.accounts(host)
+  const listed = sessions.accounts(host)
   const needle = wanted.toLowerCase()
-  const byId = saved.filter(({ id }) => id === wanted)
+  const byId = listed.filter(({ id }) => id === wanted)
   const matches = byId.length
     ? byId
-    : saved.filter(({ names }) => names.some((name) => name.toLowerCase() === needle))
+    : listed.filter(({ names }) => names.some((name) => name.toLowerCase() === needle))
   if (matches.length === 0) {
     throw new BotAccountError(
       `No ${label} account "${wanted}" is saved on this bot's computer. Add it there in Settings → Accounts.`

@@ -1,6 +1,9 @@
 import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
-import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
+import {
+  botShareScopedView,
+  withoutBotAccounts
+} from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
 import { itemsSeenForViewer, itemsViewerOf } from '../items/owner-person'
 import { decideBotWorkIntro } from '../work-intro'
@@ -51,7 +54,7 @@ export const BOT_LIST_METHOD = defineMethod({
       ...listing,
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
       bots: listing.bots.map((bot) => ({
-        ...bot,
+        ...withoutBotAccounts(context, bot),
         workChoiceDefaults,
         itemsSeen: itemsSeenForViewer(viewer, bot),
         itemActivityMarks: bot.itemActivityMarks ?? {}

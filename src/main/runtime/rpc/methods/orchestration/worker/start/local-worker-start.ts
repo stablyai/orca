@@ -128,9 +128,16 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, preflight.launch.receipt, terminal)
       }
     : preflight.launch
-  if (agent && !terminal && (followUp?.reopensTerminal || mode.mode === 'terminal')) {
-    const place = 'terminal' as const
-    assertWorkerKeepsBotAccount(runtime, { agent, from: params.from, callerSession, place })
+  if (terminal || (agent && (followUp?.reopensTerminal || mode.mode === 'terminal'))) {
+    assertWorkerKeepsBotAccount(runtime, {
+      agent: terminal
+        ? runtime.parts.mail.orchestrationSenderNames.liveAgentOf(terminal)
+        : (agent ?? null),
+      from: params.from,
+      callerSession,
+      place: chat ? { chat } : 'terminal',
+      isFollowUp: followUp !== undefined
+    })
   }
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,

@@ -223,6 +223,9 @@ export function structuredChatNamingDeps(
               getGenerationRuntime: () => ({ kind: 'host' })
             }
           )
+      if (!target && chosenHome) {
+        return null
+      }
       if (!target) {
         const failure = chatNamingFailure('noAgentAvailable')
         logger.warn(failure.error, log)

@@ -42,7 +42,7 @@ export async function chosenAccountStart(
   requested: TargetAccount | undefined,
   // Passed in: the journal workers load this module and must not load the relays.
   keptAgentRunning: () => boolean
-): Promise<{ target?: TargetAccount } | null> {
+): Promise<{ target?: TargetAccount; keptOn?: AgentSessionAccountHome } | null> {
   try {
     const chosen = await accounts?.resolve(record)
     if (!chosen) {
@@ -55,7 +55,7 @@ export async function chosenAccountStart(
     }
     // A kept agent is already running; its next message is held to the choice before it goes out.
     if (keptAgentRunning()) {
-      return {}
+      return { keptOn: chosen.home }
     }
     if (chosen.moves === 'next-start') {
       return { target: requested ?? { accountId: chosen.accountId, current: chosen.current } }
@@ -92,7 +92,11 @@ export async function chosenAccountInputRefusal(
   }
   try {
     const chosen = await accounts.resolve(record)
-    if (!chosen || agentSessionAccountHomesEqual(runningOn ?? record.accountHome, chosen.home)) {
+    if (
+      !chosen ||
+      (chosen.current() &&
+        agentSessionAccountHomesEqual(runningOn ?? record.accountHome, chosen.home))
+    ) {
       return null
     }
     return chosen.moves === 'never'
