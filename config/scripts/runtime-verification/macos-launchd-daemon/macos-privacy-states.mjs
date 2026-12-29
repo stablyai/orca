@@ -198,7 +198,7 @@ function checkLogEntry(state) {
   }
 }
 
-function promptsSince(startedAt) {
+export function promptsSince(startedAt) {
   const since = startedAt.toISOString().slice(0, 19).replace('T', ' ')
   return sh(
     `TZ=UTC /usr/bin/log show --start '${since}+0000' --info --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "PROMPT"' 2>/dev/null | grep -i orca || true`

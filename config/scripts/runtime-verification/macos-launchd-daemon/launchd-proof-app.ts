@@ -166,9 +166,9 @@ export function selectRuntime(runtime: Runtime): void {
   )
 }
 
-export async function launch(): Promise<{ session: Session; readyMs: number }> {
+export async function launch(options = {}): Promise<{ session: Session; readyMs: number }> {
   const dir = getDaemonRuntimeDir()
-  const launcher = createOutOfProcessLauncher(dir, { macosLoginSessionWatch: true })
+  const launcher = createOutOfProcessLauncher(dir, { macosLoginSessionWatch: true, ...options })
   const startedAt = performance.now()
   const handle = await launcher({
     socketPath: getDaemonSocketPath(dir),

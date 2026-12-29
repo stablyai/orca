@@ -35,6 +35,7 @@ jobs:
         HELPER_RUN: '${{ fromJSON(needs.plan.outputs.j).helper_run }}',
         FIX: '${{ matrix.job.fix || 0 }}',
         HANG_COMMITS: '${{ fromJSON(needs.plan.outputs.j).commits }}',
+        HANG_EXTRA: '${{ matrix.job.extra || 0 }}',
         PART: '${{ matrix.job.part }}'
       }
     steps:
@@ -56,7 +57,7 @@ jobs:
         run: |
           if [ -n "$HANG_COMMITS" ]; then git fetch -q --depth 1 origin $HANG_COMMITS; fi
           red=0; for p in $PART; do case $p in
-          identity | registered | proof | cold | privacy | performance | slowctl | hang) node lab/macd/run.mjs $p || red=1 ;;
+          identity | registered | proof | cold | privacy | performance | slowctl | hang | whodeadline) node lab/macd/run.mjs $p || red=1 ;;
           *) node lab/macd/bun-app.mjs $p || red=1 ;; esac; done; exit $red
       - if: always()
         run: rm -rf "$LAB/dl" "$LAB/apps" "$LAB/bun" "$LAB/assets" "$LAB/altered" "$LAB/privacy" "$LAB"/hang-*-src "$LAB"/assets-hang

@@ -175,3 +175,9 @@ HANG, ADDED AFTER the arm64 result (52610261364) and before any Intel result was
           Extra comparison: in every row A-G, on each runtime setting and chip, the start path of the new service with FIX is the same as with BASE, right after the case and
           after the next app start. Start path = own launchd job, or started by the app itself, with the logged reason. Three rounds each; the sets over the
           rounds must be equal. A missing round is run again, never left out. BASE and FIX on Node had one round, so two more are run on both chips.
+
+WHODEADLINE  Added before any run, read-only questions to macOS on test Macs, macOS 15 Intel and Apple silicon, three rounds. A Node service whose start fell back
+          to a direct start because a frozen, empty service used up the time (reason must be "deadline") against a service started by launchd, both of
+          signed v1.4.327. Same identifier and designated requirement; the same probe in a terminal of each gives the same 22 decisions, with the app open and
+          after it is gone; no permission question asked, no entry added or changed. The same probe outside Orca must differ. The responsible
+          process of each is reported as seen, not judged. One difference = told at once.

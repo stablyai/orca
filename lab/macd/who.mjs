@@ -5,10 +5,11 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   grant,
-  privacyRows
+  privacyRows,
+  promptsSince
 } from '../../config/scripts/runtime-verification/macos-launchd-daemon/macos-privacy-states.mjs'
 const sh = (c) => spawnSync('/bin/bash', ['-c', c], { encoding: 'utf8' }).stdout.trim()
-export async function whoIsResponsible({ LAB, proof, app, assets, say, verdict }) {
+export async function whoIsResponsible({ direct = 'forked', LAB, proof, app, assets, say, verdict }) {
   const scratch = join(LAB, 'privacy'),
     installed = join(scratch, 'installed', 'Orca.app'),
     probe = join(scratch, 'probe'),
@@ -23,6 +24,7 @@ export async function whoIsResponsible({ LAB, proof, app, assets, say, verdict }
   execFileSync('/bin/cp', ['-cR', app, installed])
   grant(scratch, installed)
   const rows = privacyRows()
+  const startedAt = new Date(Date.now() - 1_000)
   const outside = await askOutside({ scratch, probe, domain })
   for (let round = 1; round <= 3; round++) {
     await oneRound({
@@ -36,9 +38,12 @@ export async function whoIsResponsible({ LAB, proof, app, assets, say, verdict }
       say,
       verdict,
       outside,
+      direct,
       round
     })
   }
+  const prompts = promptsSince(startedAt)
+  verdict(prompts === '', 'no permission question was asked', prompts)
   verdict(
     JSON.stringify(privacyRows()) === JSON.stringify(rows),
     'no permission entry was added or changed'
@@ -74,10 +79,11 @@ async function oneRound({
   say,
   verdict,
   outside,
+  direct,
   round
 }) {
   const seen = {}
-  for (const state of ['launchd', 'forked']) {
+  for (const state of ['launchd', direct]) {
     const report = join(LAB, `who-${state}-${round}.json`),
       job = join(scratch, `who-${state}-${round}.plist`),
       label = `orca-who-${state}-${round}`
@@ -136,11 +142,12 @@ async function oneRound({
     }
     sh(`/bin/launchctl bootout ${domain}/${label}`)
   }
-  const { launchd, forked } = seen
+  const { launchd, [direct]: forked } = seen
   if (!launchd || !forked) {
     return
   }
-  verdict(forked.who.fork !== null, 'the forced start is a fork', forked.who.fork)
+  verdict(forked.who.fork === (direct === 'deadline' ? 'deadline' : 'prepare-failed'), 'the forced start is a fork', forked.who.fork)
+  verdict(forked.who.code.identifier === launchd.who.code.identifier && forked.who.code.requirement === launchd.who.code.requirement, 'same signature identity', forked.who.code.requirement)
   const differ = (a, b) =>
     Object.keys(a)
       .filter((k) => a[k] !== b?.[k])

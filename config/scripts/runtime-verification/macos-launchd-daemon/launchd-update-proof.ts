@@ -188,7 +188,7 @@ export async function countForks(): Promise<void> {
 }
 
 /** Leaves the terminal running, so its permissions can be asked for again once the app has quit. */
-export async function askInTerminal(state: 'launchd' | 'forked'): Promise<void> {
+export async function askInTerminal(state: 'launchd' | 'forked' | 'deadline'): Promise<void> {
   const probe = process.env.ORCA_PRIVACY_PROBE ?? ''
   freshProfile(`who-${state}`)
   selectRuntime('node')
@@ -200,8 +200,16 @@ export async function askInTerminal(state: 'launchd' | 'forked'): Promise<void> 
   } else {
     await prepareCopy('node')
   }
-  const { session } = await launch()
+  let frozen = 0
+  if (state === 'deadline') {
+    const before = await launch()
+    frozen = before.session.pid
+    process.kill(frozen, 'SIGSTOP')
+    before.session.release()
+  }
+  const { session } = await launch({ preserveUnresponsiveWork: true })
   const { pid } = session
+  check(!frozen || !isAlive(frozen), 'the frozen daemon was replaced')
   await session.openShell('who')
   const during = join(profile.userData, 'during.json')
   const after = join(profile.userData, 'after.json')

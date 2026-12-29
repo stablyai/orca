@@ -281,6 +281,8 @@ async function main(): Promise<void> {
     await askInTerminal('launchd')
   } else if (phase === 'who-forked') {
     await askInTerminal('forked')
+  } else if (phase === 'who-deadline') {
+    await askInTerminal('deadline')
   } else if (phase === 'young') {
     await endYoungDaemons()
   } else if (phase === 'privacy-node') {

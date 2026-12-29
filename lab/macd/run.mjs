@@ -333,7 +333,9 @@ if (what === 'identity') {
   await hang({ root, LAB, app: app(NEW), version: NEW, say, verdict, commits: { base, fix } })
 } else {
   const proof = await bundleProof()
-  if (what === 'registered') {
+  if (what === 'whodeadline') {
+    await whoIsResponsible({ LAB, proof, app: app(NEW), assets: assets(), say, verdict, direct: 'deadline' })
+  } else if (what === 'registered') {
     const LS =
       '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
     const list = () =>

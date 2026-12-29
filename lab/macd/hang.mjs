@@ -141,11 +141,14 @@ export async function hang({ root, LAB, app, version, say, verdict, commits }) {
     }
     verdict(!wrong.length, r.label, wrong.join('; ') || `${counted ? 'counted' : 'not counted'}, ${runtime}`)
   }
+  const extra = process.env.HANG_EXTRA === '1'
   for (const [name, steps] of Object.entries(ROWS)) {
     const k = name[0]
     for (const arm of Object.keys(commits)) {
       for (const runtime of ['node', 'bun-jit']) {
-        for (let round = 0; round < (arm === 'fix' && runtime === 'bun-jit' ? 3 : 1); round++) {
+        // The extra run adds the two rounds that the first run did not give to these arms.
+        const full = arm === 'fix' && runtime === 'bun-jit'
+        for (let round = extra ? 1 : 0; round < (extra ? (full ? 0 : 3) : full ? 3 : 1); round++) {
           const r = one(arm, runtime, name, round, [...steps, ...LAST])
           if (!r) {
             continue
@@ -169,6 +172,9 @@ export async function hang({ root, LAB, app, version, say, verdict, commits }) {
   }
   for (const name of Object.keys(ROWS)) {
     verdict(slow.fix[name] - slow.base[name] <= 1500, `Node ${name}: Restart is not slower than before`, `${slow.base[name]} -> ${slow.fix[name]} ms`)
+  }
+  if (extra) {
+    return
   }
   const fell = new Set()
   for (const ms of [2000, 4000, 6000, 7000, 8000, 9000, 11_000]) {
