@@ -17,7 +17,10 @@ import {
 import { serverUpdateNeededNotice } from '../../host-route-notice'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { leaveHostRoute } from '../../host-route-exit'
-import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
+import {
+  getWorktreeRowIdentity,
+  isSameWorktreeRow
+} from '../../worktree/row-presentation/worktree-host-row-identity'
 import { noteLastVisitedWorktree } from '../../worktree/navigation/last-visited-worktree-by-host'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
@@ -134,7 +137,7 @@ export function useHostWorktreeActions(args: {
       const worktree =
         onRowTaken || item.hostId?.startsWith('runtime:')
           ? item
-          : worktrees.find((w) => w.worktreeId === item.worktreeId)
+          : worktrees.find((w) => isSameWorktreeRow(w, item))
       const locallyPinned = pinnedIds.has(item.worktreeId)
       const isPinned = worktree ? isRowPinned(worktree) : locallyPinned
       // That row can be older than the last tap, so a refusal restores this phone's own pin.
@@ -196,6 +199,7 @@ export function useHostWorktreeActions(args: {
     onRowTaken,
     state
   })
+
   const handleRemoveHost = useCallback(async () => {
     if (!hostId) {
       return
