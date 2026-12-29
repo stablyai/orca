@@ -229,7 +229,7 @@ export function registerMobileDriverIpcBridge(
     }
   }
 
-  // Subscribed above; queued pushes replay after these. Local terminals show whatever the default host is.
+  // Subscribed above; queued pushes replay after these. Local terminals stay on screen under any default host.
   void Promise.all([
     window.api.runtime.getTerminalFitOverrides(),
     window.api.runtime.getTerminalDrivers(),
