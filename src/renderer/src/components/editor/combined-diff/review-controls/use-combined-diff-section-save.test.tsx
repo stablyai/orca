@@ -15,6 +15,7 @@ import { captureWorktreeOperationGenerationSnapshot } from '@/lib/workspace/owne
 import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { saveEditorsBeforeStage } from '../../../right-sidebar/source-control/commit/git-path-mutation-editor-hold'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { stubGuardedDisk } from '../../save/queue/editor-save-guarded-disk-fixture'
@@ -84,7 +85,13 @@ function renderSectionSave(
       return {
         sections,
         setSections,
-        ...useCombinedDiffSectionSave({ file, isVisible: true, sectionsRef, setSections })
+        ...useCombinedDiffSectionSave({
+          file,
+          isVisible: true,
+          sections,
+          sectionsRef,
+          setSections
+        })
       }
     },
     {
@@ -238,4 +245,40 @@ it.each<{ stagedOn: string; repoTarget: RuntimeClientTarget; connectionId?: stri
 
   expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
   expect(result.current.sections).toMatchObject([{ dirty: true }])
+})
+
+// Data loss: with Auto save on, text typed in "View all" was never saved and was gone after quitting.
+it.each([
+  { onDisk: 'on disk\n', name: 'saves it' },
+  { onDisk: 'by an agent\n', name: 'leaves a file alone that changed meanwhile' }
+])('auto saves typed text after the pause: $name', async ({ onDisk }) => {
+  vi.useFakeTimers()
+  const disk = stubGuardedDisk({ '/repo/edited.ts': onDisk })
+  const { settings } = useAppStore.getState()
+  useAppStore.setState({
+    settings: {
+      ...getDefaultSettings('/home/dev'),
+      editorAutoSave: true,
+      editorAutoSaveDelayMs: 500
+    }
+  })
+  try {
+    const { result } = renderSectionSave(() => {})
+    await act(() => vi.advanceTimersByTimeAsync(499))
+    expect(disk.writeFile).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+
+    const saved = onDisk === 'on disk\n'
+    expect(disk.files.get('/repo/edited.ts')).toBe(saved ? 'typed, not saved\n' : onDisk)
+    expect(result.current.sections).toMatchObject([
+      {
+        modifiedContent: 'typed, not saved\n',
+        dirty: !saved,
+        saveConflict: saved ? undefined : true
+      }
+    ])
+  } finally {
+    useAppStore.setState({ settings })
+    vi.useRealTimers()
+  }
 })

@@ -5,6 +5,7 @@ import type React from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { joinGitFilePath } from '@/lib/path'
@@ -26,6 +27,7 @@ import {
   type EditorSaveResult
 } from '../../save/queue/editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
+import { normalizeAutoSaveDelayMs } from '@/lib/editor/autosave/editor-autosave'
 import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
@@ -39,11 +41,13 @@ function isSavedWithoutText(section: DiffSection): boolean {
 export function useCombinedDiffSectionSave({
   file,
   isVisible,
+  sections,
   sectionsRef,
   setSections
 }: {
   file: OpenFile
   isVisible: boolean
+  sections: readonly DiffSection[]
   sectionsRef: React.RefObject<DiffSection[]>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }) {
@@ -309,6 +313,26 @@ export function useCombinedDiffSectionSave({
       shownCombinedDiffSaves.delete(saveSections)
     }
   }, [file, isVisible, saveSection, sectionsRef])
+
+  const autoSaveDelayMs = useAppStoreKey('settings', (settings) =>
+    settings?.editorAutoSave ? normalizeAutoSaveDelayMs(settings.editorAutoSaveDelayMs) : null
+  )
+  // The autosave controller saves the drafts of open files; text typed here is only in the sections.
+  useEffect(() => {
+    const canAutoSave = (s: DiffSection): boolean => s.dirty && !s.saveConflict
+    if (autoSaveDelayMs === null || !sections.some(canAutoSave)) {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      sectionsRef.current.forEach((section, index) => {
+        if (canAutoSave(section)) {
+          // The section stays unsaved and marked, and more typing tries again.
+          saveSection(index, undefined, false).catch(() => {})
+        }
+      })
+    }, autoSaveDelayMs)
+    return () => window.clearTimeout(timer)
+  }, [autoSaveDelayMs, saveSection, sections, sectionsRef])
 
   const handleSectionSaveRef = useRef(handleSectionSave)
   useLayoutEffect(() => {
