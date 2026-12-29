@@ -487,11 +487,8 @@ export default function ActivityInbox({
             filtersApplied={filtersApplied}
             unreadsOnly={unreadsOnly}
             onClearFilters={clearFilters}
-            onShowHidden={
-              !filtersApplied && sourceFilter.hidden.size > 0 && filteredEntries.length > 0
-                ? sourceFilter.showAll
-                : undefined
-            }
+            sourcesHideAll={filteredEntries.length > 0}
+            onShowHidden={sourceFilter.showAll}
             onShowRead={() => setUnreadsOnly(false)}
           />
         )}

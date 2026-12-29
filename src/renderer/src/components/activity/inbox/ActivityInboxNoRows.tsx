@@ -7,6 +7,7 @@ export function ActivityInboxNoRows({
   messagesOnly,
   hasRows,
   filtersApplied,
+  sourcesHideAll,
   unreadsOnly,
   onClearFilters,
   onShowHidden,
@@ -16,9 +17,10 @@ export function ActivityInboxNoRows({
   messagesOnly: boolean
   hasRows: boolean
   filtersApplied: boolean
+  sourcesHideAll: boolean
   unreadsOnly: boolean
   onClearFilters: () => void
-  onShowHidden?: () => void
+  onShowHidden: () => void
   onShowRead: () => void
 }): React.JSX.Element | null {
   if (quiet) {
@@ -28,7 +30,7 @@ export function ActivityInboxNoRows({
     <ActivityInboxEmpty
       messagesOnly={messagesOnly}
       onClearFilters={hasRows && filtersApplied ? onClearFilters : undefined}
-      onShowHidden={hasRows ? onShowHidden : undefined}
+      onShowHidden={hasRows && !filtersApplied && sourcesHideAll ? onShowHidden : undefined}
       onShowRead={unreadsOnly && hasRows ? onShowRead : undefined}
     />
   )
