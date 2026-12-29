@@ -3,6 +3,10 @@ import type { AgentJournalCursor } from '../../../../shared/agent-session/journa
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import {
+  isExternalStagedTarget,
+  isStructuredAgentSessionTargetSelection
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 // Derive cards from journal rows; read the legacy table only for import. Handoff outcomes return
 // refusals, requeue proven non-delivery, and spend uncertain or accepted sends.
@@ -42,6 +46,20 @@ export function queuedByPersonInOrca(card: QueuedMessageAuthor): boolean {
 export function queuedForSavedAgent(card: Pick<QueuedMessageRow, 'body' | 'recovers'>): boolean {
   const { from, command, origin } = card.body
   return !from && !command && origin !== 'restart-continuation' && card.recovers === undefined
+}
+
+/** A person's explicit agent pick in Orca (not a saved-agent follow, connector, or agent mail). */
+export function isExplicitQueuedSwitchPick(
+  card: Pick<QueuedMessageRow, 'targetSelection' | 'unattended' | 'body'>
+): boolean {
+  return (
+    queuedByPersonInOrca(card) &&
+    card.targetSelection !== undefined &&
+    !(
+      isStructuredAgentSessionTargetSelection(card.targetSelection) &&
+      isExternalStagedTarget(card.targetSelection)
+    )
+  )
 }
 
 export type QueuedMessageRow = {

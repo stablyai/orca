@@ -1,3 +1,4 @@
+import { isExternalStagedTarget } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
@@ -6,7 +7,10 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
-import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent-session-provider-switch-commit'
+import {
+  sessionHasOpenDispatch,
+  sessionOwesWorkForProviderSwitch
+} from '../operations/structured-agent-session-provider-switch-commit'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
@@ -65,10 +69,21 @@ export function wireStructuredAgentSessionQueuedMessages(
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     keptAgentPending,
     restartContinued: () => restartContinued,
-    // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
+    // Claiming a switch while the chat owes work would stage a switch that blocks that very work.
+    // Open worker tasks still hold implicit switches while explicit picks lift the open-task gate.
     owedWork: async (sessionId) => {
       const session = sessions.get(sessionId)
-      return !!session && (await sessionOwesWorkForProviderSwitch(context(), sessionId, session))
+      if (!session) {
+        return { owes: false, owesImplicit: false }
+      }
+      const ctx = context()
+      const owes = await sessionOwesWorkForProviderSwitch(ctx, sessionId, session, {
+        allowOpenWorkerTask: true
+      })
+      return {
+        owes,
+        owesImplicit: owes || sessionHasOpenDispatch(ctx, sessionId)
+      }
     },
     captureSelection: async (sessionId, journal) => {
       const ctx = context()
@@ -84,7 +99,10 @@ export function wireStructuredAgentSessionQueuedMessages(
         ? undefined
         : ctx.deps.adapter.queueBoundaryState?.(sessionId)
       const saved =
-        record && isBotGroupMemberSession(sessionId)
+        record &&
+        (isBotGroupMemberSession(sessionId) ||
+          record.stagedTargetSelection === undefined ||
+          isExternalStagedTarget(record.stagedTargetSelection))
           ? ctx.deps.resolveDefaultTargetSelection?.(record)?.agent
           : undefined
       return {
@@ -173,6 +191,22 @@ export function wireStructuredAgentSessionQueuedMessages(
   return {
     drain,
     refresh,
+    /** An open task holds an implicit queued or parked switch; its end writes nothing here, so wake both. */
+    onWorkerTaskChanged: (sessionId: string) => {
+      const journal = sessions.get(sessionId)?.journal
+      if (!journal) {
+        return
+      }
+      const { store, hasOpenDispatch } = context().deps
+      const record = store.getRecord(sessionId)
+      if (!record || hasOpenDispatch?.(record) === true) {
+        return
+      }
+      if (journal.queuedMessages.waitingCount() !== 0) {
+        refresh(sessionId)
+      }
+      context().wakeDelivery(sessionId)
+    },
     onOpened: (sessionId: string) => {
       const journal = sessions.get(sessionId)?.journal
       if (journal) {

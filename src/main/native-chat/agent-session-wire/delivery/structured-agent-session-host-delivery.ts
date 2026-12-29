@@ -208,6 +208,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     childOnOtherAccount: (id, next) => otherAccount(deps, sessions, id, next),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
+    ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
     ...(deps.readOpenWorkerTaskHandoff
       ? { readOpenWorkerTaskHandoff: deps.readOpenWorkerTaskHandoff }
       : {}),

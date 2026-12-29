@@ -16,6 +16,7 @@ import type {
   JournalAutomaticAdmit,
   JournalAutomaticSelection
 } from '../../agent-session-journal/journal-automatic-submission'
+import type { JournalAutomaticOwedWork } from '../../agent-session-journal/submissions/journal-sql-automatic-submission'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
@@ -37,7 +38,7 @@ export type QueuedMessageDrainDeps = {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   conversationFence: (sessionId: string) => number
-  owedWork?: (sessionId: string) => Promise<boolean>
+  owedWork?: (sessionId: string) => Promise<JournalAutomaticOwedWork>
   captureSelection: (
     sessionId: string,
     journal: SqlAgentSessionJournal

@@ -8,7 +8,9 @@ import {
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
+  isExplicitQueuedSwitchPick,
   journalDomainAdmittedPersonal,
+  queuedForSavedAgent,
   type QueuedMessageRow
 } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
@@ -23,12 +25,15 @@ import {
   pauseOverUsageLimit,
   queuePauseUsageLimitCut
 } from './structured-agent-session-queued-gate'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isExternalStagedTarget } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { structuredAgentSessionSendSwitchesAgent } from '#shared/agent-session/requests/structured-agent-session-send-delivery'
 import { queueBatchCompatibility } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
@@ -51,10 +56,45 @@ type QueueSendGate = (journal: AgentSessionJournal) => Promise<
   | null
 >
 
+type QueueSendGateHost = StructuredAgentSessionCurrentWorkHost & {
+  store: Pick<AgentSessionRecordStore, 'getRecord'>
+  /** Whether clients show the chat's background work as running. */
+  isMonitoring?: (sessionId: string) => boolean
+} & Pick<
+    StructuredAgentSessionHostDeps,
+    'hasOpenDispatch' | 'isProviderSwitchReleased' | 'resolveDefaultTargetSelection'
+  >
+
+/** An open worker task holds an implicit switch card (saved bot agent or non-person card).
+ *  Shown background work keeps it next, so clients name that wait. */
+function openTaskHoldsSwitch(
+  host: QueueSendGateHost,
+  record: AgentSessionRecord | null,
+  card: QueuedMessageRow
+): boolean {
+  if (
+    record === null ||
+    !(host.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) ||
+    host.hasOpenDispatch?.(record) !== true ||
+    host.isMonitoring?.(record.sessionId) === true ||
+    isExplicitQueuedSwitchPick(card)
+  ) {
+    return false
+  }
+  const savedAgent =
+    !card.targetSelection &&
+    queuedForSavedAgent(card) &&
+    (isBotGroupMemberSession(record.sessionId) ||
+      record.stagedTargetSelection === undefined ||
+      isExternalStagedTarget(record.stagedTargetSelection))
+      ? host.resolveDefaultTargetSelection?.(record)?.agent
+      : undefined
+  const targetAgent = card.targetSelection?.agent ?? savedAgent
+  return structuredAgentSessionSendSwitchesAgent(targetAgent, record.provider)
+}
+
 export function structuredQueueSendGate(
-  host: StructuredAgentSessionCurrentWorkHost & {
-    store: Pick<AgentSessionRecordStore, 'getRecord'>
-  },
+  host: QueueSendGateHost,
   sessionId: string,
   now: () => number,
   resolved?: StructuredAgentSessionObservedWork
@@ -79,12 +119,14 @@ export function structuredQueueSendGate(
     if ('failure' in answer.queue) {
       throw restoreJournalSqlFailure(answer.queue.failure)
     }
+    const record = host.store.getRecord(sessionId)
+    const { card } = answer.queue
     return {
-      record: host.store.getRecord(sessionId),
+      record,
       authority: captureHostStructuredAgentSessionWork(host, sessionId, journal),
       work,
       state: work.queueState(),
-      selected: answer.queue.card
+      selected: card && openTaskHoldsSwitch(host, record, card) ? null : card
     }
   }
 }

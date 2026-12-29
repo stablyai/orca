@@ -13,12 +13,15 @@ import type { SqlJournalAppends } from '../store/journal-sql-appends'
 import type { QueuedMessageOwed } from '../queued-messages/queued-message-consume-error'
 import type { JournalOperationReceipt } from '../writing/journal-row-writer'
 
+/** Host answer for queued switches: `owes` blocks explicit picks; `owesImplicit` also checks open worker tasks. */
+export type JournalAutomaticOwedWork = boolean | { owes: boolean; owesImplicit: boolean }
+
 /** The host's answers a claim asks within its lane: each sender's mail custody, and its card guard. */
 export type JournalAutomaticAnswers = {
   custody?: (source: AgentMessageSource) => QueuedMessageOwed
   admission?: JournalAutomaticAdmit
   /** Whether the chat owes work, asked only once a card picked for another agent comes next. */
-  owedWork?: () => Promise<boolean>
+  owedWork?: () => Promise<JournalAutomaticOwedWork>
 }
 
 /** The journal lane spans the live capture, finite custody answers and the writer acknowledgement. */
@@ -29,7 +32,7 @@ export async function claimJournalAutomaticSubmission(
   owed: (source: AgentMessageSource) => QueuedMessageOwed,
   receipt?: JournalOperationReceipt,
   admit?: JournalAutomaticAdmit,
-  owedWork?: () => Promise<boolean>
+  owedWork?: () => Promise<JournalAutomaticOwedWork>
 ): Promise<JournalAutomaticSubmissionResult> {
   const commit = await journal.write(
     { kind: 'automatic-submission', ...input },
@@ -87,7 +90,9 @@ export async function writeJournalAutomaticSubmission(
       continue
     }
     if (result.kind === 'needs-owed-work' && automatic?.selection.picks) {
-      const owes = (await owedWork?.()) ?? false
+      const answer = (await owedWork?.()) ?? false
+      const owes = typeof answer === 'boolean' ? answer : answer.owes
+      const owesImplicit = typeof answer === 'boolean' ? answer : answer.owesImplicit
       command = {
         ...command,
         facts: {
@@ -96,7 +101,7 @@ export async function writeJournalAutomaticSubmission(
             ...automatic,
             selection: {
               ...automatic.selection,
-              picks: { ...automatic.selection.picks, owes }
+              picks: { ...automatic.selection.picks, owes, owesImplicit }
             }
           }
         }

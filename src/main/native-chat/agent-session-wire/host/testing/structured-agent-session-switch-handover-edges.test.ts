@@ -25,6 +25,7 @@ import {
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
@@ -33,6 +34,7 @@ vi.mock(
 )
 
 const WORKER_SESSION = testOrcaSessionId('3a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
+const ROOM_WORKER_SESSION = 'bot-group-member-worker'
 const COORDINATOR_SESSION = '22222222-2222-4222-8222-222222222222'
 const claudeHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' } as const
 const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
@@ -51,7 +53,9 @@ afterEach(async () => {
     await current.dispose()
   }
   for (const database of openDbs.splice(0)) {
-    database.close()
+    if (!database.isClosed) {
+      database.close()
+    }
   }
 })
 
@@ -406,6 +410,337 @@ describe('send-bound in-chat switching edge invariants', () => {
     expect(current.store.getRecord(WORKER_SESSION)).toMatchObject({
       provider: 'codex',
       permissionMode: 'ask'
+    })
+  })
+
+  it('keeps bot room agent mail blocked from switching while a task is open, then wakes held mail once the task closes', async () => {
+    const { database, dispatch } = seedOpenWorkerTask(
+      ROOM_WORKER_SESSION,
+      'Keep room mail on current agent.'
+    )
+    let savedAgent: 'codex' | undefined
+    const current = await createWorkerRig(database, {
+      sessionId: ROOM_WORKER_SESSION,
+      hostDeps: {
+        resolveDefaultTargetSelection: (record) =>
+          savedAgent && record.provider !== savedAgent ? { agent: savedAgent } : undefined
+      }
+    })
+    const first = await current.workingSend()
+    await current.settleAccepted(first, 'first')
+    savedAgent = 'codex'
+
+    const mailSource = {
+      kind: 'agent' as const,
+      senders: [],
+      orchestration: {
+        message: 'mail-notice' as const,
+        mailbox: 'w',
+        dispatchId: null,
+        messages: []
+      }
+    }
+    const beforeIdleMail = current.dispatch.mock.calls.length
+    const idleMail = await current.send('Coordinator check-in', 'queue-if-active', {
+      internal: true,
+      from: mailSource
+    }).result
+    expect(idleMail).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(beforeIdleMail + 1))
+    expect(current.store.getRecord(ROOM_WORKER_SESSION)?.provider).toBe('claude')
+    expect(dispatchedText(current.dispatch.mock.calls[beforeIdleMail]!)).toContain(
+      'Coordinator check-in'
+    )
+    await current.settleAccepted(
+      current.dispatch.mock.calls[beforeIdleMail]![0].clientMessageId,
+      'idle-mail'
+    )
+
+    // Usage-limit-held room mail must not switch to the saved agent while the worker task stays open.
+    await appendUsageLimitedTurn(current.journal(), {
+      fence: current.store.getRecord(ROOM_WORKER_SESSION)!.lease.runtimeFence,
+      resetsAt: HOST_TEST_NOW + 3_600_000
+    })
+    const beforeHeldMail = current.dispatch.mock.calls.length
+    const heldMail = await current.send('Peer asks during limit', 'queue-if-active', {
+      internal: true,
+      from: mailSource
+    }).result
+    expect(heldMail).toMatchObject({ ok: true, value: { queued: {} } })
+    await current.host.queued.refresh.andDeliver(ROOM_WORKER_SESSION)
+    expect(current.store.getRecord(ROOM_WORKER_SESSION)?.provider).toBe('claude')
+    expect(current.dispatch.mock.calls).toHaveLength(beforeHeldMail)
+
+    // Closing the open worker task wakes the held room mail and lets it move to the saved agent.
+    database.db
+      .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
+      .run(dispatch.id)
+    const roomRecord = current.store.getRecord(ROOM_WORKER_SESSION)!
+    expect(structuredWorkerOwesWork(database, roomRecord)).toBe(false)
+    current.host.queued.onWorkerTaskChanged(ROOM_WORKER_SESSION)
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(beforeHeldMail + 1))
+    expect(current.store.getRecord(ROOM_WORKER_SESSION)?.provider).toBe('codex')
+    expect(dispatchedText(current.dispatch.mock.calls[beforeHeldMail]!)).toContain(
+      'Peer asks during limit'
+    )
+  })
+
+  it('keeps an implicit saved-agent switch blocked behind an open task and wakes it once the task ends', async () => {
+    const { database, dispatch } = seedOpenWorkerTask(
+      WORKER_SESSION,
+      'Finish before default switch.'
+    )
+    let savedAgent: 'codex' | undefined
+    const current = await createWorkerRig(database, {
+      hostDeps: {
+        resolveDefaultTargetSelection: (record) =>
+          savedAgent && record.provider !== savedAgent ? { agent: savedAgent } : undefined
+      }
+    })
+    const first = await current.workingSend()
+    await current.settleAccepted(first, 'first')
+    savedAgent = 'codex'
+
+    await current.store.updateRecord(WORKER_SESSION, {
+      kind: 'staged-target-selection',
+      targetSelection: { agent: 'codex', changedBy: { at: HOST_TEST_NOW, via: 'settings' } },
+      now: HOST_TEST_NOW
+    })
+    const before = current.dispatch.mock.calls.length
+    const sent = await current.send('Follow bot default').result
+    expect(sent).toMatchObject({ ok: true, value: { queued: {} } })
+    if (!sent.ok || !('queued' in sent.value)) {
+      throw new Error('expected saved-agent follow to queue behind open worker task')
+    }
+    const queuedId = sent.value.queued.messageId
+    await current.host.queued.refresh.andDeliver(WORKER_SESSION)
+    expect(current.store.getRecord(WORKER_SESSION)?.provider).toBe('claude')
+    expect(current.dispatch.mock.calls).toHaveLength(before)
+    expect(await current.sendNow(queuedId)).toMatchObject({
+      ok: false,
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        details: { reason: 'workerTaskOpen' }
+      }
+    })
+    expect(current.store.getRecord(WORKER_SESSION)?.provider).toBe('claude')
+
+    database.db
+      .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
+      .run(dispatch.id)
+    current.host.queued.onWorkerTaskChanged(WORKER_SESSION)
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(current.store.getRecord(WORKER_SESSION)?.provider).toBe('codex')
+    expect(dispatchedText(current.dispatch.mock.calls[before]!)).toContain('Follow bot default')
+  })
+
+  it('keeps non-person host messages that inherit a composer-staged pick blocked behind an open task for both queued and direct submissions', async () => {
+    const queuedSession = testOrcaSessionId('5a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c01')
+    let queuedTaskOpen = false
+    let resolveQueuedHome: ((home: typeof codexHome) => void) | undefined
+    const seededQueued = seedOpenWorkerTask(queuedSession, 'Keep unattended pick blocked.')
+    const queuedDb = seededQueued.database
+    const rigQueued = await createWorkerRig(queuedDb, {
+      sessionId: queuedSession,
+      hostDeps: {
+        hasOpenDispatch: () => queuedTaskOpen,
+        readOpenWorkerTaskHandoff: (record) =>
+          queuedTaskOpen
+            ? buildOpenWorkerTaskSwitchHandoff({ db: queuedDb, record, devMode: false })
+            : null,
+        resolveSwitchAccountHome: () =>
+          new Promise<typeof codexHome>((resolve) => {
+            resolveQueuedHome = resolve
+          })
+      }
+    })
+    const running = await rigQueued.workingSend()
+    await rigQueued.store.updateRecord(queuedSession, {
+      kind: 'staged-target-selection',
+      targetSelection: { agent: 'codex', changedBy: { at: HOST_TEST_NOW, via: 'composer' } },
+      now: HOST_TEST_NOW
+    })
+    const queuedHost = await rigQueued.send('Unattended host wake', 'queue-if-active', {
+      internal: true
+    }).result
+    if (!queuedHost.ok || !('queued' in queuedHost.value)) {
+      throw new Error('expected non-person host message to queue while busy')
+    }
+    const hostCardId = queuedHost.value.queued.messageId
+    expect(await rigQueued.journal().queuedMessages.get(hostCardId)).toMatchObject({
+      unattended: true,
+      targetSelection: { agent: 'codex' }
+    })
+    const beforeQueued = rigQueued.dispatch.mock.calls.length
+    await rigQueued.settleAccepted(running, 'running-host')
+    await eventually(() => expect(resolveQueuedHome).toBeDefined())
+    queuedTaskOpen = true
+    resolveQueuedHome!(codexHome)
+    await rigQueued.host.queued.refresh.andDeliver(queuedSession)
+    expect(rigQueued.store.getRecord(queuedSession)?.provider).toBe('claude')
+    expect(rigQueued.dispatch.mock.calls).toHaveLength(beforeQueued)
+
+    queuedTaskOpen = false
+    rigQueued.host.queued.onWorkerTaskChanged(queuedSession)
+    await eventually(() => expect(rigQueued.dispatch.mock.calls).toHaveLength(beforeQueued + 1))
+    expect(rigQueued.store.getRecord(queuedSession)?.provider).toBe('codex')
+    expect(dispatchedText(rigQueued.dispatch.mock.calls[beforeQueued]!)).toContain(
+      'Unattended host wake'
+    )
+
+    const directSession = testOrcaSessionId('5a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c02')
+    let directTaskOpen = false
+    let resolveDirectHome: ((home: typeof codexHome) => void) | undefined
+    const seededDirect = seedOpenWorkerTask(directSession, 'Keep direct host pick blocked.')
+    const directDb = seededDirect.database
+    const rigDirect = await createWorkerRig(directDb, {
+      sessionId: directSession,
+      hostDeps: {
+        hasOpenDispatch: () => directTaskOpen,
+        readOpenWorkerTaskHandoff: (record) =>
+          directTaskOpen
+            ? buildOpenWorkerTaskSwitchHandoff({ db: directDb, record, devMode: false })
+            : null,
+        resolveSwitchAccountHome: () =>
+          new Promise<typeof codexHome>((resolve) => {
+            resolveDirectHome = resolve
+          })
+      }
+    })
+    const init = await rigDirect.workingSend()
+    await rigDirect.settleAccepted(init, 'init-direct')
+    await rigDirect.store.updateRecord(directSession, {
+      kind: 'staged-target-selection',
+      targetSelection: { agent: 'codex', changedBy: { at: HOST_TEST_NOW, via: 'composer' } },
+      now: HOST_TEST_NOW
+    })
+    const beforeDirect = rigDirect.dispatch.mock.calls.length
+    const directHost = await rigDirect.send('Direct host wake', undefined, {
+      internal: true
+    }).result
+    expect(directHost).toMatchObject({ ok: true, value: { submission: { origin: 'host' } } })
+    await eventually(() => expect(resolveDirectHome).toBeDefined())
+    directTaskOpen = true
+    resolveDirectHome!(codexHome)
+    await rigDirect.host.queued.refresh.andDeliver(directSession)
+    expect(rigDirect.store.getRecord(directSession)?.provider).toBe('claude')
+    expect(rigDirect.dispatch.mock.calls).toHaveLength(beforeDirect)
+
+    directTaskOpen = false
+    rigDirect.host.queued.onWorkerTaskChanged(directSession)
+    await eventually(() => expect(rigDirect.dispatch.mock.calls).toHaveLength(beforeDirect + 1))
+    expect(rigDirect.store.getRecord(directSession)?.provider).toBe('codex')
+    expect(dispatchedText(rigDirect.dispatch.mock.calls[beforeDirect]!)).toContain(
+      'Direct host wake'
+    )
+  })
+
+  it('aborts an explicit switch when building open worker task handoff fails due to missing task, closed db, null db, or thrown error', async () => {
+    const missingSession = testOrcaSessionId('4a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c01')
+    const closedSession = testOrcaSessionId('4a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c02')
+    const throwSession = testOrcaSessionId('4a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c03')
+    const nullDbSession = testOrcaSessionId('4a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c04')
+
+    // 1. Open dispatch exists, but its task row is missing.
+    const seededMissing = seedOpenWorkerTask(missingSession, 'Must not lose task.')
+    const rigMissing = await createWorkerRig(seededMissing.database, { sessionId: missingSession })
+    const firstMissing = await rigMissing.workingSend()
+    await rigMissing.settleAccepted(firstMissing, 'first-missing')
+    seededMissing.database.db.exec('PRAGMA foreign_keys = OFF')
+    seededMissing.database.db.prepare('DELETE FROM tasks WHERE id = ?').run(seededMissing.task.id)
+
+    const beforeMissing = rigMissing.dispatch.mock.calls.length
+    const missingSend = await rigMissing.send('Switch despite missing task', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(missingSend).toMatchObject({ ok: true, value: { submission: {} } })
+    await eventually(async () =>
+      expect(await rigMissing.journal().queuedMessages.returned()).toHaveLength(1)
+    )
+    expect(rigMissing.store.getRecord(missingSession)?.provider).toBe('claude')
+    expect(rigMissing.dispatch.mock.calls).toHaveLength(beforeMissing)
+    const returnedMissing = await rigMissing.journal().queuedMessages.returned()
+    expect(returnedMissing[0]!.card.returnedRejection).toMatchObject({
+      kind: 'agentSwitchFailed',
+      neverReachedAgent: true
+    })
+
+    // 2. Orchestration DB is closed while the chat holds an open task.
+    const seededClosed = seedOpenWorkerTask(closedSession, 'Must not switch on closed db.')
+    const rigClosed = await createWorkerRig(seededClosed.database, {
+      sessionId: closedSession,
+      hostDeps: {
+        hasOpenDispatch: () => true,
+        readOpenWorkerTaskHandoff: (record) =>
+          buildOpenWorkerTaskSwitchHandoff({ db: seededClosed.database, record, devMode: false })
+      }
+    })
+    const firstClosed = await rigClosed.workingSend()
+    await rigClosed.settleAccepted(firstClosed, 'first-closed')
+    seededClosed.database.close()
+
+    const beforeClosed = rigClosed.dispatch.mock.calls.length
+    const closedSend = await rigClosed.send('Switch on closed db', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(closedSend).toMatchObject({ ok: true, value: { submission: {} } })
+    await eventually(async () =>
+      expect(await rigClosed.journal().queuedMessages.returned()).toHaveLength(1)
+    )
+    expect(rigClosed.store.getRecord(closedSession)?.provider).toBe('claude')
+    expect(rigClosed.dispatch.mock.calls).toHaveLength(beforeClosed)
+
+    // 3. Handoff builder throws an unexpected error.
+    const seededThrow = seedOpenWorkerTask(throwSession, 'Must not switch on throw.')
+    const rigThrow = await createWorkerRig(seededThrow.database, {
+      sessionId: throwSession,
+      hostDeps: {
+        readOpenWorkerTaskHandoff: () => {
+          throw new Error('handoff build exploded')
+        }
+      }
+    })
+    const firstThrow = await rigThrow.workingSend()
+    await rigThrow.settleAccepted(firstThrow, 'first-throw')
+
+    const beforeThrow = rigThrow.dispatch.mock.calls.length
+    const throwSend = await rigThrow.send('Switch on throwing builder', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(throwSend).toMatchObject({ ok: true, value: { submission: {} } })
+    await eventually(async () =>
+      expect(await rigThrow.journal().queuedMessages.returned()).toHaveLength(1)
+    )
+    expect(rigThrow.store.getRecord(throwSession)?.provider).toBe('claude')
+    expect(rigThrow.dispatch.mock.calls).toHaveLength(beforeThrow)
+
+    // 4. Orchestration DB is null while the chat holds an open task (production default args).
+    const seededNullDb = seedOpenWorkerTask(nullDbSession, 'Must not switch on null db.')
+    const rigNullDb = await createWorkerRig(seededNullDb.database, {
+      sessionId: nullDbSession,
+      hostDeps: {
+        hasOpenDispatch: () => true,
+        readOpenWorkerTaskHandoff: (record) =>
+          buildOpenWorkerTaskSwitchHandoff({ db: null, record, devMode: false })
+      }
+    })
+    const firstNullDb = await rigNullDb.workingSend()
+    await rigNullDb.settleAccepted(firstNullDb, 'first-null-db')
+
+    const beforeNullDb = rigNullDb.dispatch.mock.calls.length
+    const nullDbSend = await rigNullDb.send('Switch on null db', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(nullDbSend).toMatchObject({ ok: true, value: { submission: {} } })
+    await eventually(async () =>
+      expect(await rigNullDb.journal().queuedMessages.returned()).toHaveLength(1)
+    )
+    expect(rigNullDb.store.getRecord(nullDbSession)?.provider).toBe('claude')
+    expect(rigNullDb.dispatch.mock.calls).toHaveLength(beforeNullDb)
+    const returnedNullDb = await rigNullDb.journal().queuedMessages.returned()
+    expect(returnedNullDb[0]!.card.returnedRejection).toMatchObject({
+      kind: 'agentSwitchFailed',
+      neverReachedAgent: true
     })
   })
 })

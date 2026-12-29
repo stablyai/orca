@@ -57,6 +57,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   ) => Promise<'ready' | 'stop' | 'continue'>
   /** Clears pending provider handoff after the new harness accepts a turn. */
   clearProviderHandoff?: (sessionId: string) => Promise<void>
+  /** Absent means no dispatch ownership. */
+  hasOpenDispatch?: (record: AgentSessionRecord) => boolean
   /** Open worker task instructions and completion rules carried over on an in-chat agent switch. */
   readOpenWorkerTaskHandoff?: (record: AgentSessionRecord) => string | null
   onMessageAdmitted?: (message: AdmittedMessage) => void

@@ -96,7 +96,12 @@ function queuedCardLeavesProvider(
   card: QueuedMessageRow
 ): boolean {
   const released = deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-  return queuedPick.queuedCardPicksOtherAgent(record, card, released && !card.body.command)
+  return queuedPick.queuedCardPicksOtherAgent(
+    record,
+    card,
+    released && !card.body.command,
+    deps.resolveDefaultTargetSelection
+  )
 }
 
 type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string }

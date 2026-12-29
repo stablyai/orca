@@ -7,6 +7,7 @@ import {
   runPreDispatchBaseline
 } from './structured-agent-session-handover-dispatch'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
@@ -43,6 +44,21 @@ import {
   beginStructuredAgentSessionHandover,
   whileStructuredAgentSessionHandingOver
 } from './structured-agent-session-handing-over'
+
+function readRequiredOpenWorkerTaskHandoff(
+  ctx: Pick<AgentSessionHandoverContext, 'hasOpenDispatch' | 'readOpenWorkerTaskHandoff'>,
+  record: AgentSessionRecord
+): string | null {
+  const hasOpen = ctx.hasOpenDispatch?.(record) === true
+  if (hasOpen && !ctx.readOpenWorkerTaskHandoff) {
+    throw new Error('Open worker task handoff reader is unavailable.')
+  }
+  const text = ctx.readOpenWorkerTaskHandoff?.(record)?.trim() || null
+  if (hasOpen && !text) {
+    throw new Error('Open worker task handoff text could not be built.')
+  }
+  return text
+}
 
 /** One input operation runs provider work outside ordering and commits its result inside it. */
 export type StructuredAgentSessionPendingHandover = {
@@ -112,7 +128,7 @@ export async function beginSubmissionHandover(
       needsHandoff = false
     }
     const openWorkerTaskHandoff =
-      needsHandoff && rec ? (ctx.readOpenWorkerTaskHandoff?.(rec) ?? null) : null
+      needsHandoff && rec ? readRequiredOpenWorkerTaskHandoff(ctx, rec) : null
     providerHandoffPending = needsHandoff
     providerHandoffText = needsHandoff
       ? await buildHandoffText(ctx.journal, clientMessageId, ctx.fence, openWorkerTaskHandoff)

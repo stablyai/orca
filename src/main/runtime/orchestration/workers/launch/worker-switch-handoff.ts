@@ -67,11 +67,13 @@ function buildOpenTaskSection(args: {
   cliPath: string | undefined
   devMode: boolean
   maxDepth: number
-}): string | null {
+}): string {
   const { db, dispatch, rootSessionId, provider, cliCommand, cliPath, devMode, maxDepth } = args
   const task = db.tasks.getTask(dispatch.task_id)
   if (!task) {
-    return null
+    throw new Error(
+      `Open worker task ${dispatch.task_id} for dispatch ${dispatch.id} was not found.`
+    )
   }
   const briefContext = parseDispatchBriefContext(dispatch.brief_context)
   const taskSpec =
@@ -102,7 +104,12 @@ function buildOpenTaskSection(args: {
     unreadMail:
       db.directMail.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined
   })
-  return briefContext?.gateContext ? `${preamble}${briefContext.gateContext}` : preamble
+  const raw = briefContext?.gateContext ? `${preamble}${briefContext.gateContext}` : preamble
+  const text = raw.trim()
+  if (!text) {
+    throw new Error(`Open worker task handoff text for dispatch ${dispatch.id} was empty.`)
+  }
+  return text
 }
 
 /** Build the open worker task instructions and worker_done requirements for a switched-in agent. */
@@ -113,36 +120,33 @@ export function buildOpenWorkerTaskSwitchHandoff(args: {
   devMode?: boolean
 }): string | null {
   const { db, record } = args
-  if (!db || db.isClosed) {
+  if (!db) {
     return null
   }
-  try {
-    const dispatches = readOpenChatDispatches(db, record.sessionId)
-    if (dispatches.length === 0) {
-      return null
-    }
-    const rootSessionId = resolveRootSessionId(record.sessionId)
-    const cliCommand = localOrchestrationCliCommand()
-    const cliPath =
-      thisAppPlainOrcaCliLauncher(cliCommand === 'orca-ide' ? cliCommand : undefined) ?? undefined
-    const devMode = args.devMode ?? isOrcaDevProfile(process.env)
-    const maxDepth = args.nestedWorkerMaxDepth ?? 0
-    const sections = dispatches
-      .map((dispatch) =>
-        buildOpenTaskSection({
-          db,
-          dispatch,
-          rootSessionId,
-          provider: record.provider,
-          cliCommand,
-          cliPath,
-          devMode,
-          maxDepth
-        })
-      )
-      .filter((section): section is string => section !== null)
-    return sections.length > 0 ? `${WORKER_TASK_HANDOFF_HEADER}\n\n${sections.join('\n\n')}` : null
-  } catch {
+  if (db.isClosed) {
+    throw new Error('Orchestration database is closed; cannot build open worker task handoff.')
+  }
+  const dispatches = readOpenChatDispatches(db, record.sessionId)
+  if (dispatches.length === 0) {
     return null
   }
+  const rootSessionId = resolveRootSessionId(record.sessionId)
+  const cliCommand = localOrchestrationCliCommand()
+  const cliPath =
+    thisAppPlainOrcaCliLauncher(cliCommand === 'orca-ide' ? cliCommand : undefined) ?? undefined
+  const devMode = args.devMode ?? isOrcaDevProfile(process.env)
+  const maxDepth = args.nestedWorkerMaxDepth ?? 0
+  const sections = dispatches.map((dispatch) =>
+    buildOpenTaskSection({
+      db,
+      dispatch,
+      rootSessionId,
+      provider: record.provider,
+      cliCommand,
+      cliPath,
+      devMode,
+      maxDepth
+    })
+  )
+  return `${WORKER_TASK_HANDOFF_HEADER}\n\n${sections.join('\n\n')}`
 }

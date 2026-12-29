@@ -407,6 +407,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   turnContext?: StructuredAgentSessionTurnContext | undefined
   /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
   clearProviderHandoff?: () => Promise<void>
+  /** Absent means no dispatch ownership. */
+  hasOpenDispatch?: (record: AgentSessionRecord) => boolean
   /** Open worker task instructions and completion rules carried over on an in-chat agent switch. */
   readOpenWorkerTaskHandoff?: (record: AgentSessionRecord) => string | null
   /** Told once, as a picked message is first handed over: its one admission notice. */

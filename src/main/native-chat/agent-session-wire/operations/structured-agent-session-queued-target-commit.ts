@@ -10,7 +10,6 @@ import type { StructuredAgentSessionHostSession } from '../host/structured-agent
 import {
   commitProviderSwitchOnRecord,
   type createHostProviderSwitchHooks,
-  sessionOwesWorkForProviderSwitch,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
 import {
@@ -22,7 +21,8 @@ import { readHostStructuredAgentSessionWork } from '../observations/structured-a
 import {
   failSwitch,
   isIndependentTargetlessTurn,
-  refusalFor,
+  owesSwitchWork,
+  preflightSwitch,
   resolveQueuedStructuredAgentSessionTarget,
   switchLookupFailureCause
 } from './structured-agent-session-queued-target-resolution'
@@ -182,15 +182,16 @@ export function createHostSwitchHandoverHooks(
           return 'ready'
         }
       }
-      if (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session)) {
+      const owes = () => owesSwitchWork(ctx, sessionId, session, submission, admittedExternal)
+      if (await owes()) {
         return 'stop'
       }
-      const initialRefusal = refusalFor(ctx, record, target.agent)
-      if (initialRefusal) {
+      const pre = preflightSwitch(ctx, record, target.agent)
+      if (!pre.ok) {
         if (lookups.get(sessionId)?.clientMessageId === submission.clientMessageId) {
           lookups.delete(sessionId)
         }
-        return failSwitch(ctx, sessionId, session, record, submission, target.agent, initialRefusal)
+        return failSwitch(ctx, sessionId, session, record, submission, target.agent, pre.cause)
       }
       const mode = queuedPickPermissionMode(
         target.agent,
@@ -230,7 +231,7 @@ export function createHostSwitchHandoverHooks(
         session.child !== null ||
         latest.lease.ownerProcess !== null ||
         latest.lease.claimStatus !== 'released' ||
-        (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session))
+        (await owes())
       ) {
         return 'stop'
       }
@@ -257,10 +258,10 @@ export function createHostSwitchHandoverHooks(
         await flushPendingModelChange(input, sessionId, session, latest)
         return 'ready'
       }
-      const latestRefusal = refusalFor(ctx, latest, target.agent)
-      if (latestRefusal) {
+      const check = preflightSwitch(ctx, latest, target.agent)
+      if (!check.ok) {
         lookups.delete(sessionId)
-        return failSwitch(ctx, sessionId, session, latest, submission, target.agent, latestRefusal)
+        return failSwitch(ctx, sessionId, session, latest, submission, target.agent, check.cause)
       }
       const permissionMode = queuedPickPermissionMode(
         target.agent,
@@ -290,6 +291,7 @@ export function createHostSwitchHandoverHooks(
         pickedPermissionMode: target.permissionMode,
         clientMessageId: submission.clientMessageId,
         source: derived || admittedExternal ? 'default-follow' : undefined,
+        hasOpenWorkerTask: check.hasOpenTask,
         ...(changedBy && { changedBy })
       })
       return updated ? 'ready' : retry()

@@ -7,7 +7,14 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isExternalStagedTarget } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import {
+  isExplicitQueuedSwitchPick,
+  queuedForSavedAgent,
+  type QueuedMessageRow
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
@@ -23,23 +30,63 @@ import { codexRunningTurnOptions } from '../../../../shared/agent-session/option
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { QUEUE_BATCH_BLOCK_COPY } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { providerDisplayName } from '../operations/structured-agent-session-provider-handoff'
-import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
-import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import {
+  sessionProviderSwitchOwedWorkBlock,
+  type ProviderSwitchOwedWorkBlock
+} from '../operations/structured-agent-session-provider-switch-commit'
+import type {
+  StructuredAgentSessionCaller,
+  StructuredAgentSessionHostDeps
+} from '../host/structured-agent-session-host-types'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   interruptStructuredSessionTurn,
   structuredSessionSupportsTurnInterrupt
 } from '../operations/structured-agent-session-turn-interrupt'
 
+/** Saved default target agent when unpicked messages in this chat follow the bot default. */
+export function recordSavedTargetAgent(
+  record: AgentSessionRecord | null,
+  resolveDefaultTargetSelection?: StructuredAgentSessionHostDeps['resolveDefaultTargetSelection']
+): StructuredAgentId | undefined {
+  if (
+    !record ||
+    (!isBotGroupMemberSession(record.sessionId) &&
+      record.stagedTargetSelection !== undefined &&
+      !isExternalStagedTarget(record.stagedTargetSelection))
+  ) {
+    return undefined
+  }
+  return resolveDefaultTargetSelection?.(record)?.agent
+}
+
+/** Target agent a queued card would dispatch to, including an implicit saved-agent follow. */
+export function queuedCardTargetAgent(
+  record: AgentSessionRecord | null,
+  row: QueuedMessageRow,
+  picksApply: boolean,
+  resolveDefaultTargetSelection?: StructuredAgentSessionHostDeps['resolveDefaultTargetSelection']
+): StructuredAgentId | undefined {
+  if (!picksApply || !record) {
+    return undefined
+  }
+  if (row.targetSelection) {
+    return row.targetSelection.agent
+  }
+  return queuedForSavedAgent(row)
+    ? recordSavedTargetAgent(record, resolveDefaultTargetSelection)
+    : undefined
+}
+
 /** Whether a manual Send must switch agents first, exactly as the queue would at dispatch. */
 export function queuedCardPicksOtherAgent(
   record: AgentSessionRecord | null,
   row: QueuedMessageRow,
-  picksApply: boolean
+  picksApply: boolean,
+  resolveDefaultTargetSelection?: StructuredAgentSessionHostDeps['resolveDefaultTargetSelection']
 ): boolean {
-  return Boolean(
-    picksApply && row.targetSelection && record && row.targetSelection.agent !== record.provider
-  )
+  const targetAgent = queuedCardTargetAgent(record, row, picksApply, resolveDefaultTargetSelection)
+  return Boolean(targetAgent && record && targetAgent !== record.provider)
 }
 
 /** Whether a turn runs, or a send already entered will open one. */
@@ -83,9 +130,10 @@ async function queuedSendWaits(
 
 export function callerReadsAgentRefusal(
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
-  { targetSelection }: Pick<QueuedMessageRow, 'targetSelection'>
+  { targetSelection }: Pick<QueuedMessageRow, 'targetSelection'>,
+  resolvedAgent?: StructuredAgentId
 ): AgentSessionWireRefusal | null {
-  const agent = targetSelection?.agent
+  const agent = targetSelection?.agent ?? resolvedAgent
   if (agent && caller.readsAgent?.(agent) === false) {
     const label = tuiAgentDisplayName(agent) ?? providerDisplayName(agent)
     return refuseUnclassified(
@@ -96,36 +144,47 @@ export function callerReadsAgentRefusal(
   return null
 }
 
-function owedSwitchWorkRefusal(): AgentSessionWireRefusal {
-  return refuse(
-    'agent_session_operation_invalid',
-    { reason: 'backgroundTasksRunning' },
-    `${AGENT_SESSION_WRITE_NOTICE_COPY.backgroundTasksRunning} ${AGENT_SESSION_WRITE_NOTICE_COPY.waitForBackgroundTasks}`
-  )
+function owedSwitchWorkRefusal(block: ProviderSwitchOwedWorkBlock): AgentSessionWireRefusal {
+  return block === 'workerTaskOpen'
+    ? refuse(
+        'agent_session_operation_invalid',
+        { reason: 'workerTaskOpen' },
+        `${AGENT_SESSION_WRITE_NOTICE_COPY.workerTaskOpen} ${AGENT_SESSION_WRITE_NOTICE_COPY.waitForWorkerTask}`
+      )
+    : refuse(
+        'agent_session_operation_invalid',
+        { reason: 'backgroundTasksRunning' },
+        `${AGENT_SESSION_WRITE_NOTICE_COPY.backgroundTasksRunning} ${AGENT_SESSION_WRITE_NOTICE_COPY.waitForBackgroundTasks}`
+      )
 }
 
-/** Why a manual Send of a pick can't go: unsupported device or background child work still owed
- *  on the outgoing agent. */
+/** Why a manual Send of a pick can't go: unsupported device, open worker task (for implicit
+ *  switches), or background child work still owed on the outgoing agent. */
 async function queuedSendPickRefusal(
   context: StructuredAgentSessionMutationContext,
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
   sessionId: string,
   row: QueuedMessageRow,
-  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
+  targetAgent?: StructuredAgentId
 ): Promise<AgentSessionWireRefusal | null> {
-  const deviceRefusal = callerReadsAgentRefusal(caller, row)
+  const deviceRefusal = callerReadsAgentRefusal(caller, row, targetAgent)
   if (deviceRefusal) {
     return deviceRefusal
   }
-  if (queuedSendBusy(work)) {
+  const allowOpenWorkerTask = isExplicitQueuedSwitchPick(row)
+  const busy = queuedSendBusy(work)
+  if (busy && allowOpenWorkerTask) {
     return null
   }
+  // Check open worker tasks even while busy so manual Send never interrupts a turn for a blocked switch.
   const block = await sessionProviderSwitchOwedWorkBlock(
     context,
     sessionId,
-    context.sessions.get(sessionId)
+    context.sessions.get(sessionId),
+    { skipChildWork: busy, allowOpenWorkerTask }
   )
-  return block ? owedSwitchWorkRefusal() : null
+  return block ? owedSwitchWorkRefusal(block) : null
 }
 
 /** Guard Send all when Run 0 switches agents so handover never strands a pending submission. */
@@ -133,18 +192,20 @@ export async function queuedSendAllPickRefusal(
   context: StructuredAgentSessionMutationContext,
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
   sessionId: string,
-  firstRow: QueuedMessageRow
+  firstRow: QueuedMessageRow,
+  targetAgent?: StructuredAgentId
 ): Promise<AgentSessionWireRefusal | null> {
-  const deviceRefusal = callerReadsAgentRefusal(caller, firstRow)
+  const deviceRefusal = callerReadsAgentRefusal(caller, firstRow, targetAgent)
   if (deviceRefusal) {
     return deviceRefusal
   }
   const block = await sessionProviderSwitchOwedWorkBlock(
     context,
     sessionId,
-    context.sessions.get(sessionId)
+    context.sessions.get(sessionId),
+    { allowOpenWorkerTask: isExplicitQueuedSwitchPick(firstRow) }
   )
-  return block ? owedSwitchWorkRefusal() : null
+  return block ? owedSwitchWorkRefusal(block) : null
 }
 
 /** How the chat could take this card now, read without changing it. `join`: on the running turn's
@@ -227,9 +288,15 @@ export async function prepareQueuedSendDispatch(args: {
     picksApply && returned && record?.stagedTargetSelection
       ? { ...row, targetSelection: record.stagedTargetSelection }
       : row
-  const picksOtherAgent = queuedCardPicksOtherAgent(record, retargeted, picksApply)
+  const targetAgent = queuedCardTargetAgent(
+    record,
+    retargeted,
+    picksApply,
+    context.deps.resolveDefaultTargetSelection
+  )
+  const picksOtherAgent = Boolean(targetAgent && record && targetAgent !== record.provider)
   const refusal = picksOtherAgent
-    ? await queuedSendPickRefusal(context, caller, sessionId, retargeted, work)
+    ? await queuedSendPickRefusal(context, caller, sessionId, retargeted, work, targetAgent)
     : null
   if (refusal) {
     return { kind: 'refused', refusal }

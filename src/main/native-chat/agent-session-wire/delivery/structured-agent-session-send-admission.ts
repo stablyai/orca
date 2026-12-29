@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -28,7 +29,11 @@ import {
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
 import { codexSteerDelivery } from '../options/structured-agent-session-message-options'
-import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  isExternalStagedTarget,
+  isStructuredAgentSessionTargetSelection,
+  queuedCardTurnOptions
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
 import {
@@ -88,6 +93,42 @@ type SendContext = Pick<
   | 'currentWork'
 >
 
+function resolveSavedAgentForSend(
+  context: StructuredAgentSessionMutationContext,
+  record: AgentSessionRecord | null | undefined,
+  params: Pick<StructuredSendAdmissionParams, 'body'>,
+  targetSelection: StructuredAgentSessionTargetSelection | undefined,
+  inRoom: boolean,
+  fromPerson: boolean,
+  roomOpener: boolean
+): StructuredAgentId | undefined {
+  if (!record || targetSelection || params.body.command) {
+    return undefined
+  }
+  const follows = inRoom
+    ? fromPerson || roomOpener
+    : fromPerson &&
+      (record.stagedTargetSelection === undefined ||
+        isExternalStagedTarget(record.stagedTargetSelection))
+  return follows ? context.deps.resolveDefaultTargetSelection?.(record)?.agent : undefined
+}
+
+function isExplicitSwitchPickSend(
+  fromPerson: boolean,
+  body: Pick<AgentJournalMessageItem, 'origin'>,
+  targetSelection: StructuredAgentSessionTargetSelection | undefined
+): boolean {
+  return (
+    fromPerson &&
+    body.origin === undefined &&
+    targetSelection !== undefined &&
+    !(
+      isStructuredAgentSessionTargetSelection(targetSelection) &&
+      isExternalStagedTarget(targetSelection)
+    )
+  )
+}
+
 /** Capture only live host authority; the writer decides and persists queue or immediate admission. */
 export async function admitStructuredAgentSessionSend(
   context: StructuredAgentSessionMutationContext,
@@ -138,11 +179,16 @@ export async function admitStructuredAgentSessionSend(
   // A senderless host opener means Continue in a room. A room post or Send again starts new work.
   const inRoom = isBotGroupMemberSession(ctx.sessionId)
   const roomOpener = !source && inRoom && /^bot-(group|chat):/.test(ctx.resolvedBy)
-  // A room post has no pick of its own: it follows the saved agent, and handover words a refusal.
-  const savedAgent =
-    inRoom && (fromPerson || roomOpener) && !params.body.command && record
-      ? context.deps.resolveDefaultTargetSelection?.(record)?.agent
-      : undefined
+  // A room post or unpicked default-following send follows the saved agent, and handover words a refusal.
+  const savedAgent = resolveSavedAgentForSend(
+    context,
+    record,
+    params,
+    targetSelection,
+    inRoom,
+    fromPerson,
+    roomOpener
+  )
   // Refused now, with a reason the composer words, rather than as a card that can never send.
   // Staged targets inherited by non-composer wakes defer refusal to handover so failSwitch
   // records the typed agentSwitchFailed card and clears the stale staged pick.
@@ -183,10 +229,15 @@ export async function admitStructuredAgentSessionSend(
     return { ok: false as const, refusal: captured.refusal }
   }
   const session = switchesAgent && !queueOnly ? context.sessions.get(ctx.sessionId) : undefined
+  const explicitSwitchPick = isExplicitSwitchPickSend(fromPerson, params.body, targetSelection)
   // Queue a cross-agent send when persistent owed work would park handover past turn end.
   const switchOwesWork =
-    switchesAgent && !queueOnly && record && session
-      ? (await sessionProviderSwitchOwedWorkBlock(context, ctx.sessionId, session)) !== null
+    switchesAgent && !queueOnly && record
+      ? session
+        ? (await sessionProviderSwitchOwedWorkBlock(context, ctx.sessionId, session, {
+            allowOpenWorkerTask: explicitSwitchPick
+          })) !== null
+        : !explicitSwitchPick && context.deps.hasOpenDispatch?.(record) === true
       : false
   // Never steer a message meant for a newly selected harness into the old harness's running turn.
   const requested = structuredAgentSessionSendDelivery({

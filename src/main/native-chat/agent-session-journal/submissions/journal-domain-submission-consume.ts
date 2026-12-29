@@ -28,7 +28,11 @@ import {
 import { assertQueuedCardConsumable } from '../queued-messages/journal-queue-mail-eligibility'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from '../queued-messages/queued-message-consume-error'
-import { queuedForSavedAgent, type QueuedMessageRow } from '../queued-messages/queued-message-table'
+import {
+  isExplicitQueuedSwitchPick,
+  queuedForSavedAgent,
+  type QueuedMessageRow
+} from '../queued-messages/queued-message-table'
 
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
@@ -60,9 +64,20 @@ type JournalDomainQueueSelection = {
 
 export type JournalQueuePicks = {
   owner: string
-  /** A room seat's saved agent while it differs: its cards without a pick go there. */
+  /** A room seat's or chat's saved agent while it differs: its cards without a pick go there. */
   saved?: string
+  /** Active/child work that blocks every agent switch, including explicit picks. */
   owes?: boolean
+  /** Owed work including open worker tasks, which still blocks implicit switches. */
+  owesImplicit?: boolean
+}
+
+function picksNeedSenderKind(picks: JournalQueuePicks | undefined): boolean {
+  return picks?.owes === true || picks?.owesImplicit === true
+}
+
+function pickOwesWork(pick: JournalQueuePicks, card: QueuedMessageRow): boolean | undefined {
+  return isExplicitQueuedSwitchPick(card) ? pick.owes : (pick.owesImplicit ?? pick.owes)
 }
 
 // Read only while picks wait. Guarded like the journal's other payload filters, and the same terms
@@ -118,10 +133,11 @@ function cardPauseDisposition(
   if (!canPassFailure) {
     return 'held'
   }
-  if (savedSwitch.owes === undefined) {
+  const owesImplicit = savedSwitch.owesImplicit ?? savedSwitch.owes
+  if (owesImplicit === undefined) {
     return 'needs-owed-work'
   }
-  return savedSwitch.owes ? 'held' : 'ready'
+  return owesImplicit ? 'held' : 'ready'
 }
 
 /** Current ordered cards and exact edit holds are selected on one snapshot, a bounded page at a time. */
@@ -145,7 +161,7 @@ export function nextJournalDomainQueueCard(
   for (;;) {
     const rows = db
       .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
-      ${selection.picks?.owes ? `${FROM_KIND} AS from_kind,` : ''}
+      ${picksNeedSenderKind(selection.picks) ? `${FROM_KIND} AS from_kind,` : ''}
       EXISTS(SELECT 1 FROM journal_edit_leases AS lease
         WHERE lease.session_id=card.session_id AND lease.epoch=card.epoch
           AND lease.message_id=card.message_id AND lease.card_revision=card.revision
@@ -217,10 +233,11 @@ export function nextJournalDomainQueueCard(
         continue
       }
       if (pick) {
-        if (pick.owes === undefined) {
+        const owes = pickOwesWork(pick, card)
+        if (owes === undefined) {
           return { kind: 'needs-owed-work' }
         }
-        if (pick.owes) {
+        if (owes) {
           // Mail only inherits the chat's staged agent; nobody chose to put later messages behind it.
           pastWaitingPick ||= !mail
           continue

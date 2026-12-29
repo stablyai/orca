@@ -73,15 +73,27 @@ export function hostSupportsTargetAgent(
   )
 }
 
-export type ProviderSwitchOwedWorkBlock = 'backgroundTasksRunning'
+export type ProviderSwitchOwedWorkBlock = 'workerTaskOpen' | 'backgroundTasksRunning'
+
+export const sessionHasOpenDispatch = (
+  context: Pick<ProviderSwitchHostContext, 'deps'>,
+  sessionId: string
+): boolean => {
+  const record = context.deps.store.getConversation(sessionId)
+  return record !== null && context.deps.hasOpenDispatch?.(record) === true
+}
 
 /** Persistent work on the outgoing agent that would park handover past turn end. */
 export async function sessionProviderSwitchOwedWorkBlock(
   context: ProviderSwitchHostContext,
   sessionId: string,
-  session: StructuredAgentSessionHostSession | undefined
+  session: StructuredAgentSessionHostSession | undefined,
+  options?: { skipChildWork?: boolean; allowOpenWorkerTask?: boolean }
 ): Promise<ProviderSwitchOwedWorkBlock | null> {
-  if (!session) {
+  if (!options?.allowOpenWorkerTask && sessionHasOpenDispatch(context, sessionId)) {
+    return 'workerTaskOpen'
+  }
+  if (options?.skipChildWork || !session) {
     return null
   }
   if (await childWorkOpenForProviderSwitch(context, sessionId, session)) {
@@ -110,7 +122,8 @@ export async function sessionProviderSwitchOwedWorkBlock(
 export async function sessionOwesWorkForProviderSwitch(
   context: ProviderSwitchHostContext,
   sessionId: string,
-  session: StructuredAgentSessionHostSession
+  session: StructuredAgentSessionHostSession,
+  options?: { allowOpenWorkerTask?: boolean }
 ): Promise<boolean> {
   if (
     context.startFlights?.get(sessionId) ||
@@ -135,6 +148,9 @@ export async function sessionOwesWorkForProviderSwitch(
   const childWorkBlocks = await childWorkOpenForProviderSwitch(context, sessionId, session)
   const reads = {
     childWorkOpen: () => childWorkBlocks,
+    ...(options?.allowOpenWorkerTask
+      ? {}
+      : { hasOpenDispatch: () => sessionHasOpenDispatch(context, sessionId) }),
     providerHoldsDispatch: () =>
       context.deps.adapter.holdsDispatch?.(sessionId) === true ||
       (session.child?.heldSends?.()?.size ?? 0) > 0
@@ -196,9 +212,10 @@ async function commitProviderSwitchRecord(
   )
   const switchBoundaryOperationId = `switch:${now}:${target.provider}`
   const hasOpenWorkerTask =
-    !hasHistory &&
-    !restorePrevious &&
-    Boolean(context.deps.readOpenWorkerTaskHandoff?.({ ...record, provider: target.provider }))
+    target.hasOpenWorkerTask ??
+    (!hasHistory &&
+      !restorePrevious &&
+      Boolean(context.deps.readOpenWorkerTaskHandoff?.({ ...record, provider: target.provider })))
   const handoff =
     (hasHistory || hasOpenWorkerTask) && !restorePrevious
       ? buildProviderSwitchHandoff({
