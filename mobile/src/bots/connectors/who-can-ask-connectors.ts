@@ -6,11 +6,9 @@ import {
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
-  botTeamsCompanies,
   gitHubMembersOf,
   linearMembersOf,
   slackMembersOf,
-  teamsMembersOf,
   type BotMember
 } from '../../../../src/shared/bot-types'
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
@@ -26,7 +24,6 @@ import {
   slackTeamState,
   type BotSlackResult
 } from '../../../../src/shared/connector-bot-slack-contract'
-import { botConnectorTitles } from '../../../../src/shared/bots/connectors/bot-connector-titles'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../src/shared/connectors/connector-cloud-contract'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -37,6 +34,7 @@ import {
   linearMembersRead,
   slackMembersRead
 } from './bot-connector-people-operations'
+import { teamsConnectors } from './who-can-ask-teams'
 import { slackCall } from './bot-slack-operations'
 import { slackErrorMessage } from './mobile-slack-copy'
 import type { PhoneSlackView } from './use-phone-bot-slack'
@@ -88,7 +86,8 @@ export function whoCanAskConnectors({
   slack,
   linear: linearRead,
   github: githubRead,
-  chatApps
+  chatApps,
+  canFindTeams
 }: {
   client: RpcClient | null
   bot: PhoneBot
@@ -98,6 +97,8 @@ export function whoCanAskConnectors({
   linear: LinkRead<ConnectorLinearState>
   github: LinkRead<ConnectorGitHubState>
   chatApps: ChatAppReads
+  /** The bot's computer finds people in Teams for a phone (BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY). */
+  canFindTeams: boolean
 }): WhoCanAskConnector[] {
   const slackApps = botSlackApps(bot)
   const linearLinks = botLinearWorkspaces(bot)
@@ -121,7 +122,7 @@ export function whoCanAskConnectors({
   const lists: Record<BotAccessConnector, WhoCanAskConnector[]> = {
     slack: [],
     linear: [],
-    teams: [],
+    teams: teamsConnectors({ client, bot, hostName, t, titled, separator, canFind: canFindTeams }),
     ...chatAppConnectors({ client, bot, hostName, t, titled, ...chatApps }),
     github: []
   }
@@ -274,26 +275,6 @@ export function whoCanAskConnectors({
         ...unreachable('github', BOT_CONNECTOR_NAMES.github, people, notYet),
         checking: githubRead.checking
       })
-    }
-  }
-  // Teams is set up on the computer; here each company's people can be seen and removed.
-  const companies = botTeamsCompanies(bot)
-  const companyTitles = botConnectorTitles(
-    companies.map(({ companyId: key, domain }) => ({
-      key,
-      service: CONNECTOR_SOURCE_NAMES.teams,
-      // One name for two companies tells neither apart; their ids do.
-      place: companies.filter((other) => other.domain === domain).length === 1 ? domain : null,
-      hints: [key]
-    })),
-    separator
-  )
-  for (const { companyId, domain = null } of companies) {
-    const listed = teamsMembersOf(bot.members, companyId)
-    if (listed.length > 0) {
-      const title = titled(CONNECTOR_SOURCE_NAMES.teams, companyTitles.get(companyId)?.name ?? null)
-      const row = unreachable('teams', title, listed, '')
-      lists.teams.push({ ...row, key: `teams:${companyId}`, workspace: domain })
     }
   }
   const connectors = Object.values(lists).flat()

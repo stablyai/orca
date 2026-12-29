@@ -295,6 +295,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
       case 'discord':
       case 'telegram':
       case 'lark':
+      case 'teams':
         rows.push(
           <ListRow
             key={entry.key}
@@ -307,9 +308,8 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
           />
         )
         break
-      case 'teams':
       case 'imessage':
-        // No page of its own: only the owner asks in iMessage, and the host keeps Teams' calls from a phone.
+        // No page of its own: only the owner asks in iMessage.
         rows.push(
           <ListRow
             key={entry.key}

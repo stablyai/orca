@@ -1,7 +1,10 @@
 // The reads behind Who can ask's lists: the agent's Slack, and the owner's Linear and GitHub links, the
 // same answers Connectors and Needs you show.
 import type { Translate } from '../../i18n/mobile-i18n'
-import { BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import {
+  BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY,
+  BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY
+} from '../../../../src/shared/bot-runtime-capabilities'
 import {
   botDiscordServers,
   botLinearWorkspaces,
@@ -39,6 +42,7 @@ export function useWhoCanAskConnectors(
   const linear = usePhoneLinearAccount(client, hostKey, botLinearWorkspaces(bot).length > 0, again)
   const github = usePhoneGitHubAccount(client, hostKey, bot.github !== null, again)
   const canFind = useRouteCapability(BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY)
+  const canFindTeams = useRouteCapability(BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY)
   const discord = usePhoneDiscordAccount(
     client,
     hostKey,
@@ -55,6 +59,7 @@ export function useWhoCanAskConnectors(
     slack,
     linear: linkRead(linear.view),
     github: linkRead(github.view),
-    chatApps: { canFind, discordOwnerIds }
+    chatApps: { canFind, discordOwnerIds },
+    canFindTeams
   })
 }
