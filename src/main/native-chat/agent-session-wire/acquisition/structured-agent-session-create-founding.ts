@@ -56,6 +56,16 @@ import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent
 import { openingMessageOptions } from '../options/structured-agent-session-execution-options'
 import { copyForkedChatScratch } from '../../conversation-files/native-chat-scratch-folder-copy'
 
+function assertMoveFoundsNewChat(
+  params: AgentSessionAttachParams,
+  exists: boolean,
+  options: StructuredAgentSessionCreateOptions
+): void {
+  if (params.move && (exists || params.adopt || params.fork || options.firstMessage)) {
+    throw new Error('chat_move_invalid_create')
+  }
+}
+
 export async function foundConversation(
   context: StructuredAgentSessionAttachContext,
   caller: StructuredAgentSessionCaller,
@@ -67,9 +77,7 @@ export async function foundConversation(
   const { store } = deps
   const sessionId = params.envelope.sessionId
   const prior = store.getRecord(sessionId)
-  if (params.move && (prior || params.adopt || params.fork || options.firstMessage)) {
-    throw new Error('chat_move_invalid_create')
-  }
+  assertMoveFoundsNewChat(params, prior !== null, options)
   if (params.envelope.expectedRuntimeFence !== null || params.agent !== params.provider) {
     return {
       ok: false,

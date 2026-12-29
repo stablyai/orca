@@ -21,7 +21,7 @@ const transfers = new Map<string, { users: number; usedAt: number }>()
 const STALE_TRANSFER_MS = 60 * 60 * 1000
 
 /** Holds the file from before its first open until after its last close, so no cleanup takes it. */
-async function useTransfer<T>(path: string, run: () => Promise<T>): Promise<T> {
+async function holdTransfer<T>(path: string, run: () => Promise<T>): Promise<T> {
   const transfer = transfers.get(path) ?? { users: 0, usedAt: 0 }
   transfers.set(path, transfer)
   transfer.users++
@@ -63,7 +63,7 @@ export async function packChat(
 ) {
   const id = randomUUID()
   const path = chatMovePath(database.stateDirectory, { id }, 'out')
-  return useTransfer(path, async () => {
+  return holdTransfer(path, async () => {
     try {
       await removeUnusedTransfers(database.stateDirectory)
       const copy = await database.prepareForkCopy({
@@ -88,7 +88,7 @@ export async function packChat(
 
 export async function readChatChunk(root: string, file: ChatMoveFile, offset: number) {
   const path = chatMovePath(root, file, 'out')
-  return useTransfer(path, async () => {
+  return holdTransfer(path, async () => {
     const input = await open(path, 'r')
     try {
       const bytes = Buffer.alloc(Math.min(CHAT_MOVE_CHUNK, file.byteLength - offset))
@@ -116,7 +116,7 @@ export async function stageChatChunk(
   if (transfers.get(path)?.users) {
     throw new Error('chat_move_busy')
   }
-  return useTransfer(path, async () => {
+  return holdTransfer(path, async () => {
     try {
       if (offset === 0) {
         await removeUnusedTransfers(root)
@@ -132,7 +132,7 @@ export async function stageChatChunk(
 /** Holds the received file through the import, whose end is the transfer's end. */
 export function importChatFile<T>(root: string, file: ChatMoveFile, run: () => Promise<T>) {
   const path = chatMovePath(root, file, 'in')
-  return useTransfer(path, () => run().finally(() => removeTransfer(path)))
+  return holdTransfer(path, () => run().finally(() => removeTransfer(path)))
 }
 
 async function appendChunk(path: string, file: ChatMoveFile, offset: number, bytes: Buffer) {

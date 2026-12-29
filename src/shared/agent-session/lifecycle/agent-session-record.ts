@@ -300,6 +300,19 @@ function isPersistedAgentSessionObservationLease(
 }
 
 /** Stored identity is independent of registrations; availability is checked only at start. */
+function isMovedFrom(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isAgentSessionId(value.sessionId) &&
+    isBoundedString(value.installationId, MAX_ID_LENGTH) &&
+    isBoundedString(value.label, MAX_ID_LENGTH) &&
+    (value.through === undefined ||
+      (isRecord(value.through) &&
+        isBoundedString(value.through.epoch, MAX_ID_LENGTH) &&
+        isNonNegativeSafeInteger(value.through.sequence)))
+  )
+}
+
 export function isPersistedAgentSessionObservationRecord(
   value: unknown
 ): value is PersistedAgentSessionObservationRecord {
@@ -325,15 +338,7 @@ export function isPersistedAgentSessionObservationRecord(
       isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
     (record.conversationCommand === undefined ||
       isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
-    (record.movedFrom === undefined ||
-      (isRecord(record.movedFrom) &&
-        isAgentSessionId(record.movedFrom.sessionId) &&
-        isBoundedString(record.movedFrom.installationId, MAX_ID_LENGTH) &&
-        isBoundedString(record.movedFrom.label, MAX_ID_LENGTH) &&
-        (record.movedFrom.through === undefined ||
-          (isRecord(record.movedFrom.through) &&
-            isBoundedString(record.movedFrom.through.epoch, MAX_ID_LENGTH) &&
-            isNonNegativeSafeInteger(record.movedFrom.through.sequence))))) &&
+    (record.movedFrom === undefined || isMovedFrom(record.movedFrom)) &&
     hasValidOptionalConversationNamingFields(record) &&
     (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
     hasValidOptionalProviderSwitchFields(record) &&
