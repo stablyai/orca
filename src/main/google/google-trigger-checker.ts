@@ -263,16 +263,19 @@ export class GoogleTriggerChecker {
     now: number
   ): Promise<void> {
     const runEvent = calendarRunEvent(target, event)
-    const eventKey = `${target.automationId} ${target.rule.id} ${runEvent.key}`
-    if (now < event.startMs) {
-      this.calendarEventsSeenBeforeStart.add(eventKey)
-      while (this.calendarEventsSeenBeforeStart.size > MAX_REMEMBERED_FIRES) {
+    // Per rule, so moving one rule never cancels a sibling's timer for the same meeting.
+    const id = `${target.automationId} ${target.rule.id} ${runEvent.key}`
+    if (now >= event.startMs) {
+      if (!this.calendarEventsSeenBeforeStart.has(id)) {
+        return
+      }
+    } else if (target.rule.minutesBefore === 0) {
+      this.calendarEventsSeenBeforeStart.add(id)
+      if (this.calendarEventsSeenBeforeStart.size > MAX_REMEMBERED_FIRES) {
         this.calendarEventsSeenBeforeStart.delete(
           this.calendarEventsSeenBeforeStart.values().next().value ?? ''
         )
       }
-    } else if (target.rule.minutesBefore > 0 || !this.calendarEventsSeenBeforeStart.has(eventKey)) {
-      return
     }
     const dueAt = calendarDueAt(target.rule, event)
     // Measured after the reads, so their time comes off the wait instead of making the run late.
@@ -286,8 +289,6 @@ export class GoogleTriggerChecker {
       await fireUnlessStarted()
       return
     }
-    // Per rule, so moving one rule never cancels a sibling's timer for the same meeting.
-    const id = `${target.automationId} ${target.rule.id} ${runEvent.key}`
     if (this.stopped || dueAt - now > this.deps.tickMs || this.timers.has(id)) {
       return
     }
