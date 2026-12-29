@@ -152,14 +152,17 @@ export function createMainChunkGrouping(): MainChunkGrouping {
 
       const reachableFor = (names: Iterable<string>): Set<string> =>
         collectReachableModules(idsFor([...names]), getModuleInfo, true)
-      const findModuleBySuffix = (suffix: string): string | undefined =>
-        allModuleIds.find((id) => normalizeModulePath(id).endsWith(suffix))
+      const findModuleBySuffix = (suffix: string): string => {
+        const root = allModuleIds.find((id) => normalizeModulePath(id).endsWith(suffix))
+        if (!root) {
+          throw new Error(
+            `[orca-main-chunk-groups] Missing root "${suffix}". Update main-chunk-classification-rules.ts if it moved.`
+          )
+        }
+        return root
+      }
       const staticClosureForSuffixes = (suffixes: readonly string[]): Set<string> =>
-        collectReachableModules(
-          suffixes.map(findModuleBySuffix).filter((id): id is string => typeof id === 'string'),
-          getModuleInfo,
-          false
-        )
+        collectReachableModules(suffixes.map(findModuleBySuffix), getModuleInfo, false)
 
       // Runner modules other code also imports stay in deferred startup, so no other chunk requires the runner's.
       const workspaceCleanupRunnerIds = staticClosureForSuffixes(
@@ -184,17 +187,34 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         normalizeModulePath(id).endsWith('/src/main/backend/usage-service.ts')
       )
 
+      const actionIds = staticClosureForSuffixes(BACKEND_ACTION_ROOT_SUFFIXES)
+      const toolIds = staticClosureForSuffixes(BACKEND_TOOL_ROOT_SUFFIXES)
+      const mainBackendAfterPaintStaticIds = staticClosureForSuffixes(
+        BACKEND_AFTER_PAINT_ROOT_SUFFIXES
+      )
+      const mainBootStaticIds = staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES)
+      // Keep the static dependencies of shared window helpers in the ready group too.
+      const sharedBoot = [...mainBootStaticIds].filter(
+        (id) =>
+          mainBackendAfterPaintStaticIds.has(id) ||
+          (!backendIds.has(id) && (actionIds.has(id) || toolIds.has(id)))
+      )
+
       const sets: MainChunkGraphSets = {
         rawMainStaticIds,
         // Tiny pre-whenReady leaf helpers stay isolated from controller/menu backend-ready chunks.
         mainPreReadyLeafStaticIds: staticClosureForSuffixes(PRE_READY_LEAF_ROOT_SUFFIXES),
         // Backend-owned desktop boot (`ORCA_DESKTOP_CORE_OWNER=backend`) stays separate from main's desktop core.
-        actionIds: staticClosureForSuffixes(BACKEND_ACTION_ROOT_SUFFIXES),
-        toolIds: staticClosureForSuffixes(BACKEND_TOOL_ROOT_SUFFIXES),
-        mainBackendAfterPaintStaticIds: staticClosureForSuffixes(BACKEND_AFTER_PAINT_ROOT_SUFFIXES),
-        mainBackendReadyStaticIds: staticClosureForSuffixes(BACKEND_READY_BOOT_ROOT_SUFFIXES),
+        actionIds,
+        toolIds,
+        mainBackendAfterPaintStaticIds,
+        mainBackendReadyStaticIds: collectReachableModules(
+          [...BACKEND_READY_BOOT_ROOT_SUFFIXES.map(findModuleBySuffix), ...sharedBoot],
+          getModuleInfo,
+          false
+        ),
         // Normal desktop post-whenReady boot static closure; dynamic imports stay in lazy domain chunks.
-        mainBootStaticIds: staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES),
+        mainBootStaticIds,
         // Post-first-paint startup maintenance, diagnostics, and push helpers stay off heavy lazy domains.
         mainDeferredStartupStaticIds: new Set([
           ...staticClosureForSuffixes(DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES),
