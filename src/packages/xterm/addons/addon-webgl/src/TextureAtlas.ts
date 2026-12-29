@@ -562,9 +562,7 @@ export class TextureAtlas implements ITextureAtlas {
 
     const bgRgba = this._resolveBackgroundRgba(bgColorMode, bgColor, inverse);
     const fgRgba = this._resolveForegroundRgba(fgColorMode, fgColor, inverse, bold);
-    // Dim cells only require half the contrast, otherwise they wouldn't be distinguishable from
-    // non-dim cells
-    const result = rgba.ensureContrastRatio(bgRgba, fgRgba, this._config.minimumContrastRatio / (dim ? 2 : 1));
+    const result = (dim ? rgba.ensureDimContrastRatio : rgba.ensureContrastRatio)(bgRgba, fgRgba, this._config.minimumContrastRatio);
 
     if (!result) {
       cache.setColor(bg, fg, null);
