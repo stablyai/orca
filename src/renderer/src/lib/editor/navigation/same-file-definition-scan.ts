@@ -131,11 +131,18 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      const captures = collectSymbolCaptures(tree, grammar, symbolName, lineNumber)
+      const captures = collectSymbolCaptures(tree, grammar, symbolName, { grammarId, lineNumber })
       if (!captures) {
         return unavailable
       }
       const { importNodes } = captures
+      if (!moduleScopeOnly && captures.localFunctions?.length) {
+        const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+        const local = findCSharpLocalFunction(user, captures.localFunctions)
+        if (local) {
+          return { sites: [nodeToSite(local)], importStatementsText: null }
+        }
+      }
       // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
       const isCppType =
         grammarId === 'cpp' &&
@@ -194,6 +201,82 @@ export async function scanSameFileDefinitions(
     },
     unavailable
   )
+}
+
+/** Only a bare call or method group argument can match here, never `obj.Run()` or `obj?.Run()`. */
+function findCSharpLocalFunction(user: Node | null, names: Node[]): Node | null {
+  if (user?.type !== 'identifier') {
+    return null
+  }
+  const reference = user.parent?.type === 'generic_name' ? user.parent : user
+  const parent = reference.parent
+  if (
+    parent?.type !== 'invocation_expression' &&
+    !(parent?.type === 'argument' && parent.childForFieldName('name')?.id !== reference.id)
+  ) {
+    return null
+  }
+
+  const byBlock = new Map<number, Node>()
+  let topLevel: Node | null = null
+  for (const name of names) {
+    const owner = name.parent?.parent
+    if (owner?.type === 'block') {
+      byBlock.set(owner.id, name)
+    } else if (owner?.type === 'global_statement') {
+      topLevel = name
+    }
+  }
+  for (let scope = parent.parent; scope; scope = scope.parent) {
+    // Top-level statements share a scope that does not extend into types in the same file.
+    const local = scope.type === 'global_statement' ? topLevel : byBlock.get(scope.id)
+    if (!local) {
+      continue
+    }
+    // Variables and parameters cannot bind a name with explicit type arguments.
+    const statement = reference === user ? scope.childWithDescendant(user) : null
+    return statement && shadowsCSharpLocalFunction(statement, user) ? null : local
+  }
+  return null
+}
+
+const CSHARP_BINDING_SCOPE =
+  /^(?:block|lambda_expression|anonymous_method_expression|local_function_statement|catch_clause|switch_section|switch_expression_arm|(?:for|foreach|while|do|using|fixed)_statement)$/
+
+function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
+  const symbol = user.text
+  const bindings = statement.descendantsOfType([
+    'variable_declarator',
+    'parameter',
+    'implicit_parameter',
+    'foreach_statement',
+    'catch_declaration',
+    'declaration_expression',
+    'declaration_pattern',
+    'recursive_pattern'
+  ])
+  return bindings.some((binding) => {
+    if (!binding) {
+      return false
+    }
+    if (binding.type === 'foreach_statement') {
+      return (
+        binding.childForFieldName('left')?.text === symbol &&
+        binding.childForFieldName('body')?.id === binding.childWithDescendant(user)?.id
+      )
+    }
+    const name = binding.type === 'implicit_parameter' ? binding : binding.childForFieldName('name')
+    if (name?.text !== symbol) {
+      return false
+    }
+    // A pattern or out variable may occur deep inside an expression in a sibling function.
+    for (let scope = binding.parent; scope; scope = scope.parent) {
+      if (CSHARP_BINDING_SCOPE.test(scope.type)) {
+        return isInScope(scope, user)
+      }
+    }
+    return false
+  })
 }
 
 /** Methods and fields that the plain name at the cursor cannot mean: `load()` never calls `this.load`. */

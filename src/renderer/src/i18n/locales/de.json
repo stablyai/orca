@@ -134,7 +134,7 @@
       "fullPageView": "Diese Seite hat keine Zeile in der Seitenleiste",
       "archived": "Archivierte Arbeitsbereiche werden in der Seitenleiste nicht aufgeführt",
       "botsOff": "Die Seitenleiste zeigt keine Bots an, daher fehlt auch dieser Bot in der Liste",
-      "projectsHidden": "Bereich „Projekte“ einblenden, um diesen Arbeitsbereich anzuzeigen",
+      "projectsHidden": "Bereich „{{section}}“ einblenden, um diesen Arbeitsbereich anzuzeigen",
       "botHidden": "Dieser Bot ist pausiert und durch die Bot-Optionen ausgeblendet",
       "renameBotPage": "Die Seite eines Bots oder einer Gruppe ist kein Worktree. Zum Umbenennen „Umbenennen“ im Menü der Zeile verwenden.",
       "renameUnlisted": "Dieser Arbeitsbereich wird gerade nicht in der Seitenleiste aufgeführt und kann dort daher nicht umbenannt werden."
@@ -462,7 +462,7 @@
         "settingPath": "Einstellungen › Experimentell › Einheitliche Seitenleiste",
         "close": "Schließen",
         "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut.",
-        "laterTitle": "Jederzeit ausprobieren"
+        "laterTitle": "Threads-Ansicht jederzeit testen"
       }
     }
   },
@@ -638,6 +638,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Dieser Arbeitsbereich läuft auf einem gekoppelten Server. Die Browser-Tabs dieses Servers verwenden.",
+      "pairedServerWorkspaceCreate": "Dieser Arbeitsbereich läuft auf einem gekoppelten Server. Verwende die Browser-Tabs dieses Servers oder gib --on-this-device an, um die Seite im Netzwerk dieses Computers zu öffnen.",
+      "wslHostNotRunning": "Der WSL-Host dieses Arbeitsbereichs läuft nicht. Öffne den Arbeitsbereich in Orca, um ihn zu starten.",
+      "notOnThisDevice": "Dieser Arbeitsbereich kann auf diesem Gerät keinen Tab öffnen. Lass --on-this-device weg, um seine eigene Browsereinstellung zu verwenden.",
+      "noWorkspaceForWslFolder": "Orca führt keinen Arbeitsbereich auf, der {{folder}} enthält. Gib mit --worktree einen an.",
       "floatingWorkspaceDisabled": "Schwebender Arbeitsbereich ist auf diesem Desktop deaktiviert."
     },
     "newTab": {
@@ -1219,8 +1223,8 @@
       "open": "Einstellungen der Seitenleiste",
       "intro": {
         "title": "Gestalte deine Seitenleiste",
-        "body": "Zeige nur die Bereiche, die du nutzt: Projekte, Bots oder die neue Threads-Ansicht.",
-        "bodyWithoutThreads": "Zeige nur die Bereiche, die du nutzt: Projekte oder Bots.",
+        "body": "Zeige nur die Bereiche, die du nutzt. Probiere die neue Threads-Ansicht aus.",
+        "bodyWithoutThreads": "Zeige nur die Bereiche, die du nutzt.",
         "notNow": "Nicht jetzt",
         "preview": "Ausprobieren",
         "previewTitle": "Wähle deine Bereiche",
@@ -2861,7 +2865,12 @@
       "signInFailedDetail": "Der Browser hat sie trotzdem geöffnet. Dort anmelden, um fortzufahren."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay ist vom Team ausgeschaltet. LAN verwenden."
+      "teamDisabledRelay": "Orca Relay ist vom Team ausgeschaltet. LAN verwenden.",
+      "viewsBanner": {
+        "title": "Threads kommen bald auf Mobilgeräte",
+        "body": "Arbeitsbereiche und Bots funktionieren schon heute mobil. Threads kommen mit dem nächsten App-Update.",
+        "eta": "Voraussichtlich {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Dein Team hat die Computersteuerung deaktiviert."
@@ -17706,7 +17715,6 @@
               "loadFailedOnMachine": "Laden von {{machine}} fehlgeschlagen: {{detail}}",
               "content": {
                 "755be805f6": "Keine Kommentare",
-                "751f7c6e5c": "Die ersten 100 Kommentare pro Quelle werden angezeigt",
                 "94557d68e2": "Kommentare",
                 "3fff651d32": "PR-Kommentar hinzufügen",
                 "ea9fd5ed6a": "Unterhaltung starten…",
@@ -17721,7 +17729,6 @@
                 "d3923d18fe": "Zum Kommentar wechseln",
                 "1abb17aac9": "Mehr",
                 "74c6885b8a": "Weitere Kommentaraktionen",
-                "cbcc4ab3db": "Die ersten 100 Checks werden angezeigt",
                 "0dca6bfab5": "Check-Details öffnen",
                 "991f50c7e4": "Keine Checks konfiguriert",
                 "checksUnresolvedStripHint": "Diese Checks wurden ohne Einstufung als erfolgreich oder fehlgeschlagen abgeschlossen.",
@@ -27196,6 +27203,18 @@
           "title": "Mehr Platz nötig? Einfach ausblenden",
           "body": "Mit dem Griff am Rand der Leiste das automatische Ausblenden umschalten. Nach der Tour auf den linken Fensterrand zeigen, um eine ausgeblendete Leiste einzublenden.",
           "action": "Fertig"
+        }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "Wähle deine Seitenleisten-Ansicht",
+          "threads": "Flache Agentenliste",
+          "workspaces": "Agenten nach Git-Worktree gruppiert",
+          "example": "Beispiel",
+          "exampleRedirectTask": "Umleitungsschleife beheben",
+          "exampleTestsTask": "Login-Tests hinzufügen",
+          "exampleThemeTask": "Designfarben aktualisieren",
+          "done": "Fertig"
         }
       }
     },
@@ -37426,6 +37445,9 @@
     "unsaved": "Speichere diese Datei, bevor du sie in ein anderes Fenster verschiebst.",
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
-    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden."
+    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
+    "menuItem": "In Arbeitsbereich verschieben…",
+    "title": "Tab in Arbeitsbereich verschieben",
+    "description": "Wähle einen Arbeitsbereich auf demselben Host."
   }
 }

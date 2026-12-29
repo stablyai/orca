@@ -148,7 +148,7 @@
       "fullPageView": "This page has no row in the sidebar",
       "archived": "Archived workspaces aren’t listed in the sidebar",
       "botsOff": "Bots aren’t shown in the sidebar, so this bot isn’t listed",
-      "projectsHidden": "Show Projects to reveal this workspace",
+      "projectsHidden": "Show {{section}} to reveal this workspace",
       "botHidden": "This bot is paused and hidden by Bot options",
       "renameBotPage": "A bot’s or group’s page isn’t a worktree. To rename it, use Rename in its row’s menu.",
       "renameUnlisted": "This workspace isn’t listed in the sidebar right now, so it can’t be renamed there."
@@ -476,7 +476,7 @@
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
         "failed": "Could not save the new sidebar. Try again.",
-        "laterTitle": "Try it anytime"
+        "laterTitle": "Try Threads view anytime"
       }
     }
   },
@@ -1237,8 +1237,8 @@
       "open": "Sidebar settings",
       "intro": {
         "title": "Make the sidebar yours",
-        "body": "Show only the sections you use: Projects, Bots, or the new Threads view.",
-        "bodyWithoutThreads": "Show only the sections you use: Projects or Bots.",
+        "body": "Show only the sections you use. Try the new Threads view.",
+        "bodyWithoutThreads": "Show only the sections you use.",
         "notNow": "Not now",
         "preview": "Try it",
         "previewTitle": "Choose your sections",
@@ -2863,7 +2863,12 @@
       "signInFailedDetail": "Your browser opened it anyway. Sign in there to continue."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay is turned off by your team. Use LAN."
+      "teamDisabledRelay": "Orca Relay is turned off by your team. Use LAN.",
+      "viewsBanner": {
+        "title": "Threads are coming to mobile soon",
+        "body": "Workspaces and Bots work on mobile today. Threads arrives in the next app update.",
+        "eta": "ETA {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Computer Use is turned off by your team."
@@ -7079,7 +7084,8 @@
             "wslBridgeDistroMissing": "This project's files are in that distro. If you removed it, reinstall or import it, or remove the project from Orca.",
             "ownerUnaskedDaemon": "An older terminal service may still be running this terminal, so Orca didn't start a second copy. Quit and reopen Orca to try reconnecting it.",
             "retryStillHeld": "Still held. Quit and reopen Orca.",
-            "retryRunningElsewhere": "This agent session is already running in another tab."
+            "retryRunningElsewhere": "This agent session is already running in another tab.",
+            "hostStoppedIdle": "This host stopped while idle. Open its workspace or start a terminal to start it again."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash console limit reached",
@@ -17724,7 +17730,6 @@
               "loadFailedOnMachine": "Could not load from {{machine}}: {{detail}}",
               "content": {
                 "755be805f6": "No comments",
-                "751f7c6e5c": "Showing first 100 comments per source",
                 "94557d68e2": "Comments",
                 "3fff651d32": "Add a PR comment",
                 "ea9fd5ed6a": "Start conversation...",
@@ -17739,7 +17744,6 @@
                 "d3923d18fe": "Go to comment",
                 "1abb17aac9": "More",
                 "74c6885b8a": "More comment actions",
-                "cbcc4ab3db": "Showing first 100 checks",
                 "0dca6bfab5": "Open check details",
                 "991f50c7e4": "No checks configured",
                 "checksUnresolvedStripHint": "These checks finished without a pass or fail verdict.",
@@ -27197,6 +27201,18 @@
           "body": "Use the tab on the rail’s edge to toggle auto-hide. After the tour, point at the left edge of the window to reveal a hidden rail.",
           "action": "Done"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "Pick your sidebar view",
+          "threads": "Flattened agent list",
+          "workspaces": "Agents grouped by git worktree",
+          "example": "Example",
+          "exampleRedirectTask": "Fix the redirect loop",
+          "exampleTestsTask": "Add login tests",
+          "exampleThemeTask": "Update the theme colors",
+          "done": "Done"
+        }
       }
     },
     "tabGroup": {
@@ -29906,7 +29922,8 @@
       "tooLargeRunHistoryStep": "Move fewer projects at a time, or delete automations you no longer need: their run history goes with them.",
       "tooLargeDetailsStep": "Most of it is workspace details, such as notes and review comments. Move fewer projects at a time, or delete workspaces you no longer need first.",
       "tooLargeTabsStep": "Move fewer projects at a time, or close unused tabs and clear old terminal history first.",
-      "tooLargeStep": "Move fewer projects at a time."
+      "tooLargeStep": "Move fewer projects at a time.",
+      "notMainWindow": "Moves to a WSL host start in Orca’s main window. If this project is open in its own window, move it back there first."
     },
     "step": {
       "preparing": "Preparing",
@@ -30110,7 +30127,13 @@
       "cannotMoveWhy": "Orca no longer opens WSL projects from Windows, and this one can’t move to the {{distro}} host as it is. See why and what you can do, or remove it from Orca. Your files stay where they are.",
       "triesFailed": "The last tries to move projects to the {{distro}} host didn't work.",
       "moveToDrive": "Move to your Windows drive…",
-      "workspaceMoveInSettings": "Orca no longer opens folders inside WSL from Windows. To keep using this workspace, move it to your Windows drive in the project’s settings, under “Project runtime”. You can also open the folder in a WSL terminal, or remove it from Orca (its files stay in WSL)."
+      "workspaceMoveInSettings": "Orca no longer opens folders inside WSL from Windows. To keep using this workspace, move it to your Windows drive in the project’s settings, under “Project runtime”. You can also open the folder in a WSL terminal, or remove it from Orca (its files stay in WSL).",
+      "mainWindowWhy": "Orca no longer opens WSL projects from Windows, and moves to the {{distro}} host start in the main window. Choose “{{action}}” first. Your files stay where they are.",
+      "notInstalledWhy": "WSL no longer lists {{distro}} as installed, so Orca can’t open projects in it. If you install it again under the same name, choose Check again. Otherwise, you can remove this from Orca.",
+      "driveProjectRefusalPaired": "This workspace is inside {{distro}} on another computer, where Orca no longer opens it from Windows. On that computer, remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
+      "driveRefusalPaired": "Windows-drive projects opened through {{distro}} on another computer are offline. On that computer, open them at their Windows drive path, or remove them from Orca.",
+      "refusalPaired": "Projects in {{distro}} opened from Windows on another computer are offline. On that computer, move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it there first: {{command}}",
+      "removeNotInstalled": "This only removes {{name}} from Orca. Its files were in {{distro}}, which WSL no longer lists as installed."
     },
     "keptEdits": {
       "answerNotSaved": "Orca couldn't save your choice, so this notice stays. Try again.",
@@ -37430,6 +37453,9 @@
     "unsaved": "Save this file before moving it to another window.",
     "alreadyOpen": "This file is already open in that workspace.",
     "failed": "Could not move the tab to that workspace.",
-    "otherHost": "Tabs can only move between workspaces on the same host."
+    "otherHost": "Tabs can only move between workspaces on the same host.",
+    "menuItem": "Move to Workspace…",
+    "title": "Move Tab to Workspace",
+    "description": "Choose a workspace on the same host."
   }
 }

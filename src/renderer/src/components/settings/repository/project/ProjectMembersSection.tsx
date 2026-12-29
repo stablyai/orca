@@ -313,7 +313,7 @@ export function ProjectMembersSection({
                         }
                       : entry
                   )
-                  void persistMembers(nextMembers)
+                  return persistMembers(nextMembers)
                 }}
               />
             )
