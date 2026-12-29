@@ -25,6 +25,37 @@ export type AgentModelIdentity = { agent: TuiAgent; model?: string }
 
 const BOTS = 'bots'
 
+/** Caps a collapsed group's top models to fit a reserved slot without copying the hidden tail. */
+function capPendingGroupTop(
+  baseTop: readonly AgentPickerModel[],
+  baseMore: readonly AgentPickerModel[],
+  budget: number,
+  pinnedIds: readonly (string | undefined)[]
+): { top: AgentPickerModel[]; hiddenCount: number; firstHidden: string | undefined } {
+  const pinned = new Set(pinnedIds.filter((id): id is string => id !== undefined))
+  const pinnedCount = baseTop.filter((model) => pinned.has(model.id)).length
+  let unpinnedBudget = Math.max(0, budget - pinnedCount)
+  const top: AgentPickerModel[] = []
+  let demotedCount = 0
+  let firstDemoted: string | undefined
+  for (const model of baseTop) {
+    if (top.length < budget && (pinned.has(model.id) || unpinnedBudget > 0)) {
+      if (!pinned.has(model.id)) {
+        unpinnedBudget--
+      }
+      top.push(model)
+    } else {
+      firstDemoted ??= model.id
+      demotedCount++
+    }
+  }
+  return {
+    top,
+    hiddenCount: baseMore.length + demotedCount,
+    firstHidden: firstDemoted ?? baseMore[0]?.id
+  }
+}
+
 /** The unsearched list: bots, one group per agent that lists models, then every other agent. */
 export function agentModelHomeSections({
   entries,
@@ -111,51 +142,26 @@ export function agentModelHomeSections({
       ...(known.length && (offersDefault || isCurrent(entry.agent))
         ? [{ ...defaultRow(entry), ...(inLine ? { key: `default:${entry.agent}` } : {}) }]
         : []),
-      ...unlisted.map(
-        (model): Row => ({
-          ...agentRow(entry),
-          key: agentPickerModelRowKey(entry.agent, model),
-          label: savedModelLabel(entry.agent, model),
-          detail: undefined,
-          current: isCurrent(entry.agent, model),
-          setup: { entry, patch: { model } },
-          onSelect: () => onPick(entry, model)
-        })
-      )
+      ...unlisted.map((model): Row => ({
+        ...agentRow(entry),
+        key: agentPickerModelRowKey(entry.agent, model),
+        label: savedModelLabel(entry.agent, model),
+        detail: undefined,
+        current: isCurrent(entry.agent, model),
+        setup: { entry, patch: { model } },
+        onSelect: () => onPick(entry, model)
+      }))
     ]
-    let top = baseTop
-    let hiddenCount = baseMore.length
-    let firstHidden = baseMore[0]?.id
     const capped =
       maxRows !== undefined && prefix.length + baseTop.length + (baseMore.length ? 1 : 0) > maxRows
     // A group that started pending keeps its reserved row count until the user expands it.
-    if (capped && !open) {
-      const pinned = new Set(
-        [keptModel, isIn(entry) ? current?.model : undefined].filter(
-          (id): id is string => id !== undefined
-        )
-      )
-      const budget = Math.max(0, maxRows - prefix.length - 1)
-      const pinnedCount = top.filter((model) => pinned.has(model.id)).length
-      let unpinnedBudget = Math.max(0, budget - pinnedCount)
-      const keptTop: AgentPickerModel[] = []
-      let demotedCount = 0
-      let firstDemoted: string | undefined
-      for (const model of top) {
-        if (keptTop.length < budget && (pinned.has(model.id) || unpinnedBudget > 0)) {
-          if (!pinned.has(model.id)) {
-            unpinnedBudget--
-          }
-          keptTop.push(model)
-        } else {
-          firstDemoted ??= model.id
-          demotedCount++
-        }
-      }
-      top = keptTop
-      hiddenCount += demotedCount
-      firstHidden = firstDemoted ?? firstHidden
-    }
+    const { top, hiddenCount, firstHidden } =
+      capped && !open
+        ? capPendingGroupTop(baseTop, baseMore, Math.max(0, maxRows - prefix.length - 1), [
+            keptModel,
+            isIn(entry) ? current?.model : undefined
+          ])
+        : { top: baseTop, hiddenCount: baseMore.length, firstHidden: baseMore[0]?.id }
     return [
       ...prefix,
       ...modelRows(entry, open ? known : top),

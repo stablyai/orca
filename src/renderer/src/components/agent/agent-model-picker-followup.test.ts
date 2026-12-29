@@ -9,8 +9,8 @@ import { PENDING_GROUP_ROWS, type AgentModelPickerRow } from './AgentModelPicker
 
 function makeModels(count: number): AgentSessionModelOption[] {
   return Array.from({ length: count }, (_, index) => ({
-    id: `claude-model-${index + 1}`,
-    label: `Claude Model ${index + 1}`,
+    id: `model-${index + 1}`,
+    label: `Model ${index + 1}`,
     isDefault: index === 0,
     efforts: []
   }))
@@ -53,8 +53,8 @@ it('keeps pending group row count, reserved height, and expand/fold controls sta
     entry: AgentPickerEntry,
     {
       expanded = new Set<string>(),
-      keptModel = 'claude-model-1',
-      startModels = new Map<TuiAgent, string | undefined>([['claude', 'claude-model-1']])
+      keptModel = 'model-1',
+      startModels = new Map<TuiAgent, string | undefined>([['claude', 'model-1']])
     }: {
       expanded?: ReadonlySet<string>
       keptModel?: string
@@ -91,7 +91,7 @@ it('keeps pending group row count, reserved height, and expand/fold controls sta
   expect(five?.rows.at(-1)?.key).toBe('more:claude')
   expect(five?.rows.at(-1)?.label).toContain('2')
   five?.rows.at(-1)?.onSelect(false)
-  expect(toggledFirst).toBe(agentPickerModelRowKey('claude', 'claude-model-4'))
+  expect(toggledFirst).toBe(agentPickerModelRowKey('claude', 'model-4'))
 
   const fiveExpanded = build(makeEntry(makeModels(5)), { expanded: new Set(['claude']) })
   expect(fiveExpanded?.rows).toHaveLength(6)
@@ -99,18 +99,18 @@ it('keeps pending group row count, reserved height, and expand/fold controls sta
   expect(fiveExpanded?.rows.at(-1)?.toggles).toBe('open')
 
   // 7 arriving models with a kept model outside the top 3: keeps the pinned row visible in 4 rows.
-  const seven = build(makeEntry(makeModels(7)), { keptModel: 'claude-model-6' })
+  const seven = build(makeEntry(makeModels(7)), { keptModel: 'model-6' })
   expect(seven?.rows).toHaveLength(PENDING_GROUP_ROWS)
-  const pinnedKey = agentPickerModelRowKey('claude', 'claude-model-6')
+  const pinnedKey = agentPickerModelRowKey('claude', 'model-6')
   expect(seven?.rows.some((row) => row.key === pinnedKey)).toBe(true)
   expect(seven?.rows.at(-1)?.label).toContain('4')
   seven?.rows.at(-1)?.onSelect(false)
-  expect(toggledFirst).toBe(agentPickerModelRowKey('claude', 'claude-model-3'))
+  expect(toggledFirst).toBe(agentPickerModelRowKey('claude', 'model-3'))
 
   // Default row + 4 models without isDefault: 1 default + 2 models + More models (2) = 4 rows.
   const noDefaultModels = makeModels(4).map((model) => ({ ...model, isDefault: false }))
   const withDefault = build(makeEntry(noDefaultModels), {
-    keptModel: 'claude-model-1',
+    keptModel: 'model-1',
     startModels: new Map<TuiAgent, string | undefined>()
   })
   expect(withDefault?.rows).toHaveLength(PENDING_GROUP_ROWS)
