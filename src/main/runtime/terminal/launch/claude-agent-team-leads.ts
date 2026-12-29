@@ -108,7 +108,7 @@ export class ClaudeAgentTeamLeads {
     const auth =
       args.prepareAuth &&
       this.prepareClaudeAuth &&
-      !baseEnv[LAUNCH_ACCOUNT_GRANT_ENV] &&
+      !paneEnv[LAUNCH_ACCOUNT_GRANT_ENV] &&
       !paneOverridesClaudeAccount(paneEnv)
         ? await this.prepareClaudeAuth()
         : null
