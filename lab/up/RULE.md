@@ -144,7 +144,7 @@ arm64 Mac without the trace (52559004266), 20 of each: no repeat and no missing 
 
 # Upgrade check of main with the fix (committed before any of its sessions)
 
-OLD: 1.4.326. NEW: the first published hourly build whose commit contains 4a67fbe1bc4 (#92215); signed on the Mac. Full sessions:
+OLD: 1.4.326. NEW: 1.4.328-hourly.202612291701 (b80b6fe03b4), the first published hourly that contains 4a67fbe1bc4 (#92215); signed on the Mac. Full sessions:
 upgrade (OLD -> NEW, then NEW closed and opened again), reverse (NEW -> OLD, the same), control (OLD -> OLD).
 Linux x64, Windows and arm64 Mac: 20 upgrade, 20 reverse and 5 control on each, order rotated.
 

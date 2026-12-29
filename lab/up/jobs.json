@@ -1,40 +1,65 @@
 {
-  "note": "the one doubling on Linux",
+  "note": "main with the fix: upgrade and back",
   "jobs": [
     {
       "os": "ubuntu-24.04",
-      "rounds": "3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3011 3012",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+      "rounds": "6001 6002 6003 6004 6005",
+      "kinds": "upgrade reverse",
+      "control": "6001 6002"
     },
     {
       "os": "ubuntu-24.04",
-      "rounds": "3101 3102 3103 3104 3105 3106 3107 3108 3109 3110 3111 3112",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+      "rounds": "6006 6007 6008 6009 6010",
+      "kinds": "upgrade reverse",
+      "control": "6006"
     },
     {
       "os": "ubuntu-24.04",
-      "rounds": "3201 3202 3203 3204 3205 3206 3207 3208 3209 3210 3211 3212",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+      "rounds": "6011 6012 6013 6014 6015",
+      "kinds": "upgrade reverse",
+      "control": "6011"
     },
     {
       "os": "ubuntu-24.04",
-      "rounds": "3301 3302 3303 3304 3305 3306 3307 3308 3309 3310 3311 3312",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+      "rounds": "6016 6017 6018 6019 6020",
+      "kinds": "upgrade reverse",
+      "control": "6016"
     },
     {
-      "os": "ubuntu-24.04",
-      "rounds": "3401 3402 3403 3404 3405 3406 3407 3408 3409 3410 3411 3412",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+      "os": "windows-2025",
+      "rounds": "6101 6102 6103 6104 6105",
+      "kinds": "upgrade reverse",
+      "control": "6101 6102"
     },
     {
-      "os": "ubuntu-24.04",
-      "rounds": "3501 3502 3503 3504 3505 3506 3507 3508 3509 3510 3511 3512",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+      "os": "windows-2025",
+      "rounds": "6106 6107 6108 6109 6110",
+      "kinds": "upgrade reverse",
+      "control": "6106"
     },
     {
-      "os": "ubuntu-24.04",
-      "rounds": "3601 3602 3603 3604 3605 3606 3607 3608 3609 3610 3611 3612",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+      "os": "windows-2025",
+      "rounds": "6111 6112 6113 6114 6115",
+      "kinds": "upgrade reverse",
+      "control": "6111"
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "6116 6117 6118 6119 6120",
+      "kinds": "upgrade reverse",
+      "control": "6116"
+    },
+    {
+      "os": "macos-15",
+      "rounds": "6201 6202 6203 6204 6205 6206 6207 6208 6209 6210",
+      "kinds": "upgrade reverse",
+      "control": "6201 6202 6203"
+    },
+    {
+      "os": "macos-15",
+      "rounds": "6211 6212 6213 6214 6215 6216 6217 6218 6219 6220",
+      "kinds": "upgrade reverse",
+      "control": "6211 6212"
     }
   ]
 }
