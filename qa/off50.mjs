@@ -70,6 +70,9 @@ async function own(t, front, stopped = false) {
 }
 const plan = {
   async ownopen() { await own("Orca's own move, the WSL project open", P.distro) },
+  /** #92661 */
+  async secondwindow() { const m = await import('./second-window.mjs'); await m.second({ first, P, W, TAG }) },
+  async owngone() { r.ended(); back(TAG); q.hold(D); q.hold(SECOND); const m = await import('./second-window.mjs'); await m.gone({ first, P, SECOND, U2 }) },
   async ownstopped() { await own("Orca's own move, a Windows project open, second distro stopped", P.plain, true) },
   async ownwindows() { await own("Orca's own move, a Windows project open", P.plain) },
   /** a: v1.4.326 is quit the normal way; whatever it asks is written down and answered with Save. A text may then be in its file instead of in an unsaved tab */
