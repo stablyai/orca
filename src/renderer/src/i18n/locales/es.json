@@ -38119,6 +38119,9 @@
     "unsaved": "Guarda este archivo antes de moverlo a otra ventana.",
     "alreadyOpen": "Este archivo ya está abierto en ese espacio de trabajo.",
     "failed": "No se pudo mover la pestaña a ese espacio de trabajo.",
-    "otherHost": "Las pestañas solo se pueden mover entre espacios de trabajo del mismo host."
+    "otherHost": "Las pestañas solo se pueden mover entre espacios de trabajo del mismo host.",
+    "menuItem": "Mover a espacio de trabajo…",
+    "title": "Mover pestaña a espacio de trabajo",
+    "description": "Elige un espacio de trabajo del mismo host."
   }
 }
