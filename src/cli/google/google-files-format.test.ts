@@ -87,7 +87,14 @@ it('sends an unquoted long ID with its exact digits, so upsert cannot match anot
   const flags = new Map([
     ['ref', 'sheet-1'],
     ['key', 'SKU'],
-    ['values', '[[9007199254740993,7],[-9007199254740993,1.5]]']
+    [
+      'values',
+      `[
+        [9007199254740993,7],[-9007199254740993,1.5],
+        [9007199254740993.0,1e2],[9.007199254740993e15,2.5e-1],
+        [-900719925474099300E-2,9007199254740992.5],[9007199254740993e+2,42]
+      ]`
+    ]
   ])
   await expect(
     GOOGLE_FILES_HANDLERS['sheets upsert']({ flags, client, cwd: tmpdir(), json: true })
@@ -97,7 +104,11 @@ it('sends an unquoted long ID with its exact digits, so upsert cannot match anot
     expect.objectContaining({
       values: [
         ['9007199254740993', 7],
-        ['-9007199254740993', 1.5]
+        ['-9007199254740993', 1.5],
+        ['9007199254740993', 100],
+        ['9007199254740993', 0.25],
+        ['-9007199254740993', 9007199254740992],
+        ['900719925474099300', 42]
       ]
     })
   )
