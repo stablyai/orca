@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,
@@ -67,6 +68,7 @@ export function structuredAgentSessionStatusSummary({
   now: () => number
 }): AgentSessionStatusSummary {
   const { openAsyncQuestion, ...projected } = state.summary
+  const request = state.latestRequest
   const skippedThrough = record?.asyncQuestionsSkippedThrough
   const providerSession = structuredAgentSessionProviderSessionMetadata(record)
   // Acknowledged record options remain authoritative across model switches.
@@ -98,6 +100,14 @@ export function structuredAgentSessionStatusSummary({
       : {}),
     ...(session.restartResume ? { restartResume: { phase: session.restartResume.phase } } : {}),
     ...projected,
+    ...(projected.turnOutcome === 'interruption' &&
+      request?.kind === 'turn' && {
+        interruptedTurnKey: createHash('sha256')
+          .update(JSON.stringify([request.id, request.startedAt]))
+          .digest('hex')
+      }),
+    personSentAt: projected.personSentAt ?? 0,
+    ...(state.pendingPromptIds.length ? { pendingPromptIds: state.pendingPromptIds } : {}),
     ...(structuredAgentSessionAwaitsAnswer(openAsyncQuestion, skippedThrough)
       ? { awaitsAnswer: true as const, awaitsQuestion: openAsyncQuestion }
       : {}),

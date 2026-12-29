@@ -1100,6 +1100,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'notifications.pushCoverage': CALLERS_0,
   'notifications.registerPush': CALLERS_2,
   'notifications.reportDesktopPresence': CALLERS_0,
+  'notifications.setThreadSnooze': CALLERS_0,
   'notifications.subscribe': CALLERS_2,
   'notifications.testPush': CALLERS_2,
   'notifications.unregisterPush': CALLERS_2,

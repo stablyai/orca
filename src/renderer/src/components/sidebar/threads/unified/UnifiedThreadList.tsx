@@ -1,4 +1,12 @@
-import { memo, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactNode
+} from 'react'
 import { createPortal } from 'react-dom'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
@@ -37,12 +45,15 @@ import { SidebarWorktreeListDialogs } from '../../worktree-list/rows/ProjectGrou
 import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { useRepoHeaderProjectActions } from '../../worktree-list/viewport/use-repo-header-project-actions'
 import { SidebarLoadingStatus } from '../../SidebarLoadingStatus'
+import { finishCustomSnooze } from '../snooze/custom-snooze-request'
+import { CustomSnoozeDialogHost } from '../snooze/CustomSnoozeDialog'
+import { useAdvanceAfterSnooze } from '../snooze/use-advance-after-snooze'
 import { ThreadListMotion } from './ThreadListMotion'
 import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
 import { ThreadListMoreLine, ThreadListWorkspaceRow } from './UnifiedThreadListLines'
 import {
-  splitDoneRows,
+  splitSectionRows,
   workspaceRowKey,
   type ThreadListHeader,
   type ThreadListRow
@@ -127,7 +138,7 @@ const rowHeightEstimate =
       return LINE_HEIGHT_PX[row.kind]
     }
     const { worktree, repo } = row.thread
-    const above = projectName && (threadGroupBy !== 'repo' || row.archived)
+    const above = projectName && (threadGroupBy !== 'repo' || row.archived || row.snoozed)
     const below =
       (workspaceName && !isThreadHomeWorktree(worktree)) ||
       getWorktreeExecutionHostId(worktree, repo ?? undefined) !== LOCAL_EXECUTION_HOST_ID
@@ -151,17 +162,23 @@ function Threads({
   view: UnifiedSidebarView
 }): React.JSX.Element {
   const t = useTranslate()
+  const profile = useAppStoreKey('activeOrcaProfileId')
+  useLayoutEffect(() => () => finishCustomSnooze(null), [profile])
   const byProject = view.threadGroupBy === 'repo'
   const estimateRowHeightPx = useMemo(() => rowHeightEstimate(view), [view])
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   useThreadsViewTelemetry(visible && !view.workspaces ? scroller : null)
+  const [snoozedScroller, setSnoozedScroller] = useState<HTMLDivElement | null>(null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
   const list = useListedThreads(view.threadGroupBy, view.projectName)
   const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace } = list
   const { rows, build, folded, frontKey, toggleMore } = useThreadListRows(list, view)
-  const { listed, done } = useMemo(() => splitDoneRows(rows), [rows])
-  const doneHeading = done[0]
-  const doneThreads = useMemo(() => done.slice(1), [done])
+  const { listed, sections } = useMemo(() => {
+    const { listed, snoozed, done } = splitSectionRows(rows)
+    const section = ([heading, ...threads]: ThreadListRow[], all: ThreadListRow[]) =>
+      heading && { heading, threads, rows: all }
+    return { listed, sections: { snoozed: section(snoozed, snoozed), done: section(done, done) } }
+  }, [rows])
   const settings = useAppStoreKey(
     'settings',
     useShallow((value) => ({
@@ -194,6 +211,7 @@ function Threads({
     folded,
     frontKey,
     scroller,
+    snoozedScroller,
     doneScroller,
     list
   })
@@ -209,7 +227,9 @@ function Threads({
   const steppable = useMemo(
     () =>
       rows.flatMap((row) =>
-        row.kind === 'thread' && !row.archived && !row.thread.saved ? [row.thread] : []
+        row.kind === 'thread' && !row.archived && !row.snoozed && !row.thread.saved
+          ? [row.thread]
+          : []
       ),
     [rows]
   )
@@ -219,11 +239,15 @@ function Threads({
     selectedKey: frontKey,
     open: actions.open
   })
-  const rowActions = useThreadFocus(rows, actions)
+  const rowActions = useThreadFocus(
+    rows,
+    useAdvanceAfterSnooze(actions, steppable, marksCurrent ? frontKey : undefined)
+  )
   // Lanes need each review's state even when the rows do not show it.
   const byReview = view.threadGroupBy === 'pr-status'
   useVisibleThreadReviews(
     scroller,
+    snoozedScroller,
     doneScroller,
     visible && (view.reviews || byReview) ? rows : null
   )
@@ -259,6 +283,7 @@ function Threads({
           <UnifiedThreadRow
             thread={row.thread}
             archived={row.archived}
+            snoozed={row.snoozed}
             namesHomeHosts={namesHomeHosts}
             actions={rowActions}
             selected={row.key === frontKey && marksCurrent}
@@ -317,8 +342,39 @@ function Threads({
       renderRow={renderRow}
     />
   )
+  const motionSnoozes = sections.snoozed?.threads.length
+    ? list.snoozed.rows()
+    : list.snoozed.visible
+  const renderSection = (
+    section: (typeof sections)['done'] | undefined,
+    scrollElement: HTMLDivElement | null,
+    ref: (element: HTMLDivElement | null) => void,
+    hook: Record<`data-${string}`, string>
+  ): React.ReactNode =>
+    section ? (
+      // Its heading and rows are rows of the grid; focus and tests still find the section.
+      <div className="contents" {...hook}>
+        <div className="pl-1">{renderRow(section.heading)}</div>
+        <div
+          ref={ref}
+          data-thread-workspaces=""
+          className={cn(SCROLLER_CLASS_NAME, section.threads.length > 0 && 'pb-2')}
+        >
+          <ThreadListMotion
+            scroller={scrollElement}
+            rows={section.rows}
+            active={list.active}
+            snoozed={motionSnoozes}
+            archived={list.archived}
+          >
+            {renderRows(section.threads, scrollElement)}
+          </ThreadListMotion>
+        </div>
+      </div>
+    ) : null
   return (
     <>
+      <CustomSnoozeDialogHost />
       {collapseTarget && collapse.toggle
         ? createPortal(
             <ProjectsCollapseAllButton
@@ -349,6 +405,7 @@ function Threads({
             scroller={scroller}
             rows={listed}
             active={list.active}
+            snoozed={motionSnoozes}
             archived={list.archived}
           >
             {rows.length === 0 ? (
@@ -360,26 +417,15 @@ function Threads({
           </ThreadListMotion>
           <HiddenProjectsSection />
         </div>
-        {doneHeading ? (
-          <div
-            data-thread-list-done=""
-            className="flex max-h-1/2 shrink-0 flex-col border-t border-worktree-sidebar-section-divider pt-1"
-          >
-            <div className="shrink-0 pl-1">{renderRow(doneHeading)}</div>
-            <div
-              ref={setDoneScroller}
-              data-thread-workspaces=""
-              className={cn(SCROLLER_CLASS_NAME, doneThreads.length > 0 && 'pb-2')}
-            >
-              <ThreadListMotion
-                scroller={doneScroller}
-                rows={done}
-                active={list.active}
-                archived={list.archived}
-              >
-                {renderRows(doneThreads, doneScroller)}
-              </ThreadListMotion>
-            </div>
+        {sections.snoozed || sections.done ? (
+          // Each open section gets its share of the height, and what one leaves goes to the other.
+          <div className="grid max-h-1/2 shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,auto)_auto_minmax(0,auto)] border-t border-worktree-sidebar-section-divider pt-1">
+            {renderSection(sections.snoozed, snoozedScroller, setSnoozedScroller, {
+              'data-thread-list-snoozed': ''
+            })}
+            {renderSection(sections.done, doneScroller, setDoneScroller, {
+              'data-thread-list-done': ''
+            })}
           </div>
         ) : null}
       </DrawnRows>
