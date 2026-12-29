@@ -25,6 +25,14 @@ const COMMAND_GROUP_FLAG_HELP: readonly { group: string; flags: Record<string, s
     }
   },
   {
+    group: 'review findings',
+    flags: {
+      reviewer:
+        '--reviewer <id>        Only this reviewer: claude, codex, coderabbit or custom:<id>',
+      run: '--run <run-id>         Only this run (default: every run)'
+    }
+  },
+  {
     group: 'review',
     flags: {
       reviewer:
