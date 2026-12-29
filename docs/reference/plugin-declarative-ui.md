@@ -376,7 +376,8 @@ vocabulary, `tone`: `neutral` `accent` `success` `warning` `danger`.
 `IconButton`'s defaults to its `label`; on a `Button`, use it for a short hint its text leaves out.
 
 `tone` colours a `Button` or `IconButton`: `danger`, `warning` and `success` tint solid, outline and
-ghost variants; `accent` tints a solid one. `neutral` keeps the variant's own styling.
+ghost variants; `accent` tints a solid one. `neutral` keeps the variant's own styling. A solid button
+is filled, an outline button is a bordered chip, and a ghost button colours only its icon and text.
 
 ### Added in Orca 1.4.247 (`ui.catalog` 2)
 

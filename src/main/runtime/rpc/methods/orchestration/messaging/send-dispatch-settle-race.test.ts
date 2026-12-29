@@ -110,7 +110,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       creator: { kind: 'session', orcaSessionId: SESSION_X },
       maxDepth: 3,
       startOptions: { agent: 'claude' },
-      runtimeEpoch: h.runtime.getRuntimeId(),
+      runtimeEpoch: h.runtime.parts.host.getRuntimeId(),
       ...(originRef ? { originRef } : {})
     })
     h.db.workerAuthority.prepareStartingWorkerAuthority({
@@ -253,7 +253,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       sessionRecord(SESSION_X, { location: { workspaceId: BOT_HOME_WORKSPACE } })
     )
     h.records.set(SESSION_ASKER, sessionRecord(SESSION_ASKER))
-    vi.spyOn(h.runtime.bots, 'list').mockReturnValue([
+    vi.spyOn(h.runtime.parts.bots.records, 'list').mockReturnValue([
       makeTestBot({
         id: 'bot_target',
         name: 'Docs',
@@ -346,12 +346,12 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     )
     const number = itemsStore.get(uid)!.number
     const remote = memoryBotItemsRemote(itemsStore)
-    vi.spyOn(h.runtime.bots, 'assertEnabled').mockImplementation(() => {})
+    vi.spyOn(h.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
     Object.assign(hostRef.current!, { hasSession: () => true, subscribeStatus: () => () => {} })
     vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue(partialRuntimeStore())
     vi.spyOn(BotsDbWorkerClient.prototype, 'items').mockReturnValue(remote)
-    vi.spyOn(h.runtime.botWork, 'started').mockResolvedValue()
-    h.runtime.botItems.store()
+    vi.spyOn(h.runtime.parts.bots.botWork, 'started').mockResolvedValue()
+    h.runtime.parts.bots.botItems.store()
     return { uid, number, remote }
   }
 
@@ -375,7 +375,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
   }
 
   afterEach(() => {
-    h.runtime.botItems.dispose()
+    h.runtime.parts.bots.botItems.dispose()
     itemsStore?.dispose()
     itemsStore = undefined
     h.close()
@@ -476,7 +476,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     expect(await remote.get(uid)).toMatchObject({ status: 'working', waitEvent: null })
 
     const wait = await remote.set(uid, { status: 'waiting', note: 'Waiting for checks' }, actor)
-    h.runtime.botItems.dispatchChanged(id)
+    h.runtime.parts.bots.botItems.dispatchChanged(id)
     await flushAsyncFollowThrough()
     expect(await remote.get(uid)).toMatchObject({ status: 'waiting', waitEvent: wait.eventId })
   })

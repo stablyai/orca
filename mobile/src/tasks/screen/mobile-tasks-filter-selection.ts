@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectBoard } from '../project-board/use-project-board'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import { translate } from '../../i18n/mobile-i18n'
 import { linearWorkspaceSelect } from '../screen-state/mobile-task-runtime-operations'
@@ -11,6 +12,7 @@ import type { GitHubTaskKind, LinearFilter } from '../mobile-tasks-view-state-ty
 import { githubSearchFieldText, withoutTabQualifiers } from './github-task-search-field'
 
 type TaskFilterModel = ConnectionPresentationModel
+type BoardSort = Pick<ProjectBoard, 'githubProjectSortOverride' | 'setGithubProjectSortOverride'>
 
 /** GitHub's list as a tab wants it, with what was typed kept on top. */
 function listGitHubTasks(model: TaskFilterModel, kind: GitHubTaskKind, state: TaskState): void {
@@ -158,7 +160,7 @@ const jiraSiteNarrowed = ({ jiraConnection }: TaskFilterModel): boolean =>
   jiraConnection.selection !== 'all'
 
 /** How many filters differ from their defaults; the bar's filter button shows it. */
-export function mobileTasksFilterCount(model: TaskFilterModel): number {
+export function mobileTasksFilterCount(model: TaskFilterModel & BoardSort): number {
   const { provider, shownSources, tasksView } = model
   const count = (...flags: boolean[]) => flags.filter(Boolean).length
   if (tasksView === 'board') {
@@ -190,7 +192,7 @@ function showAllLinearTeams(model: TaskFilterModel): void {
   model.persistLinearTeamSelection(allTeams, model.linearTeams)
 }
 
-export function resetMobileTasksFilters(model: TaskFilterModel): void {
+export function resetMobileTasksFilters(model: TaskFilterModel & BoardSort): void {
   if (model.tasksView === 'board') {
     if (model.provider === 'github') {
       model.setGithubProjectSortOverride(null)

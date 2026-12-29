@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -6,6 +5,7 @@ import {
   type DiscoveredFirefoxProfile
 } from './firefox-profile-discovery'
 import { resolveLinuxBrowserRoot } from './linux-browser-root'
+import { isMacPrivacyDenial } from './browser-cookie-macos-privacy-denial'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
@@ -28,6 +28,8 @@ export type DetectedBrowser = {
   profileFolders?: ReadonlyMap<string, string>
   // Chromium only: the install root chosen at detection, reused by every category of one import.
   rootPath?: string
+  /** macOS lets Orca see that this browser is installed, but not read its files or its profile list. */
+  privacyDenied?: true
 }
 
 export type ChromiumBrowserDef = {
@@ -186,6 +188,7 @@ export function isSafeBrowserProfileDirectory(directory: string): boolean {
 export type DiscoveredChromiumProfiles = {
   profiles: BrowserProfile[]
   preferredDirectories: string[]
+  privacyDenied?: true
 }
 
 function readPreferredProfileDirectories(profileSection: Record<string, unknown>): string[] {
@@ -208,10 +211,12 @@ function readPreferredProfileDirectories(profileSection: Record<string, unknown>
 }
 
 // Local State maps profile directories to display names and recency hints.
-export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiumProfiles {
+export async function discoverChromiumProfiles(
+  browserRoot: string
+): Promise<DiscoveredChromiumProfiles> {
   try {
     const localStatePath = join(browserRoot, 'Local State')
-    const raw = readFileSync(localStatePath, 'utf-8')
+    const raw = await readFile(localStatePath, 'utf-8')
     const localState: unknown = JSON.parse(raw)
     const profileSection =
       isPlainRecord(localState) && isPlainRecord(localState.profile) ? localState.profile : null
@@ -244,8 +249,12 @@ export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiu
       profiles,
       preferredDirectories: readPreferredProfileDirectories(profileSection)
     }
-  } catch {
-    return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
+  } catch (error) {
+    return {
+      profiles: [{ name: 'Default', directory: 'Default' }],
+      preferredDirectories: [],
+      ...(isMacPrivacyDenial(error) ? { privacyDenied: true as const } : {})
+    }
   }
 }
 

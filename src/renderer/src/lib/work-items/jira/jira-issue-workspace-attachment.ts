@@ -1,4 +1,5 @@
 import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import {
   getMatchingJiraSites,
   parseJiraIssueUrl,
@@ -67,7 +68,7 @@ export function buildJiraIssueWorkspaceAttachmentIndex(
 ): JiraIssueWorkspaceAttachmentIndex {
   const index = new Map<string, Worktree[]>()
   for (const workspace of workspaces) {
-    if (workspace.isArchived) {
+    if (workspace.isArchived || isWorktreeRetiredByRemoval(workspace)) {
       continue
     }
     const keys = new Set(getWorkspaceAttachments(workspace).map(jiraKey))
@@ -106,7 +107,7 @@ export function collectLinkedJiraIssueRefs(
 ): LinkedJiraIssueRef[] {
   const refs = new Map<string, LinkedJiraIssueRef>()
   for (const workspace of workspaces) {
-    if (workspace.isArchived) {
+    if (workspace.isArchived || isWorktreeRetiredByRemoval(workspace)) {
       continue
     }
     for (const item of getWorkspaceAttachments(workspace)) {

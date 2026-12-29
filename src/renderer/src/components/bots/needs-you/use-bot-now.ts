@@ -1,3 +1,4 @@
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { botRefKey, botHostTarget } from '@/lib/bot-hosts'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
@@ -67,7 +68,12 @@ export function useBotNow(bot: Bot | null): BotNowView {
   const { chats } = useBotChatTree(bot)
   const waitingChats = useMemo(() => botWaitingChats(chats), [chats])
   const entries = useBotConnectorEntries(bot)
-  const connectors = useMemo(() => entries.filter((entry) => entry.needsOwner), [entries])
+  // A Member signs in to none, so none waits on them.
+  const member = botMemberReason(bot) !== null
+  const connectors = useMemo(
+    () => (member ? [] : entries.filter((entry) => entry.needsOwner)),
+    [entries, member]
+  )
   const requests = useAccessRequests(bot !== null)
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
@@ -116,7 +122,7 @@ export function readBotNow(bot: Bot, view: AppStateView): BotNowView {
     {
       activity: readBotActivity(bot),
       chatState,
-      connectors: readBotConnectorsNeedingOwner(bot),
+      connectors: botMemberReason(bot) ? [] : readBotConnectorsNeedingOwner(bot),
       accessRequests: readRequests().filter(
         (request) => request.botId === bot.id && request.hostId === bot.hostId
       ),

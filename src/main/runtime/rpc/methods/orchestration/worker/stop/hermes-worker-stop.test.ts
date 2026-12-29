@@ -58,7 +58,7 @@ beforeEach(async () => {
     return () => rowListeners.delete(listener)
   })
   vi.spyOn(runtime.parts.input, 'sendTerminal').mockImplementation(async (handle) => {
-    runtime.terminalRunFacts.recordInput(ptyId, 'orchestration', '\x03')
+    runtime.parts.records.terminalRunFacts.recordInput(ptyId, 'orchestration', '\x03')
     return { handle, accepted: true, bytesWritten: 1 }
   })
   runtime.parts.registry.registerPty(ptyId, 'repo::worktree', null, {
@@ -68,8 +68,11 @@ beforeEach(async () => {
     freshSpawn: true,
     launchedAgent: 'hermes'
   })
-  runtime.registerPreAllocatedHandleForPty(ptyId, 'term_worker')
-  runtime.terminalRunFacts.recordSpawnCommit({ id: ptyId, incarnationId: workerIncarnation })
+  runtime.parts.records.registerPreAllocatedHandleForPty(ptyId, 'term_worker')
+  runtime.parts.records.terminalRunFacts.recordSpawnCommit({
+    id: ptyId,
+    incarnationId: workerIncarnation
+  })
   type('brief\r')
   turnStartedAt = Date.now()
   report('working')
@@ -82,7 +85,7 @@ afterEach(() => {
 })
 
 const type = (data: string) => {
-  fixture.runtime.terminalRunFacts.recordInput(ptyId, 'driving', data)
+  fixture.runtime.parts.records.terminalRunFacts.recordInput(ptyId, 'driving', data)
   vi.advanceTimersByTime(2_000)
 }
 const stop = () => fixture.call('orchestration.workerStop', { dispatch: dispatchId })
@@ -90,7 +93,7 @@ const workerState = () => fixture.db.workerDispatches.getWorkerDispatch(dispatch
 const agentExits = (processExited: boolean) =>
   observeTerminalWorkerExit(
     fixture.db,
-    fixture.runtime.getRuntimeId(),
+    fixture.runtime.parts.host.getRuntimeId(),
     {
       handle: 'term_worker',
       paneKey: workerPaneKey,
@@ -232,7 +235,7 @@ it.each([
 })
 
 it('does not confirm the stop of a worker in a process Orca attached to', async () => {
-  fixture.runtime.terminalRunFacts.recordSpawnCommit({
+  fixture.runtime.parts.records.terminalRunFacts.recordSpawnCommit({
     id: ptyId,
     incarnationId: 'reattached',
     isReattach: true
@@ -246,7 +249,7 @@ it.each([true, false])(
   async (keptOpen) => {
     const { db, runtime } = fixture
     const write = vi.fn((_ptyId: string, _data: string) => true)
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write,
       writeWithSettlement: settledWriteStub(write),
       kill: () => true,
@@ -266,7 +269,7 @@ it.each([true, false])(
     const stopping = stop()
     await vi.advanceTimersByTimeAsync(0)
     leaveUnreadMail()
-    runtime.deliverPendingMessagesForHandle(`dispatch:${dispatchId}`)
+    runtime.parts.mail.deliverPendingMessagesForHandle(`dispatch:${dispatchId}`)
     if (keptOpen) {
       db.terminalListing.keepWorkerTerminalOpen(workerPaneKey)
     }
@@ -298,7 +301,7 @@ it.each([
       taskId: 'task_remote',
       homePeerFingerprint: 'home_peer',
       protocolVersion: 3,
-      runtimeEpoch: runtime.getRuntimeId(),
+      runtimeEpoch: runtime.parts.host.getRuntimeId(),
       mutationReceipt: {
         callerFingerprint: 'home_peer',
         requestId: 'attach_1',

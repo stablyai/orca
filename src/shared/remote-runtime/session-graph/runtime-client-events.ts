@@ -14,6 +14,7 @@ import type { WorktreeSortOrderUpdate } from '../../worktree/metadata/sort-order
 import type { WorkspaceMetadataSet } from '../../worktree/metadata/workspace-metadata-set'
 import type { SidebarInputsChangedEvent } from '../../sidebar-list/feed/sidebar-inputs-feed-contract'
 import type { BrowserClientHostRequestEvent } from '../../browser/client-hosting/browser-client-host-request-protocol'
+import type { AgentHeldForUnsentTextEvent } from '../../agent-accounts/usage-limited-switch'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../workspace-cleanup/workspace-cleanup-run'
 
 export type RuntimeClientEvent =
@@ -59,6 +60,9 @@ export type RuntimeClientEvent =
   /** A terminal agent in this workspace finished or needs input. A desktop whose hidden window parked
    *  its session mirrors resumes them so the notification is not held until it is shown. Old clients drop it. */
   | { type: 'terminalAgentAttention'; worktreeId: string }
+  /** An agent's terminal stayed on its account because its prompt holds unsent text. Old clients drop it.
+   *  A client can hear it by two routes (a WSL host, also relayed); `noticeId` makes them one. */
+  | ({ type: 'agentHeldForUnsentText'; noticeId: string } & AgentHeldForUnsentTextEvent)
   /** Only while this host's own phone reads the sidebar feed; every other reader drops it. */
   | SidebarInputsChangedEvent
   // Paired clients lack ssh:state-changed IPC; publish host SSH transitions so their reconnect overlays update (STA-1468).
