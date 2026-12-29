@@ -10,7 +10,6 @@ import type { BotItemBotActor } from '../../../../../bots/items/bot-items-input'
 import type { BotItemSource } from '../../../../../bots/items/bot-items-schema'
 import { createCanonicalOrcaSessionResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
@@ -20,6 +19,7 @@ import {
   botItemPeopleOfChat,
   type BotItemAccess
 } from '../../../../../bots/items/bot-item-access'
+import type { BotConversationActsForSources } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 
@@ -33,8 +33,9 @@ export type BotItemWriter = {
   actsForAccounts: readonly string[] | null
 }
 
-type CallerRuntime = Pick<OrcaRuntimeService, 'listAutomationRuns' | 'showAutomation'> & {
+type CallerRuntime = {
   parts: {
+    commands: BotConversationActsForSources['parts']['commands']
     bots: Pick<RuntimeBotsPart, 'records' | 'lookAround' | 'botItems'>
     orchestration: Pick<
       RuntimeOrchestrationPart,

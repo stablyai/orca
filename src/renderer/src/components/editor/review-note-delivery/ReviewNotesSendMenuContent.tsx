@@ -21,6 +21,7 @@ import {
 } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 import { agentKindForAgentType } from '@/lib/agent-status/aggregation/worktree-agent-status'
 import { track } from '@/diagnostics/telemetry/telemetry'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { translate } from '@/i18n/i18n'
@@ -86,6 +87,7 @@ export function ReviewNotesSendMenuContent({
   onUnconfirmed?: (toastId?: string | number) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const memberReason = useWorkspaceMemberReason(worktreeId)
   const hasPrompt = prompt.trim().length > 0
   const botsEnabled = useBotsEnabled()
 
@@ -319,23 +321,27 @@ export function ReviewNotesSendMenuContent({
           onSendToSibling={sendToSiblingTarget}
         />
       ) : null}
-      <DropdownMenuSeparator />
-      <DropdownMenuLabel>
-        {t('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
-      </DropdownMenuLabel>
-      <QuickLaunchAgentMenuItems
-        worktreeId={worktreeId}
-        groupId={groupId}
-        onFocusTerminal={focusTerminalTabSurface}
-        prompt={prompt}
-        promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
-        launchSource={launchSource}
-        canSendPrompt={canSendPrompt}
-        onPromptDelivered={onPromptDelivered}
-        onPromptDeliveryUnconfirmed={onUnconfirmed}
-        onPromptHandedOff={onPromptHandedOff}
-        disabled={!hasPrompt}
-      />
+      {memberReason ? null : (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>
+            {t('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
+          </DropdownMenuLabel>
+          <QuickLaunchAgentMenuItems
+            worktreeId={worktreeId}
+            groupId={groupId}
+            onFocusTerminal={focusTerminalTabSurface}
+            prompt={prompt}
+            promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
+            launchSource={launchSource}
+            canSendPrompt={canSendPrompt}
+            onPromptDelivered={onPromptDelivered}
+            onPromptDeliveryUnconfirmed={onUnconfirmed}
+            onPromptHandedOff={onPromptHandedOff}
+            disabled={!hasPrompt}
+          />
+        </>
+      )}
     </>
   )
 }
