@@ -3241,10 +3241,13 @@
       "unreachable": "Orca Cloud'a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
       "retry": "Yeniden dene",
       "unlinkTitle": "{{service}} üzerindeki {{name}} bağlantısı kesilsin mi?",
+      "unlinkNoteTeams": "Sizinle paylaşılan botlar orada siz olduğunuzu bilmez, kendi botlarınız da Microsoft’ta yeniden oturum açana kadar orada yanıt vermez.",
       "unlinkNoteWorkspace": "Sizinle paylaşılan botlar, o çalışma alanında sizin olduğunuzu anlayamaz.",
       "unlinkNote": "Sizinle paylaşılan botlar, {{service}} üzerinde sizin olduğunuzu anlayamaz.",
       "slackOff": "Slack bağlantısı henüz kullanılamıyor.",
-      "unlinkTitleIn": "{{workspace}} içindeki {{name}} bağlantısı kesilsin mi?"
+      "unlinkTitleIn": "{{workspace}} içindeki {{name}} bağlantısı kesilsin mi?",
+      "linkedOn": "{{date}} tarihinde bağlandı",
+      "unlinkTitleService": "{{service}} bağlantısı kesilsin mi?"
     },
     "deleteAccount": {
       "groupTitle": "Orca hesabı",
@@ -35923,6 +35926,8 @@
     "contactBot": "Bot",
     "reasoning": "Akıl yürütme",
     "openInTerminal": "Terminalde aç",
+    "commandNotRunnable": "Komut çalıştırılamıyor",
+    "otherAgents": "Diğer ajanlar",
     "terminalIgnoresModel": "{{agent}} terminalde kendi modelini kullanır. Seçiminiz sohbetler için geçerlidir.",
     "bots": "Botlar",
     "models": "Modeller",

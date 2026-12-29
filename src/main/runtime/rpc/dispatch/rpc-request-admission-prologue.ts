@@ -27,7 +27,6 @@ import {
 } from '../orchestration/callers/orchestration-session-caller'
 import { admitOrchestrationPeerCall } from '../orchestration/callers/orchestration-peer-caller'
 import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/worker-caller-identity-restore-wait'
-import { admitBotShareCall } from './bot-share-call-admission'
 import { BOT_TEAM_PAUSED } from '#shared/bots/sharing/bot-share-role'
 import { botMemberRefusal } from '../../../bots/team-share/bot-member-refusal'
 import {
@@ -167,11 +166,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       const refusal = teammateAgentRefusal(context, callerScope, method.name, admitted.params)
       const answered = refusal
         ? Promise.resolve({ refusal })
-        : callerScope.workspaceTier
-          ? admitTeammateCall(context, callerScope, admitted)
-          : admitBotShareCall(runtime, callerScope, method.share, admitted.params).then((answer) =>
-              'refusal' in answer ? answer : { ...admitted, params: answer.params }
-            )
+        : admitTeammateCall(context, callerScope, admitted)
       return answered.then(
         (answer) => {
           if (!('refusal' in answer)) {

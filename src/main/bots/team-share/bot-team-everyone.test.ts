@@ -546,6 +546,21 @@ describe('Everyone on the team', () => {
     expect(r.start().roles.teamOf('scout')).toBeUndefined()
   })
 
+  it('stays off when a read lands while Off is still being saved', async () => {
+    const r = rig()
+    const host = r.start()
+    await host.everyone.set('scout', SEEN, true)
+    r.later()
+    let off: Promise<void> | undefined
+    r.state.beforeAnswer = async () => {
+      off = host.everyone.set('scout', SEEN, false)
+    }
+    await host.everyone.sync()
+    await off
+    expect(host.roles.teamOf('scout')).toBeUndefined()
+    expect(r.start().roles.teamOf('scout')).toBeUndefined()
+  })
+
   it('keeps somebody added by hand under another address when the switch goes off', async () => {
     const invite: BotShare = {
       kind: 'invite',
