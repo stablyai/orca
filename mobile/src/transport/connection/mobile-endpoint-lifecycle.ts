@@ -35,6 +35,10 @@ import {
 } from './host-direct-endpoint-follower'
 import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-key-auth-session'
 import { showPassOf } from '../../account/computers/phone-pass'
+import {
+  getCachedRelayBackgroundGraceMs,
+  loadRelayBackgroundGraceMs
+} from '../../storage/preferences'
 
 type EndpointLifecycle = {
   setForeground(foreground: boolean, fromBackground?: boolean): void
@@ -158,6 +162,8 @@ function createSupervisor(
   relay: MobileRelayEndpoint,
   onLog: ConnectionLogSink
 ): MobileEndpointSupervisor {
+  // Warm the saved background grace ahead of the first background switch.
+  void loadRelayBackgroundGraceMs()
   return new MobileEndpointSupervisor(logical, host.id, relay, {
     openDirect: () => openHostDirect(host, directEndpoints.directEndpoint(), onLog),
     // Getters: each return probe reads the saved endpoint, which follows a moved desktop.
@@ -202,6 +208,10 @@ function createSupervisor(
     now: Date.now,
     randomBytes: randomSecureBytes,
     setTimer: defaultScheduleTimer,
-    clearTimer: defaultCancelTimer
+    clearTimer: defaultCancelTimer,
+    getGraceMs: () => {
+      void loadRelayBackgroundGraceMs()
+      return getCachedRelayBackgroundGraceMs()
+    }
   })
 }

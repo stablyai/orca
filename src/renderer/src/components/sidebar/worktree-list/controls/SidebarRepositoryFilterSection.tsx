@@ -7,6 +7,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
+import { optionRowClass, OptionRowValue } from './OptionRowValue'
 import { SidebarProjectFilterPanel } from './SidebarProjectFilterPanel'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -44,6 +45,7 @@ function getProjectFilterVisibilityLabel(
 }
 
 type SidebarRepositoryFilterSectionProps = {
+  icon?: React.ReactNode
   preserveWorkspaceBoardOpen?: boolean
   // Agents inject their own persisted filter; workspace navigation supplies the defaults.
   filterRepoIds?: readonly string[]
@@ -55,6 +57,7 @@ type SidebarRepositoryFilterSectionProps = {
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
 const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilterSection({
+  icon,
   preserveWorkspaceBoardOpen = false,
   filterRepoIds: filterRepoIdsProp,
   setFilterRepoIds: setFilterRepoIdsProp,
@@ -112,13 +115,12 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
-        <span className="flex flex-1 items-center justify-between gap-3">
+        {icon}
+        <span className={optionRowClass(icon, true)}>
           <span>
             {t('auto.components.sidebar.SidebarRepositoryFilterSection.7679f0c268', 'Projects')}
           </span>
-          <span className="min-w-0 truncate text-[11px] font-medium text-muted-foreground">
-            {visibilityLabel}
-          </span>
+          <OptionRowValue truncate>{visibilityLabel}</OptionRowValue>
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent

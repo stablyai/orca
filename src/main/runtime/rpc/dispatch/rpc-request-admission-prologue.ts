@@ -27,8 +27,13 @@ import {
 } from '../orchestration/callers/orchestration-session-caller'
 import { admitOrchestrationPeerCall } from '../orchestration/callers/orchestration-peer-caller'
 import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/worker-caller-identity-restore-wait'
-import { admitBotShareCall } from './bot-share-call-admission'
-import { browserTarget, reachesHostWindow } from '../../../bots/team-share/teammate-rules'
+import { BOT_TEAM_PAUSED } from '#shared/bots/sharing/bot-share-role'
+import { botMemberRefusal } from '../../../bots/team-share/bot-member-refusal'
+import {
+  browserTarget,
+  reachesHostWindow,
+  teammateMethodClass
+} from '../../../bots/team-share/teammate-rules'
 import { withOwnTabList } from '../../browser/tabs/teammate-own-tab-list'
 import {
   runsInSharedList,
@@ -71,6 +76,14 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   if (denial) {
     if (callerScope.kind === 'bot-share') {
       reportAgentShareFailure({ stage: 'admission_refused', reason: 'method_not_found' })
+      if (callerScope.paused) {
+        const data = { reason: BOT_TEAM_PAUSED }
+        return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial, data))
+      }
+      if (callerScope.member && teammateMethodClass(rawRequest.method) !== 'refused') {
+        const { message, data } = botMemberRefusal(runtime, callerScope.botId)
+        return reject(errorResponse(rawRequest.id, meta, 'forbidden', message, data))
+      }
     }
     return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial))
   }
@@ -153,11 +166,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       const refusal = teammateAgentRefusal(context, callerScope, method.name, admitted.params)
       const answered = refusal
         ? Promise.resolve({ refusal })
-        : callerScope.workspaceTier
-          ? admitTeammateCall(context, callerScope, admitted)
-          : admitBotShareCall(runtime, callerScope, method.share, admitted.params).then((answer) =>
-              'refusal' in answer ? answer : { ...admitted, params: answer.params }
-            )
+        : admitTeammateCall(context, callerScope, admitted)
       return answered.then(
         (answer) => {
           if (!('refusal' in answer)) {
@@ -166,6 +175,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
               : answer
           }
           reportAgentShareFailure({ stage: 'admission_refused', reason: answer.refusal })
+          if (answer.refusal === 'member_refused') {
+            const { message, data } = botMemberRefusal(runtime, callerScope.botId)
+            return reject(errorResponse(request.id, meta, 'forbidden', message, data))
+          }
           return reject(errorResponse(request.id, meta, 'not_found', answer.refusal))
         },
         (error) => reject(mapDispatcherError(request, meta, error))
@@ -194,13 +207,16 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       admitted.params.page.length > 0
         ? admitted.params.page
         : undefined
-    return runtime.callerTabLists
+    return runtime.parts.tabs.callerTabLists
       .browserListOf(target, callerScope)
       .then(async (ownList) => {
         // Resolve copied tab aliases before the host-window fence so they cannot bypass client-page ownership checks.
         const resolvedPage =
           rawPage && !getRuntimeBrowserPageRegistry(runtime).getPage(rawPage)
-            ? await runtime.browserRpcRouting?.resolvePageReference(rawPage, target.worktree)
+            ? await runtime.parts.browser.browserRpcRouting.resolvePageReference(
+                rawPage,
+                target.worktree
+              )
             : rawPage
         // A list they share with the owner (a worker workspace's, his own): as his call runs.
         return ownList === undefined &&

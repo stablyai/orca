@@ -14,6 +14,7 @@ import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
+import type { MobileGitReply, SendMobileGitRequest } from './mobile-git-request'
 import { sendMobileGitCommit } from './send-mobile-git-commit'
 import { gitStatusHostPayloadSchema, gitUpstreamStatusSchema } from './git-status-reply-schema'
 import { isMobileGitUnavailable } from '../changes/mobile-git-status'
@@ -48,8 +49,11 @@ function acceptGitReply<T>(response: RpcResponse): T {
 }
 
 export function useMobileGitRequests({ client, connState, worktreeId, onSyncStopped }: Params) {
-  const sendGitRequest = useCallback(
-    async <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
+  const sendGitRequest: SendMobileGitRequest = useCallback(
+    async <Method extends string>(
+      method: Method,
+      params?: Record<string, unknown>
+    ): Promise<MobileGitReply<Method>> => {
       if (!client || connState !== 'connected') {
         throw waitingForHost()
       }
@@ -63,7 +67,7 @@ export function useMobileGitRequests({ client, connState, worktreeId, onSyncStop
           ? { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
           : undefined
       )
-      return acceptGitReply<T>(response)
+      return acceptGitReply<MobileGitReply<Method>>(response)
     },
     [client, connState, worktreeId]
   )
@@ -98,8 +102,6 @@ export function useMobileGitRequests({ client, connState, worktreeId, onSyncStop
   return { sendGitRequest, sendCommitRequest, runGitSyncSteps }
 }
 
-type SendGitRequest = (method: string, params?: Record<string, unknown>) => Promise<unknown>
-
 function branchStatusUnavailable(): Error {
   return new Error(
     translate('sourceControl.useMobileGitRequests.branchUnavailable', 'Branch status unavailable')
@@ -108,7 +110,7 @@ function branchStatusUnavailable(): Error {
 
 // Checked, not cast: an unreadable `ahead` would otherwise skip the push without a word.
 async function readUpstreamStatusForSync(
-  sendGitRequest: SendGitRequest,
+  sendGitRequest: SendMobileGitRequest,
   divergedProbeMode: GitUpstreamDivergedProbeMode,
   pushTarget: GitPushTarget | undefined
 ): Promise<MobileGitUpstreamStatus> {
@@ -135,7 +137,7 @@ async function readUpstreamStatusForSync(
 }
 
 export async function runMobileGitSyncSteps(
-  sendGitRequest: SendGitRequest,
+  sendGitRequest: SendMobileGitRequest,
   onSyncStopped: (upstream: MobileGitUpstreamStatus) => void,
   pushTarget?: GitPushTarget
 ): Promise<void> {

@@ -68,9 +68,11 @@ export function useSmartWorkspaceSecondarySearches({
         selectedRepoId: selectedRepo?.id ?? null,
         query: foundation.debouncedQuery,
         limit: RESULT_LIMIT,
-        excludedCount: excludedBranchCount
+        excludedCount: excludedBranchCount,
+        listsBranches: foundation.listsBranches
       }),
     [
+      foundation.listsBranches,
       foundation.branchesEnabled,
       foundation.debouncedQuery,
       disabled,

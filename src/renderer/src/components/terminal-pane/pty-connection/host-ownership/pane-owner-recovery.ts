@@ -14,11 +14,11 @@ export function isPaneOwnerRefusal(message: string): boolean {
 type PaneOwnerRecoverySession = PaneSessionBase &
   Pick<ConnectPanePtySession, 'runtimeEnvironmentId' | 'transportStreamGeneration' | 'paneStartup'>
 
-/** `retry` resolves true once the pane reopened, false when it was held again. */
+/** `retry` resolves true once the pane reopened. Only a refusal by main arms the next one, so that reads as held. */
 export function armPaneOwnerRetry(
   session: PaneOwnerRecoverySession,
   generation: number,
-  retry: () => Promise<boolean>,
+  retry: () => Promise<PaneOwnerRetryOutcome>,
   startupOverride?: PendingStartupCommand | null
 ): void {
   if (session.runtimeEnvironmentId) {
@@ -36,7 +36,9 @@ export function armPaneOwnerRetry(
     if (skipPaneResumeOwnedElsewhere(session, startupOverride)) {
       return Promise.resolve('running-elsewhere')
     }
-    return retry()
+    return retry().then((outcome) =>
+      outcome === false && session.transport.retryPaneOwner !== retryPaneOwner ? 'held' : outcome
+    )
   }
   session.transport.retryPaneOwner = retryPaneOwner
   session.transport.retryRecovery = () => retryPaneOwner() !== null

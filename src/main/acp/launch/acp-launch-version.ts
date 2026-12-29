@@ -49,6 +49,7 @@ export async function checkAcpLaunchVersion(
   }
   const result = await checkAgentCliVersion(
     {
+      agent: spec.agent,
       program: launch.command,
       prefixArgs: [...launch.prefixArgs, ...(spec.versionArgs ?? [])],
       cwd: (await spec.processCwd?.({ cwd: launch.cwd, env: launch.env })) ?? launch.cwd,

@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   listGuestCodexAccountHomes,
   resolveGuestCodexAccountHomeAsync,

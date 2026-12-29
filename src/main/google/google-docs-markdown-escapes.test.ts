@@ -88,3 +88,10 @@ it('preserves inner formatting on unclosed escaped-paren links without blocking 
     ]
   })
 })
+
+it('decodes Markdown ampersands in link destinations once, respecting backslash escapes', async () => {
+  const markdown = String.raw`[report](https://example.test/?a=1&amp;b=2&#38;c=3&#x26;d=4\&amp;e&amp;amp;f%26g)`
+  expect((await markdownToDocText(markdown)).spans).toEqual([
+    { start: 0, end: 6, link: 'https://example.test/?a=1&b=2&c=3&d=4&amp;e&amp;f%26g' }
+  ])
+})

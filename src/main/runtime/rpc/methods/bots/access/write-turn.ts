@@ -10,16 +10,16 @@ export async function readBotWriteTurn(
   callerSessionId: string | undefined,
   pairedDeviceId: string | undefined
 ): Promise<BotWriteTurn | null> {
-  if (!callerSessionId || pairedDeviceId !== undefined || !runtime.bots.enabled()) {
+  if (!callerSessionId || pairedDeviceId !== undefined || !runtime.parts.bots.records.enabled()) {
     return null
   }
-  const bot = botOfSession(runtime.bots, callerSessionId)
+  const bot = botOfSession(runtime.parts.bots.records, callerSessionId)
   if (!bot) {
     return null
   }
   const { turn, conversation } = await readBotTurn(
     runtime,
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     callerSessionId
   )
   return { bot, turn, inConversation: conversation !== null }

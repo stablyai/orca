@@ -6,8 +6,8 @@ import type {
   LegacyRelayBridgeAttachResult,
   LegacyRelayBridgeCloseResult,
   LegacyRelayBridgedPane
-} from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
-import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+} from '#shared/remote-runtime/relay/legacy-relay-bridge-contract'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import type { SshConnection } from '../../connection/ssh-connection'
 import { waitForSentinel } from '../handshake/ssh-relay-sentinel'
 import { LegacyRelayClient } from './legacy-relay-client'

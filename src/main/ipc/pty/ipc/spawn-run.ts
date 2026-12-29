@@ -162,7 +162,7 @@ export async function runPtyIpcSpawn(
         ctx,
         settled.kind === 'registration-exited'
           ? { exitedDuringStart: true, terminalStartFailure: settled.terminalStartFailure }
-          : { started: true }
+          : { started: true, ptyId: ctx.result.id, incarnationId: ctx.result.incarnationId }
       ),
     onError: (error) => endPaneAgentLaunch(ctx, { error }),
     releasePreparation: () => {

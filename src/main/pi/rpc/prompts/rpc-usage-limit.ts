@@ -2,8 +2,8 @@ import {
   agentSessionFailureFact,
   providerDiagnostic,
   type AgentSessionFailureFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { usageLimitResetsAt } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { isProviderBillingRefusal } from '../../../acp/acp-dialects/provider-billing-refusal'
 import { providerResetWaitMs } from '../../../acp/acp-dialects/provider-reset-wait'
 

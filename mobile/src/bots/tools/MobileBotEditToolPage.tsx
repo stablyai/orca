@@ -9,13 +9,13 @@ import {
   draftFromServer,
   type BotToolDraft
 } from '../../../../src/shared/bots/tools/bot-tool-draft'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { toolChangeErrorText } from '../core/bot-failure-message'
 import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import {
   botToolContextRead,
@@ -82,7 +82,7 @@ export function MobileBotEditToolPage(props: {
           setDraft(draftFromServer(saved.server))
         }
       })
-      .catch((caught: unknown) => live && setReadError(errorMessage(caught)))
+      .catch((caught: unknown) => live && setReadError(toolChangeErrorText(caught)))
     return () => {
       live = false
     }
@@ -104,7 +104,7 @@ export function MobileBotEditToolPage(props: {
       .then((response) => props.onSaved(botToolUpdate.interpret(response).tool))
       .catch((caught: unknown) => {
         setSaving(false)
-        setError(errorMessage(caught))
+        setError(toolChangeErrorText(caught))
       })
   }
   const header = (
