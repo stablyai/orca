@@ -481,3 +481,19 @@ describe('redactor — GitLab personal access tokens', () => {
     }
   )
 })
+
+describe('redactor - Google API keys', () => {
+  const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
+  const prose = `short AIzaShort123 prefix my${key} long ${key}X`
+  it.each([
+    [
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${key}`,
+      'https://generativelanguage.googleapis.com/v1beta/models?key=[redacted:google-api-key]'
+    ],
+    [prose, prose]
+  ])('redacts Google/Gemini API keys without touching lookalikes %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+    expect(redactProviderTokens(input)).toBe(expected)
+  })
+})
