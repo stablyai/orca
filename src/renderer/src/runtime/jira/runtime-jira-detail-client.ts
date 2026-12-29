@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { JIRA_IMAGE_CAPABILITY } from '../../../../shared/jira/jira-attachment-image'
@@ -20,7 +21,6 @@ import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '../rpc/calls/remembered-runtime-write'
 import { JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY } from '../../../../shared/jira/jira-agent-capability'
 import { JIRA_TRANSITION_FIELDS_RUNTIME_CAPABILITY } from '../../../../shared/jira/jira-detail-capabilities'
-import { RuntimeRpcCallError } from '../rpc/calls/runtime-rpc-result'
 import { readRuntimeJiraPayload } from './runtime-jira-payload-stream'
 import { translate } from '@/i18n/i18n'
 
@@ -33,7 +33,7 @@ async function readRemoteJiraPayload<Method extends 'jira.getIssue' | 'jira.issu
   try {
     return await readRuntimeJiraPayload<RpcResultByMethod[Method]>(target, streamMethod, args)
   } catch (error) {
-    if (!(error instanceof RuntimeRpcCallError) || error.code !== 'method_not_found') {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_160)) {
       throw error
     }
     // Older runtimes lack image streaming but still serve text through the original one-shot method.

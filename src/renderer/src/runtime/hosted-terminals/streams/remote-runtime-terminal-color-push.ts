@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RuntimeHostStatusSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
   terminalViewAttributesEqual,
@@ -27,8 +28,8 @@ function connectedRuntimeId(snapshot: RuntimeHostStatusSnapshot): string | null 
 // Unsupported/refused colour pushes cannot succeed on this connection; retry only after reconnect.
 function isPermanentRefusal(error: unknown): boolean {
   return (
-    error instanceof RuntimeRpcCallError &&
-    (error.code === 'method_not_found' || error.code === 'forbidden')
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_219) ||
+    (error instanceof RuntimeRpcCallError && error.code === 'forbidden')
   )
 }
 

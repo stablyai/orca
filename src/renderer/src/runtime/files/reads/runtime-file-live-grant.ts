@@ -1,4 +1,4 @@
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   isRenewableGrantError,
   renewRestoredHostFileGrant,
@@ -29,7 +29,7 @@ export async function liveGrantId(
     return current
   } catch (error) {
     // Why: hosts that stream granted chunks but predate their stat can't say; the download will.
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_252)) {
       return current
     }
     if (!isRenewableGrantError(error)) {

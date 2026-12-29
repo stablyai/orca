@@ -23081,7 +23081,6 @@
       "errors": {
         "hostChangedInFlight": "{{method}} işlenirken ana makine değişti; çalışıp çalışmadığını görmek için yenileyin.",
         "linearFilterUpdateRequired": "Linear sorunlarını filtrelemek için bu uzak çalışma zamanının güncellenmesi gerekiyor.",
-        "quickOpenUpdateRequired": "Hızlı Aç araması için daha yeni bir eşleştirilmiş Orca ana makinesi gerekiyor. Uzak ana makineyi güncelleyip yeniden bağlanın.",
         "remoteDownloadUpdateRequired": "Uzak dosya indirme için daha yeni bir Orca sunucusu gerekiyor. Başsız sunucuyu güncelleyip yeniden deneyin."
       },
       "repoHooks": {

@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   capturePathExistence,
   HOST_PATH_EXISTENCE_BATCH_CAPABILITY,
@@ -16,7 +17,6 @@ import {
   runtimeEnvironmentSupportsCapability
 } from '../../rpc/compatibility/runtime-capability-proof'
 import { observedRuntimeEnvironmentRuntimeId } from '../../rpc/compatibility/runtime-compatibility-cache'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { runtimeTargetEnvironmentId } from '../../rpc/targets/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -91,7 +91,7 @@ export async function runtimePathsExist(
       'error' in row && isMissingRuntimePathError(row.error) ? { exists: false } : row
     )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_204)) {
       return fallback()
     }
     if (!options.codedAbsenceOnly && isMissingRuntimePathError(error)) {
@@ -201,7 +201,7 @@ export async function runtimeHostPathsExist(
     }
     return results
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_310)) {
       rememberUnsupportedHostPathsExist(
         environmentId,
         expectedEnvironmentPairingRevision,

@@ -23096,7 +23096,6 @@
       "errors": {
         "hostChangedInFlight": "執行 {{method}} 期間主機已變更；請重新整理以確認是否已執行。",
         "linearFilterUpdateRequired": "必須更新此遠端執行環境才能篩選 Linear 議題。",
-        "quickOpenUpdateRequired": "「快速開啟」搜尋需要較新版本的配對 Orca 主機。請更新遠端主機並重新連線。",
         "remoteDownloadUpdateRequired": "遠端檔案下載需要較新版本的 Orca 伺服器。請更新無頭伺服器後再試一次。"
       },
       "repoHooks": {

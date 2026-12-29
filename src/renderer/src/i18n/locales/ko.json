@@ -21924,7 +21924,6 @@
       "errors": {
         "hostChangedInFlight": "{{method}} 실행 중에 호스트가 변경되었습니다. 실행 여부를 확인하려면 새로고침하세요.",
         "linearFilterUpdateRequired": "Linear 이슈를 필터링하려면 이 원격 런타임을 업데이트해야 합니다.",
-        "quickOpenUpdateRequired": "빠른 열기 검색을 사용하려면 더 최신 버전의 페어링된 Orca 호스트가 필요합니다. 원격 호스트를 업데이트하고 다시 연결하세요.",
         "remoteDownloadUpdateRequired": "원격 파일 다운로드에는 더 최신 버전의 Orca 서버가 필요합니다. 헤드리스 서버를 업데이트한 후 다시 시도하세요."
       },
       "repoHooks": {

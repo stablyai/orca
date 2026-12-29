@@ -62,7 +62,7 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
     onFrame: (frame: WorkspaceLayoutChangeFrame) => void,
     onStatus: (status: RuntimeLayoutStreamStatus) => void
   ) => {
-    mocks.refuse = () => onStatus({ state: 'refused', code: 'unsupported' })
+    mocks.refuse = () => onStatus({ state: 'refused' })
     return mocks.subscribe(onFrame)
   }
 }))

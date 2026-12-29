@@ -22277,7 +22277,6 @@
       "errors": {
         "hostChangedInFlight": "El host cambió mientras {{method}} estaba en curso; actualiza para ver si se ejecutó.",
         "linearFilterUpdateRequired": "Este entorno de ejecución remoto debe actualizarse para filtrar issues de Linear.",
-        "quickOpenUpdateRequired": "La búsqueda de Apertura rápida requiere un host de Orca emparejado más reciente. Actualiza el host remoto y vuelve a conectar.",
         "remoteDownloadUpdateRequired": "La descarga de archivos remotos requiere un servidor de Orca más reciente. Actualiza el servidor headless e inténtalo de nuevo."
       },
       "repoHooks": {

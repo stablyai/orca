@@ -21941,7 +21941,6 @@
       "errors": {
         "hostChangedInFlight": "执行 {{method}} 期间主机发生了变化；请刷新查看是否已执行。",
         "linearFilterUpdateRequired": "需要更新此远程运行时才能筛选 Linear 议题。",
-        "quickOpenUpdateRequired": "快速打开搜索需要更新版本的配对 Orca 主机。请更新远程主机并重新连接。",
         "remoteDownloadUpdateRequired": "远程文件下载需要更新版本的 Orca 服务器。请更新无头服务器后重试。"
       },
       "repoHooks": {

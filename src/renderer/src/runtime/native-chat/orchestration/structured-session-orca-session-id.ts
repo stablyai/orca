@@ -1,9 +1,9 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 /**
@@ -22,7 +22,7 @@ export async function resolveStructuredSessionOrcaSessionId(
     return result.orcaSessionId
   } catch (error) {
     // Why: a host that predates the method routes the current session's ID to the same chat.
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_220)) {
       return formatOrcaSessionAddress(sessionId)
     }
     throw error

@@ -23111,7 +23111,6 @@
       "errors": {
         "hostChangedInFlight": "The host changed while {{method}} was in flight; refresh to see whether it ran.",
         "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues.",
-        "quickOpenUpdateRequired": "Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.",
         "remoteDownloadUpdateRequired": "Remote file download requires a newer Orca server. Update the headless server and try again."
       },
       "repoHooks": {

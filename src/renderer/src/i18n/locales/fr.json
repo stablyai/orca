@@ -22937,7 +22937,6 @@
       "errors": {
         "hostChangedInFlight": "L'hôte a changé pendant l'exécution de {{method}} ; actualisez pour vérifier si l'opération a bien été exécutée.",
         "linearFilterUpdateRequired": "Cet environnement d'exécution distant doit être mis à jour pour filtrer les issues Linear.",
-        "quickOpenUpdateRequired": "La recherche Quick Open nécessite un hôte Orca appairé plus récent. Mettez à jour l'hôte distant et reconnectez-vous.",
         "remoteDownloadUpdateRequired": "Le téléchargement de fichiers distants nécessite un serveur Orca plus récent. Mettez à jour le serveur headless et réessayez."
       },
       "repoHooks": {

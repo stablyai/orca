@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   ContinueRebaseAction,
   ContinueRebaseRequest,
@@ -6,7 +7,6 @@ import type {
 import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 
@@ -43,7 +43,7 @@ export async function continueRuntimeGitRebase(
       }
     )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_277)) {
       return {
         outcome: 'failed',
         message: translate(
@@ -76,7 +76,7 @@ export async function readRuntimeGitRebaseAutoStash(
     )
     return result.autoStash
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_277)) {
       return 'unsupported'
     }
     throw error
