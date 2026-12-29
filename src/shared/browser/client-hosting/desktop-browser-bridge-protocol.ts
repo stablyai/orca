@@ -25,9 +25,11 @@ export const DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY =
   'browser.desktopBridge.tab-create-focus.v1'
 /** Older desktops send a random per-launch bridgeClientId instead of their declared installation id. */
 export const DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY = 'browser.desktopBridge.instance-id.v1'
+export const DESKTOP_BROWSER_BRIDGE_CLOSE_BATCH_CAPABILITY = 'browser.desktopBridge.close-batch.v1'
 /** What the desktop's attach stream claims on top of its ordinary client capabilities. */
 export const DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES = [
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_CLOSE_BATCH_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
@@ -102,6 +104,7 @@ const PAGE_TOOLS_METHODS = [
 
 /** Methods an older desktop refuses, mapped to the capability a desktop declares when it serves them. */
 export const DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES: ReadonlyMap<string, string> = new Map([
+  ['browser.tabCloseBatch', DESKTOP_BROWSER_BRIDGE_CLOSE_BATCH_CAPABILITY],
   ['browser.tabAnnotations', DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY],
   ['browser.upload', DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY],
   ['browser.download', DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY],
@@ -119,6 +122,7 @@ export const DESKTOP_BROWSER_BRIDGE_METHODS: ReadonlySet<string> = new Set([
   'browser.tabSwitch',
   'browser.tabCreate',
   'browser.tabClose',
+  'browser.tabCloseBatch',
   'browser.goto',
   'browser.back',
   'browser.forward',

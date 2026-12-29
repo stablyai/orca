@@ -79,7 +79,14 @@ export function closeBrowserTabWithReply(params: {
             latest.browserAnnotationsByPageId[id] !== notes
         )
       ) {
-        cancel()
+        window.api.ui.replyTabClose({
+          requestId,
+          error: translate(
+            'auto.hooks.useIpcEvents.browser_close_target_changed',
+            'Browser page {{value0}} changed while waiting to close. Check it and try again.',
+            { value0: closedId }
+          )
+        })
         return
       }
     }

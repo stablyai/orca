@@ -1,3 +1,4 @@
+import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { randomUUID } from 'node:crypto'
 import { normalizeBrowserPageReference } from '../tab-reference/copied-tab-reference'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -172,18 +173,33 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         cwd,
         client
       )
-      // Each page still goes through its own access checks. Older hosts simply prompt separately.
       const closeBatchId = randomUUID()
-      const replies = await Promise.allSettled(
-        ids.map((page) => client.call('browser.tabClose', { page, worktree, closeBatchId }))
-      )
-      const results = replies.map((reply, index) => ({
-        page: ids[index],
-        closed: reply.status === 'fulfilled' && reply.value.result.closed !== false,
-        ...(reply.status === 'rejected'
-          ? { error: reply.reason instanceof Error ? reply.reason.message : 'Close failed' }
-          : {})
-      }))
+      const bridge =
+        !client.isRemote &&
+        (await client.call('status.get')).result.capabilities?.includes(
+          DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY
+        )
+      let results = bridge
+        ? (
+            await client.call(
+              'browser.tabCloseBatch',
+              { pages: ids, worktree, closeBatchId },
+              { timeoutMs: 65_000 }
+            )
+          ).result.results
+        : null
+      if (results === null) {
+        const replies = await Promise.allSettled(
+          ids.map((page) => client.call('browser.tabClose', { page, worktree, closeBatchId }))
+        )
+        results = replies.map((reply, index) => ({
+          page: ids[index],
+          closed: reply.status === 'fulfilled' && reply.value.result.closed !== false,
+          ...(reply.status === 'rejected'
+            ? { error: reply.reason instanceof Error ? reply.reason.message : 'Close failed' }
+            : {})
+        }))
+      }
       const closed = results.filter((result) => result.closed).length
       console.log(json ? JSON.stringify({ results }) : `Closed ${closed} of ${ids.length} pages`)
       if (closed !== ids.length) {

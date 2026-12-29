@@ -3870,6 +3870,7 @@
         "11992d0337": "如果这是你的手机或其他 Orca 客户端，请从设置 → 移动端重新配对",
         "6573cfe955": "打开移动端设置",
         "unresolvedTerminalWorktreeOwner": "由于无法解析工作树所有者，终端创建不可用",
+        "browser_close_target_changed": "浏览器页面 {{value0}} 在等待关闭时发生了变化，请检查后重试。",
         "unsent_notes_close_canceled": "浏览器标签页 {{value0}} 有未发送的注释，用户选择保持其打开"
       },
       "useSettingsNavigationMetadata": {
