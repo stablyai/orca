@@ -1,5 +1,10 @@
 {
   "adhoc": "1.4.327",
   "helper_run": "",
-  "check": [{ "os": "macos-15", "part": "look" }]
+  "check": [
+    {
+      "os": "macos-15",
+      "part": "leftover"
+    }
+  ]
 }
