@@ -5,16 +5,16 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { useAppStore } from '@/store/index'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
-import {
-  type NativeChatFileDropHint,
-  NativeChatImageDropSlot,
-  useNativeChatFileDropHint
-} from '../../attachments/intake/NativeChatFileDropHint'
+import { useNativeChatFileDropHint } from '../../attachments/intake/NativeChatFileDropHint'
 
 import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-draft-unsaved'
 import { useNativeChatComposerGlow } from '../../native-chat-composer-glow'
@@ -24,6 +24,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
 import { useMacHangulSendChord } from '@/lib/text-input/ime/mac-hangul-send-chord'
+import { NativeChatComposerAttachmentRow } from './NativeChatComposerAttachmentRow'
 import {
   acceptNativeChatPromptSuggestion,
   insertNativeChatPromptSuggestion
@@ -35,33 +36,13 @@ import { useNativeChatConversationReferenceDrop } from '../../use-conversation-r
 
 function noop(): void {}
 
-function ComposerAttachmentRow({
-  children,
-  hasImages,
-  hint
-}: {
-  children: React.ReactNode
-  hasImages: boolean
-  hint: NativeChatFileDropHint | null
-}): React.JSX.Element {
-  const slot = hint?.kind === 'image' || hint?.kind === 'preparing' ? hint : null
-  const visible = hasImages || slot !== null
-  return (
-    <div
-      data-native-chat-composer-attachments={visible ? '' : undefined}
-      className={cn(
-        'relative flex w-full flex-wrap content-start gap-2 px-1',
-        visible && 'mb-2 pt-1.5',
-        !hasImages && [
-          'overflow-hidden motion-safe:transition-[height,margin,padding] motion-safe:duration-150 motion-safe:ease-out',
-          slot ? 'h-15.5' : 'h-0'
-        ]
-      )}
-    >
-      {children}
-      {slot && <NativeChatImageDropSlot hint={slot} compact={hasImages} />}
-    </div>
-  )
+export function pressedEffortStep(event: KeyboardEvent): 1 | -1 | null {
+  const platform = getShortcutPlatform()
+  const { keybindings } = useAppStore.getState()
+  if (keybindingMatchesAction('chat.increaseEffort', event, platform, keybindings)) {
+    return 1
+  }
+  return keybindingMatchesAction('chat.decreaseEffort', event, platform, keybindings) ? -1 : null
 }
 
 export function NativeChatComposerField({
@@ -185,7 +166,7 @@ export function NativeChatComposerField({
     !goalMode?.active &&
     placeholderHint == null &&
     suggestion == null
-  const stepEffort = useRef<((direction: 1 | -1) => boolean) | null>(null)
+  const stepEffort = useRef<StepEffort | null>(null)
   const hangulChord = useMacHangulSendChord()
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
@@ -193,19 +174,16 @@ export function NativeChatComposerField({
       event.preventDefault()
       return
     }
+    const effortStep = pressedEffortStep(event.nativeEvent)
     if (
-      event.shiftKey &&
-      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
-      !event.altKey &&
-      !event.ctrlKey &&
-      !event.metaKey &&
+      effortStep !== null &&
       !event.defaultPrevented &&
       !disabled &&
       !event.nativeEvent.isComposing &&
       event.keyCode !== 229 &&
       !imeEnterGesture.isComposing() &&
       autocomplete.mode === 'none' &&
-      stepEffort.current?.(event.key === 'ArrowUp' ? 1 : -1)
+      (launchPrompt?.toolbar?.stepEffortRef ?? stepEffort).current?.(effortStep)
     ) {
       event.preventDefault()
       event.stopPropagation()
@@ -376,7 +354,7 @@ export function NativeChatComposerField({
               <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
-            <ComposerAttachmentRow
+            <NativeChatComposerAttachmentRow
               hasImages={imageAttachments.length > 0}
               hint={docked && acceptsImages ? dropHint : null}
             >
@@ -393,7 +371,7 @@ export function NativeChatComposerField({
                   onRemove={removeAttachment}
                 />
               ))}
-            </ComposerAttachmentRow>
+            </NativeChatComposerAttachmentRow>
             <div className={cn('group/suggestion relative', oneRow && 'min-w-0 flex-1')}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}

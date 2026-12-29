@@ -2433,22 +2433,6 @@
           "terminal": "ターミナル"
         }
       },
-      "animationOffload": {
-        "copy": "スピナーやパルスは、フレームごとにウィンドウ全体の処理を走らせることなく動き続けます。Agent の作業中に CPU とバッテリーの消費を抑えます。適用するには再起動してください。",
-        "killSwitched": "既知の問題のため、Orca がすべてのユーザー向けに一時停止しています。",
-        "paused": "グラフィックのクラッシュ後、このバージョンでは一時停止されています。オフにしてから再びオンにすると再試行できます。",
-        "active": "このセッションで有効です。",
-        "restartBanner": "変更を適用するには Orca を再起動してください。",
-        "restartNow": "今すぐ再起動",
-        "title": "ネイティブアニメーション",
-        "description": "スピナーやその他の読み込みアニメーションの CPU とバッテリー消費を抑えます。",
-        "kw": {
-          "spinner": "スピナー",
-          "animation": "アニメーション",
-          "battery": "バッテリー",
-          "cpu": "cpu"
-        }
-      },
       "unifiedSidebar": {
         "title": "統合サイドバー",
         "description": "スレッドとワークスペースを 1 つのサイドバーリストにまとめ、「新規」は作成ダイアログではなくスタートページを開きます。スレッドセクションを置き換えます。スレッド履歴はこのコンピュータに保存されます。",
@@ -3510,6 +3494,7 @@
         "provisioningVm": "VMをプロビジョニング中…",
         "settingUpWorkspace": "ワークスペースをセットアップ中…",
         "preparingWorkspace": "ワークスペースを準備中…",
+        "creatingNewWorkspace": "新しいワークスペースを作成中",
         "creatingWorktree": "ワークツリーを作成中…",
         "fetchingBaseBranch": "ベースブランチを取得中…",
         "checkingVmEnvironment": "VM 環境を確認中…",
@@ -3839,7 +3824,8 @@
           "branch": "変更前: {{branch}}",
           "mr": "変更前: MR !{{number}}",
           "pr": "変更前: PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "セットアップスクリプトまたはその実行設定が別の場所で変更されました。確認してから、もう一度作成してください。"
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "ドロップされたファイルのアップロードに失敗しました。",
@@ -8233,10 +8219,6 @@
           "linkedWorkspaceWarning_one": "このプロジェクト内の {{count}} 件のワークスペースも Orca から削除されます。",
           "openTerminalWarning_one": "このプロジェクト内で開いている {{count}} 個のターミナルが閉じられます。"
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "サイドバーから非表示",
-          "88d402b71d": "オンボーディングチェックリスト"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "折りたたむ",
           "showMore_other": "さらに {{count}} 行を表示",
@@ -9540,8 +9522,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Orca を並列 Agent 作業に活用するためのコアワークフローを完了します。",
-            "48a9e5ef2d": "はじめる",
-            "f3b5ffb2a6": "チェックリストを非表示"
+            "48a9e5ef2d": "はじめる"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}}/{{value1}} のセットアップ手順が完了しました"
@@ -23236,13 +23217,11 @@
         "percentLabel": "コンテキストを {{percent}}% 使用",
         "title": "コンテキスト",
         "estimated": "最後の応答から推定。",
-        "deferredNote": "必要時に読み込まれます。使用量には含まれません。",
+        "onDemand": "必要時に読み込み・使用量に含まず",
         "categories": {
           "systemPrompt": "システムプロンプト",
           "systemTools": "システムツール",
-          "deferredSystemTools": "システムツール（必要時）",
           "mcpTools": "MCP ツール",
-          "deferredMcpTools": "MCP ツール（必要時）",
           "mcpInstructions": "MCP の指示",
           "customAgents": "カスタム Agent",
           "memoryFiles": "メモリーファイル",
@@ -24540,7 +24519,10 @@
         "updateHostToSwitchAgents": "切り替えるには {{host}} を新しいバージョンに更新する必要があります",
         "hostOff": "{{host}} ではまだ Agent を切り替えられません",
         "serverOff": "このサーバーではまだ Agent を切り替えられません",
-        "hostUnreachable": "{{host}} に接続できないため、現在は Agent を切り替えられません"
+        "hostUnreachable": "{{host}} に接続できないため、現在は Agent を切り替えられません",
+        "clearUnconfirmed": "保留中の Agent 切り替えがクリアされたことを Orca が確認できませんでした。チャットを確認してください。",
+        "clearFailed": "保留中の Agent 切り替えをクリアできませんでした。",
+        "saveFailed": "Agent の切り替えを保存できませんでした。もう一度お試しください。"
       },
       "attachment": {
         "preview": "添付ファイルをプレビュー"
@@ -25132,6 +25114,7 @@
         "bareGitHubReferencesSearchPreview": "プレビュー"
       },
       "voice": {
+        "setupFailed": "音声入力を設定できませんでした。",
         "dictationLanguage": {
           "unsupported": "{{model}} は{{language}}に対応していないため、言語を自動で判定します。",
           "auto": "自動検出",
@@ -25213,6 +25196,7 @@
             "parakeetV3": "高速。ヨーロッパの {{languages}} 言語。",
             "parakeetV2": "高速。英語専用で、英語では最も正確です。",
             "parakeetUnifiedEn": "英語のみ。話すそばから文字が表示されます。",
+            "qwen3Asr": "広東語やヒンディー語を含む {{languages}} 言語を自動的に検出します。",
             "whisperTiny": "最小のダウンロード。音声入力のお試しに。",
             "whisperTurbo": "最多の約 100 言語。GPU がないと低速です。",
             "senseVoice": "高速。中国語、日本語、韓国語向け。",
@@ -29893,6 +29877,8 @@
       "terminalEqualizePaneSizes": "ペインのサイズを均等にする",
       "terminalExpandPane": "ペインを展開 / 折りたたむ",
       "chatFind": "チャット内を検索",
+      "chatIncreaseEffort": "推論レベルを上げる",
+      "chatDecreaseEffort": "推論レベルを下げる",
       "terminalToggleNativeChat": "チャット UI とターミナルを切り替え",
       "terminalClosePane": "アクティブなペインを閉じる",
       "terminalCopySessionId": "セッション ID をコピー",
@@ -29989,11 +29975,6 @@
       "title": "Orca をセーフグラフィックモードで再起動しますか？",
       "message": "Orca のグラフィックプロセスが繰り返しクラッシュしています。",
       "detail": "セーフグラフィックモードでは、この Orca バージョンのハードウェアアクセラレーションと WebGL が無効になります。ターミナルや 3D コンテンツの描画が遅くなる場合があります。「このまま実行」を選ぶと、グラフィック設定は変更されません。"
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "再起動",
-      "title": "ネイティブアニメーションをオフにして Orca を再起動しますか？",
-      "detail": "ネイティブアニメーションは実験的な機能で、原因になっている可能性があります。Orca が更新されるか、設定で再びオンにするまで、次回の起動時からオフのままになります。"
     }
   },
   "profileState": {
@@ -30587,7 +30568,6 @@
     "contactGroup": "ボットグループ",
     "contactBot": "ボット",
     "reasoning": "推論",
-    "openInTerminal": "ターミナルで開く",
     "commandNotRunnable": "コマンドを実行できません",
     "otherAgents": "その他の Agent",
     "terminalIgnoresModel": "{{agent}} はターミナルでは独自のモデルを使用します。選択したモデルはチャットに適用されます。",
@@ -30870,7 +30850,9 @@
       "autoMovedNoticeSkipped_other": "{{count}} 件のプロジェクトは、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
       "autoMovedNoticeSkippedNamed_one": "{{count}} 件のプロジェクト（{{names}}）は、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
       "autoMovedNoticeSkippedNamed_other": "{{count}} 件のプロジェクト（{{names}}）は、フォルダーがすでに WSL ホスト上のプロジェクトとして登録されているため、このコンピューターに残りました。不要なコピーを削除してください。このコンピューターのコピーを残す場合は、先に {{distro}} ホスト側のプロジェクトを削除してから、設定でそのホストの「プロジェクトを移動」を使用してください。",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} ほか {{others}} 件"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} ほか {{others}} 件",
+      "autoMovedNoticeChats_other": "開いているチャットは引き続きこのコンピュータにあります。サイドバーの「WSL ホストに移動済み」の下に表示されます。",
+      "showChats_other": "チャットを表示"
     },
     "bridgePrompt": {
       "label": "プロジェクトを {{distro}} ホストに移動",
@@ -34167,6 +34149,7 @@
       "hostNeedsUpdate": "{{bot}} がこれを行うには Orca の更新が必要です。",
       "errors": {
         "notFound": "この Webhook は削除されました。",
+        "goneOrNotShared": "この Webhook は削除されたか、あなたと共有されていません。",
         "unavailable": "Webhook は現在利用できません。",
         "signedOut": "Orca からサインアウトしているため一時停止中です。"
       },
@@ -35038,7 +35021,8 @@
         "settingUp": "セットアップ中",
         "reconnectAccount": "{{email}} を再接続",
         "chooseAccounts": "アカウントを選択…",
-        "accounts": "アカウント"
+        "accounts": "アカウント",
+        "whoNoteOwner": "{{name}} に質問できる人は誰でも、{{owner}} さんのメール、カレンダー、ファイルの閲覧や送信をボットに頼めます。"
       },
       "copied": "コピーしました。Google 管理者に送信してください。",
       "share": {
@@ -36072,6 +36056,11 @@
         "ask": "{{owner}} さんに、Microsoft に一度サインインするよう頼んでください。それまで {{name}} は Teams で回答できません。",
         "unnamed": "このボットのオーナーが Microsoft に一度サインインする必要があります。それまで {{name}} は Teams で回答できません。"
       }
+    },
+    "member": {
+      "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
+      "adminOnly": "この操作は管理者のみが行えます。",
+      "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。"
     }
   },
   "speechModelUpdate": {
@@ -36084,6 +36073,11 @@
       "installTooltip": "1 回のみのダウンロード · {{size}} MB",
       "downloading": "音声入力を準備中",
       "downloadingTooltip": "{{done}} / {{size}} MB",
+      "english": "英語",
+      "european": "ヨーロッパ 25 言語",
+      "cjk": "CJK + 英語",
+      "allLanguages": "約 100 言語すべて",
+      "advanced": "設定 → 音声 · クラウドと詳細設定",
       "ready": "音声入力の準備ができました。<kbd></kbd> を押してください",
       "readyNoShortcut": "音声入力の準備ができました。",
       "failed": "ダウンロードが停止しました。接続を確認してください。",
@@ -36786,8 +36780,7 @@
     "orcaFail": "Orca の更新に失敗",
     "prep": "準備中…",
     "ready": "Orca の準備完了",
-    "readyTitle": "Orca v{{v}} の準備完了",
-    "restart": "再起動"
+    "readyTitle": "Orca v{{v}} の準備完了"
   },
   "window": {
     "workspaceHeader": {
@@ -37244,6 +37237,8 @@
     "noProject": "プロジェクトなし",
     "command": "実行するコマンド",
     "commandPlaceholder": "実行するコマンド（任意）",
+    "openBrowser": "ブラウザを開く",
+    "newFile": "新規ファイル",
     "disconnected": "{{name}} は切断されています。",
     "branchInUse": "別のワークスペースがすでに {{branch}} を使用しています。",
     "taskPlaceholder": "タスクを入力（/ でスキル、@ でファイル）",
@@ -37293,6 +37288,8 @@
     "noMatchesHelp": "キーワードを減らすか、リンクを貼り付けてください。",
     "showClosedIssues": "クローズ済みの Issue を表示",
     "showClosedPullRequests": "マージ済みとクローズ済みを表示",
-    "noTypedSources": "Issue や PR はまだありません"
+    "noTypedSources": "Issue や PR はまだありません",
+    "alwaysStartNew": "常に新規ワークスペースで開始しますか？",
+    "alwaysStartLast": "常に前回のワークスペースで開始しますか？"
   }
 }
