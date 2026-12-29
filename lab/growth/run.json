@@ -1,16 +1,75 @@
 {
-  "builds": { "main": 52528870922 },
+  "builds": {
+    "main": 52528870922
+  },
   "copies": ["same", "third"],
-  "atOnce": 2,
+  "atOnce": 10,
   "jobs": [
-    { "kind": "overlap", "shape": "scripted", "arch": ["x64", "arm64"], "count": 2 },
-    { "kind": "memory", "shape": "scripted", "arch": ["x64", "arm64"], "count": 1 },
-    { "kind": "delay", "shape": "scripted", "arch": ["x64", "arm64"], "count": 1 },
-    { "kind": "memory", "shape": "many", "arch": ["x64", "arm64"], "count": 1 },
-    { "kind": "delay", "shape": "many", "arch": ["x64", "arm64"], "count": 1 },
-    { "kind": "memory", "shape": "steady", "arch": ["x64", "arm64"], "count": 1 },
-    { "kind": "delay", "shape": "steady", "arch": ["x64", "arm64"], "count": 1 },
-    { "kind": "memory", "shape": "chats", "arch": ["x64", "arm64"], "count": 1 },
-    { "kind": "delay", "shape": "chats", "arch": ["x64", "arm64"], "count": 1 }
+    {
+      "kind": "replay",
+      "shape": "quiet-1",
+      "arch": ["x64", "arm64"],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "quiet-2",
+      "arch": ["x64", "arm64"],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "quiet-5",
+      "arch": ["x64", "arm64"],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "chat-1",
+      "arch": ["x64", "arm64"],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "chat-2",
+      "arch": ["x64", "arm64"],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "chat-5",
+      "arch": ["x64", "arm64"],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "steady-1",
+      "arch": ["x64", "arm64"],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "steady-2",
+      "arch": ["x64", "arm64"],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "steady-5",
+      "arch": ["x64", "arm64"],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "many-1",
+      "arch": ["x64", "arm64"],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "bursts-1",
+      "arch": ["x64", "arm64"],
+      "count": 1
+    }
   ]
 }
