@@ -65,8 +65,7 @@ export function resolveLarkDeliveryTarget(
     return { appId, botName, chatId: ownerOpenId, receiveIdType: 'open_id', isGroup: false }
   }
   const thread = stateStore.findThread(appId, { threadId: parsed.containerId })
-  // An automation set to answer in the message's thread keeps doing so.
-  if (thread && !thread.direct && !thread.openedByRun && isLarkStreamConversation(externalId)) {
+  if (thread && isLarkStreamConversation(stateStore, externalId)) {
     const asked = requests.findLast((id) => id.startsWith('om_'))
     const replyToMessageId = asked ?? thread.latestMessageId ?? thread.rootMessageId
     return {

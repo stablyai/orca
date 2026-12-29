@@ -7,7 +7,7 @@ import {
   LARK_QUIET_MS,
   LarkBackgroundWork,
   isLarkStreamConversation,
-  isSilentLarkStreamTurn,
+  isSilentLarkTurn,
   LarkQuietRequests
 } from './lark-group-stream'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
@@ -52,12 +52,19 @@ export class LarkConversationTurns {
       quietMs?: number
     }
   ) {
-    this.quiet = new LarkQuietRequests(deps.quietMs ?? LARK_QUIET_MS, (externalId, id) => {
-      void this.run(externalId, (run) => this.showLate(run, id)).catch((error: unknown) =>
-        console.warn('[lark-bridge] could not show a long request', error)
-      )
-    })
+    this.quiet = new LarkQuietRequests(
+      deps.quietMs ?? LARK_QUIET_MS,
+      this.inStream,
+      (externalId, id) => {
+        void this.run(externalId, (run) => this.showLate(run, id)).catch((error: unknown) =>
+          console.warn('[lark-bridge] could not show a long request', error)
+        )
+      }
+    )
   }
+
+  private readonly inStream = (externalId: string): boolean =>
+    isLarkStreamConversation(this.deps.stateStore, externalId)
 
   /** Runs `work` after the conversation's earlier work, unless its account signs out first. */
   async run<T>(externalId: string, work: (run: LarkRun) => Promise<T>): Promise<T | undefined> {
@@ -102,7 +109,7 @@ export class LarkConversationTurns {
       return undefined
     }
     let slot = this.slotOf(run, answers)
-    if (!slot && isLarkStreamConversation(run.externalId)) {
+    if (!slot && this.inStream(run.externalId)) {
       return undefined
     }
     let ids: string[] = []
@@ -166,7 +173,7 @@ export class LarkConversationTurns {
   readonly awaitsEnd = (row: JournalConnectorReplyRow): boolean => {
     const { externalId } = row.conversation
     const turn = this.running.get(externalId)
-    const waits = turn !== undefined && isSilentLarkStreamTurn(row, turn)
+    const waits = turn !== undefined && this.inStream(externalId) && isSilentLarkTurn(row, turn)
     if (waits) {
       setTimeout(() => {
         void (this.running.get(externalId) === turn && this.running.delete(externalId))

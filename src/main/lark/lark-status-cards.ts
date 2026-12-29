@@ -61,7 +61,7 @@ export function createLarkTurnUi(p: {
         return
       }
       const client = getClient(appId)
-      if (client && card && isLarkStreamConversation(card.externalId)) {
+      if (client && card && isLarkStreamConversation(stateStore, card.externalId)) {
         // Taking it back would leave a line for the whole group.
         const shown = await findKeptCard(client, stateStore, card).catch(() => null)
         const settled = buildSettledStatusCard({ kind: 'done' })

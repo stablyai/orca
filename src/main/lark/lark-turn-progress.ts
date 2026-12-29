@@ -69,7 +69,7 @@ export function resolveLarkSettledTurnFields(
   claimed?: { createdAt?: number }
 ): { tookMs?: number } {
   // A group's card comes late in its turn.
-  const startedAt = claimed && (fill.turnStartedAt ?? claimed.createdAt)
+  const startedAt = fill.turnStartedAt ?? claimed?.createdAt
   const derivedMs =
     startedAt !== undefined && fill.filledAt > startedAt ? fill.filledAt - startedAt : undefined
   const tookMs = fill.tookMs ?? derivedMs

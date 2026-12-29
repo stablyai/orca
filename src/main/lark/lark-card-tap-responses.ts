@@ -4,6 +4,7 @@ import { larkCardText, type LarkCardText } from './lark-card-words'
 import { buildResolvedPromptCard, larkPlainWords } from './lark-cards'
 import { isLarkStreamConversation } from './lark-group-stream'
 import { parseLarkConversationExternalId } from './lark-message-text'
+import type { LarkStateStore } from './lark-state-store'
 import type { LarkCardActionResponse } from './lark-ws-events'
 
 export const larkToast = (
@@ -22,6 +23,7 @@ export const staleLarkCard = (
 
 /** A question still open though its card is from before a restart. */
 export function openLarkQuestionCard(
+  stateStore: LarkStateStore,
   externalId: string,
   question: { header?: string; text: string }
 ): LarkCardActionResponse {
@@ -29,7 +31,7 @@ export function openLarkQuestionCard(
   const inTopic = parseLarkConversationExternalId(externalId)?.containerId.startsWith('omt_')
   const way = inTopic
     ? 'replyInTopic'
-    : isLarkStreamConversation(externalId)
+    : isLarkStreamConversation(stateStore, externalId)
       ? 'answerByReply'
       : 'replyInChat'
   return staleLarkCard(

@@ -122,12 +122,11 @@ export function findLarkGroupThread(
   if (thread || !rootId) {
     return thread
   }
-  // A thread belongs to the chain it was opened on, not to one that only quoted its first post.
+  // A thread belongs to the chain whose question it was opened on; one on any other message is new.
   const holds = (t: LarkThreadRecord): boolean =>
     !t.threadId.startsWith('omt_') &&
     (t.threadId === rootId ||
-      Boolean(t.unquotedIds?.includes(rootId)) ||
-      (!threadId && t.rootMessageId === rootId))
+      (!threadId && (t.rootMessageId === rootId || Boolean(t.unquotedIds?.includes(rootId)))))
   return stateStore.listThreadsForApp(appId).find(holds) ?? null
 }
 

@@ -591,6 +591,9 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     messagesById[id] = messageBy(id, APP_SCOUT, 'app', 'Ginger.')
     await g.ask('om_on', { chain: 'om_gone', rootId: id, parentId: id, plain: true })
     expect(g.fake.turns.at(-1)).toMatchObject({ kind: 'send', externalId: chatOf('om_gone') })
+    // A thread on it is new, as on any answer.
+    await g.push(APP_SCOUT, { id: 'om_t', text: '@_user_1 why?', threadId: 'omt_why', rootId: id })
+    await vi.waitFor(() => expect(g.fake.turns.at(-1)?.externalId).toBe(chatOf('omt_why')))
     // Also after a restart.
     await g.stateStore.flush()
     const reloaded = new LarkStateStore(stateFile)
@@ -620,6 +623,21 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     expect(kinds).toContain('quoted')
     expect(kinds).not.toContain('more')
     expect(g.posted().filter(({ words }) => words.includes('Skipped'))).toEqual([])
+  })
+
+  it('shows the card at the first step in a thread an automation answers in', async () => {
+    const g = await group({ quietMs: 60_000 })
+    const run = { threadId: 'om_run', rootMessageId: 'om_run', openedByRun: true as const }
+    g.stateStore.upsertThread({ appId: APP_SCOUT, chatId: GROUP, botId: g.bots[0]!.id, ...run })
+    g.fake.linked.add(chatOf('om_run'))
+    await g.say({ id: 'om_logs', text: 'and the logs?', threadId: 'omt_run', rootId: 'om_run' })
+    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(1))
+    g.outbox.rows.push(g.row('om_logs', 'om_run'))
+    g.emit('om_run', { kind: 'turn-started', at: 1, answers: ['om_logs'] })
+    g.emit('om_run', { kind: 'activity', turnId: 1, text: 'Reading logs', answers: ['om_logs'] })
+    await vi.waitFor(() =>
+      expect(g.posted()).toMatchObject([{ to: 'om_run', thread: true, card: true }])
+    )
   })
 
   it('sends a file under the request it is for, not one that waits', async () => {

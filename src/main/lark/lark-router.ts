@@ -348,7 +348,7 @@ export class LarkRouter {
         : null
       this.promptCards.markSettled(mapKey)
       return open
-        ? openLarkQuestionCard(externalId, open)
+        ? openLarkQuestionCard(this.deps.stateStore, externalId, open)
         : staleLarkCard(prompt?.title ?? bot.name)
     }
     const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId, {

@@ -271,6 +271,7 @@ export async function answerLarkPrompt(input: {
   actorOpenId: string
   role?: 'owner' | 'member'
   bindingId?: string
+  stateStore: LarkStateStore
   onAnswered: (card: LarkPendingPrompt) => void
 }): Promise<boolean> {
   const { seam, prompt, optionId, actorOpenId, role, bindingId, router } = input
@@ -299,7 +300,10 @@ export async function answerLarkPrompt(input: {
               role: role ?? 'member',
               text: optionId,
               place: {
-                kind: larkPlaceKind(prompt.isGroup, isLarkStreamConversation(prompt.externalId)),
+                kind: larkPlaceKind(
+                  prompt.isGroup,
+                  isLarkStreamConversation(input.stateStore, prompt.externalId)
+                ),
                 id: prompt.chatId ?? prompt.externalId
               },
               context: []

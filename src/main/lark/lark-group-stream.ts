@@ -7,6 +7,7 @@ import type { LarkAppCredential } from './lark-credential-store'
 import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
+import type { LarkStateStore } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
 type PromptEvent = Extract<ConversationEvent, { kind: 'prompt' }>
@@ -21,18 +22,22 @@ export const isLarkStreamMessage = ({
   event
 }: Pick<LarkRoutedMessage, 'isGroup' | 'event'>): boolean => isGroup && !event.threadId
 
-/** A chain of quotes is kept under its first request, a thread under Lark's `omt_` id. */
-export const isLarkStreamConversation = (externalId: string): boolean =>
-  parseLarkConversationExternalId(externalId)?.containerId.startsWith('om_') ?? false
+/** A chain of quotes is kept under its first request, as is a thread an automation answers in; others under Lark's `omt_` id. */
+export function isLarkStreamConversation(
+  stateStore: Pick<LarkStateStore, 'findThread'>,
+  externalId: string
+): boolean {
+  const { appId = '', containerId } = parseLarkConversationExternalId(externalId) ?? {}
+  const thread =
+    containerId?.startsWith('om_') && stateStore.findThread(appId, { threadId: containerId })
+  return Boolean(thread && !thread.openedByRun)
+}
 
-/** A turn in the stream that ended without an answer, `turnId` being the one last told to run. */
-export const isSilentLarkStreamTurn = (
-  { conversation, fill }: Pick<JournalConnectorReplyRow, 'conversation' | 'fill'>,
+/** A turn that ended without an answer, `turnId` being the one last told to run. */
+export const isSilentLarkTurn = (
+  { fill }: Pick<JournalConnectorReplyRow, 'fill'>,
   turnId: number
-): boolean =>
-  fill?.outcome === 'quiet' &&
-  fill.turnStartedAt === turnId &&
-  isLarkStreamConversation(conversation.externalId)
+): boolean => fill?.outcome === 'quiet' && fill.turnStartedAt === turnId
 
 /** Whether a quote is of the assistant's own message, as a reply to a Telegram bot; undefined when it can't be read. */
 export async function quotesLarkAssistant(
@@ -63,11 +68,12 @@ export class LarkQuietRequests {
 
   constructor(
     private readonly delayMs: number,
+    private readonly inStream: (externalId: string) => boolean,
     private readonly due: (externalId: string, id: string) => void
   ) {}
 
   arm(externalId: string, ids: readonly string[]): void {
-    for (const id of isLarkStreamConversation(externalId) ? ids : []) {
+    for (const id of this.inStream(externalId) ? ids : []) {
       const key = `${externalId}\0${id}`
       if (!this.timers.has(key)) {
         const timer = setTimeout(() => {
