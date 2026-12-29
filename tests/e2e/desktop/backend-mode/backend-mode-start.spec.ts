@@ -80,11 +80,14 @@ test(
         const { createRequire } = process.getBuiltinModule('node:module')
         return Object.keys(createRequire(process.execPath).cache)
       })
-      expect(
-        loaded.filter((file) =>
-          /[/\\]packed-backend-(?:lazy-.+|(?:deferred-)?[\w-]{8})\.js$/.test(file)
+      const forbidden = loaded.filter((file) => {
+        const name = file.split(/[/\\]/).at(-1) ?? ''
+        return (
+          /^packed-backend-(?:lazy-.+|(?:deferred-)?[\w-]{8})\.js$/.test(name) ||
+          /^(?:packed|main-lazy)-backend-(?:actions|tools|action-shared|tool-shared)-/.test(name)
         )
-      ).toEqual([])
+      })
+      expect(forbidden).toEqual([])
       await attachRepoAndOpenTerminal(page, repoPath)
 
       const probe = await page.evaluate(async () => {

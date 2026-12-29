@@ -16,6 +16,8 @@ export type MainChunkGraphSets = {
   rawMainStaticIds: Set<string>
   mainPreReadyLeafStaticIds: Set<string>
   mainBackendReadyStaticIds: Set<string>
+  actionIds: Set<string>
+  toolIds: Set<string>
   mainBackendAfterPaintStaticIds: Set<string>
   mainBootStaticIds: Set<string>
   mainDeferredStartupStaticIds: Set<string>
@@ -77,7 +79,9 @@ export function classifyMainBuildModule(
   const isMainStatic = sets.rawMainStaticIds.has(id)
   const isDesktopStatic = isDesktopStartupStatic(id, sets)
   const afterPaint = sets.mainBackendAfterPaintStaticIds.has(id)
-  // Both start paths need these leaves. Neither should load the updater before paint.
+  const action = sets.actionIds.has(id)
+  const tool = sets.toolIds.has(id)
+  // Neither start path should load the updater before paint.
   const backendReady =
     sets.mainBackendReadyStaticIds.has(id) || (afterPaint && sets.mainBootStaticIds.has(id))
   const normalizedId = normalizeModulePath(id)
@@ -277,6 +281,16 @@ export function classifyMainBuildModule(
     if (afterPaint) {
       return 'packed-backend-after-paint'
     }
+    // Normal startup shares these dependencies but must not pull in the handlers.
+    if ((action || tool) && isDesktopStatic) {
+      return action ? 'packed-backend-action-shared' : 'packed-backend-tool-shared'
+    }
+    if (action) {
+      return 'packed-backend-actions'
+    }
+    if (tool) {
+      return 'packed-backend-tools'
+    }
     if (sets.mainBootStaticIds.has(id)) {
       return 'packed-backend'
     }
@@ -310,14 +324,20 @@ export function classifyMainBuildModule(
   if (sets.mainPreReadyLeafStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`
   }
-  if (backendReady) {
+  if (backendReady || ((action || tool) && sets.mainBootStaticIds.has(id))) {
     return `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`
-  }
-  if (sets.mainBootStaticIds.has(id)) {
-    return `${PACKED_LAZY_CHUNK_PREFIX}boot`
   }
   if (afterPaint) {
     return `${PACKED_LAZY_CHUNK_PREFIX}backend-after-paint`
+  }
+  if (action) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}backend-actions`
+  }
+  if (tool) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}backend-tools`
+  }
+  if (sets.mainBootStaticIds.has(id)) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}boot`
   }
   if (sets.mainDeferredStartupStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}deferred`

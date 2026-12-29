@@ -1,5 +1,7 @@
 import type { Rollup } from 'vite'
 import {
+  BACKEND_ACTION_ROOT_SUFFIXES,
+  BACKEND_TOOL_ROOT_SUFFIXES,
   BACKEND_AFTER_PAINT_ROOT_SUFFIXES,
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
   DESKTOP_BOOT_ROOT_SUFFIXES,
@@ -58,6 +60,15 @@ const DESKTOP_STARTUP_CHUNK_NAMES = new Set([
 const BACKEND_AFTER_PAINT_CHUNKS = new Set([
   `${PACKED_LAZY_CHUNK_PREFIX}backend-after-paint`,
   'packed-backend-after-paint'
+])
+
+const BACKEND_ON_DEMAND_CHUNKS = new Set([
+  `${PACKED_LAZY_CHUNK_PREFIX}backend-actions`,
+  `${PACKED_LAZY_CHUNK_PREFIX}backend-tools`,
+  'packed-backend-actions',
+  'packed-backend-tools',
+  'packed-backend-action-shared',
+  'packed-backend-tool-shared'
 ])
 
 const PLUGIN_EXCLUDED_CHUNK_NAMES = new Set([
@@ -211,7 +222,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
   }
 
-  const assertBackendReadyIsolated = (
+  const assertBackendDesktopIsolated = (
     chunk: OutputChunk,
     staticClosure: readonly OutputChunk[]
   ) => {
@@ -224,7 +235,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     if (leakedDesktopCore) {
       throw new Error(
         `[main-chunk-budget-guard] "${chunk.name}" statically reaches desktop-core chunk ` +
-          `"${leakedDesktopCore.fileName}". Keep backend-owned boot isolated from desktop core.`
+          `"${leakedDesktopCore.fileName}". Keep backend-owned desktop code isolated from desktop core.`
       )
     }
     const leakedDesktopModule = findForbiddenModuleInClosure(
@@ -235,7 +246,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
       throw new Error(
         `[main-chunk-budget-guard] "${chunk.name}" statically contains desktop-core module ` +
           `"${leakedDesktopModule.moduleId.split('/src/')[1] ?? leakedDesktopModule.moduleId}" in ` +
-          `"${leakedDesktopModule.chunk.fileName}". Keep backend-owned boot isolated from desktop core.`
+          `"${leakedDesktopModule.chunk.fileName}". Keep backend-owned desktop code isolated from desktop core.`
       )
     }
   }
@@ -266,9 +277,15 @@ export function assertDeferredPluginAndBackendReadyIsolation(
   const backendStartup = new Set<OutputChunk>()
   const includeStartup = (closure: readonly OutputChunk[]): void => {
     for (const dep of closure) {
+      if (BACKEND_ON_DEMAND_CHUNKS.has(dep.name)) {
+        throw new Error(
+          `[main-chunk-budget-guard] Backend startup loads "${dep.fileName}" before first use`
+        )
+      }
       backendStartup.add(dep)
     }
   }
+  const actionRoots = [...BACKEND_ACTION_ROOT_SUFFIXES, ...BACKEND_TOOL_ROOT_SUFFIXES]
   const windowRoots = [...DESKTOP_BOOT_ROOT_SUFFIXES, ...BACKEND_READY_BOOT_ROOT_SUFFIXES]
   const backendRoots = [...BACKEND_READY_BOOT_ROOT_SUFFIXES, ...BACKEND_AFTER_PAINT_ROOT_SUFFIXES]
   for (const chunk of byFileName.values()) {
@@ -286,10 +303,15 @@ export function assertDeferredPluginAndBackendReadyIsolation(
         includeStartup(closure)
       }
     }
+    if (actionRoots.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
+      const closure = collectChunkClosure(chunk, byFileName, false)
+      assertBackendDesktopIsolated(chunk, closure)
+      assertNoPluginLeak(chunk, closure)
+    }
     if (backendRoots.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
       const closure = collectChunkClosure(chunk, byFileName, false)
       includeStartup(closure)
-      assertBackendReadyIsolated(chunk, closure)
+      assertBackendDesktopIsolated(chunk, closure)
       assertNoPluginLeak(chunk, closure)
     }
     if (PLUGIN_STARTUP_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
@@ -337,7 +359,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
       chunk.name === 'packed-backend-ready' ||
       BACKEND_AFTER_PAINT_CHUNKS.has(chunk.name)
     ) {
-      assertBackendReadyIsolated(chunk, staticClosure)
+      assertBackendDesktopIsolated(chunk, staticClosure)
     }
   }
   return backendStartup
