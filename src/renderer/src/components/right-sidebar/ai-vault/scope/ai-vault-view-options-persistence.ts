@@ -1,6 +1,7 @@
 import {
   AI_VAULT_AGENTS,
   AI_VAULT_SEARCH_SORTS,
+  isAiVaultAgent,
   type AiVaultAgent,
   type AiVaultSessionKind,
   type AiVaultGroup,
@@ -53,9 +54,27 @@ export function createDefaultAiVaultViewOptions(): AiVaultViewOptions {
   }
 }
 
-export function enabledAiVaultAgents(disabledAgents: readonly AiVaultAgent[]): AiVaultAgent[] {
+export function mergeAiVaultAgentCatalog(extraAgents?: readonly AiVaultAgent[]): AiVaultAgent[] {
+  if (!extraAgents?.length) {
+    return [...AI_VAULT_AGENTS]
+  }
+  const seen = new Set<AiVaultAgent>(AI_VAULT_AGENTS)
+  const merged: AiVaultAgent[] = [...AI_VAULT_AGENTS]
+  for (const agent of extraAgents) {
+    if (!seen.has(agent)) {
+      seen.add(agent)
+      merged.push(agent)
+    }
+  }
+  return merged
+}
+
+export function enabledAiVaultAgents(
+  disabledAgents: readonly AiVaultAgent[],
+  extraAgents?: readonly AiVaultAgent[]
+): AiVaultAgent[] {
   const disabled = new Set<AiVaultAgent>(disabledAgents)
-  return AI_VAULT_AGENTS.filter((agent) => !disabled.has(agent))
+  return mergeAiVaultAgentCatalog(extraAgents).filter((agent) => !disabled.has(agent))
 }
 
 function isAiVaultSort(value: unknown): value is AiVaultSort {
@@ -72,11 +91,10 @@ function isAiVaultGroup(value: unknown): value is AiVaultGroup {
 
 export function normalizeAiVaultViewOptions(value: unknown): AiVaultViewOptions {
   const record = value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
-  const catalog = new Set<string>(AI_VAULT_AGENTS)
   // Empty selection intentionally supports Clear all before enabling one agent.
   const disabledAgents = Array.isArray(record.disabledAgents)
-    ? [...new Set(record.disabledAgents)].filter(
-        (agent): agent is AiVaultAgent => typeof agent === 'string' && catalog.has(agent)
+    ? [...new Set(record.disabledAgents)].filter((agent): agent is AiVaultAgent =>
+        isAiVaultAgent(agent)
       )
     : []
 

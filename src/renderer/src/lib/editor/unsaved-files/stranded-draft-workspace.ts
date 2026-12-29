@@ -24,11 +24,13 @@ import { isKeptWorktree } from '@/store/slices/worktrees/listing/kept-worktree-i
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import {
   currentWindowKey,
+  isCurrentTabWindowWorkspace,
   isWorkspaceOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { isOnlyInThisWindow } from '@/store/slices/editor/hydration/moved-project-edits'
 import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import {
   isDisconnectedRuntimeHostState,
@@ -110,7 +112,9 @@ export function strandedDraftWorkspace(
     return 'wait'
   }
   // Its window recovers it; main refuses a tab from this one.
-  return isWorkspaceOwnedByThisWindow(worktreeId, host.id)
+  // A popped-out group's window owns no workspace, yet only it has the text of its closed tab.
+  return isWorkspaceOwnedByThisWindow(worktreeId, host.id) ||
+    (isOnlyInThisWindow(draft) && isCurrentTabWindowWorkspace(worktreeId, host.id))
     ? { worktreeId, executionHostId: host.id }
     : 'wait'
 }
