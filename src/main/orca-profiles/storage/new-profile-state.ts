@@ -25,6 +25,7 @@ type ProfileCreatorSettings = Pick<
   GlobalSettings,
   | 'workspaceBoardAvailable'
   | 'skillsPageAvailable'
+  | 'experimentalNewAgentLoader'
   | 'experimentalUnifiedSidebar'
   | 'unifiedSidebarView'
 > &
@@ -111,7 +112,7 @@ function isMissing(path: string): Promise<boolean> {
   )
 }
 
-/** Existing users keep their pages and sidebar in each profile they create. */
+/** Existing users keep their pages, sidebar and loader in each profile they create. */
 function inheritCreatorViews<T extends { settings: GlobalSettings }>(
   state: T,
   creator: ProfileCreatorSettings | undefined
@@ -125,6 +126,7 @@ function inheritCreatorViews<T extends { settings: GlobalSettings }>(
       ...state.settings,
       workspaceBoardAvailable: isWorkspaceBoardAvailable(creator),
       skillsPageAvailable: creator.skillsPageAvailable === true,
+      experimentalNewAgentLoader: creator.experimentalNewAgentLoader,
       experimentalUnifiedSidebar: creator.experimentalUnifiedSidebar,
       unifiedSidebarView: creator.unifiedSidebarView
     }

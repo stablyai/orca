@@ -62,7 +62,10 @@ export function trackChangedSettings({ sanitizedArgs, before, result }: Settings
   }
   const loaderEnabled = newAgentLoaderEnabled(result)
   if (newAgentLoaderEnabled(before) !== loaderEnabled) {
-    track('new_agent_loader_changed', { enabled: loaderEnabled })
+    track('new_agent_loader_changed', {
+      enabled: loaderEnabled,
+      first_choice: before.experimentalNewAgentLoader === undefined
+    })
   }
   // Generic settings_changed reports allowlisted boolean keys only, never raw values.
   for (const key of Object.keys(sanitizedArgs)) {
