@@ -1,3 +1,4 @@
+import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { defaultClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { claudeCopyAccountEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
@@ -81,10 +82,10 @@ export class StructuredAgentAccountHomes {
     ) => {
       if (agent === 'claude' && agentCopy) {
         const copy = findAgentCopy(this.host.requireStore().getSettings(), agentCopy)
-        const env = copy?.agent === agent && claudeCopyAccountEnv(copy.env, launchEnv)
+        const env = copy?.agent === agent && claudeCopyAccountEnv(copy.env, undefined)
         if (env) {
           return accountHome.agentSessionAccountHome(
-            registration.definition,
+            CLAUDE_STRUCTURED_AGENT,
             defaultClaudeConfigDir(env)
           )
         }
