@@ -194,10 +194,11 @@ export function isPaneStartHeld(
   return newerDaemonHolding && statuses.peekBoundTo(paneKey, boundPtyId)?.status === 'held'
 }
 
-/** Deferred restores stay asleep until another start. */
-export function paneStartFailure(error: unknown): PaneStartFact {
+/** A start that threw: held when a newer build's terminal service may still run it, asleep when the
+ *  host put off an automatic one, else failed. */
+export function paneStartFailure(error: unknown, automatic = false): PaneStartFact {
   const reason = errorMessage(error)
-  if (parseTerminalSpawnDeferral(reason)) {
+  if (automatic && parseTerminalSpawnDeferral(reason)) {
     return { status: 'sleeping' }
   }
   return { status: reason === NEWER_DAEMON_HOLD_ERROR ? 'held' : 'failed', reason }

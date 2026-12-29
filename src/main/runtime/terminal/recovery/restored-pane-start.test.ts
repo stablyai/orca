@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { withBoundPane } from '../layout/bind-first-pane.test-fixture'
 import {
-  DEFAULT_SPAWN_ADMISSION_LIMITS,
-  type SpawnRequestFacts
-} from '#shared/terminal/pty/admission/spawn-admission-contract'
-import { TerminalSpawnGate } from '../../../daemon/admission/terminal-spawn-gate'
-import { paneStartFailure } from '../surface/pane-start-statuses'
+  setupLayoutOwnerRuntime,
+  WORKTREE_ID
+} from '../layout/orca-runtime-layout-owner-start-fixture'
 import { PaneStarter } from './restored-pane-start'
 
 const pane = { worktreeId: 'wt', tabId: 'tab', leafId: '11111111-1111-4111-8111-111111111111' }
@@ -115,32 +114,66 @@ describe('PaneStarter restart during a start', () => {
   )
 })
 
-it('reports the hard cap to a user even when their resume is paced as automatic', async () => {
-  const gate = new TerminalSpawnGate({
-    log: () => {},
-    mode: 'enforce',
-    now: () => 0,
-    resolveMaximum: () => 1,
-    limits: { ...DEFAULT_SPAWN_ADMISSION_LIMITS, userResumeBucketCapacity: 1 }
-  })
-  const resume: SpawnRequestFacts = {
-    clientId: 'desktop',
-    declaredIntent: 'user-resume',
-    hasAgentSessionClaim: true,
-    hasHistorySeed: false,
-    deadlineAt: 1000
+describe('a resume the host puts off', () => {
+  const deferral = 'terminal_spawn_deferred:live_cap'
+
+  function savedCodexPane() {
+    const { runtime, store, session, spawn } = setupLayoutOwnerRuntime()
+    const saved = { ...pane, worktreeId: WORKTREE_ID }
+    store.parts.sessionSnapshots.setWorkspaceSession({
+      ...withBoundPane(session(), { ...saved, ptyId: 'pty-before-restart' }),
+      sleepingAgentSessionsByPaneKey: {
+        [paneKey]: {
+          paneKey,
+          tabId: pane.tabId,
+          worktreeId: WORKTREE_ID,
+          agent: 'codex',
+          providerSession: { key: 'session_id', id: 'saved-conversation' },
+          prompt: 'review',
+          state: 'working',
+          origin: 'live',
+          updatedAt: 1,
+          capturedAt: 1
+        }
+      }
+    })
+    const statuses: unknown[] = []
+    const { startStatuses } = runtime.parts.records.paneStarts
+    const set = startStatuses.set.bind(startStatuses)
+    startStatuses.set = (key, fact, awaits) => {
+      statuses.push(fact)
+      set(key, fact, awaits)
+    }
+    spawn.mockRejectedValueOnce(new Error(deferral))
+    return { restoredPanes: runtime.parts.restoredPanes, saved, spawn, statuses, runtime }
   }
-  const first = await gate.admit(resume)
-  first.commit('live', true)
-  const cap = expect.objectContaining({ code: 'terminal_host_cap', inUse: 1, limit: 1 })
-  expect(() => gate.admit({ ...resume, clientId: 'other' })).toThrow(cap)
-  expect(() => gate.admit(resume)).toThrow(cap)
-  const deferred = Promise.resolve().then(() =>
-    gate.admit({ ...resume, declaredIntent: 'automatic-restore' })
-  )
-  await expect(deferred.catch(paneStartFailure)).resolves.toEqual({ status: 'sleeping' })
-  gate.onSessionExit('live')
-  const retry = await gate.admit(resume)
-  expect(retry.charge).toBe('automatic')
-  retry.abandon()
+
+  it('sleeps after an automatic start, and opening the pane resumes its conversation', async () => {
+    const { restoredPanes, saved, spawn, statuses, runtime } = savedCodexPane()
+
+    await expect(
+      restoredPanes.ensureRestoredPaneStarted(saved, { automatic: true })
+    ).rejects.toThrow(deferral)
+    // Never failed in between: a view waiting on the start would keep that error.
+    expect(statuses).not.toContainEqual(expect.objectContaining({ status: 'failed' }))
+    expect(runtime.startStatusOf(paneKey)).toEqual({ status: 'sleeping' })
+
+    await expect(restoredPanes.ensureRestoredPaneStarted(saved)).resolves.toMatchObject({
+      id: 'pty-1'
+    })
+    expect(spawn).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        spawnIntent: 'user-resume',
+        resumeProviderSession: expect.objectContaining({ id: 'saved-conversation' })
+      })
+    )
+    expect(runtime.startStatusOf(paneKey)).toBeNull()
+  })
+
+  it("shows why a user's own start did not run", async () => {
+    const { restoredPanes, saved, runtime } = savedCodexPane()
+
+    await expect(restoredPanes.ensureRestoredPaneStarted(saved)).rejects.toThrow(deferral)
+    expect(runtime.startStatusOf(paneKey)).toEqual({ status: 'failed', reason: deferral })
+  })
 })

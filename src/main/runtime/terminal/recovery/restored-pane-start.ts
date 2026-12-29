@@ -75,7 +75,7 @@ export type RestoredPaneStartPorts = {
   /** Shows the pane starting, before any await, so no view starts it too. */
   starting?: (pane: RestoredPane) => void
   /** Shows a start that failed, with its reason; the pane keeps what it restores from. */
-  failed?: (pane: RestoredPane, error: unknown) => void
+  failed?: (pane: RestoredPane, error: unknown, trigger: RestoredPaneTrigger) => void
   /** A start that ended without binding or failing the pane (a closed pane) stops showing it starting. */
   startEnded?: (pane: RestoredPane) => void
   /** The pane already has a live terminal or is no longer held: clear any stale start status. */
@@ -185,7 +185,7 @@ export class PaneStarter {
         if (winner === null) {
           this.ports.startEnded?.(pane)
         } else {
-          this.ports.failed?.(pane, error)
+          this.ports.failed?.(pane, error, trigger)
         }
         throw error
       })
