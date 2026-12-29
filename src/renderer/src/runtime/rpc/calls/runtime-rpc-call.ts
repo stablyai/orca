@@ -63,6 +63,8 @@ export type RuntimeRpcCallOptions = {
   /** A paired host keeps this orchestration write's receipt under this key, as local IPC does.
    *  Not with `signal`: an abortable call carries none. */
   orchestrationRequestId?: string
+  /** Told which run of the host sent the successful reply. */
+  answeredBy?: (runtimeId: string) => void
 }
 
 export async function callRuntimeRpc<Method extends TypedReplyMethod>(
@@ -82,7 +84,9 @@ export async function callRuntimeRpc<TResult>(
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
 ): Promise<TResult> {
-  return (await callRuntimeRpcResponse<TResult>(target, method, params, options)).result
+  const response = await callRuntimeRpcResponse<TResult>(target, method, params, options)
+  options.answeredBy?.(response._meta.runtimeId)
+  return response.result
 }
 
 export async function callRuntimeRpcResponse<Method extends TypedReplyMethod>(
