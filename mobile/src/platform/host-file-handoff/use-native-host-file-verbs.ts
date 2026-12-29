@@ -20,7 +20,9 @@ function createNativeHostFileVerbs(readClient: () => RpcClient | null, isFocused
           ? document.serve(params)
           : verb === 'native.video.save'
             ? video.serve(params)
-            : share.serve(params),
+            : verb === 'native.artifact.share'
+              ? share.serveGranted(params)
+              : share.serve(params),
     dispose: () => {
       pdf.dispose()
       document.dispose()

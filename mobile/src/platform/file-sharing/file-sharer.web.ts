@@ -19,6 +19,20 @@ function withRefusalCopy(error: unknown, tooLarge: string, hostOutdated: string)
       : error
 }
 
+function shareRefusal(error: unknown): unknown {
+  return withRefusalCopy(
+    error,
+    translate(
+      'files.fileExplorerRowActions.shareTooLarge',
+      'Files larger than 256 MB can’t be shared from the phone'
+    ),
+    translate(
+      'files.fileExplorerRowActions.shareHostOutdated',
+      'Update Orca where this workspace runs to share files'
+    )
+  )
+}
+
 // Older shells lack the verb, so callers get null and offer no Share.
 export function useFileSharer(): FileSharer | null {
   const verbs = useNativeVerbs()
@@ -34,22 +48,21 @@ export function useFileSharer(): FileSharer | null {
         try {
           await verbs.shareFile({ ...file, ...host })
         } catch (error) {
-          throw withRefusalCopy(
-            error,
-            translate(
-              'files.fileExplorerRowActions.shareTooLarge',
-              'Files larger than 256 MB can’t be shared from the phone'
-            ),
-            translate(
-              'files.fileExplorerRowActions.shareHostOutdated',
-              'Update Orca where this workspace runs to share files'
-            )
-          )
+          throw shareRefusal(error)
         }
       },
       cancel: () => {
         void verbs.cancelFileShare().catch(() => {})
       },
+      shareGranted: verbs.canShareArtifacts
+        ? async (file) => {
+            try {
+              await verbs.shareArtifact({ ...file, ...host })
+            } catch (error) {
+              throw shareRefusal(error)
+            }
+          }
+        : null,
       saveVideo: verbs.canSaveVideos
         ? async (file) => {
             try {

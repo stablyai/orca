@@ -7,7 +7,10 @@ import {
   filePreviewForPath
 } from '../../../../src/shared/file-preview/file-preview-kind'
 import { mobileFileMediaMime } from '../../files/media/mobile-file-media'
-import { fileShareParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import {
+  artifactShareParamsSchema,
+  fileShareParamsSchema
+} from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { videoSaveParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-video-save-verb'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -51,7 +54,7 @@ function sharedFileMimeType(file: { type: string; name: string }): string {
   )
 }
 
-// Serves native.file.share: the system share sheet (Save to Files on iOS) for any workspace file up to the download cap.
+// Serves native.file.share and native.artifact.share: the system share sheet (Save to Files on iOS) for any file up to the download cap.
 export function createNativeFileSharer(
   readClient: () => RpcClient | null,
   isFocused: () => boolean
@@ -74,6 +77,10 @@ export function createNativeFileSharer(
       } else {
         handoff.cancel()
       }
+      return {}
+    },
+    serveGranted: async (params: unknown): Promise<Record<string, never>> => {
+      await handoff.open(artifactShareParamsSchema.parse(params))
       return {}
     },
     dispose: handoff.cancel
