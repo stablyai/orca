@@ -27449,10 +27449,8 @@
         "equalizeSplitsDescription": "Compartilha o espaço igualmente em uma linha ou coluna ao dividir ou fechar um painel.",
         "balance": "equilibrar",
         "equalizeSplitsFailed": "Não foi possível desativar a equalização das divisões de terminal.",
-        "equalizeSplitsNotice": "As divisões de terminal agora compartilham o espaço igualmente.",
-        "equalizeSplitsNoticeBody": "O Orca reequilibra toda a linha ou coluna quando você divide ou fecha um painel.",
-        "equalizeSplitsDiagram": "Um painel ocupava metade do espaço e dois ocupavam um quarto cada. Agora cada painel recebe um terço.",
-        "settingsLink": "Configurações › Terminal",
+        "equalizeSplitsNotice": "Os painéis agora têm o mesmo tamanho",
+        "equalizeSplitsNoticeBody": "Divida ou feche um e o restante se ajusta.",
         "turnOff": "Desativar",
         "copyTrimsGutterDescription": "Remova apenas os espaços iniciais comuns a todas as linhas selecionadas.",
         "copyOnSelectDescription": "Copie automaticamente o texto selecionado em terminais e chats.",
@@ -29483,7 +29481,6 @@
       "noWsl": "O WSL não está disponível neste host.",
       "order": "Arraste para definir a prioridade quando Claude, Codex ou Antigravity tiver duas ou mais contas salvas. Você ainda pode trocar para contas pausadas manualmente.",
       "pending": "Conclua ou cancele o login atual primeiro.",
-      "reapply": "Reaplicar conta",
       "refresh": "Atualizar uso do Claude e do Codex",
       "restart": "As sessões elegíveis são reiniciadas na nova conta, interrompendo qualquer trabalho em andamento.",
       "restartAgy": "Sessões ocupadas interrompem o trabalho e reiniciam. Sessões sem um chat salvo iniciam um novo.",
@@ -33944,7 +33941,8 @@
       "reachGoogleSheets": "Ler e editar suas Planilhas",
       "reachDiscord": "Publicar no Discord como {{name}}",
       "reachTelegram": "Publicar no Telegram como {{name}}",
-      "reachLark": "Publicar no Feishu / Lark como {{name}}"
+      "reachLark": "Publicar no Feishu / Lark como {{name}}",
+      "reachTeams": "Publicar no Microsoft Teams como {{name}}"
     },
     "automations": {
       "failed": "Falhou",
@@ -36436,6 +36434,7 @@
         "retry": "Tentar novamente",
         "details": "Detalhes",
         "waiting": "Conclua o login no Microsoft no seu navegador…",
+        "stoppedHelp": "Use sua conta de trabalho. Se a Microsoft ainda bloquear você, envie esta mensagem ao seu administrador.",
         "nothingNew": "Nada de novo no Teams ainda."
       },
       "problem": {
@@ -36511,6 +36510,43 @@
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
         "unknownBot": "O Orca Cloud não conhece este assistente. Tente de novo em um minuto.",
         "otherHost": "Este assistente pertence a outro computador. Conecte-o lá."
+      },
+      "status": {
+        "attention": "Precisa de atenção",
+        "waitingAdmin": "Aguardando o admin",
+        "making": "Configurando"
+      },
+      "connection": {
+        "stopped": "{{name}} não consegue responder no Teams agora.",
+        "connected": "conectado",
+        "connectedByYou": "conectado por você",
+        "waitingAdmin": "Um administrador da empresa precisa agir antes que {{name}} possa responder no Teams.",
+        "openSetup": "Abrir configuração",
+        "addCompany": "Adicionar a outra empresa",
+        "addCompanyShort": "Adicionar empresa"
+      },
+      "whoCanAsk": {
+        "place": "as equipes de {{name}}",
+        "noMatchDetail": "Só é possível adicionar pessoas de uma equipe que você compartilha com {{name}}. As demais recebem uma mensagem privada para falar com você.",
+        "outsiders": "Todas as outras pessoas em {{company}} recebem uma mensagem privada para falar com você.",
+        "outsidersUnnamed": "Todas as outras pessoas da sua empresa recebem uma mensagem privada para falar com você.",
+        "notYet": "Conclua a configuração primeiro para escolher quem pode pedir algo a {{name}} no Teams."
+      },
+      "howToAsk": "Mencione <code>@{{name}}</code> em um canal em que ele esteja ou envie uma mensagem direta.",
+      "disconnect": {
+        "title": "Desconectar {{name}} de {{company}}?",
+        "unfinished": "Isso encerra a configuração de {{name}} no Teams.",
+        "note": "{{name}} para de responder no Teams na hora. Ele continua na lista de apps do Teams da sua empresa até que um administrador o remova de lá.",
+        "confirm": "Desconectar",
+        "from": "Desconectar de {{company}}…",
+        "menu": "Desconectar…"
+      },
+      "left": {
+        "title": "{{name}} está desconectado",
+        "from": "de {{company}}",
+        "entries": "Ele não responde mais. Restam dois itens que só um administrador de {{company}} pode excluir.",
+        "entriesUnnamed": "Ele não responde mais. Restam dois itens que só um administrador da sua empresa pode excluir.",
+        "message": "O assistente {{name}} não é mais usado no Microsoft Teams.\nExclua-o no centro de administração do Teams, em Gerenciar aplicativos, e exclua a identidade dele no Microsoft Entra: {{link}}"
       }
     }
   },
@@ -36777,6 +36813,7 @@
     }
   },
   "languages": {
+    "orcaOfficial": "Oficial do Orca",
     "search": "Pesquisar idiomas",
     "searchPlaceholder": "Pesquisar idiomas",
     "pluginsDisabled": "As traduções da comunidade precisam que os plugins estejam ativados.",
