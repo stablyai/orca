@@ -51,6 +51,10 @@ function archiveFormat(url: string): 'tar.gz' | 'zip' | null {
   return pathname.endsWith('.tar.gz') ? 'tar.gz' : pathname.endsWith('.zip') ? 'zip' : null
 }
 
+function isHttpsUrl(url: string): boolean {
+  return URL.canParse(url) && new URL(url).protocol === 'https:'
+}
+
 // Some publishers list no hash in the registry but publish one beside the archive.
 async function archiveSha256(
   target: AcpRegistryBinaryTarget,
@@ -59,11 +63,15 @@ async function archiveSha256(
   if (target.sha256) {
     return target.sha256
   }
+  // A checksum fetched beside the archive vouches for it only over TLS; over HTTP one attacker serves both.
+  if (!isHttpsUrl(target.archive)) {
+    return null
+  }
   const response = await getMainHttpClient().fetch(`${target.archive}.sha256`, {
     redirect: 'follow',
     signal
   })
-  if (!response.ok) {
+  if (!response.ok || !isHttpsUrl(response.url)) {
     await response.body?.cancel().catch(() => undefined)
     return null
   }

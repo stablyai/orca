@@ -182,7 +182,10 @@ export type AcpSessionModelDiscovery = {
 /** Whether listing can run when the agent can't delete the session over ACP. */
 export function listingSessionHandled(listing: AcpSessionModelDiscovery): boolean {
   return Boolean(
-    listing.argsInSessionFolder || listing.discardSession || listing.keepsListingSession
+    listing.persistsOnPrompt ||
+    listing.argsInSessionFolder ||
+    listing.discardSession ||
+    listing.keepsListingSession
   )
 }
 
