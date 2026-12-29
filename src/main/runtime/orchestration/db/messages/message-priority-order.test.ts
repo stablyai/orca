@@ -12,13 +12,19 @@ function busyMailbox() {
     coordinatorPaneKey: null
   })
   const mailbox = `run:${run.id}`
-  const send = (subject: string, priority: 'normal' | 'high' | 'urgent' = 'normal', body = '') =>
+  const send = (
+    subject: string,
+    priority: 'normal' | 'high' | 'urgent' = 'normal',
+    body = '',
+    payload?: string
+  ) =>
     db.messages.insertMessage({
       runId: run.id,
       from: 'term_peer',
       to: mailbox,
       subject,
       body,
+      payload,
       priority
     })
   return { db, run, mailbox, send }
@@ -62,6 +68,7 @@ it('hands over urgent and high mail from behind a full page of older mail, oldes
 it('hands over no more text than an agent sees of one command, and leaves the rest unread', () => {
   const { db, run, mailbox, send } = busyMailbox()
   const report = '报告'.repeat(1_600)
+  const numbers = Object.fromEntries(Array.from({ length: 100 }, (_, index) => [index, 1]))
   const sent = [
     send('normal 1', 'normal', report),
     send('normal 2', 'normal', report),
@@ -72,7 +79,9 @@ it('hands over no more text than an agent sees of one command, and leaves the re
     send('quotes', 'normal', '"'.repeat(7_500)),
     send('normal 4', 'normal', report),
     send('Windows line ends', 'normal', '\r\n'.repeat(2_100)),
-    send('normal 5', 'normal', report)
+    send('normal 5', 'normal', report),
+    // Plain text repeats the outer key in front of every number.
+    send('nested payload', 'normal', '', JSON.stringify({ ['key'.repeat(50)]: numbers }))
   ]
   const reader = {
     runId: run.id,
@@ -97,7 +106,7 @@ it('hands over no more text than an agent sees of one command, and leaves the re
   db.db
     .prepare('UPDATE deliveries SET message_ids = ? WHERE id = ?')
     .run(JSON.stringify(sent.map(({ id }) => id)), unfinished.id)
-  expect(Array.from({ length: 8 }, read)).toEqual([
+  expect(Array.from({ length: 9 }, read)).toEqual([
     ['normal 1', 'urgent'],
     ['normal 2', 'normal 3'],
     ['longer than a batch'],
@@ -105,6 +114,7 @@ it('hands over no more text than an agent sees of one command, and leaves the re
     ['normal 4'],
     ['Windows line ends'],
     ['normal 5'],
+    ['nested payload'],
     undefined
   ])
   db.close()

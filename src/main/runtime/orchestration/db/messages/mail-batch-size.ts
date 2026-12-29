@@ -1,4 +1,5 @@
 import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { MessageRow } from '../orchestration-records'
 import { compareMailQueuePosition } from './message-priority-order'
 
@@ -19,7 +20,24 @@ function printedBytes({ subject, body, payload }: MailText): number {
     return json
   }
   const plain = escapeTerminalControlCharacters(text).replaceAll('\n', '\n  ')
-  return MESSAGE_FRAME_BYTES + Math.max(json, Buffer.byteLength(plain))
+  return MESSAGE_FRAME_BYTES + Math.max(json, Buffer.byteLength(plain) + payloadKeyBytes(payload))
+}
+
+/** Plain text prints the payload `{"a":{"b":1,"c":2}}` as `a.b=1 a.c=2`: every value repeats its keys. */
+function payloadKeyBytes(payload: string | null): number {
+  const count = (value: unknown, above = 0): number =>
+    isPlainRecord(value)
+      ? Object.entries(value).reduce((sum, [key, child]) => {
+          const printedKey = `${JSON.stringify(escapeTerminalControlCharacters(key))}.`
+          return sum + count(child, above + Buffer.byteLength(printedKey))
+        }, 0)
+      : above
+  try {
+    return count(JSON.parse(payload ?? 'null'))
+  } catch {
+    // Not JSON, or nested too deep: a check prints it as it was sent.
+    return 0
+  }
 }
 
 /** The part of `waiting` that one read hands over beside `taken`: most urgent first, then oldest. A
