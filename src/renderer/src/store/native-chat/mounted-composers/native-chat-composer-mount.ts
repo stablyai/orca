@@ -29,9 +29,7 @@ function goOnWithDraft(scopeKey: string): (typed: string, erased: number) => voi
   // Backspace takes characters as they are seen, and stops at a picked file or mention.
   const lastNode = left.document?.content?.at(-1)?.content?.at(-1)
   const plainEnd = left.document ? (lastNode?.type === 'text' && lastNode.text) || '' : left.text
-  const characters = [
-    ...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(plainEnd)
-  ]
+  const characters = [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(plainEnd)]
   return (typed, erased) => {
     // Anything else that changed the draft since then keeps it.
     if (readNativeChatComposerDraft(scopeKey).text !== text) {
