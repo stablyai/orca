@@ -64,11 +64,17 @@ export function registerLazyRuntimeEnvironmentHandlers(
   registerPairedRuntimeBrowserNextTabPlacement(async (environmentId) => {
     const { prepareRuntimeEnvironmentBrowserPlacement } =
       await import('../../runtime/environments/browser-hosting/runtime-environment-browser-placement')
+    const enabled = store.getSettings().browserClientHostedRemoteEnabled !== false
     return prepareRuntimeEnvironmentBrowserPlacement(getUserDataPath(), {
       selector: environmentId,
       preference: 'auto',
-      enabled: store.getSettings().browserClientHostedRemoteEnabled !== false,
+      enabled,
       requireStatus: true
+    }).catch((error) => {
+      if (!enabled) {
+        return { kind: 'server' }
+      }
+      throw error
     })
   })
 
