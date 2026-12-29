@@ -20,6 +20,10 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { RuntimeMobileTerminalCommands } from '../../terminal/launch/mobile-terminal-startup'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import {
+  verifyCheckoutIdentity,
+  type ExpectedCheckoutIdentity
+} from '../../orchestration/workers/checkout-identity'
 import { WslHostWindowsOnlyAgentError } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 
 export type AgentSessionResumeRefusal =
@@ -71,6 +75,8 @@ export class WorkspaceAgentSessionResume {
       launchConfig?: SleepingAgentLaunchConfig | null
       /** Explicit launch model/effort to apply on resume (e.g. worker follow-up). */
       launchPreferences?: AgentLaunchPreferences
+      /** Refuse before spawning if the resolved checkout no longer matches this durable identity. */
+      expectedCheckout?: ExpectedCheckoutIdentity
       signal?: AbortSignal
     }
   ): Promise<AgentSessionResumeResult> {
@@ -121,6 +127,7 @@ export class WorkspaceAgentSessionResume {
       mutationId: string
       launchConfig?: SleepingAgentLaunchConfig | null
       launchPreferences?: AgentLaunchPreferences
+      expectedCheckout?: ExpectedCheckoutIdentity
       signal?: AbortSignal
     },
     create: {
@@ -146,6 +153,16 @@ export class WorkspaceAgentSessionResume {
     }
     // Provider session ids name transcripts only on their reporting execution host.
     if (getConnectionExecutionHostId(workspace.connectionId) !== request.captureHostId) {
+      return refuse('no_resume_command')
+    }
+    if (
+      request.expectedCheckout &&
+      verifyCheckoutIdentity({
+        recordedInstanceId: request.expectedCheckout.recordedInstanceId,
+        recordedCreatedAt: request.expectedCheckout.recordedCreatedAt,
+        workspace
+      }) !== 'exact'
+    ) {
       return refuse('no_resume_command')
     }
     // Retries reconcile this request's pane instead of spawning another.
@@ -213,6 +230,7 @@ export class WorkspaceAgentSessionResume {
       spawnIntent: 'user-resume',
       identity: create.identity,
       createMutation: { clientIdentity: 'agent-session-resume', id: request.mutationId },
+      ...(request.expectedCheckout ? { expectedCheckout: request.expectedCheckout } : {}),
       onPtySpawnDispatched: create.onPtySpawnDispatched,
       onPtyCreated: create.onPtyCreated,
       signal: request.signal

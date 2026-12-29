@@ -146,7 +146,7 @@ export async function readFederatedWorkerArchiveOnly(args: {
   let remote: { runtimeEpoch: string; output: OrchestrationWorkerReadResult }
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callOrchestrationWorkerServer returns the federationReadArchive response shape.
-    remote = (await args.runtime.callOrchestrationWorkerServer(
+    remote = (await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
       args.server.environmentId,
       'orchestration.federationReadArchive',
       {

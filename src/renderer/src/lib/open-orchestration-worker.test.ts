@@ -469,7 +469,8 @@ describe('openOrchestrationWorker read-only archive guard (#88729)', () => {
           kind: 'chat',
           sessionId: 'sess-live-paired-chat',
           worktreeId: 'repo::/remote/skewed-chat'
-        }
+        },
+        worktreeInstanceId: 'inst-exec-original'
       })
     activateStructuredMock.mockResolvedValue(true)
 
@@ -502,6 +503,8 @@ describe('openOrchestrationWorker read-only archive guard (#88729)', () => {
       expect.anything()
     )
     expect(activateStructuredMock).toHaveBeenCalledTimes(1)
+    const remoteCallArgs = activateStructuredMock.mock.calls[0]?.[1]
+    expect(remoteCallArgs?.deps?.reveal).toBeTypeOf('function')
     expect(previews).toHaveLength(0)
   })
 

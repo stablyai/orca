@@ -9,6 +9,10 @@ import { ORCHESTRATION_FEDERATION_CONTROL_METHODS } from '../../../../orchestrat
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { STRUCTURED_AGENT_SESSION_REVEAL_METHODS } from '../../structured-sessions/conversation/structured-agent-session-reveal'
 import { createWorkerReleaseFixture } from '../../orchestration/worker/release/worker-release.test-fixture'
+import { WorkspaceAgentSessionResume } from '../../../../session-lifecycle/projection/resume-agent-session-in-workspace'
+import { AgentSessionResumeClaims } from '../../../../session-lifecycle/projection/agent-session-resume-claims'
+import { openClosedWorkerTerminal } from '../../orchestration/worker/follow-up/closed-worker-terminal'
+import { OwnedMobileTerminals } from '../../../../terminal/launch/owned-mobile-terminals'
 
 const tempDirs: string[] = []
 const dbs: OrchestrationDb[] = []
@@ -117,44 +121,28 @@ describe('worker archive execution boundaries (#88729)', () => {
     ).toBe('inst-fed')
   })
 
-  it('serves v3 structured_journal archive via reader snapshot with zero main-thread SQLite SELECTs', async () => {
+  it('serves v3 remote attachment structured_journal archive via reader snapshot with zero main-thread SQLite SELECTs', async () => {
     const f = createWorkerReleaseFixture()
     const { db, path } = openFileDb()
     f.db.close()
     f.db = db
     vi.spyOn(f.runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
 
+    const handle = 'structworker_v3_attach'
+    const sessionId = 'sess-att-v3'
     db.db
       .prepare(
-        `INSERT INTO peer_mail_conversations (conversation_id, role, peer_fingerprint)
-         VALUES ('conv-v3', 'peer', 'fp-v3-owner')`
+        `INSERT INTO remote_dispatch_attachments (
+          home_run_id, dispatch_id, task_id, home_peer_fingerprint, protocol_version,
+          runtime_epoch, capability_hash, pane_key, process_incarnation,
+          state, stage, worktree_id, terminal_handle, setup_state, effects, residual_resources, depth
+        ) VALUES (
+          'home-v3', 'disp-v3', 'task-v3', 'fp-v3-owner', 1,
+          'epoch-v3', 'cap-v3', 'pane-v3', ?,
+          'succeeded', 'released', 'repo::/wt/v3', ?, 'not_applicable', '[]', '[]', 1
+        )`
       )
-      .run()
-    db.db.prepare(`INSERT INTO runs (id, objective) VALUES ('run-v3', 'v3 journal')`).run()
-    db.db
-      .prepare(
-        `INSERT INTO peer_runs (run_id, conversation_id, peer_fingerprint, home_run_id, home_label)
-         VALUES ('run-v3', 'conv-v3', 'fp-v3-owner', 'home-v3', 'Home Orca')`
-      )
-      .run()
-    db.db
-      .prepare(
-        `INSERT INTO tasks (id, run_id, task_title, display_name, spec, status)
-         VALUES ('task-v3', 'run-v3', 'v3 task', 'v3 task', 'spec', 'completed')`
-      )
-      .run()
-    db.db
-      .prepare(
-        `INSERT INTO dispatch_contexts (id, run_id, task_id, creator_orca_session_id, assignee_handle, status)
-         VALUES ('disp-v3', 'run-v3', 'task-v3', 'sess-home', 'struct-v3', 'completed')`
-      )
-      .run()
-    db.db
-      .prepare(
-        `INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, agent_terminal_handle, setup_state, effects, residual_resources, start_options)
-         VALUES ('disp-v3', 'succeeded', 'settled', 'repo::/wt/v3', 'struct-v3', 'not_applicable', '[]', '[]', '{}')`
-      )
-      .run()
+      .run(`structured:${sessionId}`, handle)
     db.db
       .prepare(
         `INSERT INTO worker_terminal_resources (
@@ -162,10 +150,10 @@ describe('worker archive execution boundaries (#88729)', () => {
           terminal_handle, pane_key, process_incarnation, host_scope, ownership_state, release_state
         ) VALUES (
           'res-v3', 'disp-v3', 'disp-v3', 'repo::/wt/v3', 'inst-v3',
-          'struct-v3', 'pane-v3', 'structured:sess-v3', '{"kind":"local","hostId":"local"}', 'released', 'released'
+          ?, 'pane-v3', ?, '{"kind":"local","hostId":"local"}', 'released', 'released'
         )`
       )
-      .run()
+      .run(handle, `structured:${sessionId}`)
     db.terminalArchives.storeWorkerTerminalArchive({
       dispatchId: 'disp-v3',
       resourceId: 'res-v3',
@@ -173,41 +161,54 @@ describe('worker archive execution boundaries (#88729)', () => {
       content: JSON.stringify({
         version: 3,
         agent: 'claude',
-        sessionId: 'sess-v3'
+        sessionId
       })
     })
 
     setStructuredAgentSessionHost(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test installs minimal structured host covering deletedChats and journal read.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test installs minimal structured host covering deletedChats, record lookup, and history read.
       {
+        history: async () => ({
+          ok: true,
+          page: {
+            items: [
+              {
+                itemId: 'item-1',
+                revision: 1,
+                sequence: 1,
+                observedAt: 1,
+                body: {
+                  kind: 'message',
+                  role: 'assistant',
+                  blocks: [{ type: 'text', text: 'v3 journal off main' }]
+                }
+              }
+            ],
+            hasOlder: false,
+            oldestCursor: null
+          }
+        }),
         deps: {
           store: {
             deletedChats: { hasSession: () => false },
-            getRecord: (id: string) =>
-              id === 'sess-v3'
+            getConversation: (id: string) =>
+              id === sessionId
                 ? {
-                    sessionId: 'sess-v3',
+                    sessionId,
                     provider: 'claude',
                     location: { executionHostId: 'local', workspaceId: 'repo::/wt/v3' },
                     clearedTo: undefined
                   }
                 : null,
-            getConversation: () => null,
-            getLineage: () => ({ rootSessionId: 'sess-v3', sessionIds: ['sess-v3'] })
-          },
-          journal: {
-            readPage: async () => ({
-              items: [
-                {
-                  id: 'item-1',
-                  kind: 'assistant_text',
-                  text: 'v3 journal off main',
-                  createdAt: 1
-                }
-              ],
-              nextCursor: null,
-              hasMore: false
-            })
+            listConversations: () => [
+              {
+                sessionId,
+                provider: 'claude',
+                location: { executionHostId: 'local', workspaceId: 'repo::/wt/v3' },
+                clearedTo: undefined
+              }
+            ],
+            getVisibleSessionTabIndex: () => new Map()
           }
         }
       } as never
@@ -229,18 +230,22 @@ describe('worker archive execution boundaries (#88729)', () => {
     const mainDispatchRead = vi.spyOn(db.dispatches, 'getDispatchContextById')
     const mainResourceRead = vi.spyOn(db.workerTerminals, 'getWorkerTerminalResourceByOwner')
     const mainArchiveRead = vi.spyOn(db.terminalArchives, 'getWorkerTerminalArchive')
+    const mainPrepare = vi.spyOn(db.db, 'prepare')
 
     const readArchive = ORCHESTRATION_FEDERATION_CONTROL_METHODS.find(
       (method) => method.name === 'orchestration.federationReadArchive'
     )!
-    await expect(
-      readArchive.handler(
-        { dispatchId: 'disp-v3' },
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only runtime and authenticatedCallerFingerprint.
-        { runtime: f.runtime, authenticatedCallerFingerprint: 'fp-v3-owner' } as never
-      )
-    ).rejects.toMatchObject({ code: 'archive_unavailable' })
+    const reply = await readArchive.handler(
+      { dispatchId: 'disp-v3' },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only runtime and authenticatedCallerFingerprint.
+      { runtime: f.runtime, authenticatedCallerFingerprint: 'fp-v3-owner' } as never
+    )
 
+    expect(reply).toMatchObject({
+      dispatchId: 'disp-v3',
+      output: { archived: true, source: 'transcript' }
+    })
+    expect(JSON.stringify(reply)).toContain('v3 journal off main')
     expect(readSpy).toHaveBeenCalledWith(db, 'federationArchiveReadSnapshot', {
       dispatchId: 'disp-v3',
       callerFingerprint: 'fp-v3-owner'
@@ -249,6 +254,7 @@ describe('worker archive execution boundaries (#88729)', () => {
     expect(mainDispatchRead).not.toHaveBeenCalled()
     expect(mainResourceRead).not.toHaveBeenCalled()
     expect(mainArchiveRead).not.toHaveBeenCalled()
+    expect(mainPrepare).not.toHaveBeenCalled()
   })
 
   it('refuses agentSession.reveal before publishing a tab when expectedWorktreeInstanceId mismatches', async () => {
@@ -307,5 +313,188 @@ describe('worker archive execution boundaries (#88729)', () => {
 
     expect(reply).toMatchObject({ ok: false })
     expect(publishTab).not.toHaveBeenCalled()
+  })
+
+  it('refuses closed-worker reopen when checkout swaps inside resolveLaunchScope and spawns on original instance', async () => {
+    const f = createWorkerReleaseFixture()
+    const { db } = openFileDb()
+    f.db.close()
+    f.db = db
+    const createdAt = '2026-12-28 12:00:00'
+    db.db.prepare(`INSERT INTO runs (id, objective) VALUES ('run-swap', 'Swap test')`).run()
+    db.db
+      .prepare(
+        `INSERT INTO tasks (id, run_id, task_title, display_name, spec, status)
+         VALUES ('task-swap', 'run-swap', 'Swap', 'Swap', 'spec', 'completed')`
+      )
+      .run()
+    db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, creator_orca_session_id, assignee_handle, status)
+         VALUES ('disp-swap', 'run-swap', 'task-swap', 'sess-home', 'term-swap', 'completed')`
+      )
+      .run()
+    db.db
+      .prepare(
+        `INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, agent_terminal_handle, setup_state, effects, residual_resources, start_options)
+         VALUES ('disp-swap', 'succeeded', 'settled', 'repo::/wt/swap', 'term-swap', 'not_applicable', '[]', '[]', '{}')`
+      )
+      .run()
+    db.db
+      .prepare(
+        `INSERT INTO worker_terminal_resources (
+          id, origin_dispatch_id, owner_dispatch_id, worktree_id, worktree_instance_id,
+          terminal_handle, pane_key, process_incarnation, host_scope, ownership_state, release_state,
+          created_at, resume_session
+        ) VALUES (
+          'res-swap', 'disp-swap', 'disp-swap', 'repo::/wt/swap', 'inst-original',
+          'term-swap', 'pane-swap', 'pty-swap:1', '{"kind":"local","hostId":"local"}', 'released', 'released',
+          ?, ?
+        )`
+      )
+      .run(
+        createdAt,
+        JSON.stringify({
+          agent: 'claude',
+          providerSession: { key: 'session_id', id: 'sess-swap-1' },
+          connectionId: null
+        })
+      )
+
+    let activeInstanceId = 'inst-original'
+    let swapOnResolve = true
+    const createTerminal = vi.fn().mockImplementation(async () => ({
+      tab: {
+        status: 'ready',
+        ptyId: 'pty-reopened-1',
+        terminal: 'term-reopened-orig',
+        parentTabId: 'tab-1',
+        leafId: '00000000-0000-4000-8000-000000000001'
+      }
+    }))
+    const resume = new WorkspaceAgentSessionResume({
+      claims: new AgentSessionResumeClaims({
+        reported: () => false,
+        watchExit: () => () => {}
+      }),
+      resolveLaunchScope: async () => {
+        if (swapOnResolve) {
+          activeInstanceId = 'inst-replacement'
+        }
+        return {
+          id: 'repo::/wt/swap',
+          path: '/wt/swap',
+          connectionId: null,
+          repo: null,
+          folderWorkspace: null,
+          instanceId: activeInstanceId,
+          createdAt: Date.parse('2026-12-28T12:00:00.250Z')
+        }
+      },
+      isLiveInAnotherPane: async () => false,
+      getSession: () => null,
+      isPaneOwnedRecord: () => true,
+      resolveResumeCommand: () => ({
+        command: 'claude --resume sess-swap-1',
+        env: {},
+        startupCommandDelivery: undefined,
+        launchConfig: undefined,
+        launchAgent: 'claude',
+        launchRuntime: undefined,
+        resumeProviderSession: { key: 'session_id', id: 'sess-swap-1' }
+      }),
+      claimSleepRecord: async () => true,
+      createTerminal
+    })
+
+    vi.spyOn(f.runtime.parts.records, 'getLiveTerminalPaneKey').mockReturnValue(null)
+    vi.spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockImplementation(
+      async () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checkout guard reads only id, instanceId, and createdAt.
+        ({
+          id: 'repo::/wt/swap',
+          instanceId: activeInstanceId,
+          createdAt: Date.parse('2026-12-28T12:00:00.250Z')
+        }) as never
+    )
+    const resumeSpy = vi
+      .spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace')
+      .mockImplementation((worktreeId, request) => resume.resume(worktreeId, request))
+
+    // Swap occurs inside resolveLaunchScope after both pre-reopen checks pass.
+    const refused = await openClosedWorkerTerminal(f.runtime, db, 'term-swap')
+    expect(refused).toBeNull()
+    expect(resumeSpy).toHaveBeenCalledTimes(1)
+    expect(createTerminal).not.toHaveBeenCalled()
+
+    // With the original instance still present, spawn proceeds and carries expectedCheckout.
+    activeInstanceId = 'inst-original'
+    swapOnResolve = false
+    const reopened = await openClosedWorkerTerminal(f.runtime, db, 'term-swap')
+    expect(reopened).toEqual({ kind: 'terminal', handle: 'term-reopened-orig' })
+    expect(createTerminal).toHaveBeenCalledTimes(1)
+    expect(createTerminal).toHaveBeenCalledWith(
+      'repo::/wt/swap',
+      expect.objectContaining({
+        expectedCheckout: {
+          recordedInstanceId: 'inst-original',
+          recordedCreatedAt: createdAt
+        }
+      })
+    )
+  })
+
+  it('refuses spawn at OwnedMobileTerminals boundary when checkout swaps before createTerminal', async () => {
+    const createTerminal = vi.fn()
+    const owned = new OwnedMobileTerminals(
+      {
+        resolveLaunchScope: async () => ({
+          id: 'repo::/wt/swap-owned',
+          path: '/wt/swap-owned',
+          connectionId: null,
+          repo: null,
+          folderWorkspace: null,
+          instanceId: 'inst-replacement',
+          createdAt: Date.parse('2026-12-28T12:00:00.250Z')
+        }),
+        createTerminal,
+        dedupeCreate: async (_id, _sel, _mut, _owner, fn) =>
+          fn('id:repo::/wt/swap-owned', undefined),
+        getLivePty: () => null,
+        registerPty: () => {
+          throw new Error('should not register')
+        },
+        paneOfPty: () => {
+          throw new Error('should not inspect pane')
+        },
+        getManualTitle: () => null,
+        getOrphanStopHost: () => {
+          throw new Error('should not stop')
+        }
+      },
+      {
+        mainStoresLayout: () => false,
+        getSnapshot: () => undefined,
+        storeSnapshot: (_id, snapshot) => snapshot,
+        publish: () => {
+          throw new Error('should not publish')
+        },
+        getWorkspaceSession: () => null
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before activation.
+      {} as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before saved tab update.
+      {} as never
+    )
+
+    await expect(
+      owned.create('repo::/wt/swap-owned', false, undefined, {
+        expectedCheckout: {
+          recordedInstanceId: 'inst-original',
+          recordedCreatedAt: '2026-12-28 12:00:00'
+        }
+      })
+    ).rejects.toThrow('checkout_identity_changed')
+    expect(createTerminal).not.toHaveBeenCalled()
   })
 })

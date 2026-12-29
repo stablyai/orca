@@ -127,24 +127,19 @@ function openStructuredChatWithFallback(args: {
   }
   const expectedInstanceId = args.expectedWorktreeInstanceId ?? undefined
   const baseDeps = args.signal ? { ...defaultDeps, ...sessionOpenDeps(args.signal) } : defaultDeps
-  const deps =
-    expectedInstanceId && args.openTarget.kind === 'local'
-      ? {
-          ...baseDeps,
-          ...feedback,
-          reveal: (target: {
-            worktreeId: string
-            sessionId: string
-            target?: RuntimeClientTarget
-          }) =>
-            revealStructuredSession({
-              ...target,
-              expectedWorktreeInstanceId: expectedInstanceId
-            })
-        }
-      : args.signal
-        ? { ...baseDeps, ...feedback }
-        : undefined
+  const deps = expectedInstanceId
+    ? {
+        ...baseDeps,
+        ...feedback,
+        reveal: (target: { worktreeId: string; sessionId: string; target?: RuntimeClientTarget }) =>
+          revealStructuredSession({
+            ...target,
+            expectedWorktreeInstanceId: expectedInstanceId
+          })
+      }
+    : args.signal
+      ? { ...baseDeps, ...feedback }
+      : undefined
   return activateAiVaultStructuredSession(
     { structuredSession: { workspaceId: args.workspaceId, sessionId: args.sessionId } },
     {
@@ -366,6 +361,7 @@ export async function openOrchestrationWorkerWithArchivePreview(args: {
       openTarget: target,
       retry: args.retry,
       fallback: () => openPreview(),
+      expectedWorktreeInstanceId: archivedPreview.worktreeInstanceId,
       signal
     })
   }

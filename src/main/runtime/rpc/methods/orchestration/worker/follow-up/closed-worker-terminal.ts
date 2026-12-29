@@ -71,7 +71,12 @@ export async function openClosedWorkerTerminal(
     runtime.parts.mobileTerminals,
     resource.worktree_id,
     session,
-    mutationId
+    mutationId,
+    undefined,
+    {
+      recordedInstanceId: resource.worktree_instance_id,
+      recordedCreatedAt: resource.created_at
+    }
   )
   uncertain.delete(resource.id)
   return reopened ? { kind: 'terminal', handle: reopened.handle } : null

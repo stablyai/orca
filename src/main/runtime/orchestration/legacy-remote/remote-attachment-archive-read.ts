@@ -1,6 +1,7 @@
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import type { WorkerTerminalArchiveRow } from '../terminal-authority/release/worker-terminal-ownership'
 import type { WorkerObservationRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
+import type { StructuredWorkerIdentity } from '../terminal-authority/structured-sessions/structured-worker-identity'
 import { readArchivedWorkerOutput } from '../../rpc/methods/orchestration/worker/output/worker-archive-read'
 import { OrchestrationError } from '../orchestration-error'
 
@@ -12,6 +13,7 @@ export async function readRemoteAttachmentArchive(args: {
   limit?: number
   liveness?: 'live' | 'unverifiable' | 'exited'
   prefetchedArchive?: WorkerTerminalArchiveRow | null
+  prefetchedStructuredIdentity?: StructuredWorkerIdentity | null
 }) {
   const db = args.runtime.parts.orchestration.getOrchestrationDb()
   const archive =
@@ -34,7 +36,10 @@ export async function readRemoteAttachmentArchive(args: {
     cursor: args.cursor,
     limit: args.limit,
     liveness: args.liveness,
-    prefetchedArchive: archive
+    prefetchedArchive: archive,
+    ...(args.prefetchedStructuredIdentity !== undefined
+      ? { prefetchedStructuredIdentity: args.prefetchedStructuredIdentity }
+      : {})
   })
 }
 

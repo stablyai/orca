@@ -226,7 +226,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           cursor: params.cursor,
           limit: params.limit,
           liveness: snapshot.attachment.stage === 'released' ? 'exited' : 'unverifiable',
-          prefetchedArchive: snapshot.archive
+          prefetchedArchive: snapshot.archive,
+          prefetchedStructuredIdentity: snapshot.structuredIdentity
         })
         if (!output || output.archived !== true) {
           throw new OrchestrationError(

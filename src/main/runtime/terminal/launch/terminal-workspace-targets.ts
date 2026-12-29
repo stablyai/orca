@@ -143,7 +143,9 @@ export class TerminalWorkspaceTargets {
         path: worktree.taskFolderRoot ?? worktree.path,
         connectionId: host.connectionId,
         repo,
-        folderWorkspace: null
+        folderWorkspace: null,
+        ...(worktree.instanceId !== undefined ? { instanceId: worktree.instanceId } : {}),
+        ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {})
       },
       managedWorktree: worktree
     }

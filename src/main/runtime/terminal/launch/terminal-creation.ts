@@ -30,6 +30,7 @@ import {
   resolveTerminalCreateScope,
   type TerminalWorkspaceCreationEvidence
 } from './terminal-workspace-launch-target'
+import { verifyCheckoutIdentity } from '../../orchestration/workers/checkout-identity'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operation'
@@ -69,6 +70,16 @@ export class TerminalCreation {
         opts,
         evidence
       )
+      if (
+        opts.expectedCheckout &&
+        verifyCheckoutIdentity({
+          recordedInstanceId: opts.expectedCheckout.recordedInstanceId,
+          recordedCreatedAt: opts.expectedCheckout.recordedCreatedAt,
+          workspace
+        }) !== 'exact'
+      ) {
+        throw new Error('checkout_identity_changed')
+      }
       const agentOpts = await this.starts.launches.resolveCreateOptions(workspace, {
         ...opts,
         cwd: floatingCreateCwd(this.host.getStore(), workspace, opts.cwd)

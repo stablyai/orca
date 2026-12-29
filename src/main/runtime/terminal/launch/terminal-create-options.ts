@@ -18,6 +18,7 @@ import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/ru
 import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { ColorDevice } from '../view/terminal-view-attribute-store'
+import type { ExpectedCheckoutIdentity } from '../../orchestration/workers/checkout-identity'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 
 export type TerminalCreateOptions = {
@@ -111,6 +112,8 @@ export type TerminalCreateOptions = {
   reopensPane?: true
   /** Refuse, rather than attach, when `tabId`/`leafId` name a pane whose PTY is already live. */
   requireFreshPane?: boolean
+  /** Refuse before spawning if the resolved checkout no longer matches this durable identity. */
+  expectedCheckout?: ExpectedCheckoutIdentity
   sessionId?: string
   isNewSession?: boolean
   historySeed?: PtyHistorySeed

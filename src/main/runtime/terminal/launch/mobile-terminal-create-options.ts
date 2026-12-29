@@ -9,6 +9,7 @@ import type { RuntimeTerminalPresentation } from '#shared/terminal/runtime/runti
 import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import type { AgentLaunchRuntime } from '#shared/agent-launch/startup/agent-launch-runtime'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
+import type { ExpectedCheckoutIdentity } from '../../orchestration/workers/checkout-identity'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 
 /** A paired client's terminal create request. */
@@ -72,6 +73,8 @@ export type OwnedMobileTerminalCreateOptions = {
   resumesSleepingRecord?: true
   reopensPane?: true
   historySeed?: PtyHistorySeed
+  /** Refuse before spawning if the resolved checkout no longer matches this durable identity. */
+  expectedCheckout?: ExpectedCheckoutIdentity
   manualStart?: Pick<TerminalCreateOptions, 'assertManualResume' | 'onPtySpawnCommitted'>
   /** See TerminalCreateOptions; a create that throws before it proves nothing spawned. */
   onPtySpawnDispatched?: () => void

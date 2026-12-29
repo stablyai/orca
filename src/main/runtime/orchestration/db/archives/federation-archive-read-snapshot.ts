@@ -27,6 +27,7 @@ export type FederationArchiveReadSnapshot =
       attachment: RemoteDispatchAttachmentRow
       archive: WorkerTerminalArchiveRow | null
       candidateSessionIds: string[]
+      structuredIdentity: StructuredWorkerIdentity | null
     }
   | {
       kind: 'peer_dispatch'
@@ -178,17 +179,32 @@ export function readFederationArchiveSnapshot(
     )
     .get(args.dispatchId) as RemoteDispatchAttachmentRow | undefined
   if (attachment && attachment.home_peer_fingerprint === args.callerFingerprint) {
+    const resourceRow = db
+      .prepare(
+        `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}
+           FROM worker_terminal_resources
+          WHERE owner_dispatch_id = ?`
+      )
+      .get(args.dispatchId)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column list matches WorkerTerminalResourceRow.
+    const resource = (resourceRow as WorkerTerminalResourceRow | undefined) ?? null
     const candidates = new Set<string>()
     addCandidate(candidates, chatAssigneeSessionId(attachment.terminal_handle))
     addCandidate(
       candidates,
       sessionIdFromStructuredWorkerIncarnation(attachment.process_incarnation)
     )
+    addCandidate(candidates, chatAssigneeSessionId(resource?.terminal_handle))
+    addCandidate(
+      candidates,
+      sessionIdFromStructuredWorkerIncarnation(resource?.process_incarnation)
+    )
     return {
       kind: 'attachment',
       attachment,
       archive: readArchiveRow(db, args.dispatchId),
-      candidateSessionIds: [...candidates]
+      candidateSessionIds: [...candidates],
+      structuredIdentity: readStructuredIdentityForHandle(db, attachment.terminal_handle, resource)
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column list matches DispatchContextRow.

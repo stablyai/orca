@@ -2,6 +2,11 @@ import { orchestrationTimestampToMs } from '../../rpc/methods/orchestration/work
 
 export type CheckoutIdentityVerdict = 'exact' | 'replaced' | 'gone' | 'ambiguous'
 
+export type ExpectedCheckoutIdentity = {
+  recordedInstanceId?: string | null
+  recordedCreatedAt?: string | null
+}
+
 const SQLITE_SECOND_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
 
 /**
