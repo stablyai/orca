@@ -1,3 +1,4 @@
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { TerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
@@ -122,6 +123,7 @@ export type RuntimePtySpawnState = {
   pendingRegistrationPtyId: string | null
   pendingRegistrationClaim?: PtyRegistrationClaim
   provedSnapshotSeq: number | undefined
+  earlyOutput: EarlyAttachOutput | undefined
   preparedProvisionalExecutionContext: boolean
   releaseWorktreeSpawn: (() => void) | undefined
   reportPtySpawnCommitted: () => void
@@ -275,6 +277,7 @@ export function createRuntimePtySpawnState(
     rejectedRegistrationCandidate: null,
     pendingRegistrationPtyId: null,
     provedSnapshotSeq: undefined,
+    earlyOutput: undefined,
     preparedProvisionalExecutionContext: false,
     releaseWorktreeSpawn: undefined,
     reportPtySpawnCommitted: () => {},

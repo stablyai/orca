@@ -165,6 +165,8 @@ function startDetached(command: string, args: readonly string[], options: SpawnO
 }
 
 export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
+  // An unwritable log must not end the CLI and orphan the server it runs.
+  process.stderr.on('error', () => undefined)
   // Install the PID 1 reaper before spawning so orphaned descendants are collected.
   reexecThisServeUnderInitReaper()
   noteServeSupervisorStart()

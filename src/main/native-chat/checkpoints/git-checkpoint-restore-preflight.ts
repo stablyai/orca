@@ -22,6 +22,7 @@ import type { ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
 import { isLocalLinkedWorktree, resolveCheckpointCommit } from './git-checkpoint-repo-probe'
 import {
   listCheckpointGitlinkPaths,
+  listCheckpointSubmodulePaths,
   listPopulatedSubmodules
 } from './git-checkpoint-restore-inspect'
 import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
@@ -283,6 +284,7 @@ export async function preflightSubmoduleCheckpoints(
   ])
   const allSubmodules = new Set([...submodules, ...expectedGitlinks])
   const submodulesToRestore: { cwd: string; required: boolean; commitOid: string }[] = []
+  let checkpointSubmodules: Promise<Set<string> | null> | undefined
   for (const subCwd of allSubmodules) {
     if (wslDistro && subCwd.startsWith('/') && !isSafeWslHostPosixPath(subCwd)) {
       throw new Error(`Cannot restore checkpoint: unsafe WSL submodule path "${subCwd}".`)
@@ -293,6 +295,11 @@ export async function preflightSubmoduleCheckpoints(
       checkpointRef
     ).catch(() => null)
     if (required && !subCommitOid) {
+      // Capture takes a checkpoint inside submodules only, so any other nested repository has none.
+      checkpointSubmodules ??= listCheckpointSubmodulePaths(target, commitOid)
+      if ((await checkpointSubmodules)?.has(subCwd) === false) {
+        continue
+      }
       throw new Error(`Missing submodule checkpoint ref for ${subCwd}`)
     }
     // Nested worktrees share the superproject's refs, so this is its checkpoint, not theirs.
