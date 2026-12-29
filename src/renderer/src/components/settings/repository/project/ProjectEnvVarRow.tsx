@@ -1,4 +1,5 @@
 import { Check, Pencil, Trash2, X } from 'lucide-react'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { Button } from '../../../ui/button'
@@ -35,11 +36,12 @@ export function ProjectEnvVarRow({
   const t = useTranslate()
   const isEditing = editingValue !== undefined
   const startEdit = (): void => onStartEdit(envKey, value)
-  const saveEdit = (): void => {
+  const saveEdit = async (): Promise<void> => {
     if (isEditing) {
-      void onSaveEdit(envKey, editingValue)
+      await onSaveEdit(envKey, editingValue)
     }
   }
+  useSaveBeforeWindowClose(editingValue, saveEdit)
   const isMultilineEdit = isEditing && /[\r\n]/.test(value)
   const editorProps = {
     value: editingValue,
@@ -49,14 +51,14 @@ export function ProjectEnvVarRow({
     onChange: (e: { target: { value: string } }) => onEditingValueChange(e.target.value),
     onBlur: () => {
       if (!isSaving) {
-        saveEdit()
+        void saveEdit()
       }
     },
     onKeyDown: (e: React.KeyboardEvent) => {
       if (isMultilineEdit ? isScreenSubmitShortcut(e) : e.key === 'Enter') {
         e.preventDefault()
         if (!isSaving) {
-          saveEdit()
+          void saveEdit()
         }
       } else if (e.key === 'Escape') {
         e.preventDefault()
@@ -105,7 +107,7 @@ export function ProjectEnvVarRow({
               disabled={isSaving}
               aria-label={t('common.save', 'Save')}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={saveEdit}
+              onClick={() => void saveEdit()}
             >
               <Check className="size-3.5" />
             </Button>

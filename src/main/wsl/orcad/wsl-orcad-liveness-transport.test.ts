@@ -45,6 +45,7 @@ import {
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
+import { readWslFoldersAbsent } from '../../ipc/wsl/wsl-move-new-host-folders'
 import { isWslDistroWitnessedRunning } from '../execution/wsl-running-witness'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
@@ -168,6 +169,20 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
     )
     expect(identity).toBeNull()
     expect(spawned).toEqual([])
+  })
+
+  it('never starts a distro for the move’s folder check once it stopped unreported', async () => {
+    const { target, spawned, createTransport } = wslStandIn(distro)
+    const paths = [tmpdir(), join(tmpdir(), `${distro}-gone`)]
+    // As in a user's Retry of the move, whose reads may start the distro.
+    const check = () =>
+      runAsWslUserAct(distro, () => readWslFoldersAbsent(target.id, distro, paths, createTransport))
+    expect(await check()).toEqual(new Set([paths[1]]))
+    expect(spawned).toHaveLength(1)
+    // `wsl --terminate` after the move's Git listings, with no note to Orca.
+    wsl.listed = []
+    await expect(check()).rejects.toThrow(WslDistroNotRunningError)
+    expect(spawned).toHaveLength(1)
   })
 
   it('re-proves running after a user act that failed across a terminate', async () => {

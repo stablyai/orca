@@ -36,6 +36,7 @@ import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion
 import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
+import { GitHubReferenceLinks } from '../../components/markdown/links/GitHubReferenceLinks'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
@@ -123,7 +124,9 @@ export function MobileTasksItemDetailPage({
         automaticallyAdjustKeyboardInsets
       >
         <DetailHeading item={item} />
-        <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
+        <GitHubReferenceLinks url={item.source.url}>
+          <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
+        </GitHubReferenceLinks>
       </ScrollView>
       {keyboard > 0 ? null : (
         <StartWorkspaceBar
@@ -229,8 +232,8 @@ function DetailNavBar({
               icon: Copy,
               onPress: () =>
                 item.provider === 'github'
-                  ? void model.copyTaskLink(copyKey, item.source.url)
-                  : void model.copyTextToClipboard(copyKey, item.source.url)
+                  ? void model.copyTaskLink(copyKey, item.source.url, item)
+                  : void model.copyTextToClipboard(copyKey, item.source.url, item)
             },
             {
               label: taskExternalOpenLabel(item, t),
@@ -259,10 +262,9 @@ function PageError(props: { model: ConnectionPresentationModel; item: Actionable
   const { model, item } = props
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  const error =
-    model.errorItemKey && model.errorItemKey !== taskItemIdentity(item)
-      ? model.streamNotice
-      : model.error
+  const error = model.itemErrors
+    ? (model.itemErrors.get(taskItemIdentity(item))?.message ?? model.streamNotice)
+    : model.error
   return isTasksGitHubUpdateRefusal(error) ? (
     <TasksGitHubUpdateNotice message={error} model={model} />
   ) : error ? (
