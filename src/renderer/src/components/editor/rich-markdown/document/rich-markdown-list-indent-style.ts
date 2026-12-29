@@ -16,8 +16,8 @@ type Item = {
   /** Worked out once: each level asks for the two above it. */
   sourceIndent?: string
 }
-/** Each line that moves with an item, next to that item. */
-type List = [line: number, item: Item][]
+/** Each line that moves with an item, next to that item. A wrapped line stays in its paragraph at any indent. */
+type List = [line: number, item: Item, isWrapped: boolean][]
 
 function columnAfter(space: string, start = 0): number {
   let column = start
@@ -46,6 +46,7 @@ function findLists(lines: readonly string[]): List[] {
     if (!inFence && (marker || afterBlankLine)) {
       open = open.filter((item) => item.contentColumn <= column)
     }
+    const mayWrap = !inFence && !marker && !afterBlankLine
     afterBlankLine = false
     const parent = open.at(-1)
     // Four spaces outside a list make code, and a fence in it opens nothing.
@@ -73,7 +74,7 @@ function findLists(lines: readonly string[]): List[] {
     }
     const item = open.at(-1)
     if (item && (marker || inFence || column >= item.contentColumn)) {
-      lists.at(-1)!.push([line, item])
+      lists.at(-1)!.push([line, item, mayWrap && !fences.insideFence])
     }
   }
   return lists
@@ -98,6 +99,17 @@ function sourceIndent(item: Item, indents: ReadonlyMap<number, string>): string 
  *  text: GitHub reads a line that is too shallow as outside its item, and an item that is too deep as text. */
 export function nestsListsLikeEdit(merged: string, edited: string): boolean {
   const [lines, editedLines] = [merged, edited].map((text) => findLists(text.split('\n')).flat())
+  // A table or rule right below text looks wrapped, but not in the edit: the serializer puts a blank line above it.
+  return (
+    nestAlike(lines, editedLines) || nestAlike(withoutWrapped(lines), withoutWrapped(editedLines))
+  )
+}
+
+function withoutWrapped(lines: List): List {
+  return lines.filter(([, , isWrapped]) => !isWrapped)
+}
+
+function nestAlike(lines: List, editedLines: List): boolean {
   return (
     lines.length === editedLines.length &&
     lines.every(([, { column, depth, parent }], index) => {

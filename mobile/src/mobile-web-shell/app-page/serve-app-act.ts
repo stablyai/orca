@@ -13,7 +13,11 @@ import type { HostStackRouteTarget } from '../../navigation/host-stack-navigatio
 import { recordHomeTab } from '../../navigation/restore/launch-place-session'
 import { extractPairingCodeFromUrl } from '../../pairing/pairing'
 import type { RpcClientContextValue } from '../../transport/connection/rpc-client-context-contract'
-import { appActParamsSchema, type BridgeAppActResult } from '../bridge/app-page/bridge-app-page'
+import {
+  appActParamsSchema,
+  type BridgeAppActResult,
+  type BridgeAppComputer
+} from '../bridge/app-page/bridge-app-page'
 import { processDeviceStore } from '../../device-store/device-store'
 import { serveDeviceStoreVerb } from '../native-capabilities/device-store-verb-server'
 import { isSpeechAction, serveSpeechAct } from './serve-speech-act'
@@ -25,7 +29,8 @@ export async function serveAppAct(
   app: {
     connections: RpcClientContextValue
     queryClient: QueryClient
-    rereadComputers: () => Promise<void>
+    /** The list as it is now; null when it could not be read. */
+    rereadComputers: () => Promise<BridgeAppComputer[] | null>
     /** Asks the user before pairing: a page must never pair this phone by itself. */
     openPairing: (code: string) => void
     /** Paired, and one a person sees; a page acts on no other. */
@@ -70,6 +75,9 @@ export async function serveAppAct(
     case 'renew-computer':
       return { done: await app.renewComputer(act.hostId) }
     case 'read-stored-rows':
+      if (act.keys.length === 0) {
+        return { done: true, value: { values: [], deferred: [] } }
+      }
       return {
         done: true,
         value: await serveDeviceStoreVerb(processDeviceStore(), act.hostId, {
@@ -79,8 +87,7 @@ export async function serveAppAct(
         })
       }
     case 'reread-computers':
-      await app.rereadComputers()
-      return { done: true }
+      return { done: true, value: await app.rereadComputers() }
     case 'pair-with-code':
       app.openPairing(extractPairingCodeFromUrl(act.code) ?? act.code)
       return { done: true }
@@ -136,7 +143,7 @@ export async function serveAppAct(
       } else {
         crashNativeCode?.()
       }
-      return { done: true }
+      return { done: act.part === 'app' || crashNativeCode !== null }
     case 'dismiss-update':
       appUpdateChecker.dismiss(act.version)
       return { done: true }
