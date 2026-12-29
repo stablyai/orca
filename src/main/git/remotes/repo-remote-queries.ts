@@ -4,7 +4,8 @@ import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
 import {
   buildHostedRemoteCommitUrl,
   buildHostedRemoteFileUrl,
-  parseHostedRemote
+  parseHostedRemote,
+  type HostedRemote
 } from './hosted-remote-url'
 import { getRemoteFileTarget } from './repo-remote-file-target'
 import {
@@ -15,11 +16,15 @@ import {
 } from '../refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
-import { listCachedRemoteNames } from './remote-name-listing'
 import { readRemoteUrl } from './remote-url-read-cache'
+import { readCachedRemoteVerbose } from './remote-verbose-cache'
 import { resolveFileRepository } from '../source-control/file-repository'
 import { gitReportedPath } from '../source-control/git-pathspec'
 import { readTrackedLetterCase } from '../source-control/tracked-letter-case'
+import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
+
+/** Origin is the fallback, so a slow history walk must not hold the click. */
+const COMMIT_REMOTE_LOOKUP_TIMEOUT_MS = 1_000
 
 export async function getRemoteUrl(path: string): Promise<string | null> {
   try {
@@ -187,17 +192,27 @@ export async function getRemoteFileUrl(
   )
 }
 
+/** GitHub opens a commit from anywhere in the fork network, so origin suffices unless another host is configured. */
+async function originOpensEveryCommit(repoPath: string, origin: HostedRemote): Promise<boolean> {
+  const remotes = parseGitRemoteFetchUrls(await readCachedRemoteVerbose(repoPath).catch(() => ''))
+  return [...remotes].every(
+    ([name, url]) =>
+      name === 'origin' ||
+      (origin.provider === 'github' && parseHostedRemote(url)?.host === origin.host)
+  )
+}
+
 export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
   const originUrl = await getRemoteUrl(repoPath)
   const origin =
     originUrl === null
       ? null
       : (parseHostedRemote(originUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, originUrl)))
+  if (origin && (await originOpensEveryCommit(repoPath, origin))) {
+    return buildHostedRemoteCommitUrl(origin, sha)
+  }
   // A fork's origin can lag the remote that actually published this commit.
-  const remotes = origin ? await listCachedRemoteNames(repoPath) : null
-  const remote =
-    remotes?.length === 1
-      ? origin
-      : ((await getRemoteFileTarget(repoPath, {}, sha))?.remote ?? origin)
-  return buildHostedRemoteCommitUrl(remote, sha)
+  const timeoutMs = origin ? COMMIT_REMOTE_LOOKUP_TIMEOUT_MS : undefined
+  const published = await getRemoteFileTarget(repoPath, {}, sha, timeoutMs)
+  return buildHostedRemoteCommitUrl(published?.remote ?? origin, sha)
 }

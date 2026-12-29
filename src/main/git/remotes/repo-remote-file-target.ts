@@ -35,9 +35,10 @@ type Upstream = { remote: string; source: string; trackingRef: string }
 export async function getRemoteFileTarget(
   repoPath: string,
   options: LocalGitExecOptions,
-  commit?: string
+  commit?: string,
+  timeoutMs = REMOTE_FILE_TARGET_TIMEOUT_MS
 ): Promise<RemoteFileTarget | null> {
-  const git = createDeadlineGit(repoPath, options, REMOTE_FILE_TARGET_TIMEOUT_MS)
+  const git = createDeadlineGit(repoPath, options, timeoutMs)
   let fallback: RemoteFileTarget | null = null
   try {
     const urls = parseGitRemoteFetchUrls(await git.run(['remote', '-v']))
