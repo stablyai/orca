@@ -179,4 +179,21 @@ describe('Orca worker origin and task title', () => {
     expect((await parseCodebuddySessionFile(untitled))?.title).toBe(TASK_TITLE)
     expect((await parseCodebuddySessionFile(titled))?.title).toBe('Generated')
   })
+
+  it('does not count CodeBuddy message records without a user or assistant role', async () => {
+    const file = await writeSessionFile(
+      join(root, 'codebuddy-roles.jsonl'),
+      [
+        { type: 'message', sessionId: 'cb-roles', role: 'system', content: 'system prompt' },
+        { type: 'message', sessionId: 'cb-roles', role: 'user', content: 'hello' },
+        { type: 'message', sessionId: 'cb-roles', role: 'tool', content: 'tool result' },
+        { type: 'message', sessionId: 'cb-roles', content: 'missing role' },
+        { type: 'message', sessionId: 'cb-roles', role: 'assistant', content: 'hi there' }
+      ]
+        .map((row) => JSON.stringify(row))
+        .join('\n')
+    )
+    const session = await parseCodebuddySessionFile(file)
+    expect(session?.messageCount).toBe(2)
+  })
 })
