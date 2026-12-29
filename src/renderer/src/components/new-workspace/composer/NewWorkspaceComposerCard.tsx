@@ -48,11 +48,12 @@ const SetProjectLocationDialog = lazyWithRetry(
 
 function allowsRunTargetPicker({
   projectLocked,
+  noProjectRunOn,
   startPage
 }: NewWorkspaceComposerCardProps): boolean {
   return (
     projectLocked !== true &&
-    startPage?.noProject?.selected !== true &&
+    (startPage?.noProject?.selected !== true || Boolean(noProjectRunOn)) &&
     startPage?.showsHost !== false
   )
 }
@@ -189,7 +190,9 @@ export default function NewWorkspaceComposerCard(
       void loadSetProjectLocationDialog().catch(() => {})
     }
   }, [hasSetLocationOption])
+  const { noProjectRunOn } = props
   const shouldShowRunTargetPicker =
+    Boolean(noProjectRunOn) ||
     ephemeralVmRecipes.length > 0 ||
     projectHostSetupOptions.some(
       (option) => option.kind === 'ready' || option.kind === 'needs-setup'
@@ -306,8 +309,17 @@ export default function NewWorkspaceComposerCard(
       handleOpenRemoteHostDialog={handleRemoteHostModeChange}
       focusNameInput={focusNameInput}
       shouldShowRunTargetPicker={shouldShowRunTargetPicker && allowsRunTargetPicker(props)}
+      {...(noProjectRunOn && {
+        projectHostSetupOptions: noProjectRunOn.options,
+        selectedProjectHostSetupId: noProjectRunOn.hostId,
+        selectedRepoExecutionHostId: noProjectRunOn.hostId,
+        ephemeralVmRecipes: EMPTY_EPHEMERAL_VM_RECIPES,
+        selectedEphemeralVmRecipeId: null,
+        onEphemeralVmRecipeChange: undefined
+      })}
       handleProjectHostSetupChange={(setupId) => {
-        onProjectHostSetupChange?.(setupId)
+        const change = noProjectRunOn ? noProjectRunOn.onChange : onProjectHostSetupChange
+        change?.(setupId)
         if (startPage) {
           focusNameInput()
         }

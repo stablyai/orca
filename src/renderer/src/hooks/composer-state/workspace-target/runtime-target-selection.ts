@@ -48,6 +48,7 @@ export function useComposerRuntimeTargetSelection(
   } = groups.composerTargetStore
   const {
     pendingInitialWorkspaceTarget,
+    skipDefaultRepo,
     requestedRepoId,
     selectedProjectGroup,
     selectedProjectHostSetupOverrideId,
@@ -110,7 +111,7 @@ export function useComposerRuntimeTargetSelection(
   const selectedWorkspaceTarget = useMemo(
     () =>
       resolveWorkspaceCreationTarget({
-        eligibleRepos,
+        eligibleRepos: skipDefaultRepo ? [] : eligibleRepos,
         projects,
         projectHostSetups,
         draftRepoId: requestedRepoId,
@@ -131,6 +132,7 @@ export function useComposerRuntimeTargetSelection(
       defaultWorktreeHostId,
       eligibleRepos,
       pendingInitialWorkspaceTarget,
+      skipDefaultRepo,
       projectHostSetups,
       projects,
       requestedRepoId,
@@ -140,10 +142,11 @@ export function useComposerRuntimeTargetSelection(
     ]
   )
 
-  const resolvedRepoId =
-    !isProjectGroupTarget &&
-    pendingInitialWorkspaceTarget &&
-    selectedWorkspaceTarget.status === 'ready'
+  const resolvedRepoId = skipDefaultRepo
+    ? ''
+    : !isProjectGroupTarget &&
+        pendingInitialWorkspaceTarget &&
+        selectedWorkspaceTarget.status === 'ready'
       ? selectedWorkspaceTarget.target.repoId
       : requestedRepoId
 

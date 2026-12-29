@@ -1,3 +1,4 @@
+import type { ComposerHostPairing } from '@/lib/workspace/creation/composer-host-pairing'
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
@@ -5,7 +6,6 @@ import type { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { type ChatOpenIntent, watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
-import { projectlessThreadHostId } from '@/components/sidebar/threads/projectless-thread-host'
 import { translate } from '@/i18n/i18n'
 import { imageSendAttachments } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
@@ -76,6 +76,7 @@ function lastUsedWorkspace(
 /** Opens the thread, or starts it in the background once the user left the page for something else. */
 async function openThread(
   place: Parameters<typeof startThread>[0],
+  projectlessHostId: ExecutionHostId | null,
   isCancelled: () => boolean,
   isInFront: () => boolean,
   onClose: (outcome: ComposerSubmitOutcome) => void,
@@ -92,7 +93,7 @@ async function openThread(
   const launch: typeof options = {
     ...options,
     // Leaving for a workspace elsewhere must not move the thread there.
-    ...(place ? {} : { projectlessHostId: projectlessThreadHostId(useAppStore.getState()) }),
+    ...(!place && projectlessHostId ? { projectlessHostId } : {}),
     onOpening: putAway,
     onStarted: (arrived) => {
       sent.arrived = arrived
@@ -136,6 +137,9 @@ export type StartPagePlacementArgs = {
   enabled: boolean
   /** The thread belongs to no project, so there is no place to choose. */
   projectless: boolean
+  /** Where such a thread runs. */
+  projectlessHostId: ExecutionHostId | null
+  projectlessPairing?: ComposerHostPairing
   cardProps: ComposerCardProps
   startsWorkspace: boolean
   /** Something is written for the place shown. */
@@ -170,7 +174,17 @@ async function whileStarting(
 
 /** Where the start page opens: a thread that has a place already, or a new workspace. */
 export function useStartPagePlacement(args: StartPagePlacementArgs) {
-  const { enabled, projectless, cardProps, startsWorkspace, started, prompt, promptImages } = args
+  const {
+    enabled,
+    projectless,
+    projectlessHostId,
+    projectlessPairing,
+    cardProps,
+    startsWorkspace,
+    started,
+    prompt,
+    promptImages
+  } = args
   const { agent, choice, terminalCommand, readPickerInputs, onClose, isCancelled } = args
   const { isInFront = ALWAYS_IN_FRONT } = args
   const { repoId, selectedRepoExecutionHostId: hostId, projectOptions } = cardProps
@@ -240,12 +254,13 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
 
   const start = useCallback(async (): Promise<void> => {
     const place = workspace && hostId ? { id: workspace.id, hostId } : null
-    if ((!place && !projectless) || starting) {
+    if (starting || (projectless ? !projectlessHostId : !place)) {
       return
     }
     await whileStarting(setStarting, () =>
-      openThread(place, isCancelled, isInFront, onClose, {
+      openThread(place, projectlessHostId, isCancelled, isInFront, onClose, {
         agent,
+        ...(projectless && { projectlessPairing }),
         ...(agent === null && terminalCommand ? { terminalCommand } : {}),
         launch: {
           ...(agent && prompt.trim()
@@ -272,6 +287,8 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     workspace,
     hostId,
     projectless,
+    projectlessHostId,
+    projectlessPairing,
     starting,
     isCancelled,
     isInFront,

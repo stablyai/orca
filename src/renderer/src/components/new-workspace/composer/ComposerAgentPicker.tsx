@@ -9,6 +9,7 @@ import {
   type AgentPickerChoice
 } from '@/components/agent/agent-picker-search-rows'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import { useAgentPickerDraftScope } from '@/components/agent/agent-launch-picker-drafts'
 import { useTranslate } from '@/i18n/use-translate'
 import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
@@ -67,6 +68,7 @@ export function ComposerAgentPicker({
     'inline' | 'stepEffortRef'
   >): React.JSX.Element {
   const t = useTranslate()
+  const draftScope = useAgentPickerDraftScope(agentSurfaceRows?.contextKey)
   const pendingAgents = React.useMemo(
     () =>
       listedAgentIds({
@@ -137,6 +139,7 @@ export function ComposerAgentPicker({
   const create = useLatestHandler(onCreate)
   const picker = (
     <AgentLaunchPicker
+      draftScope={draftScope}
       disabled={disabled}
       inline={inline}
       modelPicker={inline === 'chip'}
