@@ -1,7 +1,8 @@
 {
   "apps": 52450183185,
   "jobs": [
-    { "name": "names", "plan": "session", "order": ["names"] },
-    { "name": "install", "plan": "install", "order": ["main", "split"] }
+    { "name": "session-1", "plan": "session", "order": ["main", "split"] },
+    { "name": "session-2", "plan": "session", "order": ["split", "main"] },
+    { "name": "install", "plan": "install", "order": ["main", "split", "split", "main"] }
   ]
 }

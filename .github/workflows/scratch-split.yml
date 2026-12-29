@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache/CodeQL
-          mkdir -p ~/lab/slots ~/dl; cd ~/lab; cp "$GITHUB_WORKSPACE"/lab/split/* .
+          mkdir -p ~/lab/slots ~/dl; cd ~/lab; find "$GITHUB_WORKSPACE/lab/split" -maxdepth 1 -type f -exec cp {} . \;
           jq -r '.builds | to_entries[] | "\(.key) \(.value)"' run.json | while read -r K V; do
             gh run download -R "$GITHUB_REPOSITORY" "${V#*:}" -n "${V%:*}-$ARCH-$K" -D ~/dl; tar --zstd -xf ~/dl/slot.tar.zst -C slots; rm ~/dl/slot.tar.zst
           done

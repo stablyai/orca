@@ -61,7 +61,7 @@ jobs:
             mkdir -p "$OUT" "$LABHOME/run"; chmod 700 "$LABHOME/run"; cp ~/key ~/key.pub "$LABHOME/"
             timeout 2700 node desktop.mjs || red=1
             docker exec h1 bash -c 'cd /home/tester/.orca-remote && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > "$OUT/host.tgz" || true
-            pkill -9 -f "/pkg/$A/orca-ide"; sleep 3
+            pkill -9 -f "^/pkg/$A/orca-ide" || true; sleep 3
           done
           lscpu | grep 'Model name'; exit $red
       - if: always()

@@ -15,6 +15,7 @@ import {
   sshWorks,
   hostState,
   log,
+  rpc,
   policy,
   serveRelease,
   step
@@ -90,6 +91,15 @@ const looked = (name, f, o) =>
     o
   )
 const fatal = { fatal: true }
+/** The card says Connected before the server answers, so wait for an answer from a server that runs now. */
+const connect = async (n) => {
+  const t = Date.now()
+  await ui.connect('h1')
+  n.cardMs = Date.now() - t
+  await until('an answer', () => rpc(ui.id('h1'), 'settings.get', {}, 5000), 120000, 50)
+  n.answerMs = Date.now() - t
+  must(hostState('h1').serverPid, 'no server runs')
+}
 await step('app starts', () => start().then(() => sleep(4000)), fatal)
 await step('turn on Chat UI from its card', async () => {
   const b = p().getByRole('button', { name: 'Use Chat UI' })
@@ -101,7 +111,7 @@ await step('add the SSH host', () => ui.addHost('h1'), fatal)
 await looked(
   'first connect installs the server',
   async (n) => {
-    n.connectMs = await ui.connect('h1')
+    await connect(n)
     must(ui.id('h1'), 'no environment')
   },
   fatal
@@ -121,20 +131,21 @@ if (process.env.PLAN === 'install') {
       hx('h1', 'rm -rf /home/tester/.orca-remote; pgrep -u tester -fa orca-remote || true', {
         user: 'root'
       })
-      n.connectMs = await ui.connect('h1')
+      await connect(n)
     })
     await looked(`connect again to the running server ${i}`, async (n) => {
       await ui.disconnect('h1')
-      n.connectMs = await ui.connect('h1')
+      await connect(n)
     })
     await looked(`start the installed server ${i}`, async (n) => {
       await ui.disconnect('h1')
+      await sleep(3000)
       const { serverPid } = hostState('h1')
       hx(
         'h1',
         `kill -TERM ${serverPid}; while kill -0 ${serverPid} 2>/dev/null; do sleep 0.2; done`
       )
-      n.connectMs = await ui.connect('h1')
+      await connect(n)
     })
   }
   await quit()

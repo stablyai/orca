@@ -21,3 +21,7 @@ Two ways to start: `orca serve` and the SSH launch command. 20 start-only rounds
 The client is a script, not the desktop app, so which files a real desktop loads is measured separately.
 
 Run 52446838930 was stopped before any of its numbers were read. Its split loaded the late files 3 seconds after start: the first HTTPS request needs undici, which sat among them. The next run measures a split without that, and keeps the late files open so replacing them is harmless.
+
+Run 52450279415 measured nothing: a folder added to this directory broke the setup step in all 8 jobs. It is repeated with only that step fixed.
+
+A first session of a real desktop over SSH (run 52452949658) loaded the features, shared and chat files as soon as it connected. The scripted client here does not, so for `split` and `both` the states from `client` to `rested` show less memory than a real desktop would.
