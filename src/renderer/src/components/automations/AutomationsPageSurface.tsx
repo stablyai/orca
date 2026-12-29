@@ -185,6 +185,8 @@ export function AutomationsPageSurface({
           )}
           <AutomationRunsDashboardSurface
             tabs={tabs('runs')}
+            filter={local.runsFilter}
+            onFilterChange={local.setRunsFilter}
             notice={ownerNotice}
             rows={list.visibleRows}
             entries={runsDashboard.entries}
