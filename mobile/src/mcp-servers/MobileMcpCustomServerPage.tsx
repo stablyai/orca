@@ -97,7 +97,7 @@ export function MobileMcpCustomServerPage(props: {
   const original = preset?.headers ?? []
   const unsaved =
     headerEdited ||
-    source !== (preset?.source ?? '') ||
+    (source !== '' && source !== (preset?.source ?? '')) ||
     headers.length !== original.length ||
     headers.some(({ key, value }, i) => key !== original[i]?.key || value !== '')
   useLayoutEffect(() => {
