@@ -30,6 +30,36 @@ it.each([
   ])
 })
 
+it('restores the saved Codex conversation after launching with resume --last', () => {
+  // Why: a saved `resume --last` stayed in front of `resume <id>`, so Codex could not open the chosen conversation.
+  const launch = { agent: 'codex', platform: 'linux', cmdOverrides: {} } as const
+  const launched = buildAgentStartupPlan({
+    ...launch,
+    prompt: '',
+    allowEmptyPromptLaunch: true,
+    agentArgs: '--no-alt-screen resume --last'
+  })
+  const recorded = buildSleepingAgentLaunchConfig(
+    JSON.parse(JSON.stringify(launched!.launchConfig))
+  )
+  const resumed = buildAgentResumeStartupPlan({
+    ...launch,
+    ...recorded,
+    providerSession: { key: 'session_id', id: '8c0c939d-45ed-42e0-9869-c09131cf717a' }
+  })
+  const parsed = tokenizeStartupCommand(resumed!.launchCommand, 'posix')
+  expect(parsed.ok && parsed.tokens).toEqual([
+    'codex',
+    '--no-alt-screen',
+    '-c',
+    'disable_paste_burst=true',
+    '-c',
+    'check_for_update_on_startup=false',
+    'resume',
+    '8c0c939d-45ed-42e0-9869-c09131cf717a'
+  ])
+})
+
 it('copies from History under a default --fork-session, then restores that copy', () => {
   const history = buildAiVaultLocalResumeStartup({
     session: { agent: 'claude', sessionId: 'open-elsewhere', cwd: null, codexHome: null },

@@ -85,6 +85,8 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   )
   const notBot = (group: PRCommentGroup) =>
     !hideBots || !isBotPRComment(getPRCommentGroupRoot(group), tab.botAuthorOverrides)
+  const shownCount = groups.filter(notBot).length
+  const shownUnresolvedCount = unresolved.filter(notBot).length
   const { commentActions } = tab
   const { scrollRef, isOwn, rowRef } = useOwnPostsInView(commentActions.postedIds)
   // A comment just posted shows whatever the filter, or it would look unsent.
@@ -173,7 +175,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
             '!{{number}} · {{count}} unresolved',
             {
               number: data.pr.number,
-              count: unresolved.length
+              count: shownUnresolvedCount
             }
           )
         : t(
@@ -181,17 +183,17 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
             '#{{number}} · {{count}} unresolved',
             {
               number: data.pr.number,
-              count: unresolved.length
+              count: shownUnresolvedCount
             }
           )
       : isGitLab
         ? t('pullRequest.screens.commentsSubtitleAllMr', '!{{number}} · {{count}} in all', {
             number: data.pr.number,
-            count: groups.length
+            count: shownCount
           })
         : t('pullRequest.screens.commentsSubtitleAll', '#{{number}} · {{count}} in all', {
             number: data.pr.number,
-            count: groups.length
+            count: shownCount
           })
     : undefined
 
@@ -268,7 +270,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
               : t('pullRequest.commentsSection.noComments', 'No comments yet.')
           }
           action={
-            filter === 'unresolved' && groups.length > 0
+            filter === 'unresolved' && shownCount > 0
               ? {
                   label: t('pullRequest.screens.showAll', 'Show all'),
                   onPress: () => pickFilter('all')
@@ -357,13 +359,13 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           [
             {
               label: t('pullRequest.screens.unresolved', 'Unresolved'),
-              status: String(unresolved.length),
+              status: String(shownUnresolvedCount),
               checked: filter === 'unresolved',
               onPress: () => pickFilter('unresolved')
             },
             {
               label: t('pullRequest.screens.all', 'All'),
-              status: String(groups.length),
+              status: String(shownCount),
               checked: filter === 'all',
               onPress: () => pickFilter('all')
             }

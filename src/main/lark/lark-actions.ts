@@ -16,6 +16,7 @@ import { appDisplayName, findLarkCandidates, resolveLarkTarget } from './lark-ac
 import { handleLarkAttach } from './lark-action-attach'
 import { handleLarkPost } from './lark-action-writes'
 import { larkTriggerRef } from './lark-message-triggers'
+import { larkResultPlace } from './lark-result-place'
 import { larkConnectorOn } from './lark-switch'
 
 export const larkChatActions: LocalChatActions = {
@@ -73,6 +74,7 @@ export const larkChatActions: LocalChatActions = {
   },
 
   triggerRef: larkTriggerRef,
+  resultPlace: larkResultPlace,
 
   async act({ verb, ref, args }, context): Promise<ConnectorActionResponse> {
     const aborted = abortedLarkAction(context.signal)
@@ -104,7 +106,7 @@ export const larkChatActions: LocalChatActions = {
         result: { matches: found.matches.map(({ ref: r, label }) => ({ ref: r, label })), note }
       }
     }
-    const target = await resolveLarkTarget(host, context.bot, ref, args.workspace)
+    const target = await resolveLarkTarget(host, context.bot, ref, { workspaceRef: args.workspace })
     const abortedAfterTarget = abortedLarkAction(context.signal)
     if (abortedAfterTarget) {
       return abortedAfterTarget
