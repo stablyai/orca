@@ -88,9 +88,11 @@ export function ProjectEnvVarsSection({
     setFieldError(null)
     try {
       const undo = await saveChanges(parsed.map(([key, value]) => ({ key, value })))
-      setNewKey('')
-      setNewValue('')
-      setAdding(false)
+      if (source === 'paste') {
+        setNewKey('')
+        setNewValue('')
+        setAdding(false)
+      }
       toast.success(
         parsed.length === 1
           ? t('settings.project.env.importedOne', 'Added 1 variable')

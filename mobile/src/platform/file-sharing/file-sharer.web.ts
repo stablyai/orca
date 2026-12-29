@@ -6,6 +6,7 @@ import {
   useNativeVerbs
 } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { FileShareRefusedError, type FileSharer } from './file-sharer-contract'
 
 // Names the refusals retrying cannot fix; anything else stays as it came.
@@ -54,6 +55,26 @@ export function useFileSharer(): FileSharer | null {
             try {
               await verbs.saveVideo({ ...file, ...host })
             } catch (error) {
+              // The copy may still reach the gallery, so an offered Retry could add a duplicate.
+              if (isRpcDeliveryUnknown(error)) {
+                throw new FileShareRefusedError(
+                  translate(
+                    'files.filePreviewShare.videoSaveUnconfirmed',
+                    'Couldn’t confirm the save. Check your gallery before saving again.'
+                  )
+                )
+              }
+              if (
+                error instanceof NativeVerbError &&
+                error.reason === 'native_image_permission_denied'
+              ) {
+                throw new FileShareRefusedError(
+                  translate(
+                    'chat.nativeChatImageViewer.photosAccessDenied',
+                    'Allow Orca to add photos in Settings'
+                  )
+                )
+              }
               throw withRefusalCopy(
                 error,
                 translate(
