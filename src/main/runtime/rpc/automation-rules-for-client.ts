@@ -28,41 +28,27 @@ export function automationForClient<A extends { on?: readonly { source: string }
   return on.length === automation.on.length ? automation : { ...automation, on }
 }
 
-// The fields of an edit that leave how an automation starts alone. Any other counts as its start, a new one too.
-const NOT_THE_START = new Set(
-  (
-    'name prompt precheck enabled bot repo workspace workspaceMode baseBranch reuseSession agentId ' +
-    'extraAgentArgs launchSetupPatch runContext sourceContext setupDecision setupTrustHash'
-  ).split(' ')
-)
-
-/** An edit by a client that was not shown all of the automation's rules, less the start it sends back
- *  unchanged. Throws when it changes how the automation starts, or which bot runs it. */
-export function automationEditFromClient<
-  U extends Pick<AutomationUpdateInput, 'bot' | 'timezoneExplicit'>
->(automation: Automation, updates: U, context: Pick<RpcContext, 'clientCapabilities'>): U {
+/** The rules an edit saves; undefined leaves the saved ones. Throws when the edit would lose or move
+ *  a rule its client was not shown. Whoever adds a field to an edit that can do so checks it here. */
+export function rulesFromClient(
+  automation: Pick<Automation, 'on' | 'once' | 'bot'>,
+  { on, once, bot }: Pick<AutomationUpdateInput, 'on' | 'once' | 'bot'>,
+  context: Pick<RpcContext, 'clientCapabilities'>
+): AutomationUpdateInput['on'] {
   const shown = automationForClient(automation, context)
   if (shown === automation) {
-    return updates
+    return on
   }
-  const saved = new Map<string, unknown>(Object.entries(shown))
-  const [rest = [], start = []] = [true, false].map((harmless) =>
-    Object.entries(updates).filter(([field]) => NOT_THE_START.has(field) === harmless)
-  )
-  const changesStart = start.some(
-    ([field, value]) =>
-      value !== undefined &&
-      // Until 1.4.290 every save sent its own computer's zone; one that somebody chose is explicit.
-      (field !== 'timezone' || updates.timezoneExplicit) &&
-      !isDeepStrictEqual(value, saved.get(field))
-  )
-  if (changesStart || (updates.bot && updates.bot.botId !== automation.bot?.botId)) {
+  if (
+    (on && !isDeepStrictEqual(on, shown.on)) ||
+    (once !== undefined && Boolean(once) !== Boolean(automation.once)) ||
+    (bot && bot.botId !== automation.bot?.botId)
+  ) {
     throw new Error(
       'This automation also starts on events this app does not know. Change how it starts in an up-to-date Orca on a computer. Nothing was changed.'
     )
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: some of the edit's own optional fields.
-  return Object.fromEntries(rest) as U
+  return undefined
 }
 
 export function botActivityForClient(

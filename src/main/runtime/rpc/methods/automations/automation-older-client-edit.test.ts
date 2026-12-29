@@ -2,8 +2,6 @@
 // be refused when it only renames.
 import { expect, it, vi } from 'vitest'
 import type { AutomationEventTrigger } from '#shared/automation-event-triggers'
-import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
-import { AutomationUpdateFields } from '#shared/rpc-contract/automations/automation-params'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../client/desktop-renderer-runtime-capabilities'
 import { AUTOMATION_METHODS } from './automations'
@@ -49,62 +47,48 @@ async function edit(updates: object, of: object = {}, clientCapabilities: readon
   return refused ?? save.mock.calls[0]?.[1]
 }
 const REFUSED = expect.stringContaining('up-to-date Orca')
+const today = DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
 
 // What a rename sends, by the code at each tag; the zone is that computer's own.
-const RENAMES = {
-  'v1.4.290': {
-    name: 'Ships',
-    prompt: saved.prompt,
-    timezone: 'America/New_York',
-    missedRunGraceMinutes: 720
-  },
-  'v1.4.308': { name: 'Ships', prompt: saved.prompt, missedRunGraceMinutes: 720 },
-  'v1.4.327': { name: 'Ships' }
-}
-
-it.each(Object.entries(RENAMES))(
-  'takes a rename by %s, and changes nothing else',
-  async (_, sent) => {
-    for (const of of [{}, { timezoneExplicit: true }, { ...EVENT_ONLY_SCHEDULE }]) {
-      const words = 'prompt' in sent ? { name: 'Ships', prompt: saved.prompt } : { name: 'Ships' }
-      expect(await edit(sent, of)).toEqual(words)
+it.each([
+  [
+    'v1.4.290',
+    {
+      name: 'Ships',
+      prompt: saved.prompt,
+      timezone: 'America/New_York',
+      missedRunGraceMinutes: 720
     }
-    // With a new schedule in the same save it is no rename.
-    const schedule = { rrule: 'FREQ=HOURLY', dtstart: 2 }
-    expect(await edit({ ...sent, ...schedule })).toEqual(REFUSED)
-  }
-)
+  ],
+  ['v1.4.308', { name: 'Ships', prompt: saved.prompt, missedRunGraceMinutes: 720 }],
+  ['v1.4.327', { name: 'Ships' }]
+])('takes a rename by %s, also with a new schedule', async (_, sent) => {
+  expect(await edit(sent)).toEqual(sent)
+  const scheduled = { ...sent, rrule: 'FREQ=HOURLY', dtstart: 2, missedRunGraceMinutes: 5 }
+  expect(await edit(scheduled)).toEqual(scheduled)
+})
 
-it.each([...Object.keys(AutomationUpdateFields.shape), 'aFieldOfTomorrow'])(
-  'takes a new %s only when it leaves the start alone',
-  async (field) => {
-    const starts = ['on', 'once', 'rrule', 'dtstart', 'timezoneExplicit', 'missedRunGraceMinutes']
-    const value =
-      field === 'bot' ? { ...heron, runsIn: 'chat' } : field === 'on' ? [slack, slack] : 'new'
-    const sent = { [field]: value }
-    const start = [...starts, 'aFieldOfTomorrow'].includes(field)
-    // A zone with nobody's choice behind it is left out.
-    expect(await edit(sent)).toEqual(start ? REFUSED : field === 'timezone' ? {} : sent)
-    expect(await edit(sent, {}, DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES)).toEqual(sent)
-    expect(await edit(sent, { on: [slack] })).toEqual(sent)
-    expect(await edit({ [field]: undefined, name: 'Ships' })).toEqual({ name: 'Ships' })
-  }
-)
+it.each([
+  ['other rules', { on: [{ ...slack, id: 's2' }] }, {}],
+  ['no rules', { on: [] }, {}],
+  ['a one-time run', { once: {} }, {}],
+  ['a one-time run no more', { once: null }, { once: {} }],
+  ['another bot', { bot: { ...heron, botId: 'wren' } }, {}]
+])('refuses %s only from a client that was not shown every rule', async (_, sent, of) => {
+  expect(await edit(sent, of)).toEqual(REFUSED)
+  expect(await edit(sent, of, today)).toEqual(sent)
+  expect(await edit(sent, { ...of, on: [slack] })).toEqual(sent)
+})
 
-it('takes back what it was shown, and refuses another bot and a zone somebody chose', async () => {
-  expect(await edit({ on: [slack], bot: heron, rrule: saved.rrule })).toEqual({ bot: heron })
-  expect(await edit({ bot: { ...heron, botId: 'wren' } })).toEqual(REFUSED)
-  const named = { timezone: 'America/New_York', timezoneExplicit: true }
-  expect(await edit(named, { timezoneExplicit: true })).toEqual(REFUSED)
-  expect(await edit({ ...named, name: 'Ships' }, named)).toEqual({ name: 'Ships' })
+it('keeps every rule when it gets back the ones it showed, and lets the bot’s place change', async () => {
+  const once = { by: 5 }
+  const sent = { on: [slack], once, bot: { ...heron, runsIn: 'chat' } }
+  expect(await edit(sent, { once: { by: 1 } })).toEqual({ once, bot: sent.bot })
 })
 
 it.each<AutomationEventTrigger>([
-  inLark,
   { id: 'x', source: 'telegram', event: 'message' },
   { id: 'x', source: 'gmail', event: 'new_email' }
 ])('keeps the $source rule it was not shown', async (hidden) => {
-  for (const on of [[], [{ ...slack, id: 's2' }]]) {
-    expect(await edit({ on }, { on: [slack, hidden] })).toEqual(REFUSED)
-  }
+  expect(await edit({ on: [] }, { on: [slack, hidden] })).toEqual(REFUSED)
 })
