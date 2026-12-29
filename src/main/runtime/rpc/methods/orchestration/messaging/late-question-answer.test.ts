@@ -10,6 +10,9 @@ import { reserveRemotePlacement } from '../../../../orchestration/db/remote-owne
 import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
 import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
 import { workerAskNotices } from './worker-ask-notices'
+import { questionAnswerWaitHandle } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -28,6 +31,7 @@ afterEach(async () => {
   await chatRig?.dispose()
   chatRig = undefined
   chatHarness.cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -553,6 +557,17 @@ it('continues the worker as the older sender when the answering coordinator is n
   }
 })
 
+async function askIsWaiting(runtime: OrcaRuntimeService, db: OrchestrationDb): Promise<void> {
+  await vi.waitFor(() => {
+    const id = db.db.prepare('SELECT message_id FROM question_threads').get()?.message_id
+    const question = db.questions.getQuestion(String(id))
+    expect(
+      question &&
+        runtime.parts.mail.hasMessageWaiterFor(questionAnswerWaitHandle(question), 'status')
+    ).toBe(true)
+  })
+}
+
 /** A worker that reported, is talked to again and asks. */
 async function finishedWorkerAsking() {
   const fixture = createWorkerReleaseFixture()
@@ -579,9 +594,11 @@ async function finishedWorkerAsking() {
     questionId,
     answer: (body = ANSWER) =>
       call('orchestration.reply', { from: 'term_coord', id: questionId(), body }),
-    /** Every mailbox the worker reads, once whatever the answer started has settled. */
+    /** The mailbox the worker reads, once nothing is left to continue it with. */
     settledMail: async () => {
-      await new Promise((resolve) => setTimeout(resolve, 200))
+      await vi.waitFor(() =>
+        expect(db.dispatches.getDispatchContextById(dispatchId)?.follow_up_mail_at).toBeNull()
+      )
       const followUp = getFollowUpDispatch(db, dispatchId)
       return {
         followUp,
@@ -611,48 +628,63 @@ it('continues a finished worker with the answer that came after its ask stopped 
 })
 
 it('gives the answer once, to the ask still waiting', async () => {
-  const { db, ask, answer, settledMail } = await finishedWorkerAsking()
+  const { db, runtime, ask, answer, settledMail } = await finishedWorkerAsking()
   try {
     const waiting = ask(5_000)
-    await vi.waitFor(() =>
-      expect(db.db.prepare('SELECT 1 AS n FROM question_threads').get()).toBeDefined()
-    )
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await askIsWaiting(runtime, db)
     await answer()
 
     expect(await waiting).toMatchObject({ answer: ANSWER })
+    // A restart finds nothing left to continue the worker with either.
+    continueAllUnreadWorkerMail(runtime, db)
     expect(await settledMail()).toEqual({ followUp: undefined, second: undefined, unread: [] })
   } finally {
     db.close()
   }
 })
 
-it('gives an answer sent as the wait ends to the ask or to one follow-up, never to both', async () => {
-  for (const offset of [-1, 0, 1]) {
-    const { db, ask, answer, settledMail } = await finishedWorkerAsking()
+it.each(['before', 'after'] as const)(
+  'gives an answer sent just %s the wait ends to the ask or to one follow-up, never to both',
+  async (order) => {
+    const { db, runtime, ask, answer, settledMail } = await finishedWorkerAsking()
     try {
+      vi.useFakeTimers()
+      // Both timers are due at the same moment and fire in the order they were set.
+      const answerThen = () => setTimeout(() => void answer(), 40)
+      if (order === 'before') {
+        answerThen()
+      }
       const asked = ask(40)
-      const [result] = await Promise.all([
-        asked,
-        new Promise((resolve) => setTimeout(resolve, 40 + offset)).then(() => answer())
-      ])
-      const byAsk = result && typeof result === 'object' && 'answer' in result && result.answer
+      await vi.advanceTimersByTimeAsync(0)
+      if (order === 'after') {
+        answerThen()
+      }
+      await vi.advanceTimersByTimeAsync(40)
+      expect(await asked).toMatchObject(
+        order === 'before' ? { answer: ANSWER } : { answer: null, timedOut: true }
+      )
+      vi.useRealTimers()
+
+      continueAllUnreadWorkerMail(runtime, db)
       const { second, unread } = await settledMail()
-      expect([...(byAsk ? [byAsk] : []), ...unread]).toEqual([ANSWER])
+      expect(unread).toEqual(order === 'before' ? [] : [ANSWER])
       expect(second).toBeUndefined()
     } finally {
       db.close()
     }
   }
-})
+)
 
 it('starts nothing for an answer that `ask --resume` takes first', async () => {
-  const { db, ask, answer, questionId, settledMail } = await finishedWorkerAsking()
+  const { db, runtime, ask, answer, questionId, settledMail } = await finishedWorkerAsking()
   try {
     await ask(20)
+    const claim = vi.spyOn(db.workerStarts, 'createStartingWorkerDispatch')
     const [, resumed] = await Promise.all([answer(), ask(5_000, questionId())])
 
     expect(resumed).toMatchObject({ answer: ANSWER })
+    await vi.waitFor(() => expect(claim.mock.results.map(({ type }) => type)).toEqual(['throw']))
+    continueAllUnreadWorkerMail(runtime, db)
     expect(await settledMail()).toEqual({ followUp: undefined, second: undefined, unread: [] })
     expect(
       db.db
@@ -670,10 +702,12 @@ it('starts one follow-up for two late answers sent together', async () => {
     await ask(20)
     await Promise.all([answer(), answer('Use slot B.')])
 
-    const { followUp, second, unread } = await settledMail()
+    await vi.waitFor(async () =>
+      expect((await settledMail()).unread).toEqual([ANSWER, 'Use slot B.'])
+    )
+    const { followUp, second } = await settledMail()
     expect(followUp).toBeDefined()
     expect(second).toBeUndefined()
-    expect(unread).toEqual([ANSWER, 'Use slot B.'])
   } finally {
     db.close()
   }
@@ -719,6 +753,7 @@ async function chatAskedAnotherChat() {
   return {
     db,
     rig,
+    runtime,
     questionId: message.id,
     answer: () =>
       chatHarness.call(
@@ -732,33 +767,38 @@ async function chatAskedAnotherChat() {
         { from: worker.address, resume: message.id, timeoutMs },
         { ...ctx, orchestrationCaller: worker }
       ),
-    /** How often the answer was handed to the worker's chat, once deliveries have settled. */
-    handedOver: async () => {
-      await new Promise((resolve) => setTimeout(resolve, 300))
-      return rig.dispatch.mock.calls.filter((args) => JSON.stringify(args).includes(ANSWER)).length
-    }
+    /** Runs a full delivery pass of the worker's own mailbox. */
+    deliverAgain: () =>
+      runtime.parts.mail.orchestrationStructuredMailboxPointerDelivery.deliverRestoredForHandle(
+        worker.address
+      ),
+    handedOver: () =>
+      rig.dispatch.mock.calls.filter((args) => JSON.stringify(args).includes(ANSWER)).length
   }
 }
 
 it('hands another chat’s late answer to the finished worker’s own chat once', async () => {
-  const { answer, handedOver } = await chatAskedAnotherChat()
+  const { rig, answer, deliverAgain, handedOver } = await chatAskedAnotherChat()
   await answer()
   await answer()
-  expect(await handedOver()).toBe(1)
+  await vi.waitFor(() => expect(handedOver()).toBe(1))
+  await rig.settleAccepted(rig.dispatch.mock.calls[0]![0].clientMessageId, 'answer-item')
+  await deliverAgain()
+  expect(handedOver()).toBe(1)
 })
 
 it.each(['while', 'as'] as const)(
   'gives another chat’s answer only to an ask resumed %s it comes',
   async (when) => {
-    const { answer, resume, handedOver } = await chatAskedAnotherChat()
-    const [resumed] = await (when === 'while'
-      ? Promise.all([
-          resume(5_000),
-          new Promise((resolve) => setTimeout(resolve, 20)).then(() => answer())
-        ])
-      : Promise.all([answer(), resume(5_000)]).then(([, taken]) => [taken]))
+    const { db, runtime, answer, resume, deliverAgain, handedOver } = await chatAskedAnotherChat()
+    const early = when === 'while' ? resume(5_000) : undefined
+    if (early) {
+      await askIsWaiting(runtime, db)
+    }
+    const [, resumed] = await Promise.all([answer(), early ?? resume(5_000)])
     expect(resumed).toMatchObject({ answer: ANSWER })
-    expect(await handedOver()).toBe(0)
+    await deliverAgain()
+    expect(handedOver()).toBe(0)
   }
 )
 
