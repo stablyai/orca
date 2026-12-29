@@ -10,14 +10,14 @@ import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/ru
 import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
 import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 
-/** False where this window only mirrors the host's terminal: a restart there just reconnects to the old Codex. */
+/** False where this window only mirrors the host's terminal: a restart there just reconnects to the old Codex. A terminal without a known tab counts as mirrored. */
 export function canRestartCodexPane(
   ptyId: string,
-  tabId: string,
+  tabId: string | undefined,
   statuses: RuntimeStatuses
 ): boolean {
   const environmentId = getRemoteRuntimePtyEnvironmentId(ptyId)
-  if (!environmentId || !isWebTerminalSurfaceTabId(tabId)) {
+  if (!environmentId || (tabId && !isWebTerminalSurfaceTabId(tabId))) {
     return true
   }
   if (isWebClientLocation()) {

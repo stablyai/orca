@@ -10,7 +10,7 @@ import {
 } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 
-type TabLookup = Record<string, { id: string }[]>
+type TabLookup = Record<string, { id: string; ptyId?: string | null }[]>
 
 export type CodexRestartStatusSummaryInput = {
   tabsByWorktree: TabLookup
@@ -89,19 +89,27 @@ function buildSharedCodexRestartIndex({
     return EMPTY_SHARED_CODEX_RESTART_INDEX
   }
 
-  const bulkGroupCountByPtyId = new Map<string, number>()
+  // A sleeping terminal is in no tab's live list; its tab still names it.
+  const tabIdByPtyId = new Map<string, string>()
+  for (const tab of Object.values(tabsByWorktree).flat()) {
+    if (tab.ptyId && stalePtyIdSet.has(tab.ptyId)) {
+      tabIdByPtyId.set(tab.ptyId, tab.id)
+    }
+  }
   const staleTabIds = new Set<string>()
   for (const [tabId, ptyIds] of Object.entries(ptyIdsByTabId)) {
     for (const ptyId of ptyIds) {
-      if (!stalePtyIdSet.has(ptyId)) {
-        continue
-      }
-      if (canRestartCodexPane(ptyId, tabId, runtimeStatusByEnvironmentId)) {
+      if (stalePtyIdSet.has(ptyId)) {
+        tabIdByPtyId.set(ptyId, tabId)
         staleTabIds.add(tabId)
-      } else {
-        stalePtyIdSet.delete(ptyId)
-        bulkGroupCountByPtyId.set(ptyId, 0)
       }
+    }
+  }
+  const bulkGroupCountByPtyId = new Map<string, number>()
+  for (const ptyId of stalePtyIdSet) {
+    if (!canRestartCodexPane(ptyId, tabIdByPtyId.get(ptyId), runtimeStatusByEnvironmentId)) {
+      stalePtyIdSet.delete(ptyId)
+      bulkGroupCountByPtyId.set(ptyId, 0)
     }
   }
   const stalePtyIds = [...stalePtyIdSet]
