@@ -37,7 +37,7 @@ export function safeMobileLinePrefix(text: string, maxChars: number): string {
   return text.slice(0, last >= 0xd800 && last <= 0xdbff ? maxChars - 1 : maxChars)
 }
 
-/** `end` budgets one column per character; `columns` is the width that prefix draws at. */
+/** `end` budgets one column per character; `columns` is a row width that holds that prefix. */
 export function mobileCodeLinePrefixBudget(
   text: string,
   maxChars: number,
@@ -85,7 +85,8 @@ export function mobileCodeLinePrefixBudget(
     }
     index += isSurrogate ? 2 : 1
   }
-  return { end: index, columns }
+  // Some scripts (Burmese, Malayalam) draw their marks wider than a terminal cell count says.
+  return { end: index, columns: Math.max(budgetColumns, columns) }
 }
 
 export function clipMobileCodeLineSegments(
