@@ -60,4 +60,10 @@ it('uses only visible clipboard links and label text, including on a fallback ma
       '<span hidden><a href="https://example.org/archive">Review</a></span><input type="checkbox"> <a href="https://example.org/current">Review</a>'
     )
   ).toBe('☑ [Review](https://example.org/current)')
+  expect(
+    withPastedLinks(
+      'Open report now',
+      'Open <a hidden style="display:inline-block" href="https://example.org/report">report</a> now'
+    )
+  ).toBe('Open [report](https://example.org/report) now')
 })
