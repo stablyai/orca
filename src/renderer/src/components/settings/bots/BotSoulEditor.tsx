@@ -106,7 +106,7 @@ export function BotSoulEditor({
   const confirm = useConfirmationDialog()
   useBotSettingsLeaveGuard(
     changedOnDisk
-      ? async () => {
+      ? async (gone) => {
           let theirs = false
           const mine = await confirm({
             title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
@@ -120,9 +120,10 @@ export function BotSoulEditor({
             cancelLabel: t('settings.bots.useTheirs', 'Use theirs'),
             onCancelClicked: () => {
               theirs = true
-            }
+            },
+            signal: gone
           })
-          if (mine) {
+          if (mine && !gone.aborted) {
             return (await file.write(draft, file.disk)) === 'saved'
           }
           if (theirs) {

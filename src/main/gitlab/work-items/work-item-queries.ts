@@ -209,7 +209,7 @@ export async function fetchIssuesAsWorkItems(
   await acquire()
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
-    const searchParam = gitLabSearchParam(query, '#')
+    const searchParam = gitLabSearchParam(query, '#', projectRef)
     const { stdout } = await glabExecFileAsync(
       [
         'api',

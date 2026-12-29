@@ -13,6 +13,10 @@ import {
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
   OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
   OWNERSHIP_DROP_HIGHLIGHT_CHANNEL,
+  OWNERSHIP_TAB_SPOT_CHANNEL,
+  OWNERSHIP_TAB_SPOT_ASKED_CHANNEL,
+  OWNERSHIP_TAB_SPOT_ANSWER_CHANNEL,
+  type TabSpotQuestion,
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
@@ -37,6 +41,13 @@ export const ownershipApi: WindowOwnershipApi = {
   windowKind: readWindowKindArgument(process.argv),
   get: () => ipcRenderer.invoke('ownership:get'),
   dropTarget: (x, y) => ipcRenderer.invoke('ownership:dropTarget', x, y),
+  tabSpot: (x, y, tab) => ipcRenderer.invoke(OWNERSHIP_TAB_SPOT_CHANNEL, x, y, tab),
+  onTabSpotAsked: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, question: TabSpotQuestion | null): void =>
+      callback(question)
+    return subscribeToIpc(OWNERSHIP_TAB_SPOT_ASKED_CHANNEL, listener)
+  },
+  answerTabSpot: (seq, spot) => ipcRenderer.send(OWNERSHIP_TAB_SPOT_ANSWER_CHANNEL, seq, spot),
   updateDropHighlight: (request) => {
     ipcRenderer.send(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, request)
   },

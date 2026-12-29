@@ -60,14 +60,14 @@ export function openCreatedFolderWorkspace({
   }
   const activation = revealWorkspace()
   if (launch) {
-    deliverTerminalPrompt(
+    const delivery = deliverTerminalPrompt(
       { created, launch, quickAgent, runtimeEnvironmentId },
       activation === false ? undefined : activation.primaryTabId
     )
     // The server says only in a warning that the agent's terminal did not start.
     return launch.hostStartsTerminal
       ? created.startupTerminal?.spawned === true
-      : activation !== false
+      : activation !== false && delivery
   }
   return true
 }
@@ -109,12 +109,15 @@ export async function startCreatedFolderWorkspaceInBackground(
     return true
   }
   if (!chatPlan) {
-    deliverTerminalPrompt({ created, launch, quickAgent, runtimeEnvironmentId }, primaryTabId)
+    const delivery = deliverTerminalPrompt(
+      { created, launch, quickAgent, runtimeEnvironmentId },
+      primaryTabId
+    )
     if (launch.hostStartsTerminal) {
       return backendSpawned
     }
     // An older server opens the terminal when asked, and says itself when it could not.
-    return runtimeEnvironmentId !== null || primaryTabId !== null
+    return runtimeEnvironmentId !== null || (primaryTabId !== null && delivery)
   }
   const result = launchAgentInNewTabWithOutcome({
     agentSessionLaunchPlan: chatPlan,
@@ -143,7 +146,7 @@ function deliverTerminalPrompt(
     runtimeEnvironmentId
   }: Omit<FolderWorkspaceOpening, 'launch' | 'startup'> & { launch: FolderWorkspaceLaunchPlan },
   primaryTabId: string | null | undefined
-): void {
+): boolean | Promise<boolean> {
   const { startupPlan, draftPrompt, hostStartsTerminal } = launch
   const draftTabId = hostStartsTerminal ? created.startupTerminal?.tabId : primaryTabId
   if (quickAgent && draftPrompt && draftTabId) {
@@ -160,10 +163,11 @@ function deliverTerminalPrompt(
     (startupPlan.followupPrompt || startupPlan.draftPrompt) &&
     primaryTabId !== undefined
   ) {
-    void ensureAgentStartupInTerminal({
+    return ensureAgentStartupInTerminal({
       worktreeId: folderWorkspaceKey(created.folderWorkspace.id),
       primaryTabId,
       startup: startupPlan
-    })
+    }).catch(() => false)
   }
+  return true
 }
