@@ -49,6 +49,9 @@ function TerminalSplitNotice({ onDismiss }: { onDismiss: () => void }): React.JS
   }, [inTerminalUi, onDismiss])
 
   async function turnOff(): Promise<void> {
+    if (saving) {
+      return
+    }
     setSaving(true)
     try {
       await appStoreActions.updateSettingsOrThrow({ terminalEqualizeSplits: false })
@@ -91,10 +94,12 @@ function TerminalSplitNotice({ onDismiss }: { onDismiss: () => void }): React.JS
         </div>
         <Button
           type="button"
-          variant="quiet-fill"
+          variant="secondary"
           size="sm"
           className="mt-3.5"
-          disabled={saving}
+          // Native disabled would drop keyboard focus if the save fails.
+          aria-disabled={saving}
+          aria-busy={saving}
           onClick={() => void turnOff()}
         >
           {t('components.settings.TerminalInteraction.turnOff', 'Turn off')}
@@ -111,14 +116,14 @@ const MINIATURE_PANES = [
   ['w-[52%]']
 ]
 
-// Sidebar and pane tokens follow the app; the toaster remaps background and foreground to the notice.
+// The pane is the notice surface pushed away from its ink, so the lines read in every theme.
 function PaneMiniature(): React.JSX.Element {
   return (
     <div
       aria-hidden="true"
       className="relative h-23 overflow-hidden rounded-t-[calc(var(--radius)-1px)] bg-[radial-gradient(120%_130%_at_50%_0,color-mix(in_srgb,var(--popover-foreground)_11%,var(--notice-surface)),var(--notice-surface)_78%)] [mask-image:linear-gradient(#000_70%,transparent)]"
     >
-      <div className="absolute inset-x-4.5 top-4.5 flex h-35 flex-col overflow-hidden rounded-t-md bg-(--pane-header) shadow-[0_14px_28px_-6px_rgb(0_0_0/0.34)] ring-1 ring-popover-foreground/17">
+      <div className="absolute inset-x-4.5 top-4.5 flex h-35 flex-col overflow-hidden rounded-t-md bg-[color-mix(in_srgb,oklch(from_var(--popover-foreground)_calc((0.6_-_l)*999)_0_0)_82%,var(--notice-surface))] shadow-[0_14px_28px_-6px_rgb(0_0_0/0.34)] ring-1 ring-popover-foreground/17">
         <div className="flex h-[15px] shrink-0 items-center gap-1 bg-worktree-sidebar px-[5px]">
           <span className="h-[7px] w-8.5 rounded-[3px] bg-worktree-sidebar-foreground/24" />
           <span className="h-[7px] w-6 rounded-[3px] bg-worktree-sidebar-foreground/9" />
@@ -127,17 +132,17 @@ function PaneMiniature(): React.JSX.Element {
           {MINIATURE_PANES.map(([prompt, ...output], index) => (
             <div
               key={prompt}
-              className="min-w-0 flex-1 space-y-[11px] border-worktree-sidebar-foreground/26 pt-2 pl-2 not-first:border-l-2"
+              className="min-w-0 flex-1 space-y-[11px] border-popover-foreground/26 pt-2 pl-2 not-first:border-l-2"
             >
-              <div className={`h-[3px] rounded-full bg-worktree-sidebar-foreground/62 ${prompt}`} />
+              <div className={`h-[3px] rounded-full bg-popover-foreground/62 ${prompt}`} />
               {output.map((width) => (
                 <div
                   key={width}
-                  className={`h-[3px] rounded-full bg-worktree-sidebar-foreground/26 ${width}`}
+                  className={`h-[3px] rounded-full bg-popover-foreground/26 ${width}`}
                 />
               ))}
               {index === MINIATURE_PANES.length - 1 && (
-                <div className="h-[9px] w-[5px] rounded-[1px] bg-worktree-sidebar-foreground" />
+                <div className="h-[9px] w-[5px] rounded-[1px] bg-popover-foreground" />
               )}
             </div>
           ))}
