@@ -109,9 +109,9 @@ async function run({
           seq,
           alternateScreen
         })
-      }
+      },
+      records: { resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }) }
     },
-    resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }),
     ...registry
   }
   const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })

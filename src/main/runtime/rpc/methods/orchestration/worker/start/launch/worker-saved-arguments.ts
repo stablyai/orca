@@ -82,7 +82,7 @@ export function appliedSavedArguments(args: {
       requested: args.requested,
       launchedArgs: terminal?.launchConfig?.agentArgs ?? '',
       launchedOptions: terminal?.ptyId
-        ? args.runtime.terminalRunFacts.readUntypedLaunchSessionOptions(
+        ? args.runtime.parts.records.terminalRunFacts.readUntypedLaunchSessionOptions(
             terminal.ptyId,
             terminal.incarnationId ?? null
           )

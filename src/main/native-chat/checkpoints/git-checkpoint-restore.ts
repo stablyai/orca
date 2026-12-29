@@ -6,7 +6,7 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { runWithTempApprovedDirBackup } from './git-checkpoint-approved-dir-backup'
-import { createOlderFilesFinder } from './git-checkpoint-clean-older-files'
+import { createOlderFilesFinder, type FindOlderFiles } from './git-checkpoint-clean-older-files'
 import { disableLfsFilterConfigArgs } from './git-checkpoint-lfs-filters'
 import { resolveRestoreCandidatesWithFallbackLfs } from './git-checkpoint-restore-candidates'
 import {
@@ -39,8 +39,13 @@ export type RestoreGitCheckpointOptions = {
   backup?: RawWorkspaceBackup
   /** Throws when the folder is no longer the checkpoint's; run right before writes. */
   assertFolderHolds?: () => Promise<void>
-  /** When the checkpoint was taken; untracked files from before it that it does not hold are kept. */
-  capturedAtMs?: number
+  /**
+   * When the checkpoint was taken; untracked files from before it that it does not hold are kept.
+   * Null when unknown: any of them may be the user's, so all are kept.
+   */
+  capturedAtMs?: number | null
+  /** Called when files were kept only because `capturedAtMs` is null. */
+  onKeptFilesOfUnknownAge?: () => void
 }
 
 async function restoreGitCheckpointWithContext(
@@ -102,6 +107,13 @@ async function restoreGitCheckpointWithContext(
         capturedAtMs: options.capturedAtMs,
         gitArgs: hashGitArgs
       })
+    const findFilesToKeep = async (files: readonly string[], find: FindOlderFiles) => {
+      const kept = await find(files)
+      if (options.capturedAtMs === null && kept.size > 0) {
+        options.onKeptFilesOfUnknownAge?.()
+      }
+      return kept
+    }
     const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
     if (hasTracked) {
       // Only disable filters declared in Git config (including leftover `required=true`); undeclared trailer/attribute names never reach `-c`.
@@ -261,6 +273,7 @@ async function restoreGitCheckpointWithContext(
     }
     ctx.restoredPaths = ctx.unrestoredPaths
     ctx.unrestoredPaths = new Set()
+    const findOlderFiles = olderFilesFinder(cwdPrefix)
     await runRestoreCleanPasses({
       target,
       longPaths,
@@ -275,7 +288,7 @@ async function restoreGitCheckpointWithContext(
       backup: options.backup,
       assertFolderHolds: options.assertFolderHolds,
       recreateWorkspace,
-      findOlderFiles: olderFilesFinder(cwdPrefix)
+      findOlderFiles: findOlderFiles && ((files) => findFilesToKeep(files, findOlderFiles))
     })
     for (const sub of submodulesToRestore) {
       const subRestored = await restoreGitCheckpointWithContext(
