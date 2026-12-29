@@ -17,6 +17,13 @@ const GGUF_DOWNLOADS = {
     739_508_576,
     '5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7'
   ],
+  'parakeet-ultra': [
+    'handy-computer/parakeet-ultra-gguf',
+    'a1539be1b849ea7463b88343e5277b373d0c4ea9',
+    'parakeet-ultra-Q8_0.gguf',
+    740_363_168,
+    '007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59'
+  ],
   'parakeet-unified-en-0.6b': [
     'handy-computer/parakeet-unified-en-0.6b-gguf',
     '843b1b175ace04f5a89d379c79e2518c0d065b25',

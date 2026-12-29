@@ -31,6 +31,18 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     recommended: true
   },
   {
+    id: 'parakeet-ultra',
+    label: 'Parakeet Ultra',
+    type: 'transducer',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('parakeet-ultra'),
+    languages: PARAKEET_V3_LANGUAGES,
+    licence: 'CC-BY-4.0',
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
     // Ahead of v2, which measures the same, so it wins the tie as the most accurate English pick.
     id: 'parakeet-unified-en-0.6b',
     label: 'Parakeet Unified EN',
