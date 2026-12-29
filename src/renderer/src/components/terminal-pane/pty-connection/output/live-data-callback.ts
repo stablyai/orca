@@ -26,6 +26,7 @@ import type {
 } from '../pane-session-field-groups'
 import type { PaneCapabilityReplies } from '../emulation/pane-capability-replies'
 import type { HiddenOutputRestoreChunk } from '../output-restore/hidden-output-restore-chunk'
+import type { RestoredSnapshotReconciliation } from '../output-restore/restored-snapshot-baseline'
 
 export type LiveDataCallback = {
   unregisterE2ePtyDataInjection: () => void
@@ -191,7 +192,15 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     if (!foreground) {
       session.syncHiddenRendererPtyDelivery()
     }
-    const uncovered = cutToOutputAfterNewerImage(session, data, meta)
+    const pushedImageEnd =
+      meta?.coveredThroughSeq === undefined
+        ? session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)
+        : undefined
+    const uncovered = cutToOutputAfterNewerImage(
+      session,
+      data,
+      pushedImageEnd === undefined ? meta : { ...meta, coveredThroughSeq: pushedImageEnd }
+    )
     if (uncovered) {
       if (!uncovered.data) {
         return
@@ -201,7 +210,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       arrivedMeta = meta
     }
     // Post-restore reconciliation: drop chunks the snapshot covers, force a fresh restore for unmappable seq gaps; runs after byte observers, before any xterm write.
-    const reconciliation = session.reconcileChunkAgainstRestoredSnapshot(data, meta)
+    const reconciliation: RestoredSnapshotReconciliation =
+      pushedImageEnd !== undefined && !uncovered
+        ? { action: 'force-fresh-restore' }
+        : session.reconcileChunkAgainstRestoredSnapshot(data, meta)
     if (reconciliation.action === 'drop-duplicate') {
       return
     }

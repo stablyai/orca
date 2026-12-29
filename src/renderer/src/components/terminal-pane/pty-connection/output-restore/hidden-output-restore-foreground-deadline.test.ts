@@ -377,21 +377,39 @@ it('shows no gap when more blocks arrive behind a pushed image than its queue ca
 })
 
 it.each([
-  ['goes on from an image the host pushed', 200, [' live'], 1],
-  ['repaints when an older host sends a block across its own image', 195, [], 2]
-])('%s', async (_name, start, shown, repaints) => {
+  ['goes on from an image the host pushed', true, 200, 0, [' live'], 1],
+  ['cuts what an older host sends across its own image', true, 195, 0, [' live'], 1],
+  ['cuts it too when the pane never asked for an image', false, 195, 0, [' live'], 0],
+  ['repaints when it cannot tell where to cut', false, 195, 3, [], 1]
+])('%s', async (_name, asked, start, stripped, shown, repaints) => {
   const { getMainBufferSnapshot, answer } = createSnapshotRequests()
   const { session, writes } = createRemotePane(getMainBufferSnapshot)
-  session.markHiddenOutputRestoreNeeded()
-  answer(0)
-  await vi.advanceTimersByTimeAsync(100)
+  if (asked) {
+    session.markHiddenOutputRestoreNeeded()
+    answer(0)
+    await vi.advanceTimersByTimeAsync(100)
+  }
   session.replayDataCallback('image at 200', { snapshotSeq: 200 })
   await vi.advanceTimersByTimeAsync(100)
   writes.length = 0
-  session.dataCallback(' live'.padStart(205 - start, '.'), { seq: 205, rawLength: 205 - start })
+  session.dataCallback(' live'.padStart(205 - start - stripped, '.'), {
+    seq: 205,
+    rawLength: 205 - start
+  })
   await vi.advanceTimersByTimeAsync(100)
   expect(writes).toEqual(shown)
   expect(getMainBufferSnapshot).toHaveBeenCalledTimes(repaints)
+})
+
+it('cuts what an older host sent across its image when the shell ends while that image paints', async () => {
+  const { session, writes } = createRemotePane(async () => null)
+  const ptyId = session.transport.getPtyId()
+  session.replayDataCallback('image at 200', { snapshotSeq: 200 })
+  session.dataCallback('..... live', { seq: 205, rawLength: 10 })
+  session.transport.getPtyId = () => null
+  session.handledExitPtyId = ptyId
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.at(-1)).toBe(' live')
 })
 
 it('still writes held output when a blank image wipes the one that showed it', async () => {
