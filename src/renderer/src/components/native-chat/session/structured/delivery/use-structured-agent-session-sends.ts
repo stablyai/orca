@@ -36,6 +36,7 @@ export function useStructuredAgentSessionSends(args: {
   sessionId: string
   target: RuntimeClientTarget
   activeAgent: string
+  hasDshGoal: boolean
   fence: number | null
   cursor?: AgentJournalCursor | null
   submissions: readonly AgentJournalSubmission[]
@@ -58,6 +59,7 @@ export function useStructuredAgentSessionSends(args: {
 }) {
   const {
     activeAgent,
+    hasDshGoal,
     cursor,
     fence,
     historyLoaded,
@@ -132,8 +134,16 @@ export function useStructuredAgentSessionSends(args: {
       if (!text.trim() && attachments.length === 0) {
         return false
       }
+      // Goal controls must reach the driver while its original prompt still owns the turn.
+      const goalCommand =
+        hasDshGoal &&
+        attachments.length === 0 &&
+        !request?.skills?.length &&
+        /^\/goal(?:\s|$)/u.test(text.trim())
       const wire = structuredAgentSessionSendWire({
-        requested: structuredAgentSessionQueueRequest(queue, request?.alternate),
+        requested: goalCommand
+          ? structuredAgentSessionQueueRequest({ ...queue, followUpsQueue: false })
+          : structuredAgentSessionQueueRequest(queue, request?.alternate),
         queueSupported: queue.capability === 'supported',
         targetSelection: request?.targetSelection,
         currentAgent: activeAgent
@@ -173,6 +183,7 @@ export function useStructuredAgentSessionSends(args: {
     },
     [
       activeAgent,
+      hasDshGoal,
       isWorking,
       queue,
       queuedMessageIds,

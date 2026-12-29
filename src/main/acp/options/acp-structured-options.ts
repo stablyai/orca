@@ -32,6 +32,15 @@ export class AcpStructuredOptions {
   private models: SessionModelState | null = null
   modes: SessionModeState | null = null
   hasSteerCommand = false
+  private dshGoal?: AvailableCommand
+  get hasDshGoalTransport(): boolean {
+    return !!this.dshGoal
+  }
+
+  adoptDshGoal(goal: AvailableCommand): void {
+    this.dshGoal = goal
+    this.adoptCommands(this.reportedCommands ?? [])
+  }
   steerReceipt?: string
   private commands: AgentSessionSlashCommand[] | undefined
   private reportedCommands: readonly AvailableCommand[] | undefined
@@ -285,7 +294,11 @@ export class AcpStructuredOptions {
     const hadSteer = this.hasSteerCommand
     this.hasSteerCommand = !!this.dialect.steerCommand && commands.some((c) => c.name === 'steer')
     this.reportedCommands = commands
-    this.commands = commands
+    const available =
+      this.dshGoal && !commands.some((command) => command.name === 'goal')
+        ? [...commands, this.dshGoal]
+        : commands
+    this.commands = available
       .filter((command) => !isAcpWithheldCommand(this.dialect, command.name))
       .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
     return this.hasSteerCommand !== hadSteer

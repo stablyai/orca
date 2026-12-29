@@ -17,6 +17,7 @@ import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
 import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
 import { dshDesktopProviderArgs } from './dsh-desktop-provider-patch'
 import { dshInstallDirectories } from './dsh-install-directories'
+import { DSH_GOAL_TRANSPORT } from './dsh-goal-transport'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -129,7 +130,7 @@ async function dshSessionFolderArgs(
 const deliverDshInstructions: AcpInstructionsDelivery = {
   eachStart: true,
   withoutText: true,
-  launch: async ({ text, emptyFolder, fullAccess, env }) => {
+  launch: async ({ text, emptyFolder, fullAccess, env, version }) => {
     const dir = await emptyFolder()
     const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
     try {
@@ -198,10 +199,18 @@ export function apply(ctx) {
   ctx.provide('orcaPermissions', {})
 }
 `
+      const goalPlugin = version === '0.4.0-rc.2' ? join(dir, 'orca-goal.mjs') : null
+      if (goalPlugin) {
+        await writeFile(goalPlugin, DSH_GOAL_TRANSPORT, { mode: 0o600 })
+      }
       const patch = JSON.stringify([
         { id: 'permission', disabled: true },
         { insert: [{ id: 'orca-instructions', name: pluginPath }] },
-        { id: 'acp', inject: ['acpAppStartup', 'orcaPermissions'] }
+        ...(goalPlugin ? [{ insert: [{ id: 'orca-goal-transport', name: goalPlugin }] }] : []),
+        {
+          id: 'acp',
+          inject: ['acpAppStartup', 'orcaPermissions', ...(goalPlugin ? ['orcaDshGoals'] : [])]
+        }
       ])
       await writeFile(pluginPath, plugin, { mode: 0o600 })
       await writeFile(patchPath, patch, { mode: 0o600 })

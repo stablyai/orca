@@ -31,6 +31,7 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import { acpSessionAcceptsImages } from '../protocol/acp-image-capability'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
 import { acpFileMentionLinks } from './acp-file-mention-links'
+import type { AcpStructuredOptions } from '../options/acp-structured-options'
 
 // Reserve space for the JSON-RPC envelope around the prompt blocks.
 const ACP_PROMPT_LINE_BUDGET = ACP_MAX_LINE_BYTES - 64 * 1024
@@ -292,10 +293,35 @@ export async function acpDispatchPrompt(
   session: {
     spec: Pick<AcpLaunchSpec, 'agent' | 'dialect'>
     connection: Pick<AcpStructuredConnection, 'initialize'>
+    options?: Pick<AcpStructuredOptions, 'hasDshGoalTransport' | 'readCommands'>
     cwd: string
   },
   prependedContext?: AgentSessionPrependedContext
 ): Promise<ContentBlock[] | AgentJournalDispatchRejection> {
+  if (session.spec.agent === 'dsh' && !body.from && !body.quoted?.length && !body.origin) {
+    const own = ownMentionTexts(body.blocks, prependedContext)
+    const text = own[0]?.trim()
+    if (own.length === 1 && text && /^\/goal(?:\s|$)/u.test(text)) {
+      if (
+        body.blocks.every((block) => block.type === 'text') &&
+        session.options?.hasDshGoalTransport
+      ) {
+        return [{ type: 'text', text, _meta: { orcaDshGoal: true } }]
+      }
+      if (
+        body.blocks.every((block) => block.type === 'text') &&
+        session.options
+          ?.readCommands()
+          ?.some((row) => row.name === 'goal' && row.kind === 'command')
+      ) {
+        return [{ type: 'text', text }]
+      }
+      return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
+        surface: 'rejection',
+        agentName: acpAgentName('dsh')
+      })
+    }
+  }
   const command = acpCommandName(body)
   if (command && isAcpWithheldCommand(session.spec.dialect, command)) {
     return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {

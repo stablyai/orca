@@ -37,6 +37,7 @@ import { AcpTextTasks } from '../text-task/acp-text-task'
 import { supportsAcpStructuredLocation } from './acp-structured-location-support'
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
+import { PromptResponseSchema } from '../generated/acp-protocol.generated'
 import { AcpSessionDispatchGates } from './acp-dispatch-gates'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
@@ -169,13 +170,24 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
         const fresh = !session.turns.running
+        const first = prompt[0]
+        const goalControl =
+          !fresh && first?.type === 'text' && first._meta?.orcaDshGoal === true
+            ? () =>
+                session.connection
+                  .requestExtension('_orca/dsh_goal_control', {
+                    sessionId: session.lane.translator.providerSessionId,
+                    text: first.text
+                  })
+                  .then((result) => PromptResponseSchema.parse(result))
+            : undefined
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
             liveTurnId,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
-            steerCommand: acpSteerCommand(session, input.body),
+            steerCommand: goalControl ?? acpSteerCommand(session, input.body),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel, input)
           },
           mail ? 'mail' : acpSteerMode(session, input.body)

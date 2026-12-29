@@ -122,7 +122,11 @@ export class AcpPendingSteers {
 
   /** The opened turn may be the one a held steer waited to join. */
   turnOpened(): void {
-    if (this.deps.steering && this.held && this.turns.joinableTurn()) {
+    if (
+      (this.deps.steering || this.queue[0]?.send.prompt[0]?._meta?.orcaDshGoal === true) &&
+      this.held &&
+      this.turns.joinableTurn()
+    ) {
       this.advance()
     }
   }
@@ -180,7 +184,9 @@ export class AcpPendingSteers {
     const changed =
       send.liveTurnId !== undefined &&
       (starting ? starting !== 'cancel' : send.liveTurnId !== this.deps.lane.openTurnId)
-    const refusal = changed ? undelivered() : send.rejectBeforeStart?.()
+    const expiredGoalControl =
+      starting && send.steerCommand && send.prompt[0]?._meta?.orcaDshGoal === true
+    const refusal = changed || expiredGoalControl ? undelivered() : send.rejectBeforeStart?.()
     if (!refusal) {
       return false
     }
@@ -283,7 +289,7 @@ export class AcpPendingSteers {
     } else if (outcome === 'unknown') {
       // Resending could deliver it twice.
       this.unknown(clientMessageId, 'ACP steering delivery could not be confirmed')
-    } else if (send.liveTurnId !== undefined) {
+    } else if (send.liveTurnId !== undefined || send.prompt[0]?._meta?.orcaDshGoal === true) {
       this.reject(clientMessageId, undelivered())
     } else if (stop !== this.stopped) {
       this.reject(

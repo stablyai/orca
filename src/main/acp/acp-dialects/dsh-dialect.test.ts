@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { DSH_ACP_DIALECT } from './dsh-dialect'
+import { acpDispatchPrompt } from '../turns/acp-prompt-content'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { sessionSlashCommandSuggestions } from '#shared/native-chat/input/commands/native-chat-slash-commands'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { AcpAgentError } from '../transport/acp-errors'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
@@ -33,6 +36,45 @@ const GROUPED_MODEL_OPTION = {
 }
 
 describe('DSH_ACP_DIALECT', () => {
+  it('dispatches a human goal only through the transport announced for the opened session', async () => {
+    const spec = acpLaunchSpecFor('dsh')!
+    const options = new AcpStructuredOptions(spec.dialect)
+    const connection = { initialize: async () => ({ protocolVersion: 1, agentCapabilities: {} }) }
+    const session = { spec, options, cwd: '/', connection }
+    const body: AgentJournalMessageItem = {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: '/goal pause' }]
+    }
+    expect(await acpDispatchPrompt(body, session)).not.toBeInstanceOf(Array)
+    options.adoptCommands([{ name: 'goal', description: 'Goal', input: { hint: 'pause|resume' } }])
+    expect(sessionSlashCommandSuggestions('dsh', options.readCommands()!)).toContainEqual({
+      name: 'goal',
+      description: 'Goal',
+      argumentHint: 'pause|resume'
+    })
+    expect(await acpDispatchPrompt(body, session)).toEqual(body.blocks)
+    options.adoptDshGoal({ name: 'goal', description: 'Goal' })
+    const goal = { type: 'text', text: '/goal pause', _meta: { orcaDshGoal: true } }
+    const context = { type: 'text' as const, text: '/goal clear' }
+    expect(
+      await acpDispatchPrompt({ ...body, blocks: [context, ...body.blocks] }, session, {
+        blocks: 1
+      })
+    ).toEqual([goal])
+    for (const attributed of [
+      { ...body, quoted: [[0, 11] as const] },
+      { ...body, origin: 'connector' as const }
+    ]) {
+      expect(await acpDispatchPrompt(attributed, session)).toEqual(body.blocks)
+    }
+    const plain = { ...body, blocks: [{ type: 'text' as const, text: 'Explain /goal' }] }
+    expect(await acpDispatchPrompt(plain, session)).toEqual(plain.blocks)
+    expect(await acpDispatchPrompt(body, { ...session, spec: { ...spec, agent: 'omp' } })).toEqual(
+      body.blocks
+    )
+  })
+
   it('applies model before reasoning_effort, rejects unsupported effort for the chosen model, and restores on resume', async () => {
     const spec = acpLaunchSpecFor('dsh')!
     const flash = '["deepseek-official","deepseek-v4-flash"]'
