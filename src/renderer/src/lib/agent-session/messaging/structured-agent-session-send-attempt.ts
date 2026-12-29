@@ -129,6 +129,17 @@ function hostAcceptsTimers(target: RuntimeClientTarget) {
   )
 }
 
+function sendBlocked(
+  entry: StructuredAgentSessionPendingSend,
+  fence: number | null,
+  shared: boolean
+) {
+  return (
+    (entry.delayDeadline !== undefined && Date.now() > entry.delayDeadline) ||
+    (fence === null && !shared)
+  )
+}
+
 /** Null when the send was abandoned (a Stop, its deadline, the journal settling it) meanwhile. */
 export async function attemptStructuredAgentSessionSend(args: {
   entry: StructuredAgentSessionPendingSend
@@ -170,6 +181,10 @@ export async function attemptStructuredAgentSessionSend(args: {
       const { skills: _skills, ...compatibleBody } = body
       body = compatibleBody
     }
+    // Commit the timer only after all host, capability and fence waits, just before RPC issue.
+    if (entry.issueTimer && !args.abandoned() && !(await entry.issueTimer())) {
+      return { kind: 'not-sent', parts: NOT_SENT }
+    }
   } catch (error) {
     return args.abandoned() ? null : { kind: 'not-sent', parts: notSentParts(error) }
   }
@@ -177,10 +192,7 @@ export async function attemptStructuredAgentSessionSend(args: {
     return null
   }
   // The host check, an upload or a previous send can span a sleep after the timer rang.
-  if (
-    (entry.delayDeadline !== undefined && Date.now() > entry.delayDeadline) ||
-    (fence === null && !shared)
-  ) {
+  if (sendBlocked(entry, fence, shared)) {
     return { kind: 'not-sent', parts: NOT_SENT }
   }
   args.beforeIssue()

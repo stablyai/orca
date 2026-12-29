@@ -53,6 +53,28 @@ export function storageError(sessionId: string, record?: ChatTimerRecord) {
   })
 }
 
+// The final write and an overlapping dismissal compete for the same revision.
+export function timerIssue(store: TimerStore, claim: ChatTimerRecord) {
+  const issued = { ...claim, revision: claim.revision + 1, issued: true as const }
+  let committing: Promise<boolean> | undefined
+  return {
+    commit: async () => {
+      if (
+        committing ||
+        store.isCurrent?.() === false ||
+        timerWithdrawal(claim) ||
+        wasUnissuedTimer(claim)
+      ) {
+        return false
+      }
+      committing = store.replace(claim, issued)
+      return (await committing) && store.isCurrent?.() !== false
+    },
+    // Stop can settle the local reservation while IndexedDB still owns the write.
+    settledRecord: async () => ((await committing?.catch(() => false)) ? issued : claim)
+  }
+}
+
 export async function ownsTimerClaim(store: TimerStore, claim: ChatTimerRecord) {
   const saved = await store.read(claim.id)
   return (
@@ -172,7 +194,7 @@ export async function recoverTimer(
   if (!withdrawn && (saved.state !== 'armed' || saved.dueAt > Date.now())) {
     return saved
   }
-  const held = { ...saved, revision: saved.revision + 1, state: 'held' as const }
+  const held = { ...saved, issued: undefined, revision: saved.revision + 1, state: 'held' as const }
   try {
     if (!(await store.replace(saved, held))) {
       return null

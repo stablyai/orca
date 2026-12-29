@@ -5,6 +5,7 @@ import {
   clearWithdrawal,
   insertTimer,
   ownsTimerClaim,
+  timerIssue,
   unsavedWithdrawal,
   storageError,
   recoverTimer,
@@ -58,7 +59,9 @@ async function settleClaim(
   recorded: boolean
 ) {
   const { sessionId } = address
-  const next = recorded ? null : { ...claim, revision: claim.revision + 1, state: 'held' as const }
+  const next = recorded
+    ? null
+    : { ...claim, issued: undefined, revision: claim.revision + 1, state: 'held' as const }
   try {
     if (!(await store.replace(claim, next))) {
       if (chatSendTimers(sessionId).includes(owner)) {
@@ -89,6 +92,7 @@ async function dispatchClaim(
 ) {
   const { text, delayed } = claim
   const sending = showTimer(address, claim, store, true)
+  const issue = timerIssue(store, claim)
   // An interrupted claim stays visible for review. Never replay a send whose outcome is unknown.
   const sent = sendStructuredAgentSessionMessage({
     ...address,
@@ -97,6 +101,7 @@ async function dispatchClaim(
     onCreated: (messageId) => pendingDispatch.set(sending, messageId),
     delayDeadline: deadline,
     admitAfterWait: () => ownsTimerClaim(store, claim),
+    issueTimer: issue.commit,
     scheduledAt: claim.scheduledAt,
     attachments: claim.attachments,
     options: claim.options,
@@ -108,9 +113,10 @@ async function dispatchClaim(
     callerKeepsText: true
   })
   const outcome = await sent?.outcome
+  const finalRecord = await issue.settledRecord()
   pendingDispatch.delete(sending)
   if (outcome === 'unconfirmed') {
-    reviewClaim(address, store, claim, sending)
+    reviewClaim(address, store, finalRecord, sending)
     return
   }
   if (outcome === 'recorded') {
@@ -119,7 +125,7 @@ async function dispatchClaim(
       runtime: address.target.kind === 'local' ? 'local' : 'remote'
     })
   }
-  await settleClaim(address, store, claim, sending, outcome === 'recorded')
+  await settleClaim(address, store, finalRecord, sending, outcome === 'recorded')
 }
 
 function timerActions(

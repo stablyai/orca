@@ -20,6 +20,7 @@ export type StructuredAgentSessionPendingSend = {
   /** Staged uploads join the dispatch queue only after their files are ready. */
   dispatchQueuedAt?: number
   delayDeadline?: number
+  issueTimer?: () => Promise<boolean>
   delayed?: DelayedChatTarget
   delivery?: 'queue-if-active'
   selection?: Readonly<Record<string, string>>

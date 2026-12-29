@@ -50,6 +50,7 @@ export type StructuredAgentSessionSendInput = {
   delayDeadline?: number
   /** A delayed message can be dismissed from another window while waiting behind a send. */
   admitAfterWait?: () => Promise<boolean>
+  issueTimer?: () => Promise<boolean>
   delayed?: DelayedChatTarget
   /** Asks the host to hold it as a card while the agent works; decided once, at the send. */
   delivery?: 'queue-if-active'
@@ -141,6 +142,7 @@ export function takeStructuredAgentSessionSendSlot(
     ...(input.scheduledAt !== undefined ? { dispatchQueuedAt: input.scheduledAt } : {}),
     ...(input.delayDeadline !== undefined ? { delayDeadline: input.delayDeadline } : {}),
     ...(input.delayed ? { delayed: input.delayed } : {}),
+    ...(input.issueTimer ? { issueTimer: input.issueTimer } : {}),
     ...(input.delivery ? { delivery: input.delivery } : {}),
     ...(input.options ? { options: { ...input.options } } : {}),
     ...(input.selection !== undefined ? { selection: { ...input.selection } } : {}),

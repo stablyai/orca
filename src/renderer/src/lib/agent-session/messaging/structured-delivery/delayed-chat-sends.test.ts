@@ -346,6 +346,84 @@ describe('delayed chat sends', () => {
     }
   )
 
+  it('honors dismissal in another window during remote host checks after a chain wait', async () => {
+    const calls = deferredCalls()
+    const store = timerStore()
+    const earlier = send('earlier')
+    const checking = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    mocks.compatible.mockImplementationOnce(() => {
+      started.resolve()
+      return checking.promise
+    })
+    await scheduleChatSend(
+      {
+        sessionId: SESSION,
+        target: { kind: 'environment', environmentId: 'env-1' },
+        delayed: { epoch: 'original', agent: 'codex' },
+        text: 'withdrawn'
+      },
+      1000,
+      store
+    )
+    await vi.advanceTimersByTimeAsync(1000)
+    calls[0].resolve(okSubmission(earlier.clientMessageId, 'accepted'))
+    await started.promise
+    const [claimed] = await store.load()
+    expect(await store.replace(claimed, null)).toBe(true)
+    checking.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(phases()).toEqual([])
+    expect(await store.load()).toEqual([])
+    expect(chatSendTimers(SESSION)).toEqual([])
+  })
+
+  it('keeps the message held when Stop races the last write before RPC issue', async () => {
+    deferredCalls()
+    const store = timerStore()
+    const gate = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    const replace = store.replace
+    store.replace = async (before, next) => {
+      if (next?.issued) {
+        started.resolve()
+        await gate.promise
+      }
+      return replace(before, next)
+    }
+    const timer = await armTimer(store, 'stopped')
+    const delivery = timer!.sendNow()
+    await started.promise
+    stopStructuredAgentSessionSends(SESSION)
+    gate.resolve()
+    await delivery
+    expect(phases()).toEqual([])
+    expect(await store.load()).toMatchObject([{ state: 'held', text: 'stopped' }])
+    expect(chatSendTimers(SESSION)[0].state).toBe('held')
+  })
+
+  it('rejects a stale dismissal once the send wins the final storage transaction', async () => {
+    const calls = deferredCalls()
+    const store = timerStore()
+    const replace = store.replace
+    let claimed: ChatTimerRecord | undefined
+    store.replace = async (before, next) => {
+      if (next?.state === 'sending' && !claimed) {
+        claimed = next
+      }
+      return replace(before, next)
+    }
+    await armTimer(store, 'issued', 1000)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await store.replace(claimed!, null)).toBe(false)
+    expect(await store.load()).toMatchObject([{ issued: true, text: 'issued' }])
+    const [pending] = getStructuredAgentSessionPendingSends(SESSION)
+    calls[0].resolve(okSubmission(pending.clientMessageId, 'accepted'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await store.load()).toEqual([])
+    expect(chatSendTimers(SESSION)).toEqual([])
+  })
+
   it('withdraws an insert when Stop lands between the commit and publication', async () => {
     deferredCalls()
     const store = timerStore()

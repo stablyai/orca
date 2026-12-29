@@ -32,6 +32,7 @@ export const timerRecord = lazyZodSchema(() =>
       revision: z.number().int().positive(),
       state: z.enum(['armed', 'held', 'sending']),
       claimId: z.string().min(1).max(64).optional(),
+      issued: z.literal(true).optional(),
       scheduledAt: z.number().int().nonnegative(),
       dueAt: z.number().int().positive(),
       text: z.string().max(MAX_PROMPT_BYTES),
@@ -184,7 +185,10 @@ export function chatTimerStore(
       check.onsuccess = () => {
         if (
           before
-            ? check.result?.revision !== before.revision || check.result?.claimId !== before.claimId
+            ? check.result?.revision !== before.revision ||
+              check.result?.claimId !== before.claimId ||
+              check.result?.issued !== before.issued ||
+              (next?.issued && check.result?.state !== 'sending')
             : check.result !== undefined
         ) {
           return
