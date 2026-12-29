@@ -194,10 +194,11 @@ export function beginDesktopCoreShutdown(
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
   // The connector is fenced; previously queued turn ends and memory history rows land now.
   const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
-  const botMemoryHistoryFlush = runtime?.bots.memory.historySettled() ?? Promise.resolve()
+  const botMemoryHistoryFlush =
+    runtime?.parts.bots.records.memory.historySettled() ?? Promise.resolve()
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.
   const botSlackIconRecordsFlush =
-    runtime?.bots.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
+    runtime?.parts.bots.records.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
   const browserJoins = native.retireBrowsers()
   const emulatorShutdown =
     runtime?.parts.browser.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
@@ -266,7 +267,7 @@ export function beginDesktopCoreShutdown(
   const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
   const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)
   const notificationDismissalClose = sessionsStopped.then(() =>
-    runtime?.closeNotificationDismissals()
+    runtime?.parts.events.mobileNotifications.closeDismissals()
   )
   // Normal quits preserve the detached daemon for warm reattach.
   // Chat agents handed to the daemon need their detach to arrive before the client goes.

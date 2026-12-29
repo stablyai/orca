@@ -65,9 +65,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const inheritedEnv = envRecord()
-    const response = await client.call<{
-      launch: { env: Record<string, string>; envToDelete?: string[] }
-    }>('agentTeams.prepareLaunch', {
+    const response = await client.call('agentTeams.prepareLaunch', {
       paneKey,
       env: inheritedEnv,
       argv: rawArgs,
@@ -104,11 +102,12 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       printResult(result, json, formatCliStatus)
       return
     }
+    // Loaded before the wait below: an update can replace the app folder while Orca starts.
+    const { resolveOpenNewWindowClaim } = await import('../../windows/open-new-window-target.js')
     const status = await client.getCliStatus()
     if (!status.result.runtime.reachable) {
       await client.openOrca()
     }
-    const { resolveOpenNewWindowClaim } = await import('../../windows/open-new-window-target.js')
     const { claim, label } = await resolveOpenNewWindowClaim({ flags, client, cwd })
     const claimed = await client.call('window.claim', {
       item: claim,

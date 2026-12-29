@@ -127,7 +127,7 @@ export async function workingWorkerIsOnItem(args: {
   ) {
     return false
   }
-  const store = await ctx.runtime.botItems.existingStore(false)
+  const store = await ctx.runtime.parts.bots.botItems.existingStore(false)
   const trimmed = forItem.trim()
   const item = store
     ? /^\d+$/.test(trimmed)
@@ -162,7 +162,7 @@ export async function assertSameItem(
   plan: Extract<WorkerFollowUpPlan, { kind: 'start' }>,
   forItem: string
 ): Promise<void> {
-  const store = ctx.runtime.botItems.store()
+  const store = ctx.runtime.parts.bots.botItems.store()
   const item = await resolveItem(store, forItem)
   const { elsewhere, unchecked } = await inspectWorkerLineageForItem(
     store,

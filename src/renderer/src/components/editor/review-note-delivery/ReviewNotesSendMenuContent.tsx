@@ -24,6 +24,7 @@ import {
 import { agentKindForAgentType } from '@/lib/agent-status/aggregation/worktree-agent-status'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { track } from '@/diagnostics/telemetry/telemetry'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
@@ -67,6 +68,7 @@ export function ReviewNotesSendMenuContent({
   onUnconfirmed?: (toastId?: string | number) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const memberReason = useWorkspaceMemberReason(worktreeId)
   const hasPrompt = prompt.trim().length > 0
 
   const viewActive = useAppStateViewActive()
@@ -186,23 +188,27 @@ export function ReviewNotesSendMenuContent({
         now={now}
         onSend={sendToAgentTarget}
       />
-      <DropdownMenuSeparator />
-      <DropdownMenuLabel>
-        {t('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
-      </DropdownMenuLabel>
-      <QuickLaunchAgentMenuItems
-        worktreeId={worktreeId}
-        groupId={groupId}
-        onFocusTerminal={focusTerminalTabSurface}
-        prompt={prompt}
-        promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
-        launchSource={launchSource}
-        canSendPrompt={canSendPrompt}
-        onPromptDelivered={onPromptDelivered}
-        onPromptDeliveryUnconfirmed={onUnconfirmed}
-        onPromptHandedOff={onPromptHandedOff}
-        disabled={!hasPrompt}
-      />
+      {memberReason ? null : (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>
+            {t('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
+          </DropdownMenuLabel>
+          <QuickLaunchAgentMenuItems
+            worktreeId={worktreeId}
+            groupId={groupId}
+            onFocusTerminal={focusTerminalTabSurface}
+            prompt={prompt}
+            promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
+            launchSource={launchSource}
+            canSendPrompt={canSendPrompt}
+            onPromptDelivered={onPromptDelivered}
+            onPromptDeliveryUnconfirmed={onUnconfirmed}
+            onPromptHandedOff={onPromptHandedOff}
+            disabled={!hasPrompt}
+          />
+        </>
+      )}
     </>
   )
 }

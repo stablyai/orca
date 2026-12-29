@@ -216,7 +216,7 @@ export function createBrowserNetworkTunnelMethods(
           void route.whenFenced.then(() => session?.close())
           void executionRoute.whenInvalidated?.then(() => session?.close())
           unregisterBinary = registerBinaryMessageHandler((bytes) => session?.handleBinary(bytes))
-          runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
+          runtime.parts.events.subscriptions.register(subscriptionId, cleanup, connectionId)
           signal?.addEventListener('abort', cleanup, { once: true })
           if (signal?.aborted || !executionRoute.isValid()) {
             cleanup()

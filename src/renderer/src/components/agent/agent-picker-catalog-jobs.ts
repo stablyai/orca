@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { shallow } from '@/store/shallow'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -35,7 +36,9 @@ export function requeueAgentPickerCatalogs(
   jobs: AgentPickerCatalogJob[],
   queued: { catalog: Set<number>; refresh: Set<number> },
   matches: (view: AgentPickerEntry) => boolean,
-  mode?: 'relist' | 'invalidate'
+  mode?: 'relist' | 'invalidate',
+  /** What still stands after an invalidation, such as another agent's account change. */
+  saved?: (entry: AgentPickerEntry) => AgentPickerEntry['catalog'] | undefined
 ): AgentPickerEntry[] {
   return jobs.reduce((next, job, index) => {
     const view = next[job.index]
@@ -51,7 +54,9 @@ export function requeueAgentPickerCatalogs(
     queued.refresh.delete(index)
     queued.catalog.add(index)
     return updateAgentPickerCatalog(next, job, {
-      ...(mode === 'invalidate' ? { catalog: { origin: 'unknown' as const } } : {}),
+      ...(mode === 'invalidate'
+        ? { catalog: saved?.(view) ?? { origin: 'unknown' as const } }
+        : {}),
       catalogRead: 'pending'
     })
   }, entries)
@@ -144,12 +149,11 @@ export function agentPickerCatalogFailure(error: unknown): 'unsupported' | 'fail
     return 'retry'
   }
   if (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error.code === 'method_not_found' ||
-      error.code === 'structured_agent_session_unsupported' ||
-      error.code === 'forbidden')
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_214) ||
+    (typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error.code === 'structured_agent_session_unsupported' || error.code === 'forbidden'))
   ) {
     return 'unsupported'
   }
