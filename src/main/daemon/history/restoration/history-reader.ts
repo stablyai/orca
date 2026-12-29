@@ -5,7 +5,10 @@ import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-fi
 import { getHistorySessionDirName } from '../storage/history-paths'
 import { decodeTerminalHistoryLog, LOG_HEADER_BYTES } from '../storage/terminal-history-log'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { readTerminalHistoryBufferAsync } from '../storage/terminal-history-file-reader'
+import {
+  isTerminalHistoryContentError,
+  readTerminalHistoryBufferAsync
+} from '../storage/terminal-history-file-reader'
 import { detectColdRestoreFromLegacyScrollback } from './terminal-history-legacy-scrollback-restore'
 import { TERMINAL_HISTORY_LOG_MAX_BYTES } from '../storage/terminal-history-file-limits'
 import {
@@ -98,7 +101,7 @@ export class HistoryReader {
       return { status: 'none' }
     }
     if (metaRead.status === 'unreadable') {
-      return { status: 'unreadable', sessionId }
+      return { ...metaRead, sessionId }
     }
     const meta = metaRead.meta
     // An exit can set endedAt after the spawn probe; honor eligibility already established by the caller.
@@ -121,6 +124,11 @@ export class HistoryReader {
       opts?.wslDistro,
       opts?.continueLogReplay
     )
+    const couldNotRead =
+      (checkpointRead.status !== 'readable' && checkpointRead.couldNotRead) ||
+      logRestore.couldNotRead
+        ? { couldNotRead: true as const }
+        : {}
     if (logRestore.continued) {
       return { status: 'none' }
     }
@@ -130,6 +138,7 @@ export class HistoryReader {
         sessionId,
         restoreInfo: logRestore.restoreInfo,
         hasUnreadableRecovery: checkpointReadFailed || logRestore.readFailed,
+        ...couldNotRead,
         ...(logRestore.cwdFromSpawn ? { cwdFromSpawn: true } : {})
       }
     }
@@ -149,11 +158,18 @@ export class HistoryReader {
           sessionId,
           restoreInfo: legacyRestore,
           hasUnreadableRecovery: checkpointReadFailed || logRestore.readFailed,
+          ...couldNotRead,
           cwdFromSpawn: true
         }
       }
       return checkpointReadFailed || logRestore.readFailed || legacyExists
-        ? { status: 'unreadable', sessionId }
+        ? // The legacy reader does not say why it failed.
+          {
+            status: 'unreadable',
+            sessionId,
+            ...couldNotRead,
+            ...(legacyExists ? { couldNotRead: true } : {})
+          }
         : { status: 'none' }
     }
 
@@ -163,6 +179,7 @@ export class HistoryReader {
       sessionId,
       restoreInfo: coldRestoreInfoFromSnapshot(checkpoint, cwd, meta),
       hasUnreadableRecovery: logRestore.readFailed,
+      ...couldNotRead,
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }
   }
@@ -248,15 +265,19 @@ export class HistoryReader {
         () => true,
         () => false
       )
-      return { restoreInfo: null, readFailed: exists }
+      return { restoreInfo: null, readFailed: exists, ...(exists ? { couldNotRead: true } : {}) }
     }
     const release = await coldRestoreReplaySemaphore.acquire(0)
     try {
       let logBuffer: Buffer
       try {
         logBuffer = await readTerminalHistoryBufferAsync(logPath, TERMINAL_HISTORY_LOG_MAX_BYTES)
-      } catch {
-        return { restoreInfo: null, readFailed: true }
+      } catch (error) {
+        return {
+          restoreInfo: null,
+          readFailed: true,
+          ...(isTerminalHistoryContentError(error) ? {} : { couldNotRead: true })
+        }
       }
       const log = decodeTerminalHistoryLog(logBuffer)
       if (!log || log.batches.length === 0) {

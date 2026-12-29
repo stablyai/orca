@@ -66,7 +66,13 @@ export class HistoryManager {
       const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
 
       if (opts.quarantineUnreadableRecovery) {
-        quarantineTerminalHistorySession(this.basePath, sessionId, activeFreeze.fingerprint ?? null)
+        await quarantineTerminalHistorySession(
+          this.basePath,
+          sessionId,
+          activeFreeze.fingerprint ?? null
+        )
+        // The tab may have closed meanwhile; do not write its history back.
+        this.requireRecoveryFreeze(sessionId, recoveryFreeze)
       } else if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
         throw new Error('terminal_history_recovery_protected')
       } else if (

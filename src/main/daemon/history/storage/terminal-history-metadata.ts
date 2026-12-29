@@ -6,6 +6,7 @@ import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/w
 import { getHistorySessionDirName } from './history-paths'
 import { isValidTerminalHistorySize } from '../restoration/terminal-history-dimensions'
 import {
+  isTerminalHistoryContentError,
   readTerminalHistoryJson,
   readTerminalHistoryJsonAsync
 } from './terminal-history-file-reader'
@@ -33,7 +34,7 @@ export type SessionMeta = {
 export type SessionMetaRead =
   | { status: 'missing' }
   | { status: 'readable'; meta: SessionMeta }
-  | { status: 'unreadable' }
+  | { status: 'unreadable'; couldNotRead?: true }
 
 export function readTerminalHistoryMeta(basePath: string, sessionId: string): SessionMetaRead {
   const metaPath = join(basePath, getHistorySessionDirName(sessionId), 'meta.json')
@@ -75,7 +76,10 @@ export async function readTerminalHistoryMetaAsync(
     if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
       return { status: 'missing' }
     }
-    return { status: 'unreadable' }
+    return {
+      status: 'unreadable',
+      ...(isTerminalHistoryContentError(err) ? {} : { couldNotRead: true })
+    }
   }
 }
 

@@ -6,6 +6,7 @@ import {
   ColdRestorePayloadCache,
   type ColdRestorePayload
 } from '../../history/restoration/cold-restore-payload-cache'
+import { markMemorySeededForCheckpoint } from '../../history/seed-transfer/terminal-history-seed-segments'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 
@@ -13,6 +14,7 @@ type ColdRestoresParts = {
   historyManager: HistoryManager | null
   sessions: Pick<DaemonPtySessions, 'active'>
   needs: CheckpointNeeds
+  markSessionDirty: (sessionId: string) => void
 }
 
 /** Recovered screens kept until their panes have painted them. */
@@ -24,10 +26,16 @@ export class DaemonPtyColdRestores {
 
   constructor(private readonly parts: ColdRestoresParts) {}
 
-  recoverForSpawn(
+  /** The whole screen of a pane that is still asleep. */
+  sleptScreen(sessionId: string): ColdRestorePayload | undefined {
+    return this.asleepSessionIds.has(sessionId) ? this.cache.get(sessionId) : undefined
+  }
+
+  async recoverForSpawn(
     sessionId: string,
     result: CreateOrAttachResult,
-    historyRecovery: HistoryRecoveryContext
+    historyRecovery: HistoryRecoveryContext,
+    size: { cwd: string; cols: number; rows: number }
   ) {
     const cached = this.cache.resolveSpawn(
       sessionId,
@@ -40,7 +48,28 @@ export class DaemonPtyColdRestores {
     this.parts.sessions.active.add(sessionId)
     if (this.parts.historyManager && !historyRecovery.identityChanged) {
       const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-      if (historyRecovery.unreadableSessionId === sessionId) {
+      if (
+        historyRecovery.unreadableSessionId === sessionId &&
+        result.isNew &&
+        historyRecovery.damaged
+      ) {
+        // Without this the new shell's output would never be saved.
+        await this.parts.historyManager.openSession(sessionId, {
+          ...size,
+          ...(recoveryFreeze ? { recoveryFreeze } : {}),
+          quarantineUnreadableRecovery: true
+        })
+        if (this.parts.historyManager.hasWriter(sessionId)) {
+          this.parts.needs.live.add(sessionId)
+          // Saved even if the shell stays silent: only the window still has the old screen.
+          markMemorySeededForCheckpoint(
+            sessionId,
+            this.parts.needs.full,
+            this.parts.needs.lastFullAt,
+            this.parts.markSessionDirty
+          )
+        }
+      } else if (historyRecovery.unreadableSessionId === sessionId) {
         this.parts.historyManager.suspendSession(sessionId, recoveryFreeze)
       } else {
         this.parts.historyManager.reopenSession(sessionId, recoveryFreeze)

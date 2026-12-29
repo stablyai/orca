@@ -1,9 +1,11 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { HistoryReader } from '../../history/restoration/history-reader'
+import { getHistorySessionDirName } from '../../history/storage/history-paths'
 import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
@@ -172,5 +174,43 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     rmSync(historyFolder, { recursive: true })
     expect((await adapter.spawn(pane)).isReattach).toBe(true)
     expect(existsSync(historyFolder)).toBe(false)
+  })
+
+  it('saves old and new output after a slept pane with damaged files wakes', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-damaged-wake-'))
+    const socketPath = getDaemonSocketPath(dir)
+    const tokenPath = join(dir, 'daemon.token')
+    const historyPath = join(dir, 'history')
+    const shells: ReturnType<typeof controllableSubprocess>[] = []
+    server = new DaemonServer({
+      socketPath,
+      tokenPath,
+      spawnSubprocess: () => {
+        shells.push(controllableSubprocess())
+        return shells.at(-1)!.handle
+      },
+      hostTerminalLedgerDir: join(dir, 'terminals')
+    })
+    await server.start()
+    adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath })
+    const pane = { sessionId: 'pane', cols: 80, rows: 24 }
+    const print = async (text: string): Promise<void> => {
+      shells.at(-1)!.emit(`${text}\r\n`)
+      await expect
+        .poll(async () => (await adapter!.getBufferSnapshot('pane'))?.data ?? '')
+        .toContain(text)
+    }
+    await adapter.spawn({ ...pane, isNewSession: true })
+    await print('OLD-OUTPUT')
+    await adapter.shutdown('pane', { keepHistory: true, immediate: true })
+    writeFileSync(join(historyPath, getHistorySessionDirName('pane'), 'checkpoint.json'), '{"bad')
+
+    await adapter.spawn(pane)
+    await print('NEW-OUTPUT')
+    await adapter.shutdown('pane', { keepHistory: true, immediate: true })
+
+    const saved = await new HistoryReader(historyPath).detectColdRestoreState('pane')
+    expect(saved).toMatchObject({ status: 'restored', hasUnreadableRecovery: false })
+    expect(JSON.stringify(saved)).toMatch(/OLD-OUTPUT.*NEW-OUTPUT/)
   })
 })
