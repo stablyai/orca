@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { localizeAntigravitySlashCommandDescription } from '../../../../../../shared/native-chat/input/commands/antigravity-slash-command-descriptions'
+import { localizeClaudeSlashCommandDescription } from '#shared/native-chat/input/commands/claude-slash-command-descriptions'
 import { stripUnsafeDisplayCharacters } from '../../../../../../shared/text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { CODEX_SLASH_COMMAND_DESCRIPTIONS } from './native-chat-codex-slash-command-descriptions'
@@ -197,7 +198,7 @@ export function lookupLocalizedDescription(
   return truncatedMatch ? truncatedMatch(t) : undefined
 }
 
-/** Localize curated and built-in Antigravity descriptions by command name; falls back to built-in skills reported as commands. */
+/** Localize curated, Antigravity and Claude built-in descriptions by command name; falls back to built-in skills reported as commands. */
 export function localizeSlashCommandDescription(
   name: string,
   description: string | undefined,
@@ -210,6 +211,7 @@ export function localizeSlashCommandDescription(
   return (
     lookupLocalizedDescription(name, description, SLASH_COMMAND_DESCRIPTION_TABLES, t) ??
     localizeAntigravitySlashCommandDescription(name, description, t) ??
+    localizeClaudeSlashCommandDescription(name, description, t) ??
     lookupLocalizedDescription(
       normalizeBuiltinSkillName(name),
       description,
@@ -230,8 +232,12 @@ export function localizeBuiltinSkillDescription(
   if (!description) {
     return description
   }
+  const normalized = normalizeBuiltinSkillName(name)
   return (
-    lookupLocalizedDescription(normalizeBuiltinSkillName(name), description, tables, t) ??
+    lookupLocalizedDescription(normalized, description, tables, t) ??
+    (tables === BUILTIN_SKILL_DESCRIPTION_TABLES
+      ? localizeClaudeSlashCommandDescription(normalized, description, t)
+      : undefined) ??
     description
   )
 }

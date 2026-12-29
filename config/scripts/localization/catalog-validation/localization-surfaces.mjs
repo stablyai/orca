@@ -27,6 +27,14 @@ const ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY = path.join(
   'commands',
   'antigravity-slash-command-descriptions.ts'
 )
+const CLAUDE_SLASH_COMMAND_DESCRIPTIONS_COPY = path.join(
+  'src',
+  'shared',
+  'native-chat',
+  'input',
+  'commands',
+  'claude-slash-command-descriptions.ts'
+)
 const NATIVE_CHAT_SHARED_FORMATTERS = [
   path.join('src', 'shared', 'bots', 'soul-memory', 'bot-memory-updated-note.ts'),
   path.join('src', 'shared', 'native-chat', 'transcript', 'turns', 'native-chat-duration.ts'),
@@ -93,6 +101,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
       ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY,
+      CLAUDE_SLASH_COMMAND_DESCRIPTIONS_COPY,
       path.join(
         'src',
         'shared',
@@ -119,7 +128,7 @@ export const LOCALIZATION_SURFACES = {
     sourceDefaultedKeys: [
       /^bots\.templates\.(?!category\.)[^.]+\./,
       /^bots\.templateSkills\.lines\./,
-      /^components\.native-chat\.slashCommandDescriptions\.(?:omp|opencode)[A-Z]/,
+      /^components\.native-chat\.slashCommandDescriptions\.(?:claude|omp|opencode)[A-Z]/,
       /^components\.native-chat\.builtinSkillDescriptions\./
     ],
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.
@@ -176,6 +185,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
       ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY,
+      CLAUDE_SLASH_COMMAND_DESCRIPTIONS_COPY,
       path.join(
         'src',
         'shared',
@@ -195,7 +205,8 @@ export const LOCALIZATION_SURFACES = {
     // bot-template-text.test.ts holds equal to en.json; shipping them again only adds boot bytes.
     sourceDefaultedKeys: [
       /^bots\.templates\.(?!category\.)[^.]+\./,
-      /^bots\.templateSkills\.lines\./
+      /^bots\.templateSkills\.lines\./,
+      /^components\.native-chat\.slashCommandDescriptions\.claude[A-Z]/
     ],
     syncCatalogCommand: 'pnpm run sync:mobile-localization',
     syncRuntimeCatalogCommand: 'pnpm run sync:mobile-localization'
