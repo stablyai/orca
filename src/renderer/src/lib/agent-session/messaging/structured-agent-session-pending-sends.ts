@@ -67,10 +67,11 @@ export type DelayedChatSend = {
   state: 'armed' | 'held' | 'sending' | 'unknown'
   attachmentCount: number
   cancel: () => Promise<boolean>
-  pause: () => Promise<boolean>
+  /** Only a pause taken by this editor may resume when its signal aborts. */
+  pause: (editor?: AbortSignal) => Promise<boolean>
   save: (text: string, delayMs?: number) => Promise<boolean>
   sendNow: () => Promise<void>
-  detach: () => void
+  detach: (pageHide?: true) => void
 }
 
 type SessionSends = {

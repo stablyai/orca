@@ -101,7 +101,7 @@ function returnUnissuedStructuredAgentSessionSends(): void {
   for (const sessionId of structuredAgentSessionsWithPendingSends()) {
     pendingChatTimerSave(sessionId)?.abort()
     for (const timer of chatSendTimers(sessionId)) {
-      timer.detach()
+      timer.detach(true)
     }
     for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
       if (entry.returnOnPageHide && !entry.issued) {

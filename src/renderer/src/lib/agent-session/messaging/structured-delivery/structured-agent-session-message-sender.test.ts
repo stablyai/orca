@@ -79,6 +79,108 @@ describe('structured agent session message sender', () => {
     vi.useRealTimers()
   })
 
+  it.each(['stop', 'detach'] as const)(
+    'holds an unissued claim after %s during the write',
+    async (action) => {
+      deferredCalls()
+      const store = timerStore()
+      const row = await scheduleChatSend(
+        {
+          sessionId: SESSION,
+          target,
+          text: 'review',
+          delayed: { epoch: 'original', agent: 'codex' }
+        },
+        15000,
+        store
+      )
+      const gate = Promise.withResolvers<void>()
+      const replace = store.replace
+      store.replace = async (before, next) => {
+        if (next?.state === 'sending') {
+          await gate.promise
+        }
+        return replace(before, next)
+      }
+      const delivery = row!.sendNow()
+      if (action === 'stop') {
+        stopStructuredAgentSessionSends(SESSION)
+      } else {
+        row!.detach()
+      }
+      gate.resolve()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(phases()).toEqual([])
+      await delivery
+      expect(await store.load()).toMatchObject([{ state: 'held', text: 'review' }])
+      if (action === 'detach') {
+        expect(chatSendTimers(SESSION)).toEqual([])
+        await restoreChatTimers(SESSION, target, store)
+      }
+      expect(await chatSendTimers(SESSION)[0].save('retry', 5000)).toBe(true)
+    }
+  )
+
+  it('keeps a recorded message inspectable without replay after failed storage cleanup', async () => {
+    const calls = deferredCalls()
+    const store = timerStore()
+    const row = await scheduleChatSend(
+      {
+        sessionId: SESSION,
+        target,
+        text: 'recorded',
+        delayed: { epoch: 'original', agent: 'codex' }
+      },
+      15000,
+      store
+    )
+    const replace = store.replace
+    store.replace = async (before, next) => {
+      if (!next) {
+        throw new Error('transaction aborted')
+      }
+      return replace(before, next)
+    }
+    const delivery = row!.sendNow()
+    await vi.advanceTimersByTimeAsync(0)
+    const id = getStructuredAgentSessionPendingSends(SESSION)[0].clientMessageId
+    calls[0].resolve(okSubmission(id, 'accepted'))
+    await delivery
+    expect(chatSendTimers(SESSION)).toMatchObject([{ state: 'unknown', text: 'recorded' }])
+    await chatSendTimers(SESSION)[0].sendNow()
+    expect(phases()).toEqual([])
+    store.replace = replace
+    await chatSendTimers(SESSION)[0].cancel()
+    expect(await store.load()).toEqual([])
+  })
+
+  it('resumes an abandoned editor only for the revision it paused, unless Stop intervened', async () => {
+    const store = timerStore()
+    const original = await scheduleChatSend(
+      {
+        sessionId: SESSION,
+        target,
+        text: 'original',
+        delayed: { epoch: 'original', agent: 'codex' }
+      },
+      15000,
+      store
+    )
+    const editor = new AbortController()
+    const opening = original!.pause(editor.signal)
+    editor.abort()
+    await opening
+    await flush()
+    const [resumed] = chatSendTimers(SESSION)
+    expect(resumed).toMatchObject({ state: 'armed', text: 'original', dueAt: original!.dueAt })
+    const reopened = new AbortController()
+    await resumed.pause(reopened.signal)
+    stopStructuredAgentSessionSends(SESSION)
+    reopened.abort()
+    await flush()
+    expect(await store.load()).toMatchObject([{ state: 'held', text: 'original' }])
+  })
+
   it('restores a rescheduled draft once, without reviving its previous text or deadline', async () => {
     deferredCalls()
     const store = timerStore()

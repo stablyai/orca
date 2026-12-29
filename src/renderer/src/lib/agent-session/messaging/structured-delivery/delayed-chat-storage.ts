@@ -29,6 +29,7 @@ export const timerRecord = lazyZodSchema(() =>
       id: z.string().min(1),
       revision: z.number().int().positive(),
       state: z.enum(['armed', 'held', 'sending']),
+      claimId: z.string().min(1).max(64).optional(),
       scheduledAt: z.number().int().nonnegative(),
       dueAt: z.number().int().positive(),
       text: z.string().max(MAX_PROMPT_BYTES),
@@ -72,6 +73,31 @@ export type TimerStore = {
   subscribe?: (changed: () => void) => () => void
   load: () => Promise<ChatTimerRecord[]>
   replace: (before: ChatTimerRecord | null, next: ChatTimerRecord | null) => Promise<boolean>
+}
+
+// pagehide can destroy the renderer before an IndexedDB continuation runs.
+// Only the exact unissued attempt can be recovered. Another window may have won the same revision.
+const withdrawalKey = (id: string) => `orca:chatTimer:withdrawn:${id}`
+
+export function noteUnissuedTimer(claim: ChatTimerRecord) {
+  if (claim.claimId) {
+    try {
+      localStorage.setItem(withdrawalKey(claim.id), claim.claimId)
+    } catch {
+      // No positive evidence: restore as unknown and never replay.
+    }
+  }
+}
+
+export function wasUnissuedTimer(record: ChatTimerRecord) {
+  if (record.state !== 'sending' || !record.claimId) {
+    return false
+  }
+  try {
+    return localStorage.getItem(withdrawalKey(record.id)) === record.claimId
+  } catch {
+    return false
+  }
 }
 
 const STORE = 'timers'
@@ -150,6 +176,13 @@ export function chatTimerStore(
       }
       await committed
       if (changed) {
+        if (before && wasUnissuedTimer(before)) {
+          try {
+            localStorage.removeItem(withdrawalKey(id))
+          } catch {
+            // The marker is inert once its claim is gone.
+          }
+        }
         timerChannel()?.postMessage(scope)
       }
       return changed

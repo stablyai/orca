@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Pencil, Eye } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -22,6 +22,12 @@ export function NativeChatTimerEditor({
   const t = useTranslate()
   const [original, setOriginal] = useState<DelayedChatSend | null>(null)
   const [saving, setSaving] = useState(false)
+  const editor = useRef<AbortController | null>(null)
+  function releaseEditor() {
+    editor.current?.abort()
+    editor.current = null
+  }
+  useLayoutEffect(() => releaseEditor, [])
   const review = row.state === 'unknown'
   const stale =
     original !== null &&
@@ -34,15 +40,24 @@ export function NativeChatTimerEditor({
     if (saving) {
       return
     }
-    if (open) {
-      if (review || (await row.pause())) {
-        setOriginal(row)
-      }
-    } else {
-      if (!stale && original?.state === 'armed' && original.dueAt > Date.now()) {
-        await row.save(original.text)
-      }
+    if (!open) {
+      releaseEditor()
       setOriginal(null)
+      return
+    }
+    if (editor.current) {
+      return
+    }
+    const owner = new AbortController()
+    editor.current = owner
+    const ready = review || (await row.pause(owner.signal))
+    if (owner.signal.aborted) {
+      return
+    }
+    if (ready) {
+      setOriginal(row)
+    } else {
+      releaseEditor()
     }
   }
   return (
@@ -95,7 +110,10 @@ export function NativeChatTimerEditor({
             saving={saving}
             setSaving={setSaving}
             cancel={() => void toggle(false)}
-            close={() => setOriginal(null)}
+            close={() => {
+              editor.current = null
+              setOriginal(null)
+            }}
           />
         )}
       </PopoverContent>
