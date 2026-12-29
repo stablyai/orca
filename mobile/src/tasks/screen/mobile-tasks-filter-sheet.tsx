@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectBoard } from '../project-board/use-project-board'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
   BottomDrawer,
@@ -17,7 +18,7 @@ function FilterSheetContent({
   model,
   pager
 }: {
-  model: ConnectionPresentationModel
+  model: ConnectionPresentationModel & ProjectBoard
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
   const tr = useMobileTranslation()
@@ -53,7 +54,11 @@ function FilterSheetContent({
 }
 
 /** A tab's sources, state, scope and sort, or an open board's own options, in one sheet; pickers push inside it instead of replacing it. */
-export function MobileTasksFilterSheet({ model }: { model: ConnectionPresentationModel }) {
+export function MobileTasksFilterSheet({
+  model
+}: {
+  model: ConnectionPresentationModel & ProjectBoard
+}) {
   const pager = useOptionPager<MobileTasksFilterPageKey>()
   const back = pager.page
     ? () => {
