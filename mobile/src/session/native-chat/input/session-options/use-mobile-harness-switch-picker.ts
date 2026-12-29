@@ -27,7 +27,7 @@ import { isFloatingWorkspaceWorktreeId } from '../../../floating-workspace'
 import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
 import { useMobileRegisteredAgentsState } from '../../agent-session/use-mobile-registered-agent'
 
-const TARGET_IDS = new Set(['effort', 'fastMode', 'serviceTier'])
+const TARGET_IDS = new Set(['effort', 'ultracode', 'fastMode', 'serviceTier'])
 export type MobileHarnessSwitchAgentOption = { agent: string; label: string }
 export type MobileHarnessSwitchPickerContext = {
   client: RpcClient | null
@@ -112,7 +112,13 @@ export function buildTargetSessionOptions(args: {
     }
     const seeded = !p.model ? host?.seed?.[opt.id] : undefined
     const picked =
-      opt.id === 'fastMode' ? p.fastMode : opt.id === 'effort' ? p.effort : p.serviceTier
+      opt.id === 'fastMode'
+        ? p.fastMode
+        : opt.id === 'ultracode'
+          ? p.ultracode
+          : opt.id === 'effort'
+            ? p.effort
+            : p.serviceTier
     const base = {
       id: opt.id,
       label: opt.label,

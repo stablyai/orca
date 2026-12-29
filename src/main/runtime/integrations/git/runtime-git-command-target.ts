@@ -106,7 +106,7 @@ export function requireLocalRuntimeGitRoute(
 /** A provider for the target's own host; an `ssh:` host and a `runtime:` host both throw. */
 export function requireRuntimeGitProvider(
   target: RuntimeGitTarget,
-  options?: Pick<LocalGitProviderOptions, 'diffContent'>
+  options?: Pick<LocalGitProviderOptions, 'diffContent' | 'forgeRemotes'>
 ): LocalGitProvider {
   const { repo } = target
   const local = localGitOptionsForTarget(target)

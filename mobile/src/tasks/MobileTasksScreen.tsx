@@ -1,6 +1,7 @@
 import { useMobileTasksRouteAndItemState } from './screen-state/use-mobile-tasks-route-and-item-state'
 import { useMobileTasksWorkspaceAndProjectState } from './project-board/use-mobile-tasks-workspace-and-project-state'
 import { useMobileTasksProjectProjection } from './project-board/use-mobile-tasks-project-projection'
+import { useOpenProjectRow } from './project-board/use-open-project-row'
 import { useProjectBoard } from './project-board/use-project-board'
 import { useProjectBoardRepositories } from './project-board/use-project-board-repositories'
 import { useProjectBoardState } from './project-board/use-project-board-state'
@@ -38,14 +39,20 @@ import { MobileTasksLegacySurface } from './MobileTasksLegacySurface'
 export function MobileTasksScreen() {
   const stage1 = useMobileTasksRouteAndItemState()
   const stage2 = useMobileTasksWorkspaceAndProjectState(stage1)
+  const openProjectRow = useOpenProjectRow(stage1.setError)
   const projectBoardState = useProjectBoardState()
-  const projectRowEditorState = useProjectRowEditorState(stage2.projectRowItem)
+  const projectRowEditorState = useProjectRowEditorState(openProjectRow.projectRowItem)
   const workspaceCreationState = useWorkspaceCreationState()
   const stage3 = useMobileTasksProjectProjection(stage2)
   const stage4 = useMobileTasksItemReviewers(stage3)
   const projectBoardRepositories = useProjectBoardRepositories(stage4, projectBoardState)
   const stage5 = useMobileTasksClientSettingsActions(stage4)
-  const stage6 = useMobileTasksRuntimeHydration(stage5, workspaceCreationState, projectBoardState)
+  const stage6 = useMobileTasksRuntimeHydration(
+    stage5,
+    workspaceCreationState,
+    projectBoardState,
+    openProjectRow
+  )
   const stage7 = useMobileTasksProviderLoadActions(stage6)
   const stage7Streams = useTaskStreams(stage7)
   const stage8 = useMobileTasksTaskListLoading(stage7Streams)
@@ -55,21 +62,22 @@ export function MobileTasksScreen() {
   const stage11 = useMobileTasksListAndDetailEffects(stage9)
   const stage12 = useMobileTasksItemDetailMetadataEffects(stage11)
   const stage13 = useMobileTasksItemDetailLoading(stage12)
-  const stage14 = useMobileTasksProjectDetailLoading(
+  useMobileTasksProjectDetailLoading(
     stage13,
+    openProjectRow,
     projectBoard,
     projectRowEditorState.resetProjectRowDrafts
   )
   const projectRowEditors = useProjectRowEditors(
-    { ...stage14, ...projectBoard },
+    { ...stage13, ...projectBoard, ...openProjectRow },
     projectRowEditorState
   )
-  const workspaceCreation = useWorkspaceCreation(stage14, workspaceCreationState)
+  const workspaceCreation = useWorkspaceCreation(stage13, workspaceCreationState)
   const createWorkspaceFromProjectRow = useCreateWorkspaceFromProjectRow(
-    { ...stage14, ...projectBoard },
+    { ...stage13, ...projectBoard, ...openProjectRow },
     workspaceCreation.openWorkspaceCreate
   )
-  const stage21 = useMobileTasksGitlabGithubStatusActions(stage14)
+  const stage21 = useMobileTasksGitlabGithubStatusActions(stage13)
   const stage22 = useMobileTasksHostedMetadataActions(stage21)
   const stage23 = useMobileTasksHostedCommentReviewActions(stage22)
   const stage24 = useMobileTasksGithubCheckFileActions(stage23)
@@ -85,7 +93,7 @@ export function MobileTasksScreen() {
     <MobileTasksLegacySurface
       screen={stage31}
       projectBoard={projectBoard}
-      projectRow={{ ...projectRowEditors, createWorkspaceFromProjectRow }}
+      projectRow={{ ...openProjectRow, ...projectRowEditors, createWorkspaceFromProjectRow }}
       workspaceCreation={workspaceCreation}
     />
   )

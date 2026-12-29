@@ -83,7 +83,6 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
           sparseCheckout: args.sparseCheckout,
           pushTarget: args.pushTarget,
           setupDecision: args.setupDecision,
-          setupAgentStartupPolicy: args.setupAgentStartupPolicy,
           ...pickApprovedSetupHashes(args),
           createdWithAgent: args.createdWithAgent,
           pendingFirstAgentMessageRename: args.pendingFirstAgentMessageRename,

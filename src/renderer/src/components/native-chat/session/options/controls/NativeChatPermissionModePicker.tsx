@@ -107,6 +107,8 @@ export type NativeChatPermissionModePickerProps = {
   appearance?: 'icon' | 'compact' | 'form'
   unconfirmed?: boolean
   activeValue?: string
+  /** Keeps the menu shut and says why in the tooltip. */
+  blockedReason?: string
   onSelect: (mode: AgentChatPermissionMode) => void
   /** A first choice that sets no mode; shown as current while `current` is absent. */
   inherit?: { label: string; description: string; onSelect: () => void }
@@ -122,6 +124,7 @@ function NativeChatPermissionModePickerInner({
   modes,
   agent,
   disabled = false,
+  blockedReason,
   onSelect,
   currentLabel,
   appearance = 'compact',
@@ -192,7 +195,8 @@ function NativeChatPermissionModePickerInner({
         deferred: activeLabel !== null
       })
   const hintLabel =
-    hint === 'unnamed-report'
+    blockedReason ??
+    (hint === 'unnamed-report'
       ? t(
           'components.native-chat.composer.permissionAgentSettingsUnnamedHint',
           "Uses your {{agent}} permission settings. Orca can't show this mode.",
@@ -204,7 +208,7 @@ function NativeChatPermissionModePickerInner({
             'Uses your {{agent}} permission settings.',
             { agent: settingsAgent }
           )
-        : null
+        : null)
   // The icon-only pill shows no name, so its tooltip always names the mode before any hint.
   const iconOnly = appearance === 'icon'
   const TriggerIcon =
@@ -212,11 +216,12 @@ function NativeChatPermissionModePickerInner({
       ? NATIVE_CHAT_PERMISSION_MODE_ICONS[shown]
       : Icon
   return (
-    <DropdownMenu>
+    <DropdownMenu open={blockedReason ? false : undefined}>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild disabled={disabled}>
             <Button
+              aria-disabled={blockedReason ? true : undefined}
               ref={triggerRef}
               type="button"
               variant={appearance === 'form' ? 'outline' : 'ghost'}
@@ -337,6 +342,8 @@ export function NativeChatComposerPermissionPicker({
   if (!surface || !descriptor || descriptor.kind.type !== 'select') {
     return null
   }
+  const { disabledReason } = descriptor
+  const blockedReason = typeof disabledReason === 'object' ? disabledReason.said : undefined
   const switchSupport = switchAgent ? agentChatPermissionModes(switchAgent) : null
   const modes = descriptor.kind.choices
     .map((choice) => choice.value)
@@ -361,7 +368,8 @@ export function NativeChatComposerPermissionPicker({
         !switchAgent && descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined
       }
       agent={switchSupport ? switchAgent : (agent ?? descriptor.kind.settingsAgent ?? null)}
-      disabled={!descriptor.settable}
+      disabled={!descriptor.settable && !blockedReason}
+      blockedReason={blockedReason}
       focusComposer={focusComposer}
       onSelect={(mode) => {
         // The report can match a new explicit pick while the chat still follows agent settings.
