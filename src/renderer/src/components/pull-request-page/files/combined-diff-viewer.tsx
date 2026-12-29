@@ -85,7 +85,10 @@ export function PRFilesCombinedDiffViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [diffEntrySignature]
   )
-  const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
+  const { fileByPath, viewedSectionKeys, changedPaths } = useMemo(
+    () => indexPRFiles(files),
+    [files]
+  )
   const getCommentableLineNumbers = usePRFileCommentableLines(fileByPath)
   const inlineReviewComments = useMemo(
     () => buildInlineReviewComments(comments, repoId, prNumber),
@@ -337,6 +340,7 @@ export function PRFilesCombinedDiffViewer({
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <PRFilesDiffToolbar
         files={files}
+        changedCount={changedPaths.size}
         fileTreeCollapsed={fileTreeCollapsed}
         allSectionsCollapsed={allSectionsCollapsed}
         sideBySide={sideBySide}
@@ -354,6 +358,7 @@ export function PRFilesCombinedDiffViewer({
             sectionIndexByKey={sectionIndexByKey}
             activeSectionKey={visibleActiveTreeSectionKey}
             viewedSectionKeys={viewedSectionKeys}
+            changedPaths={changedPaths}
             collapsed={fileTreeCollapsed}
             onCollapsedChange={treeToggle.toggle}
             onNavigate={handleTreeNavigate}

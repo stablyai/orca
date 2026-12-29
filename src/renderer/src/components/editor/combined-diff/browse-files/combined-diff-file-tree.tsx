@@ -37,6 +37,7 @@ type CombinedDiffFileTreeProps = {
   entries: readonly CombinedDiffFileTreeEntry[]
   sectionIndexByKey: ReadonlyMap<string, number>
   activeSectionKey: string | null
+  changedPaths?: ReadonlySet<string>
   viewedSectionKeys: ReadonlySet<string>
   collapsed: boolean
   onCollapsedChange: (collapsed: boolean) => void
@@ -47,6 +48,7 @@ type CombinedDiffFileTreeState = {
   collapsedDirectoryKeys: Set<string>
   query: string
   excludedExtensions: Set<string>
+  changedOnly: boolean
   includeViewed: boolean
 }
 
@@ -55,6 +57,7 @@ export function CombinedDiffFileTree(props: CombinedDiffFileTreeProps): React.JS
     collapsedDirectoryKeys: new Set(),
     query: '',
     excludedExtensions: new Set(),
+    changedOnly: false,
     includeViewed: true
   }))
 
@@ -72,6 +75,7 @@ function CombinedDiffFileTreePanel({
   entries,
   sectionIndexByKey,
   activeSectionKey,
+  changedPaths,
   viewedSectionKeys,
   onCollapsedChange,
   onNavigate,
@@ -106,6 +110,7 @@ function CombinedDiffFileTreePanel({
     [listScrollElement, setTreeState]
   )
 
+  const changedFilter = treeState.changedOnly ? changedPaths : undefined
   const availableExtensions = React.useMemo(
     () => Array.from(new Set(entries.map(getEntryExtension))).sort(),
     [entries]
@@ -114,11 +119,11 @@ function CombinedDiffFileTreePanel({
   const structurallyFilteredEntries = React.useMemo(
     () =>
       getCombinedDiffFileTreeEntriesMatchingStaticFilters({
-        entries,
+        entries: changedFilter ? entries.filter((entry) => changedFilter.has(entry.path)) : entries,
         query,
         excludedExtensions
       }),
-    [entries, excludedExtensions, query]
+    [entries, excludedExtensions, query, changedFilter]
   )
   const toggleExtension = React.useCallback(
     (extension: string) => {
@@ -137,11 +142,15 @@ function CombinedDiffFileTreePanel({
       ...prev,
       query: '',
       excludedExtensions: new Set(),
+      changedOnly: false,
       includeViewed: true
     }))
   }, [setTreeState])
   const activeFilterCount =
-    excludedExtensions.size + (includeViewed ? 0 : 1) + (query.trim().length > 0 ? 1 : 0)
+    (changedFilter ? 1 : 0) +
+    excludedExtensions.size +
+    (includeViewed ? 0 : 1) +
+    (query.trim().length > 0 ? 1 : 0)
 
   const uncommittedTreeGroups = React.useMemo(
     () =>
@@ -174,6 +183,7 @@ function CombinedDiffFileTreePanel({
     mode,
     worktreePath,
     sourceWorkspaceId,
+    changedPaths,
     activeSectionKey,
     sectionIndexByKey,
     collapsedDirectoryKeys,
@@ -276,6 +286,21 @@ function CombinedDiffFileTreePanel({
                     {t('auto.components.editor.CombinedDiffFileTree.be119cb9d1', 'Viewed files')}
                   </span>
                 </button>
+                {changedPaths && (changedPaths.size > 0 || treeState.changedOnly) && (
+                  <button
+                    type="button"
+                    aria-pressed={treeState.changedOnly}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground"
+                    onClick={() =>
+                      setTreeState((prev) => ({ ...prev, changedOnly: !prev.changedOnly }))
+                    }
+                  >
+                    <Check
+                      className={cn('size-3.5 shrink-0', !treeState.changedOnly && 'opacity-0')}
+                    />
+                    {t('github.viewed.changedOnly', 'Only changed since viewed')}
+                  </button>
+                )}
                 {activeFilterCount > 0 && (
                   <button
                     type="button"

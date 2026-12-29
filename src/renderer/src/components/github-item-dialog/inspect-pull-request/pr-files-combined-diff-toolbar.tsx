@@ -8,6 +8,7 @@ import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pu
 
 export function PRFilesCombinedDiffToolbar({
   files,
+  changedCount,
   fileTreeCollapsed,
   allSectionsCollapsed,
   sideBySide,
@@ -16,6 +17,7 @@ export function PRFilesCombinedDiffToolbar({
   onToggleSideBySide
 }: {
   files: GitHubPRFile[]
+  changedCount: number
   fileTreeCollapsed: boolean
   allSectionsCollapsed: boolean
   sideBySide: boolean
@@ -54,6 +56,15 @@ export function PRFilesCombinedDiffToolbar({
               count: files.length,
               defaultValue_one: '{{viewed}} / {{count}} file viewed'
             }
+          )}
+          {changedCount > 0 && (
+            <>
+              {' '}
+              ·{' '}
+              {t('github.viewed.changedCount', '{{count}} changed since viewed', {
+                count: changedCount
+              })}
+            </>
           )}
         </span>
       </div>
