@@ -99,6 +99,7 @@ export class MuseMspSession {
   private readonly approval: MuseMspSessionApprovalMode
   private _mspSessionId: string | null = null
   private _viewCursor: string | null = null
+  private readonly cursorSaveState = { failing: false }
   private _commands: AgentSessionSlashCommand[] | undefined
   private _openedLink: AgentSessionProviderHandleLink | null = null
   private subagentHydration: 'idle' | 'loading' | 'loaded' | 'failed' = 'idle'
@@ -490,7 +491,9 @@ export class MuseMspSession {
       fence: this.input.fence,
       linkId: `muse-msp-${randomUUID()}`,
       transport: MUSE_MSP_HANDLE_TRANSPORT,
-      persistResumePoint: this.deps.persistResumePoint
+      persistResumePoint: this.deps.persistResumePoint,
+      logger: this.deps.logger,
+      saveState: this.cursorSaveState
     })
   }
 

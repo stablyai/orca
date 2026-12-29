@@ -150,7 +150,7 @@ export class RuntimeEventsPart implements RuntimeEvents {
     if (!meta?.displayOnly) {
       noteMcpHostListChanged()
     }
-    this.deps.window.notifier?.mcpServersChanged?.()
+    this.deps.window.notifier?.mcpServersChanged()
     this.emitClientEvent({ type: 'mcpServersChanged' })
   }
 

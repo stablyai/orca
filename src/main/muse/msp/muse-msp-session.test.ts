@@ -10,10 +10,15 @@ import {
   encodeAgentSessionRecord
 } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentSessionQuestionAnswer } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { parseAgentChildWorkWorkflow } from '#shared/agent-status/child-work/agent-status-child-work-workflow'
 import { providerTimelineRequestRows } from '../../native-chat/agent-session-timeline/provider-timeline-writer-resolution'
 import type { StructuredAgentSessionTransition } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
 import { agentDrivesSession } from '../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
+import {
+  AgentSessionPromptAnswerRejectedError,
+  AgentSessionPromptUnavailableError
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   recordAgentSessionProviderHandle,
   reviseAgentSessionProviderResumePoint
@@ -249,20 +254,43 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       })
       expect(otherTurnInterrupt).toEqual({ cancelled: true, turnId: 'turn-other' })
 
-      await h.adapter.answerPrompt({
-        sessionId: IDENTITY.sessionId,
-        fence: 1,
-        itemId: q1ItemId,
-        kind: 'question',
-        response: {
-          kind: 'answers',
-          answers: [
-            { questionId: 'db', optionIds: ['o1'] },
-            { questionId: 'features', optionIds: ['o1', 'o2'], other: 'with OAuth' }
-          ]
-        },
-        commit: async () => {}
-      })
+      const dbAnswer = { questionId: 'db', optionIds: ['o1'] }
+      const featuresAnswer = {
+        questionId: 'features',
+        optionIds: ['o1', 'o2'],
+        other: 'with OAuth'
+      }
+      const answerQ1 = (
+        answers: AgentSessionQuestionAnswer[],
+        commit: () => Promise<void>,
+        fence = 1
+      ) =>
+        h.adapter.answerPrompt({
+          sessionId: IDENTITY.sessionId,
+          fence,
+          itemId: q1ItemId,
+          kind: 'question',
+          response: { kind: 'answers', answers },
+          commit
+        })
+      const mustNotCommit = () => Promise.reject(new Error('commit must not run'))
+      // Untyped, these read as an unconfirmed delivery although Muse was sent nothing.
+      for (const answers of [
+        [{ questionId: 'db', optionIds: [], other: 'x'.repeat(501) }, featuresAnswer],
+        [dbAnswer, { questionId: 'features', optionIds: ['o1', 'o2', 'o3'] }]
+      ]) {
+        await expect(answerQ1(answers, mustNotCommit)).rejects.toBeInstanceOf(
+          AgentSessionPromptAnswerRejectedError
+        )
+      }
+      await expect(answerQ1([dbAnswer, featuresAnswer], mustNotCommit, 2)).rejects.toBeInstanceOf(
+        AgentSessionPromptUnavailableError
+      )
+      await answerQ1([dbAnswer, featuresAnswer], () =>
+        expect(answerQ1([dbAnswer, featuresAnswer], mustNotCommit)).rejects.toBeInstanceOf(
+          AgentSessionPromptUnavailableError
+        )
+      )
 
       await waitUntil(
         () =>

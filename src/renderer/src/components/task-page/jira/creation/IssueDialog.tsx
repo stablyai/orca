@@ -241,7 +241,7 @@ export function TaskPageJiraIssueDialog({
             />
           </div>
           <TaskPageJiraIssueAssigneeField groups={groups} />
-          {jiraCreateFieldsLoading ? (
+          {jiraCreateFieldsLoading && visibleJiraCreateFields.length === 0 ? (
             <div className="flex items-center gap-2 rounded-md border border-border/50 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
               <LoaderCircle className="size-3.5 animate-spin" />
               {t('auto.components.TaskPage.cbcdcbe244', 'Loading required Jira fields…')}
@@ -272,8 +272,7 @@ export function TaskPageJiraIssueDialog({
                         <TaskPageJiraIssueUserField
                           key={JSON.stringify([
                             providerRuntimeContextKey,
-                            newJiraIssueTargetProjectSelectionKey,
-                            newJiraIssueTargetType?.id
+                            newJiraIssueTargetProjectSelectionKey
                           ])}
                           providerSettings={jiraTaskSourceContext}
                           siteId={newJiraIssueTargetProject?.siteId}
@@ -328,7 +327,12 @@ export function TaskPageJiraIssueDialog({
                 {t('auto.components.TaskPage.8ff6fdc368', 'Creating…')}
               </>
             ) : (
-              t('auto.components.TaskPage.e15ba2d2eb', 'Create issue')
+              <>
+                {jiraCreateFieldsLoading && visibleJiraCreateFields.length > 0 ? (
+                  <LoaderCircle className="size-4 animate-spin" />
+                ) : null}
+                {t('auto.components.TaskPage.e15ba2d2eb', 'Create issue')}
+              </>
             )}
           </Button>
         </DialogFooter>
