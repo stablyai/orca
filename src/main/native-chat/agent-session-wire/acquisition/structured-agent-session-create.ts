@@ -1,3 +1,4 @@
+import { discardChatFile } from '../../agent-session-journal/forks/chat-move-file'
 import { foundConversation } from './structured-agent-session-create-founding'
 import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type {
@@ -28,6 +29,9 @@ export function createStructuredAgentSession(
         throw error
       } finally {
         await params.fork?.prepared.close()
+        if (params.move) {
+          await discardChatFile(context.deps.journalDatabase.stateDirectory, params.move.file)
+        }
       }
     }),
     { sessionId: params.envelope.sessionId, location: params.location }

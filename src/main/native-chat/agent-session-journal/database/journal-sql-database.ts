@@ -213,6 +213,11 @@ export class JournalSqlDatabase {
     this.conversions.rememberReady(sessionId, epoch)
   }
 
+  discardUnfinishedMove(sessionId: string): void {
+    this.conversions.forgetReady(sessionId)
+    this.requestSweep()
+  }
+
   ensureSessionEpoch(sessionId: string): Promise<string | null> {
     return this.readOnly
       ? Promise.resolve(null)

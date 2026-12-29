@@ -1,7 +1,8 @@
 import {
   ChatMoveDiscardParams,
   ChatMovePackParams,
-  ChatMoveReadParams
+  ChatMoveReadParams,
+  ChatMoveStageParams
 } from '#shared/rpc-contract/chat-move-params'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
@@ -13,7 +14,8 @@ import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-
 import {
   discardChatFile,
   packChat,
-  readChatChunk
+  readChatChunk,
+  stageChatChunk
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
 import { defineMethod, type RpcContext } from '../core'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
@@ -79,6 +81,22 @@ export const CHAT_MOVE_METHODS = [
           (await requireInstalledStructuredHost(ctx)).deps.journalDatabase.stateDirectory,
           file,
           offset
+        )
+      )
+  }),
+  defineMethod({
+    name: 'chatMove.stageChunk',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMoveStageParams,
+    handler: ({ file, offset, data }, ctx) =>
+      forPerson(ctx, async () =>
+        stageChatChunk(
+          (await requireInstalledStructuredHost(ctx)).deps.journalDatabase.stateDirectory,
+          file,
+          offset,
+          data
         )
       )
   }),

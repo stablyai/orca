@@ -1,5 +1,6 @@
 import { receiptRow } from '../writing/journal-sql-receipt-row'
 import type { JournalForkStageBegin, JournalForkInstall } from '../forks/journal-fork-stages'
+import { chatMovePath, stageMovedChat, type MovedChat } from '../forks/chat-move-file'
 import type { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
 import type { AgentSessionJournalOptions } from '../journal-store-contracts'
 import * as automatic from '../submissions/journal-sql-automatic-submission'
@@ -263,8 +264,27 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     )
   }
 
+  async stageMove(
+    move: MovedChat,
+    input: Omit<JournalForkStageBegin, 'target' | 'identity' | 'source'>
+  ): Promise<JournalForkInstall> {
+    const { target, identity, stateDirectory } = this
+    const source = { ...move, path: chatMovePath(stateDirectory, move.file, 'in') }
+    try {
+      return await this.admit((writer) =>
+        stageMovedChat(writer, { ...input, target, identity, source })
+      )
+    } catch (error) {
+      this.database.discardUnfinishedMove(target.sessionId)
+      throw error
+    }
+  }
+
   async abortFork(installation: JournalForkInstall): Promise<void> {
     await this.admit((writer) => writer.maintain({ kind: 'fork-abort', token: installation.token }))
+    if (installation.move) {
+      this.database.discardUnfinishedMove(this.target.sessionId)
+    }
     this.database.requestSweep()
   }
 

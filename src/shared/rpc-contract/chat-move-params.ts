@@ -22,3 +22,11 @@ export const ChatMoveReadParams = lazyZodSchema(() =>
     offset: z.number().int().nonnegative().max(CHAT_MOVE_LIMIT)
   })
 )
+export const ChatMoveStageParams = lazyZodSchema(() =>
+  ChatMoveReadParams.extend({
+    data: z
+      .base64()
+      .min(1)
+      .max((CHAT_MOVE_CHUNK * 4) / 3)
+  })
+)
