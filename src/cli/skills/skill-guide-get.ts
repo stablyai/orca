@@ -1,5 +1,5 @@
 import { BOT_NOTED_GUIDES, botGuideNote } from '#shared/bots/settings/bot-work-choice-texts'
-import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
 import { readCallerBot } from '../bots/caller-bot'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'

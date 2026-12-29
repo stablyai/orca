@@ -249,7 +249,7 @@ export function MobileTasksLegacySurface({
                   label: getHostedReviewMergeMethodLabel(t, method),
                   icon: GitBranch,
                   onPress: () => {
-                    setPendingProjectGitHubMerge({ row: mergeMethodProjectRow, method })
+                    setPendingProjectGitHubMerge({ ...mergeMethodProjectRow, method })
                   }
                 }))
               : []
@@ -260,7 +260,7 @@ export function MobileTasksLegacySurface({
           visible={taskUiReady && mergeMethodTaskItem != null}
           title={t('tasks.legacySurface.mergeMethodTitle', 'Merge method')}
           message={
-            mergeMethodTaskItem?.provider === 'gitlab'
+            mergeMethodTaskItem?.item.provider === 'gitlab'
               ? t(
                   'tasks.legacySurface.mergeRequestMergeMessage',
                   'Choose how this merge request should be merged.'
@@ -272,18 +272,17 @@ export function MobileTasksLegacySurface({
           }
           actions={
             mergeMethodTaskItem
-              ? (mergeMethodTaskItem.provider === 'gitlab'
+              ? (mergeMethodTaskItem.item.provider === 'gitlab'
                   ? (['merge', 'squash', 'rebase'] as const)
                   : (['squash', 'merge', 'rebase'] as const)
                 ).map((method) => ({
                   label:
-                    mergeMethodTaskItem.provider === 'gitlab' && method === 'merge'
+                    mergeMethodTaskItem.item.provider === 'gitlab' && method === 'merge'
                       ? t('tasks.legacySurface.mergeAction', 'Merge')
                       : getHostedReviewMergeMethodLabel(t, method),
                   icon: GitBranch,
                   onPress: () => {
-                    const item = mergeMethodTaskItem
-                    setPendingHostedMerge({ item, method })
+                    setPendingHostedMerge({ ...mergeMethodTaskItem, method })
                   }
                 }))
               : []
@@ -309,7 +308,11 @@ export function MobileTasksLegacySurface({
             if (!taskUiReady || !pendingHostedMerge) {
               return
             }
-            void mergeHostedReview(pendingHostedMerge.item, pendingHostedMerge.method)
+            void mergeHostedReview(
+              pendingHostedMerge.item,
+              pendingHostedMerge.method,
+              pendingHostedMerge.headSha
+            )
           }}
           onCancel={() => setPendingHostedMerge(null)}
         />
@@ -332,7 +335,8 @@ export function MobileTasksLegacySurface({
             }
             void mergeProjectGitHubPullRequest(
               pendingProjectGitHubMerge.row,
-              pendingProjectGitHubMerge.method
+              pendingProjectGitHubMerge.method,
+              pendingProjectGitHubMerge.headSha
             )
           }}
           onCancel={() => setPendingProjectGitHubMerge(null)}

@@ -108,9 +108,9 @@ export function agentBrowserResultMintsRefs(data: unknown): boolean {
   return 'snapshot' in data || ('annotations' in data && Array.isArray(data.annotations))
 }
 
-/** "Unknown ref" for a ref never issued; 0.39+ says "Stale ref for role=…" or "Could not locate element with role=…" once its element is gone. */
+/** "Unknown ref" for a ref never issued; 0.39+ says "Stale ref for role=…" or "Could not locate element with role=…" once its element is gone, and "Ref @eN is from a document that is no longer loaded" after navigation. */
 export function isAgentBrowserStaleRefError(message: string): boolean {
-  return /unknown ref|stale ref|ref not found|element not found: @e|could not locate element with role=/i.test(
+  return /unknown ref|stale ref|ref not found|element not found: @e|could not locate element with role=|is from a document that is no longer loaded/i.test(
     message
   )
 }

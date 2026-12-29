@@ -12,7 +12,7 @@ import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../argument
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callBots, findBot } from './bot'
+import { callBots, findBot } from './bot-client'
 import { readCallerBot } from './caller-bot'
 
 const defaultToNull = (value: string) => (value.toLowerCase() === 'default' ? null : value)

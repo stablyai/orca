@@ -18,7 +18,7 @@ import { formatAutomationShow, printAutomationResult } from '../automations/auto
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getEventTriggersFlag } from '../automations/automation-event-triggers-cli'
-import { findBot } from '../bots/bot'
+import { findBot } from '../bots/bot-client'
 
 /** What --json shows of a hook: no URL, which alone is half a credential; the owner copies the
  *  whole URL from the automation's card in Orca. */
