@@ -383,7 +383,8 @@ export class AutomationService {
               run.id,
               this.resolveTarget,
               AbortSignal.any([signal, abort.signal]),
-              this.opts.botPrecheckHomeOf
+              this.opts.botPrecheckHomeOf,
+              this.opts.botPrecheckRefusal
             )
           },
           finishPrecheck: async () => {

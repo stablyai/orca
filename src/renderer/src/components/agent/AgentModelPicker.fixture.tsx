@@ -76,7 +76,7 @@ const CLAUDE = models(
     ['claude-fable-5-1', 'Fable 5.1']
   ],
   LEVELS,
-  { supportsFastMode: true, chatEfforts: ULTRACODE }
+  { supportsFastMode: true, chatEfforts: ULTRACODE, ultracodeAtAnyLevel: true }
 )
 const CODEX = models(
   [
@@ -207,8 +207,7 @@ function Picker({
             refresh: async () => []
           }
         }}
-        inline="chip"
-        variant="switcher"
+        chip
         entries={entries}
         agent={pick.agent}
         value={pick.draft}

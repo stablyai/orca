@@ -1,5 +1,6 @@
 import {
   canQueueWorkspaceCleanupCandidate,
+  getKnownWorkspaceCleanupActivityAt,
   getWorkspaceCleanupMergeReasons,
   WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS,
   WORKSPACE_CLEANUP_IDLE_MS,
@@ -77,10 +78,8 @@ export function buildWorkspaceCleanupPickRows(
     if (getWorkspaceCleanupMergeReasons(candidate.git.merge).includes('merged')) {
       presets.add('merged')
     }
-    if (
-      candidate.lastActivityAt > 0 &&
-      now - candidate.lastActivityAt >= WORKSPACE_CLEANUP_IDLE_MS
-    ) {
+    const activityAt = getKnownWorkspaceCleanupActivityAt(candidate)
+    if (activityAt > 0 && now - activityAt >= WORKSPACE_CLEANUP_IDLE_MS) {
       presets.add('idle')
     }
     rows.push({
@@ -90,7 +89,8 @@ export function buildWorkspaceCleanupPickRows(
       locked: false
     })
   }
-  const age = (row: WorkspaceCleanupPickRow): number => row.candidate.lastActivityAt || Infinity
+  const age = (row: WorkspaceCleanupPickRow): number =>
+    getKnownWorkspaceCleanupActivityAt(row.candidate) || Infinity
   return rows.sort((left, right) => age(left) - age(right))
 }
 
@@ -119,7 +119,7 @@ export function queryWorkspaceCleanupPickRows(
     return { shown, counts }
   }
   // Unknown activity sorts last in both directions.
-  const known = shown.filter((row) => row.candidate.lastActivityAt)
+  const known = shown.filter((row) => getKnownWorkspaceCleanupActivityAt(row.candidate))
   return { shown: [...known.toReversed(), ...shown.slice(known.length)], counts }
 }
 
