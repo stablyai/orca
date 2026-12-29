@@ -28,7 +28,6 @@ export type TerminalFileOpenDeps = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
-  /** The computer the file is on, when the caller names one. */
   hostId?: ExecutionHostId
   wslDistro?: string | null
   /** Shift+modifier: the OS default app, or the other link-routing browser for a local HTML file. */

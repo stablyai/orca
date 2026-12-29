@@ -37,8 +37,7 @@ export function filterActivityInboxEntries(
     if (unreadsOnly && !isListedUnderUnreads(entry, openedKey)) {
       return false
     }
-    // Messages have no status, and their view shows no status menu to undo a saved one.
-    const status = view === 'messages' ? 'all' : statusFilter
+    const status = effectiveStatusFilter(view, statusFilter)
     return (
       matchesActivityInboxView(entry, view) &&
       matchesActivityInboxStatusFilter(entry, status) &&
@@ -52,6 +51,14 @@ export function isListedUnderUnreads(entry: ActivityInboxEntry, openedKey: strin
   return (!entry.gone && needsActivityInboxAttention(entry)) || entry.key === openedKey
 }
 
+/** The Messages view shows no status menu, so a saved status would hide rows with no way to undo it. */
+export function effectiveStatusFilter(
+  view: ActivityInboxView,
+  statusFilter: ActivityInboxStatusFilter
+): ActivityInboxStatusFilter {
+  return view === 'messages' ? 'all' : statusFilter
+}
+
 export function matchesActivityInboxView(
   entry: ActivityInboxEntry,
   view: ActivityInboxView
@@ -63,7 +70,7 @@ export function matchesActivityInboxView(
     return view === 'messages'
   }
   // An agent waiting on your answer or permission is also a message to you; it stays in Notifications too.
-  return view === 'chats' || (entry.kind === 'agent' && entry.waitsForYou === true && !entry.gone)
+  return view === 'notifications' || (entry.kind === 'agent' && entry.waitsForYou === true && !entry.gone)
 }
 
 export function matchesActivityInboxStatusFilter(
@@ -97,11 +104,12 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
   }
   switch (entry.kind) {
     case 'message': {
-      const { message, thread, host } = entry
+      const { thread, bot } = entry
+      if (includesComposedSearchText(entry.searchText, searchQuery)) {
+        return true
+      }
       return includesQuery(searchQuery, [
-        message.title,
-        message.body,
-        host.name,
+        bot?.name,
         thread?.paneTitle,
         thread?.tab.title,
         thread?.repo?.displayName,

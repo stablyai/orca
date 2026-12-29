@@ -9,7 +9,6 @@ import {
   type ActivityInboxView
 } from '#shared/agent-status/presentation/agents-view-thread-filters'
 
-/** Everything, what agents wrote for you, or the chats and requests Activity follows. */
 export function ActivityInboxViewSwitch({
   view,
   onChange,
@@ -24,7 +23,7 @@ export function ActivityInboxViewSwitch({
   const labels: Record<ActivityInboxView, string> = {
     all: t('activityInbox.viewAll', 'All'),
     messages: t('activityInbox.viewMessages', 'Messages'),
-    chats: t('activityInbox.viewNotifications', 'Notifications')
+    notifications: t('activityInbox.viewNotifications', 'Notifications')
   }
   const about = t('activityInbox.guide.open', 'About messages')
   return (

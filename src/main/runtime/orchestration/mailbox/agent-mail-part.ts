@@ -96,12 +96,6 @@ export class AgentMailPart implements AgentMail {
     this.deps.events.emitClientEvent({ type: 'peerMailReturned' })
   }
 
-  /** An agent's question or note for its owner came or went: Activity reads them again. */
-  notifyOwnerMessagesChanged(): void {
-    this.deps.window.notifier?.ownerMessagesChanged?.()
-    this.deps.events.emitClientEvent({ type: 'ownerMessagesChanged' })
-  }
-
   private recheckDispatch(handle: string): void {
     // A waiting ask rechecks its question, which a settled Dispatch has closed.
     this.deps.input.messageWaiters.notifyPrefix(
@@ -228,7 +222,7 @@ export class AgentMailPart implements AgentMail {
     if (restored) {
       // Changes sent while the reload held notifications were dropped; the kept window needs the whole set.
       this.deps.resume().resendSleepingMailWorktrees()
-      // After the caller resumes the kept window's sender, which drops it until then.
+      // The caller resumes the kept window's sender only after this returns.
       queueMicrotask(() => this.deps.window.notifier?.ownerMessagesChanged?.())
     }
   }

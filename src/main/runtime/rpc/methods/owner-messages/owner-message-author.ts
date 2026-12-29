@@ -1,42 +1,84 @@
-// Who wrote an agent's question or note: the agent the host verified, never a name the request carries.
-// Accepted: an Orca chat session; an agent Orca launched (its launch token); or, on macOS and Linux, an
-// agent typed by hand into an Orca terminal on this computer, when the calling `orca` process runs under
-// that agent in front of the pane it names. The process id is the CLI's own word, so this stops a plain
-// shell, a process that merely inherited a pane's variables, and an agent in another pane; it does not
-// stop a process of the same user that lies about its id, which could equally read a launch token.
-import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-messages/owner-message-store'
+import type { OwnerMessage, OwnerMessageAuthor } from '#shared/owner-messages/owner-message'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
+import {
+  lineageLiveSession,
+  readAgentSessionRecordStore
+} from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { selectLatestAgentStatusRow } from '../../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { InvalidArgumentError, type RpcContext } from '../../core'
-import { handTypedAgentPane, type ReadProcessTable } from './hand-typed-agent-caller'
+import { handTypedAgentOf } from './hand-typed-agent-caller'
 
 const AGENTS_ONLY =
   'Only an agent running in an Orca terminal pane or chat on this computer can write to its owner: one Orca launched, or one typed into an Orca terminal on macOS or Linux, calling orca itself. Run this from inside that agent, not from a plain shell.'
 
+type AuthorContext = Pick<
+  RpcContext,
+  'runtime' | 'caller' | 'orchestrationCaller' | 'orchestrationCompatibilityEvidence'
+>
+
+export type VerifiedAuthor = {
+  author: OwnerMessageAuthor
+  handTypedAgent: TerminalAgent | null
+}
+
 export async function authorOf(
-  context: RpcContext,
-  callerPid: number | undefined,
-  readProcessTable?: ReadProcessTable
-): Promise<OwnerMessageAuthor> {
+  context: AuthorContext,
+  callerPid: number | undefined
+): Promise<VerifiedAuthor> {
   const session = sessionCallerOf(context.orchestrationCaller)
   if (session) {
     return {
-      worktreeId: session.workspaceId,
-      paneKey: session.paneKey,
-      orcaSessionId: session.orcaSessionId
+      author: {
+        worktreeId: session.workspaceId,
+        paneKey: session.paneKey,
+        orcaSessionId: session.orcaSessionId
+      },
+      handTypedAgent: null
     }
   }
-  const terminal = context.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(
+  const { orchestration, records } = context.runtime.parts
+  const launched = orchestration.verifyOrchestrationCompatibilityCaller(
     context.orchestrationCompatibilityEvidence,
     { currentRuntimeLaunchSufficient: true }
   )
-  const paneKey =
-    terminal?.paneKey ?? (await handTypedAgentPane(context, callerPid, readProcessTable))
+  const handTyped = launched?.paneKey ? null : await handTypedAgentOf(context, callerPid)
+  const paneKey = launched?.paneKey ?? handTyped?.paneKey
   if (!paneKey) {
     throw new InvalidArgumentError(AGENTS_ONLY)
   }
   return {
-    worktreeId: context.runtime.parts.records.getTerminalWorktreeIdForPaneKey(paneKey),
-    paneKey,
-    orcaSessionId: null
+    author: {
+      worktreeId: records.getTerminalWorktreeIdForPaneKey(paneKey),
+      paneKey,
+      orcaSessionId: null
+    },
+    handTypedAgent: handTyped?.agent.agent ?? null
   }
+}
+
+type Writer = Pick<OwnerMessage, 'agent' | 'model'>
+
+export function writerOf(
+  runtime: RpcContext['runtime'],
+  { author, handTypedAgent }: VerifiedAuthor
+): Writer {
+  if (author.orcaSessionId) {
+    const store = readAgentSessionRecordStore()
+    const record = store
+      ? (lineageLiveSession(store, author.orcaSessionId) ?? store.getRecord(author.orcaSessionId))
+      : null
+    return { agent: record?.provider ?? null, model: record?.options?.model ?? null }
+  }
+  const { paneKey } = author
+  const handle = paneKey ? runtime.parts.records.getTerminalHandleForPaneKey(paneKey) : null
+  const row = paneKey
+    ? selectLatestAgentStatusRow({
+        handles: new Set(handle ? [handle] : []),
+        paneKey,
+        hookRows: runtime.parts.agents.getAgentStatusRowsForPane(paneKey)
+      })
+    : null
+  const agent = handTypedAgent ?? row?.agentType ?? null
+  return { agent, model: row && row.agentType === agent ? (row.model ?? null) : null }
 }

@@ -1,5 +1,3 @@
-// Each catalogued paired server, whether it can be reached now and whether it serves a capability: what every
-// host listing (bots, Activity's agent messages) is built from.
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import {
@@ -11,13 +9,10 @@ import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/ru
 export type CatalogServerCapability<E> = {
   environment: E
   hostId: ExecutionHostId
-  /** Connected, or connected with its workspace window closed. */
   connected: boolean
-  /** Whether its verified status lists the capability; null while no status is known (not connected, unverified). */
   serves: boolean | null
 }
 
-/** Every catalogued server in catalog order; test stores and early startup may have no catalog yet. */
 export function catalogServerCapabilities<E extends { id: string }>(
   environments: readonly E[] | null | undefined,
   statuses: RuntimeStatuses | null | undefined,

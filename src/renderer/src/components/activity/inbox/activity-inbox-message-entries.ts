@@ -1,30 +1,76 @@
-// Inbox rows for what agents wrote for their owner, on any of the owner's computers.
+import { useAppStore } from '@/store'
+import type { HostedOwnerMessage } from '@/lib/owner-messages/owner-messages'
+import type { Bot } from '#shared/bot-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
+import type { OwnerMessage } from '#shared/owner-messages/owner-message'
+import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
-import type { HostedOwnerMessage } from './owner-messages'
+import { botOfWorkspace } from './activity-inbox-bot-workspace'
+import { selectMessageHostId } from './activity-inbox-message-source'
 
 export type MessageEntry = Extract<ActivityInboxEntry, { kind: 'message' }>
+export type MessageEntryCache = WeakMap<OwnerMessage, MessageEntry>
 
-/** A pane keeps its leaf when it moves to another tab; leaves are random, so unique across computers too. */
-const paneLeaf = (paneKey: string): string => paneKey.slice(paneKey.lastIndexOf(':') + 1)
+const paneOnHost = (hostId: string | null | undefined, paneKey: string): string => {
+  const host = parseExecutionHostId(hostId)
+  return `${host?.kind === 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID}\u0000${paneIdentityKey(paneKey)}`
+}
 
-export function buildMessageEntries(
-  messages: readonly HostedOwnerMessage[],
-  threads: readonly AgentPaneThread[]
-): MessageEntry[] {
-  if (messages.length === 0) {
-    return []
-  }
-  const threadByLeaf = new Map(threads.map((thread) => [paneLeaf(thread.paneKey), thread]))
-  return messages.map(({ host, message }) => ({
+function messageEntryOf(
+  { host, message }: HostedOwnerMessage,
+  thread: AgentPaneThread | null,
+  bots: readonly Bot[]
+): MessageEntry {
+  const { worktreeId } = message
+  const hostId =
+    worktreeId && host.hostId === LOCAL_EXECUTION_HOST_ID
+      ? selectMessageHostId(useAppStore.getState(), worktreeId, thread)
+      : host.hostId
+  return {
     kind: 'message',
-    // Ids are per computer: the same id on two is two rows.
     key: `message:${host.hostId}:${message.id}`,
     at: message.createdAt,
     message,
     host,
-    thread: message.paneKey === null ? null : (threadByLeaf.get(paneLeaf(message.paneKey)) ?? null),
-    read: false,
-    todo: true
-  }))
+    thread,
+    bot:
+      worktreeId && hostId
+        ? botOfWorkspace(useAppStore.getState(), bots, { id: worktreeId, hostId })
+        : null,
+    searchText: [message.title, message.body, host.name ?? '']
+      .map((field) => field.toLowerCase())
+      .join('\u0000')
+  }
+}
+
+export function buildMessageEntries(
+  messages: readonly HostedOwnerMessage[],
+  threads: readonly AgentPaneThread[],
+  bots: readonly Bot[],
+  cache: MessageEntryCache
+): MessageEntry[] {
+  if (messages.length === 0) {
+    return []
+  }
+  const threadByPane = new Map(
+    threads.map((thread) => [paneOnHost(thread.worktree.hostId, thread.paneKey), thread])
+  )
+  return messages.map((hosted) => {
+    const { message, host } = hosted
+    const thread =
+      message.paneKey === null
+        ? null
+        : (threadByPane.get(paneOnHost(host.hostId, message.paneKey)) ?? null)
+    const cached = cache.get(message)
+    if (cached?.thread === thread && cached.host === host) {
+      return cached
+    }
+    const entry = messageEntryOf(hosted, thread, bots)
+    cache.set(message, entry)
+    return entry
+  })
 }

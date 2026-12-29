@@ -143,7 +143,12 @@ export function NativeChatUsageLimitCard({
   const manualTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey, true)
   const manualTooltipTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey)
   const sameTime = scheduled !== null && scheduled.resetsAt === manualAt
-  const modelFamily = usageLimitModelFamily(model)
+  const blockers = limit?.blockers
+  const modelFamily =
+    blockers?.length &&
+    blockers.every((blocker) => blocker.provider === 'claude' && blocker.scope === 'fableWeekly')
+      ? 'Fable'
+      : usageLimitModelFamily(model)
   const words = usageLimitRowWords(
     {
       phase,

@@ -30,7 +30,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
-import type { OwnerMessageHost } from './owner-message-hosts'
+import type { OwnerMessageHost } from '@/lib/owner-messages/owner-message-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -42,6 +42,7 @@ import {
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
 import { ActivityInboxMessageRow } from './ActivityInboxMessageRow'
+import { hasReadState } from './activity-inbox-entry-state'
 import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
@@ -55,15 +56,12 @@ export type ActivityInboxEntry =
       key: string
       at: number
       message: OwnerMessage
-      /** The computer that holds it, where it is cleared and its agent opened. */
       host: OwnerMessageHost
-      /** The agent's row, while its pane is open. */
       thread: AgentPaneThread | null
-      /** Listed until the owner clears it, opened or not. */
-      read: false
-      todo: true
-      gone?: true
-      openedOnly?: true
+      bot: Bot | null
+      searchText: string
+      gone?: never
+      openedOnly?: never
     }
   | {
       kind: 'agent'
@@ -138,7 +136,7 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
   if (a.kind !== b.kind || a.key !== b.key || a.at !== b.at || a.gone !== b.gone) {
     return false
   }
-  if (a.kind !== 'access' && b.kind !== 'access' && a.read !== b.read) {
+  if (hasReadState(a) && hasReadState(b) && a.read !== b.read) {
     return false
   }
   switch (a.kind) {
@@ -146,9 +144,9 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
       return (
         b.kind === 'message' &&
         a.message.id === b.message.id &&
-        // /clear moves a chat's message to the session running it now.
         a.message.paneKey === b.message.paneKey &&
         a.host === b.host &&
+        a.bot === b.bot &&
         a.thread === b.thread
       )
     case 'agent':

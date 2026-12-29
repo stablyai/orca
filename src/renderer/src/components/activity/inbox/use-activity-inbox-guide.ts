@@ -24,7 +24,7 @@ export function useActivityInboxGuide({
   close: () => void
 } {
   const hidden = useAppStoreKey('activityGuideHidden')
-  const shown = !hidden && view !== 'chats' && !searchActive
+  const shown = !hidden && view !== 'notifications' && !searchActive
   const show = (): void => {
     appStoreActions.setActivityGuideHidden(false)
     clearSearch()

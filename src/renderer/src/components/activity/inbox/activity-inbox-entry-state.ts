@@ -2,19 +2,29 @@
 // are answered, not read or cleared; a row kept only because you opened it (`gone`) has nothing left to mark.
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
-/** Read/unread, clear and select apply: news, not a to-do. */
+type ReadableEntry = Exclude<ActivityInboxEntry, { kind: 'access' | 'message' }>
+
+export function hasReadState(entry: ActivityInboxEntry): entry is ReadableEntry {
+  return entry.kind !== 'access' && entry.kind !== 'message'
+}
+
+/** Read/unread apply, and clear and select for rows other than messages: news, not a to-do. */
 export function isActivityInboxEntryNews(entry: ActivityInboxEntry): boolean {
-  return entry.kind !== 'access' && !entry.todo && !entry.gone
+  return hasReadState(entry) && !entry.todo && !entry.gone
+}
+
+/** Rows a bulk action can take: news rows and agent messages. */
+export function isActivityInboxEntryPickable(entry: ActivityInboxEntry): boolean {
+  return entry.kind === 'message' || isActivityInboxEntryNews(entry)
 }
 
 export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
-  return entry.kind !== 'access' && !entry.read
+  return hasReadState(entry) && !entry.read
 }
 
-/** To-dos have no read control and stay until resolved; so does, read or not, an agent that still waits on you. */
 export function needsActivityInboxAttention(entry: ActivityInboxEntry): boolean {
   return (
-    entry.kind === 'access' ||
+    !hasReadState(entry) ||
     entry.todo === true ||
     !entry.read ||
     (entry.kind === 'agent' && entry.waitsForYou === true)

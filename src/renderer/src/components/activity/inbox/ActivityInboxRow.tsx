@@ -13,6 +13,35 @@ export type ActivityInboxRowPick = {
   onToggle: (range: boolean) => void
 }
 
+/** A row's bulk-pick checkbox over its avatar; shown while picking or once ticked. */
+export function ActivityInboxRowPickBox({
+  pick,
+  className
+}: {
+  pick: ActivityInboxRowPick
+  className: string
+}): React.JSX.Element {
+  return (
+    <span
+      className={cn(
+        'absolute inline-flex size-4 items-center justify-center',
+        className,
+        !pick.picked && 'invisible group-data-[picking=true]/inbox:visible'
+      )}
+    >
+      <Checkbox
+        checked={pick.picked}
+        aria-label={pick.label}
+        data-activity-inbox-pick=""
+        onClick={(event) => {
+          event.preventDefault()
+          pick.onToggle(event.shiftKey)
+        }}
+      />
+    </span>
+  )
+}
+
 // Seam-straddle offset (-top-3.5 = -14px) plus 2px shadow clearance above the row inside its clip ancestor.
 const SEAM_HEADROOM_PX = 16
 
@@ -273,24 +302,7 @@ export function ActivityInboxRow({
           </span>
         </span>
       </button>
-      {pick ? (
-        <span
-          className={cn(
-            'absolute top-2 left-1.5 inline-flex size-4 items-center justify-center',
-            !pick.picked && 'invisible group-data-[picking=true]/inbox:visible'
-          )}
-        >
-          <Checkbox
-            checked={pick.picked}
-            aria-label={pick.label}
-            data-activity-inbox-pick=""
-            onClick={(event) => {
-              event.preventDefault()
-              pick.onToggle(event.shiftKey)
-            }}
-          />
-        </span>
-      ) : null}
+      {pick ? <ActivityInboxRowPickBox pick={pick} className="top-2 left-1.5" /> : null}
       {actions ? (
         <span
           data-activity-inbox-actions-placement={insetActions ? 'inset' : 'seam'}

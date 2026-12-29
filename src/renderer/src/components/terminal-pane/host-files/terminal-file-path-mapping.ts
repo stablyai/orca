@@ -22,7 +22,6 @@ import { terminalFileSourceHost } from '../links/files/terminal-worktree-path-li
 export type TerminalFileContext = RuntimeFileOperationArgs & {
   /** False when no single owner names the terminal's host; file operations must refuse, not go local. */
   sourceHostResolved: boolean
-  /** The computer the caller named, which a workspace id shared by two hosts cannot. */
   sourceHostId?: ExecutionHostId
 }
 
@@ -36,7 +35,6 @@ export function getTerminalFileContext(
   worktreeId: string,
   worktreePath: string,
   runtimeEnvironmentId?: string | null,
-  /** The computer the caller knows the files are on; it is never given another host's SSH connection. */
   hostId?: ExecutionHostId
 ): TerminalFileContext {
   const state = useAppStore.getState()

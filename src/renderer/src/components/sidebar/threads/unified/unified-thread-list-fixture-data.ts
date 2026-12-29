@@ -8,7 +8,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { makeWorktree } from '../../worktree-card-slot-fixture-seeds'
 import { closedThread } from '../closed-thread'
-import type { SidebarThread } from '../thread-record'
+import type { SavedThread, SidebarThread } from '../thread-record'
 
 const now = Date.now()
 const MIN = 60_000
@@ -213,6 +213,33 @@ export const TERMINAL: SidebarThread = {
   plainTerminal: true,
   paneEntry: undefined
 }
+
+const saved = (row: SidebarThread, snooze: Partial<SavedThread>): SavedThread => ({
+  key: row.paneKey,
+  host: 'local',
+  workspace: row.worktree.id,
+  agent: row.agentType,
+  title: row.paneTitle,
+  at: row.latestTimestamp,
+  chat: null,
+  provider: 'session',
+  pane: row.paneKey,
+  ...snooze
+})
+
+export const SNOOZED = [
+  thread('flaky', 'Look at the flaky upload test again', 'codex', 'done', 200, checkout),
+  thread('bundle', 'Shrink the bundle', 'claude', 'working', 30, retry),
+  thread('later', 'Decide on the new logo', 'claude', 'done', 700, docs)
+]
+
+/** The snoozed threads wake in 3 hours, in 2 days and in 10 days; "Updated the guide" just did. */
+export const SNOOZE_RECORDS = new Map([
+  [SNOOZED[0].paneKey, saved(SNOOZED[0], { snoozedUntil: now + 175 * MIN })],
+  [SNOOZED[1].paneKey, saved(SNOOZED[1], { snoozedUntil: now + 40 * 60 * MIN })],
+  [SNOOZED[2].paneKey, saved(SNOOZED[2], { snoozedUntil: now + 10 * 24 * 60 * MIN })],
+  ['launch-guide', saved(OPEN_THREADS[3], { wokeAt: now })]
+])
 
 export const ARCHIVED = [
   thread('spike', 'Old checkout spike', 'claude', 'done', 3000, checkout),

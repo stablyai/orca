@@ -40,7 +40,11 @@ import { ActivityInboxNoRows } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import { filterActivityInboxEntries, matchesActivityInboxView } from './activity-inbox-filters'
+import {
+  effectiveStatusFilter,
+  filterActivityInboxEntries,
+  matchesActivityInboxView
+} from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -50,17 +54,20 @@ import {
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
 import { holdActivityInboxOpen } from './activity-inbox-open'
-import { isActivityInboxEntryNews } from './activity-inbox-entry-state'
+import { hasReadState, isActivityInboxEntryPickable } from './activity-inbox-entry-state'
 import {
   createActivityInboxSelection,
   useActivityInboxPickedKeys
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { buildAccessEntries } from './activity-inbox-access-entries'
-import { buildMessageEntries } from './activity-inbox-message-entries'
-import { useOwnerMessages } from './owner-messages'
+import { buildMessageEntries, type MessageEntryCache } from './activity-inbox-message-entries'
+import { useOwnerMessages } from '@/lib/owner-messages/owner-messages'
 import { useActivityInboxView } from './use-activity-inbox-view'
-import { ActivityInboxMessagesReadFailed } from './ActivityInboxMessagesReadFailed'
+import {
+  ActivityInboxMessagesOmitted,
+  ActivityInboxMessagesReadFailed
+} from './ActivityInboxMessagesReadFailed'
 import { ActivityInboxViewSwitch } from './ActivityInboxViewSwitch'
 import { ActivityInboxGuide } from './ActivityInboxGuide'
 import { useActivityInboxGuide } from './use-activity-inbox-guide'
@@ -120,10 +127,6 @@ export default function ActivityInbox({
   )
   const [itemsByBot, onItems] = useBotItemsByBot()
   const ownerMessages = useOwnerMessages()
-  const messageEntries = useMemo(
-    () => buildMessageEntries(ownerMessages, allThreads),
-    [ownerMessages, allThreads]
-  )
   // The rail's mark pruner stands down while this one prunes.
   useEffect(holdActivityInboxOpen, [])
 
@@ -142,6 +145,14 @@ export default function ActivityInbox({
   const { entries: agentEntries, hiddenUnread } = useMemo(
     () => agentEntriesOf(allThreads, bots, agentEntryCache),
     [allThreads, bots, agentEntryCache]
+  )
+  const messageEntryCache = useMemo<MessageEntryCache>(
+    () => recomputeOn([agentEntryCache], () => new WeakMap()),
+    [agentEntryCache]
+  )
+  const messageEntries = useMemo(
+    () => buildMessageEntries(ownerMessages, allThreads, bots, messageEntryCache),
+    [ownerMessages, allThreads, bots, messageEntryCache]
   )
   // Item rows only for bots the dot counts (live, unpaused, with items needing you).
   const countedBotsByKey = useMemo(
@@ -192,7 +203,8 @@ export default function ActivityInbox({
   // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
   const statusFilter = useAppStoreKey('activityInboxStatusFilter')
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
-  const { view, messagesOnly, messageReadFailures, messagesUnknown } = useActivityInboxView()
+  const { view, messagesOnly, messageReadFailures, messagesUnknown, messagesOmitted } =
+    useActivityInboxView()
   const [searchQuery, setSearchQuery] = useState('')
   const setUnreadsOnly = useCallback(
     (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
@@ -201,7 +213,6 @@ export default function ActivityInbox({
   const orderedEntries = useMemo(() => orderActivityInboxEntries(entries), [entries])
   // Unreads is a filter too: clearing leaves nothing hiding rows.
   const clearFilters = useCallback(() => {
-    // Messages neither shows nor applies the status, so its saved choice stays.
     if (!messagesOnly) {
       setStatusFilter('all')
     }
@@ -228,7 +239,7 @@ export default function ActivityInbox({
 
   const [selection] = useState(createActivityInboxSelection)
   const pickableEntries = useMemo(
-    () => shownEntries.filter(isActivityInboxEntryNews),
+    () => shownEntries.filter(isActivityInboxEntryPickable),
     [shownEntries]
   )
   useLayoutEffect(() => {
@@ -372,11 +383,10 @@ export default function ActivityInbox({
     [actions]
   )
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
-  const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
+  const readCount = pickableEntries.filter((entry) => hasReadState(entry) && entry.read).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
-  const statusApplied = !messagesOnly && statusFilter !== 'all'
   const searchActive = searchQuery.trim().length > 0
-  const filtersApplied = statusApplied || searchActive
+  const filtersApplied = effectiveStatusFilter(view, statusFilter) !== 'all' || searchActive
   const guide = useActivityInboxGuide({
     view,
     searchActive,
@@ -402,13 +412,14 @@ export default function ActivityInbox({
         onShowGuide={guide.show}
       />
       {messagesUnknown ? <ActivityInboxMessagesReadFailed hosts={messageReadFailures} /> : null}
+      {messagesOmitted > 0 ? <ActivityInboxMessagesOmitted count={messagesOmitted} /> : null}
       {hasRows || filtersApplied ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
           readCount={readCount}
-          pickedHasRead={pickedEntries.some((entry) => entry.kind !== 'access' && entry.read)}
-          pickedHasUnread={pickedEntries.some((entry) => entry.kind !== 'access' && !entry.read)}
+          pickedHasRead={pickedEntries.some((entry) => hasReadState(entry) && entry.read)}
+          pickedHasUnread={pickedEntries.some((entry) => hasReadState(entry) && !entry.read)}
           pickedHasClearable={actions.hasClearable(pickedEntries)}
           unreadsOnly={unreadsOnly}
           onUnreadsOnlyChange={setUnreadsOnly}

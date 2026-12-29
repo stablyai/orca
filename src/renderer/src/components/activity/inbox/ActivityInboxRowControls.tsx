@@ -10,6 +10,7 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
   isActivityInboxEntryClearable,
   isActivityInboxEntryNews,
+  isActivityInboxEntryPickable,
   isActivityInboxEntryUnread
 } from './activity-inbox-entry-state'
 import { useActivityInboxPicked, type ActivityInboxSelection } from './activity-inbox-selection'
@@ -37,7 +38,7 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
   const news = handlers !== null && isActivityInboxEntryNews(entry)
   const picked = useActivityInboxPicked(
     handlers?.selection ?? NULL_SELECTION,
-    news ? entry.key : NO_PICK_KEY
+    handlers !== null && isActivityInboxEntryPickable(entry) ? entry.key : NO_PICK_KEY
   )
   if (entry.gone) {
     return { readState: 'read', readLabel: t('activityInbox.rowRead', 'Read') }
@@ -47,8 +48,15 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
       <X className="size-3.5" />
     </RowAction>
   ) : null
+  const pick = handlers
+    ? {
+        picked,
+        label: t('activityInbox.select', 'Select'),
+        onToggle: (range: boolean) => handlers.selection.toggle(entry.key, range)
+      }
+    : undefined
   if (handlers && entry.kind === 'message') {
-    return { actions: clear }
+    return { pick, actions: clear }
   }
   if (!handlers || !news) {
     return {}
@@ -57,11 +65,7 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
   return {
     readState: unread ? 'unread' : 'read',
     readLabel: unread ? t('activityInbox.rowUnread', 'Unread') : t('activityInbox.rowRead', 'Read'),
-    pick: {
-      picked,
-      label: t('activityInbox.select', 'Select'),
-      onToggle: (range) => handlers.selection.toggle(entry.key, range)
-    },
+    pick,
     actions: (
       <>
         <RowAction

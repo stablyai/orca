@@ -34,6 +34,8 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
   showPluginsButton: true,
   sidebarSectionsIntro: 'new',
+  // For people who knew the old sidebar; an update never makes a new profile eligible.
+  unifiedSidebarIntro: 'dismissed',
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false,

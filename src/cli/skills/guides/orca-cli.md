@@ -72,7 +72,7 @@ ORCA question remove <id> --json
 Your user reads these in Orca's Activity, in full and apart from chat replies, so send few: a note when a task is finished or something unexpected changes it, a question when a decision can wait while you work on. Never send progress. Write for someone who has not followed the work; the body takes Markdown.
 
 - Do not wait for an answer. It comes as an ordinary message in this chat or terminal; then remove the question. If you cannot go on without it, ask in your reply instead.
-- With `activity_off` nothing was stored: say it in your reply.
+- With `owner_message_limit` nothing was stored: say it in your reply.
 
 ## Worktrees
 
