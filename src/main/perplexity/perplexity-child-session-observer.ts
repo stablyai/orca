@@ -238,18 +238,23 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
   }
 
   // The chat's updates are followed while paused too, since they aren't sent again; only reports wait.
-  const unannounced: { worker: Worker; callId: string }[] = []
+  const unannounced: { worker: Worker; callId?: string }[] = []
   const announce = (): void => {
+    // Either report can pause this, so a worker stays queued until both are sent.
     while (canEmit() && unannounced.length > 0) {
-      const { worker, callId } = unannounced.shift()!
-      // The CLI leaves the spawn call open, which would end as a failure with the turn.
-      emit('session/update', {
-        sessionId: providerSessionId,
-        update: { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed' }
-      })
-      if (canEmit()) {
-        setState(worker, 'working')
+      const next = unannounced[0]!
+      const { worker, callId } = next
+      if (callId) {
+        next.callId = undefined
+        // The CLI leaves the spawn call open, which would end as a failure with the turn.
+        emit('session/update', {
+          sessionId: providerSessionId,
+          update: { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed' }
+        })
+        continue
       }
+      unannounced.shift()
+      setState(worker, 'working')
       schedule(POLL_MS)
     }
   }
