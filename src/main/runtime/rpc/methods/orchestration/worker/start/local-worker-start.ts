@@ -243,8 +243,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
     const launchedAgent = external || workerChat ? null : (agent ?? null)
-    const wokenAgent = slept?.agent ?? null
-    const startedAgent = launchedAgent ?? wokenAgent
+    const wokenAgent = slept?.agent
     const reusedProcess =
       readiness.reusesTerminal && !workerChat
         ? runtime.parts.input.getTerminalPromptRequestBinding(handle)
@@ -267,7 +266,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       runtime,
       handle,
       readiness,
-      startedAgent,
+      startedAgent: launchedAgent ?? wokenAgent,
       verifyForeground: !structuredSession && !workerChat && !placement.startupPromptCarried
     })
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<WorkerStartReceipt> => {
@@ -296,7 +295,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         initialOwnership: verifiedReadiness.getOwnership(),
         reusedProcess,
         bindReusedTerminal: reusedProcess && bindTerminal,
-        wokenAgent: slept?.agent,
+        wokenAgent,
         ...carriedDelivery(),
         setupReceipt,
         launchReceipt: placement.launch,

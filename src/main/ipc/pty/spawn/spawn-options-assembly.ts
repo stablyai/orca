@@ -26,7 +26,11 @@ import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type { PtySpawnIpcArgs } from './spawn-types'
 import { resolvePtySpawnLaunchShell } from './spawn-launch-shell'
-import { verifyStepAgentLaunch } from './step-agent-launch-verification'
+import {
+  verifyStepAgentLaunch,
+  type StepAgentLaunchVerificationResult
+} from './step-agent-launch-verification'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -165,7 +169,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     isRoot: !connectionId && input.codexRuntime !== 'wsl' && process.getuid?.() === 0,
     env: [env, process.env]
   })
-  let launchCommand = rootLaunch?.command ?? viewedCommand
+  const launchCommand = rootLaunch?.command ?? viewedCommand
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const startupIngress = getStartupTerminalIngressIntent(args)
   const spawnOptions: PtySpawnOptions = {
@@ -275,6 +279,30 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     // Project variables gave the options their own copy; the launch keeps this one.
     applyTeamRules({ ...spawnOptions, env })
   }
+  const verification = await verifySpawnCommand(input, spawnOptions, launchCommand, shell, settings)
+  return {
+    spawnOptions,
+    env,
+    launchCommand: verification?.launchCommand ?? launchCommand,
+    stepLaunchVerified: verification !== null,
+    ...(verification?.agentCommand !== undefined
+      ? { launchConfigAgentCommand: verification.agentCommand }
+      : {}),
+    terminalMcp: mcp.pane,
+    applyTeamRules,
+    resumeArgvDropped: neverPrompted.resumeArgvDropped
+  }
+}
+
+async function verifySpawnCommand(
+  input: PtySpawnLaunchOptionsInput,
+  spawnOptions: PtySpawnOptions,
+  launchCommand: string | undefined,
+  shell: AgentStartupShell,
+  settings: GlobalSettings | undefined
+): Promise<StepAgentLaunchVerificationResult | null> {
+  const { launchAgent } = spawnOptions
+  const connectionId = input.args.connectionId ?? undefined
   const configuredAgentCommand = launchAgent
     ? settings?.agentCmdOverrides?.[launchAgent]
     : undefined
@@ -301,20 +329,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     if (verification.stepScriptTarget) {
       spawnOptions.stepScriptTarget = verification.stepScriptTarget
     }
-    if (verification.launchCommand !== undefined) {
-      launchCommand = verification.launchCommand
-    }
   }
-  return {
-    spawnOptions,
-    env,
-    launchCommand,
-    stepLaunchVerified: verification !== null,
-    ...(verification?.agentCommand !== undefined
-      ? { launchConfigAgentCommand: verification.agentCommand }
-      : {}),
-    terminalMcp: mcp.pane,
-    applyTeamRules,
-    resumeArgvDropped: neverPrompted.resumeArgvDropped
-  }
+  return verification
 }
