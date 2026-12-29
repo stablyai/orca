@@ -29,7 +29,7 @@ import { logChatApp, onChatAppPluginsChanged, runningChatApp } from './chat-app-
 export type ChatAppConnectionKeeperDeps = Pick<ChatAppLineDeps, 'store' | 'botExists'> & {
   inbox: Pick<
     ChatAppInbox,
-    'connected' | 'received' | 'seen' | 'people' | 'leave' | 'forget' | 'close'
+    'connected' | 'received' | 'moved' | 'seen' | 'people' | 'leave' | 'forget' | 'close'
   >
   outbox: Pick<ChatAppOutbox, 'connected' | 'disconnected' | 'repliesFilled'>
   presses: Pick<ChatAppPresses, 'pressed' | 'forget'>
@@ -377,6 +377,12 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
           throw new Error('it is not known yet whose message this is')
         }
         await this.deps.inbox.received(account, message, () => this.claim(record, message))
+      },
+      moved: async (record, from, chat) => {
+        const account = talker(record)
+        if (account) {
+          await this.deps.inbox.moved(account, from, chat)
+        }
       },
       pressed: async (record, press) => {
         const account = talker(record)

@@ -107,6 +107,7 @@ class World {
           await this.onMessage()
           this.messages.push(id)
         },
+        moved: async () => undefined,
         people: async () => [],
         forget: async () => undefined,
         leave: async () => undefined,
@@ -133,7 +134,7 @@ class World {
         version,
         main: 'main.mjs',
         engines: { orca: '>=1.4.325' },
-        contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 'trial-1', fields }] }
+        contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 'trial-2', fields }] }
       },
       { 'main.mjs': source }
     )

@@ -15,7 +15,7 @@ export const PLUGIN_CHAT_APPS_ENABLED =
 
 /** The `orca/chat` contract this Orca implements. Each change of a trial gets a new name; the first
  *  released contract is the number 1. */
-const CHAT_API_VERSION = 'trial-1'
+const CHAT_API_VERSION = 'trial-2'
 export const PLUGIN_CHAT_APP_LIMIT = 8
 const FIELD_LIMIT = 16
 const SINCE = PLUGIN_CHAT_APPS_SINCE

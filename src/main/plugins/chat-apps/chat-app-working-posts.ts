@@ -124,8 +124,10 @@ export class ChatAppWorkingPosts {
           question.message,
           post.stop && [post.stop]
         )
-        .then((at) => {
+        .then((shown) => {
+          const { at } = shown ?? {}
           post.at = at
+          post.stop = shown?.buttons[0]
           this.savePost(post)
           if (!at && this.posts.get(externalId) === post) {
             this.posts.delete(externalId)
@@ -148,7 +150,10 @@ export class ChatAppWorkingPosts {
   ): Promise<ChatPressed> {
     const { id, at, button } = press
     const post = [...this.posts.values()].find(({ stop }) => stop?.id === button)
-    const chat = parsePluginConversation(post?.conversation ?? '').chat
+    const chat = this.deps.state.chatNow(
+      account,
+      parsePluginConversation(post?.conversation ?? '').chat
+    )
     if (!post || post.account !== account || !isPressedAt(post.at ?? { chat }, at)) {
       return NOTHING
     }
@@ -196,7 +201,7 @@ export class ChatAppWorkingPosts {
       if (at && mayEdit && !this.calls.has(at) && text && text !== post.text) {
         post.text = text
         post.nextEditAt = Date.now() + EDIT_GAP_MS
-        const edit = live.edit(at, { text }).then((said) => {
+        const edit = live.edit(at, { text, buttons: post.stop ? [post.stop] : [] }).then((said) => {
           this.calls.delete(at)
           if (said.kind === 'later') {
             post.nextEditAt = Date.now() + (said.afterMs ?? EDIT_GAP_MS)

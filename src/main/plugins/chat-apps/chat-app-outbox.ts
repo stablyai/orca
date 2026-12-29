@@ -34,6 +34,7 @@ import {
   type ChatAppOwnerNotice,
   type ChatAppSayOptions,
   newPost,
+  placeNow,
   questionOf,
   type Row
 } from './chat-app-answer-rows'
@@ -61,7 +62,7 @@ export type ChatAppOutboxDeps = {
 }
 
 /** `text`: the last post that was tried; `sentTo`: the thread it went to. */
-type ChatAppSaid = ChatSendResult & { text?: string; sentTo?: string }
+type ChatAppSaid = ChatSendResult & { chat?: string; text?: string; sentTo?: string }
 
 type Open = { account: ChatAppInboxAccount; connection: PluginChatConnection }
 /** `wait`: also what comes after it in the conversation. */
@@ -160,14 +161,16 @@ export class ChatAppOutbox {
     const working = () => ({ ...newPost(text), working: true as const })
     const options = { replyTo, joins: true as const }
     const post = { ...working(), ...(buttons ? { buttons } : {}) }
+    let shown = buttons ?? []
     let result = open && (await this.send(open, externalId, post, options))
     if (open && buttons && result?.kind === 'never' && result.why === 'refused') {
+      shown = []
       result = await this.send(open, externalId, working(), options)
     }
     if (result?.kind !== 'done' || !result.id) {
       return undefined
     }
-    return postAt(externalId, result.id, result)
+    return { at: postAt(result.id, result), buttons: shown }
   }
 
   /** How files of the assistant get there; null while the account is not connected. */
@@ -345,7 +348,7 @@ export class ChatAppOutbox {
     for (let post = plan.posts[0]; post; post = plan.posts[0]) {
       const next = { ...post, ...takeTags(post.text, open.connection.limits.text.mentions) }
       const result = await this.send(open, externalId, next, {
-        replyTo: questionOf(row),
+        replyTo: questionOf(row, placeNow(state, externalId).chat),
         joins: true,
         thread: plan.thread,
         alone: plan.alone,
@@ -415,7 +418,7 @@ export class ChatAppOutbox {
     const text = leaveLineOutdated({ source: 'plugin', externalId }, row)
       ? null
       : localReplyText(row.fill, this.deps.bot(open.account.botId)?.name)
-    const { chat } = parsePluginConversation(externalId)
+    const { chat } = placeNow(this.deps.state, externalId)
     const nameOf = (person: string) => this.deps.state.nameIn(open.account.id, chat, person)
     return {
       posts:
@@ -478,24 +481,22 @@ export class ChatAppOutbox {
       alone?: true
       before?: () => Promise<boolean>
     }
-  ): Promise<(ChatSendResult & { alone?: true; sentTo?: string }) | null> {
+  ): Promise<(ChatSendResult & { chat: string; alone?: true; sentTo?: string }) | null> {
     const { account, connection } = open
     const { replyTo, joins, before } = options
     const { state, now = Date.now } = this.deps
-    const { chat, kind, id } = parsePluginConversation(externalId)
-    const root = kind === 'reply' ? id : undefined
     // A "working" post waits for nothing, and nothing waits for it.
-    const queue = post.working ? post.id : `${account.id}:${chat}`
+    const queue = post.working ? post.id : `${account.id}:${placeNow(state, externalId).chat}`
     return runKeyedSerializedOperation(this.chats, queue, async () => {
       const isOver = () => this.open.get(account.id) !== open
       if (isOver() || (before && !(await before()))) {
         return null
       }
       // Asked only now: the post before may have opened it. In a chat of two it is that answer's own.
-      const known =
-        root === undefined ? (id ?? options.thread) : state.threadOf(account.id, chat, externalId)
-      const thread = options.alone ? options.thread : known
-      const question = options.alone || kind === 'direct' ? undefined : (replyTo ?? root)
+      const place = placeNow(state, externalId, options.thread)
+      const { chat, kind, isChain } = place
+      const thread = options.alone ? options.thread : place.thread
+      const question = options.alone || kind === 'direct' ? undefined : (replyTo ?? place.root)
       const { id: postId, text, tags, working, files, buttons } = post
       const plain = {
         id: postId,
@@ -525,7 +526,7 @@ export class ChatAppOutbox {
       if (result.kind === 'done') {
         state.posted(account.id, result.sentAt)
       }
-      if (result.kind === 'done' && joins && root !== undefined) {
+      if (result.kind === 'done' && joins && isChain) {
         if (result.id) {
           state.take(account.id, chat, result.id, externalId, now())
         }
@@ -534,7 +535,7 @@ export class ChatAppOutbox {
           state.threadOpened(account.id, chat, around, externalId)
         }
       }
-      return { ...result, alone, sentTo: alone ? undefined : thread }
+      return { ...result, chat, alone, sentTo: alone ? undefined : thread }
     })
   }
 

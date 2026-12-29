@@ -67,8 +67,11 @@ declare module 'orca/chat' {
     sender: Person
     sentAt?: number // milliseconds since 1970; left out if the app does not say
     text: string // only the sender's own words, without the mention of the bot
-    addressed: 'me' | 'others' | 'nobody'
-    replyTo?: Quote & { id: string } // the message it answers, only if the person picked it
+    // What the sender passed on, never in `text`: there it could answer a question or allow
+    // something. Write `undefined` if the app has nothing like it.
+    forwarded: Quote[] | undefined
+    addressed: 'me' | 'others' | 'nobody' // by the sender's own words
+    replyTo?: Quote // the message it answers, only if the person picked it
     threadStart?: Quote & { id: string } // the first message of its thread; the bot reads it once
   }
   export interface Outgoing {
@@ -89,9 +92,11 @@ declare module 'orca/chat' {
     bot?: true
   }
   export interface Quote {
-    sender?: Person
+    // words of somebody else
+    id?: string // of that message; both ids are left out if the app does not say
+    sender?: Partial<Person>
     text?: string
-  } // words of somebody else
+  }
   export interface MessageAt {
     chat: string
     thread?: string
@@ -102,7 +107,7 @@ declare module 'orca/chat' {
     // in orca-plugin.json, contributes.chatApps
     id: string
     name: string
-    chatApi: 'trial-1' // Orca refuses every other one: a plugin for a trial never runs in a later Orca
+    chatApi: 'trial-2' // Orca refuses every other one: a plugin for a trial never runs in a later Orca
     fields?: Field[] // what the person types in, e.g. server and token
   }
   export interface Field {
@@ -134,7 +139,7 @@ declare module 'orca/chat' {
     edit?(at: MessageAt, change: Change, signal: AbortSignal): Promise<Result>
   }
   export interface Change {
-    text: string // Markdown, as in Outgoing
+    text: string // Markdown, as in Outgoing; always the whole post, not only what is new
   }
   export interface Outgoing {
     working?: true
@@ -229,8 +234,8 @@ declare module 'orca/chat' {
     buttons?: Button[]
   }
   export interface Change {
-    buttons?: Button[]
-  } // left out: they stay; empty: they go
+    buttons: Button[]
+  } // all that the post has from now on
   export interface Button {
     id: string // at most 40 plain characters; give it back unchanged
     label: string // a long one also stands in the text of the post
@@ -250,7 +255,21 @@ declare module 'orca/chat' {
   }
   export interface PressAnswer {
     note?: string // only for this person
-    post?: Partial<Change> // the new look of the post; without a text it keeps its own
+    post?: { text?: string; buttons: Button[] } // its new look; without a text it keeps its own
+  }
+
+  // A chat gets a new id, such as a group that grows. Orca goes on there: who may ask, and answers
+  // that wait. Report it before the first message with the new id, as often as the app says it. If a
+  // post fails because of it, report it and answer `later`. Orca does nothing yet when the bot joins
+  // or leaves.
+
+  export interface Chat {
+    chatChanged?(change: {
+      what: 'joined' | 'left' | 'moved'
+      chat: Place
+      from?: string // moved: the old id
+      by?: Person // joined: who brought the bot in
+    }): Promise<void>
   }
 
   // Orca does not call the parts below yet.
@@ -301,12 +320,6 @@ declare module 'orca/chat' {
     }): Promise<void>
   }
 
-  // Forwarded messages.
-
-  export interface Incoming {
-    forwarded?: Quote[]
-  }
-
   // A person edits or deletes a message.
 
   export interface Chat {
@@ -332,17 +345,6 @@ declare module 'orca/chat' {
   export interface Person {
     handle?: string
   } // such as @maya, to tell two Mayas apart
-
-  // The bot joins, leaves, or a chat gets a new id.
-
-  export interface Chat {
-    chatChanged?(change: {
-      what: 'joined' | 'left' | 'moved'
-      chat: Place
-      from?: string // moved: the old id
-      by?: Person // joined: who brought the bot in
-    }): Promise<void>
-  }
 
   // Sign in with a QR code, a link or a code.
 

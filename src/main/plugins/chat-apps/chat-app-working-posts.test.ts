@@ -91,8 +91,9 @@ async function startOrca() {
       }
       return said ?? { kind: 'done', id }
     },
-    edit: async ({ message }, { text }) => {
+    edit: async ({ message }, { text, buttons }) => {
       const said = await app('edit')
+      button = buttons[0]?.id
       shown.set(message, text)
       return said ?? { kind: 'done' }
     },
@@ -470,6 +471,13 @@ it('stops only the work that its post shows, and only from there', async () => {
   await expect.poll(texts).toEqual([WORKING])
   const { press, stopped, answers } = await stopping(orca)
   orca.working.handle(turn('turn-started', 7))
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_000)
+  const conversation = { source: 'plugin', externalId: ROOM }
+  const activity = { kind: 'activity', conversation, text: 'Testing', turnId: 7 }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
+  orca.working.handle(activity as ConversationEvent)
+  // In some apps a change without its button would take it away.
+  await expect.poll(texts).toEqual(['Testing'])
   expect(await press({}, `${ID}2`)).toEqual({ note: 'No active turn to stop.' })
   await press({ at: { chat: 'other', message: [...shown.keys()][0] } })
   await press({ at: { chat: 'room', message: 'older' } })

@@ -17,7 +17,7 @@ it.each([
   const { settlePluginCliCandidate } = await import('./plugin-cli-install')
   const { testPluginManifest } = await import('../plugin-service.test-fixture')
   const base = { id: 'chat', engines: { orca: '>=1.4.325' } }
-  const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-1' }]
+  const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-2' }]
   const installed = {
     pluginKey: KEY,
     rootDir: '/plugins/chat',

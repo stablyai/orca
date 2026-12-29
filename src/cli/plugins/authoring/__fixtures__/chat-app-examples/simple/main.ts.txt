@@ -20,7 +20,8 @@ export default function activate(orca: OrcaWorkerApi) {
           chat: { id: m.room.id, kind: m.room.type === 'direct' ? 'direct' : 'group' },
           sender: { id: m.userId, name: m.userName, bot: m.isBot || undefined },
           sentAt: m.time,
-          text: m.isForwarded ? '[forwarded message left out]' : m.text.replaceAll(app.botTag, '').trim(),
+          text: m.isForwarded ? '' : m.text.replaceAll(app.botTag, '').trim(),
+          forwarded: m.isForwarded ? [{ text: m.text }] : undefined,   // never as their own words
           addressed: forMe ? 'me' : m.mentions.length > 0 ? 'others' : 'nobody',
           replyTo: m.quoted && { id: m.quoted.id }
         }).then(() => m.confirm()).catch(() => {})   // not confirmed: the app sends it again

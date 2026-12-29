@@ -150,18 +150,22 @@ export class ChatAppQuestions {
     const { kind, account } = parsePluginConversation(key.externalId)
     const isDirect = kind === 'direct'
     const text = message.text.trim()
-    const hasFiles = Boolean(message.files?.length)
+    // An answer has only words that its sender wrote.
+    const hasMore = Boolean(message.files?.length || message.forwarded?.length)
     const choice = ({ choices }: Card) => choices && typedChoice(choices, text)
+    // Without an id nobody knows what it answers.
+    const isReplyTo = (card: Card | null | undefined) =>
+      replyTo?.id !== undefined && replyTo.id === card?.at.message
     const answers = (card: Card) =>
       mayAnswer &&
       !sender.bot &&
       (replyTo
-        ? replyTo.id === card.at.message
+        ? isReplyTo(card)
         : (isDirect || addressed === 'me') && Number(sentAt) > Number(card.sentAt)) &&
       !(card.isAside && choice(card) === null)
     const asked = this.cards.awaitingWords(key.externalId)
     // Somebody may be answering the same question right now, such as by a press.
-    while (asked && !hasFiles && this.answering.has(asked) && answers(asked)) {
+    while (asked && !hasMore && this.answering.has(asked) && answers(asked)) {
       await this.answering.get(asked)
     }
     const card = this.cards.awaitingWords(key.externalId)
@@ -170,21 +174,21 @@ export class ChatAppQuestions {
       await this.say(key.externalId, 'That question is closed. Write in full what you want.')
       return true
     }
-    const isOpen = replyTo && card?.at.message === replyTo.id
+    const isOpen = isReplyTo(card)
     if (
-      replyTo &&
+      replyTo?.id !== undefined &&
       this.deps.state.wasQuestion(account, message.chat.id, replyTo.id) &&
-      (!isOpen || hasFiles)
+      (!isOpen || hasMore)
     ) {
       await this.say(
         key.externalId,
         isOpen
-          ? 'A file cannot answer that question. Reply to it with words only, or answer in Orca.'
+          ? 'Only your own words can answer that question. Reply without files or forwarded messages, or answer in Orca.'
           : 'That question can no longer be answered here. Write what you want as a new message.'
       )
       return true
     }
-    if (hasFiles) {
+    if (hasMore) {
       return false
     }
     const answer = answerByTyping({
@@ -332,7 +336,7 @@ export class ChatAppQuestions {
     token: string
   ): Promise<Card | null> {
     const { externalId } = conversation
-    const { kind, account, chat } = parsePluginConversation(externalId)
+    const { kind, account, chat: first } = parsePluginConversation(externalId)
     const isDirect = kind === 'direct'
     const { state, outbox } = this.deps
     await state.ready()
@@ -374,6 +378,7 @@ export class ChatAppQuestions {
     if (masked) {
       return null
     }
+    const { chat = first } = result
     const { id: post, sentAt } = result.kind === 'done' ? result : {}
     if (takesWords && post) {
       state.asked(account, chat, post)
@@ -384,7 +389,7 @@ export class ChatAppQuestions {
       token,
       externalId,
       promptId: prompt.promptId,
-      at: post ? postAt(externalId, post, result) : { chat, thread: result.sentTo },
+      at: post ? postAt(post, { ...result, chat }) : { chat, thread: result.sentTo },
       ...(hasButtons ? { text: result.text, buttons } : {}),
       sentAt,
       choices,

@@ -647,3 +647,22 @@ it('says which files are there when one of them fails, and sends none that is to
   await expect(reply(outbox, ['f', 'big'])).rejects.toThrow('Nothing was posted')
   expect(asked).toHaveLength(3)
 })
+
+it('sends what waits to the new id of a chat, without ids that mean another message there', async () => {
+  app = ({ chat }) =>
+    chat === 'room' ? { kind: 'later', afterMs: 1_000 } : { kind: 'done', id: '7' }
+  owe('hello', { place: 'room:reply/5', message: '6' })
+  const { state } = startOrca()
+  await expect.poll(() => asked.length).toBe(1)
+  state.moved(ID, 'room', 'big')
+  await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0)
+  await vi.advanceTimersByTimeAsync(1_000)
+  await expect.poll(waiting).toBe(0)
+  const id = asked[0]!.id
+  expect(asked).toEqual([
+    { id, chat: 'room', text: 'hello', replyTo: '6' },
+    { id, chat: 'big', text: 'hello' }
+  ])
+  // Whoever answers that post goes on in the same conversation.
+  expect(state.chainOf(ID, 'big', '7')).toBe(`${ID}:room:reply/5`)
+})

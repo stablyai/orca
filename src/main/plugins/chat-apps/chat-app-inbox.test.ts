@@ -1,7 +1,6 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { ensureAgentSessionAttachmentClaimTables } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {
   fillJournalConnectorReplies,
@@ -13,7 +12,6 @@ import {
   type JournalConnectorDeliveryCheck
 } from '../../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-schema'
-import { applyJournalDomainSubmission } from '../../native-chat/agent-session-journal/journal-domain-submission-admission'
 import Database from '../../sqlite/sync-database'
 import type { AgentSessionAwaitedQuestion } from '#shared/agent-session/agent-session-wire'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -29,6 +27,8 @@ import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { InstalledChatAppHost } from './chat-app-host-install'
 import { APP, chatAppTestWorld } from './chat-app-accounts.test-fixture'
+import { saveInTestChat } from './chat-app-chats.test-fixture'
+import { membersOfMovedGroup } from './chat-app-moved-group'
 
 const FOLDER = 'folder-scout'
 const ACCOUNT = 'acme.my-app/my-app/chat.example.com/scout'
@@ -79,44 +79,6 @@ afterEach(() => {
   db.close()
 })
 
-/** The chat takes a message as it does in Orca. */
-function saveInChat(sessionId: string, messageId: string, body: AgentJournalMessageItem) {
-  chats
-    .prepare(
-      "INSERT OR IGNORE INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,highest_fence) VALUES(?,?,'e1',1,1)"
-    )
-    .run(folderWorkspaceKey(FOLDER), sessionId)
-  chats.exec('BEGIN IMMEDIATE')
-  applyJournalDomainSubmission(
-    chats,
-    world.folder,
-    { sessionId, epoch: 'e1' },
-    {
-      kind: 'submission',
-      input: {
-        clientMessageId: messageId,
-        body,
-        payloadFingerprint: messageId,
-        fence: 1,
-        handoverRecorded: true,
-        origin: 'client',
-        source: { kind: 'user' }
-      }
-    },
-    {
-      identity: {
-        sessionId,
-        workspaceId: folderWorkspaceKey(FOLDER),
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        agent: 'claude',
-        providerHandle: null
-      }
-    },
-    Date.now()
-  )
-  chats.exec('COMMIT')
-}
-
 /** The assistant answered everything, and the chat apps took it. */
 function answerAll() {
   const rows = readJournalConnectorReplies(chats)
@@ -158,7 +120,13 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
       }
     ) => {
       await onSend(() => {
-        saveInChat(envelope.sessionId, envelope.clientOperationId, body)
+        saveInTestChat(
+          chats,
+          { folder: world.folder, workspaceId: folderWorkspaceKey(FOLDER) },
+          envelope.sessionId,
+          envelope.clientOperationId,
+          body
+        )
         taken.push({
           session: envelope.sessionId,
           text: JSON.stringify(body.blocks),
@@ -224,6 +192,9 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
       botExists: () => true,
       botBeingDeleted: () => false,
       listAccounts: async () => undefined,
+      groupMoved: async (_bot, account, from, to) => {
+        bot.members = membersOfMovedGroup(bot.members, account, from, to) ?? bot.members
+      },
       bot: () => bot,
       seam: () => seam,
       host: () => conversations,
@@ -288,6 +259,7 @@ it('answers nobody until the pair code comes in a direct message, and then its s
   await dm({ text: 'what broke?' })
   await dm({ text: code === 'pair 000000' ? 'pair 000001' : 'pair 000000', sender: BEN })
   await write({ text: code, sender: BEN })
+  await dm({ text: '', forwarded: [{ text: code }], sender: BEN })
   await dm({ text: code, sender: { ...BEN, bot: true } })
   expect(claim()).toEqual(pending)
   await dm({ text: code, sender: OWNER })
@@ -715,7 +687,9 @@ it('brings a choice to the assistant that works on meanwhile', async () => {
   const session = await askDrinks()
   const files = [{ id: 'f1', name: 'a.pdf' }]
   await write({ thread: 't1', text: '2', replyTo: { id: 'card' }, files })
-  expect(world.plugin.posts[1]).toMatchObject({ text: expect.stringContaining('A file cannot') })
+  expect(world.plugin.posts[1]).toMatchObject({
+    text: expect.stringContaining('Only your own words')
+  })
   await write(pick())
   expect(taken).toMatchObject([{ session }, { session, text: expect.stringContaining('Coffee') }])
   await write(pick())
@@ -875,4 +849,35 @@ it('takes nothing in, sends nothing and writes nothing while the switch is off',
   expect(world.plugin.posts).toEqual([])
   expect(owed).toHaveLength(1)
   expect(readFileSync(state, 'utf8')).toBe(before)
+})
+
+// Such as a forwarded "yes" to a question that is open.
+it('takes nothing that somebody passed on for their own words', async () => {
+  await askDrinks()
+  const forwarded = [{ sender: { name: 'Ada' }, text: '2' }]
+  await write({ thread: 't1', text: '', forwarded, sentAt: Date.now() })
+  await write({ thread: 't1', text: '1', forwarded, sentAt: Date.now() })
+  // A quote without an id is no reply to the question.
+  await write({ thread: 't1', text: '2', replyTo: { text: 'Which size?' }, sentAt: Date.now() })
+  expect(taken.map(({ text }) => text).join()).not.toMatch(/Tea|Coffee/)
+  expect(taken).toMatchObject([
+    {},
+    { text: expect.stringMatching(/forwarded message from Ada.*approves nothing/) },
+    { text: expect.stringContaining('forwarded message from Ada') },
+    {}
+  ])
+})
+
+it('lets the same people ask when a group gets a new id, and takes ids that begin again', async () => {
+  const group = { ...member(MAYA), id: 'room:1', kind: 'group' as const }
+  bot = { ...bot, members: [group] }
+  const { state } = await startOrca()
+  await write({ id: '5', sender: BEN })
+  const { listener } = world.plugin.last.input
+  await listener.moved('room:1', { id: 'room:2', kind: 'group' })
+  await listener.moved('room:1', { id: 'room:2', kind: 'group' })
+  expect(bot.members).toEqual([{ ...group, id: 'room:2' }])
+  expect(readFileSync(state, 'utf8')).toContain('room:2')
+  await write({ id: '5', sender: BEN, chat: { id: 'room:2', kind: 'group' } })
+  expect(taken).toHaveLength(2)
 })

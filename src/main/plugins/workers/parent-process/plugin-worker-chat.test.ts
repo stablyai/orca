@@ -73,6 +73,7 @@ type PluginChat = {
   received: (message: unknown) => Promise<void>
   status: (report: unknown) => Promise<void>
   pressed: (press: unknown) => Promise<unknown>
+  chatChanged: (change: unknown) => Promise<void>
 }
 type PluginConnect = (input: { chat: PluginChat; signal: AbortSignal }) => unknown
 
@@ -114,6 +115,7 @@ async function start(connect: PluginConnect, token = 'xoxo-secret') {
   const events: string[] = []
   const listener: PluginChatListener = {
     received: async (incoming) => void events.push(incoming.id),
+    moved: async (from, chat) => void events.push(`${from} is ${chat.id}`),
     pressed: async ({ button }) => ({ note: `pressed ${button}` }),
     refused: ({ chat, why }) => void events.push(`refused ${why} in ${chat}`),
     status: (report) => void events.push(report.state),
@@ -280,21 +282,26 @@ describe('orca.chat between Orca and a plugin', () => {
     const [slow, broken] = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()]
     let taken: Promise<unknown>[] = []
     const world = await start(({ chat }) => {
-      taken = [slow.promise, message('m2'), broken.promise, message('m4')].map(chat.received)
+      taken = [chat.received(slow.promise)]
+      // What comes with the new id of a chat must find it known.
+      const big = { id: 'big', kind: 'group' }
+      taken.push(chat.chatChanged({ what: 'moved', from: 'ops', chat: big }))
+      taken.push(...[message('m2', 'big'), broken.promise, message('m4')].map(chat.received))
       return { ...ME, send: vi.fn(), close: async () => undefined }
     })
     ;(await world.connect()).start()
     slow.resolve(message('m1'))
-    await expect.poll(() => world.events).toEqual(['m1', 'm2'])
+    await expect.poll(() => world.events).toEqual(['m1', 'ops is big', 'm2'])
     broken.reject(new Error('who wrote it could not be read'))
     const results = await Promise.allSettled(taken)
     expect(results.map(({ status }) => status)).toEqual([
       'fulfilled',
       'fulfilled',
+      'fulfilled',
       'rejected',
       'rejected'
     ])
-    expect(world.events).toEqual(['m1', 'm2', 'disconnected'])
+    expect(world.events).toEqual(['m1', 'ops is big', 'm2', 'disconnected'])
   })
 
   it('holds messages until Orca knows the bot, and answers a status at once', async () => {

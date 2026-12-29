@@ -18,6 +18,7 @@ import {
   chatStatusSchema,
   readChatConnected,
   readChatIncoming,
+  readChatPlaceChange,
   readChatPress,
   readChatSendResult,
   type ChatOptionalCall,
@@ -73,6 +74,26 @@ export function createPluginWorkerChat(
     let line: Promise<unknown> = Promise.resolve()
     let waiting = 0
 
+    function inTurn<T>(ready: T | Promise<T>, go: (value: T) => Promise<unknown>): Promise<void> {
+      let taken: Promise<unknown>
+      if (waiting === 0 && !(ready instanceof Promise)) {
+        taken = go(ready)
+      } else {
+        waiting += 1
+        // In an object, as the line does not wait until Orca has it.
+        const sent = Promise.all([ready, line]).then(([value]) => {
+          waiting -= 1
+          return { taken: go(value) }
+        })
+        line = sent
+        taken = sent.then((passed) => passed.taken)
+      }
+      const done = taken.then(() => undefined)
+      // A refusal the plugin does not look at must not end its process.
+      done.catch(() => undefined)
+      return done
+    }
+
     async function whenReady(
       message: Promise<unknown>
     ): Promise<ReturnType<typeof readChatIncoming>> {
@@ -94,24 +115,14 @@ export function createPluginWorkerChat(
 
     return Object.freeze({
       received(message: unknown): Promise<void> {
-        let taken: Promise<unknown>
-        if (waiting === 0 && !(message instanceof Promise)) {
-          taken = pass(readChatIncoming(message))
-        } else {
-          waiting += 1
-          const read = message instanceof Promise ? whenReady(message) : readChatIncoming(message)
-          // In an object, as the line does not wait until Orca has it.
-          const sent = Promise.all([read, line]).then(([ready]) => {
-            waiting -= 1
-            return { taken: pass(ready) }
-          })
-          line = sent
-          taken = sent.then((passed) => passed.taken)
-        }
-        const done = taken.then(() => undefined)
-        // A refusal the plugin does not look at must not end its process.
-        done.catch(() => undefined)
-        return done
+        const isReady = !(message instanceof Promise)
+        return inTurn(isReady ? readChatIncoming(message) : whenReady(message), pass)
+      },
+      // Async, so that a change it cannot read rejects; it still takes its turn at once.
+      async chatChanged(value: unknown): Promise<void> {
+        await inTurn(readChatPlaceChange(value), (change) =>
+          hostCall(CHAT_HOST_METHODS.chatChanged, { connection, change })
+        )
       },
       async pressed(press: unknown): Promise<unknown> {
         return hostCall(CHAT_HOST_METHODS.pressed, { connection, press: readChatPress(press) })

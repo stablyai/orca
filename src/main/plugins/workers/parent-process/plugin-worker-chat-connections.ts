@@ -15,6 +15,7 @@ import {
   CHAT_CONNECT_TIMEOUT_MS,
   CHAT_HOST_METHODS,
   CHAT_WORKER_METHODS,
+  chatChangedParamsSchema,
   chatPressedParamsSchema,
   chatReceivedParamsSchema,
   chatRefusedParamsSchema,
@@ -28,6 +29,7 @@ import {
   type ChatMessageAt,
   type ChatOptionalCall,
   type ChatOutgoing,
+  type ChatPlaceChange,
   type ChatPress,
   type ChatPressed,
   type ChatRefusal,
@@ -50,6 +52,8 @@ const MAX_WAITING_CHARACTERS = 32 * 1024 * 1024
 export type PluginChatListener = {
   /** In order for each chat. Resolves once the message is decided on and, if needed, saved. */
   received(message: ChatIncoming): Promise<void>
+  /** In the order of the messages of the chat. Rejecting ends the connection, as for a message. */
+  moved(from: string, chat: ChatIncoming['chat']): Promise<void>
   /** Beside the messages: the chat app waits only seconds for the answer. */
   pressed(press: ChatPress): Promise<ChatPressed>
   /** Orca could not read a message, so it is lost. The connection stays: closing it would only bring
@@ -120,8 +124,8 @@ type Live = {
   gone: AbortController
 }
 
-const lengthOf = ({ replyTo, threadStart, ...message }: ChatIncoming): number =>
-  [message, replyTo, threadStart].reduce(
+const lengthOf = ({ replyTo, threadStart, forwarded = [], ...message }: ChatIncoming): number =>
+  [message, replyTo, threadStart, ...forwarded].reduce(
     (sum, part) => sum + (part?.text?.length ?? 0) + JSON.stringify(part?.files ?? '').length,
     0
   )
@@ -174,6 +178,7 @@ export function createPluginWorkerChatConnections(
   }
 
   const { send, call } = createPostCalls({ request, posts, log, end })
+  const { chatChanged, pressed } = createEventCalls(end)
 
   async function received(live: Live, message: ChatIncoming): Promise<PluginHostCallOutcome> {
     const { waiting, chats } = live
@@ -211,18 +216,6 @@ export function createPluginWorkerChatConnections(
     } finally {
       waiting.messages -= 1
       waiting.characters -= characters
-    }
-  }
-
-  async function pressed(live: Live, press: ChatPress): Promise<PluginHostCallOutcome> {
-    await live.started.promise
-    if (live.over) {
-      return CLOSED
-    }
-    try {
-      return { ok: true, value: await live.input.listener.pressed(press) }
-    } catch (error) {
-      return refused('action_failed', errorMessage(error))
     }
   }
 
@@ -310,6 +303,12 @@ export function createPluginWorkerChatConnections(
           ? Promise.resolve(call.refusal)
           : pressed(call.live, call.params.press)
       }
+      if (method === CHAT_HOST_METHODS.chatChanged) {
+        const call = read(method, chatChangedParamsSchema, params)
+        return 'refusal' in call
+          ? Promise.resolve(call.refusal)
+          : chatChanged(call.live, call.params.change)
+      }
       if (method === CHAT_HOST_METHODS.refused) {
         const call = read(method, chatRefusedParamsSchema, params)
         if (!('refusal' in call)) {
@@ -344,6 +343,45 @@ export function createPluginWorkerChatConnections(
       }
     }
   }
+}
+
+/** What people do beside writing. */
+function createEventCalls(end: (live: Live, reason: string) => void) {
+  async function chatChanged(
+    live: Live,
+    { what, chat, from }: ChatPlaceChange
+  ): Promise<PluginHostCallOutcome> {
+    if (what !== 'moved' || from === undefined || from === chat.id) {
+      return { ok: true, value: null }
+    }
+    return runKeyedSerializedOperation(live.chats, chat.id, async () => {
+      await live.started.promise
+      if (live.over) {
+        return CLOSED
+      }
+      try {
+        await live.input.listener.moved(from, chat)
+      } catch (error) {
+        end(live, `the new id of a chat could not be saved: ${errorMessage(error)}`)
+        return CLOSED
+      }
+      return { ok: true, value: null }
+    })
+  }
+
+  async function pressed(live: Live, press: ChatPress): Promise<PluginHostCallOutcome> {
+    await live.started.promise
+    if (live.over) {
+      return CLOSED
+    }
+    try {
+      return { ok: true, value: await live.input.listener.pressed(press) }
+    } catch (error) {
+      return refused('action_failed', errorMessage(error))
+    }
+  }
+
+  return { chatChanged, pressed }
 }
 
 /** Knows the posts under way. While it is held, none may start. */

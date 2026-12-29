@@ -102,9 +102,9 @@ describe('chat apps switched on', () => {
   it('refuses what it does not know instead of loading half of it', async () => {
     const { chatAppError, error } = await load(true)
     expect(chatAppError({ chatApi: 1 })).toContain(
-      'targets chat app version 1, but this Orca supports only "trial-1"; update Orca'
+      'targets chat app version 1, but this Orca supports only "trial-2"; update Orca'
     )
-    expect(chatAppError({ chatApi: 1.5 })).toMatch(/must be "trial-1"$/)
+    expect(chatAppError({ chatApi: 1.5 })).toMatch(/must be "trial-2"$/)
     // As a later Orca will answer a plugin of today.
     expect(chatAppError({ chatApi: 'trial-0' })).toContain(
       'was written for the trial "trial-0" of chat apps, which this Orca does not run'

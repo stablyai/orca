@@ -18,6 +18,7 @@ export const emptyInbox = {
   connected: () => undefined,
   seen: async () => undefined,
   received: async () => undefined,
+  moved: async () => undefined,
   people: async () => [],
   forget: async () => undefined,
   leave: async () => undefined,
@@ -45,7 +46,7 @@ export const APP = { pluginKey: 'acme.my-app', app: 'my-app' }
 const INSTALLED = {
   pluginKey: APP.pluginKey,
   manifest: {
-    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 'trial-1', fields: [] }] }
+    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 'trial-2', fields: [] }] }
   }
 }
 
