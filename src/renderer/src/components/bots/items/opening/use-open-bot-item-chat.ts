@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { openBotItemChat } from './bot-item-chat-open'
 import type { BotItemChatTarget } from './bot-item-chat-target'
 import { useBotItemLinkOpened } from '../links/bot-item-link-opened'
