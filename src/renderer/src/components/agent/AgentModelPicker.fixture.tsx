@@ -126,7 +126,7 @@ const withUnavailable = (
   reason: 'notSignedIn' | 'cliMissing'
 ): AgentPickerEntry => ({ ...row, catalog: { origin: 'unknown', unavailable: { reason } } })
 
-const providers = (): AgentPickerEntry[] => [
+const PROVIDERS: AgentPickerEntry[] = [
   ...everyday().filter((row) => row.agent !== 'opencode'),
   withUnavailable(entry('copilot', 'GitHub Copilot', []), 'cliMissing'),
   entry(
@@ -161,11 +161,11 @@ function Picker({
   surface
 }: {
   claude?: Parameters<typeof entry>[3]
-  listed?: () => AgentPickerEntry[]
+  listed?: AgentPickerEntry[]
   agent?: TuiAgent
   surface?: AgentPickerDraft['surface']
 }): React.JSX.Element {
-  const entries = useMemo(() => listed?.() ?? everyday(claude), [listed, claude])
+  const entries = useMemo(() => listed ?? everyday(claude), [listed, claude])
   const [pick, setPick] = useState<{
     agent: TuiAgent | null
     draft?: AgentPickerDraft
@@ -309,21 +309,21 @@ export const ultracode = defineFixture({
 })
 export const searchSignedOut = defineFixture({
   width: 960,
-  render: () => <Picker listed={providers} />,
+  render: () => <Picker listed={PROVIDERS} />,
   interact: () => open('pi')
 })
 export const searchNotInstalled = defineFixture({
   width: 960,
-  render: () => <Picker listed={providers} />,
+  render: () => <Picker listed={PROVIDERS} />,
   interact: () => open('copilot')
 })
 export const searchSameName = defineFixture({
   width: 960,
-  render: () => <Picker listed={providers} />,
+  render: () => <Picker listed={PROVIDERS} />,
   interact: () => open('kimi')
 })
 export const terminalOwnModel = defineFixture({
   width: 960,
-  render: () => <Picker listed={providers} agent="opencode2" surface="terminal" />,
+  render: () => <Picker listed={PROVIDERS} agent="opencode2" surface="terminal" />,
   interact: () => open()
 })

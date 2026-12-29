@@ -19,6 +19,7 @@ import { pickerModelName, rowDetail } from './agent-launch-model-label'
 import { agentModelSearchSections } from './agent-model-search-rows'
 import { agentStartBlocked, agentStartDetail } from './agent-model-start-detail'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
+import { usePickerRowDraft } from './use-picker-row-draft'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import type { AgentLaunchPickerDropdownPick } from './AgentLaunchPickerDropdown'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
@@ -280,15 +281,7 @@ export function AgentModelPicker({
     shown?.setup?.patch && shown.key !== currentKey && shown.key !== edited
       ? JSON.stringify(shown.setup.patch)
       : undefined
-  const shownDraft = useMemo(() => {
-    if (!shownEntry) {
-      return undefined
-    }
-    const base = ownDraft(shownEntry, value, draftScope)
-    return shownPatch
-      ? applyAgentPickerEdit(shownEntry, base, { kind: 'choice', patch: JSON.parse(shownPatch) })
-      : base
-  }, [shownEntry, shownPatch, value, draftScope])
+  const shownDraft = usePickerRowDraft(shownEntry, shownPatch, value, draftScope)
   const editShown = (next: AgentPickerDraft): void => {
     if (shown && shownEntry) {
       onSelectAgent(shownEntry.agent)
