@@ -115,35 +115,23 @@ function parseInstall(value: unknown): ClaudePluginInstall | null {
   }
 }
 
-function isWithinProject(
-  projectPath: string,
-  candidate: string,
+function isProjectInstallApplicable(
+  install: ClaudePluginInstall,
+  cwd: string | undefined,
   pathApi: SkillDiscoveryPathApi
 ): boolean {
-  const relativePath = pathApi.relative(projectPath, candidate)
+  if (install.scope === 'user') {
+    return true
+  }
+  if (!cwd || !install.projectPath || !pathApi.isAbsolute(install.projectPath)) {
+    return false
+  }
+  const relativePath = pathApi.relative(install.projectPath, cwd)
   return (
     relativePath === '' ||
     (relativePath !== '..' &&
       !relativePath.startsWith(`..${pathApi.sep}`) &&
       !pathApi.isAbsolute(relativePath))
-  )
-}
-
-function isProjectInstallApplicable(
-  install: ClaudePluginInstall,
-  cwd: string | undefined,
-  pathApi: SkillDiscoveryPathApi,
-  mainRepoPath?: string
-): boolean {
-  if (install.scope === 'user') {
-    return true
-  }
-  if (!install.projectPath || !pathApi.isAbsolute(install.projectPath)) {
-    return false
-  }
-  return (
-    Boolean(cwd && isWithinProject(install.projectPath, cwd, pathApi)) ||
-    Boolean(mainRepoPath && isWithinProject(install.projectPath, mainRepoPath, pathApi))
   )
 }
 
@@ -159,8 +147,7 @@ function installTimestamp(install: ClaudePluginInstall): number {
 function selectActiveInstall(
   values: unknown[],
   cwd: string | undefined,
-  pathApi: SkillDiscoveryPathApi,
-  mainRepoPath?: string
+  pathApi: SkillDiscoveryPathApi
 ): ClaudePluginInstall | null {
   return (
     values
@@ -169,7 +156,7 @@ function selectActiveInstall(
       .filter(
         (install) =>
           pathApi.isAbsolute(install.installPath) &&
-          isProjectInstallApplicable(install, cwd, pathApi, mainRepoPath)
+          isProjectInstallApplicable(install, cwd, pathApi)
       )
       .sort(
         (a, b) =>
@@ -178,6 +165,19 @@ function selectActiveInstall(
           installTimestamp(b) - installTimestamp(a)
       )[0] ?? null
   )
+}
+
+/** Claude finds a linked worktree's plugins at its main repository, but not in folders above it. */
+function selectMainRepoInstall(
+  values: unknown[],
+  mainRepoPath: string,
+  pathApi: SkillDiscoveryPathApi
+): ClaudePluginInstall | null {
+  const mainRepoInstalls = values.filter((value) => {
+    const projectPath = parseInstall(value)?.projectPath
+    return projectPath !== undefined && pathApi.relative(projectPath, mainRepoPath) === ''
+  })
+  return selectActiveInstall(mainRepoInstalls, mainRepoPath, pathApi)
 }
 
 type ClaudePluginSkillInstall = { root: SkillScanRoot; installPath: string }
@@ -204,7 +204,9 @@ export function resolveClaudePluginSkillInstalls(
     if (enabled.get(pluginId) !== true || !Array.isArray(rawInstalls)) {
       continue
     }
-    const install = selectActiveInstall(rawInstalls, args.cwd, pathApi, args.mainRepoPath)
+    const install =
+      selectActiveInstall(rawInstalls, args.cwd, pathApi) ??
+      (args.mainRepoPath ? selectMainRepoInstall(rawInstalls, args.mainRepoPath, pathApi) : null)
     if (!install) {
       continue
     }
