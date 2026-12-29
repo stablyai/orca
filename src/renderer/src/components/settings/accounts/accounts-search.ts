@@ -233,7 +233,6 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
 function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): SettingsSearchEntry[] {
   return [
     ...getAccountsLocationSearchEntries(),
-    ...getAutomaticSwitchingSearchEntries(),
     ...getAccountsClaudeSearchEntries(),
     ...getAccountsCodexSearchEntries(),
     ...getAccountsOpencodeSearchEntries(),
@@ -259,8 +258,12 @@ const getAccountsPaneSearchEntriesWithZcodeCli = createLocalizedCatalog(() =>
 
 export function getAccountsPaneSearchEntries(options?: {
   includeZcodeCliSetup?: boolean
+  includeAutomaticSwitching?: boolean
 }): SettingsSearchEntry[] {
-  return options?.includeZcodeCliSetup
-    ? getAccountsPaneSearchEntriesWithZcodeCli()
-    : getAccountsPaneSearchEntriesWithoutZcodeCli()
+  return [
+    ...(options?.includeAutomaticSwitching ? getAutomaticSwitchingSearchEntries() : []),
+    ...(options?.includeZcodeCliSetup
+      ? getAccountsPaneSearchEntriesWithZcodeCli()
+      : getAccountsPaneSearchEntriesWithoutZcodeCli())
+  ]
 }
