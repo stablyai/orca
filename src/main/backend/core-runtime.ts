@@ -25,6 +25,7 @@ import { activateBackendServices, type BackendServiceCleanup } from './service-c
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
 export type BackendExposedCoreServices = {
+  awaitStartupLaunch?: () => Promise<void>
   plugins?: PluginStartupState & { desktop: ReturnType<typeof createPluginDesktop> }
   rpc: OrcaRuntimeRpcServer
   orcaAccount: OrcaAccountService

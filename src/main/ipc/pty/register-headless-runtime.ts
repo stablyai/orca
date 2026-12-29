@@ -1,3 +1,4 @@
+import type { FirstWindowStartupServicesResult } from '../../startup/pty-startup/first-window-startup-services'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -39,7 +40,8 @@ export function registerHeadlessPtyRuntime(
       provider: IPtyProvider
     ) => void
   },
-  desktop = false
+  desktop?: FirstWindowStartupServicesResult,
+  windowRestoresTerminals = false
 ): Promise<void> {
   const session = installPtyIpc({
     runtime,
@@ -47,7 +49,12 @@ export function registerHeadlessPtyRuntime(
     getSettings,
     prepareClaudeAuth,
     store,
-    options: { prepareCodexSessionResume, ...lifecycle }
+    options: {
+      prepareCodexSessionResume,
+      ...lifecycle,
+      awaitLocalPtyStartup: desktop ? () => desktop.localPtyReady : undefined,
+      awaitLocalPtyProviderStartup: desktop ? () => desktop.localPtyProviderReady : undefined
+    }
   })
   lifecycle?.onInstalled?.(session, {
     admitOwnership: admitPtySpawnOwnership,
@@ -56,5 +63,11 @@ export function registerHeadlessPtyRuntime(
   if (!store) {
     return Promise.resolve()
   }
-  return desktop ? hydrateDesktopPtyRegistry(store, runtime) : hydrateLocalPtyRegistryAtBoot(store)
+  if (!desktop) {
+    return hydrateLocalPtyRegistryAtBoot(store)
+  }
+  const hydrated = desktop.localPtyProviderReady.then(() =>
+    hydrateDesktopPtyRegistry(store, runtime)
+  )
+  return windowRestoresTerminals ? Promise.race([hydrated, desktop.firstWindowReady]) : hydrated
 }

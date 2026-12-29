@@ -1,32 +1,19 @@
 import { reconcileRetainedCodexPanes, startRestoredStatusSweep } from './desktop-terminal-restore'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { app } from 'electron'
+import { reportDaemonError } from './desktop-daemon-retry'
 import {
-  registerDesktopDaemonRetry,
-  reportDaemonError,
-  withManualRetry
-} from './desktop-daemon-retry'
-import { hasInProcessTerminalSessions } from '../../providers/pty/kill-all'
-import {
-  getHostDaemonLaunchSignal,
-  isHostQuitPending,
-  isHostStoppingOrShuttingDown
-} from '../../host/host-shutdown-state'
-import {
-  getDaemonLifecycleEpoch,
-  getDaemonProvider,
-  type DeferredDaemonInitContext
-} from '../../daemon/providers/lifecycle/daemon-provider-state'
-import { RetiredMacPrimaryBlockedError } from '../../daemon/executable-host/macos/macos-retired-primary'
-import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
-import { repairExistingDaemonHistoryDirPermissions } from '../../daemon/launch/daemon-launch-paths'
+  desktopDaemonStartup,
+  startDesktopDaemonProvider,
+  type DesktopDaemonLaunch
+} from './desktop-daemon-startup'
+import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { followMacTerminalHostIdentitySetting } from './mac-terminal-host-identity-setting'
 import {
   initializeDesktopProviderScope,
   installDesktopDaemonProviderRoutes
 } from './daemon-provider-relay-binding'
 import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
-import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import {
@@ -66,9 +53,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
   }
   // One inventory read serves hook acquisition and tmux status.
   installLocalHookRootEvidence(agentHookServer, true)
-  const runDaemonPtyProviderStartup = async (
-    options: Partial<DeferredDaemonInitContext> & { signal: AbortSignal; lazy: boolean }
-  ): Promise<void> => {
+  const runDaemonPtyProviderStartup = async (options: DesktopDaemonLaunch): Promise<void> => {
     const { lazy, signal } = options
     logStartupMilestone('startup-service-start', {
       service: 'daemon-pty-provider',
@@ -77,15 +62,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     await macTerminalHostChoiceSaved
     // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
     try {
-      await initDaemonPtyProvider(signal, {
-        macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
-        // Desktop and serve share one per-machine restore budget.
-        spawnAdmission: resolveTerminalSpawnAdmissionMode(),
-        manualRestart: options.manualRestart,
-        shouldInstall: options.shouldInstall,
-        shouldKillOnAbort: options.shouldKillOnAbort,
-        onCommitted: lazy ? options.onCommitted : undefined,
-        onOnlyOlderDaemonsAdopted: lazy ? undefined : reportDaemonError
+      await startDesktopDaemonProvider(options, {
+        macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode
       })
     } finally {
       // Failed and unscoped launches still need standalone provider isolation.
@@ -114,59 +92,21 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
   const startupServices = startFirstWindowStartupServices({
     // Desktop/serve must adopt existing persistent providers before terminals or renderers exist;
     // clean idle desktop profiles defer spawning `orcad` until first local PTY or relay demand.
-    startDaemonPtyProvider: withManualRetry(runDaemonPtyProviderStartup, async (signal) => {
-      const startupEpoch = getDaemonLifecycleEpoch()
-      const launchSignal = getHostDaemonLaunchSignal()
-      const hasRetainedCodexPane =
-        !state.isServeMode && state.store !== null
-          ? (await inspectRecordedRetainedCodexPanes()).hasAnyRetainedCodexPane
-          : false
-      const deferStartup = await shouldDeferDesktopDaemonStartup({
-        isServeMode: state.isServeMode,
-        store: state.store,
-        hasRetainedCodexPane
-      })
-      const armDeferredStartup = () =>
-        registerDesktopDaemonRetry(runDaemonPtyProviderStartup, deferStartup)
-      const eligible = (): boolean =>
-        !signal.aborted &&
-        startupEpoch === getDaemonLifecycleEpoch() &&
-        !getDaemonProvider() &&
-        !hasInProcessTerminalSessions()
-      const shouldInstall = (): boolean => {
-        if (!eligible()) {
-          return false
-        }
-        if (isHostQuitPending() || launchSignal.aborted) {
-          // A veto or a changed uninstall plan restores admission. Commit drops the initializer.
-          armDeferredStartup()
-          return false
-        }
-        return !isHostStoppingOrShuttingDown()
-      }
-      if (!shouldInstall()) {
-        return
-      }
-      if (deferStartup) {
-        initializeProviderScope()
-        void repairExistingDaemonHistoryDirPermissions()
-        armDeferredStartup()
-        return
-      }
-      try {
-        await runDaemonPtyProviderStartup({ signal, lazy: false, shouldInstall })
-      } catch (error) {
-        if (error instanceof RetiredMacPrimaryBlockedError && eligible()) {
-          armDeferredStartup()
-          throw error
-        }
-        // An aborted launcher may reject before it reaches the next installation check.
-        if (!launchSignal.aborted || !eligible()) {
-          throw error
-        }
-        armDeferredStartup()
-      }
-    }),
+    startDaemonPtyProvider: desktopDaemonStartup(
+      runDaemonPtyProviderStartup,
+      async () => {
+        const hasRetainedCodexPane =
+          !state.isServeMode && state.store !== null
+            ? (await inspectRecordedRetainedCodexPanes()).hasAnyRetainedCodexPane
+            : false
+        return shouldDeferDesktopDaemonStartup({
+          isServeMode: state.isServeMode,
+          store: state.store,
+          hasRetainedCodexPane
+        })
+      },
+      initializeProviderScope
+    ),
     // Restored PTYs need live ORCA_AGENT_HOOK_* endpoint state before reconnecting.
     startAgentHookServer: async () => {
       const settings = state.store?.getSettings()
