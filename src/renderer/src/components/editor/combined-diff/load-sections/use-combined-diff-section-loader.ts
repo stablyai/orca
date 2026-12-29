@@ -10,6 +10,7 @@ import {
 } from '../../diff/large-files/large-diff-section-content'
 import { hasOpenDiffCommentDraft } from '../../../diff-comments/diff-comment-view-zone-entry'
 import { removeDiffSectionMeasuredHeight } from '../../diff/sections/diff-section-height-cache'
+import { diffSectionModelPathBase } from '../../diff/sections/diff-section-model-path'
 import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
 import {
@@ -20,7 +21,8 @@ import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initia
 import {
   canEditorTakeReload,
   hasUnsavedEdit,
-  isUnchangedDiffSectionReload
+  isUnchangedDiffSectionReload,
+  unclaimedContentGeneration
 } from './combined-diff-section-load-state'
 import { isRetiredReload, takeIndexPin } from './combined-diff-index-pin'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
@@ -251,6 +253,15 @@ export function useCombinedDiffSectionLoader({
       if (rebuildsEditor) {
         setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, index))
       }
+      let contentGeneration = current?.contentGeneration
+      // Another pane may hold unsaved text under the next path; it must not show as this read's text.
+      if (current && (rebuildsEditor || (current.loading && contentGeneration))) {
+        contentGeneration = unclaimedContentGeneration(
+          (contentGeneration ?? 0) + (rebuildsEditor ? 1 : 0),
+          { ...current, ...reloaded, bom: undefined },
+          (generation) => diffSectionModelPathBase(current, file.worktreeId, file.id, generation)
+        )
+      }
       setSections((prev) => {
         try {
           operation?.assertCurrent()
@@ -273,9 +284,7 @@ export function useCombinedDiffSectionLoader({
                 baselineStale: undefined,
                 unreadSinceReopen: undefined,
                 // Changed content needs a fresh generation because model paths otherwise retain the old snapshot.
-                contentGeneration: rebuildsEditor
-                  ? (s.contentGeneration ?? 0) + 1
-                  : s.contentGeneration
+                contentGeneration
               }
             : s
         )
@@ -290,6 +299,7 @@ export function useCombinedDiffSectionLoader({
       commitCompare?.commitOid,
       commitCompare?.parentOid,
       file.filePath,
+      file.id,
       file.runtimeEnvironmentId,
       file.worktreeId,
       isAllMode,

@@ -18,6 +18,7 @@ import {
   installMonacoEditorFindShortcut
 } from '../../commands/editor-shortcuts'
 import { DiffSectionBody } from './DiffSectionBody'
+import { diffSectionModelPathBase } from './diff-section-model-path'
 import { useDiffModelContentUpdate } from '../monaco-view/diff-kept-model-content-sync'
 import { useDiffSectionLayoutMetrics } from './useDiffSectionLayoutMetrics'
 import { getLiveDiffSectionRenderLimit } from './diff-section-live-render-limit'
@@ -92,12 +93,11 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   }, [allDiffComments, section.path, worktreeId])
   const language = detectLanguage(section.path)
   const isEditable = isEditableDiffSection(section)
-  // Monaco reuses a live model by path. Working-tree rows share one so unsaved edits stay in step.
-  const modelScope = section.area ? '' : draftScope
-  const modelPathBase = useMemo(
-    () =>
-      `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(modelScope)}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
-    [modelScope, section.contentGeneration, section.key, worktreeId]
+  const modelPathBase = diffSectionModelPathBase(
+    section,
+    worktreeId,
+    draftScope,
+    section.contentGeneration
   )
 
   const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.IStandaloneCodeEditor | null>(

@@ -3,6 +3,8 @@ import type {
   LargeDiffRenderLimit
 } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import type { editor } from 'monaco-editor'
+import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   LONE_LINE_BREAK_RE,
   normalizeToModelEol
@@ -100,10 +102,13 @@ function showsText(section: ReloadedDiffSectionContent): boolean {
   )
 }
 
-function modelShowsSection(model: editor.ITextModel, section: DiffSection): boolean {
+function modelShowsText(model: editor.ITextModel, text: string): boolean {
   const shown = model.getValue()
-  const text = diffModelText(section.modifiedContent, diffSectionHasBom(section))
   return normalizeToModelEol(text, model, shown) === shown
+}
+
+function modelShowsSection(model: editor.ITextModel, section: DiffSection): boolean {
+  return modelShowsText(model, diffModelText(section.modifiedContent, diffSectionHasBom(section)))
 }
 
 /** Whether a reload changed only the text of an editable file, which its open editor can take. */
@@ -128,4 +133,28 @@ export function canEditorTakeReload(
       // The other pane may have taken this reload first.
       modelShowsSection(model, { ...section, ...next, bom: undefined }))
   )
+}
+
+/** The first generation whose models, if another pane has them open, already show this section. */
+export function unclaimedContentGeneration(
+  generation: number,
+  section: DiffSection,
+  modelPathBase: (generation: number) => string
+): number {
+  const registry = editorModelRegistry.get()
+  if (!registry) {
+    return generation
+  }
+  const originalText = withoutByteOrderMark(section.originalContent)
+  for (let next = generation; ; next += 1) {
+    const path = modelPathBase(next)
+    const original = registry.editor.getModel(registry.Uri.parse(`${path}:original`))
+    const modified = registry.editor.getModel(registry.Uri.parse(`${path}:modified`))
+    if (
+      (!original || modelShowsText(original, originalText)) &&
+      (!modified || modelShowsSection(modified, section))
+    ) {
+      return next
+    }
+  }
 }
