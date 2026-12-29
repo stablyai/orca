@@ -72,7 +72,9 @@ export function createPaneDOM(
   installWindowsCtrlAltChordRepair(terminal)
   // Why here: the tracker must see every byte, including the first snapshot replay.
   const mouseEncodingTrackerDisposable = installTerminalMouseEncodingTracker(terminal)
-  const fitAddon = new StableCellFitAddon()
+  const fitAddon = new StableCellFitAddon(
+    () => pane.webglAttachmentDeferred && pane.lastFitUsedWebgl
+  )
   const unicode11Addon = new Unicode11Addon()
   // Lazily instantiate SearchAddon and SerializeAddon on first access so idle panes skip addon setup.
   let loadedSearchAddon: SearchAddon | null = null
@@ -148,6 +150,7 @@ export function createPaneDOM(
     terminalGpuAcceleration: options.terminalGpuAcceleration ?? 'auto',
     gpuRenderingEnabled: ENABLE_WEBGL_RENDERER,
     webglAttachmentDeferred: false,
+    lastFitUsedWebgl: false,
     webglDisabledAfterContextLoss: false,
     webglRebuildDeferred: false,
     hasComplexScriptOutput: false,

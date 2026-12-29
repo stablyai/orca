@@ -203,6 +203,19 @@ describe('rich markdown round trip', () => {
     expect(markdownAfterTextReplace(source, 'Body', 'Text')).toContain('<div align="center">')
   })
 
+  it('keeps paragraph and break tags in indented code inside a collapsible section', () => {
+    for (const code of [
+      '    <p>hello</p>',
+      '    const a = 1\n    <p>hello</p>',
+      '    const a = 1\n    line1<br>line2',
+      '\t<p>tabbed</p>'
+    ]) {
+      const source = `<details>\n<summary>Title</summary>\n\n${code}\n\n</details>`
+      expect(roundTripMarkdown(source)).toBe(source)
+      expect(getMarkdownRichModeUnsupportedReason(source)).toBeNull()
+    }
+  })
+
   it('keeps inline formatting and HTML after a fenced block in a tight list', () => {
     const source = '- Run\n  ```js\n  call()\n  ```\n  Check **bold** and List<T>.'
     expect(roundTripMarkdown(source)).toBe(
