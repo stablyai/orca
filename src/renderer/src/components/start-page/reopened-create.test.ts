@@ -4,6 +4,7 @@ import { act, cleanup, render } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import {
+  clearComposerFormMemberDrafts,
   setComposerGitMembers,
   setComposerMemberBaseBranch
 } from '@/lib/workspace/creation/composer-member-base-branches-draft'
@@ -315,9 +316,10 @@ it.each([
 )
 
 it.each([
-  ['drops', false],
-  ['keeps', true]
-])('%s repo picks; every repo still in the project: %s', async (_verb, stays) => {
+  ['drops repo picks when a repo has left the project', false, false],
+  ['keeps repo picks', true, false],
+  ['does not bring cleared repo picks back when a repo is added', true, true]
+])('%s', async (_name, stays, clears) => {
   const project = (...repoIds: string[]) => ({
     id: 'team',
     displayName: 'team',
@@ -368,12 +370,16 @@ it.each([
   act(() => clickReopen())
   form = openForm()
   await pass(50)
+  if (clears) {
+    act(() => clearComposerFormMemberDrafts(null))
+    act(() => useAppStore.setState({ projects: [project('shop', 'docs', 'site')] }))
+  }
   act(() => form.card().onNameValueChange('patch'))
   act(() => form.card().onCreate())
   await pass(100)
   // Hidden with a single repo, they would still win over the branch the form shows.
   expect(requests().map((request) => request.memberBaseBranches)).toEqual([
-    stays ? { shop: 'release' } : undefined
+    stays && !clears ? { shop: 'release' } : undefined
   ])
 })
 

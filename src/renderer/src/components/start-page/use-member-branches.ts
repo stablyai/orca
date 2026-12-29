@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
   clearComposerFormMemberDrafts,
   getComposerMemberDraft,
@@ -21,27 +21,38 @@ export function useMemberBranches(
   isRestoredTarget: boolean,
   isFolderProject: boolean
 ): SavedMemberBranches | undefined {
+  const [opening] = useState(saved)
+  // Decided once, at the first list of repos, so no later change brings the opening picks back.
+  const [accepted, setAccepted] = useState<boolean>()
+  // A project missing for a moment keeps its picks.
+  const [known, setKnown] = useState({ projectId, target })
+  if (projectId && (projectId !== known.projectId || target !== known.target)) {
+    setKnown({ projectId, target })
+  }
   const draft = useSyncExternalStore(subscribeComposerMemberBaseBranches, () =>
-    getComposerMemberDraft(form, projectId)
+    getComposerMemberDraft(form, known.projectId)
   )
-  useEffect(() => () => clearComposerFormMemberDrafts(form), [form, target])
+  useEffect(() => () => clearComposerFormMemberDrafts(form), [form, known.target])
   // Undefined while the project is still loading; the picks then wait.
   const members = useAppStoreKey('projects').find(({ id }) => id === projectId)?.members
-  useEffect(() => {
-    if (!saved || !members) {
-      return
-    }
-    const offered = new Set(offeredGitMembers(members, isFolderProject).map(({ id }) => id))
-    const { memberBaseBranches = {}, selectedGitMemberIds = [] } = saved.draft
-    const fits = [...Object.keys(memberBaseBranches), ...selectedGitMemberIds].every((id) =>
-      offered.has(id)
+  if (accepted === undefined && opening && projectId && (members || !isRestoredTarget)) {
+    const offered = new Set(offeredGitMembers(members ?? [], isFolderProject).map(({ id }) => id))
+    const { memberBaseBranches = {}, selectedGitMemberIds = [] } = opening.draft
+    setAccepted(
+      isRestoredTarget &&
+        opening.projectId === projectId &&
+        [...Object.keys(memberBaseBranches), ...selectedGitMemberIds].every((id) => offered.has(id))
     )
-    if (fits && isRestoredTarget && projectId && saved.projectId === projectId) {
-      restoreComposerMemberDraft(form, projectId, saved.draft)
-    }
-  }, [form, isFolderProject, isRestoredTarget, members, projectId, saved])
-  if (!projectId || (isRestoredTarget && !members)) {
-    return saved
   }
-  return Object.keys(draft).length > 0 ? { projectId, draft } : undefined
+  useEffect(() => {
+    if (accepted && opening) {
+      restoreComposerMemberDraft(form, opening.projectId, opening.draft)
+    }
+  }, [accepted, form, opening])
+  if (accepted === undefined && isRestoredTarget && opening) {
+    return opening
+  }
+  return known.projectId && Object.keys(draft).length > 0
+    ? { projectId: known.projectId, draft }
+    : undefined
 }
