@@ -10,7 +10,7 @@ import { useWhoCanAskRequests } from '../access/use-bot-who-can-ask'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 import {
-  BotConnectorMemberReason,
+  ConnectorMemberReason,
   BotConnectorPageSections,
   BotConnectorPageShown,
   BotConnectorRowKey,
@@ -43,7 +43,7 @@ export {
  * after the ⋯ menu when there are `actions` (connectors).
  */
 export function BotConnectorRowFrame(allProps: BotConnectorRowFrameProps): React.JSX.Element {
-  const memberReason = useContext(BotConnectorMemberReason)
+  const memberReason = useContext(ConnectorMemberReason)
   const props = memberReason
     ? {
         ...allProps,

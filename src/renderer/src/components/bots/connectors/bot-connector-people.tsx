@@ -1,10 +1,9 @@
-import { BotConnectorMemberReason } from '@/lib/bots/settings/bot-connector-page'
 import React, { useContext, useState } from 'react'
 import { UserRound, Users, X } from 'lucide-react'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
+import { ConnectorMemberReason, useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 import { LOGO_TILES } from '../apps/brand-logo-tiles'
 import type { BotMember } from '../../../../../shared/bot-types'
 import { botMemberAvatarUrl } from '../../../../../shared/bots/avatars/bot-member-avatar-url'
@@ -165,7 +164,7 @@ export function BotPeopleChips({
 }): React.JSX.Element {
   const t = useTranslate()
   // A Member's page has its buttons off, so it lists everybody.
-  const [showAll, setShowAll] = useState(useContext(BotConnectorMemberReason) !== null)
+  const [showAll, setShowAll] = useState(useContext(ConnectorMemberReason) !== null)
   const { visible: shown, hiddenCount: hidden } = visibleWithOverflow(
     members,
     showAll ? members.length : CHIP_LIMIT

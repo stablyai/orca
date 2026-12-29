@@ -32,7 +32,7 @@ import { BotCloudSignInNotice } from '@/components/bots/connectors/BotCloudSignI
 import { BotConnectorsHostNotice } from '@/components/bots/connectors/BotConnectorsHostNotice'
 import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import {
-  BotConnectorMemberReason,
+  ConnectorMemberReason,
   BotConnectorPageShown,
   BotConnectorRowKey,
   botConnectorRowKey,
@@ -255,9 +255,9 @@ export function BotConnectorsSection({
                   className="my-4 justify-center"
                 />
               ) : null}
-              <BotConnectorMemberReason.Provider value={memberReason}>
+              <ConnectorMemberReason.Provider value={memberReason}>
                 <BotConnectorPageShown.Provider value={page}>{rows}</BotConnectorPageShown.Provider>
-              </BotConnectorMemberReason.Provider>
+              </ConnectorMemberReason.Provider>
             </BotConnectorList>
           </section>
         )

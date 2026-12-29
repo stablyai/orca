@@ -1,5 +1,4 @@
-// What a team Member may do with a bot shared with them, decided here for every screen: they use the
-// bot; only its Admins change it, or open anything else on its computer. Everyone else has no limit.
+// What a team Member may do with a bot shared with them, for every screen: use it, not change it.
 import { readBots, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { botMemberSentence } from '@/runtime/rpc/calls/bot-member-refusal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'

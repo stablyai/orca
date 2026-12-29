@@ -7,8 +7,7 @@ import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
 /** The parts of the window a refusal can be read in, innermost first. */
 const PLACES = '[role="dialog"], [data-right-sidebar-panel-column], [data-tab-group-body-id]'
 
-/** A bot's computer refusing a team Member, said once where they are instead of as a pop-up: every
- *  caller reports its failure as a toast, so the refusals among them are taken out here. */
+/** A team Member's refusals, said where they are: every caller reports them as a toast. */
 export function MemberRefusalLine(): React.JSX.Element | null {
   const [refusal, setRefusal] = useState<{ sentence: string; place: Element } | null>(null)
   useEffect(() => {
