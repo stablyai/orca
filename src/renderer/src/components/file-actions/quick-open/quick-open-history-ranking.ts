@@ -98,12 +98,11 @@ export function rankQuickOpenFilesWithHistory(
       .trim()
       .replaceAll('\\', '/')
       .replace(/^(?:\.\/)+/, '')
-    let index = results.findIndex(({ path }) => path.replaceAll('\\', '/') === wanted)
+    // Listings already use `/`, so a backslash in a listed path is part of a POSIX name.
+    let index = results.findIndex(({ path }) => path === wanted)
     if (index < 0 && NON_ASCII.test(wanted)) {
       const composed = wanted.normalize('NFC')
-      const equivalent = results.findIndex(
-        ({ path }) => path.replaceAll('\\', '/').normalize('NFC') === composed
-      )
+      const equivalent = results.findIndex(({ path }) => path.normalize('NFC') === composed)
       if (equivalent > 0 && hostFoldsUnicodeSpellings()) {
         index = equivalent
       }
