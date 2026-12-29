@@ -1,4 +1,4 @@
-import { ArrowUpFromLine } from 'lucide-react-native'
+import { ArrowUpFromLine, X } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
@@ -222,17 +222,30 @@ export function AppUpdateCard(props: {
               </View>
             </Pressable>
             {Platform.OS === 'web' ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={dismissLabel}
-                style={styles.webDismissButton}
-                onPress={commitDismiss}
-              />
+              <WebDismissButton label={dismissLabel} onDismiss={commitDismiss} />
             ) : null}
           </Animated.View>
         </GestureDetector>
       </MotionView>
     </View>
+  )
+}
+
+function WebDismissButton(props: { label: string; onDismiss: () => void }) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const [focused, setFocused] = useState(false)
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={[styles.webDismissButton, focused && styles.webDismissFocused]}
+      onPress={props.onDismiss}
+    >
+      {focused ? <X size={16} color={colors.textPrimary} /> : null}
+    </Pressable>
   )
 }
 
@@ -290,5 +303,18 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     height: 1,
     overflow: 'hidden',
     opacity: 0
+  },
+  webDismissFocused: {
+    top: spacing.md,
+    right: spacing.md,
+    width: 32,
+    height: 32,
+    borderRadius: radii.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.sheetGroup,
+    borderWidth: 2,
+    borderColor: colors.accentBlue,
+    opacity: 1
   }
 }))
