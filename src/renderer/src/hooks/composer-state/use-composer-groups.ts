@@ -195,8 +195,6 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
-    githubSourceApplication,
-    sourceIdentityActions,
     targetChangeActions
   })
   const githubProviderSelection = useGitHubProviderSelection({
