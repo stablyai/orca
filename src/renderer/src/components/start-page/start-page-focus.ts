@@ -46,9 +46,16 @@ const PRESSED_LIST = '[data-worktree-sidebar]:not([data-keyboard-navigation])'
 /** What leaving can leave focused: the hidden page, a menu it had open, or the card that was pressed. */
 const LEFT_FOCUSED = `:is([data-start-page], [data-start-page] *, [data-radix-popper-content-wrapper] *, ${PRESSED_LIST}, ${PRESSED_LIST} :not(input))`
 
+const shownPageTrigger = (menuId: string): string =>
+  `[data-start-page]:not([hidden]) [aria-controls="${CSS.escape(menuId)}"]`
+
 /** A menu closes once focus lands outside it, but the front pane may have nothing to focus. */
 function closeOpenMenu(): void {
-  const menu = document.querySelector('[data-radix-popper-content-wrapper] > [data-state="open"]')
+  const menus = document.querySelectorAll(
+    '[data-radix-popper-content-wrapper] > [data-state="open"]'
+  )
+  // Another page can come up with its options open; those are not what was left behind.
+  const menu = [...menus].find(({ id }) => !document.querySelector(shownPageTrigger(id)))
   if (!menu) {
     return
   }

@@ -129,7 +129,11 @@ export function useThreadListShortcuts(args: ShortcutArgs): void {
 }
 
 const TARGET = '[data-thread-target]'
-const SECTIONS = ['[data-thread-list-done]', '[data-unified-thread-list]']
+const SECTIONS = [
+  '[data-thread-list-snoozed]',
+  '[data-thread-list-done]',
+  '[data-unified-thread-list]'
+]
 
 /** The row that is leaving, and where focus goes then: the rows after it, then the ones before it. */
 type Move = { row: Element; targets: readonly HTMLElement[] }
@@ -147,7 +151,7 @@ function planMove(paneKey: string): Move | null {
   return { row, targets: [...targets.slice(at + 1), ...targets.slice(0, at).toReversed()] }
 }
 
-/** Keeps keyboard focus in the list when marking a thread done, or not done, takes its row away. */
+/** Keeps keyboard focus in the list when marking a thread done or not done, or snoozing or waking it, takes its row away. */
 export function useThreadFocus(
   rows: readonly ThreadListRow[],
   actions: UnifiedThreadActions
@@ -178,6 +182,15 @@ export function useThreadFocus(
       restore: (paneKey) => {
         move.current = planMove(paneKey)
         actions.restore(paneKey)
+      },
+      snooze: (thread, until) => {
+        const { paneKey } = thread
+        move.current = planMove(paneKey)
+        return actions.snooze(thread, until)
+      },
+      wake: (paneKey) => {
+        move.current = planMove(paneKey)
+        actions.wake(paneKey)
       }
     }),
     [actions]

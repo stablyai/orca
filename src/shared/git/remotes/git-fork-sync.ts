@@ -13,8 +13,6 @@ import {
 import { getPublicForgeProviderForHost } from './public-forge-host'
 import { isPlainRecord } from '../../validation/plain-record'
 
-export type ForkSyncMode = 'ask' | 'safe-auto' | 'off'
-
 export type GitForkSyncBlockedReason =
   | 'missing-origin'
   | 'missing-upstream'

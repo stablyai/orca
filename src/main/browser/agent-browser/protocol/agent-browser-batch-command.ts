@@ -12,8 +12,7 @@ export class UnreadableAgentBrowserReply extends BrowserError {
   }
 }
 
-// agent-browser reads global options anywhere in argv and has no "--", so argv cannot carry
-// user values. `batch` parses commands from stdin without that scan.
+// Only some commands accept "--". Batch parses user values from stdin without scanning for global options.
 export const AGENT_BROWSER_BATCH_ARGS = ['batch', '--json'] as const
 
 export function agentBrowserBatchInput(...commands: readonly (readonly string[])[]): string {

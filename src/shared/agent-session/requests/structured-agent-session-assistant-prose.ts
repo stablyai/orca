@@ -70,6 +70,14 @@ export function assistantProse(blocks: readonly NativeChatBlock[]): string {
     .join('')
 }
 
+/** Whether the blocks show only text: no visual directive and no other kind of block. */
+export function hasOnlyPlainTextBlocks(blocks: readonly NativeChatBlock[]): boolean {
+  return blocks.every(
+    (block) =>
+      block.type === 'text' && withoutNativeChatVisualDirectiveLines(block.text) === block.text
+  )
+}
+
 /** A root agent message's prose, without visual directives, which belong only in the transcript,
  *  or Codex automation cards; empty for any other row. */
 export function rootAssistantProse(source: AgentJournalRenderItem): string {

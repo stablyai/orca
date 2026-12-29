@@ -2,7 +2,7 @@
 import type {
   ConnectorAsker,
   ConnectorContextItem
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
@@ -195,6 +195,7 @@ export async function replyPreferringThread<T>(
 }
 
 type LarkSendOptions = {
+  assertCurrent?: () => void
   replyInThreadDisabled?: Set<string>
   uuid?: string
   /** The caller sends refused words another way, so no plain reply is tried with them. */
@@ -210,21 +211,34 @@ export async function deliverLarkMessage(
   options: LarkSendOptions = {}
 ): Promise<{ messageId: string; createTime?: string }> {
   const { replyToMessageId, latestMessageId } = target
-  const { uuid } = options
-  const post = () =>
-    client.sendMessage({
+  const { assertCurrent, uuid } = options
+  const post = () => {
+    assertCurrent?.()
+    return client.sendMessage({
       receiveIdType: target.receiveIdType ?? 'chat_id',
       receiveId: target.chatId,
       msgType,
       content,
-      uuid
+      uuid,
+      assertCurrent
     })
+  }
+  const reply = (messageId: string, replyInThread: boolean) => {
+    assertCurrent?.()
+    return client.replyMessage({
+      messageId,
+      msgType,
+      content,
+      replyInThread,
+      uuid,
+      assertCurrent
+    })
+  }
   if (!replyToMessageId) {
     return post()
   }
   if (target.inStream) {
-    const quote = { messageId: replyToMessageId, msgType, content, replyInThread: false, uuid }
-    return client.replyMessage(quote).catch(async (error: unknown) => {
+    return reply(replyToMessageId, false).catch(async (error: unknown) => {
       if (!isLarkQuoteRefusal(error)) {
         throw error
       }
@@ -235,7 +249,7 @@ export async function deliverLarkMessage(
   }
   const replyTo = (messageId: string) =>
     replyPreferringThread(
-      (replyInThread) => client.replyMessage({ messageId, msgType, content, replyInThread, uuid }),
+      (replyInThread) => reply(messageId, replyInThread),
       options.replyInThreadDisabled,
       target.appId,
       target.chatId,
