@@ -282,6 +282,9 @@ it('saves no rule that could never start: one on replies, or on people of anothe
   await expect(larkTriggerRef(runtime, bot, 'person', `${GROUP}:omt_1`)).rejects.toThrow(
     'take people'
   )
+  await expect(larkTriggerRef(runtime, bot, 'place', 'Nothing sent')).rejects.toThrow(
+    '"Nothing sent". Run `orca lark find'
+  )
   const save = (rule: Partial<Rule>) => {
     const { on } = automation('triage', rule)
     return withLocalTriggerRefs(runtime, bot, on!, on)
