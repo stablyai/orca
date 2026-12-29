@@ -105,7 +105,7 @@ beforeEach(() => {
   }))
   vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb').mockReturnValue(db)
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([SHARED])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([SHARED])
   vi.spyOn(runtime.parts.catalog, 'listVisibleRepos').mockReturnValue(fake(store.getRepos()))
   vi.spyOn(runtime, 'listVisibleFolderWorkspaces').mockReturnValue(
     fake(store.getFolderWorkspaces())
@@ -340,7 +340,7 @@ async function clientEvents(
     runtime.parts.events.emitClientEvent(event)
   }
   await vi.waitFor(() => expect(received.at(-1)?.type).toBe('agentListChanged'))
-  runtime.cleanupSubscription(subscriptionId)
+  runtime.parts.events.subscriptions.cleanup(subscriptionId)
   await done
   return received.slice(0, -1)
 }

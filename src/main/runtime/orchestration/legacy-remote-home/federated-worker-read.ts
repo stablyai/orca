@@ -1,7 +1,4 @@
-import type {
-  ORCHESTRATION_WORKER_READ_SOURCES,
-  OrchestrationWorkerReadResult
-} from '#shared/orchestration/workers/orchestration-worker-output'
+import type { ORCHESTRATION_WORKER_READ_SOURCES } from '#shared/orchestration/workers/orchestration-worker-output'
 import { ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
@@ -47,7 +44,7 @@ export async function readFederatedWorkerOutput(args: {
     return legacy
   }
   try {
-    const remote = (await args.runtime.callOrchestrationWorkerServer(
+    const remote = await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
       args.server.environmentId,
       'orchestration.federationReadOutput',
       {
@@ -59,7 +56,7 @@ export async function readFederatedWorkerOutput(args: {
       15_000,
       undefined,
       { expectedEnvironmentPairingRevision: args.server.pairingRevision }
-    )) as { runtimeEpoch: string; output: OrchestrationWorkerReadResult }
+    )
     capabilities.remember(
       args.federated.peer_fingerprint,
       remote.runtimeEpoch,

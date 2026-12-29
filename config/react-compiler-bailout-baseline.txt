@@ -54,7 +54,6 @@
 4 src/renderer/src/components/browser-pane/assemble-chrome/address-bar/BrowserAddressBar.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/browser-chrome-toolbar.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/browser-toolbar-menu-dropdown.tsx
-1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/use-browser-chrome-tool-fold.ts
 1 src/renderer/src/components/browser-pane/devtools-dock/BrowserDevToolsDock.tsx
 1 src/renderer/src/components/browser-pane/host-guest/use-browser-page-webview-lifecycle.ts
 2 src/renderer/src/components/browser-pane/passwords/BrowserPasswordFillDropdown.tsx
@@ -497,7 +496,6 @@
 2 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-search.ts
 2 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-url.ts
 1 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-quick-actions.ts
-1 src/renderer/src/hooks/composer-state/async-composer-state.ts
 1 src/renderer/src/hooks/composer-state/linked-work-items/github-submit-resolution.ts
 1 src/renderer/src/hooks/composer-state/submission/folder-submit-orchestration.ts
 1 src/renderer/src/hooks/composer-state/submission/quick-submit-action.ts

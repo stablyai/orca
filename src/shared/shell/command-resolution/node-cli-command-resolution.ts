@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
 import { fnmDefaultAliasDirectories, getFnmPathSeedDirectories } from './fnm-default-alias-dirs'
-import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
+import { getNvmPathSeedDirectories, nvmVersionDirectories } from './nvm-version-directories'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 import {
   getBaseVersionManagerDirectories,
@@ -149,7 +149,7 @@ function getVersionManagerDirectories(
   const directories = getBaseVersionManagerDirectories(platform, homePath, fnmDirectories)
   const firstNvmMatch = findFirstExecutable(
     platform,
-    getNvmVersionDirectories(homePath),
+    getNvmPathSeedDirectories(homePath),
     executableNames
   )
   if (firstNvmMatch) {
@@ -162,7 +162,7 @@ function getVersionManagerDirectories(
 function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): CliFsReads<string[]> {
   const fnmDirectories = yield* fnmDefaultAliasDirectories(platform, homePath)
   return [
-    ...(yield* nvmVersionDirectories(homePath)),
+    ...(yield* nvmVersionDirectories(platform, homePath)),
     ...getBaseVersionManagerDirectories(platform, homePath, fnmDirectories),
     ...getSystemCliInstallDirectories(platform, homePath)
   ]

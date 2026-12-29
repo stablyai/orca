@@ -31,7 +31,8 @@ export function wireRecipeWorkspaceRemoval(
         {
           force: params.force === true,
           runHooks: params.runHooks === true,
-          allowFailedArchiveHook: params.allowFailedArchiveHook === true
+          allowFailedArchiveHook: params.allowFailedArchiveHook === true,
+          keepCompanionChanges: params.keepCompanionChanges === true
         },
         (orderDestroy) =>
           removeRecipeWorkspace(

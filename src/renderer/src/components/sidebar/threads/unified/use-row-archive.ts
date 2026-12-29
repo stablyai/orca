@@ -11,7 +11,7 @@ import {
   type UnifiedThreads
 } from './unified-threads-store'
 
-/** What an agent row's Dismiss does: today's dismiss, Mark as done, or nothing while the thread runs. */
+/** What an agent row's button does: close the agent, Mark as done, or nothing while the thread runs. */
 export type RowDismissKind = 'dismiss' | 'archive' | 'none'
 
 /** Takes an agent's row away; its thread then stays out of the closed ones while the agent keeps running. */
@@ -25,7 +25,7 @@ export function useRowArchive(paneKey: string): {
   dismissAs: RowDismissKind
   onArchive?: (paneKey: string) => void
 } {
-  // Workspaces mode has no Archived view, so card hover keeps non-destructive Dismiss.
+  // Workspaces mode has no Archived view, so card hover closes the agent as its tab does.
   const threadListOnly = useAppStoreKey('settings', showsThreadListOnly)
   const select = useShallow((state: UnifiedThreads) =>
     threadListOnly && state.threadPanes.has(paneKey) && state.actions

@@ -4,6 +4,7 @@ import {
   agentSessionRewindTargetIds
 } from './agent-session-rewind-targets'
 import { rowsBesideStreamedText } from '../../view/structured-agent-session-streamed-text-rows'
+import { isBotGroupMemberSession } from '../../../bots/groups/bot-group'
 import { nativeChatRewindOffered } from '../../../native-chat/transcript/turns/native-chat-rewind-eligibility'
 import { withinAgentSessionRewindReplyDeadline } from './agent-session-rewind-reply-deadline'
 import { perChatAgentSessionRewindGuards } from './agent-session-rewind-guards'
@@ -45,6 +46,10 @@ export function queuedMessagesBlockRewind(
 }
 
 function blockedNotice(input: AgentSessionRewindInput): AgentSessionRewindNotice | null {
+  // A group member's read-only composer cannot resend a discarded turn.
+  if (isBotGroupMemberSession(input.sessionId)) {
+    return 'unsupported'
+  }
   if (input.hostBlockedReason) {
     return agentSessionRewindReasonNotice(input.hostBlockedReason)
   }
@@ -267,6 +272,8 @@ export function createAgentSessionRewindHook(
                     : 'files-restore-failed-after-rewind'
                 )
               )
+            } else if (outcome.value.filesKeptOfUnknownAge) {
+              latest.current.notify.message(say('files-kept-after-rewind'))
             }
             return
           }
@@ -295,7 +302,8 @@ export function createAgentSessionRewindHook(
       }
       return !shown.current.blockedRef.current
     }, [])
-    const offered = nativeChatRewindOffered(input.support)
+    const offered =
+      !isBotGroupMemberSession(input.sessionId) && nativeChatRewindOffered(input.support)
     // Targets and the floor read no reply text, so they hold while a reply streams.
     const items = rowsBesideStreamedText(input.state.items)
     const { submissions, epoch } = input.state
