@@ -258,7 +258,7 @@ function sinceSnoozed(
 ) {
   const setAt = saved.setAt ?? Infinity
   const standing = row.stateStartedAt <= setAt ? (news.requests ?? []) : []
-  const namedByClock = !saved.requests || saved.requests.includes(`state:${row.stateStartedAt}`)
+  const namedByClock = !saved.requests || saved.requests.some((id) => id.startsWith('state:'))
   return {
     ...saved,
     sentAt: Math.max(saved.sentAt, setAt),
