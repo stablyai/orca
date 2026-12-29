@@ -41,7 +41,11 @@ export function readContinueCatalog(sourceId: string): ContinueCatalog {
   const distros = new Map<string, string | undefined>()
   if (platform === 'win32') {
     const context = getCachedLocalProjectRuntimeWslContext()
+    const projectRepos = new Set(state.projects.flatMap((project) => project.sourceRepoIds))
     for (const repo of repos.values()) {
+      if (!projectRepos.has(repo.id)) {
+        continue
+      }
       const runtime = getLocalRepoProjectExecutionRuntimeContext(state, repo.id, platform, context)
       if (runtime?.status === 'repair-required') {
         repos.delete(repo.id)
