@@ -57,6 +57,10 @@ const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
   'worktree.create',
   'worktree.rm',
   'bots.update',
+  'bots.migrate',
+  'bots.migration.targets',
+  'chats.migrate',
+  'chats.migration.plan',
   'settings.update'
 ])
 

@@ -57,7 +57,15 @@ export async function migrate(
       (t) => t.side === 'out' && t.status !== 'aborted' && t.botId === bot.id
     )
     const previous = existing.find((t) => t.subject === subject && t.peer === peer)
+    const archive = async (ids: string[]) => {
+      if (request.archiveLocal) {
+        for (const id of ids) {
+          await closeBotChatOnRequest(runtime, bot, id)
+        }
+      }
+    }
     if (previous?.receipt) {
+      await archive(previous.chats)
       return previous.receipt
     }
     if (
@@ -206,11 +214,7 @@ export async function migrate(
       throw new Error('Unconfirmed migration. Retry with the same destination.')
     }
     await saveTransfer({ ...transfer, status: 'complete', raw: undefined, receipt })
-    if (request.archiveLocal) {
-      for (const id of transfer.chats) {
-        await closeBotChatOnRequest(runtime, bot, id)
-      }
-    }
+    await archive(transfer.chats)
     return receipt
   })
 }

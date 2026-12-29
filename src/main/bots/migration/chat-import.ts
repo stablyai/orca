@@ -11,7 +11,7 @@ import type { MigrationBundle } from './migration-bundle'
 export async function importMessages(
   host: StructuredAgentSessionHost,
   sessionId: string,
-  bundle: MigrationBundle,
+  bundle: Pick<MigrationBundle, 'source' | 'target' | 'transferId'>,
   chat: MigrationBundle['chats'][number]
 ) {
   const { journal } = await host.conversation(sessionId)

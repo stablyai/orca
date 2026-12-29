@@ -49,7 +49,7 @@ const message = lazyZodSchema(() =>
     .strict()
 )
 
-const chat = lazyZodSchema(() =>
+export const portableChat = lazyZodSchema(() =>
   z
     .object({
       id,
@@ -129,7 +129,7 @@ const bundle = lazyZodSchema(() =>
         })
         .strict(),
       files: z.array(z.object({ path: z.string().refine(portableFile), text }).strict()).max(2048),
-      chats: z.array(chat).max(512)
+      chats: z.array(portableChat).max(512)
     })
     .strict()
 )

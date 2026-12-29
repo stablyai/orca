@@ -1,3 +1,4 @@
+import { withChatWrite } from '../../../../../bots/migration/migration-state'
 // Offer goal controls only when options reports threadGoal; older hosts lack the method.
 
 import { defineMethod } from '../../../core'
@@ -17,9 +18,11 @@ export const STRUCTURED_AGENT_SESSION_THREAD_GOAL_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ThreadGoalParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.threadGoal']> =>
-      requireSessionHost(ctx, params.envelope.sessionId).mutations.changeThreadGoal(
-        callerFor(ctx),
-        params
+      withChatWrite(params.envelope.sessionId, () =>
+        requireSessionHost(ctx, params.envelope.sessionId).mutations.changeThreadGoal(
+          callerFor(ctx),
+          params
+        )
       )
   })
 ]

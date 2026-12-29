@@ -1,3 +1,5 @@
+import { importedContext } from '../migration/migration-state'
+import { untrustedContent } from '#shared/quoted-text-fence'
 // A bot session's launch instructions, recorded in its turn context as what its agent was given.
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../../shared/bot-types'
@@ -196,7 +198,8 @@ export async function botSessionInstructions(
     }
   )
   if (preamble === null) {
-    return null
+    const previous = await importedContext(record.sessionId)
+    return previous ? untrustedContent('Past conversation on another computer', previous) : null
   }
   context.linkedSkillsLaunched(
     record.sessionId,

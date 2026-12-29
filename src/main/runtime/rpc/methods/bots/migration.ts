@@ -1,4 +1,12 @@
 import {
+  ChatMoveImport,
+  ChatMovePlan,
+  ChatMoveRequest
+} from '#shared/rpc-contract/workspace-chat-migration'
+import { workspaceCatalog } from '../../../../native-chat/migration/catalog'
+import { moveWorkspaceChats, workspacePlan } from '../../../../native-chat/migration/send'
+import { receiveWorkspaceChat } from '../../../../native-chat/migration/transfer'
+import {
   MigrationImport,
   MigrationPeer,
   MigrationRequest
@@ -39,6 +47,51 @@ async function installation(context: RpcContext, receiver = false) {
   return id
 }
 export const BOT_MIGRATION_METHODS = [
+  defineMethod({
+    name: 'chats.migration.destinations',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: MigrationPeer,
+    handler: async ({ source }, ctx) => {
+      const target = await installation(ctx, true)
+      if (target === source) {
+        throw new InvalidArgumentError('Choose another installation.')
+      }
+      return {
+        installation: target,
+        workspaces: (await workspaceCatalog(ctx.runtime, target)).map((e) => e.workspace)
+      }
+    }
+  }),
+  defineMethod({
+    name: 'chats.migration.plan',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMovePlan,
+    handler: async ({ to, workspaceId }, ctx) =>
+      (await workspacePlan(ctx.runtime, await installation(ctx), to, workspaceId)).plan
+  }),
+  defineMethod({
+    name: 'chats.migration.accept',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMoveImport,
+    handler: async ({ source, raw }, ctx) => {
+      const target = await installation(ctx, true)
+      return receiveWorkspaceChat(ctx.runtime, ctx.pairedDeviceId!, source, target, raw)
+    }
+  }),
+  defineMethod({
+    name: 'chats.migrate',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMoveRequest,
+    handler: async (params, ctx) => moveWorkspaceChats(ctx.runtime, await installation(ctx), params)
+  }),
   defineMethod({
     name: 'bots.migration.targets',
     params: null,

@@ -1,3 +1,4 @@
+import { ChatMoveReceipt } from '#shared/rpc-contract/workspace-chat-migration'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { MigrationReceipt } from '#shared/rpc-contract/bot-migration'
@@ -24,6 +25,8 @@ const transferSchema = lazyZodSchema(() =>
       digest: z.string().optional(),
       raw: z.string().optional(),
       receipt: MigrationReceipt.optional(),
+      workspaceReceipt: ChatMoveReceipt.optional(),
+      workspaceKey: z.string().optional(),
       context: z.record(z.string(), z.string()).optional()
     })
     .strict()

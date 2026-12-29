@@ -1,3 +1,4 @@
+import { moveChats } from './workspace-chat-migration'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
@@ -53,7 +54,12 @@ const migrate =
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot migrate': migrate(true),
-  'chat migrate': migrate(false),
+  'chat migrate': async (ctx) => {
+    if (['list', 'all', 'worktree', 'map', 'target-workspace'].some((key) => ctx.flags.has(key))) {
+      return moveChats(ctx)
+    }
+    return migrate(false)(ctx)
+  },
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined

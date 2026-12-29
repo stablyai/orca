@@ -339,6 +339,9 @@ export class BotController {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
+      if (next.paused !== stored.paused) {
+        await persistBotStore(store)
+      }
       if (updates.shares) {
         await this.persistShares(store, stored)
       }

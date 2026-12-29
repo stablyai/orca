@@ -1264,6 +1264,7 @@ import {
   WindowMoveTabsParams,
   WindowReleaseParams
 } from './window-ownership/window-ownership-params'
+import { ChatMoveImport, ChatMovePlan, ChatMoveRequest } from './workspace-chat-migration'
 import {
   WorkspaceCleanupApplyRulesParams,
   WorkspaceCleanupCodexHistoryDiskUsageParams,
@@ -1893,6 +1894,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
+  'chats.migrate': ChatMoveRequest,
+  'chats.migration.accept': ChatMoveImport,
+  'chats.migration.destinations': MigrationPeer,
+  'chats.migration.plan': ChatMovePlan,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,

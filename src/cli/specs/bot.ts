@@ -20,12 +20,26 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['chat', 'migrate'],
-    booleanFlags: ['archive-local'],
-    summary: 'Move one bot chat to a paired server',
-    usage: 'orca chat migrate <chat-id> --to <environment> [--archive-local] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'chat', 'to', 'archive-local'],
+    booleanFlags: ['archive-local', 'list', 'all'],
+    repeatableFlags: ['map'],
+    summary: 'Move chats to explicitly mapped workspaces on a paired server',
+    usage:
+      'orca chat migrate [<chat-id> | --worktree <key> | --all | --list] --to <environment> [--target-workspace <key> | --map <source>=<destination>...] [--archive-local] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'chat',
+      'to',
+      'archive-local',
+      'worktree',
+      'target-workspace',
+      'list',
+      'all',
+      'map'
+    ],
     positionalArgs: ['chat'],
-    notes: ['Includes the bot’s files and memory. The original chat becomes read-only.']
+    notes: [
+      'Run --list first for open and archived chats and workspace keys. Map every workspace explicitly for --all. A bot chat without --target-workspace uses the bot migration flow.'
+    ]
   },
   {
     path: ['bot', 'create'],

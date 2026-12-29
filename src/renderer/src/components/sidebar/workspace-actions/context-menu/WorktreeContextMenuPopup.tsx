@@ -1,3 +1,5 @@
+import { MoveWorkspaceChats } from '@/components/native-chat/pane/actions/MoveWorkspaceChats'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -200,6 +202,16 @@ export function WorktreeContextMenuPopup({
               {!isMultiContext && (
                 <WorktreeNotificationMuteMenuItem worktreeId={worktree.id} disabled={isDeleting} />
               )}
+              {!isMultiContext && !openedFromAgentRow ? (
+                <MoveWorkspaceChats
+                  hostId={
+                    worktree.runtimeOwnerEnvironmentId
+                      ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
+                      : worktree.hostId
+                  }
+                  workspaceId={worktree.id}
+                />
+              ) : null}
               {!openedFromAgentRow && (
                 <>
                   {deletable ? <WorktreeContextMenuDeleteItems model={model} /> : null}

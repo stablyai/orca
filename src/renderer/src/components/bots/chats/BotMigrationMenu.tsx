@@ -58,7 +58,7 @@ export function BotMigrationMenu({
             )
           : t(
               'bots.move.bot',
-              'The server gets this bot, its memory, skills and chats. This bot pauses here and moved chats become read-only. Terminals stay here.'
+              'The server gets this bot, its memory, skills and chats. This bot pauses here, its enabled automations turn off and moved chats become read-only. Terminals stay here.'
             ),
         confirmLabel: t('bots.move.confirm', 'Move'),
         initialFocus: 'cancel'
@@ -82,7 +82,9 @@ export function BotMigrationMenu({
         { id: pending }
       )
     } catch (reason) {
-      toast.error(botErrorMessage(reason), { id: pending })
+      toast.error(reason instanceof Error ? reason.message : botErrorMessage(reason), {
+        id: pending
+      })
     }
   }
   return (

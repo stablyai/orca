@@ -5,8 +5,8 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { portableMessages, portableText, type MigrationBundle } from './migration-bundle'
 
 export async function exportChat(
-  host: Pick<StructuredAgentSessionHost, 'history'>,
-  row: BotChatRow
+  host: Pick<StructuredAgentSessionHost, 'history' | 'historyItem'>,
+  row: Pick<BotChatRow, 'id' | 'title' | 'lastSaid' | 'lastAsked' | 'homeOf'>
 ): Promise<MigrationBundle['chats'][number]> {
   if (row.homeOf && row.homeOf !== 'owner') {
     throw new Error('Cannot move a teammate’s chat.')
@@ -33,7 +33,11 @@ export async function exportChat(
     }
     head = current
     const batch: ReturnType<typeof portableMessages> = []
-    for (const item of page.items) {
+    for (const preview of page.items) {
+      const item = preview.shortened ? await host.historyItem(row.id, preview.itemId) : preview
+      if (!item || item.revision !== preview.revision) {
+        throw new Error('Chat changed during export.')
+      }
       const [message] = portableMessages([item])
       if (!message) {
         continue

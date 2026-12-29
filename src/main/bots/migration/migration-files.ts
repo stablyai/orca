@@ -1,5 +1,5 @@
-import { constants } from 'node:fs'
-import { lstat, mkdir, mkdtemp, open, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { openAuthorizedDocPreviewTarget } from '#shared/document-preview/doc-preview-file-access'
+import { lstat, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { ownPath } from '../sharing/bot-share-own-path'
 import { portableFile, portableText, type MigrationBundle } from './migration-bundle'
@@ -36,13 +36,17 @@ export async function migrationFiles(root: string): Promise<MigrationBundle['fil
     if (!stat.isFile() || stat.nlink !== 1 || stat.size > remaining || files.length >= 2048) {
       throw new Error('Unsafe or oversized bot file.')
     }
-    const handle = await open(
-      resolved.own,
-      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
-    )
+    const { handle, canonicalTarget } = await openAuthorizedDocPreviewTarget({
+      boundaryPath: home.real,
+      entryPath: resolved.own,
+      targetPath: resolved.own,
+      implicitRootPath: null,
+      authorizedRootPaths: []
+    })
     try {
       const opened = await handle.stat()
       if (
+        canonicalTarget !== resolved.own ||
         opened.ino !== stat.ino ||
         opened.dev !== stat.dev ||
         opened.nlink !== 1 ||
