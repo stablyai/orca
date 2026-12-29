@@ -379,6 +379,7 @@ it('applies every option key picked while an earlier idle option write is still 
     await optionsRead
     expect(writes).toEqual(['model=model-a', 'effort=high', 'model=model-c'])
   } finally {
+    releaseModelWrite()
     await rig.dispose()
   }
 })
@@ -397,6 +398,7 @@ it('still publishes the applied model when the next idle option write fails', as
     expect(writes).toEqual(['model=model-a', 'effort=rejected'])
     expect(publications).toBe(1)
   } finally {
+    releaseModelWrite()
     await rig.dispose()
   }
 })
