@@ -6,7 +6,11 @@ import { useOpenHostStackRoute } from '../../navigation/use-open-host-stack-rout
 import { useNativeImageActions } from '../../platform/image-actions/native-image-actions'
 import { useNativeDeviceVerbs } from '../../platform/use-native-device-verbs'
 import { useRpcClientContext } from '../../transport/connection/client-context'
-import { BRIDGE_APP_VERB, type BridgeAppFacts } from '../bridge/app-page/bridge-app-page'
+import {
+  BRIDGE_APP_VERB,
+  type BridgeAppComputer,
+  type BridgeAppFacts
+} from '../bridge/app-page/bridge-app-page'
 import type { BridgeNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
 import { serveAppAct } from './serve-app-act'
 
