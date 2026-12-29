@@ -86,11 +86,12 @@ function runInWslAsRoot(distro: string, script: string): string {
 function readFirstWslDistro(): string | undefined {
   try {
     const list = execFileSync('wsl.exe', ['--list', '--quiet'], {
-      encoding: 'utf16le',
       stdio: ['ignore', 'pipe', 'ignore'],
       windowsHide: true
     })
-    return filterUserWslDistros(parseWslDistros(list))[0]
+    // UTF-16, unless WSL_UTF8 is set.
+    const text = list.toString(list.includes(0) ? 'utf16le' : 'utf8')
+    return filterUserWslDistros(parseWslDistros(text))[0]
   } catch {
     return undefined
   }
@@ -114,7 +115,8 @@ export async function keepFirstWslDistroRunning(): Promise<() => Promise<void>> 
     guest.once('close', () => resolve())
   })
   guest.stdin.on('error', () => {})
-  await Promise.race([once(guest.stdout, 'data'), ended])
+  const isUp = await Promise.race([once(guest.stdout, 'data').then(() => true), ended])
+  console.log(`[e2e] ${distro} ${isUp ? 'is up before the app' : 'did not start'}`)
   return async () => {
     guest.stdin.end()
     await ended
