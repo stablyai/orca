@@ -13,7 +13,7 @@ import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-t
 // Codex's startup trust ends `enter continue · esc back`; its mid-session pickers end `enter confirm · esc back`.
 // OMP's setup wizard ends on its default-keybinding row; custom bindings relabel it, so those panes get no card.
 const TRUST_DIALOG_FOOTER_RE =
-  /^(?:enter to confirm \u00b7 esc to (?:cancel|start without it)|space to select \u00b7 esc to reject all|enter(?:\/esc)? (?:continue|confirm) \u00b7 (?:esc (?:quit|skip)|ctrl\+c quit)|(?<escBack>enter continue \u00b7 esc back)|up\/down select \u00b7 enter confirm \u00b7 esc skip \u00b7 ctrl\+c exit setup)$/
+  /^(?:enter to confirm \u00b7 esc to (?:cancel|reject|disable|exit|start without it)|space to select \u00b7 esc to reject all|enter(?:\/esc)? (?:continue|confirm) \u00b7 (?:esc (?:quit|skip)|ctrl\+c quit)|(?<escBack>enter continue \u00b7 esc back)|up\/down select \u00b7 enter confirm \u00b7 esc skip \u00b7 ctrl\+c exit setup)$/
 const TRUST_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new Set([
   'agent-trust-workspace',
   'codex-trust-workspace'
@@ -25,15 +25,16 @@ const STARTUP_MENU_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new 
   'codex-model-migration-prompt',
   'agent-startup-menu-prompt'
 ])
-// Claude's Ink select: two-space margin, then the cursor or a space, then the label.
-const INK_CHOICE_ROW_RE = /^ {2}([\u276f ]) (\S.*?)\s*$/
-// Choice counts verified on Claude 2.1.316; a wrapped label adds a row, so a mismatch is not aimable.
+// Claude's Ink select: one- or two-space margin, then the cursor or a space, then the label.
+const INK_CHOICE_ROW_RE = /^ {1,2}([\u276f ]) (\S.*?)\s*$/
+// Choice counts verified on Claude 2.1.316-2.1.358; a wrapped label adds a row, so a mismatch is not aimable.
 const CLAUDE_MENU_CHOICE_COUNTS: readonly (readonly [RegExp, number])[] = [
   [/new mcp server found/, 3],
   [/detected a custom api key/, 2],
   [/running in bypass permissions mode/, 2],
   [/allow external claude\.md file imports/, 2],
-  [/^code mode \(experimental\)/, 2]
+  [/^code mode \(experimental\)/, 2],
+  [/^adding a new directory:/, 2]
 ]
 // Claude's multi-select for several new .mcp.json servers (2.1.322): ticked rows, then the submit row.
 const CLAUDE_MCP_SERVERS_HEADING_RE = /^(\d+) new mcp servers found/
@@ -49,7 +50,16 @@ const TRUST_DIALOG_CHOICE_ROWS = 6
 const TRUST_DIALOG_CURSOR_RE = /^[\u276f\u203a]/
 
 function normalizedLines(rows: string[]): string[] {
-  return rows.map((line) => line.trim().toLowerCase()).filter(Boolean)
+  const lines = rows.map((line) => line.trim().toLowerCase()).filter(Boolean)
+  // Narrow panes wrap the key footer onto two rows; rejoin it so the footer stays lines.at(-1).
+  if (
+    lines.length >= 2 &&
+    !TRUST_DIALOG_FOOTER_RE.test(lines.at(-1)!) &&
+    TRUST_DIALOG_FOOTER_RE.test(`${lines.at(-2)} ${lines.at(-1)}`)
+  ) {
+    return [...lines.slice(0, -2), `${lines.at(-2)} ${lines.at(-1)}`]
+  }
+  return lines
 }
 
 /** The startup dialog owning the screen, or null when the screen is anything else. */
@@ -78,22 +88,23 @@ function dialogReason(lines: string[]): RuntimeTerminalWaitBlockedReason | null 
   return reason && STARTUP_MENU_REASONS.has(reason) ? reason : null
 }
 
-/** The last block of non-blank rows above the key footer, where Claude's Ink select paints its choices. */
-function inkChoiceBlock(rows: string[]): { start: number; end: number } {
+/** The last non-blank block below `rule` holding the Ink cursor (skipping wrapped footers and trailing notes). */
+function inkChoiceBlock(rows: string[], rule: number): { start: number; end: number } {
   let end = rows.length - 1
-  while (end >= 0 && !rows[end].trim()) {
-    end -= 1
+  while (end > rule) {
+    while (end > rule && !rows[end].trim()) {
+      end -= 1
+    }
+    let start = end
+    while (start > rule && rows[start - 1].trim()) {
+      start -= 1
+    }
+    if (rows.slice(start, end + 1).some((row) => row.includes('\u276f'))) {
+      return { start, end }
+    }
+    end = start - 1
   }
-  // Skip the footer and the blank rows above it.
-  end -= 1
-  while (end >= 0 && !rows[end].trim()) {
-    end -= 1
-  }
-  let start = end
-  while (start > 0 && rows[start - 1].trim()) {
-    start -= 1
-  }
-  return { start, end }
+  return { start: rule, end: rule }
 }
 
 /** The choice rows aimed from the highlighted row; [] when they do not read as the heading's verified menu. */
@@ -168,7 +179,7 @@ function inkMenu(
   if (rule === -1) {
     return null
   }
-  const block = inkChoiceBlock(rows)
+  const block = inkChoiceBlock(rows, rule)
   if (block.start <= rule) {
     return null
   }
@@ -199,7 +210,7 @@ export function startupDialogPrompt(
     const escBack = TRUST_DIALOG_FOOTER_RE.exec(lines.at(-1) ?? '')?.groups?.escBack !== undefined
     return { prompt: buildNativeChatFolderTrustPrompt(keys, escBack), aimed: keys !== null }
   }
-  // Only Claude's menu keys are verified (2.1.316); other agents' menus get a card without answers.
+  // Only Claude's menu keys are verified (2.1.316-2.1.358); other agents' menus get a card without answers.
   if (agent !== 'claude' || reason !== 'agent-startup-menu-prompt') {
     return { prompt: buildNativeChatStartupMenuPrompt({ choices: [] }), aimed: true }
   }

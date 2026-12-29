@@ -2,7 +2,8 @@ import { COMPOSER_TOP_FRAME_PREFIX } from '#shared/terminal/input/terminal-compo
 import type { RuledScreen } from './screen-input-veto'
 
 // Every Claude menu, picker and text entry ends with what its Esc key does. A turn's "esc to interrupt" is no menu.
-const CLAUDE_MENU_KEY_ROW_RE = /\besc to (?:go back|back|cancel|clear|close|exit|skip)\b/i
+const CLAUDE_MENU_KEY_ROW_RE =
+  /\besc to (?:go back|back|cancel|clear|close|disable|exit|reject|skip|start without it)\b/i
 // The top rule of a full-screen menu, for a pane so small that the key row is cut off.
 const CLAUDE_MENU_TOP_RE = /^\u2594{8,}/
 // The transcript, after a running turn's "working · ", its key list, and the wait for an external editor.

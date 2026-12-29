@@ -6,7 +6,9 @@ export const USER_INPUT_HOLD_CAP_MS = 10 * 60_000
 // A dialog is painted at the bottom of the screen; older rows are scrollback.
 const DIALOG_REGION_LINES = 14
 const AGENT_DIALOG_FOOTER_RE = /[Ee]nter to select|Esc to cancel/
-const CLAUDE_DIALOG_FOOTER_RE = /[Ee]nter to select|[Ee]sc to cancel/
+const CLAUDE_DIALOG_FOOTER_RE = new RegExp(
+  String.raw`[Ee]nter to select|[Ee]sc to cancel|[Ee]nter to confirm \u00b7 [Ee]sc to (?:reject|disable|exit|start without it)|[Ss]pace to select \u00b7 [Ee]sc to reject all`
+)
 // The free-text row says "enter to submit"; the end anchor keeps the footer the last painted text.
 const CLAUDE_QUESTION_FOOTER_RE = /[Ee]nter to (?:select|submit)\b.*[Ee]sc to cancel$/
 // Why String.raw: the orcad bundle must stay ASCII, and the formatter unescapes regex literals.

@@ -16,16 +16,35 @@ const VIBE_UPDATE_KEY_ROW_RE = /\u2190\u2192\s*navigate/
 const VIBE_COMPOSER_RE = /\u2500\s*>/
 // Codex's menu for a folder marked untrusted; its heading wraps, so match the first two choices.
 const CODEX_RESTRICTED_FOLDER_MENU_RE = /1\.\s?open\s?(?:restricted|existing\s?task)[\s\u203a]*2\./g
-// Claude 2.1.316 menus shown before its first prompt; mid-session pickers share the key row, not these headings.
-const CLAUDE_STARTUP_MENU_HEADING_RE =
-  /new\s*mcp\s*servers?\s*found|detected\s*a\s*custom\s*api\s*key|running\s*in\s*bypass\s*permissions\s*mode|allow\s*external\s*claude\.md\s*file\s*imports/g
-// The multi-server .mcp.json select has its own key row.
-const CLAUDE_STARTUP_MENU_KEY_ROW_RE =
-  /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*cancel|space\s*to\s*select\s*\u00B7\s*esc\s*to\s*reject\s*all/
-// Code Mode's heading is also its status banner, so its option row and own footer stand in (2.1.332).
-const CLAUDE_CODE_MODE_OPTION_RE = /yes,\s*turn\s*on\s*code\s*mode/g
-const CLAUDE_CODE_MODE_KEY_ROW_RE =
-  /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*start\s*without\s*it/
+// Claude startup menus shown before its first prompt (2.1.316-2.1.358); each pairs its own heading
+// or bottom option (when narrow panes push the heading past the 12-line window) with its own
+// end-anchored key row so replies quoting menu wording and answered scrollback never block.
+const CLAUDE_STARTUP_MENUS: readonly (readonly [RegExp, RegExp])[] = [
+  [
+    /new\s*mcp\s*servers?\s*found|use\s*this\s*mcp\s*server/g,
+    /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*(?:cancel|reject)\s*$/
+  ],
+  [
+    /new\s*mcp\s*servers?\s*found|enable\s*selected/g,
+    /space\s*to\s*select\s*\u00B7\s*esc\s*to\s*reject\s*all\s*$/
+  ],
+  [
+    /detected\s*a\s*custom\s*api\s*key|running\s*in\s*bypass\s*permissions\s*mode/g,
+    /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*cancel\s*$/
+  ],
+  [
+    /allow\s*external\s*claude\.md\s*file\s*imports|yes,\s*allow\s*external\s*imports/g,
+    /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*(?:cancel|disable)\s*$/
+  ],
+  [
+    /yes,\s*turn\s*on\s*code\s*mode/g,
+    /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*start\s*without\s*it\s*$/
+  ],
+  [
+    /no,\s*start\s*without\s*it[\s\u276f]+yes,\s*add\s*it/g,
+    /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*exit\s*$/
+  ]
+]
 
 function lastMatchIndex(text: string, row: RegExp): number {
   let index = -1
@@ -106,16 +125,11 @@ export function findStartupDialogBlockedSignals(normalized: string): BlockedText
   if (restrictedFolderIndex !== -1) {
     candidates.push({ reason: 'agent-trust-workspace', index: restrictedFolderIndex })
   }
-  const claudeMenuIndex = lastMatchIndex(normalized, CLAUDE_STARTUP_MENU_HEADING_RE)
-  if (
-    claudeMenuIndex !== -1 &&
-    CLAUDE_STARTUP_MENU_KEY_ROW_RE.test(normalized.slice(claudeMenuIndex))
-  ) {
-    candidates.push({ reason: 'agent-startup-menu-prompt', index: claudeMenuIndex })
-  }
-  const codeModeIndex = lastMatchIndex(normalized, CLAUDE_CODE_MODE_OPTION_RE)
-  if (codeModeIndex !== -1 && CLAUDE_CODE_MODE_KEY_ROW_RE.test(normalized.slice(codeModeIndex))) {
-    candidates.push({ reason: 'agent-startup-menu-prompt', index: codeModeIndex })
+  for (const [anchor, keyRow] of CLAUDE_STARTUP_MENUS) {
+    const index = lastMatchIndex(normalized, anchor)
+    if (index !== -1 && keyRow.test(normalized.slice(index))) {
+      candidates.push({ reason: 'agent-startup-menu-prompt', index })
+    }
   }
   return candidates
 }
