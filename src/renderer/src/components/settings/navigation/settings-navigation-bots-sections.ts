@@ -1,7 +1,10 @@
+import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { botWorkChoiceCopy } from '@/components/settings/bots/BotWorkChoiceRows'
+import { BOT_WORK_SWITCHES } from '#shared/bots/settings/bot-work-switches'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { ACCOUNT_CONNECTORS } from '@/components/bots/connectors/bot-connectors'
 import {
   BOTS_SETTINGS_SECTION_ID,
@@ -46,6 +49,10 @@ export function buildBotsPageSettingsSections({
           ),
           keywords: botsSearchKeywords()
         },
+        ...BOT_WORK_SWITCHES.map(({ key }) => ({
+          ...botWorkChoiceCopy(key, translate),
+          keywords: botsSearchKeywords()
+        })),
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'
@@ -63,7 +70,7 @@ export function buildBotSettingsSections({
     return []
   }
   return bots.map((bot) => ({
-    id: botSettingsSectionId(bot.id),
+    id: botSettingsSectionId(botSettingsKey(bot)),
     title: bot.name,
     description: botAgentLabel(bot.agent),
     icon: BotFaceIcon,
@@ -81,6 +88,7 @@ export function buildBotSettingsSections({
             (connector) =>
               connector.available &&
               connector.id !== 'discord' &&
+              connector.id !== 'teams' &&
               connector.id !== 'telegram' &&
               connector.id !== 'lark'
           ).map((connector) => connector.label),

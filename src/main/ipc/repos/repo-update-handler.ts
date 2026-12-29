@@ -4,6 +4,9 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { findRepoRowForHostScopedWrite } from '../../persistence/tracking-repos/repo-update-operations'
+import { buildSetupAgentStartupHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
 
 import {
   type ExecutionHostId,
@@ -25,8 +28,8 @@ import {
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { commitProvenRepoKindChange } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { normalizeDictationTerms } from '../../../shared/speech/dictation/dictation-dictionary'
-import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
-import { notifyReposChanged } from './repos-changed-notification'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   assertWslMoveProjectWritable,
   isWslMoveSourceHost
@@ -80,6 +83,7 @@ export function registerRepoUpdateHandler(
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
           browserProfileId?: string | null
+          setupAgentStartupPolicy?: SetupAgentStartupPolicy
           importedExternalWorktreePathsBase?: string[]
           forgottenWorktreePathsRestore?: string[]
         }
@@ -89,7 +93,7 @@ export function registerRepoUpdateHandler(
         assertWslMoveProjectWritable(store, { repoId: args.repoId })
       }
       // Invalid preferences would silently resolve to auto; discard only the malformed field.
-      const updates = { ...args.updates }
+      const { setupAgentStartupPolicy, ...updates } = args.updates
       if (
         'issueSourcePreference' in updates &&
         updates.issueSourcePreference !== undefined &&
@@ -280,7 +284,23 @@ export function registerRepoUpdateHandler(
         if (isWslMoveSourceHost(args.hostId)) {
           assertWslMoveProjectWritable(store, { repoId: args.repoId })
         }
-        return store.updateRepo(target, { ...updates, ...proven })
+        if (!setupAgentStartupPolicy) {
+          return store.updateRepo(target, { ...updates, ...proven })
+        }
+        // The lookup the write uses: a miss in any other would replace the row's scripts with defaults.
+        const saved = findRepoRowForHostScopedWrite(
+          store.getRepos(),
+          target.id,
+          getRepoExecutionHostId(target)
+        )
+        if (!saved) {
+          return null
+        }
+        const hookSettings = buildSetupAgentStartupHookSettings(
+          updates.hookSettings ?? saved.hookSettings,
+          setupAgentStartupPolicy
+        )
+        return store.updateRepo(target, { ...updates, hookSettings, ...proven })
       }
       let updated: Repo | null
       if (updates.kind === 'git') {

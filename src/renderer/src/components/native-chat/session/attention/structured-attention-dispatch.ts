@@ -11,6 +11,7 @@ import type {
   AgentSessionTurnCompletion
 } from '../../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import {
+  agentSessionAttentionAssistantMessage,
   agentSessionAttentionKey,
   agentSessionAttentionNews,
   structuredAttentionOrigin,
@@ -22,23 +23,25 @@ import {
   readAgentAttentionNotificationSound
 } from '@/attention/agent-attention-notification-delivery'
 import { useAppStore } from '@/store'
+import { chatNotificationRequests } from '#shared/notifications/thread-snooze'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
 import { readBots } from '@/lib/bot-catalog'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { isOwnBotHome } from '../../../../../../shared/bots/bot-home-of'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { isOwnBotHome } from '../../../../../../shared/bots/chats/bot-home-of'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
 import { isQuietBotResult, quietBotResultText } from '../../../../../../shared/bot-quiet-result'
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { isSnoozedFinish } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
 import {
   botSpawnedChatNews,
   isBotSpawnedNewsMuted
-} from '../../../../../../shared/bots/bot-spawned-agent-mute'
+} from '../../../../../../shared/bots/work/bot-spawned-agent-mute'
 import {
   executionHostIdForNotificationOwner,
   readBotWorkspacePlace
@@ -55,7 +58,7 @@ import {
   isTablessBotChatNews
 } from './structured-attention-bot-context'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { StructuredTab } from '../status/structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export function dispatchStructuredTurnCompletionAttention(
@@ -137,7 +140,10 @@ function dispatchStructuredAttention(
   const statusSummary = subscriptionTarget
     ? getStructuredAgentSessionStatusFeed(subscriptionTarget).getSnapshot().get(sessionId)
     : undefined
-  const rawLastAssistantMessage = statusSummary?.lastAssistantMessage ?? row?.lastAssistantMessage
+  const rawLastAssistantMessage = agentSessionAttentionAssistantMessage(
+    edge,
+    statusSummary?.lastAssistantMessage ?? row?.lastAssistantMessage
+  )
   const isBotSession = botHome !== null || isBotGroupMemberSession(sessionId) || matchedBot !== null
   if (
     isBotSession &&
@@ -209,7 +215,22 @@ function dispatchStructuredAttention(
       }
       // Per-worktree mute keeps the unread writes above but drops the interruption.
       const deliveryState = useAppStore.getState()
+      const requests = chatNotificationRequests(edge, statusSummary)
+      const thread = {
+        faultAt:
+          edge.type === 'completion'
+            ? (edge.completion.requestSettledAt ?? edge.completion.completedAt)
+            : undefined,
+        sentAt: statusSummary?.personSentAt ?? row?.personSentAt,
+        requests,
+        dispatch: requests?.length ? readOrchestration()?.dispatchId : undefined
+      }
       if (
+        isSnoozedFinish(paneKey, news.agentState, news.outcome, {
+          workspace: request.workspaceId,
+          host: botHostId,
+          ...thread
+        }) ||
         isWorktreeNotificationDeliveryMuted(deliveryState, request.workspaceId) ||
         (botHome !== null && isWorktreeNotificationDeliveryMuted(deliveryState, botHome))
       ) {
@@ -247,6 +268,7 @@ function dispatchStructuredAttention(
           isActiveWorktree: request.workspaceIsActive,
           ...(row?.agentType ? { agentType: row.agentType } : {}),
           agentState: news.agentState,
+          thread,
           ...(news.outcome ? { agentTurnOutcome: news.outcome } : {}),
           ...(edge.type === 'completion' && edge.completion.failure
             ? { agentFailure: edge.completion.failure }

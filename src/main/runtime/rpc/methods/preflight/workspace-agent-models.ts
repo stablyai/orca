@@ -25,7 +25,7 @@ export function readWorkspaceAgentModels(
         )
       }
       // A catalog read with an unresolved folder can return the host account's models.
-      const workspacePath = await ctx.runtime.resolveStructuredAgentCatalogWorkspacePath(
+      const workspacePath = await ctx.runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(
         `id:${params.worktreeId}`
       )
       if (!workspacePath || workspacePath !== path) {
@@ -39,7 +39,7 @@ export function readWorkspaceAgentModels(
       if (refusal) {
         throw new OrchestrationError(refusal.code, refusal.message, refusal.data)
       }
-      const catalog = await ctx.runtime.structuredAgentModelCatalog()
+      const catalog = await ctx.runtime.parts.chatHost.structuredAgentModelCatalog()
       return catalog
         ? catalog.read({ agent, workspacePath, waitForListing: true, progress: false })
         : { origin: 'unknown' }

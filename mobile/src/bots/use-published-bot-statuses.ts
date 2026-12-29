@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
+import type { BotRowStatus } from '../../../src/shared/bots/sidebar/bot-row-status'
 import type { Section } from '../worktree/workspace-list/workspace-list-types'
 import type { HostBotListing } from './host-bot-sections'
 import { publishHostBotOthersWork, publishHostBotStatuses } from './core/host-bot-store'

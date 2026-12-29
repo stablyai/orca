@@ -158,8 +158,8 @@ export function resendRemoteReservation(
   }
   const asker = resolveRemotePlacementCreator(db, existing.run_id, {
     creator,
-    retryOf: retry?.retryOf,
-    retriesAttemptHere: retry?.retriesAttemptHere
+    retryOf: retry.retryOf,
+    retriesAttemptHere: retry.retriesAttemptHere
   })
   if (
     asker.creatorOrcaSessionId !== existing.creator_orca_session_id ||
@@ -173,17 +173,17 @@ export function resendRemoteReservation(
   // Only a proven unsent attempt may change rooms on the next send.
   const room =
     existing.never_sent_at === null ? placementRoom(existing) : (retry.roomOperationId ?? null)
-  db.db
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reservation read in this transaction returns every placement column.
+  return db.db
     .prepare(`UPDATE remote_placements SET never_sent_at = CASE WHEN ? IS NULL THEN NULL ELSE never_sent_at END,
-      send_attempt = send_attempt + 1, room_operation_id = ?, room_request_key = ?, bot_work_json = ? WHERE task_id = ?`)
-    .run(
+      send_attempt = send_attempt + 1, room_operation_id = ?, room_request_key = ?, bot_work_json = ? WHERE task_id = ? RETURNING ${REMOTE_PLACEMENT_COLUMNS}`)
+    .get(
       room,
       room,
       room ? existing.request_key : null,
       existing.never_sent_at === null ? existing.bot_work_json : (retry.botWorkJson ?? null),
       existing.task_id
-    )
-  return getRemotePlacement(db, existing.task_id)!
+    ) as RemotePlacementRow
 }
 
 /**
@@ -213,95 +213,49 @@ export function retireRemotePlacement(db: OrchestrationDb, taskId: string): void
 /**
  * Every send under the reservation's key failed before leaving this Orca. It stays reserved, so a
  * same-key retry resends, but a cancel of the Task may now retire it.
+ * False when a newer send or a reset owns the reservation.
  */
 export function markRemotePlacementNeverSent(
   db: OrchestrationDb,
   taskId: string,
   requestKey: string,
   sendAttempt: number
-): void {
-  db.db
+): boolean {
+  const marked = db.db
     .prepare(
       `UPDATE remote_placements SET never_sent_at = datetime('now')
        WHERE task_id = ? AND request_key = ? AND state = 'reserved' AND send_attempt = ?`
     )
     .run(taskId, requestKey, sendAttempt)
-}
-
-/**
- * A cancel of the Task retires its reservation when no start for it can have reached the server:
- * no attempt there, and every send failed before leaving this Orca. Any other reservation may
- * stand for a Dispatch the server created, so it keeps holding the Task.
- */
-export function retireNeverSentReservation(db: OrchestrationDb, taskId: string): void {
-  db.db
-    .prepare(
-      `DELETE FROM remote_placements
-       WHERE task_id = ? AND state = 'reserved' AND dispatch_id IS NULL
-         AND never_sent_at IS NOT NULL
-         AND conversation_id IN (SELECT conversation_id FROM remote_run_links WHERE state = 'open')`
-    )
-    .run(taskId)
+  return marked.changes === 1
 }
 
 /**
  * A Task placed on this server through a link its re-made or removed pairing closed is still held
  * there under that link's Run, which this pairing cannot reach; the Task is not reused there.
  */
-export function refuseTaskOfClosedPairing(
+export function placementForStart(
   db: OrchestrationDb,
   taskId: string,
   server: { peerFingerprint: string; name: string }
-): void {
+): RemotePlacementRow | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the joined row adds only the link state to placement.*.
   const earlier = db.db
     .prepare(
-      `SELECT 1 FROM remote_placements placement
+      `SELECT placement.*, earlier.state AS link_state FROM remote_placements placement
        JOIN remote_run_links earlier ON earlier.conversation_id = placement.conversation_id
-       WHERE placement.task_id = ? AND earlier.state = 'closed' AND earlier.peer_fingerprint = ?`
+       WHERE placement.task_id = ? AND (earlier.state = 'open'
+         OR (earlier.state = 'closed' AND earlier.peer_fingerprint = ?))`
     )
-    .get(taskId, server.peerFingerprint)
-  if (earlier) {
+    .get(taskId, server.peerFingerprint) as
+    | (RemotePlacementRow & { link_state: string })
+    | undefined
+  if (earlier?.link_state === 'closed') {
     throw new OrchestrationError(
       'task_not_startable',
       `Task ${taskId} was placed through a pairing with ${server.name} that was re-made or removed; create a new task to run it there. No effects were applied.`,
       { taskId, effectsApplied: false }
     )
   }
-}
-
-// Only the current owner may hand a room launch to the socket. A crash before this point leaves it cancellable.
-export function beginRoomSend(
-  db: OrchestrationDb,
-  taskId: string,
-  key: string,
-  attempt: number
-): void {
-  const result = db.db
-    .prepare(`UPDATE remote_placements SET never_sent_at = NULL
-    WHERE task_id = ? AND request_key = ? AND send_attempt = ? AND state = 'reserved'`)
-    .run(taskId, key, attempt)
-  if (!result.changes) {
-    throw new OrchestrationError(
-      'operation_unknown',
-      'The room start was superseded or cancelled. Check the original request before retrying.'
-    )
-  }
-}
-
-export function acceptRemotePlacement(
-  db: OrchestrationDb,
-  placement: RemotePlacementRow,
-  dispatchId: string
-): void {
-  db.db
-    .prepare(
-      `UPDATE remote_placements SET state = 'accepted', dispatch_id = ?, never_sent_at = NULL WHERE task_id = ?`
-    )
-    .run(dispatchId, placement.task_id)
-  // The relay can be our only answer. Bind the first Dispatch in the same transaction,
-  // before its mail is routed. Later attempts must not inherit this room turn.
-  const room = placementRoom(placement)
-  if (placement.state === 'reserved' && room) {
-    db.bindBotGroupWorker(dispatchId, room)
-  }
+  return earlier
 }

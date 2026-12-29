@@ -1,13 +1,13 @@
-import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
-import { canonicalHostedReviewBranchIdentity } from '../../../../shared/worktree/hosted-review/hosted-review-links'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import { getGitCurrentBranchNameStrict } from '#shared/git/refs/git-current-branch'
+import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../../../git/command-runner/git-runtime-options'
 import {
   pushTargetWithLocalBranch,
   resolveDefaultWorktreePushTarget
 } from '../../../git/remotes/worktree-push-target-ownership'
-import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
 import type { LocalGitProvider } from '../../../providers/git/local-provider'
 import {
   localGitOptionsForTarget,

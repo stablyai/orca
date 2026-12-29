@@ -4,7 +4,7 @@ import type {
   SpeechModelManifest,
   SpeechModelState,
   VoiceSettings
-} from '../../../../../shared/speech/speech-types'
+} from '#shared/speech/speech-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
@@ -21,7 +21,7 @@ import {
 } from './VoiceSpeechModelRow'
 import { VoiceDictationLanguageSetting } from './VoiceDictationLanguageSetting'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
-import { cancelSpeechModelDownload, startSpeechModelDownload } from './speech-model-download'
+import { cancelSpeechModelDownload } from './speech-model-download'
 
 type VoiceSpeechModelSectionProps = {
   voiceSettings: VoiceSettings
@@ -34,11 +34,11 @@ type VoiceSpeechModelSectionProps = {
   setUpPending: boolean
   /** The team allows only models that run on this computer. */
   cloudBlocked: boolean
-  onSetUp: () => void
+  onSetUp: (modelId: string) => void
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
   onOpenCloudSetup: (modelId: string) => void
   onRefreshModelStates: () => void
-  /** Provider rows (API keys, base URL) shown under the cloud models. */
+  /** Provider rows (API keys, base URL), shown under the cloud models or while the team blocks them. */
   cloudSettings: React.ReactNode
 }
 
@@ -66,7 +66,14 @@ export function VoiceSpeechModelSection({
   const [pendingDeleteModelIds, setPendingDeleteModelIds] = useState<ReadonlySet<string>>(
     () => new Set()
   )
-  const rows = voiceSpeechModelRows(catalog, modelStates, tab, ratingLanguage)
+  const rows = voiceSpeechModelRows(
+    catalog,
+    modelStates,
+    tab,
+    ratingLanguage,
+    voiceSettings.sttModel,
+    setUpModelId
+  )
 
   const setDeletePending = (modelId: string, pending: boolean): void =>
     setPendingDeleteModelIds((prev) => {
@@ -149,18 +156,18 @@ export function VoiceSpeechModelSection({
               setUpPending={setUpPending}
               deletePending={pendingDeleteModelIds.has(row.manifest.id)}
               onUse={(modelId) => onUpdateVoiceSettings({ sttModel: modelId })}
-              onDownload={(modelId) => startSpeechModelDownload(modelId, onRefreshModelStates)}
+              onDownload={onSetUp}
               onCancelDownload={(modelId) =>
                 cancelSpeechModelDownload(modelId, onRefreshModelStates)
               }
               onDelete={deleteModel}
               onSetUpCloud={onOpenCloudSetup}
-              onSetUp={onSetUp}
+              onSetUp={() => onSetUp(row.manifest.id)}
             />
           ))}
         </div>
       </div>
-      {tab === 'cloud' ? cloudSettings : null}
+      {tab === 'cloud' || cloudBlocked ? cloudSettings : null}
       <VoiceDictationLanguageSetting
         voiceSettings={voiceSettings}
         selectedModel={selectedModel}

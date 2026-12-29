@@ -27,6 +27,7 @@ import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
   openLarkMessageTurn,
+  type LarkTurnSlot,
   type LarkTurnUi
 } from './lark-status-cards'
 import {
@@ -34,6 +35,7 @@ import {
   deliverLarkTopicTurn,
   openOrReuseLarkContainer
 } from './lark-topic-turn'
+import { answerLarkByTyping } from './lark-typed-answer'
 
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
 
@@ -43,6 +45,7 @@ export class LarkBridge {
   private readonly patchThrottleMs: number
   private readonly turnUi: LarkTurnUi
   private readonly turns: LarkConversationTurns
+  private readonly admitting = new WeakSet<LarkTurnSlot>()
   readonly replyInThreadDisabled = new Set<string>()
   private readonly ackReactions: ConnectorAckReactions<string>
   private readonly drainer: LarkReplyDrainer
@@ -103,6 +106,7 @@ export class LarkBridge {
     this.turnUi.clearAccount()
     this.turns.clear()
     clearLarkTopicState()
+    this.deps.getRouter().promptCards.clear()
     this.ackReactions.forget()
     this.drainer.stop()
   }
@@ -135,17 +139,27 @@ export class LarkBridge {
     asLarkAsker(event, this.deps.getClient(event.appId))
 
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
-  dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
-    return this.dispatch(routed).catch(async (error: unknown) => {
-      const { appId } = routed.app
-      if (isLarkSendPermissionError(error)) {
-        this.deps.onSendOutcome?.(appId, 'missing_permission')
-      } else {
-        await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
-      }
-      await this.ackReactions.clear(appId, [routed.event.messageId])
-      throw error
-    })
+  dispatchInbound = (routed: LarkRoutedMessage): Promise<void> =>
+    this.dispatch(routed).catch((error: unknown) => this.failed(routed, error))
+
+  answeredByTyping = (routed: LarkRoutedMessage): Promise<boolean> =>
+    answerLarkByTyping({
+      routed,
+      client: this.deps.getClient(routed.app.appId),
+      seam: this.deps.seam(),
+      host: this.deps.host(),
+      router: this.deps.getRouter()
+    }).catch((error: unknown) => this.failed(routed, error))
+
+  private async failed(routed: LarkRoutedMessage, error: unknown): Promise<never> {
+    const { appId } = routed.app
+    if (isLarkSendPermissionError(error)) {
+      this.deps.onSendOutcome?.(appId, 'missing_permission')
+    } else {
+      await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
+    }
+    await this.ackReactions.clear(appId, [routed.event.messageId])
+    throw error
   }
 
   private async dispatch(routed: LarkRoutedMessage): Promise<void> {
@@ -198,6 +212,9 @@ export class LarkBridge {
       )
     const card = mentioned ? await openTurn() : undefined
     const turn = card?.deliveryIds.includes(messageId) ? card : undefined
+    if (turn) {
+      this.admitting.add(turn)
+    }
     const refused = async () => turn && this.turns.refused(turn, messageId)
     const { delivery, markAccepted } = await deliverLarkTopicTurn({
       ...this.deps,
@@ -211,10 +228,16 @@ export class LarkBridge {
       existingThread,
       timeoutMs: this.deps.topicHistoryTimeoutMs,
       now: this.now
-    }).catch(async (error: unknown) => {
-      await refused()
-      throw error
     })
+      .finally(() => {
+        if (turn) {
+          this.admitting.delete(turn)
+        }
+      })
+      .catch(async (error: unknown) => {
+        await refused()
+        throw error
+      })
     if (delivery.outcome === 'accepted') {
       markAccepted()
       noteLarkRequest(externalId, messageId)
@@ -259,7 +282,10 @@ export class LarkBridge {
       return
     }
     const { appId } = parsed
-    const apply = (run: LarkRun) => this.applyInOrder(appId, event, run)
+    // A deleted chat can unlink while the new message already has its own Working card.
+    const card = event.kind === 'unlinked' ? this.turns.joinable(externalId) : undefined
+    const keep = card && this.admitting.has(card) ? card : undefined
+    const apply = (run: LarkRun) => this.applyInOrder(appId, event, run, keep)
     if (event.kind !== 'turn-ended') {
       await this.turns.run(externalId, apply)
       return
@@ -269,7 +295,12 @@ export class LarkBridge {
     await settleLarkTurnEnd(deps, appId, event, this.now(), apply)
   }
 
-  private async applyInOrder(appId: string, event: ConversationEvent, run: LarkRun): Promise<void> {
+  private async applyInOrder(
+    appId: string,
+    event: ConversationEvent,
+    run: LarkRun,
+    keep?: LarkTurnSlot
+  ): Promise<void> {
     const { externalId } = event.conversation
     if (event.kind === 'turn-started' && !event.adopted) {
       const requests = event.answers ?? (event.deliveryId ? [event.deliveryId] : [])
@@ -294,7 +325,10 @@ export class LarkBridge {
       return
     }
     if (event.kind === 'unlinked') {
-      this.turns.unlinked(run)
+      this.turns.unlinked(run, keep)
+      if (keep) {
+        return
+      }
       await closeLarkCards(this.deps, appId, externalId, 'stopped')
       await this.ackReactions.clearConversation(appId, externalId)
     } else if (event.kind === 'activity') {

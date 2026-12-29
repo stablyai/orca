@@ -10,10 +10,10 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { callerWslFolder } from './caller-cwd-containment'
 import { readEnclosingWorkspaceCatalog } from './enclosing-workspace-catalog'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
-import type { OrchestrationPartyLocationResult } from '../../shared/orchestration/orchestration-caller-status'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { CatalogRow } from './workspace-catalog-row'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -134,8 +134,7 @@ export async function getRequiredWorktreeSelector(
 export async function getBrowserWorktreeSelector(
   flags: Map<string, string | boolean>,
   cwd: string,
-  client: RuntimeClient,
-  purpose: WorkspaceSelectionPurpose = 'worktree'
+  client: RuntimeClient
 ): Promise<string | undefined> {
   const value = getPresentStringFlag(flags, 'worktree')
   if (value === 'all') {
@@ -144,7 +143,7 @@ export async function getBrowserWorktreeSelector(
   if (value) {
     if (value === 'active' || value === 'current') {
       assertLocalCwdWorktreeSelector(value, client)
-      return await resolveCurrentWorktreeSelector(cwd, client, purpose)
+      return await resolveCurrentWorktreeSelector(cwd, client)
     }
     return await normalizeWorktreeSelectorForCaller(value, cwd, client)
   }
@@ -154,7 +153,7 @@ export async function getBrowserWorktreeSelector(
   // The folder reads fall back on their own; a worktree-list failure surfaces rather than retargeting.
   const catalog = await readEnclosingWorkspaceCatalog(client, cwd)
   const hostId = getCallerExecutionHostId()
-  const enclosing = await selectCallerEnclosingWorktree(catalog, cwd, hostId, client, purpose)
+  const enclosing = await selectCallerEnclosingWorktree(catalog, cwd, hostId, client, 'worktree')
   if (enclosing || isLaunchedByAnotherRuntime(process.env, client.userDataPath)) {
     return enclosing?.selector
   }
@@ -162,6 +161,24 @@ export async function getBrowserWorktreeSelector(
   return getCallerWorkspaceIds().length > 0
     ? selectCallerTerminalWorkspace(catalog, hostId)
     : await selectCallerChatWorkspace(catalog, hostId, client)
+}
+
+/** The caller's WSL folder when no workspace listed here contains it, as after its project moved. */
+export async function unlistedCallerWslFolder(
+  cwd: string,
+  client: RuntimeClient
+): Promise<string | undefined> {
+  const folder = callerWslFolder(cwd)
+  const listed =
+    folder &&
+    (await selectCallerEnclosingWorktree(
+      await readEnclosingWorkspaceCatalog(client, cwd),
+      cwd,
+      getCallerExecutionHostId(),
+      client,
+      'worktree'
+    ))
+  return listed ? undefined : folder
 }
 
 /** The caller's own workspace settles workspaces sharing cwd; a chat asks the host only on such a tie. */
@@ -203,7 +220,7 @@ async function readCallerChatWorkspaceId(client: RuntimeClient): Promise<string 
     return undefined
   }
   const found = await client
-    .call<OrchestrationPartyLocationResult>('orchestration.partyLocation', {
+    .call('orchestration.partyLocation', {
       address: `${ORCA_SESSION_ADDRESS_PREFIX}${sessionId}`
     })
     .catch(() => null)

@@ -3,16 +3,17 @@
  * again right before it, and the panes it pauses are exactly the ones the gate just passed. A
  * terminal opened in between refuses the move rather than being slept without its folder.
  */
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { WslMoveDriverDeps, WslMoveTerminalScope } from './wsl-move-driver-ports'
-import { refusal } from './wsl-move-driver-plan'
+import { refusal } from './wsl-move-driver-plan-export'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import { assessWslMoveTerminals } from '../quiescence/wsl-move-terminal-gate'
 import { withSleptSessionPanes } from '../terminal-state/wsl-move-slept-scrollback'
 import { pauseUnlessChatsWork } from '../quiescence/wsl-move-quiesce'
 import {
   wslMovePauseErrorReason,
+  wslMovePauseErrorWindow,
   wslMovePauseFailedReasons
 } from '../quiescence/wsl-move-pause-refusal'
 
@@ -53,7 +54,7 @@ export async function pauseWslMoveScope(
     const { slept, blockers } = await pauseUnlessChatsWork(deps.quiesce, scope.workspaceIds, () =>
       deps.gateInputs(scope)
     )
-    const { failedWorktreeIds, pauseReason } = slept
+    const { failedWorktreeIds, pauseReason, missingWorkspaceReason } = slept
     if (blockers.length > 0) {
       return refusal('wsl_move_terminals_blocked', { blockers })
     }
@@ -62,7 +63,8 @@ export async function pauseWslMoveScope(
       ? refusal('wsl_move_pause_failed', {
           detail: 'sleep-failed',
           reasons: wslMovePauseFailedReasons(failedWorktreeIds),
-          ...(pauseReason ? { pauseReason } : {})
+          ...(pauseReason ? { pauseReason } : {}),
+          ...(missingWorkspaceReason ? { missingWorkspaceReason } : {})
         })
       : {
           panes: withSleptSessionPanes(
@@ -72,9 +74,11 @@ export async function pauseWslMoveScope(
         }
   } catch (error) {
     const detail = errorMessage(error)
+    const windowTitle = wslMovePauseErrorWindow(error)
     return refusal('wsl_move_pause_failed', {
       detail,
-      pauseReason: wslMovePauseErrorReason(detail)
+      pauseReason: wslMovePauseErrorReason(detail),
+      ...(windowTitle ? { windowTitle } : {})
     })
   }
 }

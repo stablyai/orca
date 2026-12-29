@@ -19,38 +19,59 @@ import type { CodexActiveJournalItem } from '../journal/codex-structured-journal
 /** Prefer streamed text so unfinished rows retain partial output. */
 function codexActiveItemBody(
   active: CodexActiveJournalItem,
-  streams: Pick<CodexStructuredItemStreams, 'snapshot'>
+  streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): AgentJournalItemBody | null {
   const streamed = streams.snapshot(active.threadId, active.item.id)
-  return (
-    streamed
+  // A reply can carry its words on its start, with no pieces after it.
+  const { body } =
+    streamed && (active.item.type !== 'agentMessage' || streamed.text.trim())
       ? codexStreamingJournalItem(active.item, streamed.text)
       : codexJournalItem(active.item, active.helperName)
-  ).body
+  const held = streams.heldOutput(active.threadId, active.item.id)
+  return held && body?.kind === 'tool-call' ? { ...body, output: held } : body
 }
 
-/** Empty reasoning completions still close the row built from streamed text. */
+/** A blank reasoning or reply completion still closes the row its streamed or first text built. */
 export function codexCompletedItem(
   completed: CodexJournalItem,
-  active: CodexActiveJournalItem | undefined,
-  streams: Pick<CodexStructuredItemStreams, 'snapshot'>
+  open: CodexActiveJournalItem | undefined,
+  streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): CodexJournalItem {
-  if (completed.body || !active || active.item.type !== 'reasoning') {
+  if (codexBodyHasWords(completed.body)) {
     return completed
   }
-  return { body: codexActiveItemBody(active, streams), handled: true }
+  const body =
+    open?.item.type === 'reasoning' || open?.item.type === 'agentMessage'
+      ? codexActiveItemBody(open, streams)
+      : null
+  return { ...completed, body: codexBodyHasWords(body) ? body : null }
+}
+
+/** A blank message has none, and would replace the words its row already shows. */
+export function codexBodyHasWords(body: AgentJournalItemBody | null): boolean {
+  return (
+    body !== null &&
+    (body.kind !== 'message' ||
+      body.role === 'user' ||
+      body.blocks.some((block) => block.type !== 'text' || block.text.trim() !== ''))
+  )
 }
 
 export function withCodexItemLifecycle(
   item: CodexJournalItem,
-  state: JournalReasoningLifecycle
+  state: JournalReasoningLifecycle,
+  /** When the agent was seen to finish the item; absent while it runs and for history. */
+  endedAt?: number
 ): CodexJournalItem {
+  if (endedAt !== undefined && item.body?.kind === 'message' && item.body.role === 'assistant') {
+    return { ...item, body: { ...item.body, ...endedJournalReasoning(endedAt) } }
+  }
   return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
 }
 
 export function interruptedCodexItemBody(
   active: CodexActiveJournalItem,
-  streams: Pick<CodexStructuredItemStreams, 'snapshot'>,
+  streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>,
   end: { at?: number; call?: AgentJournalRunningCallEnd } = {}
 ): AgentJournalItemBody | null {
   // Codex never completes an image generation the turn abandoned, so its started status is stale.

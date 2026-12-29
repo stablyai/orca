@@ -12,6 +12,8 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileAgentChildRowText } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
 import { MobileNativeChatChecklist } from '../tasks/MobileNativeChatTaskList'
+import { MobileNativeChatWorkflowRows } from './MobileNativeChatWorkflowRows'
+import { ElapsedTime, SheetClock } from './mobile-native-chat-running-sheet-clock'
 import { BackgroundTaskKindIcon } from '../tasks/BackgroundTaskKindIcon'
 import { mobileBackgroundTaskSay } from '../tasks/mobile-background-task-copy'
 import { backgroundTaskRowStopId } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
@@ -22,6 +24,7 @@ import {
   liveRailWorkerName
 } from './mobile-native-chat-live-rail-copy'
 import {
+  liveRailOnlyFinished,
   liveRailPlanDone,
   liveRailWorkerFailed,
   type LiveRailTask,
@@ -59,8 +62,6 @@ type Props = {
 
 // BottomDrawer owns the content lifetime, including the close animation.
 const SheetContext = createContext<SheetContent | null>(null)
-// Roster updates can replace every worker without changing either clock.
-const SheetClock = createContext({ now: 0, hostNow: 0 })
 
 function useRunningSheet(): SheetContent {
   const sheet = useContext(SheetContext)
@@ -70,7 +71,7 @@ function useRunningSheet(): SheetContent {
   return sheet
 }
 
-/** Everything still running, in one sheet: the plan, each background task and each worker, every
+/** Everything running or just finished, in one sheet: the plan, each background task and each worker, every
  *  one with its time. Tasks stop here; a worker opens, and stops from its own chat on the desktop. */
 export function MobileNativeChatRunningSheet(props: Props): React.JSX.Element {
   const { now, hostNow } = props
@@ -123,9 +124,17 @@ function RunningSheetContent(): React.JSX.Element {
     <WorkerRow key={worker.id} worker={worker} settled={settled} onOpenWorker={onOpenWorker} />
   )
   const plan = work.plan
+  const onlyFinished = liveRailOnlyFinished(work)
   return (
     <>
-      <SheetHeader title={t('chat.liveRail.title', 'Running now')} onClose={onClose} />
+      <SheetHeader
+        title={
+          onlyFinished
+            ? t('chat.liveRail.endedTitle', 'Finished')
+            : t('chat.liveRail.title', 'Running now')
+        }
+        onClose={onClose}
+      />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {failed.length ? (
           <>
@@ -152,10 +161,30 @@ function RunningSheetContent(): React.JSX.Element {
             </ListGroup>
           </>
         ) : null}
-        {work.tasks.length || work.unlisted ? (
+        {work.workflows.length ? (
           <>
             <SectionHeader
               first={!failed.length && !plan?.tasks.length}
+              title={t('chat.liveRail.workflowsSection', 'Workflows')}
+            />
+            <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
+              {work.workflows.map((workflow) => (
+                <MobileNativeChatWorkflowRows
+                  key={workflow.id}
+                  workflow={workflow}
+                  stopping={Boolean(
+                    workflow.task?.stopId && stoppingTasks.has(workflow.task.stopId)
+                  )}
+                  onStop={onStopTask}
+                />
+              ))}
+            </ListGroup>
+          </>
+        ) : null}
+        {work.tasks.length || work.unlisted ? (
+          <>
+            <SectionHeader
+              first={!failed.length && !plan?.tasks.length && !work.workflows.length}
               title={t('chat.liveRail.tasksSection', 'In the background')}
             />
             {work.tasks.length ? (
@@ -174,6 +203,16 @@ function RunningSheetContent(): React.JSX.Element {
             </ListGroup>
           </>
         ) : null}
+        {work.finished.length ? (
+          <>
+            {onlyFinished && !work.workflows.length ? null : (
+              <SectionHeader title={t('chat.liveRail.endedTitle', 'Finished')} />
+            )}
+            <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
+              {work.finished.flatMap((task) => taskRow(task, 0))}
+            </ListGroup>
+          </>
+        ) : null}
         {offersStopAll ? (
           <MobilePendingButton
             label={t('chat.liveRail.stopAll', 'Stop all')}
@@ -187,11 +226,6 @@ function RunningSheetContent(): React.JSX.Element {
       </ScrollView>
     </>
   )
-}
-
-function ElapsedTime({ startedAt, host = false }: { startedAt: number; host?: boolean }) {
-  const { now, hostNow } = useContext(SheetClock)
-  return liveRailClock((host ? hostNow : now) - startedAt)
 }
 
 function TaskRow({
@@ -325,7 +359,12 @@ function Row({
       ) : (
         words
       )}
-      <Text style={styles.time} importantForAccessibility="no" accessibilityElementsHidden>
+      <Text
+        style={styles.time}
+        numberOfLines={1}
+        importantForAccessibility="no"
+        accessibilityElementsHidden
+      >
         {time ?? ''}
       </Text>
       <View style={styles.button}>{button}</View>
@@ -353,8 +392,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   detail: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
   amber: { color: colors.statusAmberText },
   red: { color: colors.statusRed },
+  // A floor, not a width: a clock past an hour, or larger text, takes what it needs on one line.
   time: {
-    width: TIME_WIDTH,
+    minWidth: TIME_WIDTH,
+    flexShrink: 0,
     textAlign: 'right',
     color: colors.textMuted,
     fontSize: 14,

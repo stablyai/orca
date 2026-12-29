@@ -1,10 +1,7 @@
 import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { removeManagedOrcadEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import {
-  listEnvironments,
-  removeEnvironment
-} from '../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getOrcadSshDeployment } from '../../shared/remote-runtime/host-catalog/runtime-environments'
+import { removeEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-store'
+import { listVmRuntimeEnvironments } from './vm-runtime-environments'
 
 /** Remove destroyed VM servers so managed tunnels stop reconnecting. */
 export async function releaseEphemeralVmRuntimeEnvironments(
@@ -14,14 +11,7 @@ export async function releaseEphemeralVmRuntimeEnvironments(
   retireRemovedEnvironment: (environmentId: string) => void,
   expectedPairingRevision?: number
 ): Promise<void> {
-  // Relay-era conversions may have recorded only the SSH target, not the server ID.
-  const environments = (await listEnvironments(userDataPath)).filter(
-    (entry) =>
-      entry.id === runtime.runtimeEnvironmentId ||
-      (runtime.sshTargetId !== undefined &&
-        getOrcadSshDeployment(entry)?.sshTargetId === runtime.sshTargetId)
-  )
-  for (const environment of environments) {
+  for (const environment of await listVmRuntimeEnvironments(userDataPath, runtime)) {
     const revision = environment.pairingRevision ?? environment.createdAt
     const pinned =
       environment.id === runtime.runtimeEnvironmentId ? expectedPairingRevision : undefined

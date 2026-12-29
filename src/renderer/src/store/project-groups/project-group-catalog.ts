@@ -47,7 +47,7 @@ export async function fetchProjectGroupCatalogForTarget(
     target.kind === 'local'
       ? await window.api.projectGroups.list()
       : (
-          await callRuntimeRpc<{ groups: ProjectGroup[] }>(target, 'projectGroup.list', undefined, {
+          await callRuntimeRpc(target, 'projectGroup.list', undefined, {
             timeoutMs: 15_000,
             reuseRecentCompatibilityFailure: true
           })

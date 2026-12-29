@@ -61,6 +61,7 @@ export type LayoutCommand =
       leafId: string
       direction: TerminalPaneSplitDirection
       ratio?: number
+      equalize?: boolean
       /** The new pane's id, when the runtime minted it before applying. */
       newLeafId?: string
     })
@@ -70,6 +71,7 @@ export type LayoutCommand =
       leafId: string
       /** A user split-pane close refuses the last pane; that requires tab-close intent. */
       userPaneClose?: true
+      equalize?: boolean
     })
   | (On & {
       type: 'closeTabs'
@@ -178,11 +180,16 @@ export type LayoutCommand =
     })
   | (On & {
       type: 'moveTabToWorkspace'
-      /** The workspace that owns the tabs' file, as the window resolved it; same partition. */
+      /** The workspace that owns the tabs' file, or that a person dropped the tab on; same partition. */
       toWorkspace: string
       /** Rekey tabs that name the old owner and retarget nonplain views to the new file owner, preserving join order. */
-      tabs: { tabId: string; newTabId: string; newEntityId: string; view?: LayoutEditorView }[]
-      groupId: string
+      tabs: WorkspaceTabMove[]
+      /** Absent: the target's group in use, as main knows it. */
+      groupId?: string
+      /** Right after this tab (null: first) when it is in the group; else at its end. */
+      afterTabId?: string | null
+      /** Into a new group on this side of `groupId`. */
+      splitSide?: GroupSide
       /** The moved edit-mode file's record in its new workspace. */
       file?: LayoutModel.LayoutEditorFile
     })
@@ -247,6 +254,16 @@ export type DefaultTerminalTab = {
   title?: string
   color?: string
   creation?: Partial<LayoutModel.LayoutTerminalCreation>
+}
+
+/** Terminals, chats and browser tabs keep their ids; editor tabs take the ids of their new owner. */
+export type WorkspaceTabMove = {
+  tabId: string
+  newTabId: string
+  newEntityId: string
+  view?: LayoutEditorView
+  /** The folder a terminal ran in before the move, which a restart starts it in again. */
+  startupCwd?: string
 }
 
 export type CommandOf<T extends LayoutCommand['type']> = Extract<LayoutCommand, { type: T }>
@@ -327,6 +344,10 @@ export type LayoutRefusalCode =
   | 'page_exists'
   /** A generated title without `replaceExisting` for a tab that has one: main keeps the first. */
   | 'generated_title_kept'
+  /** The tab shows its workspace's own state (a diff, a commit graph, a bot's Home), so it stays. */
+  | 'tab_stays'
+  /** The tab's terminal is starting, restarting or asleep, or its page belongs to another computer. */
+  | 'tab_busy'
 
 export type LayoutCommandResult = {
   tabId?: string
@@ -336,6 +357,7 @@ export type LayoutCommandResult = {
   pageId?: string
   /** A window's drag-out: the terminal the moved pane shows, null when unbound. */
   ptyId?: string | null
+  keptOldAccount?: true
   tabClosed?: boolean
   alreadyClosed?: boolean
   closed?: string[]
@@ -360,10 +382,17 @@ export type LayoutApplyOutcome =
 /** Refuse foreign ownership/partition moves and paused WSL moves; older windows log pauses as refusals.
  * Optional frameSeq identifies the stream position holding the effect; older hosts omit it. */
 export type LayoutApplyReply = (
-  | LayoutApplyOutcome
+  | Extract<LayoutApplyOutcome, { ok: true }>
   | {
       ok: false
-      code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' | 'window_not_owned'
+      code:
+        | LayoutRefusalCode
+        | 'host_not_owned'
+        | 'other_partition'
+        | 'wsl_move_in_progress'
+        | 'window_not_owned'
+        | 'codex_windows_shared_history_restart_unavailable'
+        | 'codex_windows_shared_history_restart_unavailable:kept'
     }
 ) & { frameSeq?: number }
 

@@ -87,11 +87,6 @@ function useClientAppVersion(enabled: boolean): string | null {
   return cachedClientAppVersion ?? version
 }
 
-export function resetClientAppVersionForTests(): void {
-  cachedClientAppVersion = null
-  clientAppVersionPromise = null
-}
-
 type NativeChatHarnessSwitcherPopoverProps = {
   harnessSwitch: NativeChatHarnessSwitchControl
   model: SessionOptionDescriptor
@@ -298,10 +293,10 @@ function HarnessSwitcherBody({
     const writes = liveHarnessPick(picked, live, entry, modelPicked)
     const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
     const switched = harnessSwitch.switchTo(agent)
-    // Nothing staged: apply now so the picker never shows a gap; the host clear still runs.
-    if (harnessSwitch.targetSelection && !harnessSwitch.pickedTargetSelection) {
+    // Nothing staged: apply now, even before the chat can switch agents; the host clear still runs.
+    if (!harnessSwitch.pickedTargetSelection && !harnessSwitch.clearingPick) {
       apply()
-      lastSwitch.current = switched
+      lastSwitch.current = Promise.resolve(true)
       return
     }
     // Applied once the pick is saved, so a refused one changes nothing.
@@ -323,6 +318,7 @@ function HarnessSwitcherBody({
       optionWriteInFlight={writing}
       selectAgentOnTab
       browseOnTab
+      flatModelList
       variant="switcher"
       inPopover
       effortDefault={false}

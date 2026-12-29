@@ -18,7 +18,7 @@ export async function assertTerminalAgentSendable(
     options.assertWritable()
     let agentStatus
     try {
-      agentStatus = await options.runtime.getTerminalAgentStatus(options.handle)
+      agentStatus = await options.runtime.parts.agents.getTerminalAgentStatus(options.handle)
     } catch (error) {
       if (isTerminalAgentStatusNotWritable(error)) {
         throw new Error('terminal_guard_not_writable')
@@ -30,7 +30,9 @@ export async function assertTerminalAgentSendable(
       if (agentStatus.status === 'permission') {
         throw new Error('terminal_guard_permission')
       }
-      if (await options.runtime.hookSilentSendGuard.isApprovalUnseen(options.handle)) {
+      if (
+        await options.runtime.parts.launches.hookSilentSendGuard.isApprovalUnseen(options.handle)
+      ) {
         throw new Error('terminal_guard_approval_unseen')
       }
       return

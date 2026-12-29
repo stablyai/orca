@@ -19,8 +19,9 @@ export type DocLinkMenuRow =
   | { kind: 'document'; document: MarkdownDocument }
   | { kind: 'action'; id: string; label: string; run: (editor: Editor) => void }
 
-// Require block start, whitespace or an opening parenthesis before triggers; exclude nested brackets, label separators and newlines.
-const DOC_LINK_TRIGGER_REGEX = /(^|[\s(])\[\[([^[\]|\r\n]*)$/
+// Needs block start, whitespace, `(` or CJK (unspaced) before; stops at brackets, `|` and newlines.
+const DOC_LINK_TRIGGER_REGEX =
+  /(^|[\s(\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—])\[\[([^[\]|\r\n]*)$/u
 
 /** Insert the atom directly for one undo step without a transient preview-decoration flicker. */
 export function runDocLinkCommand(

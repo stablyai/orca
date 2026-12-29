@@ -3,14 +3,15 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { getStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { QuickLaunchAgentMenuItems } from '@/components/agent/launch-menu/AgentMenuItems'
-import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import {
   activeAgentNotesSendFailureMessage,
   type ActiveAgentNotesSendResult
@@ -23,6 +24,7 @@ import {
 import { agentKindForAgentType } from '@/lib/agent-status/aggregation/worktree-agent-status'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { track } from '@/diagnostics/telemetry/telemetry'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
@@ -66,6 +68,7 @@ export function ReviewNotesSendMenuContent({
   onUnconfirmed?: (toastId?: string | number) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const memberReason = useWorkspaceMemberReason(worktreeId)
   const hasPrompt = prompt.trim().length > 0
 
   const viewActive = useAppStateViewActive()
@@ -185,23 +188,27 @@ export function ReviewNotesSendMenuContent({
         now={now}
         onSend={sendToAgentTarget}
       />
-      <DropdownMenuSeparator />
-      <DropdownMenuLabel>
-        {t('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
-      </DropdownMenuLabel>
-      <QuickLaunchAgentMenuItems
-        worktreeId={worktreeId}
-        groupId={groupId}
-        onFocusTerminal={focusTerminalTabSurface}
-        prompt={prompt}
-        promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
-        launchSource={launchSource}
-        canSendPrompt={canSendPrompt}
-        onPromptDelivered={onPromptDelivered}
-        onPromptDeliveryUnconfirmed={onUnconfirmed}
-        onPromptHandedOff={onPromptHandedOff}
-        disabled={!hasPrompt}
-      />
+      {memberReason ? null : (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>
+            {t('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
+          </DropdownMenuLabel>
+          <QuickLaunchAgentMenuItems
+            worktreeId={worktreeId}
+            groupId={groupId}
+            onFocusTerminal={focusTerminalTabSurface}
+            prompt={prompt}
+            promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
+            launchSource={launchSource}
+            canSendPrompt={canSendPrompt}
+            onPromptDelivered={onPromptDelivered}
+            onPromptDeliveryUnconfirmed={onUnconfirmed}
+            onPromptHandedOff={onPromptHandedOff}
+            disabled={!hasPrompt}
+          />
+        </>
+      )}
     </>
   )
 }

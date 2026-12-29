@@ -1,4 +1,4 @@
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectRowSheetModel } from './project-row-sheet-model'
 import { SHOW_MOBILE_PROJECT_METADATA_EDITORS } from '../task-list/mobile-tasks-options'
 import { projectRowType } from '../item-detail/mobile-tasks-item-mapping'
 import { View, Text, ActivityIndicator, Pressable } from 'react-native'
@@ -8,7 +8,7 @@ import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 
-export function renderMobileTasksProjectLabelsEditor(model: ConnectionPresentationModel) {
+export function renderMobileTasksProjectLabelsEditor(model: ProjectRowSheetModel) {
   const {
     colors,
     styles,
@@ -94,7 +94,7 @@ export function renderMobileTasksProjectLabelsEditor(model: ConnectionPresentati
   ) : null
 }
 
-export function renderMobileTasksProjectAssigneesEditor(model: ConnectionPresentationModel) {
+export function renderMobileTasksProjectAssigneesEditor(model: ProjectRowSheetModel) {
   const {
     colors,
     styles,
@@ -190,7 +190,7 @@ export function renderMobileTasksProjectAssigneesEditor(model: ConnectionPresent
   ) : null
 }
 
-export function renderMobileTasksProjectIssueMetadata(model: ConnectionPresentationModel) {
+export function renderMobileTasksProjectIssueMetadata(model: ProjectRowSheetModel) {
   const {
     styles,
     t,
@@ -206,6 +206,9 @@ export function renderMobileTasksProjectIssueMetadata(model: ConnectionPresentat
   if (!projectRowItem) {
     return null
   }
+  // Board rows carry the text of draft issues only; null means it has not been read.
+  const loadedBody = projectRowDetail?.provider === 'github' ? projectRowDetail.body : null
+  const shownBody = projectRowType(projectRowItem) ? loadedBody : projectBodyDraft
   return SHOW_MOBILE_PROJECT_METADATA_EDITORS && projectRowType(projectRowItem) ? (
     <>
       <View style={styles.detailSection}>
@@ -271,16 +274,18 @@ export function renderMobileTasksProjectIssueMetadata(model: ConnectionPresentat
         </Text>
         <Text style={styles.detailLine}>{projectRowItem.content.title}</Text>
       </View>
-      <View style={styles.detailSection}>
-        <Text style={styles.detailSectionTitle}>
-          {t('tasks.projectMetadataEditors.description', 'Description')}
-        </Text>
-        <MobileMarkdown
-          content={projectBodyDraft}
-          autoLoadRemoteImages
-          fallback={t('tasks.projectMetadataEditors.noDescription', 'No description.')}
-        />
-      </View>
+      {shownBody === null ? null : (
+        <View style={styles.detailSection}>
+          <Text style={styles.detailSectionTitle}>
+            {t('tasks.projectMetadataEditors.description', 'Description')}
+          </Text>
+          <MobileMarkdown
+            content={shownBody}
+            autoLoadRemoteImages
+            fallback={t('tasks.projectMetadataEditors.noDescription', 'No description.')}
+          />
+        </View>
+      )}
     </>
   )
 }

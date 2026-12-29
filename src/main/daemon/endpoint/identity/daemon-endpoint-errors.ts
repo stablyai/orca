@@ -1,33 +1,24 @@
-import { DAEMON_ENDPOINT_LOST_MESSAGE } from '../publication/daemon-endpoint-ownership'
 import {
-  DaemonConnectionLostError,
-  DAEMON_UNAVAILABLE_RECONNECT_MESSAGE
-} from '../../protocol/daemon-errors'
+  DaemonConnectTimeoutError,
+  readDaemonConnectionErrorCode
+} from '../../protocol/daemon-connection-error'
+import { DaemonConnectionLostError, isDaemonEndpointGoneError } from '../../protocol/daemon-errors'
 
 /** Match the server's unknown-request reply; transient errors do not prove a missing capability. */
 export function isUnknownRequestTypeError(err: unknown): boolean {
   return err instanceof Error && err.message.includes('Unknown request type')
 }
 
-// Require connect errors to exclude missing token files; hello timeouts also permit respawn.
+/** Whether to start a new daemon and retry the request there. */
 export function isDaemonGoneError(err: unknown): boolean {
-  if (!(err instanceof Error)) {
-    return false
-  }
-  if (err instanceof DaemonConnectionLostError) {
-    return true
-  }
-  const errno = err as NodeJS.ErrnoException
-  if ((errno.code === 'ENOENT' || errno.code === 'ECONNREFUSED') && errno.syscall === 'connect') {
-    return true
-  }
-  const msg = err.message
+  const code = readDaemonConnectionErrorCode(err)
   return (
-    msg === 'Connection lost' ||
-    msg === 'Not connected' ||
-    msg === 'Hello response timed out' ||
-    msg === DAEMON_UNAVAILABLE_RECONNECT_MESSAGE ||
-    msg === DAEMON_ENDPOINT_LOST_MESSAGE
+    err instanceof DaemonConnectionLostError ||
+    err instanceof DaemonConnectTimeoutError ||
+    (err instanceof Error && isDaemonEndpointGoneError(err)) ||
+    code === 'hello_timeout' ||
+    code === 'daemon_unavailable' ||
+    code === 'endpoint_lost'
   )
 }
 

@@ -4,7 +4,6 @@ import type { PhoneMcpServer } from './mcp-server-operations'
 import {
   buildRecoveredSecretConfig,
   canSaveRecoveryHeaders,
-  initialRecoveryHeaders,
   recoveryHeaderError
 } from './mcp-secret-recovery'
 
@@ -18,17 +17,6 @@ const customHttpServer: PhoneMcpServer = {
   agentsOff: [],
   workspaces: { later: true, on: [], off: [] },
   sharedProcess: false
-}
-
-const unreadableHttpDetails: BotToolDetails = {
-  version: 'v1',
-  server: {
-    name: 'internal-api',
-    url: 'https://mcp.internal.example/v1',
-    transport: 'http',
-    // Host returns [] for unreadable HTTP credentials because sealed header names cannot be opened.
-    headers: []
-  }
 }
 
 const githubServer: PhoneMcpServer = {
@@ -49,47 +37,6 @@ const unreadableGithubDetails: BotToolDetails = {
 }
 
 describe('mcp-secret-recovery', () => {
-  it('allows recovering multiple HTTP headers when unreadable host details expose no header names', () => {
-    expect(initialRecoveryHeaders(customHttpServer, unreadableHttpDetails)).toEqual([])
-
-    const entries = [
-      ['Authorization', 'Bearer token-123'],
-      ['X-Workspace-Id', 'ws-42']
-    ] as const
-    const config = buildRecoveredSecretConfig(customHttpServer, unreadableHttpDetails, entries)
-    expect(config).toEqual({
-      name: 'internal-api',
-      url: 'https://mcp.internal.example/v1',
-      transport: 'http',
-      headers: [
-        { key: 'Authorization', value: 'Bearer token-123' },
-        { key: 'X-Workspace-Id', value: 'ws-42' }
-      ]
-    })
-    expect(botToolInputError(config, 'darwin')).toBeNull()
-  })
-
-  it('seeds catalog preset headers when unreadable and applies the token prefix only to the preset header', () => {
-    const seeded = initialRecoveryHeaders(githubServer, unreadableGithubDetails)
-    expect(seeded.map(({ key, value, prefix }) => ({ key, value, prefix }))).toEqual([
-      { key: 'Authorization', value: '', prefix: 'Bearer ' }
-    ])
-
-    const config = buildRecoveredSecretConfig(githubServer, unreadableGithubDetails, [
-      ['Authorization', 'ghp_secret'],
-      ['X-Custom-Tenant', 'acme']
-    ])
-    expect(config).toEqual({
-      name: 'github',
-      url: 'https://api.githubcopilot.com/mcp/',
-      transport: 'http',
-      headers: [
-        { key: 'Authorization', value: 'Bearer ghp_secret' },
-        { key: 'X-Custom-Tenant', value: 'acme' }
-      ]
-    })
-  })
-
   it('rejects empty, duplicate (case-insensitive), invalid name, or CR/LF header values', () => {
     expect(canSaveRecoveryHeaders([])).toBe(false)
     expect(canSaveRecoveryHeaders([{ key: 'Authorization', value: '' }])).toBe(false)

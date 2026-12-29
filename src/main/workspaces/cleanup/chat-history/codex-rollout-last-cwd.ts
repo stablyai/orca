@@ -9,14 +9,11 @@ import {
   readLastRecordedCwd,
   type IdleInGoneFolderVerdict
 } from './transcript-last-cwd'
+import { isRecord } from '#shared/validation/record'
 
 // Archived rollouts measured up to 32 MB unpacked; a larger one is kept rather than held in memory.
 const MAX_UNPACKED_BYTES = 64 * 1024 * 1024
 const NEWLINE = 0x0a
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 /** Codex nests the cwd in `payload`: `session_meta` holds the start folder, `turn_context` each turn's. */
 function codexRecordCwd(line: Buffer): string | null {
@@ -26,9 +23,9 @@ function codexRecordCwd(line: Buffer): string | null {
   try {
     const record: unknown = JSON.parse(line.toString('utf8'))
     if (
-      !isObject(record) ||
+      !isRecord(record) ||
       (record.type !== 'session_meta' && record.type !== 'turn_context') ||
-      !isObject(record.payload)
+      !isRecord(record.payload)
     ) {
       return null
     }

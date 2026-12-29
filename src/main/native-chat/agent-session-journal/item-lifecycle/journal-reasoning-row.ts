@@ -1,19 +1,20 @@
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 export type JournalReasoningLifecycle = Pick<AgentJournalMessageItem, 'state' | 'completedAt'>
 
 export function journalReasoningBody(
   text: string | null,
-  lifecycle: JournalReasoningLifecycle = {}
+  lifecycle: JournalReasoningLifecycle = {},
+  presentation?: string
 ): AgentJournalMessageItem | null {
   return text?.trim()
     ? {
         kind: 'message',
         role: 'reasoning',
-        blocks: [{ type: 'text', text }],
+        blocks: [{ type: 'text', text, ...(presentation ? { presentation } : {}) }],
         ...lifecycle
       }
     : null

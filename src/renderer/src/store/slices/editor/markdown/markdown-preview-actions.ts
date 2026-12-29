@@ -15,6 +15,7 @@ import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
 import {
   afterPendingEntityTabs,
+  afterPendingGroupOpens,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
@@ -36,7 +37,7 @@ export function createMarkdownPreviewActions(
   | 'pinFile'
 > {
   return {
-    openNewMarkdownInActiveWorkspace: async (groupId) => {
+    openNewMarkdownInActiveWorkspace: async (groupId, options) => {
       const created = await createUntitledFileInActiveWorkspace(
         get,
         groupId,
@@ -54,14 +55,17 @@ export function createMarkdownPreviewActions(
             context.expectedSshConnectionGeneration,
             context.expectedSshTargetId,
             context.expectedExecutionHostId,
-            context.assertOperationCurrent
+            context.assertOperationCurrent,
+            options?.isCurrentRequest
           )
         },
-        'Failed to create untitled markdown file.'
+        'Failed to create untitled markdown file.',
+        options?.isCurrentRequest
       )
       if (created) {
         get().recordFeatureInteraction('markdown-file-created')
       }
+      return created
     },
     openMarkdownPreview: (file, options) => {
       const initialState = get()
@@ -222,6 +226,12 @@ export function createMarkdownPreviewActions(
       if (linkIntent && targetGroupId) {
         // Like an editor link open: created and reused views land identically, with focus on them.
         get().focusGroup?.(placementWorkspaceId, targetGroupId)
+      }
+      if (placement?.kind === 'split' && targetGroupId) {
+        // Why: main may answer with a tab another window shows, which never fills the split.
+        afterPendingGroupOpens(targetGroupId, () =>
+          get().closeEmptyGroup(placementWorkspaceId, targetGroupId)
+        )
       }
       return true
     },
