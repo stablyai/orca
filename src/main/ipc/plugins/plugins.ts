@@ -237,15 +237,24 @@ export function registerPluginHandlers(
     return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args, startBy)
   })
 
-  const revealSenders = new WeakSet<Electron.WebContents>()
-  ipc.handle('plugins:chatLink', async (event, args: unknown) => {
-    const { sender } = event
-    if (!revealSenders.has(sender)) {
-      revealSenders.add(sender)
-      addFanoutListeners(sender, ['did-navigate', 'render-process-gone', 'destroyed'], () =>
+  // Per window, its current document: aborted when a reload or crash replaces it.
+  const chatDocuments = new WeakMap<Electron.WebContents, AbortController>()
+  const chatDocumentOf = (sender: Electron.WebContents): AbortSignal => {
+    let current = chatDocuments.get(sender)
+    if (!current) {
+      current = new AbortController()
+      chatDocuments.set(sender, current)
+      addFanoutListeners(sender, ['did-navigate', 'render-process-gone', 'destroyed'], () => {
+        chatDocuments.get(sender)?.abort()
+        chatDocuments.set(sender, new AbortController())
         pluginService.panelBridge.dropReveals(rendererPanelOwner(sender.id))
-      )
+      })
     }
+    return current.signal
+  }
+  ipc.handle('plugins:chatLink', async (event, args: unknown) => {
+    // Why before any await: a reload from here on makes this click stale.
+    const documentGone = chatDocumentOf(event.sender)
     await pluginService.whenReady()
     const parsed = chatLinkArgsSchema.parse(args)
     const { requestPluginChatLink } =
@@ -263,7 +272,8 @@ export function registerPluginHandlers(
         log: (key) => (line) => pluginService.captureLog(key)('warn', line)
       },
       parsed.pluginKey,
-      parsed.request
+      parsed.request,
+      documentGone
     )
   })
 

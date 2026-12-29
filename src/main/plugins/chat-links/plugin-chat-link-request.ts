@@ -13,7 +13,11 @@ import { normalizePluginErrorCode } from '#shared/plugins/frames/plugin-protocol
 import { measureStructuredCloneMessage } from '#shared/plugins/frames/plugin-panel-message-budget'
 import { PLUGIN_PANEL_POST_MAX_BYTES } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
-import { pluginRevealRevision, type PluginPanelRevealTarget } from '../panels/plugin-panel-reveals'
+import {
+  pluginRevealRevision,
+  type PluginPanelRevealRefusal,
+  type PluginPanelRevealTarget
+} from '../panels/plugin-panel-reveals'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 
@@ -34,7 +38,7 @@ export type PluginChatLinkRequestDeps = {
   reveal: (
     target: Omit<PluginPanelRevealTarget, 'ownerKey'>,
     payload: unknown
-  ) => Promise<string | null>
+  ) => Promise<PluginPanelRevealRefusal | null>
   log: (pluginKey: string) => (line: string) => void
 }
 
@@ -152,11 +156,13 @@ export async function requestPluginChatLink(
       throw new PluginHostCallError('action_failed', `no panel ${panelId} to open`)
     }
     if (reveal !== undefined) {
-      const target = { pluginKey, panelId, revision: pluginRevealRevision(plugin) }
+      const revision = pluginRevealRevision(plugin)
+      const target = { pluginKey, panelId, revision, document: signal }
       const refusal = await deps.reveal(target, reveal)
       // Why fail: opening the panel without the entry would look like the click worked.
       if (refusal) {
-        throw new PluginHostCallError('rate_limited', `panel ${panelId} not opened: ${refusal}`)
+        const message = `panel ${panelId} not opened: ${refusal.reason}`
+        throw new PluginHostCallError(refusal.code, message)
       }
     }
     // Why without the reveal: it is for the panel; the chat only needs to know which panel opens.

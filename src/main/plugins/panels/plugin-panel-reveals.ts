@@ -19,6 +19,13 @@ export type PluginPanelRevealTarget = {
   pluginKey: string
   panelId: string
   revision: string
+  /** Aborted once the clicking window's document is gone: the next one must not get its entry. */
+  document?: AbortSignal
+}
+
+export type PluginPanelRevealRefusal = {
+  code: 'cancelled' | 'rate_limited' | 'too_large'
+  reason: string
 }
 
 /**

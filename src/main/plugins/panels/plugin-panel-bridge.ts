@@ -32,6 +32,7 @@ import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-p
 import {
   PluginPanelReveals,
   pluginRevealRevision,
+  type PluginPanelRevealRefusal,
   type PluginPanelRevealTarget
 } from './plugin-panel-reveals'
 import { panelRefusalReason } from './plugin-panel-refusal-reason'
@@ -223,11 +224,15 @@ export class PluginPanelBridge {
    * Spends the plugin's `orca.panels.post` budget, so it is held to the same size and rate.
    * Returns why it was refused, or null.
    */
-  reveal(target: PluginPanelRevealTarget, payload: unknown): string | null {
+  reveal(target: PluginPanelRevealTarget, payload: unknown): PluginPanelRevealRefusal | null {
+    // Why here: the window can reload while the worker answers or this bridge loads.
+    if (target.document?.aborted) {
+      return { code: 'cancelled', reason: 'the window reloaded' }
+    }
     const refusal = this.admitPost(target.pluginKey, payload ?? null)
     if (refusal) {
       this.deps.log(target.pluginKey)(
-        `chat link reveal for panel ${target.panelId} dropped: ${refusal}`
+        `chat link reveal for panel ${target.panelId} dropped: ${refusal.reason}`
       )
       return refusal
     }
@@ -243,7 +248,7 @@ export class PluginPanelBridge {
   onWorkerPost(pluginKey: string, post: PluginWorkerPanelPost): void {
     const refusal = this.admitPost(pluginKey, post.payload ?? null)
     if (refusal) {
-      this.deps.log(pluginKey)(`orca.panels.post("${post.event}") dropped: ${refusal}`)
+      this.deps.log(pluginKey)(`orca.panels.post("${post.event}") dropped: ${refusal.reason}`)
       return
     }
     const push: PluginPanelPush = {
@@ -310,15 +315,17 @@ export class PluginPanelBridge {
   }
 
   /** Why a payload past the plugin's post budget is refused, or null when it may go. */
-  private admitPost(pluginKey: string, payload: unknown): string | null {
+  private admitPost(pluginKey: string, payload: unknown): PluginPanelRevealRefusal | null {
     const size = measureStructuredCloneMessage(payload, PLUGIN_PANEL_POST_MAX_BYTES)
     const refusal = this.postBudget(pluginKey).admit(this.deps.now?.() ?? Date.now(), size.bytes)
     if (!refusal) {
       return null
     }
-    return refusal === 'rate_limited'
-      ? 'too many posts'
-      : `payload ${panelRefusalReason(size.refusal) ?? `over ${PLUGIN_PANEL_POST_MAX_BYTES / 1024} KiB`}`
+    if (refusal === 'rate_limited') {
+      return { code: 'rate_limited', reason: 'too many posts' }
+    }
+    const why = panelRefusalReason(size.refusal) ?? `over ${PLUGIN_PANEL_POST_MAX_BYTES / 1024} KiB`
+    return { code: 'too_large', reason: `payload ${why}` }
   }
 
   private postBudget(pluginKey: string): PanelMessageBudget {
