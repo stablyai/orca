@@ -1,5 +1,4 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useChatSettingsOwnPermissions } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -41,17 +40,13 @@ export function AgentLaunchSettingsSection({
   hostScope: SettingsHostScope
   renderPermissions: AgentPermissionsRenderer
 }): React.JSX.Element {
-  // Agents opened from Orca Web run on the host that serves it, its only paired host.
-  const onServingHost = isPairedWebClientWindow() && hostScope.target.kind === 'local'
   const environmentId = runtimeTargetEnvironmentId(hostScope.target)
   const environment = useAppStateValue((state) =>
-    onServingHost
-      ? state.runtimeEnvironments[0]
-      : state.runtimeEnvironments.find((entry) => entry.id === environmentId)
+    environmentId ? state.runtimeEnvironments.find((entry) => entry.id === environmentId) : null
   )
   return (
     <section className="space-y-10">
-      {!environmentId && !onServingHost ? (
+      {!environmentId ? (
         <LocalAgentLaunchSettings
           settings={settings}
           updateSettings={updateSettings}
@@ -59,12 +54,11 @@ export function AgentLaunchSettingsSection({
         />
       ) : environment ? (
         <HostAgentLaunchSettings
-          key={`${environment.id}:${environment.pairingRevision ?? environment.createdAt}`}
-          environmentId={environment.id}
+          key={`${environmentId}:${environment.pairingRevision ?? environment.createdAt}`}
+          environmentId={environmentId}
           pairingRevision={environment.pairingRevision ?? environment.createdAt}
           hostName={environment.name}
           renderPermissions={renderPermissions}
-          opensAs={onServingHost ? { settings, updateSettings } : undefined}
         />
       ) : !hostScope.available ? (
         <SettingsHostScopeUnavailableNotice />

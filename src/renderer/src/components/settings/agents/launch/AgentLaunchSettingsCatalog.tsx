@@ -77,8 +77,6 @@ import { chatProgramInstalled } from '../../../../../../shared/agent-launch/pick
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode
 
-const THIS_CLIENT = { kind: 'floating' } as const
-
 export function AgentLaunchSettingsCatalog({
   settings,
   mutate,
@@ -90,8 +88,7 @@ export function AgentLaunchSettingsCatalog({
   choicesSupported = true,
   nativeChatPermissionsSupported = false,
   chatOwnSupported = false,
-  local,
-  opensAs = local
+  local
 }: {
   settings: AgentLaunchSettings
   mutate: (mutation: AgentLaunchSettingsMutation) => Promise<void>
@@ -106,11 +103,6 @@ export function AgentLaunchSettingsCatalog({
   local?: {
     settings: GlobalSettings
     saveEnvironment: (agent: TuiAgent, value: Record<string, string>) => Promise<void>
-    updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
-  }
-  /** This client's chat-or-CLI choice; Orca Web keeps it while editing its host's launch settings. */
-  opensAs?: {
-    settings: GlobalSettings
     updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   }
 }): React.JSX.Element {
@@ -138,12 +130,9 @@ export function AgentLaunchSettingsCatalog({
       ? { kind: 'git-worktree' as const, runtimeEnvironmentId: detectionTarget.environmentId }
       : { kind: 'floating' as const }
   useChatProgramFacts(workspace, detectionTarget.kind !== 'ssh')
-  // The chat-or-CLI rows read this client's own chat agents, which a host's page would not load.
-  useChatProgramFacts(THIS_CLIENT, Boolean(opensAs) && detectionTarget.kind === 'runtime')
-  const detectedHere = detectionTarget.kind === 'runtime' ? detected : installedHere
   const chosen = settings.defaultTuiAgent
   // The chat-or-CLI choice is this computer's, so a paired host's page doesn't offer it.
-  const chatAgents = opensAs
+  const chatAgents = local
     ? recomputeOn([hostAgentsVersion], () => chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined))
     : []
   const managedChatAgents = recomputeOn([hostAgentsVersion], () =>
@@ -156,11 +145,12 @@ export function AgentLaunchSettingsCatalog({
     }
     const state = agentLaunchRouteStoreFor(appState, statuses)
     const context = resolveChatProgramContext(state, workspace)
+    const selectedDetected = detectionTarget.kind === 'runtime' ? detected : installedHere
     return chatProviderAgents(context.executionHostId, statuses)
       .filter(
         (agent) =>
-          !detectedHere?.includes(agent) &&
-          chatProgramInstalled(readChatProgram(statuses, agent, context, detectedHere))
+          !selectedDetected?.includes(agent) &&
+          chatProgramInstalled(readChatProgram(statuses, agent, context, selectedDetected))
       )
       .join(' ')
   })
@@ -323,17 +313,17 @@ export function AgentLaunchSettingsCatalog({
     const isDetected = listedInstalled && detectedIds?.has(agent.id) === true
     return {
       ...cliRowProps(agent, isDetected),
-      opensAs: opensAs
+      opensAs: local
         ? buildAgentOpensAs({
             agent: agent.id,
-            cliDetected: detectedHere?.includes(agent.id) ?? null,
+            cliDetected: installedHere === null ? null : installedHere.includes(agent.id),
             chatProgramHere: chatOnly.has(agent.id),
-            settings: opensAs.settings,
-            updateSettings: opensAs.updateSettings,
+            settings: local.settings,
+            updateSettings: local.updateSettings,
             includeDisabled: true
           })
         : undefined,
-      reserveOpensAsSlot: Boolean(opensAs),
+      reserveOpensAsSlot: Boolean(local),
       chatRuntime:
         chatAgents.includes(agent.id) &&
         (managedChatAgents.has(agent.id) || chatUnavailableOnThisDesktop(agent.id)) &&
