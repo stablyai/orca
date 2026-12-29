@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure Git work in two preflight commands
+run-name: Compare a compact snapshot index on complete developer preflights
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Preflight change discovery on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Source snapshot on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -21,10 +21,10 @@ jobs:
           - os: ubuntu-24.04
             order: parent-first
           - os: macos-15
-            order: head-first
+            order: coverage
           - os: windows-2022
-            order: parent-first
-    timeout-minutes: 18
+            order: coverage
+    timeout-minutes: 37
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,31 +39,281 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: dffd1dc28c1c638be4ea69c23797ddefd6ca0b78
+          ref: 9ffae301657e9249e46623f39f3bad0fdbeee6cf
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare change lists, rename handling, Git traces, results and resource use
+      - name: Check every path on Node and Bun then measure index loading and eight real preflights
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = dffd1dc28c1c638be4ea69c23797ddefd6ca0b78
-          test "$(git rev-parse HEAD~1)" = 6c2b1bf6c4c9b23743453c250992022c94fe2068
+          test "$(git rev-parse HEAD)" = 9ffae301657e9249e46623f39f3bad0fdbeee6cf
+          test "$(git rev-parse HEAD~1)" = efe74c5862342856d0c56bf301fb5625cdf536ed
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/scope.sh" <<'PROBE'
-          set -euo pipefail
-          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
-            export XDG_RUNTIME_DIR=/run/user/$(id -u)
-            if systemctl --user is-active default.target >/dev/null 2>&1;then
-              export METER_SCOPE=user
-              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
-            fi
-          fi
-          exec python3 "$@"
+          cat > "$RUNDIR/proof.mjs" <<'PROBE'
+          import {createHash}from 'node:crypto'
+          import path from 'node:path'
+          import {pathToFileURL,fileURLToPath}from 'node:url'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import {execFileSync}from 'node:child_process'
+          const d=path.dirname(fileURLToPath(import.meta.url))
+          const fromRoot=rel=>import(pathToFileURL(path.resolve('config/scripts',rel+'.mjs')))
+          const {createTreeSnapshot,openTreeSnapshot}=await fromRoot('static-analysis/tree-snapshot/tree-snapshot')
+          const {MAX_FILE_BYTES:max}=await fromRoot('static-analysis/tree-snapshot/tree-snapshot-source')
+          const {resolvePinnedBunExecutable}=await fromRoot('tool-invocation/pinned-bun-executable')
+          const odd=process.platform==='win32'?'unicode-⚡空 🧪.mjs':'unicode-⚡空 \n"🧪.mjs'
+          const run=(exe,env,action,dir)=>{
+           const args=[fileURLToPath(import.meta.url),action,dir]
+           return execFileSync(exe,args,{encoding:'utf8',env:{...process.env,...env},windowsHide:true,timeout:26000}).trim()
+          }
+          if(process.argv[2]==='read'){
+           const dir=process.argv[3]
+           const files=JSON.parse(fs.readFileSync(path.join(dir,'request.json'),'utf8'))
+           const snapshot=openTreeSnapshot(dir)
+           assert.ok(snapshot)
+           assert.equal(openTreeSnapshot(process.cwd()),null)
+           const digest=createHash('sha256')
+           for(const sequence of [files,[...files].reverse(),[files[2],files[0],files[2],files.at(-1)]]){
+            let j=0
+            for(const [file,text] of snapshot.entries(sequence)){
+             assert.equal(file,sequence[j++])
+             assert.equal(text===fs.readFileSync(path.join(dir,file+'.expected'),'utf8'),true,file)
+             digest.update(JSON.stringify([file,text.length])).update(text)
+            }
+            assert.equal(j,sequence.length)
+           }
+           assert.deepEqual([...snapshot.read(files,['⚡','bar']).keys()],files.filter(file=>/⚡|bar/.test(fs.readFileSync(path.join(dir,file+'.expected'),'utf8'))))
+           assert.equal(snapshot.has('first.ts'),true)
+           assert.equal(snapshot.has('empty.ts'),true)
+           assert.equal(snapshot.has('extra.js'),true)
+           assert.equal(snapshot.has('late.ts'),false)
+           assert.equal(snapshot.has('oversize.ts'),false)
+           assert.equal(snapshot.has('notjs.md'),false)
+           assert.equal(snapshot.has('missing.ts'),false)
+           assert.equal(snapshot.read(['missing.ts']).size,0)
+           console.log(digest.digest('hex'))
+          }else{
+           const dir=fs.mkdtempSync(path.join(d,'snapshot-fixture-'))
+           const files=[]
+           function add(file,text){
+            files.push(file)
+            fs.writeFileSync(path.join(dir,file),text)
+            fs.writeFileSync(path.join(dir,file+'.expected'),text)
+           }
+           try{
+            add('first.ts','first')
+            add('empty.ts','')
+            add(odd,'⚡ \\ ü\n')
+            add('full.ts',Buffer.alloc(max,97))
+            add('near.cjs',Buffer.alloc(max-1,98))
+            add('empty-tail.ts','')
+            add('oversize.ts','bar'+'X'.repeat(max))
+            add('notjs.md','extra')
+            for(let i=0;i<257;i++)add('item'+i+'.tsx','content '+i+'\r\n')
+            add('extra.js','export const bar = null\n')
+            const env=await createTreeSnapshot(dir,[...files,'missing.ts'])
+            Object.assign(process.env,env)
+            const folder=Object.values(env)[0]
+            const index=path.join(folder,'index.json')
+            const info=JSON.parse(fs.readFileSync(index,'utf8'))
+            fs.writeFileSync(path.join(dir,'first.ts'),'changed after snapshot')
+            fs.unlinkSync(path.join(dir,'empty.ts'))
+            add('late.ts','bar')
+            fs.writeFileSync(path.join(dir,'request.json'),JSON.stringify(files))
+            const candidate=run(process.execPath,env,'read',dir)
+            assert.equal(candidate,run(resolvePinnedBunExecutable(process.cwd()),env,'read',dir))
+            console.log('PASS Node and Bun',files.length,'files, boundary sizes, first and empty, Unicode, missing and reordered reads',candidate)
+            if(info.offsets){
+             for(const values of [[],[2],[-1],[.5],[max+1],['5'],[7,3],[Number.MAX_SAFE_INTEGER+1]]){
+              const copy=structuredClone(info)
+              if(values.length)copy.offsets.splice(1,values.length,...values)
+              else copy.offsets.pop()
+              if(values[0]===2)copy.offsets[0]=2
+              fs.writeFileSync(index,JSON.stringify(copy))
+              assert.throws(()=>openTreeSnapshot(dir),/Invalid source snapshot/)
+             }
+             fs.writeFileSync(index,JSON.stringify(info))
+             fs.truncateSync(path.join(folder,'contents'),2)
+             assert.throws(()=>openTreeSnapshot(dir).read(['first.ts']),/Incomplete source snapshot/)
+             console.log('PASS malformed offsets and truncated snapshot rejected')
+            }
+            const none=await createTreeSnapshot(dir,['removed.ts','notjs.md'])
+            Object.assign(process.env,none)
+            assert.equal(openTreeSnapshot(dir).has('notjs.md'),false)
+            assert.deepEqual([...openTreeSnapshot(dir).read(['notjs.md'])],[['notjs.md','extra']])
+            console.log('PASS no snapshotted sources')
+           }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:3})}
+          }
+          PROBE
+          cat > "$RUNDIR/full.mjs" <<'PROBE'
+          import {createHash}from 'node:crypto'
+          import path from 'node:path'
+          import {pathToFileURL,fileURLToPath}from 'node:url'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import {execFileSync}from 'node:child_process'
+          const d=path.dirname(fileURLToPath(import.meta.url)),root=process.cwd()
+          const fromRoot=rel=>import(pathToFileURL(path.resolve('config/scripts',rel+'.mjs')))
+          const {createTreeSnapshot,openTreeSnapshot}=await fromRoot('static-analysis/tree-snapshot/tree-snapshot')
+          const {listTrackedFiles}=await fromRoot('static-analysis/ratchet-baseline/ratchet-baseline')
+          const {resolvePinnedBunExecutable}=await fromRoot('tool-invocation/pinned-bun-executable')
+          const files=listTrackedFiles(root,[]).filter(f=>/\.[cm]?[jt]sx?$/.test(f))
+          if(process.argv[2]==='check'){
+           const snapshot=openTreeSnapshot(root)
+           assert.ok(snapshot)
+           let i=0,n=0
+           const hash=createHash('sha256')
+           const script='config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs'
+           for(const [f,text] of snapshot.entries(files)){
+            assert.equal(f,files[i++])
+            assert.equal(text===fs.readFileSync(f,'utf8'),true,f)
+            if(f!==script)hash.update(JSON.stringify([f,text.length])).update(text)
+            if(snapshot.has(f))n++
+           }
+           assert.equal(i,files.length)
+           assert.ok(n>43000)
+           console.log('PASS',i,'paths',n,'stored',hash.digest('hex'))
+          }else{
+           const env=await createTreeSnapshot(root,files)
+           const fn=path.join(Object.values(env)[0],'index.json')
+           const size=fs.statSync(fn).size
+           console.log('Index',size,'bytes')
+           const read=exe=>execFileSync(exe,[fileURLToPath(import.meta.url),'check'],{encoding:'utf8',windowsHide:true,env:{...process.env,...env},timeout:180000}).trim()
+           const result=read(process.execPath)
+           assert.equal(result,read(resolvePinnedBunExecutable(root)))
+           console.log(result)
+          }
+          PROBE
+          cat > "$RUNDIR/sample.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {pathToFileURL,fileURLToPath}from 'node:url'
+          import {execFileSync}from 'node:child_process'
+          import assert from 'node:assert/strict'
+          const here=rel=>import(pathToFileURL(path.resolve('config/scripts',rel+'.mjs')))
+          const root=process.cwd()
+          if(process.argv[2]==='read'){
+           const {openTreeSnapshot}=await here('static-analysis/tree-snapshot/tree-snapshot')
+           const usage=process.cpuUsage(),t=performance.now()
+           const index=openTreeSnapshot(root)
+           assert.ok(index.has('config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs'))
+           const elapsed=performance.now()-t,c=process.cpuUsage(usage)
+           console.log(JSON.stringify([elapsed,(c.user+c.system)/1000,process.resourceUsage().maxRSS/1024]))
+          }else{
+           const {ratchetTreeEnv}=await here('static-analysis/ratchet-runner/run-ratchets')
+           const {resolvePinnedBunExecutable}=await here('tool-invocation/pinned-bun-executable')
+           const env=await ratchetTreeEnv(root,4)
+           const dir=Object.values(env)[0]
+           assert.ok(dir)
+           const size=fs.statSync(path.join(dir,'index.json')).size
+           const exe={node:process.execPath,bun:resolvePinnedBunExecutable(root)}
+           const kind=process.argv[2]
+           const mean=values=>values.reduce((a,b)=>a+b,0)/values.length
+           for(const [runtime,cmd]of Object.entries(exe)){
+            const rows=Array.from({length:6},()=>JSON.parse(execFileSync(cmd,[fileURLToPath(import.meta.url),'read'],{encoding:'utf8',env:{...process.env,...env},windowsHide:true,timeout:45000})))
+            const summary=[0,1,2].map(i=>mean(rows.map(r=>r[i])).toFixed(2))
+            console.log('Open',kind,runtime,'bytes',size,'wall ms CPU ms max RSS MiB',...summary)
+           }
+          }
+          PROBE
+          cat > "$RUNDIR/cycle.py" <<'PROBE'
+          from pathlib import Path
+          import sys,os,json,subprocess as sp,re,hashlib,shutil
+          d=Path(os.environ['RUNDIR'])
+          def git(*args):
+           return sp.check_output(['git',*map(str,args)],encoding='utf-8',timeout=25).strip()
+          real=git('rev-parse','HEAD')
+          parent=git('rev-parse','HEAD^')
+          assert os.environ.get('GITHUB_ACTIONS')=='true'
+          selector='config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs'
+          assert git('diff','--name-only',parent,real)==selector
+          assert not git('status','--porcelain')
+          files=['src/shared/bots/items/bot-item-pr-url.test.ts']
+          initial={p:Path(p).read_text() for p in files}
+          def edit(phase):
+           file=files[0];value=initial[file]
+           assert value.count('/42')==2 and value.count('#42')==1
+           n=str(43+phases.index(phase))
+           Path(file).write_text(value.replace('/42','/'+n).replace('#42','#'+n))
+           assert git('diff','--name-only','HEAD')==file
+           assert not git('ls-files','--others','--exclude-standard')
+           return hashlib.sha256(Path(file).read_bytes()).hexdigest()
+          def reset():
+           for p,src in initial.items():Path(p).write_text(src)
+           assert not git('status','--porcelain')
+          cachepaths=[Path(s)for s in ['.git/orca-cache','.cache','node_modules/.cache','node_modules/.vite']]
+          def retire(label):
+           for p in cachepaths:
+            if p.exists():
+             dest=d/'discard'/label/p
+             dest.parent.mkdir(parents=True,exist_ok=True)
+             p.rename(dest)
+          env=os.environ.copy()
+          for k in ['CI','GITHUB_ACTIONS','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED','FORCE_COLOR']:
+           env.pop(k,None)
+          env['NO_COLOR']='1'
+          def run(args,timeout=260):
+           return sp.run(args,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',timeout=timeout)
+          phases=['first','repeat1','repeat2','repeat3']
+          digest={}
+          tasks={}
+          retire('install')
+          order=[('before',parent),('after',real)]
+          if os.environ.get('PAIR')=='head-first':order.reverse()
+          for label,ref in order:
+           git('switch','--detach',ref)
+           assert not git('status','--porcelain')
+           temp=d/'work'/label/'tmp'
+           temp.mkdir(parents=True)
+           env['TMPDIR']=str(temp)
+           sp.run(['node',d/'sample.mjs',label],env=env,check=True,timeout=120)
+           setup=run(['pnpm','run','build:packages'])
+           print('Developer dependencies ready',label,setup.stdout[-280:],flush=True)
+           setup.check_returncode()
+           retire(label+'-setup')
+           try:
+            for phase in phases:
+             fingerprint=edit(phase)
+             assert digest.setdefault(phase,fingerprint)==fingerprint
+             print('::group::'+label+' '+phase+' '+str(fingerprint),flush=True)
+             p=run(['bash',d/'scope.sh',d/'meter.py',label,phase,'timeout','620s','pnpm','check:changed','--base=HEAD','--maxWorkers=2'],timeout=645)
+             print(p.stdout[-7600:],flush=True)
+             print('::endgroup::',flush=True)
+             p.check_returncode()
+             assert '1 changed file(s) since HEAD' in p.stdout and 'check(s) passed' in p.stdout
+             assert 'using pnpm v' not in p.stdout
+             tasknames=set(re.findall(r'^✓ (.+?) \([0-9.]+s\)$',p.stdout,re.M))
+             assert 'unit tests' in tasknames
+             assert any(t.startswith('typecheck (tsconfig.node')for t in tasknames),tasknames
+             tasks[label,phase]=tasknames
+           finally:reset()
+           retire(label)
+          assert len(set(digest.values()))==len(phases)
+          git('switch','--detach',real)
+          expected=set()
+          metrics=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
+          out=['### One shared test, four edits','','Both versions use the same two CPUs and run the actual preflight including tests and typechecking. Caches start empty for each version, then three edits reuse that version’s caches.','','| Edit | Version | Tasks | Wall s | CPU s | Peak MiB | MiB s | Stable PSS MiB | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
+          for phase in phases:
+           before,after=(tasks[name,phase]for name in ('before','after'))
+           assert len(after)>=12 and not (after-before) and before-after==expected,(before-after,after-before)
+           print('PASS',phase,'identical edited test and retained tasks, removed',sorted(before-after))
+           for label in ['before','after']:
+            r,=[m for m in metrics if m['kind']==label and m['label']==phase]
+            out.append(f'| {phase} | {label} | {len(tasks[label,phase])} | '+' | '.join(f'{r[k]:.3f}' for k in ('wall','cpu','peak','memorySeconds','stable','writes'))+' |')
+          from statistics import mean
+          for label in ('before','after'):
+           repeats=[m for m in metrics if m['kind']==label and m['label'].startswith('repeat')]
+           assert len(repeats)==3
+           out.append('| Repeat mean | '+label+' | '+str(len(tasks[label,'repeat1']))+' | '+' | '.join(f'{mean(m[k]for m in repeats):.3f}' for k in ('wall','cpu','peak','memorySeconds','stable','writes'))+' |')
+          for m in metrics:
+           print('Metric',json.dumps({k:round(v,3)if type(v)==float else v for k,v in m.items()}))
+          print(*out,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
           PROBE
           cat > "$RUNDIR/meter.py" <<'PROBE'
           from pathlib import Path
@@ -147,154 +397,29 @@ jobs:
           print(row,flush=True)
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/probe.mjs" <<'PROBE'
-          import {execFileSync}from 'node:child_process'
-          import {mkdtempSync,rmSync,writeFileSync,mkdirSync,renameSync,unlinkSync,symlinkSync}from 'node:fs'
-          import path from 'node:path'
-          import {fileURLToPath,pathToFileURL}from 'node:url'
-          import assert from 'node:assert/strict'
-          const here=path.dirname(fileURLToPath(import.meta.url))
-          const root=mkdtempSync(path.join(here,'git-fixture-'))
-          const get=rel=>import(pathToFileURL(path.resolve('config/scripts',rel+'.mjs')))
-          const {listTrackedChanges,listChangedFiles,readChangedSources}=await get('git/pr-diff-base/changed-sources')
-          const {collectAddedLineRanges}=await get('preflight/changed-checks/check-changed-code-quality')
-          const git=(...args)=>execFileSync('git',['-c','user.name=fixture','-c','user.email=fixture@localhost',...args],{cwd:root,windowsHide:true,encoding:'utf8',timeout:13000}).trim()
-          const file=s=>path.join(root,s)
-          const put=(s,source)=>{mkdirSync(path.dirname(file(s)),{recursive:true});writeFileSync(file(s),source)}
-          const odd=process.platform==='win32'?'src/test す.ts':'src/名 \n "q".ts'
-          const isTs=s=>s.endsWith('.ts')
-          const origin='export const kind = "moved"\n'
-          try{
-           git('init','-q')
-           git('config','core.autocrlf','false')
-           put('.gitignore','ignored.ts\n')
-           put('src/old name.ts',origin)
-           put('src/touched.ts','export const n=0\n')
-           put('src/gone.ts','export const deleted=true\n')
-           put('src/maybe.txt','export const nowTypescript=true\n')
-           put(odd,'export const odd = true\n')
-           git('add','-A')
-           git('commit','-qm','seed')
-           const base=git('rev-parse','HEAD')
-           assert.deepEqual(listTrackedChanges(root,base),[])
-           renameSync(file('src/old name.ts'),file('src/new name.ts'))
-           renameSync(file('src/maybe.txt'),file('src/maybe.ts'))
-           put('src/added.ts','export const added=true\n')
-           git('add','-A')
-           put('src/touched.ts','export const n=1\n')
-           put(odd,'export const odd = false\n')
-           unlinkSync(file('src/gone.ts'))
-           put('src/new file.ts','export const target=1\n')
-           put('src/ignored.ts','ignored\n')
-           put('src/other.txt','other\n')
-           if(process.platform!=='win32')symlinkSync('missing.ts',file('src/orphan.ts'))
-           const all=listChangedFiles(root,base)
-           const tracked=listTrackedChanges(root,base)
-           assert.deepEqual(tracked,all.filter(x=>!x.untracked))
-           const renamed=({file:f,basePath:b})=>f&&b&&f!==b
-           assert.deepEqual(tracked.filter(renamed),all.filter(renamed))
-           assert.equal(tracked.filter(renamed).length,2)
-           assert.equal(all.some(x=>x.file==='src/ignored.ts'),false)
-           const {changedFiles,rangesByFile}=collectAddedLineRanges(root,base)
-           assert.deepEqual(changedFiles,all)
-           const sources=readChangedSources(root,base,isTs,changedFiles)
-           assert.deepEqual(sources,readChangedSources(root,base,isTs))
-           assert.equal(sources.find(x=>x.file==='src/new name.ts').baseSource,origin)
-           assert.equal(sources.find(x=>x.file==='src/maybe.ts').basePath,null)
-           assert.equal(sources.find(x=>x.basePath==='src/gone.ts').source,null)
-           assert.equal(sources.find(x=>x.file===odd).source,'export const odd = false\n')
-           assert.equal(sources.find(x=>x.file==='src/new file.ts').baseSource,null)
-           for(const f of [odd,'src/touched.ts','src/added.ts','src/new file.ts','src/maybe.ts'])assert.ok(rangesByFile.get(f)?.length,f)
-           for(const f of ['src/gone.ts','src/ignored.ts','src/orphan.ts','src/new name.ts'])assert.ok(!rangesByFile.has(f),f)
-           put('src/next.ts','export const next=1\n')
-           assert.equal(collectAddedLineRanges(root,base).rangesByFile.has('src/next.ts'),true)
-           console.log('PASS rename edges, staged, untracked, ignored, edited, deleted, unusual names and next-invocation discovery')
-          }finally{rmSync(root,{recursive:true,force:true,maxRetries:3})}
-          PROBE
-          cat > "$RUNDIR/run.sh" <<'PROBE'
+          cat > "$RUNDIR/scope.sh" <<'PROBE'
           set -euo pipefail
-          dir=config/scripts/preflight/changed-checks
-          node "$dir/check-changed-code-quality.mjs" HEAD
-          node "$dir/check-moved-file-ci-jobs.mjs" HEAD
-          PROBE
-          cat > "$RUNDIR/compare.py" <<'PROBE'
-          from pathlib import Path
-          import os,json,subprocess as sp,hashlib,statistics,re
-          d=Path(os.environ['RUNDIR'])
-          def git(*args):return sp.check_output(['git',*map(str,args)],encoding='utf8',timeout=60).strip()
-          assert os.environ.get('GITHUB_ACTIONS')=='true'
-          head,parent=git('rev-parse','HEAD'),git('rev-parse','HEAD^')
-          assert not git('status','--porcelain')
-          order=[('before',parent),('after',head)]
-          if os.environ['PAIR']=='head-first':order.reverse()
-          env=os.environ.copy()
-          for k in ['CI','GITHUB_ACTIONS','FORCE_COLOR','GITHUB_EVENT_NAME','ORCA_CODE_QUALITY_BASE']:env.pop(k,None)
-          env.update(NO_COLOR='1')
-          touched=Path('config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs')
-          extra=touched.with_name('untracked file.mjs')
-          original=touched.read_bytes()
-          ref={}
-          def run(phase,kind,sha,i,trace=False):
-           git('switch','--detach',sha)
-           assert not git('status','--porcelain') and not extra.exists() and touched.read_bytes()==original
-           if phase in ('one','mixed'):touched.write_bytes(original+b'\n// isolated benchmark edit '+str(i).encode()+b'\n')
-           if phase=='mixed':extra.write_text('export const amount = 3\n')
-           if phase=='ci':touched.write_bytes(original+b'\n// isolated staged edit\n');git('add',touched)
-           try:
-            tracefile=d/(kind+'.trace')
-            args=['bash',d/'run.sh']
-            setup={**env,'CI':'true'}if phase=='ci' else env
-            if trace:setup={**env,'GIT_TRACE2_EVENT':str(tracefile)}
-            else:args=['bash',d/'scope.sh',d/'meter.py',kind,phase+'-'+str(i),*args]
-            p=sp.run(args,env=setup,capture_output=True,encoding='utf8',errors='replace',timeout=145)
-            raw=p.stdout+p.stderr
-            if p.returncode:print(raw[-1440:]);p.check_returncode()
-            if trace:
-             commands=[x['argv']for x in map(json.loads,tracefile.read_text().splitlines())if x['event']=='start']
-             status=sum('--name-status'in c for c in commands)
-             others=sum('--others'in c for c in commands)
-             print('Git calls',kind,status,'name-status',others,'untracked')
-             assert (status,others)==((3,3) if kind=='before' else (2,1)),commands
-            output=[l.replace(sha[:12],'BASE') for l in raw.splitlines()if not l.startswith("{'kind'")]
-            assert any('Changed-code quality gate passed' in l for l in output),output
-            assert ref.setdefault((phase,i),output)==output,(ref[(phase,i)],output)
-            print('PASS',phase,i,kind,'diagnostics',hashlib.sha256(json.dumps(output).encode()).hexdigest()[:12])
-           finally:
-            if phase=='ci':git('restore','--staged','--worktree',touched)
-            else:touched.write_bytes(original)
-            if phase=='mixed':extra.unlink()
-           assert not git('status','--porcelain')
-          try:
-           for kind,sha in order:run('mixed',kind,sha,-1,True)
-           for i,phase in enumerate(['one','mixed']*4+['ci']*2):
-            for kind,sha in order:run(phase,kind,sha,i)
-            order.reverse()
-            if i in (3,7):order.reverse()
-          finally:git('switch','--detach',head)
-          metrics=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
-          assert len(metrics)==20
-          for row in metrics:print('Metric',json.dumps(row))
-          out=['### Changed-code quality and moved-file checks','','A working tree edit, a second untracked file, and a staged edit with CI enabled. Two commands in sequence with identical diagnostics and a separate Git tracing control.','','| Inputs | Revision | Runs | Wall s | CPU s | Peak MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for phase,n in [('one',4),('mixed',4),('ci',2)]:
-           for kind in ['before','after']:
-            rows=[m for m in metrics if m['kind']==kind and m['label'].startswith(phase)]
-            assert len(rows)==n
-            out.append('| '+phase+' | '+kind+' | '+str(n)+' | '+' | '.join(f'{statistics.mean(m[k]for m in rows):.3f}'for k in ('wall','cpu','peak','memorySeconds','writes'))+' |')
-          print(*out,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
-          print('PASS 20 matched commands and separate Git trace controls')
+          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
+            export XDG_RUNTIME_DIR=/run/user/$(id -u)
+            if systemctl --user is-active default.target >/dev/null 2>&1;then
+              export METER_SCOPE=user
+              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
+            fi
+          fi
+          exec python3 "$@"
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          node "$RUNDIR/probe.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
+          node "$RUNDIR/proof.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
+          node "$RUNDIR/full.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
           if [[ "$RUNNER_OS" == Linux ]];then
-           python3 -u "$RUNDIR/compare.py"
+           python3 -u "$RUNDIR/cycle.py"
           fi
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 860s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 2000s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
