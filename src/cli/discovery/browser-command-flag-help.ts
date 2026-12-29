@@ -8,6 +8,12 @@ export const BROWSER_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, str
   'browser cookie refresh': {
     'include-changed': '--include-changed      Also refresh sites whose cookies changed in Orca'
   },
+  'browser click': {
+    'request-id': '--request-id <uuid>    New UUID for this click; repeating it never clicks twice'
+  },
+  'browser click-receipt': {
+    'request-id': '--request-id <uuid>    The UUID the click was sent with'
+  },
   'browser snapshot': {
     interactive:
       '--interactive          Only interactive elements (buttons, inputs, links); no page text',

@@ -40,6 +40,9 @@ export const BROWSER_EXPECT_URL_RUNTIME_CAPABILITY = 'browser.expect-url.v1' as 
 export const BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY =
   'browser.mouse-click-expect-url.v1' as const
 
+// Older hosts drop browser.click's requestId and would click again on a repeat, so the CLI refuses the flag without this.
+export const BROWSER_CLICK_RECEIPT_RUNTIME_CAPABILITY = 'browser.click-receipt.v1' as const
+
 export function requiredBrowserExpectUrlCapability(method: string): string {
   return method === 'browserMouseClick' || method === 'browser.mouseClick'
     ? BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY
@@ -93,6 +96,7 @@ export const BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY =
 export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
   BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
+  BROWSER_CLICK_RECEIPT_RUNTIME_CAPABILITY,
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,

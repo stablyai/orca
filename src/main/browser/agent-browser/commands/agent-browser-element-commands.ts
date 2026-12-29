@@ -18,6 +18,7 @@ import {
   SELECT_ALL_ELEMENT_FUNCTION
 } from '../../cdp/input/browser-element-functions'
 import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
+import { getClickDelivery } from '../../click-delivery'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import type { AgentBrowserElementCalls } from './agent-browser-element-calls'
 import type { AgentBrowserKeyCommands } from './agent-browser-key-commands'
@@ -26,7 +27,11 @@ export class AgentBrowserElementCommands {
   constructor(
     private readonly executor: Pick<
       AgentBrowserCommandExecutor,
-      'enqueueInertAction' | 'enqueuePageAction' | 'enqueueTargetedCommand' | 'execAgentBrowser'
+      | 'enqueueInertAction'
+      | 'enqueuePageAction'
+      | 'enqueueTargetedCommand'
+      | 'execAgentBrowser'
+      | 'getWebContents'
     >,
     private readonly elementCalls: AgentBrowserElementCalls,
     private readonly keys: Pick<AgentBrowserKeyCommands, 'pressKeysInPage'>
@@ -37,14 +42,18 @@ export class AgentBrowserElementCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserClickResult> {
+    const delivery = getClickDelivery()
     return this.executor.enqueuePageAction(
       worktreeId,
       browserPageId,
-      async (sessionName) => {
-        return await this.executor.execAgentBrowser<BrowserClickResult>(sessionName, [
+      async (sessionName, target) => {
+        delivery?.send(this.executor.getWebContents(target.webContentsId)?.getURL())
+        const result = await this.executor.execAgentBrowser<BrowserClickResult>(sessionName, [
           'click',
           element
         ])
+        delivery?.confirm()
+        return result
       },
       { elements: [element] }
     )

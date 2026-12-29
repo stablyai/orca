@@ -22,6 +22,7 @@ export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
   ],
   'browser-interact': [
     'click',
+    'click-receipt',
     'dblclick',
     'fill',
     'type',

@@ -370,6 +370,8 @@ import {
 import { BrowserIdentitySet, ProfileCreate } from './browser/browser-identity-params'
 import {
   Check,
+  Click,
+  ClickReceipt,
   Drag,
   Element,
   Eval,
@@ -468,7 +470,7 @@ import {
   ComputerPermissionsStatusParams
 } from './computer/computer-params'
 import {
-  Click,
+  Click as ClickOfComputerSchemasParams,
   ComputerObserveTarget,
   ComputerPermissions,
   Drag as DragOfComputerSchemasParams,
@@ -1750,7 +1752,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.certificate.proceed': CertificateProceed,
   'browser.check': Check,
   'browser.clear': Element,
-  'browser.click': Element,
+  'browser.click': Click,
+  'browser.clickReceipt': ClickReceipt,
   'browser.clientHost.attach': BrowserClientHostAttachParams,
   'browser.clientHost.commandResult': BrowserClientHostCommandResultParams,
   'browser.clientHost.commandResultChunk': BrowserClientHostCommandResultChunkParams,
@@ -1885,7 +1888,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'clipboard.saveImageAsTempFile': SaveImageAsTempFile,
   'clipboard.startImageUpload': StartImageUpload,
   'computer.capabilities': ComputerCapabilitiesParams,
-  'computer.click': Click,
+  'computer.click': ClickOfComputerSchemasParams,
   'computer.drag': DragOfComputerSchemasParams,
   'computer.getAppState': ComputerObserveTarget,
   'computer.hotkey': Hotkey,

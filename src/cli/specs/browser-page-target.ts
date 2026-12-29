@@ -5,6 +5,7 @@ const NOT_PAGE_TARGETED = new Set([
   'browser extension list',
   'browser extension reload',
   'open-url',
+  'browser click-receipt',
   'browser tab list',
   'browser tab current',
   'browser tab create',

@@ -10,6 +10,11 @@ import {
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
+import {
+  clickReceiptHandler,
+  clickWithRequestId,
+  getClickRequestIdFlag
+} from './browser-click-receipt'
 import { getBrowserCommandTarget } from './browser-command-target'
 import { readDragEnds } from './browser-older-host-replies'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
@@ -68,10 +73,14 @@ const checkHandler =
 export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
   click: async ({ flags, client, cwd, json }) => {
     const element = getRequiredElementTargetFlag(flags)
-    const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call('browser.click', { element, ...target })
+    const requestId = getClickRequestIdFlag(flags)
+    const click = { element, ...(await getBrowserCommandTarget(flags, cwd, client)) }
+    const result = requestId
+      ? await clickWithRequestId(client, flags, requestId, click)
+      : await client.call('browser.click', click)
     printBrowserResult(result, json, (v) => `Clicked ${v.clicked}`)
   },
+  'click-receipt': clickReceiptHandler,
   dblclick: async ({ flags, client, cwd, json }) => {
     const element = getRequiredElementTargetFlag(flags)
     const target = await getBrowserCommandTarget(flags, cwd, client)
