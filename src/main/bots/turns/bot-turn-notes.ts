@@ -158,7 +158,12 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         agent
       )
       // A failed read drops this line, never the note; the bot's commands are checked again as they run.
-      const team = message && (await sources.team?.(botId, sessionId, message).catch(() => null))
+      const team =
+        message &&
+        (await sources.team?.(botId, sessionId, message).catch((error: unknown) => {
+          console.warn('[bots] could not read who from the team wrote in a turn', error)
+          return null
+        }))
       const role = team ? teamTurnLine(team, sources.adminNames?.(botId) ?? [], agent) : null
       const items = work?.idle
       const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
