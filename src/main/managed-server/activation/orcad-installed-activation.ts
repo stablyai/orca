@@ -291,7 +291,7 @@ export async function activateInstalledOrcad(
             orcadCandidateLaunchFailureCode(launchError),
             // A guard refusal says which check refused; its connect-again advice is for launches.
             launchError instanceof OrcadLaunchBlockedError
-              ? `The candidate did not start because ${describeOrcadLaunchCheck(launchError.reason)} (launch check ${launchError.reason}).${incumbent ? '' : leftoverFilesAdvice(launchError.reason, launchError, options.host.os)}`
+              ? `The candidate did not start because ${describeOrcadLaunchCheck(launchError.reason)} (launch check ${launchError.reason}).${incumbent || launchError.retry ? '' : leftoverFilesAdvice(launchError.reason, launchError, options.host.os)}`
               : `The candidate failed while starting: ${errorMessage(launchError)}`
           ]
     let incumbentServing = false

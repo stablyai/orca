@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -256,6 +257,10 @@ describeOnPosix.each(SHELLS)(
 
       it('is gone once the slot’s own server proved its holder dead and took it', () => {
         expect(lockDead(replaced, shell)).toBe(0)
+        const root = roots.at(-1)!
+        expect(readFileSync(join(root, 'asked'), 'utf8')).toBe(
+          `--reclaim-stale-lock --data-root ${root} --yes\n`
+        )
       })
 
       // The slot also refuses a socket outside the data root and a lock that changed hands meanwhile.
