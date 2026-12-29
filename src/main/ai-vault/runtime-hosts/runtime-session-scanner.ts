@@ -122,6 +122,7 @@ export async function scanRuntimeAiVaultSessions(
       const result = withRuntimeExecutionHost(parsed, executionHostId, pairingRevision)
       // The caller copies the list to the renderer in one block: give that its own turn.
       await yieldToEventLoop()
+      throwIfAiVaultScanCancelled(options.signal)
       if (!args.scopePaths || args.scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
         return result
       }

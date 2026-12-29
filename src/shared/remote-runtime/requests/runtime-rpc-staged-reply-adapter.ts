@@ -86,6 +86,7 @@ export async function readStagedReplyWithBudget<TResult>(
       },
       { code, maxLength }
     )
+    throwIfSignalAborted(signal)
     const capacity = !joined.ok && joined.error.code === staged.RUNTIME_RPC_REPLY_TOO_LARGE_CODE
     onOutcome?.(
       partCode !== null ? (CODE_OUTCOME[partCode] ?? 'disconnected') : capacity ? 'capacity' : 'ok'
