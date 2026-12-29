@@ -317,6 +317,10 @@ export class AcpTimelineTranslator {
 
   // Write failure reasons before ending the turn so their rows join it.
   private endTurn(turn: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
+    const quotes =
+      ending.stopReason === 'cancelled'
+        ? this.prompts.cancelledFollowUpQuotes(turn).flatMap(this.emitStandardUpdate)
+        : []
     const compact = this.prompts.endCompaction(turn, ending, this.failures)
     const events = compact ?? [
       ...this.failures.settlePending(turn, ending.stopReason, this.emitStandardUpdate),
@@ -325,7 +329,7 @@ export class AcpTimelineTranslator {
       ...acpTurnEndEvents(this.options.sessionId, turn, this.failures.ending(turn, ending))
     ]
     if (compact && this.prompts.compacting(turn)?.compaction?.followUp) {
-      events.unshift(...this.agentTurns.background(turn, ending, this.options.sessionId))
+      events.unshift(...quotes, ...this.agentTurns.background(turn, ending, this.options.sessionId))
     }
     this.end(turn)
     if (this.prompts.current?.turn === turn) {

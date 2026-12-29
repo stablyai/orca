@@ -247,6 +247,18 @@ export class AcpPromptTurns {
     return absorbAcpCompactionFrame(prompt, undefined, entry.standard.update, this.dialect)
   }
 
+  /** A Stop cannot confirm a held diagnostic. Finish the answer with its pending text,
+   *  as for a normal prompt, unless the notice already signalled session loss. */
+  cancelledFollowUpQuotes(turn: string): PendingAcpFailureNotice[] {
+    const command = this.compacting(turn)?.compaction
+    if (!command?.followUp || command.notices.hasTakenLoss(turn)) {
+      return []
+    }
+    return command.notices
+      .take(turn)
+      .filter((entry) => resolveCompactionNotice(command, entry.extension.failure, 'quote'))
+  }
+
   endCompaction(
     turn: string,
     ending: AcpTurnEnding,

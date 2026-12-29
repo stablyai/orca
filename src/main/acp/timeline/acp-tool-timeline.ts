@@ -145,8 +145,7 @@ export class AcpToolTimeline {
     return this.backgrounded.update(raw, dialect, at, outputText, isKnownTask)
   }
 
-  join(toolCallId: string): ProviderTimelineJoin {
-    const turn = this.turn(toolCallId)
+  join(toolCallId: string, turn = this.turn(toolCallId)): ProviderTimelineJoin {
     return { ...acpProviderTurnJoin(turn), scopeItems: [`tool:${toolCallId}`] }
   }
 
@@ -157,8 +156,10 @@ export class AcpToolTimeline {
     at?: number,
     ownerTurn?: string
   ): ProviderTimelineEvent[] {
-    join = { ...join, ...this.join(raw.toolCallId), ...(join.turn ? { turn: join.turn } : {}) }
-    const turn = join.turn ?? ownerTurn
+    // Late updates can still name a finished command. Resolve its owner before masking the
+    // host-only turn ID, or the call would live on as an unowned thread-scoped snapshot.
+    const turn = join.turn ?? this.turn(raw.toolCallId) ?? ownerTurn
+    join = { ...join, ...this.join(raw.toolCallId, turn) }
     // Thread-scoped calls have no owning turn to end them, so they keep context until completion.
     const retain =
       turn === undefined
@@ -224,7 +225,7 @@ export class AcpToolTimeline {
       this.unseen.add(update.toolCallId)
     }
     const unseen = this.unseen.has(update.toolCallId)
-    if (state !== 'running') {
+    if (state !== 'running' || !retain) {
       this.unseen.delete(update.toolCallId)
     }
     return [

@@ -36,6 +36,26 @@ function createHarness(dialect: AcpDialect = ANTIGRAVITY_ACP_DIALECT) {
 }
 
 describe('Antigravity in-turn background command handoff', () => {
+  it('finishes a stopped compact reply without reviving its pending tool on a late update', () => {
+    const h = createHarness()
+    h.translator.openPrompt('stop', 10, { turnId: 'compact:stop', instructions: 'Check the build' })
+    const call = { toolCallId: 'pending', kind: 'execute', title: 'Check build' }
+    h.update({ ...call, sessionUpdate: 'tool_call', status: 'pending' }, 20)
+    const say = (text: string, at: number) =>
+      h.update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, at)
+    say('Example:\n', 30)
+    const last = 'API key not valid. Please pass a valid API key.'
+    say(last, 40)
+    const stopped = h.translator.promptResult('stop', { stopReason: 'cancelled' }, 50)
+    expect(
+      stopped.filter((event) => event.type === 'text.delta').map((event) => event.text)
+    ).toEqual([last])
+    expect(stopped.at(-1)).toMatchObject({ type: 'turn.end', state: 'interrupted' })
+
+    h.update({ ...call, sessionUpdate: 'tool_call_update', status: 'in_progress' }, 60)
+    expect(h.translator.ownership.tools.callState(call.toolCallId)).toBeUndefined()
+  })
+
   it('keeps a compact follow-up’s live command through a quoted notice and a failed prompt', () => {
     const h = createHarness()
     h.translator.openPrompt('check', 10, {
