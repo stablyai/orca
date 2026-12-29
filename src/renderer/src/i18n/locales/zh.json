@@ -37015,6 +37015,14 @@
     "stopUnconfirmed": "无法确认智能体是否已停止。请再次选择“删除对话”。",
     "closeError": "无法关闭对话。",
     "deleteError": "无法删除对话。",
+    "deleteMenu": "删除对话",
+    "deleteCountMenu": "删除 {{count}} 个对话",
+    "deleteCount": "删除 {{count}} 个对话",
+    "deleteCountTitle": "删除 {{count}} 个对话？",
+    "deleteWorkspace": "这会关闭所有标签页，停止正在运行的任务，并丢弃未发送的消息。已保存的会话记录会保留。",
+    "filesKept": "在此创建的文件会保留。",
+    "showFiles": "显示文件",
+    "filesStayOnHost": "{{hosts}} 上的文件会保留。",
     "doneError": "无法保存对话状态。",
     "closed": "已关闭",
     "open": "已打开",
@@ -37277,6 +37285,7 @@
     "clearProject": "不关联项目",
     "startFrom": "基于",
     "whereSearch": "搜索工作区",
+    "recentPlaces": "最近",
     "namedPlace": "{{place}}“{{name}}”",
     "findSource": "搜索议题、PR 和分支",
     "findGroupSource": "搜索议题和 PR",
@@ -37319,5 +37328,13 @@
     "noTypedSources": "暂无议题或拉取请求",
     "alwaysStartNew": "始终从新工作区开始？",
     "alwaysStartLast": "始终从上次工作区开始？"
+  },
+  "tabMove": {
+    "busy": "此标签页仍在启动。请稍后重试。",
+    "stays": "此标签页属于其所在的工作区，无法移动。",
+    "unsaved": "请先保存此文件，再将其移到其他窗口。",
+    "alreadyOpen": "此文件已在该工作区中打开。",
+    "failed": "无法将标签页移到该工作区。",
+    "otherHost": "标签页只能在同一主机上的工作区之间移动。"
   }
 }
