@@ -38,6 +38,10 @@ export function applyCustomCliHookPresetEnv(
   if (!customCli?.hookPreset || customCli.hookPreset === 'none') {
     return
   }
+  if (customCli.hookPreset === 'http-status') {
+    baseEnv.ORCA_CUSTOM_HOOK_PATH = `/hook/custom/status/${customCli.id}`
+    return
+  }
   if (customCli.hookPreset === 'claude-hooks') {
     baseEnv.ORCA_CUSTOM_HOOK_PATH = `/hook/custom/claude/${customCli.id}`
     if (opts.isWsl !== true) {
