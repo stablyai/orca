@@ -2,15 +2,18 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
   WorkspaceCleanupRun,
   WorkspaceCleanupRunTrigger
-} from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import type * as WorktreeRecords from '../../git/worktrees/catalog/worktree-list-from-records'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
 import type { DecidedCleanupWorkspace } from './workspace-cleanup-enabled-rules'
 import type * as RunEvidence from './workspace-cleanup-run-evidence'
+import type * as TerminalActivity from './workspace-cleanup-terminal-activity'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 
@@ -20,8 +23,14 @@ vi.mock('./workspace-cleanup-run-evidence', async (importOriginal) => ({
   ...(await importOriginal<typeof RunEvidence>()),
   collectWorkspaceCleanupWorkspaces: async () => recheck.workspaces
 }))
-vi.mock('./workspace-cleanup-terminal-activity', () => ({
+vi.mock('./workspace-cleanup-terminal-activity', async (importOriginal) => ({
+  ...(await importOriginal<typeof TerminalActivity>()),
   readWorkspaceCleanupTerminalActivity: async () => 'idle'
+}))
+// The made-up repo path has no checkout to read, which would hold every unattended removal.
+vi.mock('../../git/worktrees/catalog/worktree-list-from-records', async (importOriginal) => ({
+  ...(await importOriginal<typeof WorktreeRecords>()),
+  mayWorktreeWorkStartDistro: async () => false
 }))
 vi.mock('./workspace-cleanup-removal-sizes', () => ({ measureRemovalSizes: async () => {} }))
 // Keeps the test independent of chat databases in this machine's real profile.
@@ -107,16 +116,29 @@ async function runPass(
   const runner = new WorkspaceCleanupRunner({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pass only reads these members.
     runtime: {
-      onClientEvent: () => () => {},
-      notifyWorkspaceCleanupRunFinished: () => {},
-      getExistingOrchestrationDb: () => {
-        turnOff('before-first-removal')
-        return null
-      },
-      removeManagedWorktree: async (selector: string) => {
-        deleted.push(selector)
-        turnOff('after-first-removal')
-        return {}
+      parts: {
+        events: {
+          clientEvents: { on: () => () => {} },
+          notifyWorkspaceCleanupRunFinished: () => {}
+        },
+        bots: {},
+        orchestration: {
+          getExistingOrchestrationDb: () => {
+            turnOff('before-first-removal')
+            return null
+          }
+        },
+        queries: {
+          listTerminals: async () => ({ terminals: [], totalCount: 0, truncated: false })
+        },
+        workspaces: {
+          workspaceLifecycle: new WorkspaceLifecycleQueue(),
+          removeManagedWorktree: async (selector: string) => {
+            deleted.push(selector)
+            turnOff('after-first-removal')
+            return {}
+          }
+        }
       }
     } as unknown as OrcaRuntimeService,
     store,

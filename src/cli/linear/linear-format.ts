@@ -3,7 +3,6 @@ import type {
   LinearCommentAddResult,
   LinearCreateResult,
   LinearIssueListResult,
-  LinearIssueContextResult,
   LinearIssueTaskUpdateResult,
   LinearSaveIssueResult,
   LinearProjectListResult,
@@ -21,6 +20,7 @@ import type {
 } from '../../shared/linear/agent-access'
 import type { LinearMcpIssueListResult } from '../../shared/linear/mcp-issue-list'
 import type { LinearIssueRelationWriteResult } from '../../shared/linear/issue-relation-write'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { appendLinearListTruncation } from '../../shared/linear/list-truncation-format'
 import { linearPriorityLabel } from '../../shared/linear/priority-label'
 import {
@@ -30,7 +30,9 @@ import {
 import { padEndToTerminalWidth } from '../../shared/terminal/display-width/terminal-display-width'
 import { terminalSafeLine as safe } from '../../shared/terminal/output/terminal-safe-text'
 
-export function formatLinearIssue(result: LinearIssueContextResult): string {
+type LinearIssueContextView = RpcResultByMethod['linear.issueContext']
+
+export function formatLinearIssue(result: LinearIssueContextView): string {
   const issue = result.issue
   const lines = [
     `${safe(issue.identifier)} ${safe(issue.title)}`,
@@ -103,9 +105,14 @@ export function formatLinearTeamMembers(result: LinearTeamMembersResult): string
     return `No Linear members found for ${safe(result.team.key)}.`
   }
   return result.members
-    .map(
-      (member) =>
-        `${padEndToTerminalWidth(safe(member.displayName ?? 'unknown'), 24)} ${safe(member.id ?? '')}`
+    .map((member) =>
+      [
+        `${padEndToTerminalWidth(safe(member.displayName), 24)} ${safe(member.id)}`,
+        member.name && member.name !== member.displayName ? safe(member.name) : '',
+        member.email ? `<${safe(member.email)}>` : ''
+      ]
+        .filter(Boolean)
+        .join('  ')
     )
     .join('\n')
 }
@@ -226,7 +233,7 @@ export function formatLinearRelationWrite(result: LinearIssueRelationWriteResult
   return `${verb} ${safe(result.issue.identifier)} ${result.relation.relationship} ${safe(result.relatedIssue.identifier)}${suffix}.`
 }
 
-export function printLinearIssueWarnings(result: LinearIssueContextResult): void {
+export function printLinearIssueWarnings(result: LinearIssueContextView): void {
   for (const error of result.meta.includeErrors) {
     console.error(`warning: ${error.include} unavailable: ${safe(error.message)}`)
   }

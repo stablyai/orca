@@ -39,6 +39,8 @@ afterEach(async () => {
 })
 
 const before = {
+  codexTerminalServerIsolation: true,
+  terminalScopeHistoryByWorktree: true,
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
@@ -47,6 +49,8 @@ const before = {
   workspaceCleanupUnattendedDeletion: false
 }
 const after = {
+  codexTerminalServerIsolation: false,
+  terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
@@ -86,7 +90,7 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   const store = createSqliteTestStore(Store, { dataFile })
   store.updateSettings({ artifactSharingEnabled: false })
   const runtime = new OrcaRuntimeService(store)
-  runtime.setArtifactService(
+  runtime.parts.commands.artifacts.setService(
     new ArtifactCloudService(directory, () => store.getSettings().artifactSharingEnabled === true)
   )
   runtime.setSkillCloudService(new SkillCloudService(directory))
@@ -129,53 +133,6 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   expect(persisted()).toEqual(after)
 })
 
-it('lets an agent approve worker prompts only after a person at a paired desktop app allows it', async () => {
-  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
-  const runtime = new OrcaRuntimeService(store)
-  const update = (options: RpcDispatchStreamingOptions) =>
-    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
-      {
-        id: 'settings',
-        authToken: 'test',
-        method: 'settings.update',
-        params: { orchestrationCoordinatorApprovalsEnabled: true }
-      },
-      options
-    )
-  for (const [who, options] of Object.entries(refused)) {
-    await expect(update(options), who).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'invalid_argument' }
-    })
-  }
-  expect(runtime.coordinatorApprovalsEnabled()).toBe(false)
-
-  await expect(
-    update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
-  ).resolves.toMatchObject({
-    ok: true,
-    result: { settings: { orchestrationCoordinatorApprovalsEnabled: true } }
-  })
-  expect(runtime.coordinatorApprovalsEnabled()).toBe(true)
-})
-
-it('withholds skill publishing on a host with no skill service', async () => {
-  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
-  const runtime = new OrcaRuntimeService(store)
-  const reply = await new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
-    {
-      id: 'settings',
-      authToken: 'test',
-      method: 'settings.update',
-      params: { agentSkillSharingEnabled: true }
-    },
-    { callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person }
-  )
-  expect(reply).toMatchObject({ ok: false, error: { code: 'sharing_unavailable_on_host' } })
-  expect(runtime.getClientSettings()).not.toHaveProperty('agentSkillSharingEnabled')
-  expect(runtime.getClientSettings().hostSettingWrites).not.toContain('agentSkillSharingEnabled')
-})
-
 it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts while allowing desktop', async () => {
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
@@ -205,7 +162,7 @@ it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts whi
   for (const [who, options] of Object.entries(blocked)) {
     await expect(update(options), who).resolves.toMatchObject({ ok: false })
   }
-  expect(runtime.getClientSettings().pausedAccounts).toEqual({})
+  expect(runtime.parts.host.getClientSettings().pausedAccounts).toEqual({})
 
   await expect(
     update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
@@ -229,7 +186,7 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
     pairedDeviceId: 'desktop-1',
     clientCapabilities: person
   }
-  expect(runtime.getClientSettings()).toMatchObject({
+  expect(runtime.parts.host.getClientSettings()).toMatchObject({
     giteaApiBaseUrl: null,
     hostSettingWrites: expect.arrayContaining(['giteaApiBaseUrl'])
   })

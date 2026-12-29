@@ -17,8 +17,6 @@ type FilterChipProps = {
   menu?: boolean
   disabled?: boolean
   accessibilityLabel?: string
-  /** 'answer': a row's answer at its own width; 'quiet': its quieter one, text alone. */
-  variant?: 'filter' | 'answer' | 'quiet'
 }
 
 // A 32 pt pill inside a 44 pt touch box, for filters, scopes and menu triggers in a toolbar row.
@@ -30,12 +28,11 @@ export function FilterChip({
   icon: Icon,
   menu = false,
   disabled = false,
-  accessibilityLabel,
-  variant = 'filter'
+  accessibilityLabel
 }: FilterChipProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const color = active || variant === 'answer' ? colors.textPrimary : colors.textSecondary
+  const color = active ? colors.textPrimary : colors.textSecondary
   return (
     <Pressable
       onPress={onPress}
@@ -43,27 +40,27 @@ export function FilterChip({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled, selected: active }}
-      style={[styles.touch, variant !== 'filter' && styles.fit, disabled && styles.disabled]}
+      // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
+      style={({ pressed }) => [
+        styles.touch,
+        pressed && styles.pressed,
+        disabled && styles.disabled
+      ]}
     >
-      {({ pressed }) => (
-        <View
-          style={[
-            styles.chip,
-            Icon && styles.withIcon,
-            menu && styles.withMenu,
-            active && styles.active,
-            variant === 'answer' && styles.answer,
-            variant === 'quiet' && styles.quiet,
-            pressed && styles.pressed
-          ]}
-        >
-          {Icon ? <Icon size={15} color={color} strokeWidth={2.2} /> : null}
-          <Text style={[styles.label, { color }]} numberOfLines={1}>
-            {label}
-          </Text>
-          {menu ? <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
-        </View>
-      )}
+      <View
+        style={[
+          styles.chip,
+          Icon && styles.withIcon,
+          menu && styles.withMenu,
+          active && styles.active
+        ]}
+      >
+        {Icon ? <Icon size={15} color={color} strokeWidth={2.2} /> : null}
+        <Text style={[styles.label, { color }]} numberOfLines={1}>
+          {label}
+        </Text>
+        {menu ? <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
+      </View>
     </Pressable>
   )
 }
@@ -73,9 +70,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexGrow: 1,
     minHeight: 44,
     justifyContent: 'center'
-  },
-  fit: {
-    flexGrow: 0
   },
   disabled: {
     opacity: feedback.disabledOpacity
@@ -100,14 +94,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   active: {
     borderColor: colors.textSecondary
-  },
-  // bgRaised would match a grouped row in dark.
-  answer: {
-    backgroundColor: colors.translucentFill
-  },
-  quiet: {
-    backgroundColor: 'transparent',
-    paddingHorizontal: 0
   },
   pressed: {
     opacity: feedback.pressedOpacity

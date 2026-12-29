@@ -13,21 +13,29 @@ export type NetworkStateReport = {
  */
 export class ConnectivityHandoffs {
   private count = 0
+  private connected: boolean | undefined
   private online: boolean | undefined
   private type: string | null | undefined
 
   note(state: NetworkStateReport): void {
-    const online = state.isConnected === true && state.isInternetReachable !== false
+    const connected = state.isConnected === true
+    const online = connected && state.isInternetReachable !== false
     const type = state.type ?? null
     // The first report is a baseline: an app starting online has nothing to recover from.
     if (online && this.online !== undefined && (!this.online || type !== this.type)) {
       this.count += 1
+    }
+    if (typeof state.isConnected === 'boolean') {
+      this.connected = state.isConnected
     }
     this.online = online
     this.type = online ? type : this.type
   }
 
   current = (): number => this.count
+
+  /** True until the OS explicitly reports disconnected; LAN-only Wi-Fi counts as connected. */
+  isConnected = (): boolean => this.connected !== false
 }
 
 /** The app's network reports, fed by the revival triggers and read by each host's Relay recovery. */

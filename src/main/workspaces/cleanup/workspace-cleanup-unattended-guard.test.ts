@@ -2,15 +2,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
   WorkspaceCleanupRun,
   WorkspaceCleanupRunTrigger
-} from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
-  shouldRecordWorkspaceCleanupRun,
+  createWorkspaceCleanupRunRecorder,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
 import type * as RemovalStep from './workspace-cleanup-removal-step'
@@ -61,8 +61,12 @@ async function runOnce(
   const runner = new WorkspaceCleanupRunner({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run only reads these members.
     runtime: {
-      onClientEvent: () => () => {},
-      notifyWorkspaceCleanupRunFinished: () => {}
+      parts: {
+        events: {
+          clientEvents: { on: () => () => {} },
+          notifyWorkspaceCleanupRunFinished: () => {}
+        }
+      }
     } as unknown as OrcaRuntimeService,
     store,
     historyDirectory
@@ -86,23 +90,26 @@ async function runOnce(
   return internals.execute(trigger)
 }
 
-it('records no receipt for a scheduled run whose only rows are removals the switch held', async () => {
+it('records a removal the switch held once, not on every scheduled run', async () => {
   const store = partialRuntimeStore({
     getRepos: () => [],
     getSettings: () => ({ workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules() })
   })
   for (const trigger of ['startup', 'hourly'] as const) {
+    const historyDirectory = mkdtempSync(join(tmpdir(), 'orca-cleanup-receipts-'))
+    directories.push(historyDirectory)
+    const record = createWorkspaceCleanupRunRecorder(store, historyDirectory)
     const run = await runOnce(trigger, false)
     expect(run.rows.map((row) => row.keepCause)).toEqual(['unattended-deletion-off'])
-    expect(shouldRecordWorkspaceCleanupRun(store, run), trigger).toBe(false)
-    const keptForWork = {
-      ...run,
-      rows: run.rows.map((row) => ({ ...row, keepCause: 'bot-work-active' as const }))
-    }
-    expect(shouldRecordWorkspaceCleanupRun(store, keptForWork), `${trigger} kept`).toBe(true)
+    expect(await record(run), `${trigger} first`).toBe(true)
+    expect(await record(await runOnce(trigger, false)), `${trigger} repeat`).toBe(false)
   }
+  const historyDirectory = mkdtempSync(join(tmpdir(), 'orca-cleanup-receipts-'))
+  directories.push(historyDirectory)
+  const record = createWorkspaceCleanupRunRecorder(store, historyDirectory)
   const afterRuleChange = await runOnce('settings', false)
-  expect(shouldRecordWorkspaceCleanupRun(store, afterRuleChange)).toBe(true)
+  expect(await record(afterRuleChange)).toBe(true)
+  expect(await record(afterRuleChange)).toBe(true)
 })
 
 it('deletes on an unattended run only when the person opted in; a run they start always may', async () => {

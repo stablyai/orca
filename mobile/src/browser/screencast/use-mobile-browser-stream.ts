@@ -1,10 +1,12 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
-import { PixelRatio } from 'react-native'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { BrowserScreencastFrameMetadata } from './browser-screencast-protocol'
-import { buildMobileBrowserScreencastRequest } from './browser-screencast-request'
 import type { MobileBrowserViewMode } from './browser-screencast-request-parameters'
+import {
+  useSettledBrowserScreencastRequest,
+  type SettledBrowserViewport
+} from './use-settled-browser-screencast-request'
 import {
   MAX_ZOOM,
   MIN_ZOOM,
@@ -28,6 +30,7 @@ import {
 import { createBrowserFramePacer } from './browser-frame-pacer'
 import { createBrowserScreencastAckScheduler } from './browser-screencast-ack-scheduler'
 import { useMobileBrowserRequest } from '../page-interaction/use-mobile-browser-request'
+import { notePositionedWheelSupport } from '../page-interaction/use-mobile-browser-wheel-queue'
 
 type MobileBrowserStreamArgs = {
   addressFocusedRef: { current: boolean }
@@ -44,6 +47,7 @@ type MobileBrowserStreamArgs = {
   lastStreamCacheKeyRef: { current: string | null }
   lastZoomResetUrlRef: { current: string }
   layout: BrowserTouchLayout | null
+  settledViewport: SettledBrowserViewport
   resetBrowserZoomState: () => void
   screencastSupported: boolean | null
   setAddressValue: Dispatch<SetStateAction<string>>
@@ -78,6 +82,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     lastStreamCacheKeyRef,
     lastZoomResetUrlRef,
     layout,
+    settledViewport,
     resetBrowserZoomState,
     screencastSupported,
     setAddressValue,
@@ -127,10 +132,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     })
   )
 
-  const streamRequest = useMemo(
-    () => buildMobileBrowserScreencastRequest(layout, PixelRatio.get(), browserViewMode),
-    [browserViewMode, layout]
-  )
+  const streamRequest = useSettledBrowserScreencastRequest(settledViewport, browserViewMode)
 
   const frameGeometry = useMemo(
     () => computeBrowserFrameGeometry(layout, frameMetadata),
@@ -234,8 +236,11 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         worktree,
         page: tab.browserPageId,
         ...streamRequest,
+        ...(streamRequest.mobile ? { fitMobileViewport: true } : {}),
         frameAck: 1,
+        positionedWheel: 1,
         ...(pagePromptsSupported ? { pagePrompts: 1 } : {}),
+        clipboardWrites: 1,
         downloads: 1
       },
       (payload) => {
@@ -245,6 +250,9 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         const ready = readScreencastReady(payload)
         if (ready) {
           ackScheduler.setSubscriptionId(ready.frameAck === true ? ready.subscriptionId : null)
+          if (ready.positionedWheel) {
+            notePositionedWheelSupport(client)
+          }
         }
         if (handlePageEvent(payload)) {
           return
@@ -272,9 +280,10 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
             timedOut = false
             setStreamStopped(null)
           }
-          ackScheduler.ack(frame.seq)
           if (cacheKey) {
-            framePacer.push(frame, cacheKey)
+            framePacer.push(frame, cacheKey, ackScheduler.ack)
+          } else {
+            ackScheduler.ack(frame.seq)
           }
         }
       }

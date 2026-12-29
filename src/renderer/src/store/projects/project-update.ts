@@ -1,7 +1,5 @@
-import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import type { AppState } from '../types'
-import type { Project } from '../../../../shared/project/project-types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import type { RepoSlice } from '../repos/repo-state'
@@ -20,10 +18,11 @@ import {
   preserveLocalDiskMembersAfterEndpointUpdate,
   translateProjectMembersForEndpoint
 } from '../../../../shared/project/catalog/endpoint-catalog-adoption'
+import { translate } from '@/i18n/i18n'
 
 export function createProjectUpdateActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'updateProject'> {
   return {
     updateProject: async (projectId, updates, hostId) => {
@@ -38,7 +37,7 @@ export function createProjectUpdateActions(
           target.kind === 'local'
             ? await window.api.projects.update({ projectId, updates })
             : (
-                await callRuntimeRpc<{ project: Project }>(
+                await callRuntimeRpc(
                   target,
                   'project.update',
                   { projectId, updates: outboundUpdates },
@@ -94,7 +93,7 @@ export function createProjectUpdateActions(
                 const siblingTarget = getProjectSetupRuntimeTarget(siblingHostId)
                 return siblingTarget.kind === 'local'
                   ? window.api.projects.update({ projectId, updates: { config: updates.config } })
-                  : callRuntimeRpc<{ project: Project }>(
+                  : callRuntimeRpc(
                       siblingTarget,
                       'project.update',
                       { projectId, updates: { config: updates.config } },
@@ -112,13 +111,21 @@ export function createProjectUpdateActions(
                   parsed?.kind === 'runtime'
                     ? (runtimeEnvs.find((e) => e.id === parsed.environmentId)?.name ??
                       parsed.environmentId)
-                    : 'This device'
+                    : translate('settings.browser.clientHostedRemote.optionDevice', 'This device')
                 failedLabels.push(label)
               }
             }
             if (failedLabels.length > 0) {
+              const separator = translate(
+                'components.settings.workspaceCleanup.listSeparator',
+                ', '
+              )
               toast.warning(
-                `Updated project settings, but could not sync to: ${failedLabels.join(', ')}`
+                translate(
+                  'auto.store.projects.syncPartialWarning',
+                  'Updated project settings, but could not sync to: {{hosts}}',
+                  { hosts: failedLabels.join(separator) }
+                )
               )
             }
           }

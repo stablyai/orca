@@ -1,7 +1,7 @@
 import React from 'react'
 import { ChevronDown, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import { basename, dirname, joinPath } from '@/lib/path'
+import { basename, dirname, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
@@ -49,7 +49,6 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onSelect,
   onContextMenu,
   onRevealInExplorer,
-  connectionId,
   onOpen,
   onStage,
   onResolveConflict,
@@ -57,6 +56,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onDiscard,
   commentCount,
   showPathHint = true,
+  workingFileAbsent = false,
   submoduleExpansion
 }: {
   entryKey: string
@@ -69,7 +69,6 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onSelect?: (e: React.MouseEvent, key: string, entry: GitStatusEntry) => void
   onContextMenu?: (key: string) => void
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
-  connectionId?: string | null
   onOpen: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
   onStage: (filePath: string) => Promise<void>
   onResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
@@ -77,6 +76,8 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onDiscard: (entry: GitStatusEntry) => void
   commentCount: number
   showPathHint?: boolean
+  /** Another entry shows this path gone from the working tree. */
+  workingFileAbsent?: boolean
   // When set, the row is a dirty submodule: clicking toggles lazy expansion instead of opening an uninformative gitlink diff.
   submoduleExpansion?: { isExpanded: boolean; onToggle: () => void }
 }): React.JSX.Element {
@@ -100,10 +101,9 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   return (
     <SourceControlEntryContextMenu
       currentWorktreeId={currentWorktreeId}
-      absolutePath={joinPath(worktreePath, entry.path)}
+      absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
-      hasWorkingTreeFile={entry.status !== 'deleted'}
-      connectionId={connectionId}
+      hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
       onView={() => onOpen(entry)}
       conflictResolutions={conflictResolutions}
       onResolveConflict={(resolution) => void onResolveConflict(entry, resolution)}
@@ -134,7 +134,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             e.preventDefault()
             return
           }
-          const absolutePath = joinPath(worktreePath, entry.path)
+          const absolutePath = joinGitFilePath(worktreePath, entry.path)
           writeWorkspaceFileDragPaths(e.dataTransfer, [absolutePath])
           writeWorkspaceFileDragSourceForWorkspace(e.dataTransfer, currentWorktreeId)
           e.dataTransfer.effectAllowed = 'copy'
@@ -162,12 +162,27 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
         }}
       >
         {submoduleExpansion && (
-          <ChevronDown
-            className={cn(
-              'size-3 shrink-0 text-muted-foreground transition-transform',
-              !submoduleExpansion.isExpanded && '-rotate-90'
-            )}
-          />
+          // The row's Tab stop for listing the submodule's changes; named like a folder row, by its name.
+          <button
+            type="button"
+            className="flex shrink-0 items-center rounded-sm"
+            aria-label={fileName}
+            aria-expanded={submoduleExpansion.isExpanded}
+            onClick={(e) => {
+              e.stopPropagation()
+              // Same double-click guard as the row; keyboard clicks have no click count.
+              if (e.detail <= 1) {
+                submoduleExpansion.onToggle()
+              }
+            }}
+          >
+            <ChevronDown
+              className={cn(
+                'size-3 shrink-0 text-muted-foreground transition-transform',
+                !submoduleExpansion.isExpanded && '-rotate-90'
+              )}
+            />
+          </button>
         )}
         {React.createElement(FileTypeIcon, {
           filePath: entry.path,
@@ -216,7 +231,13 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             </span>
           </>
         )}
-        <div className={SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS}>
+        <div
+          className={cn(
+            SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS,
+            // Leaves the conflict badge's slot free so its tooltip stays reachable.
+            entry.conflictStatus && 'pr-7 pl-1'
+          )}
+        >
           {conflictResolutions.map((resolution) => (
             <ActionButton
               key={resolution}

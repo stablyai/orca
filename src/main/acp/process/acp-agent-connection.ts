@@ -26,7 +26,8 @@ import { resolveAcpPeerOptions, type AcpPeerOptions } from '../transport/acp-pee
 import { AcpSessionRuntime, type AcpSessionCallOptions } from '../protocol/acp-session-runtime'
 import { redactString, redactTextTail } from '../../../shared/observability/redactor'
 import type { AcpSessionRuntimeOptions } from '../protocol/acp-session-runtime-options'
-import { keptAcpSession, type AcpKeptSession, type AcpRelayedProcess } from './acp-kept-session'
+import { keptAcpSession, type AcpKeptSession } from './acp-kept-session'
+import type { AcpRelayedProcess } from './acp-kept-agent'
 
 export type AcpSignInWatch = {
   /** Returns a valid link, null for a malformed sign-in line, or undefined for other output. */
@@ -78,10 +79,6 @@ export class AcpAgentConnection extends AcpSessionRuntime {
   private readonly lifecycle: AcpConnectionLifecycle
   private readonly diagnoseLifecycle: (message: string) => void
   readonly spawned: Promise<void>
-
-  /** Any session the agent reports on this connection, including a subagent's child session. */
-  closeSession = (sessionId: string, timeoutMs = 10_000): Promise<unknown> =>
-    this.peer.request('session/close', { sessionId }, { timeoutMs, onTimeout: 'cancel' })
 
   constructor(
     launch: ProviderProcessLaunch,
@@ -173,7 +170,7 @@ export class AcpAgentConnection extends AcpSessionRuntime {
       }
     }
     this.managed = managed
-    this.kept = keptAcpSession(options.relayed, this.peer.calls, this.handleNotification.bind(this))
+    this.kept = keptAcpSession(options, this.peer.calls, this.handleNotification.bind(this))
     this.relayTurns = options.relayed?.turns
     this.lifecycle = lifecycle
     this.diagnoseLifecycle = diagnose

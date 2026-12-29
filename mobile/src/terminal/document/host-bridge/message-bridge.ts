@@ -1,10 +1,15 @@
 import { handleMsg, type TerminalHostMessage } from './host-message-router'
 import { notify, reportEngineError } from './host-notify'
+import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 import { laidOutCellBox } from '../viewport/laid-out-cell-box'
 import { prepareTerminal } from '../engine/terminal-init'
 import { refreshTerminalSurface } from '../engine/webgl-recovery'
 import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentHostFrame } from '../document-host-seams'
+
+const MAX_READY_CELL_BOX_FRAMES = 6
+// Bound cell-box frame waiting so a non-drawing WebView still emits web-ready promptly.
+const READY_CELL_BOX_FALLBACK_MS = 80
 
 // Parse at the router boundary so native JSON transport and embedded object sends share one message shape.
 export function handleIncomingMessage(
@@ -43,8 +48,44 @@ export function startMessageBridge(scope: TerminalDocumentScope) {
       if (scope.start().shown) {
         prepareTerminal(scope)
       }
-      scope.reportedCellBox = laidOutCellBox(scope)
-      notify(scope, { type: 'web-ready', cellBox: scope.reportedCellBox?.cellBox ?? null })
+      let readyEmitted = false
+      const finishWebReady = () => {
+        if (readyEmitted || !scope.uninstallHostTransport) {
+          return
+        }
+        readyEmitted = true
+        cancelReadyCellBoxWait(scope)
+        scope.reportedCellBox = laidOutCellBox(scope)
+        notify(scope, { type: 'web-ready', cellBox: scope.reportedCellBox?.cellBox ?? null })
+      }
+      const emitWebReady = (remainingFrames: number) => {
+        if (readyEmitted || !scope.uninstallHostTransport) {
+          return
+        }
+        scope.reportedCellBox = laidOutCellBox(scope)
+        if (
+          !scope.reportedCellBox &&
+          scope.term &&
+          remainingFrames > 0 &&
+          typeof requestAnimationFrame === 'function'
+        ) {
+          const frameId = scheduleDocumentFrame(scope, () => emitWebReady(remainingFrames - 1))
+          if (frameId !== -1) {
+            const existing = readyCellBoxWaits.get(scope)
+            if (existing) {
+              existing.frameId = frameId
+            } else {
+              readyCellBoxWaits.set(scope, {
+                frameId,
+                timer: setTimeout(finishWebReady, READY_CELL_BOX_FALLBACK_MS)
+              })
+            }
+            return
+          }
+        }
+        finishWebReady()
+      }
+      emitWebReady(scope.start().shown ? MAX_READY_CELL_BOX_FRAMES : 0)
     } else {
       reportEngineError(scope, 'terminal engine missing', 'xterm failed to load', true)
     }
@@ -122,6 +163,27 @@ type TerminalFontCompletion = { loaded: (() => void) | null; failed: (() => void
 
 const symbolFontCompletions = new WeakMap<TerminalDocumentScope, TerminalFontCompletion>()
 
+type ReadyCellBoxWait = {
+  frameId: number | null
+  timer: ReturnType<typeof setTimeout> | null
+}
+
+const readyCellBoxWaits = new WeakMap<TerminalDocumentScope, ReadyCellBoxWait>()
+
+function cancelReadyCellBoxWait(scope: TerminalDocumentScope) {
+  const wait = readyCellBoxWaits.get(scope)
+  if (!wait) {
+    return
+  }
+  readyCellBoxWaits.delete(scope)
+  if (wait.frameId !== null) {
+    cancelDocumentFrame(scope, wait.frameId)
+  }
+  if (wait.timer !== null) {
+    clearTimeout(wait.timer)
+  }
+}
+
 // Detach document callbacks on disposal even if the browser's font promise stays pending.
 function observeFontCompletion(loaded: Promise<FontFace[]>, completion: TerminalFontCompletion) {
   loaded.then(
@@ -131,6 +193,7 @@ function observeFontCompletion(loaded: Promise<FontFace[]>, completion: Terminal
 }
 
 export function stopMessageBridge(scope: TerminalDocumentScope) {
+  cancelReadyCellBoxWait(scope)
   const symbolCompletion = symbolFontCompletions.get(scope)
   if (symbolCompletion) {
     symbolCompletion.loaded = null

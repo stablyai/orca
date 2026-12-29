@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import {
   getSettingsFocusedExecutionHostId,
@@ -8,6 +9,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { SshConnectionState } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
 import { useSidebarHostScopeOptions } from '../../worktree-list/controls/use-sidebar-host-scope-options'
@@ -17,12 +19,15 @@ import {
   pickerExecutionHosts
 } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
 import { translate } from '@/i18n/i18n'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { extractIpcErrorMessage, readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { assertRuntimeStatusCompatible } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { defaultWslHostForAddProject } from './add-repo-default-wsl-host'
 import { addRepoOpenTargetHostId } from './add-repo-open-target-host'
+import { appStoreActions } from '@/store/actions'
 
 export function useAddRepoHostSelection({
   isOpen,
@@ -55,10 +60,10 @@ export function useAddRepoHostSelection({
   /** False when the host did not connect (the failure is already toasted). */
   handleConnectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
 } {
-  const settings = useAppStore((s) => s.settings)
-  const setSshConnectionState = useAppStore((s) => s.setSshConnectionState)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const settings = useAppStoreKey('settings')
+  const setSshConnectionState = appStoreActions.setSshConnectionState
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const { hostOptions } = useSidebarHostScopeOptions()
   const isWebClient = isWebClientLocation()
   const ephemeralRuntimeEnvironmentIds = useMemo(
@@ -167,17 +172,19 @@ export function useAddRepoHostSelection({
       if (host?.wslDistro !== undefined && parsed?.kind === 'runtime') {
         // Main publishes the WSL host's progress; the row turns selectable once its server answers.
         try {
-          await window.api.runtimeEnvironments.connect({ selector: parsed.environmentId })
+          const response = await window.api.runtimeEnvironments.connect({
+            selector: parsed.environmentId
+          })
+          assertRuntimeStatusCompatible(unwrapRuntimeRpcResult<RuntimeStatus>(response))
           setSelectedAddProjectHostId(hostId)
           return true
         } catch (err) {
           toast.error(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.sidebar.useAddRepoHostSelection.wslConnectionFailed',
-                  'Couldn’t start the WSL host.'
-                )
+            readIpcErrorDetail(err) ??
+              translate(
+                'auto.components.sidebar.useAddRepoHostSelection.wslConnectionFailed',
+                'Couldn’t start the WSL host.'
+              )
           )
           return false
         }

@@ -5,8 +5,8 @@ import {
   markActivationAdmissionDrained,
   pickNextActivationDeferredTabId,
   scheduleActivationDeferredAdmission
-} from './activation-deferred-tab-admission'
-import { revealActivationDeferredTabs } from './background-terminal-worktree-mount'
+} from '@/store/terminals/mounting/activation-deferred-tab-admission'
+import { revealActivationDeferredTabs } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import type { TerminalColdActivationController } from './terminal-cold-activation'
 import { isUnboundRestoredTerminalTab } from './unbound-restored-terminal-tab'
 

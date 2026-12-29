@@ -7,7 +7,11 @@ import {
 } from './worktree-create-retry'
 import type { WorktreeCreateAgentLaunch } from '../../session/agent-launch/agent-launch-request'
 import type { WorktreeCreateIdempotencyProbe } from './worktree-create-idempotency-policy'
-import { startupAgentCreateFields, type WorkspaceCreateParams } from './workspace-create-params'
+import {
+  type RepoChoices,
+  startupAgentCreateFields,
+  type WorkspaceCreateParams
+} from './workspace-create-params'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../src/shared/worktree/create-types'
 
 export async function createBlankWorkspace(args: {
@@ -22,6 +26,7 @@ export async function createBlankWorkspace(args: {
   nameWasGenerated: boolean
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
   agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
+  repoChoices?: RepoChoices
   parent?: WorktreeCreateParent
 }): Promise<WorktreeCreateResult> {
   const agentLaunch: WorktreeCreateAgentLaunch | undefined = args.createdWithAgentId
@@ -31,6 +36,7 @@ export async function createBlankWorkspace(args: {
     client: args.client,
     baseName: args.baseName,
     nameWasGenerated: args.nameWasGenerated,
+    repoChoices: args.repoChoices,
     parent: args.parent,
     approvedSetupHash: args.approvedSetupHash,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,

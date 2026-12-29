@@ -8,6 +8,8 @@ export type OrchestrationMailboxDeliveryFlight = {
   processIncarnation?: string
   /** Mailbox handle this flight staged a pointer for. */
   mailboxHandle?: string
+  /** Typed driving input revision sampled right before this flight wrote its pointer. */
+  typedInputRevisionAtWrite?: number
 }
 
 /** A mailbox waiting behind a terminal's in-flight pointer, with the types its waiters reserve. */
@@ -216,18 +218,21 @@ export class OrchestrationMailboxPointerState {
 
   releaseSupersededWatermark(
     mailboxHandle: string,
+    messages: readonly { id: string }[],
     newestSequence: number,
     ptyId: string
   ): boolean {
     const owner = this.watermarkByMailbox.get(mailboxHandle)
-    if (newestSequence > (owner?.sequence ?? -1)) {
+    if (!owner || newestSequence > owner.sequence) {
       return true
     }
-    return Boolean(
-      owner &&
-      !owner.active &&
-      owner.ptyId !== ptyId &&
-      this.clearWatermark(mailboxHandle, owner.sequence, owner.ptyId)
+    if (owner.active) {
+      return false
+    }
+    // Urgent mail goes ahead of older mail, so a page the owner's pointer never carried can be older.
+    return (
+      !messages.some(({ id }) => owner.flight.stagedMessageIds.includes(id)) ||
+      (owner.ptyId !== ptyId && this.clearWatermark(mailboxHandle, owner.sequence, owner.ptyId))
     )
   }
 

@@ -1,4 +1,5 @@
 const TRAILER = '\n//# vitestCache='
+const SOURCE_MAP = '\n//# vitestSourceMap='
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const fail = (message) => {
   throw new Error(`Unit module cache: ${message}`)
@@ -9,11 +10,29 @@ export function checkModuleTrailer(buffer) {
   if (!Buffer.from(text).equals(buffer)) {
     fail('module is not valid UTF-8')
   }
-  const marker = text.lastIndexOf(TRAILER)
+  const split = text.lastIndexOf(SOURCE_MAP)
+  const code = split === -1 ? text : text.slice(0, split)
+  if (split !== -1) {
+    const raw = text.slice(split + SOURCE_MAP.length)
+    if (raw) {
+      const map = JSON.parse(raw)
+      if (
+        /[\r\n]/.test(raw) ||
+        !isRecord(map) ||
+        map.version !== 3 ||
+        typeof map.mappings !== 'string' ||
+        !Array.isArray(map.sources) ||
+        !Array.isArray(map.names)
+      ) {
+        fail('invalid module source map')
+      }
+    }
+  }
+  const marker = code.lastIndexOf(TRAILER)
   if (marker === -1) {
     fail('module trailer is missing')
   }
-  const encoded = text.slice(marker + TRAILER.length)
+  const encoded = code.slice(marker + TRAILER.length)
   const decoded = Buffer.from(encoded, 'base64')
   if (!encoded || decoded.toString('base64') !== encoded) {
     fail('module trailer is not canonical base64')

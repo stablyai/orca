@@ -223,6 +223,9 @@ if [[ -c /dev/fuse && ${ORCA_STARTUP_APPIMAGE_EXTRACT_AND_RUN:-0} != 1 ]]; then
   appimage_args=()
 fi
 printf 'AppImage desktop launch mode: %s\n' "${appimage_args[*]:-fuse}"
+# Pre-create logs before `&` so polling never races the background child's redirection open().
+: >"$stdout_log"
+: >"$stderr_log"
 setsid --wait dbus-run-session -- xvfb-run -a "$appimage" "${appimage_args[@]}" --no-sandbox \
   --password-store=basic --use-mock-keychain \
   >"$stdout_log" 2>"$stderr_log" &

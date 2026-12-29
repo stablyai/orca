@@ -37,7 +37,8 @@ export const botToolsListRead = bindDeferredRpcOperation(
       z.looseObject({
         own: z.array(OwnToolSchema).optional(),
         inherited: z.array(InheritedToolSchema).optional(),
-        hostMcpServers: z.boolean().optional().catch(undefined)
+        hostMcpServers: z.boolean().optional().catch(undefined),
+        hostMcpWorkspaceKey: z.string().min(1).optional().catch(undefined)
       })
     )
   })
@@ -175,6 +176,7 @@ const FAILURES = [
   'issuer-mismatch',
   'refused',
   'superseded',
+  'no-keyring',
   'desktop-only'
 ] as const
 
@@ -200,7 +202,8 @@ export const AttemptSchema = z.union([
     expiresAt: z.number(),
     state: z.literal('failed'),
     // A newer host's code this build doesn't know reads as a plain failure.
-    code: z.enum(FAILURES).catch('refused')
+    code: z.enum(FAILURES).catch('refused'),
+    privateOrigin: z.string().optional().catch(undefined)
   })
 ])
 

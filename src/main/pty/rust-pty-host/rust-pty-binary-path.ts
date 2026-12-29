@@ -2,7 +2,12 @@ import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { appImageEphemeralRootOf } from '#shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import {
+  isRunningAppImageGenerationReady,
+  runningAppImageGeneration
+} from '../../cli/appimage/appimage-running-generation'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot,
@@ -20,6 +25,11 @@ function platformArchVariants(): string[] {
     return [`${base}-glibc`, `${base}-musl`, base]
   }
   return [base]
+}
+
+function appImageGenerationHostPath(): string | null {
+  const generation = process.platform === 'linux' ? runningAppImageGeneration() : null
+  return generation && join(generation.rootPath, 'resources/bin', binaryName())
 }
 
 export function rustPtyHostCandidates(
@@ -45,7 +55,7 @@ export function rustPtyHostCandidates(
   // Never probe relative to /tmp (e.g. AppImage /tmp/.mount_*/orca -> /tmp/Resources/...).
   const macHelperBundleCandidates =
     process.platform === 'darwin' && normalizedExecDir.endsWith('/Contents/MacOS')
-      ? [resolve(execDir, '../Resources/daemon/bin', binName)]
+      ? [join(execDir, binName)]
       : []
   const appImageGenCandidates =
     process.platform === 'linux' && normalizedExecDir.endsWith('/resources/node-runtime/bin')
@@ -63,14 +73,11 @@ export function rustPtyHostCandidates(
       ]
     : []
 
+  const generationHost = appImageGenerationHostPath()
   const candidates = [
     ...(envBin && isAbsolute(envBin) ? [envBin] : []),
-    ...(layout.resourcesPath
-      ? [
-          join(layout.resourcesPath, 'daemon', 'bin', binName),
-          join(layout.resourcesPath, 'bin', binName)
-        ]
-      : []),
+    ...(generationHost ? [generationHost] : []),
+    ...(layout.resourcesPath ? [join(layout.resourcesPath, 'bin', binName)] : []),
     ...macHelperBundleCandidates,
     ...appImageGenCandidates,
     ...moduleRelativeCandidates,
@@ -80,37 +87,32 @@ export function rustPtyHostCandidates(
     ...devCandidates
   ]
 
-  return [...new Set(candidates)]
+  // A detached host outlives its daemon, so it must never run from a mount that goes away.
+  return [...new Set(candidates)].filter(
+    (candidate) => process.platform !== 'linux' || appImageEphemeralRootOf(candidate) === null
+  )
 }
 
-export function isRustPtyHostEnabled(experimentalSetting?: boolean): boolean {
+export function isRustPtyHostEnabled(): boolean {
   if (isBunStandaloneRuntime()) {
     return true
   }
-  const env = process.env.ORCA_USE_RUST_PTY_HOST
-  if (env === '1') {
-    return true
-  }
-  if (env === '0') {
-    return false
-  }
-  return experimentalSetting === true
-}
-
-export function isRustPtyHostDisabledByEnv(): boolean {
-  return !isRustPtyHostEnabled()
+  return process.env.ORCA_USE_RUST_PTY_HOST !== '0'
 }
 
 export async function resolveRustPtyHostBinaryCandidates(
-  layout?: WorkerEntryLayout,
-  options?: { useRustPtyHost?: boolean }
+  layout?: WorkerEntryLayout
 ): Promise<string[]> {
-  if (!isRustPtyHostEnabled(options?.useRustPtyHost)) {
+  if (!isRustPtyHostEnabled()) {
     return []
   }
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
+  const generationHost = appImageGenerationHostPath()
   const found: string[] = []
   for (const candidate of rustPtyHostCandidates(layout)) {
+    if (candidate === generationHost && !(await isRunningAppImageGenerationReady())) {
+      continue
+    }
     try {
       await access(candidate, mode)
       found.push(candidate)
@@ -171,10 +173,10 @@ export type RustPtyHostReadiness = 'ready' | 'unavailable' | 'unanswered'
 
 export async function probeRustPtyHostReadiness(
   layout?: WorkerEntryLayout,
-  options?: { useRustPtyHost?: boolean; timeoutMs?: number }
+  options?: { timeoutMs?: number }
 ): Promise<RustPtyHostReadiness> {
   let unanswered = false
-  for (const candidate of await resolveRustPtyHostBinaryCandidates(layout, options)) {
+  for (const candidate of await resolveRustPtyHostBinaryCandidates(layout)) {
     const outcome = await probeRustPtyHostBinary(candidate, options?.timeoutMs)
     if (outcome === 'ready') {
       return 'ready'
@@ -184,10 +186,7 @@ export async function probeRustPtyHostReadiness(
   return unanswered ? 'unanswered' : 'unavailable'
 }
 
-export async function resolveRustPtyHostBinary(
-  layout?: WorkerEntryLayout,
-  options?: { useRustPtyHost?: boolean }
-): Promise<string | null> {
-  const candidates = await resolveRustPtyHostBinaryCandidates(layout, options)
+export async function resolveRustPtyHostBinary(layout?: WorkerEntryLayout): Promise<string | null> {
+  const candidates = await resolveRustPtyHostBinaryCandidates(layout)
   return candidates[0] ?? null
 }

@@ -1,24 +1,31 @@
+import { notifyBrowserAgentPageRevealed } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { hideRetainedHostWhileGuestIsBlank } from './browser-client-page-retained-elements'
-import { isWebviewDragPassthroughActive } from '../drag/webview-drag-passthrough'
+import { isWebviewDragPassthroughActive } from '@/lib/browser/guest/webview-drag-passthrough'
 import {
   browserGuestActivity,
   registerBrowserGuestActivity,
   reportBrowserGuestVisibility,
   setBrowserGuestVisible,
   unregisterBrowserGuestActivity
-} from '../browser-guest-activity'
+} from '@/lib/browser/guest/browser-guest-activity'
 import { registerBrowserClientPagePositionSync } from '../viewport/browser-client-page-position-driver'
 import {
   browserPageNeedsPaintRetention,
   onBrowserGuestPaintRetentionChange
 } from '../retention/browser-page-paint-retention-terms'
 import type { BrowserClientRetainedRendererPage } from './browser-client-page-retained-state'
-import { keepFreedBrowserClientPageRevision } from './browser-client-page-freed-pages'
+
+function isBrowserClientPageContainerSized(
+  container: HTMLElement | undefined
+): DOMRect | undefined {
+  const bounds = container?.getBoundingClientRect()
+  return bounds && bounds.width > 0 && bounds.height > 0 ? bounds : undefined
+}
 
 export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedRendererPage): void {
   const container = page.visibleAttachment?.container
-  const bounds = container?.getBoundingClientRect()
-  const visible = Boolean(bounds && bounds.width > 0 && bounds.height > 0)
+  const bounds = isBrowserClientPageContainerSized(container)
+  const visible = Boolean(bounds)
   const shown = Boolean(container && isBrowserClientPageContainerShown(container, bounds))
   // An agent's capture or input, a phone or a paired viewer needs frames, as for a local page.
   const retained = browserPageNeedsPaintRetention(page.identity.browserPageId)
@@ -28,6 +35,8 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
   if (browserGuestActivity.get(page.identity.browserPageId)?.webview === page.webview) {
     setBrowserGuestVisible(page.identity.browserPageId, shown)
   }
+  // Hide normal inactive attached pages (including unleased pages inside an opacity:0 sibling-retained tab) with display:none.
+  const hiddenFromLayout = page.status === 'attached' && !shown && !retained && !blank
   // A preset can outsize the pane; the body-level host must not paint or take input past the scroller's client box, which leaves its scrollbars uncovered.
   const scroller = visible ? container!.closest('[data-browser-page-scroller]') : null
   const clipInsets = scroller
@@ -38,36 +47,48 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
     : ['0', '0']
   const rounded = bottomRight !== '0' || bottomLeft !== '0'
   // Chromium needs a sized, onscreen guest to composite even when its desktop pane is hidden.
-  const style = {
-    left: visible ? `${bounds!.left}px` : retained ? '0px' : '-10000px',
-    top: visible ? `${bounds!.top}px` : '0px',
-    width: visible
-      ? `${bounds!.width}px`
-      : retained
-        ? `${Math.max(320, viewport?.innerWidth ?? 0)}px`
-        : '1px',
-    height: visible
-      ? `${bounds!.height}px`
-      : retained
-        ? `${Math.max(240, viewport?.innerHeight ?? 0)}px`
-        : '1px',
-    opacity: interactive ? '' : retained || visible ? '0' : '',
-    visibility: blank && !retained ? 'hidden' : '',
-    'pointer-events': interactive && !isWebviewDragPassthroughActive() ? 'auto' : 'none',
-    'clip-path': clipInsets.some((inset) => inset > 0)
-      ? `inset(${clipInsets.map((inset) => `${inset}px`).join(' ')}${
-          rounded ? ` round 0 0 ${bottomRight} ${bottomLeft}` : ''
-        })`
-      : '',
-    // The body-level host escapes the framed card's clip, so it rounds the corners it shares with the card.
-    'border-bottom-right-radius': rounded ? bottomRight : '',
-    'border-bottom-left-radius': rounded ? bottomLeft : ''
-  }
+  const style: Record<string, string> = hiddenFromLayout
+    ? {
+        display: 'none',
+        opacity: '',
+        visibility: '',
+        'pointer-events': 'none',
+        'clip-path': '',
+        'border-bottom-right-radius': '',
+        'border-bottom-left-radius': ''
+      }
+    : {
+        display: 'flex',
+        left: visible ? `${bounds!.left}px` : retained ? '0px' : '-10000px',
+        top: visible ? `${bounds!.top}px` : '0px',
+        width: visible
+          ? `${bounds!.width}px`
+          : retained
+            ? `${Math.max(320, viewport?.innerWidth ?? 0)}px`
+            : '1px',
+        height: visible
+          ? `${bounds!.height}px`
+          : retained
+            ? `${Math.max(240, viewport?.innerHeight ?? 0)}px`
+            : '1px',
+        opacity: interactive ? '' : retained || visible ? '0' : '',
+        visibility: blank && !retained ? 'hidden' : '',
+        'pointer-events': interactive && !isWebviewDragPassthroughActive() ? 'auto' : 'none',
+        'clip-path': clipInsets.some((inset) => inset > 0)
+          ? `inset(${clipInsets.map((inset) => `${inset}px`).join(' ')}${
+              rounded ? ` round 0 0 ${bottomRight} ${bottomLeft}` : ''
+            })`
+          : '',
+        // The body-level host escapes the framed card's clip, so it rounds the corners it shares with the card.
+        'border-bottom-right-radius': rounded ? bottomRight : '',
+        'border-bottom-left-radius': rounded ? bottomLeft : ''
+      }
   for (const [property, value] of Object.entries(style)) {
     if (page.host.style.getPropertyValue(property) !== value) {
       page.host.style.setProperty(property, value)
     }
   }
+  const revealed = interactive && page.host.inert
   if (page.host.inert !== !interactive) {
     page.host.inert = !interactive
   }
@@ -77,6 +98,10 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
     }
   } else if (page.host.getAttribute('aria-hidden') !== 'true') {
     page.host.setAttribute('aria-hidden', 'true')
+  }
+  if (revealed) {
+    // Attachment assigns the webview ref just after the initial paint sync returns.
+    queueMicrotask(() => notifyBrowserAgentPageRevealed(page.identity.browserPageId))
   }
 }
 
@@ -172,7 +197,6 @@ export function forgetBrowserClientPageGuestActivity(
   page: BrowserClientRetainedRendererPage,
   pages: Iterable<BrowserClientRetainedRendererPage>
 ): void {
-  keepFreedBrowserClientPageRevision(page)
   if (browserGuestActivity.get(page.identity.browserPageId)?.webview !== page.webview) {
     return
   }

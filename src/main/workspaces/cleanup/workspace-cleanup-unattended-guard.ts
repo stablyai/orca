@@ -1,5 +1,5 @@
-import { resolveHostOwnedSetting } from '../../../shared/settings/host-owned-settings'
-import type { WorkspaceCleanupRunTrigger } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { resolveHostOwnedSetting } from '#shared/settings/host-owned-settings'
+import type { WorkspaceCleanupRunTrigger } from '#shared/workspace-cleanup/workspace-cleanup-run'
 
 // Runs no person started: launch (also after an update), the hourly pass, and the one a rule or repo change queues.
 const UNATTENDED_TRIGGERS: ReadonlySet<WorkspaceCleanupRunTrigger> = new Set([

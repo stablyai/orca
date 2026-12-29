@@ -1,28 +1,33 @@
 import { readFile } from 'node:fs/promises'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { UsageCacheSnapshotWriter } from '../cache/usage-cache-snapshot-writer'
-import type { UsageWorktreeSource } from './usage-worktree-metadata'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  createRepoRowExecutionHostLookup,
+  type RepoRowExecutionHostLookup
+} from '#shared/execution-host/worktree-execution-host-resolution'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { UsageCacheSnapshotWriter } from '../cache/usage-cache-snapshot-writer'
+import type {
+  UsageFolderWorkspaceRef,
+  UsageProjectGroupHostRef,
+  UsageWorktreeMeta,
+  UsageWorktreeSource
+} from './usage-worktree-metadata'
 
-type HistoryStore = Pick<UsageWorktreeSource, 'getRepos' | 'getAllWorktreeMeta'> & {
+type HistoryStore = Pick<
+  UsageWorktreeSource,
+  'getRepos' | 'getFolderWorkspaces' | 'getProjectGroups' | 'getAllWorktreeMeta'
+> & {
   onWorktreeMetaWritten: (listener: (write: { worktreeId: string }) => void) => () => void
 }
 
 const PERSIST_DEBOUNCE_MS = 250
 
-const historyFileSchema = lazyZodSchema(() =>
-  z.object({
-    schemaVersion: z.literal(1),
-    worktrees: z.array(z.tuple([z.string(), z.string()]))
-  })
-)
-
 /** Remembers every worktree Orca has had, so removing one keeps its sessions in the Orca usage scope. */
 export class UsageWorktreeHistory implements UsageWorktreeSource {
   private readonly displayNames = new Map<string, string>()
-  private readonly writer: UsageCacheSnapshotWriter
+  private readonly taskFolderRoots = new Map<string, string>()
+  private writerLoad: Promise<UsageCacheSnapshotWriter> | null = null
   private readonly loaded: Promise<void>
   private readonly unsubscribe: () => void
   private persistTimer: ReturnType<typeof setTimeout> | null = null
@@ -32,13 +37,14 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
 
   constructor(
     private readonly store: HistoryStore,
-    file: string
+    private readonly file: string
   ) {
-    this.writer = new UsageCacheSnapshotWriter('[usage-worktree-history]', () => file)
     const allMeta = store.getAllWorktreeMeta()
+    let owners: RepoRowExecutionHostLookup<Repo> | undefined
+    const initialOwners = () => (owners ??= createRepoRowExecutionHostLookup(store.getRepos()))
     for (const worktreeId in allMeta) {
       if (Object.hasOwn(allMeta, worktreeId)) {
-        this.remember(worktreeId, allMeta[worktreeId].displayName)
+        this.remember(worktreeId, allMeta[worktreeId], initialOwners)
       }
     }
     // Record on every metadata write: worktrees are often created and deleted between usage scans.
@@ -48,7 +54,7 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
         return
       }
       const live = store.getAllWorktreeMeta()[worktreeId]
-      if (live && this.remember(worktreeId, live.displayName)) {
+      if (live && this.remember(worktreeId, live)) {
         this.schedulePersist()
       }
     })
@@ -57,14 +63,21 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
         this.writable = false
         return
       }
-      for (const [worktreeId, displayName] of saved) {
-        // Names recorded since startup are newer than the file's.
+      for (const [worktreeId, displayName] of saved.names) {
+        // A row seen since startup takes precedence, including removal of a previous root.
         if (!this.displayNames.has(worktreeId)) {
           this.displayNames.set(worktreeId, displayName)
+          const root = saved.roots.get(worktreeId)
+          if (root) {
+            this.taskFolderRoots.set(worktreeId, root)
+          }
         }
       }
       for (const [worktreeId, name] of this.displayNames) {
-        if (saved.get(worktreeId) !== name) {
+        if (
+          saved.names.get(worktreeId) !== name ||
+          saved.roots.get(worktreeId) !== this.taskFolderRoots.get(worktreeId)
+        ) {
           this.writeNow()
           break
         }
@@ -76,12 +89,24 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
     return this.store.getRepos()
   }
 
-  getAllWorktreeMeta(): Record<string, Pick<WorktreeMeta, 'displayName'>> {
+  getFolderWorkspaces(): UsageFolderWorkspaceRef[] {
+    return this.store.getFolderWorkspaces?.() ?? []
+  }
+
+  getProjectGroups(): UsageProjectGroupHostRef[] {
+    return this.store.getProjectGroups?.() ?? []
+  }
+
+  getAllWorktreeMeta(): Record<string, UsageWorktreeMeta> {
     return this.store.getAllWorktreeMeta()
   }
 
   getRememberedWorktreeDisplayNames(): ReadonlyMap<string, string> {
     return this.displayNames
+  }
+
+  getRememberedTaskFolderRoots(): ReadonlyMap<string, string> {
+    return this.taskFolderRoots
   }
 
   whenLoaded(): Promise<void> {
@@ -94,9 +119,9 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
     while (this.dirty) {
       this.dirty = false
       this.writeNow()
-      await this.writer.flush()
+      await this.flushWriter()
     }
-    await this.writer.flush()
+    await this.flushWriter()
   }
 
   dispose(): void {
@@ -105,12 +130,34 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
     this.unsubscribe()
   }
 
-  private remember(worktreeId: string, displayName: string | undefined): boolean {
-    const name = displayName ?? ''
-    if (this.displayNames.get(worktreeId) === name) {
+  private remember(
+    worktreeId: string,
+    meta: UsageWorktreeMeta,
+    initialOwners?: () => RepoRowExecutionHostLookup<Repo>
+  ): boolean {
+    const name = meta.displayName ?? ''
+    const local = !meta.hostId || meta.hostId === LOCAL_EXECUTION_HOST_ID
+    let root = local ? meta.taskFolderRoot?.trim() || undefined : undefined
+    if (root && !meta.hostId) {
+      // Unstamped roots are local only when a single local project owns the id at capture time.
+      const owners = initialOwners?.() ?? createRepoRowExecutionHostLookup(this.store.getRepos())
+      const rows = owners.rowsFor(getRepoIdFromWorktreeId(worktreeId))
+      if (rows.length !== 1 || !isRepoOnCatalogHost(rows[0])) {
+        root = undefined
+      }
+    }
+    if (
+      this.displayNames.get(worktreeId) === name &&
+      this.taskFolderRoots.get(worktreeId) === root
+    ) {
       return false
     }
     this.displayNames.set(worktreeId, name)
+    if (root) {
+      this.taskFolderRoots.set(worktreeId, root)
+    } else {
+      this.taskFolderRoots.delete(worktreeId)
+    }
     return true
   }
 
@@ -151,27 +198,88 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
       return
     }
     // Serialized when the write runs, so writes queued behind a slow disk hold no snapshot.
-    void this.writer
-      .write(() => JSON.stringify({ schemaVersion: 1, worktrees: [...this.displayNames] }))
+    void this.writer()
+      .then((writer) =>
+        writer.write(() =>
+          JSON.stringify({
+            schemaVersion: 1,
+            worktrees: [...this.displayNames],
+            taskFolderRoots: this.taskFolderRoots.size ? [...this.taskFolderRoots] : undefined
+          })
+        )
+      )
       .catch(() => {})
+  }
+
+  // Lazy: the writer lives in the usage service's chunk, which idle startup never otherwise loads.
+  private writer(): Promise<UsageCacheSnapshotWriter> {
+    return (this.writerLoad ??= import('../cache/usage-cache-snapshot-writer').then(
+      ({ UsageCacheSnapshotWriter }) =>
+        new UsageCacheSnapshotWriter('[usage-worktree-history]', () => this.file)
+    ))
+  }
+
+  /** Never rejects; queued failures are already logged. */
+  private flushWriter(): Promise<void> {
+    return (
+      this.writerLoad?.then(
+        (writer) => writer.flush(),
+        () => {}
+      ) ?? Promise.resolve()
+    )
   }
 }
 
+type SavedHistory = { names: Map<string, string>; roots: Map<string, string> }
+
 /** Null when the file exists but can't be read or is from a newer build, so it is never overwritten. */
-async function readHistoryFile(file: string): Promise<Map<string, string> | null> {
+async function readHistoryFile(file: string): Promise<SavedHistory | null> {
   let text: string
   try {
     text = await readFile(file, 'utf8')
   } catch (error) {
-    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? new Map() : null
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+      ? { names: new Map(), roots: new Map() }
+      : null
   }
   let json: unknown
   try {
     json = JSON.parse(text)
   } catch {
     // Unparseable: start over so the history can heal.
-    return new Map()
+    return { names: new Map(), roots: new Map() }
   }
-  const parsed = historyFileSchema.safeParse(json)
-  return parsed.success ? new Map(parsed.data.worktrees) : null
+  if (
+    !json ||
+    typeof json !== 'object' ||
+    !('schemaVersion' in json) ||
+    json.schemaVersion !== 1 ||
+    !('worktrees' in json)
+  ) {
+    return null
+  }
+  const names = readPairs(json.worktrees)
+  const roots =
+    'taskFolderRoots' in json ? readPairs(json.taskFolderRoots) : new Map<string, string>()
+  return names && roots ? { names, roots } : null
+}
+
+// Validate while indexing so startup never clones the entire history.
+function readPairs(entries: unknown): Map<string, string> | null {
+  if (!Array.isArray(entries)) {
+    return null
+  }
+  const pairs = new Map<string, string>()
+  for (const entry of entries) {
+    if (
+      !Array.isArray(entry) ||
+      entry.length !== 2 ||
+      typeof entry[0] !== 'string' ||
+      typeof entry[1] !== 'string'
+    ) {
+      return null
+    }
+    pairs.set(entry[0], entry[1])
+  }
+  return pairs
 }

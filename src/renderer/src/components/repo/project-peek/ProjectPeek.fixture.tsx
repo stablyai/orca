@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RepoUpdate } from '@/store/repos/repo-state'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -159,7 +160,8 @@ const SLOW_HOST_STORE = {
 }
 
 function Peek({ repo: seeded }: { repo: Repo }): React.JSX.Element {
-  const repo = useAppStore((state) => state.repos.find((item) => item.id === seeded.id)) ?? seeded
+  const repo =
+    useAppStoreKey('repos', (repos) => repos.find((item) => item.id === seeded.id)) ?? seeded
   return (
     <div className="h-[640px] p-3">
       <ProjectPeekPopover repo={repo}>

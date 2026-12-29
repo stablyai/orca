@@ -1,59 +1,13 @@
 import { ipcMain } from 'electron'
+import {
+  GITHUB_ACCOUNT_CHANNELS,
+  GITHUB_ISSUE_MUTATION_CHANNELS,
+  GITHUB_PR_MUTATION_CHANNELS,
+  GITHUB_PR_REVIEW_CHANNELS,
+  GITHUB_PROJECT_VIEW_CHANNELS
+} from '../../../shared/github/github-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
-
-const GITHUB_PROJECT_VIEW_CHANNELS = [
-  'gh:listAccessibleProjects',
-  'gh:resolveProjectRef',
-  'gh:listProjectViews',
-  'gh:getProjectViewTable',
-  'gh:projectWorkItemDetailsBySlug',
-  'gh:updateProjectItemField',
-  'gh:clearProjectItemField',
-  'gh:updateIssueBySlug',
-  'gh:updatePullRequestBySlug',
-  'gh:addIssueCommentBySlug',
-  'gh:updateIssueCommentBySlug',
-  'gh:deleteIssueCommentBySlug',
-  'gh:listLabelsBySlug',
-  'gh:listAssignableUsersBySlug',
-  'gh:listIssueTypesBySlug',
-  'gh:updateIssueTypeBySlug'
-] as const
-
-const GITHUB_PR_REVIEW_CHANNELS = [
-  'gh:setPRFileViewed',
-  'gh:addPRReviewCommentReply',
-  'gh:addPRReviewComment'
-] as const
-
-const GITHUB_PR_MUTATION_CHANNELS = [
-  'gh:updatePRTitle',
-  'gh:mergePR',
-  'gh:setPRAutoMerge',
-  'gh:updatePRState',
-  'gh:markPRReadyForReview',
-  'gh:rerunPRChecks',
-  'gh:requestPRReviewers',
-  'gh:removePRReviewers'
-] as const
-
-const GITHUB_ISSUE_MUTATION_CHANNELS = [
-  'gh:updateIssue',
-  'gh:addIssueComment',
-  'gh:listLabels',
-  'gh:listAssignableUsers'
-] as const
-
-const GITHUB_ACCOUNT_CHANNELS = [
-  'gh:viewer',
-  'gh:checkOrcaStarred',
-  'gh:starOrca',
-  'gh:rateLimit',
-  'gh:diagnoseAuth',
-  'gh:listBindableAccounts',
-  'gh:validateAccountBinding'
-] as const
 
 function clearChannels(channels: readonly string[]): void {
   for (const channel of channels) {

@@ -1,0 +1,71 @@
+# A function that takes an unknown error, calls nothing, and reads only `code` is a copy of a shared check.
+# The TSX document below mirrors the TypeScript one; keep them in sync.
+id: no-local-error-code-check
+language: typescript
+severity: error
+message: Use the shared check instead of a local copy. ENOENT only is isFileMissing and one given code is hasErrorCode (src/shared/errors/errno-code.ts); ENOENT or ENOTDIR is isDefinitiveAbsence (src/shared/errors/definitive-filesystem-absence.ts).
+files:
+  - src/**
+ignores:
+  - src/shared/errors/**
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+rule:
+  all:
+    - any:
+        - kind: function_declaration
+        - { kind: arrow_function, inside: { kind: variable_declarator, field: value } }
+        - { kind: function_expression, inside: { kind: variable_declarator, field: value } }
+    - has: { field: parameters, regex: '^\(\s*\w+: unknown(,\s*\w+: string)?,?\s*\)$' }
+    - any:
+        - has: { stopBy: end, kind: string_fragment, regex: '^ENOENT$' }
+        - all:
+            - has: { field: parameters, regex: string }
+            - has: { stopBy: end, pattern: $ERROR.code === $CODE }
+    - has: { stopBy: end, kind: property_identifier, regex: '^code$' }
+    - not: { has: { field: return_type, not: { regex: '^: boolean$' } } }
+    - not: { has: { stopBy: end, pattern: $CODE_READ !== 'ENOENT' } }
+    # Any other property, text, call or inline type means it checks something of its own.
+    - not: { has: { stopBy: end, kind: property_identifier, not: { regex: '^code$' } } }
+    - not:
+        {
+          has:
+            { stopBy: end, kind: string_fragment, not: { regex: '^(code|object|ENOENT|ENOTDIR)$' } }
+        }
+    - not: { has: { stopBy: end, kind: call_expression, not: { regex: '^Boolean\(' } } }
+    - not: { has: { stopBy: end, kind: object_type } }
+---
+id: no-local-error-code-check-tsx
+language: tsx
+severity: error
+message: Use the shared check instead of a local copy. ENOENT only is isFileMissing and one given code is hasErrorCode (src/shared/errors/errno-code.ts); ENOENT or ENOTDIR is isDefinitiveAbsence (src/shared/errors/definitive-filesystem-absence.ts).
+files:
+  - src/**
+ignores:
+  - src/shared/errors/**
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+rule:
+  all:
+    - any:
+        - kind: function_declaration
+        - { kind: arrow_function, inside: { kind: variable_declarator, field: value } }
+        - { kind: function_expression, inside: { kind: variable_declarator, field: value } }
+    - has: { field: parameters, regex: '^\(\s*\w+: unknown(,\s*\w+: string)?,?\s*\)$' }
+    - any:
+        - has: { stopBy: end, kind: string_fragment, regex: '^ENOENT$' }
+        - all:
+            - has: { field: parameters, regex: string }
+            - has: { stopBy: end, pattern: $ERROR.code === $CODE }
+    - has: { stopBy: end, kind: property_identifier, regex: '^code$' }
+    - not: { has: { field: return_type, not: { regex: '^: boolean$' } } }
+    - not: { has: { stopBy: end, pattern: $CODE_READ !== 'ENOENT' } }
+    # Any other property, text, call or inline type means it checks something of its own.
+    - not: { has: { stopBy: end, kind: property_identifier, not: { regex: '^code$' } } }
+    - not:
+        {
+          has:
+            { stopBy: end, kind: string_fragment, not: { regex: '^(code|object|ENOENT|ENOTDIR)$' } }
+        }
+    - not: { has: { stopBy: end, kind: call_expression, not: { regex: '^Boolean\(' } } }
+    - not: { has: { stopBy: end, kind: object_type } }

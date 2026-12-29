@@ -1,12 +1,14 @@
 import { useEffect, useId, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { getBrowserProfileHostId } from '@/store/slices/browser/hosts/browser-host-state'
 import {
   Select,
@@ -18,7 +20,8 @@ import {
 } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { searchKeywordTranslator } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
+import { appStoreActions } from '@/store/actions'
 
 // Radix forbids empty item values; this one means "follow the Browser setting".
 const INHERIT_VALUE = '__browser_setting__'
@@ -26,18 +29,20 @@ const INHERIT_VALUE = '__browser_setting__'
 export function getRepositoryBrowserProfileSearchEntry(
   t: Translate = translate
 ): SettingsSearchEntry {
-  const keyword = searchKeywordTranslator(t)
   return {
     title: t('components.RepositoryBrowserProfileSection.title', 'Browser profile'),
     description: t(
       'components.RepositoryBrowserProfileSection.description',
-      'New browser tabs in this project, including ones agents open, use this profile. Point several projects at one profile to share a sign-in.'
+      'New tabs, including agent tabs, use this profile. Use the same profile across projects to share logins.'
     ),
-    keywords: [
-      ...keyword('components.RepositoryBrowserProfileSection.keywordProfile', 'browser profile'),
-      ...keyword('components.RepositoryBrowserProfileSection.keywordCookies', 'cookies'),
-      ...keyword('components.RepositoryBrowserProfileSection.keywordSignIn', 'sign in')
-    ]
+    keywords: searchKeywords(
+      [
+        ['components.RepositoryBrowserProfileSection.keywordProfile', 'browser profile'],
+        ['components.RepositoryBrowserProfileSection.keywordCookies', 'cookies'],
+        ['components.RepositoryBrowserProfileSection.keywordSignIn', 'sign in']
+      ],
+      t
+    )
   }
 }
 
@@ -59,14 +64,23 @@ export function RepositoryBrowserProfileSection({
   const [saveFailed, setSaveFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const profileHostId = getBrowserProfileHostId(getRepoExecutionHostId(repo))
-  const profiles = useAppStore((s) => s.browserSessionProfilesByHostId[profileHostId])
-  const fetchProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
-  const scopeSetting = useAppStore((s) => s.settings?.browserProfileScope ?? 'shared')
+  const profiles = useAppStoreEntry('browserSessionProfilesByHostId', profileHostId)
+  const fetchProfiles = appStoreActions.fetchBrowserSessionProfiles
+  const scopeSetting = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserProfileScope ?? 'shared'
+  )
   // Why: the per-repo/workspace scopes apply only to pages on this desktop; a paired runtime uses its default.
   const scope = profileHostId === LOCAL_EXECUTION_HOST_ID ? scopeSetting : 'shared'
 
   useEffect(() => {
-    void fetchProfiles(profileHostId)
+    const load = (): void => void fetchProfiles(profileHostId)
+    load()
+    const host = parseExecutionHostId(profileHostId)
+    // A listing that failed while the paired host was away is read again once it is back.
+    return host?.kind === 'runtime'
+      ? subscribeRuntimeHostContactRegained(host.environmentId, load)
+      : undefined
   }, [fetchProfiles, profileHostId])
 
   // A real listing always has Default; a cache holding only an adopted managed profile is not one.
@@ -117,7 +131,11 @@ export function RepositoryBrowserProfileSection({
               .finally(() => setSaving(false))
           }}
         >
-          <SelectTrigger size="sm" className="w-full" aria-labelledby={selectLabelId}>
+          <SelectTrigger
+            size="sm"
+            className="h-auto! min-h-8 w-full text-left whitespace-normal wrap-anywhere"
+            aria-labelledby={selectLabelId}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

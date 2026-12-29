@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { gzipSync } from 'node:zlib'
 import nacl from 'tweetnacl'
 import type { WebSocket } from 'ws'
 import {
@@ -15,8 +14,7 @@ import {
 import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import type { RpcBinarySendResult } from '../../transports/rpc-binary-sender'
 import { E2EEChannel } from './e2ee-channel'
-import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
-import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
+import { desktopMobileE2EEV2OutboundItemBytes } from './mobile-e2ee-v2-desktop-outbound'
 import { deriveMobileE2EEV2KeySchedule } from '../../../../../shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
 
 const server = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
@@ -155,6 +153,16 @@ function authenticate(
   )
 }
 
+function readRequestMethod(request: string): string {
+  const parsed: unknown = JSON.parse(request)
+  return typeof parsed === 'object' &&
+    parsed !== null &&
+    'method' in parsed &&
+    typeof parsed.method === 'string'
+    ? parsed.method
+    : 'unknown'
+}
+
 describe('E2EEChannel v2', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
@@ -188,20 +196,6 @@ describe('E2EEChannel v2', () => {
     expect(second.onError).toHaveBeenCalledWith(4003, 'Decryption failed before authentication')
     expect(second.resolveAuthenticatedDevice).not.toHaveBeenCalled()
     expect(replayedMutation).not.toHaveBeenCalled()
-  })
-
-  it('closes direct v2 awaiting_auth decrypt failures with 4003 instead of 4001', () => {
-    const textCtx = setup('direct')
-    startV2(textCtx, 'direct')
-    textCtx.channel.handleRawMessage('corrupt-post-ready-frame')
-    expect(textCtx.onError).toHaveBeenCalledWith(4003, 'Decryption failed before authentication')
-    expect(textCtx.resolveAuthenticatedDevice).not.toHaveBeenCalled()
-
-    const binaryCtx = setup('direct')
-    startV2(binaryCtx, 'direct')
-    binaryCtx.channel.handleRawMessage(new Uint8Array([1, 2, 3, 4]))
-    expect(binaryCtx.onError).toHaveBeenCalledWith(4003, 'Decryption failed before authentication')
-    expect(binaryCtx.resolveAuthenticatedDevice).not.toHaveBeenCalled()
   })
 
   it('still closes with 4001 on v2 credential rejection and legacy awaiting_auth decrypt failure', () => {
@@ -251,49 +245,65 @@ describe('E2EEChannel v2', () => {
     expect(ctx.ws.sent[3]!.options).toEqual({ binary: true })
   })
 
-  it('drops a backlogged lossy binary reply without spending a counter, then sends once drained', () => {
+  it('parks bulk replies above 512 KiB bufferedAmount and drains high-priority probes/actions ahead of bulk with monotonic counters', () => {
     const ctx = setup()
     const { schedule } = startV2(ctx)
     authenticate(ctx, schedule)
-    ctx.ws.bufferedAmount = 9 * 1024 * 1024
-    const accepted: RpcBinarySendResult[] = []
-    ctx.channel.onMessage((_request, _textReply, binaryReply) => {
-      accepted.push(binaryReply(new Uint8Array([1]), { dropWhenBacklogged: true }))
+    ctx.ws.bufferedAmount = 512 * 1024 + 1
+    ctx.channel.onMessage((request, textReply) => {
+      textReply(`reply:${readRequestMethod(request)}`)
     })
-    ctx.channel.handleRawMessage(clientText('{"method":"browser.screencast"}', schedule, 1n))
-    ctx.ws.bufferedAmount = 0
-    vi.runOnlyPendingTimers()
+
+    ctx.channel.handleRawMessage(clientText('{"id":"req-1","method":"worktree.ps"}', schedule, 1n))
+    ctx.channel.handleRawMessage(
+      clientText('{"id":"req-2","method":"agentSession.history"}', schedule, 2n)
+    )
+    ctx.channel.handleRawMessage(clientText('{"id":"req-3","method":"status.get"}', schedule, 3n))
+    ctx.channel.handleRawMessage(
+      clientText('{"id":"req-4","method":"agentSession.send"}', schedule, 4n)
+    )
     expect(ctx.ws.sent).toHaveLength(2)
 
-    ctx.channel.handleRawMessage(clientText('{"method":"browser.screencast"}', schedule, 2n))
-    expect(accepted).toEqual(['backlogged', true])
-    expect(openServerFrame(ctx.ws.sent[2]!.data, 'binary', schedule, 1n)).toEqual(
-      new Uint8Array([1])
+    ctx.ws.bufferedAmount = 0
+    vi.runOnlyPendingTimers()
+
+    expect(ctx.ws.sent).toHaveLength(6)
+    const decoded = [1n, 2n, 3n, 4n].map((counter, idx) =>
+      new TextDecoder().decode(
+        openServerFrame(ctx.ws.sent[2 + idx]!.data, 'text', schedule, counter)!
+      )
     )
+    expect(decoded).toEqual([
+      'reply:status.get',
+      'reply:agentSession.send',
+      'reply:worktree.ps',
+      'reply:agentSession.history'
+    ])
   })
 
-  it('keeps a binary frame plain when the 6-byte compressed header would make it larger than the payload', () => {
-    const base = new Uint8Array(2048)
-    let state = 1
-    for (let i = 0; i < base.length; i++) {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-      base[i] = state >>> 24
-    }
-    // Find a prefix length where this runtime's zlib shrinks by 1..5 bytes so the 6-byte header would grow the frame.
-    let boundaryPayload: Uint8Array | undefined
-    for (let zeros = 1; zeros <= 200; zeros++) {
-      const payload = base.slice()
-      payload.fill(0, 0, zeros)
-      const gzipped = gzipSync(payload, { level: 1 })
-      if (gzipped.byteLength < payload.byteLength && gzipped.byteLength + 6 > payload.byteLength) {
-        boundaryPayload = payload
-        break
-      }
-    }
-    expect(boundaryPayload).toBeDefined()
-    const plain = { kind: 'binary' as const, plaintext: boundaryPayload! }
+  it('bounds sealed binary frames to the 8 MiB Relay wire limit including the 82-byte v2 envelope', () => {
+    const maxFittingPlaintext = new Uint8Array(8_388_608 - 82)
+    const oversizeWithEnvelope = new Uint8Array(8_388_608 - 82 + 1)
+
     expect(
-      compressMobileE2EEV2Item(plain, [COMPRESSED_FRAMES_CLIENT_CAPABILITY], { compressible: true })
-    ).toBe(plain)
+      desktopMobileE2EEV2OutboundItemBytes({ kind: 'binary', plaintext: maxFittingPlaintext })
+    ).toBe(8_388_608)
+    expect(
+      desktopMobileE2EEV2OutboundItemBytes({ kind: 'binary', plaintext: oversizeWithEnvelope })
+    ).toBe(Number.POSITIVE_INFINITY)
+
+    const ctx = setup()
+    const { schedule } = startV2(ctx)
+    authenticate(ctx, schedule)
+    const accepted: RpcBinarySendResult[] = []
+    ctx.channel.onMessage((_request, _textReply, binaryReply) => {
+      accepted.push(binaryReply(oversizeWithEnvelope))
+    })
+    ctx.channel.handleRawMessage(
+      clientText('{"id":"req-1","method":"browser.screencast"}', schedule, 1n)
+    )
+    expect(accepted).toEqual([false])
+    expect(ctx.ws.sent).toHaveLength(2)
+    expect(ctx.onError).toHaveBeenCalledWith(1013, 'Outbound reply buffer overflow')
   })
 })

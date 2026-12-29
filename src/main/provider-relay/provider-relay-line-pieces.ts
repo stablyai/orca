@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import type {
   ProviderRelayAckWantedEvent,
   ProviderRelayAttachResult,
@@ -24,6 +24,23 @@ export type RelayChannelEvent =
   | ProviderRelayDataEvent
   | ProviderRelayAckWantedEvent
   | ProviderRelayExitEvent
+
+const RELAY_CHANNEL_EVENTS: ReadonlySet<unknown> = new Set([
+  'relayData',
+  'relayPending',
+  'relayInitialize',
+  'relayAckWanted',
+  'relayKept',
+  'relayExit'
+])
+
+export function isRelayChannelEvent(raw: unknown): raw is RelayChannelEvent {
+  return (
+    jsonProperty(raw, 'type') === 'event' &&
+    typeof jsonProperty(raw, 'sessionId') === 'string' &&
+    RELAY_CHANNEL_EVENTS.has(jsonProperty(raw, 'event'))
+  )
+}
 
 /** How long a retry that found its relay removed waits for the stalled attach's exit to arrive. */
 const STALE_EXIT_WAIT_MS = 2_000

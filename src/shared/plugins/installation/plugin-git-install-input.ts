@@ -1,3 +1,4 @@
+import { hasAsciiControlChar, isSafePluginGitUrl, parsePluginGitUrl } from './plugin-git-url'
 import { isAllowedPluginGitUrl } from './plugin-install-lockfile'
 import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-host'
 
@@ -16,7 +17,6 @@ export type PluginGitInstallInputParseResult =
 
 const MAX_REF_LENGTH = 255
 const SHORTHAND_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/
-const SCP_PATTERN = /^[^\s@/:]+@[A-Za-z0-9.-]+:[^\s]+$/
 const GITLAB_PAGE_KINDS = new Set(['tree', 'tags', 'releases', 'commit'])
 
 /** `git check-ref-format` rules plus no leading `-`, so a ref can never read as an option. */
@@ -57,22 +57,25 @@ export function parsePluginGitInstallInput(input: string): PluginGitInstallInput
   if (!value) {
     return { ok: false, reason: 'missing-git-url' }
   }
+  const parsedScp = parsePluginGitUrl(value)
   if (SHORTHAND_PATTERN.test(value)) {
     value = `https://github.com/${value}`
   } else if (
     !value.includes('://') &&
-    !SCP_PATTERN.test(value) &&
+    parsedScp?.syntax !== 'scp' &&
     /^[^/\s]+\.[^/\s]+\//.test(value)
   ) {
     value = `https://${value}`
   }
-  const parsed = SCP_PATTERN.test(value) ? { url: value, ref: '' } : parseUrlInput(value)
+  const parsed =
+    parsedScp?.syntax === 'scp' ? { url: parsedScp.gitUrl, ref: '' } : parseUrlInput(value)
   if ('reason' in parsed) {
     return { ok: false, reason: parsed.reason }
   }
   // Why the page ref wins: a copied page link can carry an unrelated anchor such as #readme.
-  const ref = parsed.ref || fragment
-  if (!isAllowedPluginGitUrl(parsed.url)) {
+  const ref = parsed.ref || (isGitHubFileTabAnchor(value, fragment) ? '' : fragment)
+  // Why both: a URL the lockfile refuses would fail only after the download.
+  if (!isSafePluginGitUrl(parsed.url) || !isAllowedPluginGitUrl(parsed.url)) {
     return { ok: false, reason: 'invalid-git-url' }
   }
   if (ref && !isSafePluginGitRef(ref)) {
@@ -81,9 +84,21 @@ export function parsePluginGitInstallInput(input: string): PluginGitInstallInput
   return { ok: true, url: parsed.url, ref }
 }
 
+const GITHUB_FILE_TAB =
+  /^https:\/\/(?:www\.)?github\.com\/[^?]*\?(?:.*&)?tab=([\w.-]+-ov-file)(?:&|$)/i
+
+/** The anchor GitHub adds with a file tab, `?tab=readme-ov-file#readme`, which names no version. */
+function isGitHubFileTabAnchor(pageUrl: string, fragment: string): boolean {
+  const tab = GITHUB_FILE_TAB.exec(pageUrl)?.[1]
+  return tab !== undefined && (fragment === tab || `${fragment}-ov-file` === tab)
+}
+
 function parseUrlInput(
   value: string
 ): PluginGitInstallInput | { reason: Exclude<PluginGitInstallInputError, 'missing-git-url'> } {
+  if (hasAsciiControlChar(value) || value.includes('\\') || !/^(?:https|ssh):\/\//i.test(value)) {
+    return { reason: 'invalid-git-url' }
+  }
   let url: URL
   try {
     url = new URL(value)
@@ -98,7 +113,13 @@ function parseUrlInput(
     return { reason: 'git-url-credentials' }
   }
   if (url.protocol === 'ssh:') {
-    return { url: value, ref: '' }
+    const ssh = parsePluginGitUrl(value)
+    return ssh ? { url: ssh.gitUrl, ref: '' } : { reason: 'invalid-git-url' }
+  }
+  const normalizedWithoutQuery = `https://${url.host}${url.pathname}`
+  // Why decode `%2F`: a page link may encode the slashes of its ref; the repository is checked by the caller.
+  if (!isSafePluginGitUrl(normalizedWithoutQuery.replace(/%2f/gi, '/'))) {
+    return { reason: 'invalid-git-url' }
   }
   const segments = url.pathname.split('/').filter(Boolean)
   const page = pageRef(segments, url.hostname)
@@ -119,7 +140,12 @@ function pageRef(
   if (gitLabMarker !== -1 && gitLabMarker < 2) {
     return null
   }
-  const page = ownerRepoPageRef(segments, hostname)
+  // GitLab reserves `tree` and `commits`; a project can use the other page names.
+  const canBeGitLabProject =
+    getPublicForgeProviderForHost(hostname) === 'gitlab' &&
+    segments[2] !== 'tree' &&
+    segments[2] !== 'commits'
+  const page = canBeGitLabProject ? null : ownerRepoPageRef(segments, hostname)
   // Why only public owner/repo forges: elsewhere `/group/sub/tree/p/-/blob/main` is a GitLab
   // project under a subgroup named `tree`, so the `-` must stay GitLab's separator.
   if (page && (gitLabMarker === -1 || hasOnlyOwnerRepoPaths(hostname))) {

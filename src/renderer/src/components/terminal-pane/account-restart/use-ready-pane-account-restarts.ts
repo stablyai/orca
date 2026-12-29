@@ -1,52 +1,75 @@
 import { useCallback, useEffect } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../store'
 import {
   onQueuedRestartPaneBound,
   selectReadyAccountRestartPtyIds
 } from './pane-account-restart-readiness'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import { callOffRestartTypedIn } from '@/lib/provider-accounts/restart-typing-hold'
+import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import type { usePaneAccountRestartStartup } from './use-pane-account-restart-startup'
 
 export function useReadyPaneAccountRestarts({
-  consumePendingPaneAccountRestart,
-  managerRef,
-  paneTransportsRef,
-  tabId,
+  tabSurface,
+  paneHost,
+  storeActions,
   buildAccountRestartStartup,
   handleRestartPane,
   panePtyLayoutBindings
-}: Pick<
-  TerminalPaneCloseController,
-  'consumePendingPaneAccountRestart' | 'managerRef' | 'paneTransportsRef' | 'tabId'
-> & {
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'storeActions'> & {
   buildAccountRestartStartup: ReturnType<
     typeof usePaneAccountRestartStartup
   >['buildAccountRestartStartup']
   handleRestartPane: ReturnType<typeof usePaneProcessRestart>['handleRestartPane']
-  panePtyLayoutBindings: TerminalPaneCloseController['savedLayout']['ptyIdsByLeafId']
+  panePtyLayoutBindings: TerminalPaneGroups['savedTab']['savedLayout']['ptyIdsByLeafId']
 }) {
+  const { tabId, worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { consumePendingPaneAccountRestart } = storeActions
   // Why primitive ids: another tab's queued restart stays shallow-equal and skips this pane.
   const queuedRestartPtyIds = useAppStore(
     useShallow((state) => selectReadyAccountRestartPtyIds(state, tabId))
   )
   const runQueuedAccountRestarts = useCallback(() => {
     const manager = managerRef.current
-    const ready = selectReadyAccountRestartPtyIds(useAppStore.getState(), tabId)
+    const storeState = useAppStore.getState()
+    const ready = selectReadyAccountRestartPtyIds(storeState, tabId)
     if (!manager || ready.length === 0) {
       return
     }
+    const tab = storeState.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
     for (const pane of manager.getPanes()) {
       const ptyId = paneTransportsRef.current.get(pane.id)?.getPtyId()
       if (!ptyId || !ready.includes(ptyId)) {
         continue
       }
+      let focusOnRestart = true
+      const currentState = useAppStore.getState()
+      if (currentState.pendingPaneAccountRestarts[ptyId] === 'codex') {
+        const verification = verifyCodexBulkRestartConsentAtClaim(currentState, {
+          ptyId,
+          worktreeId,
+          tabId,
+          leafId: pane.leafId,
+          startupCwd: tab?.startupCwd ?? null,
+          shellOverride: tab?.shellOverride
+        })
+        if (!verification.allowed) {
+          currentState.reopenCodexRestartPrompt(ptyId)
+          continue
+        }
+        focusOnRestart = verification.focusOnRestart
+      }
+      if (callOffRestartTypedIn(ptyId, { worktreeId, tabId, leafId: pane.leafId })) {
+        continue
+      }
       const agent = consumePendingPaneAccountRestart(ptyId)
       const startup = agent ? buildAccountRestartStartup(agent, pane.leafId) : null
       if (agent && startup) {
-        // Why: one Claude switch restarts many panes at once; none was the one the user clicked.
-        handleRestartPane(pane.id, startup, { focus: agent === 'codex' })
+        // Why: bulk/Claude switches restart many panes at once; only the clicked Codex pane steals focus.
+        handleRestartPane(pane.id, startup, { focus: agent === 'codex' && focusOnRestart })
       }
     }
   }, [
@@ -55,7 +78,8 @@ export function useReadyPaneAccountRestarts({
     handleRestartPane,
     managerRef,
     paneTransportsRef,
-    tabId
+    tabId,
+    worktreeId
   ])
   useEffect(() => {
     runQueuedAccountRestarts()

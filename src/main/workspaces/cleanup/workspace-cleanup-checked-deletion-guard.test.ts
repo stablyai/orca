@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkspaceCleanupRunTrigger } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+import type { WorkspaceCleanupRunTrigger } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
 import { deleteCheckedWorkspace } from './workspace-cleanup-checked-deletion'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
 import {
@@ -18,10 +19,11 @@ const ref = {
   path: '/tmp/checkout'
 }
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the checked deletion reads only ref and repo.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the checked deletion reads only ref, repo and input.git.
 const workspace = {
   ref,
-  repo: { id: 'repo-1', path: '/tmp/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }
+  repo: { id: 'repo-1', path: '/tmp/repo', displayName: 'repo', badgeColor: '', addedAt: 0 },
+  input: { git: { missingCheckout: false } }
 } as unknown as WorkspaceCleanupWorkspace
 
 async function archiveOnce(
@@ -30,10 +32,16 @@ async function archiveOnce(
   const archived: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the checked deletion only calls these members here.
   const runtime = {
-    getExistingOrchestrationDb: () => null,
-    archiveManagedWorktree: async (selector: string) => {
-      archived.push(selector)
-      return { branch: 'feature' }
+    parts: {
+      bots: {},
+      orchestration: { getExistingOrchestrationDb: () => null },
+      workspaces: {
+        workspaceLifecycle: new WorkspaceLifecycleQueue(),
+        archiveManagedWorktree: async (selector: string) => {
+          archived.push(selector)
+          return { branch: 'feature' }
+        }
+      }
     }
   } as unknown as OrcaRuntimeService
   const store = partialRuntimeStore({
@@ -46,10 +54,13 @@ async function archiveOnce(
     workspace,
     recheck: { action: 'archive', reason: 'merged' },
     readAutomationIndex: () => ({
+      status: 'ok',
       automationsById: new Map(),
       getRun: () => undefined,
+      readRun: () => ({ status: 'ok', run: undefined }),
       recurringTargetWorktreeIds: new Set()
     }),
+    now: () => 0,
     mayDelete: () => mayDeleteWorkspacesOnTrigger({ settings: store.getSettings(), trigger })
   })
   return { outcome, archived }

@@ -5,6 +5,7 @@ import type { LinearIssue } from '../../../../src/shared/linear/issue-types'
 import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { JiraIssue, JiraSiteSelection } from '../../../../src/shared/jira/jira-types'
+import { getSmartWorkspaceLinearSearchQuery } from '../../../../src/shared/new-workspace/smart-workspace-linear-intent'
 import { getJiraIssueSearchQuery } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
 import { searchJiraIssuesByKeyOrText } from '../../../../src/shared/jira/jira-issue-input-search'
 import { jiraIssueSearchRead } from '../../tasks/providers/jira/mobile-jira-operations'
@@ -71,7 +72,7 @@ export async function searchLinearIssues(
   query: string,
   linearWorkspaceId: string | null | undefined
 ): Promise<LinearIssue[]> {
-  const trimmed = query.trim()
+  const trimmed = getSmartWorkspaceLinearSearchQuery(query)
   const issues = trimmed
     ? linearIssueSearchRead.interpret(
         await linearIssueSearchRead.request(client, {
