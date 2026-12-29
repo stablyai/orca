@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
-import { endThreadSnoozeOnNews, threadSnoozeState } from './thread-notification-snoozes'
+import {
+  endThreadSnoozeOnNews,
+  setThreadNotificationSnooze,
+  standingRequests,
+  threadSnoozeState
+} from './thread-notification-snoozes'
 
 const pane = 'tab-1:leaf-1'
 const thread = { agent: 'claude', provider: 'session-1' }
@@ -55,17 +60,24 @@ describe('a snooze another computer set', () => {
   it('outlasts a question until it has stood, by when it was first seen', () => {
     vi.setSystemTime(now + 2900)
     // The agent already waited on something else when this was asked.
-    const asked = row({ stateStartedAt: now - 60_000 })
-    expect(endThreadSnoozeOnNews(store, { ...asked, interactivePrompt: 'Allow rm?' }, now)).toBe(
-      true
-    )
+    const asked = row({ stateStartedAt: now - 2 * HOUR, interactivePrompt: 'Allow rm?' })
+    expect(endThreadSnoozeOnNews(store, asked, () => now)).toHaveLength(1)
     expect(saved()).toMatchObject({ until: now + HOUR })
+    vi.setSystemTime(now + 3000)
+    expect(endThreadSnoozeOnNews(store, asked, () => now)).toEqual([])
+    expect(saved()).toMatchObject({ cleared: true, returnedAt: now })
   })
 
-  it('ends on a question that stands, and says when', () => {
-    vi.setSystemTime(now + 3000)
-    expect(endThreadSnoozeOnNews(store, row({}), now)).toBe(false)
-    expect(saved()).toMatchObject({ cleared: true, returnedAt: now })
+  it('knows what already waited by the names this host gives it', () => {
+    const snooze = { ...thread, sentAt: now, remainingMs: HOUR }
+    const waiting = row({ stateStartedAt: now - HOUR, interactivePrompt: 'Allow rm?' })
+    const change = { paneKey: pane, revision: 2, snooze }
+    setThreadNotificationSnooze(store, change, { standing: standingRequests(waiting) })
+    vi.setSystemTime(now + 10_000)
+    expect(endThreadSnoozeOnNews(store, waiting, () => now)).toEqual([])
+    expect(saved()).not.toHaveProperty('cleared')
+    endThreadSnoozeOnNews(store, { ...waiting, interactivePrompt: 'Allow mv?' }, () => now)
+    expect(saved()).toHaveProperty('cleared')
   })
 
   it('knows a question that already stood, however its sender named it', () => {
@@ -76,8 +88,8 @@ describe('a snooze another computer set', () => {
   it('is left alone by another session in the pane, also one that has no name yet', () => {
     const other = { providerSession: { key: 'session_id' as const, id: 'session-2' } }
     vi.setSystemTime(now + 3000)
-    endThreadSnoozeOnNews(store, row(other), now)
-    endThreadSnoozeOnNews(store, row({ providerSession: undefined }), now)
+    endThreadSnoozeOnNews(store, row(other), () => now)
+    endThreadSnoozeOnNews(store, row({ providerSession: undefined }), () => now)
     expect(saved()).not.toHaveProperty('cleared')
   })
 })

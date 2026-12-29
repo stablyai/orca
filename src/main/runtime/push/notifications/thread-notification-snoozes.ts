@@ -102,7 +102,7 @@ const endsOnTime = (prior: ThreadNotificationSnooze | undefined, now: number): b
 export function setThreadNotificationSnooze(
   store: Store,
   { paneKey, revision, snooze, clearForMs = 0 }: SetThreadSnoozeRequest,
-  returnedAt?: number
+  { returnedAt, standing }: { returnedAt?: number; standing?: readonly string[] } = {}
 ): SetThreadSnoozeResult {
   if (!store.updateUI) {
     return { applied: false }
@@ -122,7 +122,17 @@ export function setThreadNotificationSnooze(
     // The same revision can learn prompt IDs, but cannot extend the mute.
     const same = prior?.revision === revision ? prior : undefined
     const until = same?.until ?? now + remainingMs
-    next.set(paneKey, { ...identity, revision, until, setAt: same ? same.setAt : now })
+    // This host's own names for what already waits, since a sender may name it another way or not at all.
+    const known = same && !('cleared' in same) ? same.requests : standing
+    const requests =
+      known || identity.requests ? [...(identity.requests ?? []), ...(known ?? [])] : undefined
+    next.set(paneKey, {
+      ...identity,
+      requests: requests && [...new Set(requests)],
+      revision,
+      until,
+      setAt: same ? same.setAt : now
+    })
   } else {
     // Wake can arrive first if the initial write timed out on a different connection.
     next.set(paneKey, {
@@ -159,7 +169,11 @@ export function isPhoneFinishSnoozed(
       }
       if (match === 'new') {
         const { revision } = lead
-        setThreadNotificationSnooze(store, { paneKey: key, revision, snooze: null }, now)
+        setThreadNotificationSnooze(
+          store,
+          { paneKey: key, revision, snooze: null },
+          { returnedAt: now }
+        )
       }
     }
   }
@@ -173,7 +187,7 @@ export function isPhoneFinishSnoozed(
   const { revision } = snooze
   const otherSession = !!news.provider && !!snooze.provider && news.provider !== snooze.provider
   const returnedAt = otherSession || hasNewThreadMessage(snooze, news) ? undefined : now
-  setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, returnedAt)
+  setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, { returnedAt })
   return false
 }
 
@@ -191,6 +205,7 @@ function agentRowNews(row: AgentStatusIpcPayload, dispatch?: string): ThreadNoti
 }
 
 type Thread = { agent: string; provider?: string }
+type ActiveSnooze = Exclude<ThreadNotificationSnooze, { cleared: true }>
 /** A chat's row, with the prompts its summary names. */
 export type ThreadRow = AgentStatusIpcPayload & { pendingPromptIds?: readonly string[] }
 export type ThreadSnoozeState = { until: number } | { returnedAt: number; seen?: true } | undefined
@@ -251,58 +266,70 @@ export function threadSnoozeState(
 }
 
 /** What stood when the host took the snooze is not news, even where its sender could not name it. */
-function sinceSnoozed(
-  saved: Exclude<ThreadNotificationSnooze, { cleared: true }>,
-  row: ThreadRow,
-  news: ThreadNotification
-) {
+function sinceSnoozed(saved: ActiveSnooze, row: ThreadRow, news: ThreadNotification) {
   const setAt = saved.setAt ?? Infinity
   const standing = row.stateStartedAt <= setAt ? (news.requests ?? []) : []
-  const namedByClock = !saved.requests || saved.requests.some((id) => id.startsWith('state:'))
   return {
     ...saved,
     sentAt: Math.max(saved.sentAt, setAt),
-    // A sender may name a chat's prompts where this row only has the clock of its wait.
-    requests: [
-      ...(saved.requests ?? []),
-      ...standing.filter((id) => namedByClock || id.startsWith('state:'))
-    ],
+    requests: saved.requests
+      ? [...saved.requests, ...standing.filter((id) => id.startsWith('state:'))]
+      : standing,
     faultAt: saved.faultAt ?? ((news.faultAt ?? Infinity) <= setAt ? news.faultAt : undefined)
   }
 }
 
-/** Tells one question or fault of a row from the next, which can come while the agent still waits. */
-export function agentNewsId(row: ThreadRow): string {
-  const { requests, outcome, faultAt } = agentRowNews(row)
-  return JSON.stringify([requests, outcome, faultAt])
+/** The questions that wait in a row, for a snooze that starts now. */
+export function standingRequests(row: ThreadRow): readonly string[] | undefined {
+  return terminalNotificationRequests(row.state, row)
+}
+
+/** Names each question or fault of a row that the snooze was not set over. */
+function freshNews(saved: ActiveSnooze, row: ThreadRow): string[] {
+  const { requests = [], outcome, faultAt } = agentRowNews(row)
+  const known = sinceSnoozed(saved, row, { requests, faultAt })
+  return [
+    ...requests.filter((id) => !known.requests.includes(id)),
+    ...(outcome === 'failure' && faultAt !== known.faultAt ? [`fault:${faultAt}`] : [])
+  ]
 }
 
 /**
- * Ends the pane's snooze for good on the person's own message, or on news of its agent that has stood long enough
- * since `seenAt`, which a later status may no longer show. Answers whether there is news that has yet to stand.
+ * Ends the pane's snooze for good on the person's own message, or on news of its agent that has stood long enough,
+ * which a later status may no longer show. `seenAt`: when the oldest of some news was first seen. Answers the news
+ * that has yet to stand.
  */
-export function endThreadSnoozeOnNews(store: Store, row: ThreadRow, seenAt: number): boolean {
+export function endThreadSnoozeOnNews(
+  store: Store,
+  row: ThreadRow,
+  seenAt: (news: readonly string[]) => number
+): readonly string[] {
   const { paneKey, agentType: agent, providerSession } = row
   const saved = threadSnoozes(store)?.[paneKey]
   const now = Date.now()
   if (!validRow(saved) || 'cleared' in saved || saved.until <= now || !agent) {
-    return false
+    return []
   }
   const thread = { agent, provider: providerSession?.id }
   // An agent that has not said its session yet may be another one in this pane.
   if (!isSnoozeOf(saved, thread) || (saved.provider && !thread.provider)) {
-    return false
+    return []
   }
   const state = threadSnoozeState(saved, thread, row, now + SNOOZE_NEWS_STANDS_MS)
   if (state && ('until' in state || state.returnedAt >= saved.until)) {
-    return false
+    return []
   }
-  if (state && now - seenAt < SNOOZE_NEWS_STANDS_MS) {
-    return true
+  const news = freshNews(saved, row)
+  if (state && now - seenAt(news) < SNOOZE_NEWS_STANDS_MS) {
+    return news
   }
   const { revision } = saved
-  setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, state?.returnedAt)
-  return false
+  setThreadNotificationSnooze(
+    store,
+    { paneKey, revision, snooze: null },
+    { returnedAt: state?.returnedAt }
+  )
+  return []
 }
 
 /** Opening or reading a thread that woke ends its Woke mark. */

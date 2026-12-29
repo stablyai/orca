@@ -40,7 +40,7 @@ export function threadsAskedByWorker(
   row: ThreadRow,
   orchestration: Orchestration,
   snoozeOf: (pane: string) => ThreadNotificationSnooze | number | undefined
-): { pane: string; revision: number }[] {
+): { pane: string; revision: number; news: readonly string[] }[] {
   const asked = question(row, orchestration?.[row.paneKey])
   if (!asked) {
     return []
@@ -53,9 +53,11 @@ export function threadsAskedByWorker(
     const known = snooze.workerPrompts?.find(
       ({ pane, dispatch }) => pane === asked.pane && dispatch === asked.dispatch
     )
-    const isNew = known
-      ? asked.prompts.some((id) => !known.prompts?.includes(id))
+    const news = known
+      ? asked.prompts.filter((id) => !known.prompts?.includes(id))
       : row.stateStartedAt > (snooze.setAt ?? Infinity)
-    return isNew ? [{ pane: lead, revision: snooze.revision }] : []
+        ? asked.prompts
+        : []
+    return news.length ? [{ pane: lead, revision: snooze.revision, news }] : []
   })
 }

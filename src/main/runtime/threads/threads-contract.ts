@@ -24,6 +24,8 @@ export type Threads = {
   ): (source: RuntimeWorktreeAgentSource) => ThreadState | undefined
   listClosed(revision?: string): Promise<ThreadsListResult>
 
+  /** What already waits on the person in a pane. */
+  standingRequests(paneKey: string): readonly string[] | undefined
   chatTabHidden(sessionId: string): void
   agentEnded(row: EnrichedAgentHookEventPayload): void
   /** The person opened or read these panes' threads. */
