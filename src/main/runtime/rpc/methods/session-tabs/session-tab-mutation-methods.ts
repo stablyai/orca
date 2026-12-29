@@ -19,6 +19,7 @@ import {
   SetTabProps,
   UpdatePaneLayout
 } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const SESSION_TAB_MUTATION_METHODS = [
   defineLayoutWriteMethod({
@@ -27,7 +28,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLinkActivateTab,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['session.tabs.activate']> => {
       const { runtime, clientKind, clientCapabilities } = context
       const tabTarget = await resolveSessionTabTarget(params, context)
       const botLinkTarget = params.botLinkTarget
@@ -38,7 +39,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
           inventory,
           clientKind,
           clientCapabilities,
-          runtime,
+          runtime.parts.browser,
           tabTarget.watched
         )
         assertProjectedSessionTabVisible(visible, tabId)
@@ -94,7 +95,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
         result,
         clientKind,
         clientCapabilities,
-        runtime,
+        runtime.parts.browser,
         tabTarget.watched
       )
       // One reply's answer, outside the projection: the fallback is never part of the tab snapshot.
@@ -123,7 +124,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
           raw,
           clientKind,
           clientCapabilities,
-          runtime,
+          runtime.parts.browser,
           tabTarget.watched
         )
         translated = translateProjectedSessionTabMove(raw, projected, params)
@@ -205,7 +206,8 @@ export const SESSION_TAB_MUTATION_METHODS = [
           targetTabId: params.targetTabId,
           leafId: params.leafId
         },
-        (move) => commitLeafMoveAndRekey({ store: runtime.requireStore(), runtime }, move),
+        (move) =>
+          commitLeafMoveAndRekey({ store: runtime.parts.host.requireStore(), runtime }, move),
         await resolveMovedPanePlacement(runtime, tabTarget, params, clientKind, clientCapabilities)
       )
     }
@@ -263,7 +265,13 @@ async function resolveMovedPanePlacement(
     // The new tab does not exist yet, so its source tab stands in for it; only the index is read.
     const translated = translateProjectedSessionTabMove(
       raw,
-      projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime, tabTarget.watched),
+      projectSessionTabsForClient(
+        raw,
+        clientKind,
+        clientCapabilities,
+        runtime.parts.browser,
+        tabTarget.watched
+      ),
       { kind: 'move-to-group', tabId: params.sourceTabId, targetGroupId, index }
     )
     return translated.kind === 'move-to-group' && translated.index !== undefined
@@ -296,7 +304,7 @@ async function assertVisibleMutationTab(
     await tabTarget.list(),
     clientKind,
     clientCapabilities,
-    runtime,
+    runtime.parts.browser,
     tabTarget.watched
   )
   assertProjectedSessionTabVisible(visible, tabId)

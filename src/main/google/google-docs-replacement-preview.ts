@@ -1,4 +1,4 @@
-import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { quoteAcrossBreaks } from './google-docs-text'
 
 const MAX_CODE_UNITS = 2_000_000

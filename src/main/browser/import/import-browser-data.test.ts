@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import {
   initializeActiveTeamProfile,
   observeActiveTeamSession
@@ -29,8 +29,11 @@ vi.mock('../sessions/profiles/browser-session-registry', () => ({
   }
 }))
 
+vi.mock('../cookies/sources/installed-browser-detection', () => ({
+  detectInstalledBrowserByFamily: mockState.detectInstalledBrowserByFamily
+}))
+
 vi.mock('../cookies/sources/browser-cookie-detection', () => ({
-  detectInstalledBrowserByFamily: mockState.detectInstalledBrowserByFamily,
   selectBrowserProfile: vi.fn(async (browser: DetectedBrowser) => browser)
 }))
 

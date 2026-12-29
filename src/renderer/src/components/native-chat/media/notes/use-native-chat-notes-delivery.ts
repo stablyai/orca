@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { nativeChatNotesCloseBlockedText } from './native-chat-notes-reasons'
-import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesPanel'
+import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesStatus'
 import { useTranslate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { showNativeChatNotesNotice } from './native-chat-notes-notice'
@@ -25,6 +25,7 @@ import {
   type NativeChatMediaLoaded,
   type NativeChatNotesDestination
 } from './native-chat-notes-handoff'
+import { focusAfterNativeChatMediaViewer } from './use-native-chat-media-viewer-focus'
 
 const NOTES_ROOT = '[data-native-chat-notes-root], [data-native-chat-root]'
 
@@ -60,7 +61,6 @@ export function useNativeChatNotesDelivery({
   editor,
   title,
   onOpenChange,
-  showPanel,
   onRestored
 }: {
   videoTab?: NativeChatMediaViewerProps['videoTab']
@@ -69,8 +69,6 @@ export function useNativeChatNotesDelivery({
   editor: Editor
   title: string
   onOpenChange: (open: boolean) => void
-  /** Brings the notes panel back, for a failure the user must see there. */
-  showPanel: () => void
   /** Notes need the user again (a hand-off failed): resume annotating. */
   onRestored: () => void
 }) {
@@ -188,12 +186,11 @@ export function useNativeChatNotesDelivery({
           (copied) => editor.setStatus(line(nativeChatNotesCopiedText(translate, copied)))
         )
       editor.setStatus(line(message))
-      // The failure is shown where the notes are: back to annotating, the panel open, the error focused.
+      // The failure is shown where the notes are: back to annotating, the error by the toolbar, focused.
       onRestored()
-      showPanel()
       requestAnimationFrame(() => document.getElementById(NATIVE_CHAT_NOTES_ERROR_ID)?.focus())
     },
-    [editor, onRestored, showPanel]
+    [editor, onRestored]
   )
   const handOff = async (destination: NativeChatNotesDestination): Promise<boolean> => {
     if (!loaded || notes.length === 0 || busyRef.current || settled.current || gone.current) {
@@ -260,6 +257,12 @@ export function useNativeChatNotesDelivery({
       }
       if (!destination || !(await handOff(destination))) {
         return
+      }
+      if (!afterClose.current && !gone.current) {
+        focusAfterNativeChatMediaViewer(() => {
+          const box = nativeChatNotesDestinationStatus(destination)
+          return box.ok && box.handle.focus({ caretAtEnd: true })
+        })
       }
     }
     closeViewer()

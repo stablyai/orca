@@ -2,7 +2,7 @@
 // agent and its chats, whoever they are for. Anything else answers not found, so another agent's chat never shows.
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import type { RpcMethodShare } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
+import type { RpcMethodShare } from '#shared/bots/sharing/bot-share-rpc-methods'
 import type { BotShareCallerScope } from '../callers/rpc-caller-scope'
 import { botShareReachesSession } from '../../../bots/team-share/bot-share-chats'
 import {
@@ -35,13 +35,13 @@ export async function refuseBotShareCall(
         return 'session_not_found'
       }
       // The chat records live in the chat host, which opens lazily.
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       return botShareReachesSession(runtime, scope, sessionId) ? null : 'session_not_found'
     }
     case 'attachment': {
       const path = access.path(params)
       // The attachment store is set up with the chat host, which opens lazily: open it first.
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       const claimed = path
         ? ((await getAgentSessionAttachmentStore()?.claimingSessions(path)) ?? [])
         : []

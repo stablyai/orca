@@ -1,7 +1,7 @@
-import { AntigravityChatAuthConfigSchema } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { AntigravityChatAuthConfigSchema } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { assertAntigravityChatAuthPublished } from './antigravity-chat-auth-publication'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** Whether new chats run on agy's own home and login: only the Google account method. Every other
  *  choice, a malformed one, or one still being saved runs on Orca's home, whose settings.json

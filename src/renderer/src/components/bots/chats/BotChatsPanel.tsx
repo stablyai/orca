@@ -22,7 +22,6 @@ import {
   createBotChatSearchHook,
   type BotChatSearchAsk
 } from '../../../../../shared/bots/chats/use-bot-chat-search'
-import type { BotChatSearchResult } from '../../../../../shared/bots/chats/bot-chat-search'
 import { openBotSession } from './bot-session-open'
 import { BotChatRows } from '../chat-tree/BotChatRows'
 import { BotChatTreeGroup } from '../chat-tree/BotChatTreeGroup'
@@ -43,11 +42,11 @@ import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-settin
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
 import { botPersonPickName, useBotPeoplePick } from '../access/BotPersonPickItems'
+import { useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import {
   botChatPickParam,
   botPersonPick,
-  sameBotPersonPick,
-  type BotChatPersonPick
+  sameBotPersonPick
 } from '../../../../../shared/bots/chats/bot-chat-people'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
@@ -101,7 +100,7 @@ export function BotChatsTab({
   const connecting = useBotHostDown(bot.hostId) === 'connecting'
   // The people the filter offers as this viewer sees them, the viewer first; null when unshared.
   const entries = useBotPeoplePick(bot)
-  const [picked, setPick] = useState<BotChatPersonPick | null>(null)
+  const [picked, setPick] = useBotPersonFilter(`chats:${botRefKey(bot)}`)
   // The viewer's own chats until another pick; a person no longer shared with falls back to it.
   const pick = botPersonPick(entries, picked)
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
@@ -166,7 +165,7 @@ export function BotChatsTab({
   const person = botChatPickParam(botPersonPick(entries, picked))
   const ask = useCallback<BotChatSearchAsk>(
     (text) =>
-      callBotRpc<BotChatSearchResult>({ hostId }, 'bots.chats.search', {
+      callBotRpc({ hostId }, 'bots.chats.search', {
         botId,
         query: text,
         ...(person === undefined ? {} : { person })

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
-import { UNSEEN_SCROLL_PX } from './use-native-chat-scroll-margin'
+import { UNSEEN_SCROLL_PX } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 
 type DrawnRows = {
   keys: readonly string[]

@@ -44,7 +44,7 @@ export function copyNativeChatNotesIfUnchanged(
   })
 }
 
-/** What the panel says after Copy notes: copied, and Discard still closes without them. */
+/** What the message says after Copy notes: copied, and Discard still closes without them. */
 export function nativeChatNotesCopiedText(t: Translate, copied: boolean): string {
   return copied
     ? t(

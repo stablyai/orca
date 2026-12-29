@@ -56,7 +56,8 @@ function recordTerminalSurfaceRetirement(
 
 export function retireTerminalSurfaceFromPersistence(
   session: WorkspaceSessionState,
-  surface: RetiredTerminalSurface
+  surface: RetiredTerminalSurface,
+  equalize = false
 ): WorkspaceSessionState {
   const paneKey = `${surface.parentTabId}:${surface.leafId}`
   const boundIncarnationId = session.terminalPtyIncarnationsByPaneKey?.[paneKey]
@@ -80,7 +81,7 @@ export function retireTerminalSurfaceFromPersistence(
 
   const nextLayout =
     exactLeafInLayout && layout
-      ? retireLeavesFromTerminalLayout(layout, new Set([surface.leafId]))
+      ? retireLeavesFromTerminalLayout(layout, new Set([surface.leafId]), equalize)
       : null
   const removeParent = !nextLayout
   const nextTabsForWorktree = removeParent

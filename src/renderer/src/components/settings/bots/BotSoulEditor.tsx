@@ -66,7 +66,7 @@ export function BotSoulEditor({
       conflictStoppedClose.current = false
     }
   }, [changedOnDisk])
-  useSaveBeforeWindowClose(draft, async () => {
+  useSaveBeforeWindowClose(draft, async (automatic) => {
     if (!dirty && !unsaved) {
       return true
     }
@@ -77,6 +77,10 @@ export function BotSoulEditor({
       if ((await lastWrite.current) !== 'changed-on-disk') {
         return true
       }
+    }
+    // Nobody saw this stop, so it must not let the owner's next close through.
+    if (automatic) {
+      return false
     }
     const stoppedBefore = conflictStoppedClose.current
     conflictStoppedClose.current = true
@@ -102,7 +106,7 @@ export function BotSoulEditor({
   const confirm = useConfirmationDialog()
   useBotSettingsLeaveGuard(
     changedOnDisk
-      ? async () => {
+      ? async (gone) => {
           let theirs = false
           const mine = await confirm({
             title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
@@ -116,9 +120,10 @@ export function BotSoulEditor({
             cancelLabel: t('settings.bots.useTheirs', 'Use theirs'),
             onCancelClicked: () => {
               theirs = true
-            }
+            },
+            signal: gone
           })
-          if (mine) {
+          if (mine && !gone.aborted) {
             return (await file.write(draft, file.disk)) === 'saved'
           }
           if (theirs) {

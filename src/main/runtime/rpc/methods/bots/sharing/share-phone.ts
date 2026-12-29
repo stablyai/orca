@@ -13,10 +13,10 @@ import {
   SHARED_BOTS_PHONE_PROVISION_METHOD,
   SHARED_BOTS_PHONE_ERRORS,
   SharedBotsPhoneProvisionParams
-} from '../../../../../../shared/bots/sharing/bot-share-phone'
+} from '#shared/bots/sharing/bot-share-phone'
 import { sharedHostPhoneGrants } from '../../../../../bots/shared-with-me/runtime-environment-shared-hosts'
 import { defineMethod, type RpcContext } from '../../../core'
-import { SHARE_SELF } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_SELF } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { teamSharingOn } from '../../../../../bots/team-share/team-sharing-switch'
 
 /** The calling teammate computer's share device: refused to a phone's own key and to anyone else. */
@@ -65,7 +65,7 @@ export const BOT_SHARE_PHONE_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BotShareProvisionPhoneParams,
     handler: async (params, context) => {
-      const devices = context.runtime.botShareDevices
+      const devices = context.runtime.parts.host.botShareDevices
       if (!devices) {
         throw new Error('share_phone_refused')
       }
@@ -80,7 +80,7 @@ export const BOT_SHARE_PHONE_METHODS = [
     params: BotShareRevokePhoneParams,
     handler: async ({ deviceId }, context) => {
       const revoked =
-        (await context.runtime.botShareDevices?.revokeBotSharePhone(
+        (await context.runtime.parts.host.botShareDevices?.revokeBotSharePhone(
           shareComputer(context),
           deviceId
         )) ?? false

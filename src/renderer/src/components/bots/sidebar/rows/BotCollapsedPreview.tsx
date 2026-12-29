@@ -162,10 +162,13 @@ const ATTENTION_RING_CLASS_NAME =
 
 export function BotCollapsedPreview({
   facts,
+  pinned,
   onOpenBot,
   onRenameBot
 }: {
   facts: BotPreviewFact[]
+  /** Pinned rows in the open list's order; group chats among them have no face. */
+  pinned?: readonly { id: string }[]
   onOpenBot: () => void
   onRenameBot: (entryKey: string) => void
 }) {
@@ -182,20 +185,17 @@ export function BotCollapsedPreview({
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null)
   const [focusedFace, setFocusedFace] = useState<{ key: string; keyboard: boolean } | null>(null)
   const focusedKey = focusedFace?.key ?? null
-  const { ordered, indexByKey, attentionCount } = useMemo(() => {
-    const ordered = rankBotsForPreview(facts).map((fact) => ({
+  const { ordered, indexByKey } = useMemo(() => {
+    const factByKey = new Map(facts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
+    const pinnedFacts = pinned?.flatMap(({ id }) => factByKey.get(id) ?? []) ?? []
+    const ordered = rankBotsForPreview(facts, pinnedFacts).map((fact) => ({
       fact,
       key: botSidebarEntryKey(fact.bot),
       signal: botPreviewSignal(fact)
     }))
     const indexByKey = new Map(ordered.map(({ key }, index) => [key, index]))
-    const firstWithoutAttention = ordered.findIndex(({ signal }) => signal !== 'attention')
-    return {
-      ordered,
-      indexByKey,
-      attentionCount: firstWithoutAttention === -1 ? ordered.length : firstWithoutAttention
-    }
-  }, [facts])
+    return { ordered, indexByKey }
+  }, [facts, pinned])
   const currentIndex = useMemo(() => {
     if (!activeChat) {
       return undefined
@@ -286,9 +286,7 @@ export function BotCollapsedPreview({
       >
         <BotPreviewEdge
           direction={-1}
-          count={before}
-          attention={Math.min(before, attentionCount)}
-          signal={ordered[0]?.signal ?? null}
+          signals={ordered.slice(0, before).map(({ signal }) => signal)}
           onPage={page}
         />
         <span
@@ -377,9 +375,7 @@ export function BotCollapsedPreview({
         </span>
         <BotPreviewEdge
           direction={1}
-          count={after}
-          attention={Math.max(0, attentionCount - (ordered.length - after))}
-          signal={ordered[ordered.length - after]?.signal ?? null}
+          signals={ordered.slice(ordered.length - after).map(({ signal }) => signal)}
           onPage={page}
         />
       </span>

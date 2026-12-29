@@ -173,10 +173,10 @@ const flushMicrotasks = async (): Promise<void> => {
 describe('WindowOwnershipService project-window invariants', () => {
   it('gives a server project window the workspaces the server lists, now and later', async () => {
     const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
-    runtime.windowOwnership.setPorts({ windows: makeHarness([]).windows })
+    runtime.parts.window.windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const upstream: RemoteLayoutUpstreamCallbacks[] = []
     const status = verifiedServerStatus('box')
-    runtime.remoteServerLayouts.attachTransport({
+    runtime.parts.layout.remoteServerLayouts.attachTransport({
       getInitialStatuses: () => [status],
       getStatus: () => status,
       onStatusChanged: () => () => {},
@@ -193,10 +193,10 @@ describe('WindowOwnershipService project-window invariants', () => {
       layout: { worktreeId: key, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
     })
     const owner = (key: string) =>
-      runtime.windowOwnership.ownerOf(workspaceIdentityOf('runtime:box', key))
+      runtime.parts.window.windowOwnership.ownerOf(workspaceIdentityOf('runtime:box', key))
     send({ type: 'snapshot', seq: 1, epoch: 'e', workspaces: [entry(WS_1), entry(WS_B)] })
 
-    const claimed = await runtime.windowOwnership.claim(
+    const claimed = await runtime.parts.window.windowOwnership.claim(
       { kind: 'project', hostId: 'runtime:box', repoId: REPO_A },
       'new-window',
       { cause: 'user' }
@@ -231,13 +231,15 @@ describe('WindowOwnershipService project-window invariants', () => {
     })
     const runtime = new OrcaRuntimeService(store)
     vi.spyOn(runtime.parts.host, 'readStoreInstallationId').mockResolvedValue('desktop')
-    const { windowOwnership } = runtime
+    const { windowOwnership } = runtime.parts.window
     windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const relay = new PairedServerRelay({
       runtime,
       events: runtime.parts.events,
       sidebar: runtime.parts.sidebar,
+      window: runtime.parts.window,
       workers: runtime.parts.workers,
+      workspaces: runtime.parts.workspaces,
       userDataPath: tmpdir(),
       identity: { deviceRegistry: null },
       nativeChatDefault: () => false,

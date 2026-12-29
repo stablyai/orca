@@ -185,14 +185,16 @@ export function createStructuredAttentionMobileDelivery(
       // The host has no window tab id; the phone matches this session-derived key to the chat.
       const paneKey = chatPaneKey(sessionId)
       const readOrchestration = () => deps.readOrchestration(paneKey)
+      const groupRoom = readBotGroupRoomSafe(deps, sessionId)
+      const roomWorkspaceId = groupRoom && folderWorkspaceKey(groupRoom.group.folderWorkspaceId)
       if (
         deps.isMuted(scope, news) ||
+        // A member's news belongs to its room, whose own mute silences it too.
+        (roomWorkspaceId && deps.isMuted({ ...scope, workspaceId: roomWorkspaceId }, news)) ||
         isCoordinatorOnlyChatNews(edge, news.agentState, readOrchestration)
       ) {
         return
       }
-      // Read once and reuse for both the bot-spawned guard and phone tap navigation.
-      const groupRoom = readBotGroupRoomSafe(deps, sessionId)
       const isBotSession =
         groupRoom !== null ||
         isBotGroupMemberSession(sessionId) ||
