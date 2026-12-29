@@ -7596,7 +7596,10 @@
       "computer": "電腦",
       "allComputers": "所有電腦",
       "show": "顯示",
-      "workers": "工作者"
+      "workers": "工作者",
+      "projects": "專案",
+      "all": "全部",
+      "backToFilter": "返回篩選"
     }
   },
   "bots": {
@@ -10739,7 +10742,8 @@
     "emptyBody": "啟動代理程式後，其討論串會顯示在這裡。",
     "segments": {
       "workspaces": "工作區"
-    }
+    },
+    "filteredTitle": "沒有符合這些篩選條件的討論串"
   },
   "homeWorkspaces": {
     "groupByComputer": "電腦",

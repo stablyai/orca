@@ -144,9 +144,14 @@ export function MobileHomeAgentsTab(props: {
 
   const searching = filterQuery.trim() !== ''
   const grouped = isGroupedAgentList(view.groupBy) && !searching
-  const latchKey = [view.groupBy, view.unreadOnly, view.showWorkers, hostFilter, refreshes].join(
-    '\u0000'
-  )
+  const latchKey = [
+    view.groupBy,
+    view.unreadOnly,
+    view.showWorkers,
+    ...view.projects.map((project) => project.key),
+    hostFilter,
+    refreshes
+  ].join('\u0000')
   // Normalized as the model matches it, so a trailing space or a capital keeps the pages.
   const resetKey = `${latchKey}\u0000${filterQuery.trim().toLowerCase()}`
   const pagingKeys = { latchKey, resetKey }
@@ -273,6 +278,17 @@ export function MobileHomeAgentsTab(props: {
         />
       )
     }
+    if (view.unreadOnly || view.projects.length > 0) {
+      return (
+        <AgentsEmpty
+          title={t('homeSessions.filteredTitle', 'No threads match these filters')}
+          action={{
+            label: t('homeWorkspaces.clearFilters', 'Clear filters'),
+            onPress: () => setView({ ...view, unreadOnly: false, projects: [] })
+          }}
+        />
+      )
+    }
     return (
       <AgentsEmpty
         title={t('homeSessions.emptyTitle', 'No threads yet')}
@@ -394,6 +410,8 @@ export function MobileHomeAgentsTab(props: {
           hosts={hosts}
           view={view}
           onViewChange={setView}
+          agentList={activeAgentList}
+          hostFilter={hostFilter}
         />
       ) : null}
       <PullDownMenu
@@ -411,7 +429,11 @@ export function MobileHomeAgentsTab(props: {
 // The picker's value for every computer at once; host ids are never empty.
 const ALL_COMPUTERS = ''
 
-function AgentsEmpty(props: { title: string; message?: string }) {
+function AgentsEmpty(props: {
+  title: string
+  message?: string
+  action?: { label: string; onPress: () => void }
+}) {
   return <MobileHomeTabEmpty icon={SquareTerminal} {...props} />
 }
 

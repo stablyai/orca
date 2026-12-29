@@ -1,9 +1,20 @@
+import * as z from 'zod'
+import { salvagingArray } from '../../../src/shared/validation/zod-salvage'
 import { createStoredSetting } from '../storage/create-stored-setting'
 import {
   AGENT_LIST_GROUP_BY_CHOICES,
   DEFAULT_AGENT_LIST_VIEW,
   type AgentListView
 } from './agent-list-model'
+
+const storedProjects = salvagingArray(
+  z.object({
+    key: z.string(),
+    name: z.string(),
+    hostId: z.string().optional(),
+    server: z.string().optional()
+  })
+)
 
 function decodeAgentListView(raw: string | null): AgentListView {
   const parsed: unknown = raw ? JSON.parse(raw) : null
@@ -19,17 +30,21 @@ function decodeAgentListView(raw: string | null): AgentListView {
     groupBy:
       AGENT_LIST_GROUP_BY_CHOICES.find((choice) => choice === groupBy && !defaulted) ??
       DEFAULT_AGENT_LIST_VIEW.groupBy,
+    projects:
+      storedProjects.safeParse('projects' in parsed ? parsed.projects : undefined).data ??
+      DEFAULT_AGENT_LIST_VIEW.projects,
     showWorkers:
       typeof showWorkers === 'boolean' ? showWorkers : DEFAULT_AGENT_LIST_VIEW.showWorkers,
     unreadOnly: typeof unreadOnly === 'boolean' ? unreadOnly : DEFAULT_AGENT_LIST_VIEW.unreadOnly
   }
 }
 
-const encodeAgentListView = ({ groupBy, showWorkers, unreadOnly }: AgentListView) =>
+const encodeAgentListView = ({ groupBy, projects, showWorkers, unreadOnly }: AgentListView) =>
   JSON.stringify({
     groupBy,
     showWorkers,
     unreadOnly,
+    ...(projects.length > 0 ? { projects } : {}),
     ...(groupBy === 'status' ? { statusPicked: true } : {})
   })
 

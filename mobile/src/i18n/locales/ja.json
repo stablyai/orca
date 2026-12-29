@@ -7660,7 +7660,10 @@
       "computer": "コンピュータ",
       "allComputers": "すべてのコンピュータ",
       "show": "表示",
-      "workers": "ワーカー"
+      "workers": "ワーカー",
+      "projects": "プロジェクト",
+      "all": "すべて",
+      "backToFilter": "フィルターに戻る"
     }
   },
   "bots": {
@@ -10799,7 +10802,8 @@
     "emptyBody": "Agent を開始すると、そのスレッドがここに表示されます。",
     "segments": {
       "workspaces": "ワークスペース"
-    }
+    },
+    "filteredTitle": "このフィルターに一致するスレッドはありません"
   },
   "homeWorkspaces": {
     "groupByComputer": "コンピュータ",

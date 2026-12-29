@@ -10368,7 +10368,10 @@
       "computer": "Computer",
       "allComputers": "All computers",
       "show": "Show",
-      "workers": "Workers"
+      "workers": "Workers",
+      "projects": "Projects",
+      "all": "All",
+      "backToFilter": "Back to Filter"
     }
   },
   "sidebar": {
@@ -10739,7 +10742,8 @@
     "emptyBody": "Start an agent and its thread shows up here.",
     "segments": {
       "workspaces": "Workspaces"
-    }
+    },
+    "filteredTitle": "No threads match these filters"
   },
   "homeWorkspaces": {
     "groupByComputer": "Computer",

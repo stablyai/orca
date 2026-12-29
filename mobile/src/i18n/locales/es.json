@@ -7837,7 +7837,10 @@
       "computer": "Equipo",
       "allComputers": "Todos los equipos",
       "show": "Mostrar",
-      "workers": "Workers"
+      "workers": "Workers",
+      "projects": "Proyectos",
+      "all": "Todos",
+      "backToFilter": "Volver al filtro"
     }
   },
   "bots": {
@@ -11017,7 +11020,8 @@
     "emptyBody": "Inicia un agente y su hilo aparecerá aquí.",
     "segments": {
       "workspaces": "Espacios de trabajo"
-    }
+    },
+    "filteredTitle": "Ningún hilo coincide con estos filtros"
   },
   "homeWorkspaces": {
     "groupByComputer": "Equipo",

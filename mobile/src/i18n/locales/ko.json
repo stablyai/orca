@@ -7667,7 +7667,10 @@
       "computer": "컴퓨터",
       "allComputers": "모든 컴퓨터",
       "show": "표시",
-      "workers": "워커"
+      "workers": "워커",
+      "projects": "프로젝트",
+      "all": "전체",
+      "backToFilter": "필터로 돌아가기"
     }
   },
   "bots": {
@@ -10801,7 +10804,8 @@
     "emptyBody": "에이전트를 시작하면 스레드가 여기에 표시됩니다.",
     "segments": {
       "workspaces": "워크스페이스"
-    }
+    },
+    "filteredTitle": "이 필터와 일치하는 스레드가 없습니다"
   },
   "homeWorkspaces": {
     "groupByComputer": "컴퓨터",

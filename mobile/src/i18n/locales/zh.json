@@ -10354,7 +10354,10 @@
       "computer": "电脑",
       "allComputers": "所有电脑",
       "show": "显示",
-      "workers": "工作者"
+      "workers": "工作者",
+      "projects": "项目",
+      "all": "全部",
+      "backToFilter": "返回筛选"
     }
   },
   "sidebar": {
@@ -10739,7 +10742,8 @@
     "emptyBody": "启动智能体后，其对话会显示在这里。",
     "segments": {
       "workspaces": "工作区"
-    }
+    },
+    "filteredTitle": "没有符合这些筛选条件的对话"
   },
   "homeWorkspaces": {
     "groupByComputer": "电脑",

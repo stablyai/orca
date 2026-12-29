@@ -7837,7 +7837,10 @@
       "computer": "Ordinateur",
       "allComputers": "Tous les ordinateurs",
       "show": "Afficher",
-      "workers": "Workers"
+      "workers": "Workers",
+      "projects": "Projets",
+      "all": "Tous",
+      "backToFilter": "Retour au filtre"
     }
   },
   "bots": {
@@ -11017,7 +11020,8 @@
     "emptyBody": "Lancez un agent et sa discussion apparaîtra ici.",
     "segments": {
       "workspaces": "Espaces de travail"
-    }
+    },
+    "filteredTitle": "Aucune discussion ne correspond à ces filtres"
   },
   "homeWorkspaces": {
     "groupByComputer": "Ordinateur",
