@@ -10,6 +10,9 @@ import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots/roster/agent-choices'
 import { botShareListedBots } from './bot-share-access'
+import type { BotShareRoles } from './bot-share-roles'
+import { actingShareScopeOf } from './teammate-view-caller'
+import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
@@ -96,6 +99,20 @@ export function hostOwnerName(): string | null {
   return account?.state === 'signed-in' ? botAccountDisplayName(account) : null
 }
 
+/** The viewer's own role, theirs on a view of someone else's workspace too, and whom a Member asks. */
+function botShareViewerRole(
+  shareRoles: Pick<BotShareRoles, 'roleOf' | 'adminNames'>,
+  scope: BotShareCallerScope,
+  ownerName: string | null
+): Pick<NonNullable<Bot['shareViewer']>, 'role' | 'admins'> {
+  const viewer = actingShareScopeOf(scope)
+  const role = viewer ? shareRoles.roleOf(viewer) : undefined
+  return {
+    ...(role ? { role } : {}),
+    ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {})
+  }
+}
+
 /** The teammate's view, or null for any other caller (who sees the handler's full answer). */
 export function botShareScopedView(
   context: Pick<RpcContext, 'callerScope' | 'runtime'>
@@ -108,7 +125,15 @@ export function botShareScopedView(
   const sharedBot = (): Bot | undefined =>
     runtime.parts.bots.records.list().find((bot) => bot.id === scope.botId)
   return {
-    'bots.list': (bots) => botShareListedBots(bots, scope, hostOwnerName()),
+    'bots.list': (bots) => {
+      const ownerName = hostOwnerName()
+      return botShareListedBots(
+        bots,
+        scope,
+        ownerName,
+        botShareViewerRole(runtime.parts.bots.records.shareRoles, scope, ownerName)
+      )
+    },
     // Built from the listed bot, so it links nowhere and reads no SOUL.md, chats or other computers.
     'bots.roster': () =>
       botShareListedBots(runtime.parts.bots.records.list(), scope).map((bot) => ({
@@ -132,7 +157,7 @@ export function botShareScopedView(
     'bots.github.state': (state) => botShareGitHubState(state, sharedBot()),
     'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
-    'bots.lark.state': (state) => botShareLarkState(state, scope.botId),
+    'bots.lark.state': (state) => botShareLarkState(state, scope.botId, scope.member !== true),
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
