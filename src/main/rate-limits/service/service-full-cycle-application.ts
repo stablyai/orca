@@ -252,13 +252,15 @@ export class FullUsageCycle {
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [grokSettled, museSettled, deepseekFetch, copilotSettled, vibe] = await Promise.all([
-      prepared.grokResultPromise,
-      museResultPromise,
-      deepseekTask.promise,
-      copilotTask.promise,
-      prepared.mistralVibeResultPromise
-    ])
+    const [grokSettled, museSettled, deepseekFetch, copilotSettled, vibe, perplexitySettled] =
+      await Promise.all([
+        prepared.grokResultPromise,
+        museResultPromise,
+        deepseekTask.promise,
+        copilotTask.promise,
+        prepared.mistralVibeResultPromise,
+        prepared.perplexityResultPromise
+      ])
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
@@ -267,6 +269,11 @@ export class FullUsageCycle {
     const grok = settleSiblingProviderResult('grok', grokSettled)
     if (shouldApplyGrok) {
       backoff.trackWatched('grok', grok)
+    }
+    const shouldApplyPerplexity = !prepared.perplexityDisabled && isCurrent('perplexity')
+    const perplexity = settleSiblingProviderResult('perplexity', perplexitySettled)
+    if (shouldApplyPerplexity) {
+      backoff.track('perplexity', perplexity)
     }
     const muse = resolveMuseCycleState({
       museEnabledAtStart: museEnabled,
@@ -307,7 +314,10 @@ export class FullUsageCycle {
       muse,
       deepseek,
       copilot,
-      mistralVibe
+      mistralVibe,
+      perplexity: shouldApplyPerplexity
+        ? applyStalePolicy(perplexity, previousState.perplexity)
+        : readings.current.perplexity
     })
   }
 }

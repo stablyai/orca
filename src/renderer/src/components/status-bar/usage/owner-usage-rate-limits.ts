@@ -37,7 +37,9 @@ export type OwnerUsageState =
 export type OwnerUsageFailureReason = OwnerAccountsFailure | 'unsupported-owner'
 
 type UsageProviderKey = {
-  [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null ? K : never
+  [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null | undefined
+    ? K
+    : never
 }[keyof RateLimitState]
 
 // Why a Record: a new provider is a compile error here, not a silent leak of local numbers.
@@ -55,7 +57,8 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   zcode: 'zcode',
   muse: 'muse',
   deepseek: 'deepseek',
-  mistralVibe: 'mistral-vibe'
+  mistralVibe: 'mistral-vibe',
+  perplexity: 'perplexity'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
@@ -80,10 +83,10 @@ export function pendingFirstReadings(
 }
 
 export function mapProviders(
-  build: (key: UsageProviderKey) => ProviderRateLimits | null
+  build: (key: UsageProviderKey) => ProviderRateLimits | null | undefined
 ): Pick<RateLimitState, UsageProviderKey> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one entry per UsageProviderKey.
-  return Object.fromEntries(USAGE_PROVIDER_KEYS.map((key) => [key, build(key)])) as Pick<
+  return Object.fromEntries(USAGE_PROVIDER_KEYS.map((key) => [key, build(key) ?? null])) as Pick<
     RateLimitState,
     UsageProviderKey
   >
@@ -211,7 +214,8 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'copilot',
   'muse',
   'deepseek',
-  'mistralVibe'
+  'mistralVibe',
+  'perplexity'
 ])
 
 /** Null may mean an unfinished or skipped fetch; only positive absence can establish missing host setup. */

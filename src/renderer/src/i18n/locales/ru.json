@@ -1502,7 +1502,8 @@
         "antigravityToggleDescription": "Использование подписки для активного рабочего пространства.",
         "copilotToggleDescription": "Остаток кредитов ИИ в вашей учётной записи Copilot CLI.",
         "deepseekToggleDescription": "Предоплаченный баланс API.",
-        "mistralVibeToggleDescription": "Месячный бюджет из CLI Vibe."
+        "mistralVibeToggleDescription": "Месячный бюджет из CLI Vibe.",
+        "perplexityToggleDescription": "Квота подписки по данным Perplexity CLI."
       },
       "menuBarIcon": {
         "description": "Открывайте Orca и проверяйте активность из строки меню macOS.",
@@ -8060,7 +8061,8 @@
             "resetMinuteSuffix": " мин",
             "resetHourSuffix": " ч",
             "resetDaySuffix": " дн.",
-            "mistralVibeUsageMenu": "Использование Mistral Vibe"
+            "mistralVibeUsageMenu": "Использование Mistral Vibe",
+            "perplexityUsageMenu": "Использование Perplexity"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Подключить учётную запись",
@@ -13688,7 +13690,10 @@
             "mistralVibeUsage": "Использование Mistral Vibe",
             "mistralVibeUsageDescription": "Показывать месячный бюджет Mistral Vibe в строке состояния.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "perplexity": "perplexity",
+            "perplexityUsage": "Использование Perplexity",
+            "perplexityUsageDescription": "Показывать квоту подписки Perplexity в строке состояния."
           }
         },
         "auto": {
@@ -30059,6 +30064,19 @@
     },
     "switchSessions": {
       "notChecked": "Не удалось проверить запущенные сессии {{agent}}. Все работающие сессии останутся на прежней учётной записи, пока вы их не перезапустите."
+    },
+    "perplexity": {
+      "title": "Perplexity",
+      "description": "Показывает квоту подписки для той же учётной записи, что и в CLI perplexity.",
+      "loading": "Загрузка…",
+      "signedIn": "Вход выполнен",
+      "disabled": "Отслеживание использования отключено. Чтобы увидеть данные об использовании, включите Perplexity и его индикатор в строке состояния.",
+      "signInHint": "Вход не выполнен. Запустите perplexity login на хосте, затем обновите данные об использовании.",
+      "refresh": "Обновить расход",
+      "usagePage": "Использование и оплата",
+      "used": "Использовано {{percent}}%",
+      "searchTitle": "Использование Perplexity",
+      "searchDescription": "Квота подписки для учётной записи CLI perplexity."
     }
   },
   "fileSearch": {

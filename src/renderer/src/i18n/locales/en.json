@@ -1402,7 +1402,8 @@
         "antigravityToggleDescription": "Subscription usage for the active workspace.",
         "deepseekToggleDescription": "Prepaid API balance.",
         "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
-        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI."
+        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI.",
+        "perplexityToggleDescription": "Subscription quota from the Perplexity CLI."
       },
       "menuBarIcon": {
         "description": "Access Orca and check activity from the macOS menu bar.",
@@ -7774,7 +7775,8 @@
             "resetMinuteSuffix": "m",
             "resetHourSuffix": "h",
             "resetDaySuffix": "d",
-            "mistralVibeUsageMenu": "Mistral Vibe Usage"
+            "mistralVibeUsageMenu": "Mistral Vibe Usage",
+            "perplexityUsageMenu": "Perplexity Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -13198,7 +13200,10 @@
             "mistralVibeUsage": "Mistral Vibe usage",
             "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "perplexity": "perplexity",
+            "perplexityUsage": "Perplexity usage",
+            "perplexityUsageDescription": "Show Perplexity subscription quota in the status bar."
           }
         },
         "auto": {
@@ -29037,6 +29042,19 @@
     },
     "switchSessions": {
       "notChecked": "Couldn't check for running {{agent}} sessions. Any still running stay on the previous account until you restart them."
+    },
+    "perplexity": {
+      "loading": "Loading…",
+      "disabled": "Usage tracking is off. Enable Perplexity and its status bar item to see usage.",
+      "signedIn": "Signed in",
+      "signInHint": "Not signed in. Run perplexity login on the host, then refresh usage.",
+      "title": "Perplexity",
+      "description": "Shows your subscription quota using the same sign-in as the perplexity CLI.",
+      "usagePage": "Usage and billing",
+      "refresh": "Refresh usage",
+      "used": "{{percent}}% used",
+      "searchTitle": "Perplexity Usage",
+      "searchDescription": "Subscription quota from the perplexity CLI sign-in."
     }
   },
   "fileSearch": {

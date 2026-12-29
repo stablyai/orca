@@ -3,7 +3,7 @@ title: Usage & rate-limit tracking
 description: Track live AI rate limits, reset timers, and credit balances across Claude, Codex, Gemini, Antigravity, Cursor, OpenCode, DeepSeek, and more in Orca.
 ---
 
-Orca tracks usage for Claude Code, Codex, Muse Code, Gemini, Antigravity, OpenCode / OpenCode Go, Kimi Code, MiniMax, Grok, Cursor, DeepSeek, GitHub Copilot CLI, ZCode, and GLM Coding Plans and surfaces it in the status bar, so you know how close you are to a rate limit before an agent stalls.
+Orca tracks usage for Claude Code, Codex, Muse Code, Gemini, Antigravity, OpenCode / OpenCode Go, Kimi Code, MiniMax, Grok, Cursor, DeepSeek, GitHub Copilot CLI, ZCode, Perplexity, and GLM Coding Plans and surfaces it in the status bar, so you know how close you are to a rate limit before an agent stalls.
 
 The Antigravity meter appears by default whenever `agy` is installed and shows quota for the active CLI account. Orca runs `agy usage` on version 1.5.22 or later and `agy -p /usage` on versions 1.1.11 through 1.5.21. Unified sign-in requires `agy` 1.5.30 or later for quota checks.
 
@@ -28,6 +28,7 @@ The source depends on the provider. For most providers, Orca fetches your usage 
 - **DeepSeek prepaid balance**: add an API key under **Settings → AI Provider Accounts → DeepSeek API**. Orca also uses `DEEPSEEK_API_KEY` when no key is saved in Orca. The balance appears in the Usage popover and on the paired mobile Accounts screen.
 - **GitHub Copilot CLI**: AI credits appear in the status bar and Accounts.
 - **ZCode**: the **Coding Plan** quota appears alongside the session history it reads from on-disk transcripts.
+- **Perplexity**: Orca runs `perplexity computer usage --json` with the CLI's own sign-in and shows the weekly allowance, the Engineering allowance, and any credit balance the CLI reports. If the CLI is signed out, run `perplexity login`.
 - **GLM Coding Plan**: link a plan directly under **Settings → AI Provider Accounts → GLM Coding Plan** by picking the plan site (Z.AI or Zhipu BigModel) and saving the plan API key. No ZCode CLI sign-in is required, and a saved key takes priority over the ZCode CLI sign-in. The plan appears in the usage roster like any other provider.
 
 ### Claude usage polling

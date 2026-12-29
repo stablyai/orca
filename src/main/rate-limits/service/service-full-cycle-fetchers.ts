@@ -122,6 +122,7 @@ export type StartFullCycleProviderFetchesArgs = {
   geminiCliOAuthEnabled: boolean
   cursorDisabled: boolean
   mistralVibeSkipped: boolean
+  perplexityDisabled: boolean
   onCursorAuthConfigured: (configured: boolean) => void
   zcodeSkipped: boolean
   zcodePlanConfigResult: ZcodePlanResolvedConfig
@@ -141,6 +142,7 @@ export function startFullCycleProviderFetches(
   const boundSignal = (provider: GatedUsageProvider): AbortSignal =>
     AbortSignal.any([cycleSignal, providerSignals[provider]])
   const vibeSignal = boundSignal('mistral-vibe')
+  const perplexitySignal = boundSignal('perplexity')
   const cursorSignal = boundSignal('cursor')
   const zcodeSignal = boundSignal('zcode')
   const grokSignal = boundSignal('grok')
@@ -161,6 +163,16 @@ export function startFullCycleProviderFetches(
               : fetchMistralVibeRateLimits({ signal: vibeSignal, force: args.force === true })
         )
       )
+  const perplexityResultPromise = settleSiblingProviderFetch(
+    args.perplexityDisabled
+      ? Promise.resolve(providerDisabledUsageSnapshot('perplexity'))
+      : import('../providers/perplexity/perplexity-usage-fetcher').then(
+          ({ fetchPerplexityRateLimits }) =>
+            perplexitySignal.aborted
+              ? providerDisabledUsageSnapshot('perplexity')
+              : fetchPerplexityRateLimits({ signal: perplexitySignal })
+        )
+  )
   const cursorResultPromise = settleSiblingProviderFetch(
     args.cursorDisabled
       ? Promise.resolve(providerDisabledUsageSnapshot('cursor'))
@@ -300,6 +312,7 @@ export function startFullCycleProviderFetches(
     geminiResultPromise,
     cursorResultPromise,
     mistralVibeResultPromise,
+    perplexityResultPromise,
     zcodeResultPromise
   }
 }

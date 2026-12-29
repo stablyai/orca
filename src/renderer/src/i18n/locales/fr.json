@@ -920,7 +920,8 @@
         "antigravityToggleDescription": "Utilisation de l’abonnement pour l’espace de travail actif.",
         "copilotToggleDescription": "Crédits IA restants sur votre compte Copilot CLI.",
         "deepseekToggleDescription": "Solde API prépayé.",
-        "mistralVibeToggleDescription": "Budget mensuel fourni par la CLI de Vibe."
+        "mistralVibeToggleDescription": "Budget mensuel fourni par la CLI de Vibe.",
+        "perplexityToggleDescription": "Quota d’abonnement provenant de la CLI Perplexity."
       },
       "menuBarIcon": {
         "description": "Accédez à Orca et consultez l’activité depuis la barre de menus macOS.",
@@ -7351,7 +7352,8 @@
             "rateLimitResetsUnsupportedAntigravity_other": "{{count}} réinitialisations disponibles · à réclamer dans Antigravity",
             "useResetTooltip_many": "Utilise 1 réinitialisation sur {{count}}",
             "rateLimitResetsUnsupportedAntigravity_many": "{{count}} réinitialisations disponibles · à réclamer dans Antigravity",
-            "mistralVibeUsageMenu": "Utilisation de Mistral Vibe"
+            "mistralVibeUsageMenu": "Utilisation de Mistral Vibe",
+            "perplexityUsageMenu": "Utilisation de Perplexity"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connecter un compte",
@@ -12872,7 +12874,10 @@
             "mistralVibeUsage": "Utilisation de Mistral Vibe",
             "mistralVibeUsageDescription": "Afficher le budget mensuel de Mistral Vibe dans la barre d’état.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "perplexity": "perplexity",
+            "perplexityUsage": "Utilisation de Perplexity",
+            "perplexityUsageDescription": "Afficher le quota d'abonnement Perplexity dans la barre d'état."
           }
         },
         "auto": {
@@ -29258,6 +29263,19 @@
     },
     "switchSessions": {
       "notChecked": "Impossible de vérifier les sessions {{agent}} en cours. Celles qui tournent encore restent sur le compte précédent jusqu’à ce que vous les redémarriez."
+    },
+    "perplexity": {
+      "title": "Perplexity",
+      "description": "Affiche le quota de votre abonnement avec la même session que la CLI de perplexity.",
+      "loading": "Chargement…",
+      "signedIn": "Connecté",
+      "disabled": "Le suivi de l’utilisation est désactivé. Activez Perplexity et son indicateur dans la barre d’état pour voir votre utilisation.",
+      "signInHint": "Vous n’êtes pas connecté. Exécutez perplexity login sur l’hôte, puis actualisez l’utilisation.",
+      "refresh": "Actualiser l’utilisation",
+      "usagePage": "Utilisation et facturation",
+      "used": "{{percent}} % utilisés",
+      "searchTitle": "Utilisation de Perplexity",
+      "searchDescription": "Quota d’abonnement associé à la session de la CLI de perplexity."
     }
   },
   "osDocumentOpen": {

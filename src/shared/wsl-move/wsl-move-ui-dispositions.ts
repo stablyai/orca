@@ -237,6 +237,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_minimaxStatusBarDefaultAdded',
   '_mistralVibeStatusBarDefaultAdded',
   '_museStatusBarDefaultAdded',
+  '_perplexityStatusBarDefaultAdded',
   '_portsStatusBarDefaultAdded',
   '_sortBySmartMigrated',
   '_workspaceStatusesDefaultOrderMigrated',

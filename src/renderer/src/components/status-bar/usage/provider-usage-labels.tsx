@@ -68,7 +68,8 @@ const AGENT_ICON_PROVIDERS = [
   'muse',
   'cursor',
   'copilot',
-  'mistral-vibe'
+  'mistral-vibe',
+  'perplexity'
 ] as const
 
 export function ProviderIcon({

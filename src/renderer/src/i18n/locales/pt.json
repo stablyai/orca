@@ -2310,7 +2310,8 @@
         "antigravityToggleDescription": "Uso da assinatura no espaço de trabalho ativo.",
         "copilotToggleDescription": "Créditos de IA restantes na sua conta da Copilot CLI.",
         "deepseekToggleDescription": "Saldo pré-pago de API.",
-        "mistralVibeToggleDescription": "Orçamento mensal fornecido pela CLI do Vibe."
+        "mistralVibeToggleDescription": "Orçamento mensal fornecido pela CLI do Vibe.",
+        "perplexityToggleDescription": "Cota da assinatura da Perplexity CLI."
       },
       "menuBarIcon": {
         "description": "Acesse o Orca e veja a atividade pela barra de menus do macOS.",
@@ -6595,7 +6596,8 @@
             "resetDaySuffix": "d",
             "useResetTooltip_many": "Usa 1 de {{count}} redefinições",
             "rateLimitResetsUnsupportedAntigravity_many": "{{count}} redefinições disponíveis · resgate no Antigravity",
-            "mistralVibeUsageMenu": "Uso do Mistral Vibe"
+            "mistralVibeUsageMenu": "Uso do Mistral Vibe",
+            "perplexityUsageMenu": "Uso do Perplexity"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar uma conta",
@@ -7916,7 +7918,10 @@
             "mistralVibeUsage": "Uso do Mistral Vibe",
             "mistralVibeUsageDescription": "Mostrar o orçamento mensal do Mistral Vibe na barra de status.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "perplexity": "perplexity",
+            "perplexityUsage": "Uso do Perplexity",
+            "perplexityUsageDescription": "Mostrar a cota da assinatura Perplexity na barra de status."
           }
         },
         "repository": {
@@ -29535,6 +29540,19 @@
     },
     "switchSessions": {
       "notChecked": "Não foi possível verificar sessões em execução de {{agent}}. As que ainda estiverem em execução permanecem na conta anterior até você reiniciá-las."
+    },
+    "perplexity": {
+      "title": "Perplexity",
+      "description": "Mostra a cota da sua assinatura com o mesmo login da CLI do perplexity.",
+      "loading": "Carregando…",
+      "signedIn": "Login efetuado",
+      "disabled": "O acompanhamento de uso está desativado. Ative o Perplexity e o item correspondente na barra de status para ver o uso.",
+      "signInHint": "Você não iniciou sessão. Execute perplexity login no host e depois atualize o uso.",
+      "refresh": "Atualizar uso",
+      "usagePage": "Uso e cobrança",
+      "used": "{{percent}}% usado",
+      "searchTitle": "Uso do Perplexity",
+      "searchDescription": "Cota da assinatura associada ao login da CLI do perplexity."
     }
   },
   "fileSearch": {

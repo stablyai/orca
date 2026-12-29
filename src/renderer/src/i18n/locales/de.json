@@ -1416,7 +1416,8 @@
         "antigravityToggleDescription": "Abonnementnutzung für den aktiven Arbeitsbereich.",
         "copilotToggleDescription": "Verbleibende KI-Credits deines Copilot-CLI-Kontos.",
         "deepseekToggleDescription": "API-Prepaid-Guthaben.",
-        "mistralVibeToggleDescription": "Monatsbudget aus der Vibe-CLI."
+        "mistralVibeToggleDescription": "Monatsbudget aus der Vibe-CLI.",
+        "perplexityToggleDescription": "Abonnementkontingent aus der Perplexity CLI."
       },
       "menuBarIcon": {
         "description": "Über die macOS-Menüleiste auf Orca zugreifen und Aktivitäten prüfen.",
@@ -7744,7 +7745,8 @@
             "resetMinuteSuffix": " Min.",
             "resetHourSuffix": " Std.",
             "resetDaySuffix": " Tg.",
-            "mistralVibeUsageMenu": "Nutzung von Mistral Vibe"
+            "mistralVibeUsageMenu": "Nutzung von Mistral Vibe",
+            "perplexityUsageMenu": "Nutzung von Perplexity"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Konto verbinden",
@@ -13168,7 +13170,10 @@
             "mistralVibeUsage": "Nutzung von Mistral Vibe",
             "mistralVibeUsageDescription": "Monatliches Budget für Mistral Vibe in der Statusleiste anzeigen.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "perplexity": "perplexity",
+            "perplexityUsage": "Nutzung von Perplexity",
+            "perplexityUsageDescription": "Perplexity-Abonnementkontingent in der Statusleiste anzeigen."
           }
         },
         "auto": {
@@ -28991,6 +28996,19 @@
     },
     "switchSessions": {
       "notChecked": "Laufende {{agent}}-Sitzungen konnten nicht geprüft werden. Noch laufende Sitzungen bleiben beim vorherigen Konto, bis du sie neu startest."
+    },
+    "perplexity": {
+      "title": "Perplexity",
+      "description": "Zeigt dein Abonnementkontingent mit derselben Anmeldung wie die perplexity-CLI an.",
+      "loading": "Wird geladen…",
+      "signedIn": "Angemeldet",
+      "disabled": "Die Nutzungsverfolgung ist deaktiviert. Aktiviere Perplexity und den zugehörigen Statusleisteneintrag, um die Nutzung zu sehen.",
+      "signInHint": "Nicht angemeldet. Führe perplexity login auf dem Host aus und aktualisiere dann die Nutzung.",
+      "refresh": "Nutzung aktualisieren",
+      "usagePage": "Nutzung und Abrechnung",
+      "used": "{{percent}} % verbraucht",
+      "searchTitle": "Nutzung von Perplexity",
+      "searchDescription": "Abonnementkontingent über die Anmeldung der perplexity-CLI."
     }
   },
   "fileSearch": {

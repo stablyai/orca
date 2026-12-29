@@ -159,6 +159,13 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     agent: 'zcode',
     loginCommand: ['zcode', 'login'],
     installCommand: 'npm install -g zcode-app-cli'
+  },
+  {
+    agent: 'perplexity',
+    loginCommand: ['perplexity', 'computer', 'acp', '--login'],
+    remoteLoginCommand: ['perplexity', 'login', '--device-auth'],
+    installCommand: 'curl -fsSL https://releases.perplexity.ai/install.sh | sh',
+    windowsInstallScript: 'https://releases.perplexity.ai/install.ps1'
   }
 ] as const
 

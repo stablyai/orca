@@ -1,4 +1,5 @@
 import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
+import { getAccountsPerplexitySearchEntries } from './providers/perplexity-accounts-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
@@ -233,6 +234,7 @@ function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): Settings
     ...getAccountsCursorSearchEntries(),
     ...getAccountsCopilotSearchEntries(),
     ...getAccountsMistralVibeSearchEntries(),
+    ...getAccountsPerplexitySearchEntries(),
     ...getAccountsZcodePlanSearchEntries({ includeCliSetup: includeZcodeCliSetup }),
     ...getAccountsDeepSeekSearchEntries()
   ]

@@ -260,7 +260,8 @@
         "antigravityToggleDescription": "アクティブなワークスペースのサブスクリプション使用量。",
         "deepseekToggleDescription": "API のプリペイド残高。",
         "copilotToggleDescription": "Copilot CLI アカウントの残り AI クレジット。",
-        "mistralVibeToggleDescription": "Vibe CLI から取得した月間予算。"
+        "mistralVibeToggleDescription": "Vibe CLI から取得した月間予算。",
+        "perplexityToggleDescription": "Perplexity CLI から取得したサブスクリプションのクォータ。"
       },
       "menuBarIcon": {
         "description": "macOS メニューバーから Orca を開き、アクティビティを確認します。",
@@ -6584,7 +6585,8 @@
             "resetMinuteSuffix": "分",
             "resetHourSuffix": "時間",
             "resetDaySuffix": "日",
-            "mistralVibeUsageMenu": "Mistral Vibe 使用量"
+            "mistralVibeUsageMenu": "Mistral Vibe 使用量",
+            "perplexityUsageMenu": "Perplexity 使用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "アカウントを接続する",
@@ -11971,7 +11973,10 @@
             "mistralVibeUsage": "Mistral Vibe の使用状況",
             "mistralVibeUsageDescription": "Mistral Vibe の月間予算をステータスバーに表示します。",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "perplexity": "perplexity",
+            "perplexityUsage": "Perplexity の使用状況",
+            "perplexityUsageDescription": "ステータスバーに Perplexity のサブスクリプションのクォータを表示します。"
           }
         },
         "auto": {
@@ -28713,6 +28718,19 @@
     },
     "switchSessions": {
       "notChecked": "実行中の {{agent}} セッションを確認できませんでした。まだ実行中のセッションは、再起動するまで以前のアカウントのままになります。"
+    },
+    "perplexity": {
+      "title": "Perplexity",
+      "description": "perplexity CLI と同じサインイン情報でサブスクリプションのクォータを表示します。",
+      "loading": "読み込み中…",
+      "signedIn": "サインイン済み",
+      "disabled": "使用状況の追跡がオフです。使用状況を表示するには、Perplexity とそのステータスバー項目を有効にしてください。",
+      "signInHint": "サインインしていません。ホストで perplexity login を実行してから、使用状況を更新してください。",
+      "refresh": "使用状況を更新",
+      "usagePage": "使用状況と請求",
+      "used": "{{percent}}% 使用済み",
+      "searchTitle": "Perplexity の使用状況",
+      "searchDescription": "perplexity CLI のサインイン情報で取得したサブスクリプションのクォータ。"
     }
   },
   "osDocumentOpen": {

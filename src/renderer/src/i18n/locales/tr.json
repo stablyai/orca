@@ -1416,7 +1416,8 @@
         "antigravityToggleDescription": "Etkin çalışma alanının abonelik kullanımı.",
         "copilotToggleDescription": "Copilot CLI hesabınızda kalan yapay zekâ kredileri.",
         "deepseekToggleDescription": "Ön ödemeli API bakiyesi.",
-        "mistralVibeToggleDescription": "Vibe CLI üzerinden alınan aylık bütçe."
+        "mistralVibeToggleDescription": "Vibe CLI üzerinden alınan aylık bütçe.",
+        "perplexityToggleDescription": "Perplexity CLI abonelik kotası."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğundan Orca'ya erişin ve etkinliği kontrol edin.",
@@ -7744,7 +7745,8 @@
             "resetMinuteSuffix": "dk",
             "resetHourSuffix": "sa",
             "resetDaySuffix": "g",
-            "mistralVibeUsageMenu": "Mistral Vibe Kullanımı"
+            "mistralVibeUsageMenu": "Mistral Vibe Kullanımı",
+            "perplexityUsageMenu": "Perplexity Kullanımı"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -13171,7 +13173,10 @@
             "mistralVibeUsage": "Mistral Vibe kullanımı",
             "mistralVibeUsageDescription": "Aylık Mistral Vibe bütçesini durum çubuğunda göster.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "perplexity": "perplexity",
+            "perplexityUsage": "Perplexity kullanımı",
+            "perplexityUsageDescription": "Perplexity abonelik kotasını durum çubuğunda göster."
           }
         },
         "auto": {
@@ -28991,6 +28996,19 @@
     },
     "switchSessions": {
       "notChecked": "Çalışan {{agent}} oturumları kontrol edilemedi. Hâlâ çalışanlar, yeniden başlatana kadar önceki hesapta kalır."
+    },
+    "perplexity": {
+      "title": "Perplexity",
+      "description": "perplexity CLI ile aynı oturum bilgilerini kullanarak abonelik kotanızı gösterir.",
+      "loading": "Yükleniyor…",
+      "signedIn": "Oturum açıldı",
+      "disabled": "Kullanım takibi kapalı. Kullanımı görmek için Perplexity ve ilgili durum çubuğu öğesini etkinleştirin.",
+      "signInHint": "Oturum açılmadı. Ana bilgisayarda perplexity login komutunu çalıştırın, ardından kullanımı yenileyin.",
+      "refresh": "Kullanımı yenile",
+      "usagePage": "Kullanım ve faturalandırma",
+      "used": "%{{percent}} kullanıldı",
+      "searchTitle": "Perplexity Kullanımı",
+      "searchDescription": "perplexity CLI oturumuyla alınan abonelik kotası."
     }
   },
   "fileSearch": {

@@ -1415,7 +1415,8 @@
         "antigravityToggleDescription": "目前工作區的訂閱用量。",
         "deepseekToggleDescription": "預付 API 餘額。",
         "copilotToggleDescription": "你的 Copilot CLI 帳戶剩餘的 AI 額度。",
-        "mistralVibeToggleDescription": "Vibe CLI 的每月額度。"
+        "mistralVibeToggleDescription": "Vibe CLI 的每月額度。",
+        "perplexityToggleDescription": "Perplexity CLI 的訂閱配額。"
       },
       "menuBarIcon": {
         "description": "從 macOS 選單列開啟 Orca 並查看活動。",
@@ -7743,7 +7744,8 @@
             "resetMinuteSuffix": "分",
             "resetHourSuffix": "時",
             "resetDaySuffix": "天",
-            "mistralVibeUsageMenu": "Mistral Vibe 用量"
+            "mistralVibeUsageMenu": "Mistral Vibe 用量",
+            "perplexityUsageMenu": "Perplexity 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "連結帳戶",
@@ -13167,7 +13169,10 @@
             "mistralVibeUsage": "Mistral Vibe 用量",
             "mistralVibeUsageDescription": "在狀態列中顯示 Mistral Vibe 的每月額度。",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "perplexity": "perplexity",
+            "perplexityUsage": "Perplexity 用量",
+            "perplexityUsageDescription": "在狀態列中顯示 Perplexity 訂閱配額。"
           }
         },
         "auto": {
@@ -28990,6 +28995,19 @@
       "openBrowser": "開啟瀏覽器",
       "approveAccess": "授權後，Orca 會自動新增此帳戶。",
       "googleCode": "輸入 Google 提供的代碼"
+    },
+    "perplexity": {
+      "title": "Perplexity",
+      "description": "使用 perplexity CLI 的登入資訊，顯示你的訂閱配額。",
+      "loading": "載入中…",
+      "signedIn": "已登入",
+      "disabled": "用量追蹤已關閉。若要查看用量，請啟用 Perplexity 及其狀態列項目。",
+      "signInHint": "尚未登入。請在主機上執行 perplexity login，然後重新整理用量。",
+      "refresh": "重新整理用量",
+      "usagePage": "用量與帳單",
+      "used": "已使用 {{percent}}%",
+      "searchTitle": "Perplexity 用量",
+      "searchDescription": "透過 perplexity CLI 登入取得的訂閱配額。"
     }
   },
   "fileSearch": {

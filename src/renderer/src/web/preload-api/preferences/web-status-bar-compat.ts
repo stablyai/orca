@@ -23,6 +23,7 @@ const DEFAULT_ON_STATUS_BAR_ENTRIES = [
   ['_museStatusBarDefaultAdded', 'muse'],
   ['_deepseekStatusBarDefaultAdded', 'deepseek'],
   ['_mistralVibeStatusBarDefaultAdded', 'mistral-vibe'],
+  ['_perplexityStatusBarDefaultAdded', 'perplexity'],
   ['_gitBlameStatusBarDefaultAdded', 'git-blame']
 ] as const satisfies readonly (readonly [DefaultOnStatusBarFlag, StatusBarItem])[]
 
@@ -40,7 +41,7 @@ const STRIPPABLE_STATUS_BAR_FLAG_KEYS: readonly (
 
 const CORE_STATUS_BAR_ITEMS = ['claude', 'codex', 'opencode-go', 'ssh', 'resource-usage'] as const
 
-// Items accepted by #54524-era hosts before copilot, deepseek, restored gemini, and mistral-vibe.
+// Items accepted by #54524-era hosts before copilot, deepseek, restored gemini, mistral-vibe, and perplexity.
 const LEGACY_BASELINE_STATUS_BAR_ITEMS: ReadonlySet<string> = new Set<StatusBarItem>([
   ...CORE_STATUS_BAR_ITEMS,
   'antigravity',
@@ -56,6 +57,7 @@ const LEGACY_BASELINE_STATUS_BAR_ITEMS: ReadonlySet<string> = new Set<StatusBarI
 
 // Reverse chronological order so downgraded hosts recover without dropping older supported items.
 const RECENT_STATUS_BAR_ITEMS_NEWEST_FIRST: readonly StatusBarItem[] = [
+  'perplexity',
   'mistral-vibe',
   'gemini',
   'copilot'

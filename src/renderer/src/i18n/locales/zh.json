@@ -260,7 +260,8 @@
         "antigravityToggleDescription": "当前工作区的订阅用量。",
         "deepseekToggleDescription": "API 预付余额。",
         "copilotToggleDescription": "Copilot CLI 账户剩余的 AI 额度。",
-        "mistralVibeToggleDescription": "来自 Vibe CLI 的每月预算。"
+        "mistralVibeToggleDescription": "来自 Vibe CLI 的每月预算。",
+        "perplexityToggleDescription": "来自 Perplexity CLI 的订阅配额。"
       },
       "menuBarIcon": {
         "description": "从 macOS 菜单栏访问 Orca 并查看活动。",
@@ -6586,7 +6587,8 @@
             "resetMinuteSuffix": "分钟",
             "resetHourSuffix": "小时",
             "resetDaySuffix": "天",
-            "mistralVibeUsageMenu": "Mistral Vibe 用量"
+            "mistralVibeUsageMenu": "Mistral Vibe 用量",
+            "perplexityUsageMenu": "Perplexity 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "连接账户",
@@ -11934,7 +11936,10 @@
             "mistralVibeUsage": "Mistral Vibe 用量",
             "mistralVibeUsageDescription": "在状态栏中显示 Mistral Vibe 的每月预算。",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "perplexity": "perplexity",
+            "perplexityUsage": "Perplexity 用量",
+            "perplexityUsageDescription": "在状态栏中显示 Perplexity 订阅配额"
           }
         },
         "auto": {
@@ -28733,6 +28738,19 @@
     },
     "switchSessions": {
       "notChecked": "无法检查正在运行的 {{agent}} 会话。仍在运行的会话会继续使用之前的账户，直到你重启它们"
+    },
+    "perplexity": {
+      "title": "Perplexity",
+      "description": "使用与 perplexity CLI 相同的登录信息显示你的订阅配额。",
+      "loading": "正在加载…",
+      "signedIn": "已登录",
+      "disabled": "用量跟踪已关闭。请启用 Perplexity 及其状态栏项目以查看用量。",
+      "signInHint": "尚未登录。请在主机上运行 perplexity login，然后刷新用量。",
+      "refresh": "刷新用量",
+      "usagePage": "用量与账单",
+      "used": "已用 {{percent}}%",
+      "searchTitle": "Perplexity 用量",
+      "searchDescription": "通过 perplexity CLI 登录信息获取的订阅配额。"
     }
   },
   "osDocumentOpen": {

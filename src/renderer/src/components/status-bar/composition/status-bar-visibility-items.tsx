@@ -94,6 +94,12 @@ export function statusBarVisibilityItems(
       feature: 'usage-tracking'
     },
     {
+      id: 'perplexity',
+      icon: <AgentIcon agent="perplexity" size={14} />,
+      label: t('auto.components.status.bar.StatusBar.perplexityUsageMenu', 'Perplexity Usage'),
+      feature: 'usage-tracking'
+    },
+    {
       id: 'cursor',
       icon: <AgentIcon agent="cursor" size={14} />,
       label: t('auto.components.status.bar.StatusBar.cursorUsageMenu', 'Cursor Usage'),

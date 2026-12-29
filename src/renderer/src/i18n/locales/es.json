@@ -260,7 +260,8 @@
         "antigravityToggleDescription": "Uso de la suscripción del espacio de trabajo activo.",
         "deepseekToggleDescription": "Saldo prepago de la API.",
         "copilotToggleDescription": "Créditos de IA restantes de tu cuenta de Copilot CLI.",
-        "mistralVibeToggleDescription": "Presupuesto mensual de la CLI de Vibe."
+        "mistralVibeToggleDescription": "Presupuesto mensual de la CLI de Vibe.",
+        "perplexityToggleDescription": "Cuota de suscripción de la CLI de Perplexity."
       },
       "menuBarIcon": {
         "description": "Accede a Orca y consulta la actividad desde la barra de menús de macOS.",
@@ -6703,7 +6704,8 @@
             "resetDaySuffix": "d",
             "useResetTooltip_many": "Usa 1 de {{count}} reinicios",
             "rateLimitResetsUnsupportedAntigravity_many": "{{count}} reinicios disponibles · canjéalos en Antigravity",
-            "mistralVibeUsageMenu": "Uso de Mistral Vibe"
+            "mistralVibeUsageMenu": "Uso de Mistral Vibe",
+            "perplexityUsageMenu": "Uso de Perplexity"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar una cuenta",
@@ -12164,7 +12166,10 @@
             "mistralVibeUsage": "Uso de Mistral Vibe",
             "mistralVibeUsageDescription": "Mostrar el presupuesto mensual de Mistral Vibe en la barra de estado.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "perplexity": "perplexity",
+            "perplexityUsage": "Uso de Perplexity",
+            "perplexityUsageDescription": "Muestra la cuota de la suscripción de Perplexity en la barra de estado."
           }
         },
         "auto": {
@@ -28278,6 +28283,19 @@
     },
     "switchSessions": {
       "notChecked": "No se pudo comprobar si hay sesiones de {{agent}} en ejecución. Las que sigan ejecutándose permanecerán en la cuenta anterior hasta que las reinicies."
+    },
+    "perplexity": {
+      "title": "Perplexity",
+      "description": "Muestra la cuota de tu suscripción con la misma sesión que usas en la CLI de perplexity.",
+      "loading": "Cargando…",
+      "signedIn": "Sesión iniciada",
+      "disabled": "El seguimiento del uso está desactivado. Activa Perplexity y su elemento en la barra de estado para ver el uso.",
+      "signInHint": "No has iniciado sesión. Ejecuta perplexity login en el host y luego actualiza el uso.",
+      "refresh": "Actualizar uso",
+      "usagePage": "Uso y facturación",
+      "used": "{{percent}} % usado",
+      "searchTitle": "Uso de Perplexity",
+      "searchDescription": "Cuota de la suscripción según la sesión de la CLI de perplexity."
     }
   },
   "osDocumentOpen": {

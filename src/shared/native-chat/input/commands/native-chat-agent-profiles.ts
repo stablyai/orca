@@ -146,6 +146,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'qwen-code'
   },
+  // Perplexity reports its account's skills as commands; Orca knows no skill folder of its own.
+  perplexity: null,
   // Cline's ACP reports no commands and sends a `/word` to the model as text.
   cline: null,
   // Devin reports skills only once a session starts, so resting chats rely on the scan.

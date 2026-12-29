@@ -16,6 +16,8 @@ import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { MistralVibeAccountsSection } from './providers/MistralVibeAccountsSection'
 import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
+import { PerplexityAccountsSection } from './providers/PerplexityAccountsSection'
+import { getAccountsPerplexitySearchEntries } from './providers/perplexity-accounts-search'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
@@ -38,7 +40,7 @@ export function renderAccountsUsageSections(options: {
     rateLimits: RateLimitState | null
     loaded: boolean
     onRefreshed: (
-      provider: 'cursor' | 'copilot' | 'mistral-vibe',
+      provider: 'cursor' | 'copilot' | 'mistral-vibe' | 'perplexity',
       next: RateLimitState | null
     ) => void
   } | null
@@ -118,6 +120,10 @@ export function renderAccountsUsageSections(options: {
     (readsOwnerGrokCursor || remoteCliUsage?.rateLimits?.mistralVibe) &&
     matchesSettingsSearch(searchQuery, getAccountsMistralVibeSearchEntries()) ? (
       <MistralVibeAccountsSection key={`mistral-vibe:${accountOwnerKey}`} remote={remoteCliUsage} />
+    ) : null,
+    (readsOwnerGrokCursor || remoteCliUsage?.rateLimits?.perplexity) &&
+    matchesSettingsSearch(searchQuery, getAccountsPerplexitySearchEntries()) ? (
+      <PerplexityAccountsSection key={`perplexity:${accountOwnerKey}`} remote={remoteCliUsage} />
     ) : null,
     matchesSettingsSearch(
       searchQuery,

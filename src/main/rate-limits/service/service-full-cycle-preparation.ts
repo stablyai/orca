@@ -150,6 +150,7 @@ export class FullCyclePreparation {
       grokDisabled,
       geminiDisabled: isBlocked('gemini'),
       cursorDisabled: isBlocked('cursor'),
+      perplexityDisabled: isBlocked('perplexity'),
       zcodeSkipped,
       mistralVibeSkipped:
         isBlocked('mistral-vibe') ||

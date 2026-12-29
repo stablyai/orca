@@ -238,7 +238,8 @@
         "antigravityToggleDescription": "활성 워크스페이스의 구독 사용량입니다.",
         "deepseekToggleDescription": "선불 API 잔액입니다.",
         "copilotToggleDescription": "Copilot CLI 계정의 남은 AI 크레딧입니다.",
-        "mistralVibeToggleDescription": "Vibe CLI에서 가져온 월간 예산입니다."
+        "mistralVibeToggleDescription": "Vibe CLI에서 가져온 월간 예산입니다.",
+        "perplexityToggleDescription": "Perplexity CLI의 구독 할당량입니다."
       },
       "menuBarIcon": {
         "description": "macOS 메뉴 바에서 Orca를 열고 활동을 확인합니다.",
@@ -6580,7 +6581,8 @@
             "resetMinuteSuffix": "분",
             "resetHourSuffix": "시간",
             "resetDaySuffix": "일",
-            "mistralVibeUsageMenu": "Mistral Vibe 사용량"
+            "mistralVibeUsageMenu": "Mistral Vibe 사용량",
+            "perplexityUsageMenu": "Perplexity 사용량"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "계정 연결",
@@ -11928,7 +11930,10 @@
             "mistralVibeUsage": "Mistral Vibe 사용량",
             "mistralVibeUsageDescription": "상태 표시줄에 Mistral Vibe 월간 예산을 표시합니다.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "perplexity": "perplexity",
+            "perplexityUsage": "Perplexity 사용량",
+            "perplexityUsageDescription": "상태 표시줄에 Perplexity 구독 할당량을 표시합니다."
           }
         },
         "auto": {
@@ -28717,6 +28722,19 @@
     },
     "switchSessions": {
       "notChecked": "실행 중인 {{agent}} 세션을 확인하지 못했습니다. 계속 실행 중인 세션은 다시 시작할 때까지 이전 계정에 남아 있습니다."
+    },
+    "perplexity": {
+      "title": "Perplexity",
+      "description": "perplexity CLI와 같은 로그인 정보로 구독 할당량을 표시합니다.",
+      "loading": "불러오는 중…",
+      "signedIn": "로그인됨",
+      "disabled": "사용량 추적이 꺼져 있습니다. 사용량을 보려면 Perplexity와 해당 상태 표시줄 항목을 켜세요.",
+      "signInHint": "로그인하지 않았습니다. 호스트에서 perplexity login을 실행한 다음 사용량을 새로 고치세요.",
+      "refresh": "사용량 새로고침",
+      "usagePage": "사용량 및 결제",
+      "used": "{{percent}}% 사용됨",
+      "searchTitle": "Perplexity 사용량",
+      "searchDescription": "perplexity CLI 로그인 정보로 확인한 구독 할당량입니다."
     }
   },
   "osDocumentOpen": {
