@@ -45,7 +45,7 @@ A bot you start from scratch greets you and asks what to work on first. Answer w
 
 The bot looks at what that task needs, does one small piece of it right away and shows you the result. Then it writes down what it's for, so every later chat starts from the same place. It keeps what it learns in its memory, so you can start a new chat for each job without repeating yourself.
 
-For fresh code work, the bot usually starts a worker in a new Git worktree under the bot in the sidebar. Its changes stay out of your checkout. You can also [continue work in an existing project workspace](#work-with-a-bot-on-a-project).
+For code changes, the bot hands the work to a worker: a Claude Code or Codex session in its own new workspace (a git worktree), so its changes stay out of your checkout. Workers show up under the bot in the sidebar, and their pull requests come back to the bot.
 
 A template comes with a purpose and, for some, abilities and schedules. Its schedules start turned off. Its automations and connectors are set up in the bot's first chat, once you pick the repo or channel.
 
