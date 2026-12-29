@@ -27,7 +27,12 @@ it('clears stale quota on plan refusal and isolates retries', async ({ onTestFin
     provider: 'grok' as const,
     status: 'ok' as const,
     session: null,
-    weekly: { usedPercent: 64, windowMinutes: 10080, resetsAt: now + 3600000, resetDescription: null },
+    weekly: {
+      usedPercent: 64,
+      windowMinutes: 10080,
+      resetsAt: now + 3600000,
+      resetDescription: null
+    },
     updatedAt: now - 60000,
     error: null,
     usageMetadata: { authProvenance: 'Earlier login' }
