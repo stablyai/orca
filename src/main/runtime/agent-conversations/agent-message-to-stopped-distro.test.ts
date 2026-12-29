@@ -593,3 +593,44 @@ it.each([
     expect(clone.mock.calls.length > 0).toBe(!refused)
   }
 )
+
+it('refuses an agent’s chat launch in a stopped distro without checking the agent’s program there', async () => {
+  const distro = 'shell-chat'
+  const { runtime } = await chatIn(distro)
+  const { worktree } = placeIn(distro, runtime)
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+    {
+      getSettings: () => ({
+        terminalWindowsShell: 'wsl.exe',
+        terminalWindowsWslDistro: distro
+      }),
+      getProjects: () => [],
+      getRepos: () => []
+    } as never
+  )
+  // Runs `opencode --version` in the workspace folder.
+  const checkProgram = vi
+    .spyOn(runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport')
+    .mockRejectedValue(new Error('checked'))
+  const record = vi
+    .spyOn(runtime.parts.host, 'openAgentSessionRecordStore')
+    .mockRejectedValue(new Error('reached'))
+
+  expect(
+    await new RpcDispatcher({ runtime, methods: AGENT_LAUNCH_METHODS }).dispatch({
+      id: 'rpc',
+      authToken: 'test-token',
+      method: 'agent.launchReplay',
+      params: {
+        agent: 'opencode',
+        surface: 'chat',
+        target: { kind: 'existing', worktree },
+        operationId: mintAgentSessionOperationId(HOST_TEST_NOW)
+      },
+      orchestrationCompatibilityEvidence: { agentSessionId: CHAT }
+    })
+  ).toMatchObject({ ok: false, error: { code: 'wsl_distro_stopped' } })
+  expect(checkProgram).not.toHaveBeenCalled()
+  expect(record).not.toHaveBeenCalled()
+})
