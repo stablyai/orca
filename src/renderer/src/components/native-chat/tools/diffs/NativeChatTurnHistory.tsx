@@ -35,6 +35,13 @@ import { recordedFiles, recordedTurns, type HistoryTurn } from './native-chat-tu
 
 export const OpenTurnHistory = createContext<((key: string) => void) | null>(null)
 
+type HistorySelection = {
+  transcriptKey: string
+  selected: string
+  compared: string | null
+  filePath: string | null
+}
+
 type HistoryProps = {
   rows: NativeChatTurnRows
   diffs: ReadonlyMap<string, NativeChatTurnDiff>
@@ -57,8 +64,11 @@ export function NativeChatTurnHistoryScope({
   visible: boolean
   rows: NativeChatTurnRows | null
 }) {
-  const [opened, setOpened] = useState<{ transcriptKey: string; key: string } | null>(null)
-  const open = useCallback((key: string) => setOpened({ transcriptKey, key }), [transcriptKey])
+  const [opened, setOpened] = useState<HistorySelection | null>(null)
+  const open = useCallback(
+    (key: string) => setOpened({ transcriptKey, selected: key, compared: null, filePath: null }),
+    [transcriptKey]
+  )
   return (
     <OpenTurnHistory.Provider value={open}>
       {children}
@@ -72,7 +82,7 @@ export function NativeChatTurnHistoryScope({
           }}
         >
           <SheetContent className="w-full sm:max-w-5xl">
-            <TurnHistory {...props} rows={rows} initial={opened.key} />
+            <TurnHistory {...props} rows={rows} selection={opened} onChange={setOpened} />
           </SheetContent>
         </Sheet>
       )}
@@ -87,13 +97,15 @@ function TurnHistory({
   earlier,
   loading,
   failed,
-  initial
-}: HistoryProps & { initial: string }) {
+  selection,
+  onChange
+}: HistoryProps & {
+  selection: HistorySelection
+  onChange: (selection: HistorySelection) => void
+}) {
   const t = useTranslate()
   const opener = useNativeChatFileOpen()
-  const [selected, select] = useState(initial)
-  const [compared, compare] = useState<string | null>(null)
-  const [filePath, pickFile] = useState<string | null>(null)
+  const { selected, compared, filePath } = selection
   const messages = rows.structureMessages ?? rows.messages
   const { turnKeys } = rows
   const turns = useMemo(
@@ -147,13 +159,14 @@ function TurnHistory({
           onValueChange={(value) => {
             const key = value.slice('turn:'.length)
             if (secondary) {
-              compare(value === 'none' ? null : key)
+              onChange({ ...selection, compared: value === 'none' ? null : key })
             } else {
-              select(key)
-              if (key === compared) {
-                compare(null)
-              }
-              pickFile(null)
+              onChange({
+                ...selection,
+                selected: key,
+                compared: key === compared ? null : compared,
+                filePath: null
+              })
             }
           }}
         >
@@ -196,9 +209,7 @@ function TurnHistory({
             size="xs"
             variant="outline"
             onClick={() => {
-              select(latest.key)
-              compare(null)
-              pickFile(null)
+              onChange({ ...selection, selected: latest.key, compared: null, filePath: null })
             }}
           >
             {t('nativeChat.turnHistory.latest', 'Latest edit turn')}
@@ -225,7 +236,10 @@ function TurnHistory({
                 defaultValue_one: '{{count}} changed file'
               })}
             </span>
-            <Select value={active.path} onValueChange={pickFile}>
+            <Select
+              value={active.path}
+              onValueChange={(path) => onChange({ ...selection, filePath: path })}
+            >
               <SelectTrigger
                 size="sm"
                 className="min-w-0 flex-1"
@@ -294,7 +308,7 @@ function Patches({ turn, file }: { turn: HistoryTurn; file?: NativeChatTurnDiffF
       {file?.edits.slice(0, shown).map((edit) => {
         const patch = nativeChatTurnDiffEditFile(edit)
         return (
-          <div key={edit.order}>
+          <div key={`${edit.target.messageId}:${edit.target.editKey}:${edit.fileIndex}`}>
             {patch && <NativeChatDiffCard file={patch} initialOpen />}
             {!patch?.lines.length && (
               <span className="text-xs text-muted-foreground">
