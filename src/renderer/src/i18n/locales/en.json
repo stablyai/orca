@@ -35004,6 +35004,9 @@
         "paused": "Paused"
       },
       "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
+      "referenceCommand": "Remove item references before using a command.",
+      "referenceUnavailable": "An item is unavailable in this chat. Remove its reference and try again.",
+      "removeReference": "Remove reference to {{item}}",
       "search": {
         "label": "Search items",
         "placeholder": "Search items…",

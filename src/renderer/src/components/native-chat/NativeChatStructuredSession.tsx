@@ -46,6 +46,7 @@ import { useNativeChatProvisionalLaunch } from './host-access/use-native-chat-pr
 import { NativeChatRowActionsProvider } from './messages/actions/NativeChatRowActionsProvider'
 import { cancelStructuredPrompt } from './session/structured/writes/native-chat-structured-stop-controls'
 import { useNativeChatBotHome } from './NativeChatBotHomeScope'
+import { BotItemChatContext } from './bot-items/bot-item-reference'
 import { useNativeChatPaneFork } from '@/components/native-chat/messages/actions/use-native-chat-fork'
 import { useVisibleChatHostAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { useNativeChatStartingActivity } from './session/status/use-native-chat-starting-activity'
@@ -389,20 +390,24 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                   }}
                 />
-                <NativeChatStructuredDockFooter
-                  pane={activeProps}
-                  paneKey={paneKey}
-                  composerRef={composerRef}
-                  composerShown={composerShown}
-                  install={install}
-                  setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
-                  composerStopControls={bot.stopControls.composer}
-                  steerHead={bot.stopControls.stopping ? undefined : steerHead}
-                  editNewestQueued={controller.rewind.memberReason ? undefined : editNewest}
-                  transport={transport}
-                  notices={notices}
-                  messages={session.messages}
-                />
+                <BotItemChatContext.Provider
+                  value={props.isVisible && props.isFocusedGroup && !slackMirror ? chatBot : null}
+                >
+                  <NativeChatStructuredDockFooter
+                    pane={activeProps}
+                    paneKey={paneKey}
+                    composerRef={composerRef}
+                    composerShown={composerShown}
+                    install={install}
+                    setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
+                    composerStopControls={bot.stopControls.composer}
+                    steerHead={bot.stopControls.stopping ? undefined : steerHead}
+                    editNewestQueued={controller.rewind.memberReason ? undefined : editNewest}
+                    transport={transport}
+                    notices={notices}
+                    messages={session.messages}
+                  />
+                </BotItemChatContext.Provider>
               </NativeChatUsageLimitActionsProvider>
             </NativeChatSubagentSheetLayer>
             {handOff.dialog}

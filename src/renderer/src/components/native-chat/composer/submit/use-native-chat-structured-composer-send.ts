@@ -19,6 +19,7 @@ import {
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import { itemReferences, type useBotItemReferenceCheck } from '../../bot-items/bot-item-reference'
 import type { ImeDeferredSubmission } from '../editor/use-deferred-ime-clear'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -54,6 +55,7 @@ import {
 } from '../../paste/native-chat-composer-pasted-text-references'
 
 export type UseNativeChatStructuredComposerSendArgs = {
+  checkItems?: ReturnType<typeof useBotItemReferenceCheck>['checkItems']
   agent: AgentType
   draftScopeKey: string
   imageAttachments: readonly NativeChatComposerImageAttachment[]
@@ -75,6 +77,7 @@ export type NativeChatStructuredComposerSend = (
 
 /** Clear submitted composer content only after structured transport acceptance. */
 export function useNativeChatStructuredComposerSend({
+  checkItems,
   agent,
   draftScopeKey,
   imageAttachments,
@@ -136,6 +139,20 @@ export function useNativeChatStructuredComposerSend({
         )
         return false
       }
+      const items = itemReferences(submitted.document)
+      let itemContext = ''
+      if (items.length) {
+        const context = await checkItems?.(
+          items,
+          hostCommand || submittedText !== submitted.text || classifySend(text) === 'command',
+          structuredTransport,
+          () => readNativeChatComposerDraft(draftScopeKey) === submitted
+        )
+        if (!context) {
+          return false
+        }
+        itemContext = context
+      }
       // A conversation command reveals at the press, not after its round trip; options move nothing.
       if (hostCommand && structuredAgentSessionCommandChangesConversation(text, agent)) {
         structuredTransport.onSubmitted?.()
@@ -173,7 +190,7 @@ export function useNativeChatStructuredComposerSend({
         return false
       }
       const { reply } = quoted
-      text = quoted.text
+      text = quoted.text + itemContext
       const submission = captureNativeChatComposerSubmission(draftScopeKey)
       let consumed = false
       let replyTakenAt: number | undefined
@@ -323,6 +340,7 @@ export function useNativeChatStructuredComposerSend({
     },
     [
       agent,
+      checkItems,
       classifySend,
       clearSkillOrigin,
       draftScopeKey,
