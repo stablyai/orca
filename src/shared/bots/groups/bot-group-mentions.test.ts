@@ -247,6 +247,26 @@ describe.each(['tr-TR', 'en-US'])('bot names on a %s system', (systemLocale) => 
   })
 })
 
+it('keeps a picked reply on Alice when the draft quotes another recipient', () => {
+  for (const text of [
+    "Rewrite '@everyone please review' for me",
+    '请翻译「@Bob 看一下」',
+    '引用『@everyone 明天开会』',
+    '帮我润色‘@Bob 先别提交’'
+  ]) {
+    const reply = botGroupQuotedReplyDraft('bot-alice', text, group, bots) ?? ''
+    expect(botGroupPostReach(reply, 0, group, bots).audience, text).toEqual(['bot-alice'])
+  }
+})
+
+it('keeps real mentions and their offsets after a quoted example and contractions', () => {
+  const text = "Don't copy '@Alice please review' when you're asking @Bob instead"
+  expect(botGroupDraftAudience(text, group, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
+  expect(botGroupReplyMentions(text, group, bots, 'speaker')).toEqual([
+    { id: 'bot-bob', start: text.indexOf('@Bob') }
+  ])
+})
+
 it('keeps a picked reply on its recipient after a longer paired name joins', () => {
   const draft = botGroupReplyDraft('bot-alice', 'review this with @Bob', group, bots)
   const quoted = botGroupQuotedReplyDraft('bot-alice', 'review this', group, bots)

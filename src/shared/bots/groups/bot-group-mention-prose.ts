@@ -6,6 +6,10 @@ import { mentionStarts } from './bot-group-mention-starts'
 
 // A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
 const QUOTED_STRINGS = /\u201c|"[^"\n]*"/gu
+// Apostrophes inside words are not delimiters. A quote can touch the surrounding CJK prose.
+const SINGLE_QUOTED =
+  /(?<![\p{sc=Latin}\p{N}_])'(?:[^'\r\n]|(?<=\p{sc=Latin})'(?=\p{sc=Latin}))*'(?![\p{sc=Latin}\p{N}_])|\u2018(?:[^\u2018\u2019]|(?<=\p{sc=Latin})\u2019(?=\p{sc=Latin}))*\u2019/u
+const CORNER_QUOTED = /\u300c[^\u300c\u300d]*\u300d|\u300e[^\u300e\u300f]*\u300f/u
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
 // Three or more backticks that open a line or list item, with no other backtick on that line, run to
 // the next run at least as long; all others pair as plain ```. The cap keeps failed searches linear.
@@ -24,7 +28,7 @@ const ESCAPED_STRING =
 // closing quote or backtick.
 const withFileReferences = (unaddressed: RegExp) =>
   new RegExp(
-    `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|${unaddressed.source}`,
+    `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|(?<example>${SINGLE_QUOTED.source}|${CORNER_QUOTED.source})|${unaddressed.source}`,
     'gmu'
   )
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
@@ -72,7 +76,11 @@ function maskProse(source: string, pattern: RegExp): string {
       }
       pattern.lastIndex = source.indexOf('\u201d', start + 1) + 1
     }
-    visible += source.slice(from, start) + ' '.repeat(pattern.lastIndex - start)
+    // Keep the punctuation next to a real name and the offsets of later handoffs.
+    const example = match.groups?.example
+    visible +=
+      source.slice(from, start) +
+      (example ? example.replaceAll('@', ' ') : ' '.repeat(pattern.lastIndex - start))
     from = pattern.lastIndex
   }
   return visible + source.slice(from)
