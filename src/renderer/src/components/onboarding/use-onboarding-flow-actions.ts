@@ -17,6 +17,7 @@ import {
   persistStep,
   type PersistCurrentStepResult
 } from './use-onboarding-flow-persistence'
+import { savedYoloPermissions } from './use-onboarding-yolo-permissions'
 import { STEPS, type AgentSurface, type StepNumber } from './use-onboarding-flow-types'
 import { captureThemeLookSettings } from './onboarding-theme-look-settings'
 import {
@@ -220,7 +221,8 @@ export function useOnboardingFlowActions({
         agentSurface,
         settings,
         permissionUpdate:
-          stepId === 'agent' && settings
+          // Setting up later saves an opt-out, but never grants more access than was saved.
+          stepId === 'agent' && settings && !yoloPermissions && savedYoloPermissions(settings)
             ? onboardingPermissionSettingsUpdate(
                 settings,
                 yoloPermissions,
