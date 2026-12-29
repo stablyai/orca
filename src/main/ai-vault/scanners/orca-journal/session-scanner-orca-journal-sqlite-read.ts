@@ -250,12 +250,12 @@ export function populatePreviewMetadata(args: PreviewMetadataArgs): void {
       if (!promptCaptured) {
         const content = accumulator.agent === 'claude' ? parts : joined
         accumulator.firstUserPrompt = extractFullFirstUserPromptText(content, accumulator.agent)
-        promptCaptured = true
+        promptCaptured = accumulator.agent !== 'claude' || accumulator.firstUserPrompt != null
       }
       // A prompt whose text normalizes away (harness markup) must not end the title search.
       const task = recordSessionOpening(accumulator, joined)
       accumulator.title ??= task ?? normalizeTitleText(joined)
-      if (accumulator.title) {
+      if (accumulator.title && promptCaptured) {
         break
       }
     }

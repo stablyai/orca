@@ -1,5 +1,5 @@
 import { isKnownHarnessInjectedUserTurnText } from '#shared/agent-session/journal/harness-injected-user-turns'
-import { withoutClaudeLeadingSystemReminders } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
+import { claudePromptAfterReminders } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
 import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { isEditorContextBlock } from '../parsing/session-scanner-text-normalization'
 import { getFirstUserPromptCaptureMode } from './session-scanner-first-user-prompt-capture'
@@ -29,21 +29,16 @@ export function extractFullFirstUserPromptText(
     if (text == null || (isBlockList && isEditorContextBlock(text))) {
       continue
     }
-    // A clipped reminder only has its truncation marker at the end of its own block.
-    if (
-      isBlockList &&
-      agent === 'claude' &&
-      !parts.length &&
-      !withoutClaudeLeadingSystemReminders(text).trim()
-    ) {
-      continue
-    }
     parts.push(text)
   }
-  const joined = parts.join('\n')
-  return normalizeFullFirstUserPromptText(
-    agent === 'claude' ? withoutClaudeLeadingSystemReminders(joined) : joined
-  )
+  if (agent !== 'claude') {
+    return normalizeFullFirstUserPromptText(parts.join('\n'))
+  }
+  const wrapper = parts[0]?.match(/^\s*<user_query>/i)?.[0] ?? ''
+  if (wrapper) {
+    parts[0] = parts[0].slice(wrapper.length)
+  }
+  return normalizeFullFirstUserPromptText(wrapper + claudePromptAfterReminders(parts))
 }
 
 export function normalizeFullFirstUserPromptText(value: string): string | null {
