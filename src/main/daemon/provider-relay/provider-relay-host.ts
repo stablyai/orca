@@ -158,6 +158,7 @@ export class ProviderRelayHost {
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised,
         windowsRootExit: managed.exitPromise,
+        captureBeforeEof: agent === 'codex-app-server',
         ...this.windowsJobs.adopt(relayId, job, managed, this.options.log),
         log: (event, details) => this.options.log(event, { relayId, ...details })
       }),
@@ -240,6 +241,12 @@ export class ProviderRelayHost {
     }
   }
 
+  async captureBeforeDelete(clientId: string, relayId: unknown): Promise<void> {
+    if (this.platform === 'win32') {
+      await this.requireAttached(clientId, relayId).captureBeforeDelete()
+    }
+  }
+
   write(clientId: string, relayId: unknown, data: unknown): void {
     if (typeof data !== 'string') {
       throw new Error('Invalid relay write')
@@ -265,8 +272,9 @@ export class ProviderRelayHost {
   }
 
   /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
-  async close(relayId: unknown, grace: unknown, finishedOnly = false): Promise<boolean> {
+  async close(relayId: unknown, grace: unknown, finishedOnly = false, waitForLogin = true) {
     const relay = this.requireRelay(relayId)
+    relay.waitForLogin = waitForLogin
     relay.clientClosed = true
     if (!(await closeAndLogProviderRelay(relay, grace, finishedOnly, this.options.log))) {
       return false
