@@ -611,3 +611,20 @@ it('leaves another window’s paired sign-in alone when an idle window closes', 
   expect(JSON.stringify(localStorage)).toBe(stored)
   expect(rpc).not.toHaveBeenCalled()
 })
+
+it('ends a sign-in cancelled before the computer had begun it, and opens no page for it', async () => {
+  const started = Promise.withResolvers<object>()
+  const asked: string[] = []
+  rpc.mockImplementation(async (_target, method) => {
+    asked.push(method)
+    return method === 'bots.connect.start' ? started.promise : {}
+  })
+  const start = startConnectorConnect('local', 'slack', { destination: 'regular', owner: 'a' })
+  cancelConnectorConnect('local', 'slack', 'a')
+  // Nothing to end there yet.
+  expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel'])
+  started.resolve({ ok: true, value: { tripId: 'late', authorizeUrl: url } })
+  await start
+  expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel', 'bots.connect.cancel'])
+  expect(openUrl).not.toHaveBeenCalled()
+})

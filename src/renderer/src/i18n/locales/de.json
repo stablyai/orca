@@ -33537,16 +33537,18 @@
         "toNamed": "Es wird mit deinem Orca-Konto {{email}} verknüpft.",
         "continue": "Weiter mit Slack",
         "waiting": "Schließe die Anmeldung bei Slack in deinem Browser ab…",
-        "stopped": "Die Anmeldung bei Slack wurde nicht abgeschlossen.",
+        "stopped": "Dieser Link ist nicht mehr gültig.",
         "again": "Jede Schaltfläche „Link Orca account“ gilt einmal. Frag deinen Bot in Slack noch einmal, um eine neue zu bekommen.",
         "goBack": "Geh zurück zu Slack und frag noch einmal.",
-        "done": "Dein Slack-Konto ist verbunden"
+        "done": "Dein Slack-Konto ist verbunden",
+        "toHost": "Es wird mit {{email}} verknüpft, dem Orca-Konto, mit dem {{host}} angemeldet ist."
       },
       "owner": {
         "signIn": "Melde dich einmal bei Slack an, damit {{name}} dich in {{place}} erkennt.",
         "button": "Bei Slack anmelden",
         "hasTo": "{{owner}} muss sich einmal bei Slack anmelden. Bis dahin kennt {{name}} seinen Eigentümer in {{place}} nicht.",
-        "unnamed": "Der Eigentümer dieses Bots muss sich einmal bei Slack anmelden. Bis dahin kennt {{name}} ihn in {{place}} nicht."
+        "unnamed": "Der Eigentümer dieses Bots muss sich einmal bei Slack anmelden. Bis dahin kennt {{name}} ihn in {{place}} nicht.",
+        "onComputer": "Melde dich einmal bei Slack an, damit {{name}} dich in {{place}} erkennt. Öffne dazu auf deinem Computer in Orca die Slack-Seite von {{name}} und wähle „Bei Slack anmelden“."
       }
     },
     "whoCanAsk": {

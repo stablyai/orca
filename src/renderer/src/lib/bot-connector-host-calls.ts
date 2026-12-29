@@ -36,7 +36,7 @@ import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-type
 import {
   BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
   type BotSlackSetUp as SlackSetUpArgs,
-  type SlackPerson
+  type SlackPersonLink
 } from '../../../shared/rpc-contract/bots-connector-setup-params'
 import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
@@ -360,7 +360,7 @@ export function connectorTripCalls(
   hostId: ExecutionHostId,
   source: ConnectorSignInSource,
   expectedEnvironmentPairingRevision?: number,
-  slackPerson?: SlackPerson
+  slackLink?: SlackPersonLink
 ): ConnectorTripCalls
 export function connectorTripCalls(
   hostId: ExecutionHostId,
@@ -371,7 +371,7 @@ export function connectorTripCalls(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource,
   expectedEnvironmentPairingRevision?: number,
-  slackPerson?: SlackPerson
+  slackLink?: SlackPersonLink
 ): ConnectorTripCalls {
   const scope =
     expectedEnvironmentPairingRevision === undefined
@@ -400,7 +400,7 @@ export function connectorTripCalls(
           source,
           switchAccount,
           ...(addAccess ? { addAccess } : {}),
-          ...(slackPerson ? { slackPerson } : {}),
+          ...slackLink,
           ...(returnTo ? { returnTo } : {}),
           ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
         },

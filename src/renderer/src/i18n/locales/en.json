@@ -32107,16 +32107,18 @@
         "toNamed": "It is linked to your Orca account {{email}}.",
         "continue": "Continue with Slack",
         "waiting": "Finish signing in to Slack in your browser…",
-        "stopped": "The Slack sign-in didn’t finish.",
+        "stopped": "This link is no longer valid.",
         "again": "Each Link Orca account button works once. Ask your bot again in Slack to get a new one.",
         "goBack": "Go back to Slack and ask again.",
-        "done": "Your Slack account is connected"
+        "done": "Your Slack account is connected",
+        "toHost": "It is linked to {{email}}, the Orca account {{host}} is signed in to."
       },
       "owner": {
         "signIn": "Sign in to Slack once, so that {{name}} knows you in {{place}}.",
         "button": "Sign in to Slack",
         "hasTo": "{{owner}} has to sign in to Slack once. Until then {{name}} doesn’t know its owner in {{place}}.",
-        "unnamed": "The owner of this bot has to sign in to Slack once. Until then {{name}} doesn’t know them in {{place}}."
+        "unnamed": "The owner of this bot has to sign in to Slack once. Until then {{name}} doesn’t know them in {{place}}.",
+        "onComputer": "Sign in to Slack once, so that {{name}} knows you in {{place}}. On your computer, open {{name}}’s Slack page in Orca and choose Sign in to Slack."
       }
     },
     "whoCanAsk": {

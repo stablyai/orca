@@ -33797,16 +33797,18 @@
         "toNamed": "Orca 계정 {{email}}에 연결됩니다.",
         "continue": "Slack으로 계속",
         "waiting": "브라우저에서 Slack 로그인을 마무리하세요…",
-        "stopped": "Slack 로그인이 완료되지 않았습니다.",
+        "stopped": "이 링크는 더 이상 유효하지 않습니다.",
         "again": "“Link Orca account” 버튼은 한 번만 쓸 수 있습니다. Slack에서 봇에게 다시 요청하면 새 버튼을 받습니다.",
         "goBack": "Slack으로 돌아가 다시 요청하세요.",
-        "done": "Slack 계정이 연결되었습니다"
+        "done": "Slack 계정이 연결되었습니다",
+        "toHost": "{{host}}이(가) 로그인한 Orca 계정 {{email}}에 연결됩니다."
       },
       "owner": {
         "signIn": "{{name}}이(가) {{place}}에서 나를 알아볼 수 있도록 Slack에 한 번 로그인하세요.",
         "button": "Slack에 로그인",
         "hasTo": "{{owner}} 님이 Slack에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) {{place}}에서 소유자를 알아볼 수 없습니다.",
-        "unnamed": "이 봇의 소유자가 Slack에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) {{place}}에서 소유자를 알아볼 수 없습니다."
+        "unnamed": "이 봇의 소유자가 Slack에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) {{place}}에서 소유자를 알아볼 수 없습니다.",
+        "onComputer": "{{name}}이(가) {{place}}에서 나를 알아볼 수 있도록 Slack에 한 번 로그인하세요. 컴퓨터의 Orca에서 {{name}}의 Slack 페이지를 열고 “Slack에 로그인”을 선택하세요."
       }
     },
     "whoCanAsk": {

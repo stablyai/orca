@@ -8842,9 +8842,9 @@
         "noAnswer": "Your Slack admin hasn’t answered yet."
       },
       "owner": {
-        "signIn": "Sign in to Slack once, so that {{name}} knows you in {{place}}.",
         "hasTo": "{{owner}} has to sign in to Slack once. Until then {{name}} doesn’t know its owner in {{place}}.",
-        "unnamed": "The owner of this bot has to sign in to Slack once. Until then {{name}} doesn’t know them in {{place}}."
+        "unnamed": "The owner of this bot has to sign in to Slack once. Until then {{name}} doesn’t know them in {{place}}.",
+        "onComputer": "Sign in to Slack once, so that {{name}} knows you in {{place}}. On your computer, open {{name}}’s Slack page in Orca and choose Sign in to Slack."
       }
     },
     "cloudSignIn": {

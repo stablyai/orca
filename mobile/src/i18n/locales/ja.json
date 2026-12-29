@@ -9929,9 +9929,9 @@
         "noAnswer": "Slack の管理者からまだ回答がありません。"
       },
       "owner": {
-        "signIn": "{{name}} が {{place}} であなたを認識できるように、Slack に一度サインインしてください。",
         "hasTo": "{{owner}} さんが Slack に一度サインインする必要があります。それまで {{name}} は {{place}} で自分のオーナーを認識できません。",
-        "unnamed": "このボットのオーナーが Slack に一度サインインする必要があります。それまで {{name}} は {{place}} でオーナーを認識できません。"
+        "unnamed": "このボットのオーナーが Slack に一度サインインする必要があります。それまで {{name}} は {{place}} でオーナーを認識できません。",
+        "onComputer": "{{name}} が {{place}} であなたを認識できるように、Slack に一度サインインしてください。パソコンの Orca で {{name}} の Slack ページを開き、「Slack にサインイン」を選んでください。"
       }
     },
     "cloudSignIn": {

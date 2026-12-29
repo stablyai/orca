@@ -45,7 +45,8 @@ function assertConnectSourceAllowed(source: ConnectorConnectSource, context: Rpc
 /** Runs only on a cloud that holds a Slack sign-in to whom it is for: an older one links anybody. */
 async function withSlackOwnerSignIn<T>(
   context: RpcContext,
-  run: () => Promise<BotSlackResult<T>>
+  run: () => Promise<BotSlackResult<T>>,
+  expectedAccountId?: string
 ): Promise<BotSlackResult<T>> {
   requireTeamSharing()
   context.runtime.parts.bots.records.assertEnabled()
@@ -57,7 +58,7 @@ async function withSlackOwnerSignIn<T>(
   return cloud.withConnection(
     async () => {
       const features = cloud.cloudFeatures()
-      if (cloud.signedInAccount() !== account) {
+      if (cloud.signedInAccount() !== (expectedAccountId ?? account)) {
         return { ok: false, error: CONNECT_ACCOUNT_CHANGED }
       }
       if (!features) {
@@ -92,7 +93,15 @@ export const BOT_CONNECT_METHODS = [
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectStart,
     handler: async (
-      { source, switchAccount, addAccess, returnTo, clientLoopback, slackPerson },
+      {
+        source,
+        switchAccount,
+        addAccess,
+        returnTo,
+        clientLoopback,
+        slackPerson,
+        expectedAccountId
+      },
       context
     ): Promise<RpcResultByMethod['bots.connect.start']> => {
       assertConnectSourceAllowed(source, context)
@@ -117,7 +126,7 @@ export const BOT_CONNECT_METHODS = [
             }
           )
         )
-      return heldTo ? withSlackOwnerSignIn(context, start) : start()
+      return heldTo ? withSlackOwnerSignIn(context, start, expectedAccountId) : start()
     }
   }),
   defineMethod({

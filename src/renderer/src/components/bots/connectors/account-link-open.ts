@@ -8,6 +8,7 @@ import {
   startConnectorConnect,
   startTeamsLinkMe
 } from '@/lib/connector-connect-state'
+import { tripOf } from '@/lib/connector-connect-store'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { hostConnectorAccount, useHostConnectorAccount } from '@/lib/signed-in-orca-account'
 import type { AccountLinkDeepLink } from '#shared/bot-deep-link'
@@ -54,12 +55,17 @@ export async function openAccountLink(
   if (press !== presses || account !== hostConnectorAccount(hostId)) {
     return
   }
-  if (offered && (open || !isConnectorSetupOpen())) {
+  // A sign-in waiting in the browser goes on: this one may be old, or nobody's.
+  const busy = open
+    ? tripOf(open.hostId, open.source).view.status === 'waiting'
+    : isConnectorSetupOpen()
+  if (offered && !busy) {
     publish({ source, pressed, hostId, account })
   }
 }
 
-/** "Sign in to Slack" on a bot's own page, as the account of the bot's computer. */
+/** "Sign in to Slack" on a bot's own page, as the account of the bot's computer; a paired one's is
+ *  shown first. */
 export function openSlackSignIn(hostId: ExecutionHostId, team: { id: string; name: string }): void {
   presses++
   const link: AccountLink = {
@@ -69,21 +75,31 @@ export function openSlackSignIn(hostId: ExecutionHostId, team: { id: string; nam
     account: hostConnectorAccount(hostId)
   }
   publish(link)
-  void startAccountLink(link)
+  if (link.account !== null && hostId === LOCAL_EXECUTION_HOST_ID) {
+    void startAccountLink(link, link.account)
+  }
 }
 
-export function startAccountLink(link: AccountLink): Promise<void> {
+/** `accountId`: the Orca account the person was shown. */
+export function startAccountLink(link: AccountLink, accountId: string): Promise<void> {
   if (link.source === 'teams') {
     return startTeamsLinkMe(link.pressed, ACCOUNT_LINK_TRIP)
   }
   return startConnectorConnect(link.hostId, 'slack', {
     destination: 'regular',
     owner: ACCOUNT_LINK_TRIP,
-    slackPerson: link.team ? { teamId: link.team.id } : { pressed: link.pressed }
+    slackLink: {
+      slackPerson: link.team ? { teamId: link.team.id } : { pressed: link.pressed },
+      expectedAccountId: accountId
+    }
   })
 }
 
-export const closeAccountLink = (): void => publish(null)
+export function closeAccountLink(): void {
+  // Nor does one still being checked open it again.
+  presses++
+  publish(null)
+}
 export const isAccountLinkOpen = (): boolean => open !== null
 
 /** Closed for good once another account signs in: it was confirmed for that one alone. */

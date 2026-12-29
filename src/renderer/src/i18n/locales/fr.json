@@ -35656,16 +35656,18 @@
         "toNamed": "Il est associé à votre compte Orca {{email}}.",
         "continue": "Continuer avec Slack",
         "waiting": "Terminez la connexion à Slack dans votre navigateur…",
-        "stopped": "La connexion à Slack n’a pas abouti.",
+        "stopped": "Ce lien n’est plus valide.",
         "again": "Chaque bouton « Link Orca account » ne sert qu’une fois. Posez de nouveau votre question à votre bot dans Slack pour en recevoir un autre.",
         "goBack": "Retournez dans Slack et posez de nouveau votre question.",
-        "done": "Votre compte Slack est connecté"
+        "done": "Votre compte Slack est connecté",
+        "toHost": "Il est associé à {{email}}, le compte Orca auquel {{host}} est connecté."
       },
       "owner": {
         "signIn": "Connectez-vous une fois à Slack pour que {{name}} vous reconnaisse dans {{place}}.",
         "button": "Se connecter à Slack",
         "hasTo": "{{owner}} doit se connecter une fois à Slack. D’ici là, {{name}} ne connaît pas son propriétaire dans {{place}}.",
-        "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Slack. D’ici là, {{name}} ne le reconnaît pas dans {{place}}."
+        "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Slack. D’ici là, {{name}} ne le reconnaît pas dans {{place}}.",
+        "onComputer": "Connectez-vous une fois à Slack pour que {{name}} vous reconnaisse dans {{place}}. Sur votre ordinateur, ouvrez la page Slack de {{name}} dans Orca et choisissez « Se connecter à Slack »."
       }
     },
     "whoCanAsk": {

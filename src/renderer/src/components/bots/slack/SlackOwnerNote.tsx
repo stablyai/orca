@@ -1,4 +1,5 @@
 import React from 'react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contract'
@@ -22,20 +23,30 @@ export function SlackOwnerNote({
   const { name, shareViewer } = bot
   const place = slack.teamName ?? slack.teamId
   const owner = shareViewer?.ownerName
+  // A browser window's sign-in can't come back to the computer.
+  const web = isPairedWebClientWindow()
   const note = !shareViewer
     ? {
-        text: t(
-          'bots.slack.owner.signIn',
-          'Sign in to Slack once, so that {{name}} knows you in {{place}}.',
-          { name, place }
-        ),
-        button: {
-          label: t('bots.slack.owner.button', 'Sign in to Slack'),
-          onClick: () => {
-            onSignIn?.()
-            openSlackSignIn(bot.hostId, { id: slack.teamId, name: place })
-          }
-        }
+        text: web
+          ? t(
+              'bots.slack.owner.onComputer',
+              'Sign in to Slack once, so that {{name}} knows you in {{place}}. On your computer, open {{name}}’s Slack page in Orca and choose Sign in to Slack.',
+              { name, place }
+            )
+          : t(
+              'bots.slack.owner.signIn',
+              'Sign in to Slack once, so that {{name}} knows you in {{place}}.',
+              { name, place }
+            ),
+        button: web
+          ? undefined
+          : {
+              label: t('bots.slack.owner.button', 'Sign in to Slack'),
+              onClick: () => {
+                onSignIn?.()
+                openSlackSignIn(bot.hostId, { id: slack.teamId, name: place })
+              }
+            }
       }
     : {
         text: owner

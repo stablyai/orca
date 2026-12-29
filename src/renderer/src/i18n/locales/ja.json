@@ -33838,16 +33838,18 @@
         "toNamed": "Orca アカウント {{email}} にリンクされます。",
         "continue": "Slack で続ける",
         "waiting": "ブラウザで Slack へのサインインを完了してください…",
-        "stopped": "Slack へのサインインが完了しませんでした。",
+        "stopped": "このリンクは無効になっています。",
         "again": "「Link Orca account」ボタンは 1 回だけ有効です。Slack でボットにもう一度依頼すると、新しいボタンが届きます。",
         "goBack": "Slack に戻って、もう一度依頼してください。",
-        "done": "Slack アカウントを接続しました"
+        "done": "Slack アカウントを接続しました",
+        "toHost": "{{host}} がサインインしている Orca アカウント {{email}} にリンクされます。"
       },
       "owner": {
         "signIn": "{{name}} が {{place}} であなたを認識できるように、Slack に一度サインインしてください。",
         "button": "Slack にサインイン",
         "hasTo": "{{owner}} さんが Slack に一度サインインする必要があります。それまで {{name}} は {{place}} で自分のオーナーを認識できません。",
-        "unnamed": "このボットのオーナーが Slack に一度サインインする必要があります。それまで {{name}} は {{place}} でオーナーを認識できません。"
+        "unnamed": "このボットのオーナーが Slack に一度サインインする必要があります。それまで {{name}} は {{place}} でオーナーを認識できません。",
+        "onComputer": "{{name}} が {{place}} であなたを認識できるように、Slack に一度サインインしてください。パソコンの Orca で {{name}} の Slack ページを開き、「Slack にサインイン」を選んでください。"
       }
     },
     "whoCanAsk": {

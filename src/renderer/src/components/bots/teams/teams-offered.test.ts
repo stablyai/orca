@@ -14,6 +14,8 @@ import {
   useTeamsOffer
 } from '@/lib/bot-teams-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
+import { setConnectorTrip, tripOf } from '@/lib/connector-connect-store'
+import { connectorTripErrorMessage } from '../connectors/connector-trip-copy'
 import { useBotConnectorState } from '../connectors/bot-connectors'
 import { closeAccountLink, openAccountLink, useAccountLink } from '../connectors/account-link-open'
 
@@ -174,6 +176,33 @@ it('shows a link from Teams only to an account that surely has Teams', async () 
   await press('behind')
   setup.unmount()
   expect(result.current).toBeNull()
+})
+
+it('leaves a sign-in waiting in the browser alone, and a closed one closed', async () => {
+  const { result } = renderHook(() => useAccountLink())
+  const press = (pressed: string) => act(() => openAccountLink('teams', pressed))
+  const trip = tripOf('local', 'teams')
+  host.offered = { ok: true, value: undefined }
+  await press('mine')
+  act(() => setConnectorTrip(trip, { status: 'waiting' }))
+  await press('somebody else’s')
+  expect(result.current).toMatchObject({ pressed: 'mine' })
+  expect(trip.view.status).toBe('waiting')
+  // Once it failed, the new link it told them to get is taken.
+  act(() => setConnectorTrip(trip, { status: 'failed', error: 'expired' }))
+  await press('new')
+  expect(result.current).toMatchObject({ pressed: 'new' })
+
+  const answer = Promise.withResolvers<object>()
+  host.offered = answer.promise
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  const late = press('late')
+  act(() => closeAccountLink())
+  await act(async () => answer.resolve({ ok: true, value: undefined }))
+  await late
+  expect(result.current).toBeNull()
+  // A refused start is never explained with setup's words about a token.
+  expect(connectorTripErrorMessage('slack', 'invalid_request', null)).not.toMatch(/token|xoxe/)
 })
 
 it('lets the later question decide when two answers about Teams cross', async () => {

@@ -7882,9 +7882,9 @@
         "noAnswer": "Slack 관리자가 아직 답변하지 않았습니다."
       },
       "owner": {
-        "signIn": "{{name}}이(가) {{place}}에서 나를 알아볼 수 있도록 Slack에 한 번 로그인하세요.",
         "hasTo": "{{owner}} 님이 Slack에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) {{place}}에서 소유자를 알아볼 수 없습니다.",
-        "unnamed": "이 봇의 소유자가 Slack에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) {{place}}에서 소유자를 알아볼 수 없습니다."
+        "unnamed": "이 봇의 소유자가 Slack에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) {{place}}에서 소유자를 알아볼 수 없습니다.",
+        "onComputer": "{{name}}이(가) {{place}}에서 나를 알아볼 수 있도록 Slack에 한 번 로그인하세요. 컴퓨터의 Orca에서 {{name}}의 Slack 페이지를 열고 “Slack에 로그인”을 선택하세요."
       }
     },
     "connectors": {

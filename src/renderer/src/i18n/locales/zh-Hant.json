@@ -33596,16 +33596,18 @@
         "toNamed": "它會連結到你的 Orca 帳號 {{email}}。",
         "continue": "使用 Slack 繼續",
         "waiting": "請在瀏覽器中完成 Slack 登入…",
-        "stopped": "Slack 登入未完成。",
+        "stopped": "此連結已失效。",
         "again": "每個「Link Orca account」按鈕只能使用一次。請在 Slack 中再問一次你的 bot，以取得新的按鈕。",
         "goBack": "回到 Slack，再問一次。",
-        "done": "你的 Slack 帳號已連結"
+        "done": "你的 Slack 帳號已連結",
+        "toHost": "它會連結到 {{host}} 所登入的 Orca 帳號 {{email}}。"
       },
       "owner": {
         "signIn": "請登入一次 Slack，讓 {{name}} 在 {{place}} 中認得你。",
         "button": "登入 Slack",
         "hasTo": "{{owner}} 需要登入一次 Slack。在此之前，{{name}} 不知道自己在 {{place}} 中的擁有者是誰。",
-        "unnamed": "這個 bot 的擁有者需要登入一次 Slack。在此之前，{{name}} 無法在 {{place}} 中認得擁有者。"
+        "unnamed": "這個 bot 的擁有者需要登入一次 Slack。在此之前，{{name}} 無法在 {{place}} 中認得擁有者。",
+        "onComputer": "請登入一次 Slack，讓 {{name}} 在 {{place}} 中認得你。請在電腦上的 Orca 中開啟 {{name}} 的 Slack 頁面，然後選擇「登入 Slack」。"
       }
     },
     "automations": {

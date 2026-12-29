@@ -34262,16 +34262,18 @@
         "toNamed": "Hesap, {{email}} Orca hesabınıza bağlanır.",
         "continue": "Slack ile devam et",
         "waiting": "Slack oturumunu açma işlemini tarayıcınızda tamamlayın…",
-        "stopped": "Slack oturumu açılamadı.",
+        "stopped": "Bu bağlantı artık geçerli değil.",
         "again": "Her “Link Orca account” düğmesi bir kez geçerlidir. Yenisini almak için Slack’te botunuza yeniden sorun.",
         "goBack": "Slack’e dönüp yeniden sorun.",
-        "done": "Slack hesabınız bağlandı"
+        "done": "Slack hesabınız bağlandı",
+        "toHost": "Hesap, {{host}} üzerinde oturum açılmış Orca hesabı {{email}} ile bağlanır."
       },
       "owner": {
         "signIn": "{{name}} sizi {{place}} içinde tanısın diye Slack’te bir kez oturum açın.",
         "button": "Slack’te oturum aç",
         "hasTo": "{{owner}} Slack’te bir kez oturum açmalı. O zamana kadar {{name}}, {{place}} içinde sahibini tanımaz.",
-        "unnamed": "Bu botun sahibi Slack’te bir kez oturum açmalı. O zamana kadar {{name}}, {{place}} içinde sahibini tanımaz."
+        "unnamed": "Bu botun sahibi Slack’te bir kez oturum açmalı. O zamana kadar {{name}}, {{place}} içinde sahibini tanımaz.",
+        "onComputer": "{{name}} sizi {{place}} içinde tanısın diye Slack’te bir kez oturum açın. Bilgisayarınızda Orca’da {{name}} botunun Slack sayfasını açıp “Slack’te oturum aç” seçeneğini seçin."
       }
     },
     "whoCanAsk": {

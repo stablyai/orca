@@ -1,5 +1,6 @@
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import { teamSharingOn } from '../../../../../bots/team-share/team-sharing-switch'
 import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 // `bots.slack.*`: a bot's Slack app and the account's Slack config grants, as this host's own Orca
@@ -7,7 +8,8 @@ import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   slackTeamState,
-  type BotSlackResult
+  type BotSlackResult,
+  type ConnectorBotSlackState
 } from '#shared/connector-bot-slack-contract'
 import {
   BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
@@ -31,6 +33,11 @@ import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-cont
 import { defineMethod, type RpcContext } from '../../../core'
 import { recordAddedSlack, recordSlack } from './slack-record'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+
+const withoutNeedsOwner = <T extends ConnectorBotSlackState>(slack: T): T => ({
+  ...slack,
+  needsOwner: undefined
+})
 
 /** Runs `run` with this host's cloud client, as the host's own Orca account. */
 export function withHostCloudClient<T>(
@@ -187,7 +194,15 @@ export const BOT_SLACK_METHODS = [
       const cloud = context.runtime.parts.bots.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
       const before = context.runtime.parts.bots.records.list().find((bot) => bot.id === botId)
-      const state = await withHostCloudClient(context, (client) => client.slackState(botId, teamId))
+      const state = await withHostCloudClient(context, async (client) => {
+        const answer = await client.slackState(botId, teamId)
+        if (!answer.ok || teamSharingOn()) {
+          return answer
+        }
+        // The sign-in is refused here then, so nobody is asked for it.
+        const teams = answer.value.teams?.map(withoutNeedsOwner)
+        return { ok: true, value: { ...withoutNeedsOwner(answer.value), teams } }
+      })
       await recordAddedSlack(
         context.runtime,
         before,

@@ -8,11 +8,16 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
+import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import { botTeamsErrorMessage, isTeamsHostError } from '../teams/bot-teams-copy'
+import {
+  botTeamsErrorMessage,
+  isTeamsHostError,
+  isTeamsRefusalFinal
+} from '../teams/bot-teams-copy'
 import { TeamsProblem } from '../teams/TeamsSetupParts'
 import {
   ACCOUNT_LINK_TRIP,
@@ -38,7 +43,7 @@ type AccountLinkWords = {
   error: (code: string) => string | null
 }
 
-function useAccountLinkWords(link: AccountLink): AccountLinkWords {
+function useAccountLinkWords(link: AccountLink, hostEmail: string | undefined): AccountLinkWords {
   const t = useTranslate()
   const hostName = useBotHostLabel(link.hostId)
   const email = useAppStoreKey('orcaProfileAuthStatus', (auth) => auth?.cloud?.email)
@@ -71,11 +76,16 @@ function useAccountLinkWords(link: AccountLink): AccountLinkWords {
         'bots.slack.link.which',
         'Sign in with the account you use in the workspace where you pressed Link Orca account.'
       )
-  // A paired server links to its own account, which this window can't name.
   const whose =
-    email && link.hostId === LOCAL_EXECUTION_HOST_ID
-      ? t('bots.slack.link.toNamed', 'It is linked to your Orca account {{email}}.', { email })
-      : t('bots.slack.link.to', 'It is linked to your Orca account.')
+    link.hostId !== LOCAL_EXECUTION_HOST_ID
+      ? t(
+          'bots.slack.link.toHost',
+          'It is linked to {{email}}, the Orca account {{host}} is signed in to.',
+          { email: hostEmail ?? '…', host: hostName }
+        )
+      : email
+        ? t('bots.slack.link.toNamed', 'It is linked to your Orca account {{email}}.', { email })
+        : t('bots.slack.link.to', 'It is linked to your Orca account.')
   return {
     Icon: SlackIcon,
     title: t('bots.slack.link.title', 'Connect your Slack account'),
@@ -83,7 +93,7 @@ function useAccountLinkWords(link: AccountLink): AccountLinkWords {
     which: `${where}\n${whose}`,
     next: t('bots.slack.link.continue', 'Continue with Slack'),
     waiting: t('bots.slack.link.waiting', 'Finish signing in to Slack in your browser…'),
-    stopped: t('bots.slack.link.stopped', 'The Slack sign-in didn’t finish.'),
+    stopped: t('bots.slack.link.stopped', 'This link is no longer valid.'),
     again: t(
       'bots.slack.link.again',
       'Each Link Orca account button works once. Ask your bot again in Slack to get a new one.'
@@ -91,14 +101,19 @@ function useAccountLinkWords(link: AccountLink): AccountLinkWords {
     goBack: t('bots.slack.link.goBack', 'Go back to Slack and ask again.'),
     done: t('bots.slack.link.done', 'Your Slack account is connected'),
     error: (code) =>
-      code === 'expired' && !link.team ? null : connectorTripErrorMessage('slack', code, hostName)
+      !link.team && (code === 'expired' || code === 'invalid_request')
+        ? null
+        : connectorTripErrorMessage('slack', code, hostName)
   }
 }
 
 export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.Element {
   const t = useTranslate()
   const { hostId, source } = link
-  const words = useAccountLinkWords(link)
+  const paired = hostId !== LOCAL_EXECUTION_HOST_ID
+  const hostAccount = useBotHostOrcaAccount(hostId, paired)
+  const accountId = paired ? hostAccount?.userId : link.account
+  const words = useAccountLinkWords(link, hostAccount?.email)
   const signIn = useConnectorConnect(hostId, source, ACCOUNT_LINK_TRIP)
   useConnectorSetupOpen(source, true)
   const closeButton = (
@@ -106,12 +121,8 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
       {t('bots.teams.setup.close', 'Close')}
     </Button>
   )
-  const start = (label: string): React.JSX.Element => (
-    <Button autoFocus onClick={() => void startAccountLink(link)}>
-      {label}
-      <ExternalLink />
-    </Button>
-  )
+  // Back to where the account is named; also from a failure, which it may have changed since.
+  const stop = (): void => cancelConnectorConnect(hostId, source, ACCOUNT_LINK_TRIP)
   const body = ((): React.JSX.Element => {
     switch (signIn.status) {
       case 'idle':
@@ -120,17 +131,19 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
             <p className="text-sm break-words whitespace-pre-line">{words.which}</p>
             <DialogFooter>
               {closeButton}
-              {start(words.next)}
+              <Button
+                autoFocus
+                disabled={!accountId}
+                onClick={() => (accountId ? void startAccountLink(link, accountId) : undefined)}
+              >
+                {words.next}
+                <ExternalLink />
+              </Button>
             </DialogFooter>
           </>
         )
       case 'waiting':
-        return (
-          <ConnectWaiting
-            label={words.waiting}
-            onCancel={() => cancelConnectorConnect(hostId, source, ACCOUNT_LINK_TRIP)}
-          />
-        )
+        return <ConnectWaiting label={words.waiting} onCancel={stop} />
       case 'failed': {
         const error = words.error(signIn.error)
         return (
@@ -144,7 +157,11 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
             )}
             <DialogFooter>
               {closeButton}
-              {link.team ? start(t('bots.teams.setup.retry', 'Try again')) : null}
+              {error === null || isTeamsRefusalFinal(signIn.error) ? null : (
+                <Button autoFocus onClick={stop}>
+                  {t('bots.teams.setup.retry', 'Try again')}
+                </Button>
+              )}
             </DialogFooter>
           </>
         )

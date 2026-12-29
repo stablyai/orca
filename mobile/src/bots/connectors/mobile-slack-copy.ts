@@ -107,8 +107,8 @@ export function slackOwnerNote(
   const place = slack.teamName ?? slack.teamId
   if (!shareViewer) {
     return t(
-      'bots.slack.owner.signIn',
-      'Sign in to Slack once, so that {{name}} knows you in {{place}}.',
+      'bots.slack.owner.onComputer',
+      'Sign in to Slack once, so that {{name}} knows you in {{place}}. On your computer, open {{name}}’s Slack page in Orca and choose Sign in to Slack.',
       { name, place }
     )
   }

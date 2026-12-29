@@ -150,6 +150,7 @@ const SlackPerson = lazyZodSchema(() =>
   ])
 )
 export type SlackPerson = z.infer<typeof SlackPerson>
+export type SlackPersonLink = { slackPerson: SlackPerson; expectedAccountId?: string }
 
 /** `switchAccount` is "Not you?", which lets the person pick another account. `addAccess` (GitHub):
  *  the trip adds access, for `workspace` if named; a host that has it answers `addAccess: true`. */
@@ -161,7 +162,9 @@ export const ConnectorConnectStart = lazyZodSchema(() =>
     addAccess: z
       .object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() })
       .optional(),
-    slackPerson: SlackPerson.optional()
+    slackPerson: SlackPerson.optional(),
+    /** With `slackPerson`: the Orca account the person was shown, which alone may be linked. */
+    expectedAccountId: Id.optional()
   })
 )
 export const BotTeamsSetUp = lazyZodSchema(() =>

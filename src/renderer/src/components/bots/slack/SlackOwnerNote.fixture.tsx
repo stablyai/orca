@@ -5,10 +5,12 @@ import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmat
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
+import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { useAppStore } from '@/store'
 import type { Bot } from '#shared/bot-types'
 import { AccountLinkMount } from '../connectors/AccountLinkMount'
-import { closeAccountLink, openAccountLink } from '../connectors/account-link-open'
+import { closeAccountLink, openAccountLink, openSlackSignIn } from '../connectors/account-link-open'
 import {
   clickWhenShown,
   empty,
@@ -76,6 +78,14 @@ const page = (bot: Bot) =>
   })
 export const ownerPage = page(scout)
 export const teammatePage = page(shared)
+/** A paired browser window, whose sign-in couldn't come back to the computer. */
+export const webPage = defineFixture({
+  ...ownerPage,
+  setup: () => {
+    host(scout)
+    Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
+  }
+})
 
 const setupEnd = (bot: Bot) =>
   defineFixture({
@@ -114,3 +124,41 @@ export const slackSignInWaiting = signIn('slack', 'waiting')
 export const slackSignInDone = signIn('slack', 'linked')
 export const slackSignInFailed = signIn('slack', 'failed')
 export const teamsSignIn = signIn('teams')
+
+/** On a paired computer, its own Orca account is named before anything starts. */
+export const pairedSignIn = defineFixture({
+  width: 700,
+  setup: () => {
+    host(scout)
+    const environment = publicRuntimeEnvironment({
+      id: 'studio',
+      name: 'Studio Mac',
+      pairingRevision: 1
+    })
+    const store = useAppStore.getState()
+    store.setRuntimeEnvironments([environment])
+    store.applyRuntimeHostStatusSnapshot({
+      environmentId: environment.id,
+      pairingRevision: 1,
+      sequence: 1,
+      checkedAt: 1,
+      verification: 'verified',
+      transport: 'ready',
+      status: {
+        ...createCompatibleRuntimeStatusResponse(environment.id).result,
+        machineName: 'Studio Mac'
+      }
+    })
+    const result = { state: 'signed-in', userId: 'studio', email: 'studio@acme.example' }
+    const answer = async ({ method }: { method: string }) =>
+      method === 'status.get'
+        ? createCompatibleRuntimeStatusResponse(environment.id)
+        : { id: 'a', ok: true, _meta: { runtimeId: 'studio' }, result }
+    Reflect.set(window.api.runtimeEnvironments, 'call', answer)
+  },
+  render: () => <AccountLinkMount />,
+  interact: async () => {
+    openSlackSignIn('runtime:studio', { id: 'T1', name: 'Acme' })
+    await settle(500)
+  }
+})
