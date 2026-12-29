@@ -62,16 +62,6 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
 // Tiptap splits mixed lists by reading `raw`, and takes a checkbox with no text on its line for a task.
 const BARE_CHECKBOX_BULLET = /^\s*[-+*]\s+(?=\[[ xX]\][\r\n])/
 
-// In a mixed list Tiptap reads only the first line of `raw` as a task's text, so join its wrapped lines onto that line.
-function joinWrappedTaskText(item: Tokens.ListItem): string {
-  const text = item.tokens.find(({ type }) => type !== 'checkbox')
-  if (!item.task || (text?.type !== 'text' && text?.type !== 'paragraph')) {
-    return item.raw
-  }
-  let breaks = text.raw.trim().split('\n').length - 1
-  return item.raw.replace(/\n/g, (lineBreak) => (breaks-- > 0 ? WRAPPED_TASK_LINE : lineBreak))
-}
-
 // A paragraph ends at a blank line, or becomes a heading at an underline.
 const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
 
@@ -88,6 +78,19 @@ const RICH_MARKDOWN_BLOCK_RULES = {
   list: new RegExp(gfmBlockRules.list.source.replace(String.raw`[^\n]+?`, String.raw`[^\n]*?`)),
   paragraph: requireListText(gfmBlockRules.paragraph),
   blockquote: requireListText(gfmBlockRules.blockquote)
+}
+
+// In a mixed list Tiptap reads only the first line of `raw` as a task's text, so join its wrapped lines onto that line.
+function joinWrappedTaskText(item: Tokens.ListItem): string {
+  const text = item.tokens.find(({ type }) => type !== 'checkbox')
+  if (!item.task || (text?.type !== 'text' && text?.type !== 'paragraph')) {
+    return item.raw
+  }
+  // Marked also counts blocks indented as deep as the task's text as text, but Tiptap opens them as blocks.
+  const dedented = text.raw.trim().replace(/\n[ \t]+/g, '\n')
+  const paragraph = RICH_MARKDOWN_BLOCK_RULES.paragraph.exec(dedented)?.[0] ?? ''
+  let breaks = paragraph.trim().split('\n').length - 1
+  return item.raw.replace(/\n/g, (lineBreak) => (breaks-- > 0 ? WRAPPED_TASK_LINE : lineBreak))
 }
 
 class RichMarkdownTokenizer extends Tokenizer {
