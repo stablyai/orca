@@ -43,7 +43,7 @@ it('polls floating tabs with one liveness check per terminal and no repo or proc
   })
   const hasPty = vi.fn((ptyId: string) => ptyId === PTY_ID)
   const listProcesses = vi.fn(async () => [])
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,

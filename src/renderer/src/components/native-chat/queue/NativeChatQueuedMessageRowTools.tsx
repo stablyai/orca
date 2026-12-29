@@ -1,9 +1,13 @@
+import { createContext, useContext } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { NativeChatPendingIcon } from '@/components/native-chat/queue/NativeChatPendingIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+
+/** Why this person can't edit, move or delete what waits in this chat; sending it stays. */
+export const QueuedMessagesBlockedReason = createContext<string | null>(null)
 
 /** Hidden until the row is hovered, holds keyboard focus, or (touch only) was tapped; hidden tools never take a tap. */
 export const QUEUED_ROW_REVEAL =
@@ -55,6 +59,7 @@ export function QueuedMessageRowTools({
   onDelete: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const blockedReason = useContext(QueuedMessagesBlockedReason)
   return (
     <div
       className={cn(
@@ -66,6 +71,7 @@ export function QueuedMessageRowTools({
         <QueuedMessageRowTool
           label={t('components.native-chat.queuedMessages.editMessage', 'Edit message')}
           disabled={busy || editDisabled}
+          blockedReason={blockedReason}
           onClick={onEdit}
         >
           <Pencil className="size-3.5" />
@@ -74,6 +80,7 @@ export function QueuedMessageRowTools({
       <QueuedMessageRowTool
         label={t('components.native-chat.queuedMessages.delete', 'Delete')}
         disabled={busy}
+        blockedReason={blockedReason}
         onClick={onDelete}
       >
         <NativeChatPendingIcon pending={deleting} className="size-3.5">
@@ -87,11 +94,13 @@ export function QueuedMessageRowTools({
 export function QueuedMessageRowTool({
   label,
   disabled,
+  blockedReason,
   onClick,
   children
 }: {
   label: string
   disabled: boolean
+  blockedReason?: string | null
   onClick: (() => void) | undefined
   children: React.ReactNode
 }): React.JSX.Element {
@@ -105,13 +114,14 @@ export function QueuedMessageRowTool({
           className="min-h-[24px] min-w-[24px]"
           aria-label={label}
           disabled={disabled}
-          onClick={onClick}
+          aria-disabled={blockedReason ? true : undefined}
+          onClick={blockedReason ? undefined : onClick}
         >
           {children}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
-        {label}
+        {blockedReason ?? label}
       </TooltipContent>
     </Tooltip>
   )

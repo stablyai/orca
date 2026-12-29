@@ -34,6 +34,8 @@ export type WorktreeItemRowContext = {
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   currentWorktreeId: string | null
+  /** The start page is the tab in front, so the open workspace's card is not drawn as current. */
+  startPageFocused: boolean
   highlightedRevealRowKey: string | null
   selectedWorktreeIds: ReadonlySet<string>
   selectedWorktrees: readonly Worktree[]
@@ -63,7 +65,6 @@ export function renderWorktreeItemRow(
   const { left: surfaceInset, right, contentIndent: cardContentIndent } = frame
   const groupedByProject = ctx.groupBy === 'repo' && itemRow.sectionKey !== PINNED_GROUP_KEY
   const worktreeIdentity = getWorktreeHostIdentity(itemRow.worktree)
-  const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
   const isLineageDropTarget =
     ctx.worktreeDragState.draggingWorktreeId &&
     (ctx.worktreeDragState.lineageDropTargetIdentity === worktreeIdentity ||
@@ -89,13 +90,15 @@ export function renderWorktreeItemRow(
       worktreeId: ctx.activeWorktreeId,
       hostId: ctx.activeWorkspaceExecutionHostId ?? null
     })
+  const isInFront = isActiveWorktree && !ctx.startPageFocused
+  const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
   return (
     <div
       key={itemRow.rowKey}
       id={getWorktreeOptionId(itemRow.rowKey)}
       role="option"
       aria-selected={isMultiSelected}
-      aria-current={isActiveWorktree ? 'page' : undefined}
+      aria-current={isInFront ? 'page' : undefined}
       data-worktree-id={itemRow.worktree.id}
       data-worktree-host-identity={worktreeIdentity}
       data-worktree-row-key={itemRow.rowKey}
@@ -130,7 +133,7 @@ export function renderWorktreeItemRow(
         isActive={isActiveWorktree}
         isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === itemRow.worktree.id}
         // Why: a child-active parent should look active without the active-card side effects (e.g. SSH reconnect UI).
-        isActiveSurface={!isWindowMarker && (forceActiveSurface || isActiveWorktree)}
+        isActiveSurface={!isWindowMarker && (forceActiveSurface || isInFront)}
         activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'}
         windowMarkerLabel={windowMarkerLabel}
         windowMarkerOwnerKey={windowMarkerOwnerKey}

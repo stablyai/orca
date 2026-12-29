@@ -10,6 +10,8 @@ export type BranchContext = {
   showAgentModels: boolean
   expansion: ReturnType<typeof useWorktreeAgentExpansionState>
   focusedPaneKey: string | null
+  /** A bot's fixed Home chat, which nothing closes. */
+  homePaneKey: string | null
   onActivate: (tabId: string, paneKey: string) => void
   onDismiss: (paneKey: string) => void
   targets: Map<string, SendTarget> | null

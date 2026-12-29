@@ -67,7 +67,7 @@ async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
   }
   const { runtime, store } = await setupTerminals(0, undefined, [worktreeId])
   const listProcesses = vi.fn(async (): Promise<PtyProcessInfo[]> => [])
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -105,7 +105,7 @@ describe('closing an exited pane by handle', () => {
 
     await runtime.parts.tabClose.closeTerminal(dead.handle)
     expect(await panes()).toEqual([sibling])
-    expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
+    expect(runtime.parts.ptyHost.isPtyStopRequested(siblingPtyId)).toBe(false)
   })
 
   it('refuses the tab when a pane starts in it before main writes the close', async () => {
@@ -162,6 +162,6 @@ describe('closing an exited pane by handle', () => {
       'terminal_tab_live'
     )
     expect(await panes()).toHaveLength(2)
-    expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
+    expect(runtime.parts.ptyHost.isPtyStopRequested(siblingPtyId)).toBe(false)
   })
 })

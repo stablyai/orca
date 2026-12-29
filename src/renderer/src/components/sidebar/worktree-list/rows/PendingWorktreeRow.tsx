@@ -1,10 +1,12 @@
 import React from 'react'
 import { AlertTriangle, Loader2, X } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { useStartPageFocused } from '../../use-start-page-focused'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import {
   getCreationProgressLabel,
+  pendingCreationTitle,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { translate } from '@/i18n/i18n'
@@ -47,6 +49,7 @@ export function PendingWorktreeRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const entry = useAppStoreEntry('pendingWorktreeCreations', creationId)
+  const startPageFocused = useStartPageFocused()
   const active = useAppStoreKey(
     'activePendingCreationId',
     (activePendingCreationId) => activePendingCreationId === creationId
@@ -60,7 +63,7 @@ export function PendingWorktreeRow({
     <div
       className={cn(
         'group flex w-full items-center gap-1 rounded-md transition-colors',
-        active
+        active && !startPageFocused
           ? 'border border-sidebar-ring/35 bg-sidebar-accent/70 ring-1 ring-sidebar-ring/30'
           : 'border border-transparent hover:bg-sidebar-accent/60'
       )}
@@ -69,10 +72,10 @@ export function PendingWorktreeRow({
         type="button"
         // No real worktree exists yet; pending-creation activation owns the content loader.
         onClick={() => {
-          const store = useAppStore.getState()
-          store.setActivePendingWorktreeCreation(creationId)
-          store.updatePendingWorktreeCreation(creationId, { loaderVisible: true })
-          store.setActiveView('terminal')
+          appStoreActions.leaveStartPage()
+          appStoreActions.setActivePendingWorktreeCreation(creationId)
+          appStoreActions.updatePendingWorktreeCreation(creationId, { loaderVisible: true })
+          appStoreActions.setActiveView('terminal')
         }}
         className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
       >
@@ -85,7 +88,7 @@ export function PendingWorktreeRow({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium text-sidebar-foreground">
-            {entry.request.displayName || entry.request.name}
+            {pendingCreationTitle(entry, t)}
           </span>
           <span
             className={cn(
@@ -104,7 +107,7 @@ export function PendingWorktreeRow({
           'auto.components.sidebar.PendingWorktreeRow.af21e953d1',
           'Cancel worktree creation'
         )}
-        onClick={() => useAppStore.getState().removePendingWorktreeCreation(creationId)}
+        onClick={() => appStoreActions.removePendingWorktreeCreation(creationId)}
         className={cn(
           'mr-1 flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-opacity hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100',
           isError ? 'opacity-100' : 'can-hover:opacity-0 group-hover:opacity-100'

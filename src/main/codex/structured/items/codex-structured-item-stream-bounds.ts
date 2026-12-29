@@ -70,7 +70,8 @@ export function codexItemStreamState(
   return {
     item: { ...boundStreamItem(item), type: item.type, id: item.id },
     identity,
-    ...(startedAt === undefined ? {} : { startedAt })
+    // A thought starts with its first words, not with its item.
+    ...(startedAt === undefined || item.type === 'reasoning' ? {} : { startedAt })
   }
 }
 
