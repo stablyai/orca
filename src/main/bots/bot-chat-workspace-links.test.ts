@@ -1,4 +1,5 @@
 import { mkdir } from 'node:fs/promises'
+import type { RuntimeClientEvent } from '../../shared/remote-runtime/session-graph/runtime-client-events'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
@@ -82,7 +83,7 @@ it('projects only the assigned folder instance and keeps a later assignment when
   const target = hostWorktreeTarget({ id: workspaceId, hostId: 'local' })
   profile.setWorktreeMeta(target, { instanceId, taskFolderRoot: join(root, 'notes') })
   const method = BOT_RPC_METHODS.find((entry) => entry.name === 'bots.chats.linkWorkspace')!
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   db.botConversationActsFor.recordBotConversationActsFor(first, { actsFor: [{ kind: 'owner' }] })
   if (!isOrcaSessionId(first)) {
     throw new Error('Invalid fixture chat')
@@ -127,7 +128,7 @@ it('projects only the assigned folder instance and keeps a later assignment when
   await expect(change(second)).rejects.toThrow('open chat')
   const nextNotice = () =>
     new Promise<readonly string[] | undefined>((resolve) => {
-      const stop = runtime.onClientEvent((event) => {
+      const stop = runtime.parts.events.clientEvents.on((event: RuntimeClientEvent) => {
         if (event.type === 'botsChanged' && event.kinds?.includes('workspaceLinks')) {
           stop()
           resolve(event.botIds)

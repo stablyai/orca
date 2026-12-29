@@ -96,6 +96,13 @@ export function TerminalFontSizeSetting({
                 if (e.key === 'Enter') {
                   commitDraft()
                 }
+                if (e.key === 'Escape') {
+                  if (draft !== null && draft !== String(fontSize)) {
+                    // Settings closes on an Escape nothing has handled.
+                    e.preventDefault()
+                  }
+                  setDraft(null)
+                }
               }}
               className="number-input-clean w-14 text-center tabular-nums"
             />

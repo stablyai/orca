@@ -76,7 +76,7 @@ export const LINK_WORKSPACE = defineMethod({
       })
     }
     if (changed) {
-      runtime.notifyBotsChanged({ kinds: ['workspaceLinks'], botIds: [bot.id] })
+      runtime.parts.bots.notifyBotsChanged({ kinds: ['workspaceLinks'], botIds: [bot.id] })
     }
     return { workspaceId: target.id, chatId, changed }
   }

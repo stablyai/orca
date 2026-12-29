@@ -251,13 +251,16 @@ export function supervisedPosixLaunch(
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
   assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
   // Keep prompts in argv: Linux caps individual env strings at 128 KiB; Node startup options belong only in the spec.
-  const supervisorEnv = { ...childEnv }
+  const strippedKeys = new Set<string>(PROVIDER_ONLY_NODE_ENV_KEYS)
+  const supervisorEnv: NodeJS.ProcessEnv = {}
   const nodeEnv: Record<string, string> = {}
-  for (const key of PROVIDER_ONLY_NODE_ENV_KEYS) {
-    const value = supervisorEnv[key]
-    delete supervisorEnv[key]
-    if (value !== undefined) {
-      nodeEnv[key] = value
+  for (const [key, value] of Object.entries(childEnv)) {
+    if (strippedKeys.has(key)) {
+      if (value !== undefined) {
+        nodeEnv[key] = value
+      }
+    } else {
+      supervisorEnv[key] = value
     }
   }
   // Preserve explicit ELECTRON_RUN_AS_NODE requested by providers (e.g. bundled Electron runtimes).
@@ -314,6 +317,10 @@ export function createProviderSpawnSpec(
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
   assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
   const supervised = platform !== 'win32'
+  const env = resolveProviderChildEnv(launch, baseEnv)
+  if (supervised && launch.env?.ELECTRON_RUN_AS_NODE === undefined) {
+    delete env.ELECTRON_RUN_AS_NODE
+  }
   const owner = (): string =>
     scriptOwner ? process.execPath : (ownerExecutable ?? resolveProviderExecPath(platform))
   return {
@@ -331,7 +338,7 @@ export function createProviderSpawnSpec(
         ]
       : launch.args,
     command: launch.command,
-    env: resolveProviderChildEnv(launch, baseEnv),
+    env,
     cwd: launch.cwd ?? process.cwd(),
     detached: supervised,
     supervised,

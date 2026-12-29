@@ -190,7 +190,8 @@ export function createWslMoveDriverDeps(
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
-    dispatches: () => readWslMoveDispatchRows(runtime.getExistingOrchestrationDb())
+    dispatches: () =>
+      readWslMoveDispatchRows(runtime.parts.orchestration.getExistingOrchestrationDb())
   }
   const pausedByThisRun = new Set<string>()
   const terminalName = (sessionId: string): string | null =>

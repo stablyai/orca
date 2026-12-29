@@ -48,6 +48,7 @@ export const phoneBotSchema = z.looseObject({
   linearWorkspaces: BotSchema.shape.linearWorkspaces,
   github: BotSchema.shape.github,
   discordServers: BotSchema.shape.discordServers,
+  teamsCompanies: BotSchema.shape.teamsCompanies,
   telegramBots: BotSchema.shape.telegramBots,
   larkApps: BotSchema.shape.larkApps,
   google: BotSchema.shape.google,
@@ -57,6 +58,10 @@ export const phoneBotSchema = z.looseObject({
   skillProjects: salvagedOptional('skillProjects', z.array(z.string())),
   // When eligible items go stale, so the Stale group matches the desktop's.
   itemsStale: BotSchema.shape.itemsStale,
+  // How it works, and its host's default for both.
+  codeWork: BotSchema.shape.codeWork,
+  questions: BotSchema.shape.questions,
+  workChoiceDefaults: BotSchema.shape.workChoiceDefaults,
   // What Activity cleared of its items, on any device.
   itemActivityMarks: BotSchema.shape.itemActivityMarks,
   itemsCleared: BotSchema.shape.itemsCleared,
@@ -121,7 +126,8 @@ export const botsListRead = bindDeferredRpcOperation(
         .looseObject({
           bots: roster,
           botsEnabled: z.boolean(),
-          hideBotCreatedWorkspaces: z.boolean(),
+          // A host sharing its agent doesn't send its own setting.
+          hideBotCreatedWorkspaces: z.boolean().optional(),
           // The host's Bot options; a host from before them lists in its saved order.
           botSidebarView: z.unknown().optional(),
           botSidebarFolders: z.unknown().optional(),
@@ -141,7 +147,7 @@ export const botsListRead = bindDeferredRpcOperation(
           enabled: listing.botsEnabled,
           bots: listing.botsEnabled ? listing.bots.kept : [],
           ...(listing.botsEnabled && listing.bots.incomplete ? { incomplete: true as const } : {}),
-          hideBotCreated: listing.hideBotCreatedWorkspaces,
+          hideBotCreated: listing.hideBotCreatedWorkspaces !== false,
           view: normalizeBotSidebarView(listing.botSidebarView),
           folders: normalizeBotFolderMirror(listing.botSidebarFolders),
           waits: botWaitsSchema.catch({}).parse(listing.waits ?? {}),

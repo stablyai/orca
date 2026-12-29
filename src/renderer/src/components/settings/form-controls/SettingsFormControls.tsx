@@ -84,6 +84,7 @@ export function SettingsRow({
 }
 
 type SettingsSwitchRowProps = {
+  id?: string
   label: React.ReactNode
   description?: React.ReactNode
   labelAccessory?: React.ReactNode
@@ -97,6 +98,7 @@ type SettingsSwitchRowProps = {
 }
 
 export function SettingsSwitchRow({
+  id,
   label,
   description,
   labelAccessory,
@@ -112,6 +114,7 @@ export function SettingsSwitchRow({
   const descriptionId = description ? `${switchId}-description` : undefined
   return (
     <SettingsRow
+      id={id}
       label={label}
       // Rich labels can contain their own focusable controls, such as the history size badge.
       htmlFor={typeof label === 'string' || !ariaLabel ? switchId : undefined}

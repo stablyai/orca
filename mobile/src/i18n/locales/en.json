@@ -1080,7 +1080,10 @@
       "pinsNotSaved": "Couldn’t save pins",
       "unpinnedOne": "Unpinned {{name}}",
       "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back.",
-      "allBots": "All bots"
+      "allBots": "All bots",
+      "viewAll": "View all",
+      "viewAllNeedsYou": "View all {{title}}, {{asks}}, {{bots}}",
+      "searchNeedsYou": "Search needs you"
     },
     "computers": {
       "pairComputer": "Pair a computer"
@@ -4779,7 +4782,6 @@
       "clear": "Clear goal",
       "expand": "Show full goal",
       "collapse": "Hide full goal",
-      "attachmentsUnsupported": "Remove attachments before setting a goal.",
       "pause": "Pause",
       "resume": "Resume",
       "checks_one": "{{count}} check",
@@ -4821,7 +4823,7 @@
       "timeout": "The chat didn't update after going back to this message. Reopen it to see the latest.",
       "pending": "Wait for the conversation to go back to the earlier message.",
       "folderUnverified": "Orca couldn't check where this drive leads. Nothing was changed. Try again. If this keeps happening, restart or update Orca.",
-      "folderChanged": "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in. Nothing was changed.",
+      "folderChanged": "Orca can't confirm this path still leads to the folder the snapshot was taken in. Nothing was changed.",
       "checkpointUnavailable": "The file snapshot for this message is no longer available. Nothing was changed.",
       "workspaceBusy": "Another chat is active in this workspace. Stop it first to rewind files, or keep file changes.",
       "gitIndexLocked": "Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.",
@@ -4831,7 +4833,7 @@
       "unavailableCaptureFailed": "The file snapshot for this message could not be saved.",
       "unavailableNoCheckpoint": "No file snapshot was saved for this message.",
       "unavailableFolderUnverified": "Orca couldn't check where this drive leads. Try again. If this keeps happening, restart or update Orca.",
-      "unavailableFolderChanged": "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in.",
+      "unavailableFolderChanged": "Orca can't confirm this path still leads to the folder the snapshot was taken in.",
       "unavailableExpired": "The file snapshot for this message is no longer available.",
       "confirmationBase": "Discard this message and everything after it. The message returns to the composer so you can edit and resend it.",
       "confirmWithFiles": "Rewind chat & files",
@@ -4839,6 +4841,7 @@
       "restoreFilesDescription": "Undoes both agent and manual file edits made since this turn.",
       "checkingSnapshot": "Checking file snapshot...",
       "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept.",
+      "filesKeptAfterRewind": "Some files were kept because Orca couldn't tell whether they were there before this message.",
       "filesPartlyRestored": "Chat was rewound, but the files in {{folder}} may be only partly restored. A backup of your previous files was kept in {{backupDir}}.",
       "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk."
     },
@@ -6789,7 +6792,8 @@
       "closeIssueTitle": "Close Issue",
       "closeIssueConfirm": "Close Issue #{{number}}?",
       "reopenIssueTitle": "Reopen Issue",
-      "reopenIssueConfirm": "Reopen Issue #{{number}}?"
+      "reopenIssueConfirm": "Reopen Issue #{{number}}?",
+      "detailsNotLoaded": "Details haven't loaded yet."
     },
     "repositories": {
       "count_one": "{{count}} repository",
@@ -6910,7 +6914,8 @@
       "itemMissing": "That item isn’t on this computer."
     },
     "activity": {
-      "loading": "Loading activity…"
+      "loading": "Loading activity…",
+      "waitsOnBackground": "Waiting on its background task"
     },
     "automations": {
       "couldNotFinish": "Couldn’t finish",
@@ -6950,6 +6955,11 @@
       "deleteTitle": "Delete {{name}}?",
       "deleteDetail": "Its folder stays at {{path}}, with its soul and memory.",
       "deleteConfirm": "Delete bot",
+      "useWorkers": "Use worker agents",
+      "trackTasks": "Track tasks and questions",
+      "onlyForBot": "Only for {{name}}",
+      "resetToDefault": "Reset to default",
+      "default": "Default",
       "staleTitle": "Mark items stale after",
       "staleDetail": "No activity for this long. Planned items get 3 times as long.",
       "staleNever": "Never",
@@ -7769,6 +7779,7 @@
       "kindGithub": "GitHub thread",
       "kindAutomation": "Automation run",
       "kindSide": "Side chat",
+      "personHome": "{{name}}’s Home",
       "replyingState": "Replying",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers",
@@ -8078,7 +8089,8 @@
         "later": "Later today",
         "monday": "Monday",
         "week": "In a week",
-        "inHours": "In {{count}} hours"
+        "inHours_one": "In {{count}} hour",
+        "inHours_other": "In {{count}} hours"
       },
       "readFailedTitle": "Couldn’t load items",
       "ask": {
@@ -8215,6 +8227,7 @@
       "controlBriefIfAddedOnHost": "Anyone you add can act as you on {{computer}}.",
       "yourComputer": "your computer",
       "reachDiscord": "Post in Discord as {{name}}",
+      "reachTeams": "Post in Microsoft Teams as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
       "reachLark": "Post in Feishu / Lark as {{name}}",
       "titleManyGroups": "Give {{count}} groups access to {{name}}?",
@@ -8388,6 +8401,7 @@
       "hostOffline": "{{bot}}’s computer is offline",
       "errors": {
         "notFound": "This webhook was deleted.",
+        "goneOrNotShared": "This webhook was deleted or isn’t shared with you.",
         "unavailable": "Webhooks aren’t available right now."
       },
       "calls": {
@@ -8815,6 +8829,9 @@
         "ownApproval": "Slack wants {{name}} approved separately.",
         "only": "Connect only {{name}}",
         "already": "{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.",
+        "first": "Approve Orca in Slack to add {{name}}. You only do this once.",
+        "unopened": "Approve Orca in Slack to add {{name}}.",
+        "declined": "Orca wasn’t approved in Slack.",
         "waitingDetail": "Finish in Slack. If an admin has to approve Orca, come back here once they do.",
         "continue": "Continue in Slack"
       },
@@ -9490,7 +9507,7 @@
       "toolNameTakenByCodexStdio": "Codex already has a tool named {{name}}. Rename this bot's {{name}} tool.",
       "toolNotUpdated": "The tool was not updated.",
       "toolSignInAddressIncomplete": "Paste the whole address the sign-in page ended on.",
-      "toolSignInAddressWrong": "That isn't the address this sign-in ends on. Start it again with Connect, sign in, then paste the address your browser shows.",
+      "toolSignInAddressWrong": "That address doesn’t match this sign-in. Paste the last address your browser showed after signing in, or start sign-in again.",
       "toolSignInEnded": "The sign-in had already ended or timed out. Start it again with Connect.",
       "toolNotFound": "This bot has no tool named {{name}}.",
       "toolNeedsNoSignIn": "{{name}} uses its saved values and needs no sign-in.",
@@ -9618,6 +9635,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} is paused",
     "mobile": {
       "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. On your computer, move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it there first: {{command}}",
       "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. On your computer, open them at their Windows drive path, or remove them from Orca.",
@@ -9645,6 +9663,7 @@
       "installAndEnableAnAgentOnThisHostThenRetry": "Install and enable an agent on this host, then retry.",
       "back": "Back",
       "loadingAutomations": "Loading automations…",
+      "automationGone": "This automation no longer exists",
       "automations": "Automations",
       "runs": "Runs",
       "refresh": "Refresh",

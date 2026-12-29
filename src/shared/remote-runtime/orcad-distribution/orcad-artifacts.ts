@@ -244,7 +244,12 @@ export function orcadMobileWebAssetFilenames(manifestText: string): string[] {
   if (!Array.isArray(catalogs)) {
     throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} catalogs is not a list`)
   }
-  const filenames = [...assets, ...catalogs].flatMap((asset: unknown) => {
+  const app = manifest && typeof manifest === 'object' && 'app' in manifest ? manifest.app : null
+  const appAssets = app && typeof app === 'object' && 'assets' in app ? app.assets : []
+  if (!Array.isArray(appAssets)) {
+    throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} app assets is not a list`)
+  }
+  const filenames = [...assets, ...appAssets, ...catalogs].flatMap((asset: unknown) => {
     const entry = asset && typeof asset === 'object' ? asset : {}
     const path = 'path' in entry ? entry.path : undefined
     if (typeof path !== 'string' || !isOrcadMobileWebAssetPath(path)) {

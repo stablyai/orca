@@ -23,8 +23,15 @@ export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[
 // CommonMark's ASCII punctuation: the characters a backslash escapes.
 const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
 const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
+// Decode in one pass so an escaped ampersand cannot start a character reference.
+const LINK_ESCAPE = new RegExp(
+  `${ESCAPED_PUNCTUATION.source}|&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);`,
+  'g'
+)
 const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
-const LABEL = String.raw`((?:\\.|[^[\]\\])+)`
+const LABEL_CHAR = String.raw`\\.|[^[\]\\]`
+// A path such as `app/[[...slug]]/page.tsx` nests two deep.
+const LABEL = String.raw`((?:${LABEL_CHAR}|\[(?:${LABEL_CHAR}|\[(?:${LABEL_CHAR})*\](?!\())*\](?!\())+)`
 // An image goes in as a link on its alt text; a linked image keeps only its outer link.
 const LINK_LABEL = String.raw`\[!\[${LABEL}\]${IMAGE_DESTINATION}\]\(|!?\[${LABEL}\]\(`
 // CommonMark flanking: a literal `src/** ` or `f(**kwargs)` must not pair with a later marker.
@@ -134,7 +141,10 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
     if (link && linkText !== undefined) {
       const label = inline(linkText, start, LABEL_INLINE)
       text += label.text
-      const url = link.url.replace(ESCAPED_PUNCTUATION, '$1')
+      const url = link.url.replace(
+        LINK_ESCAPE,
+        (_, punctuation: string | undefined) => punctuation ?? '&'
+      )
       spans.push(...label.spans, { start, end: offset + text.length, link: url })
       continue
     }

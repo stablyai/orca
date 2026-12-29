@@ -6,8 +6,6 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { listPairedServerPromptBotIds } from '../../../../orchestration/db/federation/paired-server-asks-store'
 import type { RpcContext } from '../../../core'
 import type { BotNeedsYouCountOptions } from '../../../../../bots/items/bot-items-ops'
-import type { Bot } from '#shared/bot-types'
-import { itemsSeenForViewer } from '../items/owner-person'
 
 export function needsLegacyBotCounts({
   pairedDeviceId,
@@ -25,7 +23,7 @@ export async function listedNeedsYouFacts(
   options: BotNeedsYouCountOptions = {}
 ) {
   const { teammate } = options
-  const needsYou = await runtime.botItems.needsYouCounts(Date.now(), options)
+  const needsYou = await runtime.parts.bots.botItems.needsYouCounts(Date.now(), options)
   // A failed count says nothing, so a window keeps the counts it has.
   return needsYou
     ? {
@@ -45,24 +43,9 @@ export async function listedNeedsYouFacts(
     : {}
 }
 
-export async function listedBotsFacts(
-  runtime: OrcaRuntimeService,
-  legacy: boolean,
-  bots: Bot[],
-  viewer: string
-) {
-  const db = runtime.getExistingOrchestrationDb()
-  const linkedBots = new Set(db ? await runtime.parts.orchestration.readLinkedBotIds() : [])
+export async function listedBotsFacts(runtime: OrcaRuntimeService, legacy: boolean) {
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   return {
-    bots: bots.map((bot) => ({
-      ...bot,
-      itemsSeen: itemsSeenForViewer(viewer, bot),
-      // An empty map tells clients this host keeps item marks.
-      itemActivityMarks: bot.itemActivityMarks ?? {},
-      // Folded phone rows only need a tree for agents with a saved assignment.
-      hasChatWorkspaceLinks: linkedBots.has(bot.id)
-    })),
-    // The agents showing a paired server's prompt, so each row says so without reading its chats.
     ...(db ? { pairedServerAskBotIds: listPairedServerPromptBotIds(db) } : {}),
     ...(await listedNeedsYouFacts(runtime, { legacy })),
     waits: listBotWaits(runtime.listAutomationsForScope().automations, (ids) =>

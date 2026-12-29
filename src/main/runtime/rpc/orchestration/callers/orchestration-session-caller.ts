@@ -122,7 +122,11 @@ export async function resolveOrchestrationSessionCaller(
   const evidence = request.orchestrationCompatibilityEvidence
   if (evidence?.agentSessionId === undefined) {
     return {
-      request: bindDeclaredSessionAddress(runtime.getOrchestrationDb(), request, callerField)
+      request: bindDeclaredSessionAddress(
+        runtime.parts.orchestration.getOrchestrationDb(),
+        request,
+        callerField
+      )
     }
   }
   const claimed: unknown = evidence?.agentSessionId
@@ -137,7 +141,7 @@ export async function resolveOrchestrationSessionCaller(
     )
   }
   const { sessionId, record } = await readActingSessionRecord(runtime, claimed, request.method)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const caller: OrchestrationSessionCaller = Object.freeze({
     ...resolveOrcaSessionParty(sessionId, db),
     sessionId,
