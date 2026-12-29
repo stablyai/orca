@@ -1,5 +1,5 @@
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   mergeExternalWorktreeInboxPaths,

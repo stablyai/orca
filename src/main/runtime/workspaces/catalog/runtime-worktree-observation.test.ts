@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { terminalTab } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import {
   closeTestStores,

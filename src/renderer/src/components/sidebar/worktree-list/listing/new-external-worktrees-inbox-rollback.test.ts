@@ -1,7 +1,7 @@
 // A failed import rolls back; a forgotten checkout it released must stay out of the sidebar.
 import { expect, it } from 'vitest'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { applyExternalWorktreeImport } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
 import {
   importNewExternalWorktreeInboxPaths,

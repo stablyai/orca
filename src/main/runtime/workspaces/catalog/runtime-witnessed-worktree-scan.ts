@@ -1,5 +1,5 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { normalizeExternalWorktreeInboxPath } from '../../../../shared/worktree/visibility/external-worktree-inbox'
+import { normalizeExternalWorktreeInboxPath } from '#shared/worktree/visibility/external-worktree-inbox'
 import { scanUntilNotOvertaken } from '../../../workspaces/catalog/overtaken-scan-rerun'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../../persistence/tracking-repos/local-worktree-metadata-scan-expectation'
 import {

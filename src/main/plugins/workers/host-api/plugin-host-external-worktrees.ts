@@ -1,39 +1,36 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { lstatBigInt } from '../../../filesystem/asar-transparent-fs'
 import { isLocalWorktreeScanGenerationCurrent } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
-import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import {
   PLUGIN_HOST_API,
   type PluginHostParams,
   type PluginHostResult
-} from '../../../../shared/plugins/workers/plugin-host-api'
+} from '#shared/plugins/workers/plugin-host-api'
 import {
   PLUGIN_HOST_ID_MAX_LENGTH,
   PLUGIN_WORKSPACE_LABEL_MAX_LENGTH as LABEL_MAX,
   PLUGIN_WORKSPACE_LIST_LIMIT,
   pluginWorkspaceBranchName,
   pluginWorkspaceId
-} from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo, WorktreeVisibilityDefaults } from '../../../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { worktreeMetaIdentityKey } from '../../../../shared/worktree/identity'
-import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult
-} from '../../../../shared/worktree/types'
+} from '#shared/plugins/workers/plugin-host-api-workspace-methods'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo, WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
+import { buildKnownOrcaWorkspaceLayouts } from '#shared/worktree/visibility/ownership'
+import type { DetectedWorktree, DetectedWorktreeListResult } from '#shared/worktree/types'
 import {
   normalizeExternalWorktreeInboxPath,
   isExplicitlyImportedExternalWorktreePath
-} from '../../../../shared/worktree/visibility/external-worktree-inbox'
-import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
-import { resolveCustomWorktreeVisibilitySources } from '../../../../shared/worktree/visibility/visibility-sources'
-import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
+} from '#shared/worktree/visibility/external-worktree-inbox'
+import { isLegacyRepoForExternalWorktreeVisibility } from '#shared/worktree/visibility/external-worktree-visibility'
+import { resolveCustomWorktreeVisibilitySources } from '#shared/worktree/visibility/visibility-sources'
+import { shouldShowWorktree } from '#shared/worktree/visibility/worktree-visibility-resolution'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { pluginRuntimeFailure } from './plugin-host-runtime-call'
 import {

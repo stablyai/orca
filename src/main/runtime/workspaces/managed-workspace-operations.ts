@@ -12,7 +12,7 @@ import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects
 import { stopMissingWorktreeTerminals } from './removal/missing-worktree-terminal-reconciliation'
 import { isLocalWorktreeProvenRemoved } from './removal/removed-local-worktree-proof'
 import type { WorktreeVisibilitySourceMatcher } from '../../../shared/worktree/visibility/visibility-sources'
-import { isExplicitlyImportedExternalWorktreePath } from '../../../shared/worktree/visibility/external-worktree-inbox'
+import { isExplicitlyImportedExternalWorktreePath } from '#shared/worktree/visibility/external-worktree-inbox'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import type { TerminalWorkspaceLaunchScope } from '../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'

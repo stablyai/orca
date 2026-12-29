@@ -3,8 +3,8 @@ import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { PLUGIN_HOST_API } from '#shared/plugins/workers/plugin-host-api'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { holdInFlightWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   pendingWorktreeRemovals,

@@ -18,7 +18,7 @@ import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getProjectSetupRuntimeTarget } from '../projects/project-host-routing'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
 import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/projects/repo-update-params'
-import { isInboxImportConfirmation } from '../../../../shared/worktree/visibility/external-worktree-inbox'
+import { isInboxImportConfirmation } from '#shared/worktree/visibility/external-worktree-inbox'
 
 export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   const sanitized = { ...updates }

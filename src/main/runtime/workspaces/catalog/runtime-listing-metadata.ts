@@ -1,10 +1,6 @@
-import { isDrivePath } from '../../../../shared/file-access/host-browse-paths'
-import {
-  composeWorktreeId,
-  splitWorktreeId,
-  worktreeIdentityKey
-} from '../../../../shared/worktree/id'
-import { windowsDriveSeparatorKey } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { isDrivePath } from '#shared/file-access/host-browse-paths'
+import { composeWorktreeId, splitWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
+import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { WorkspaceMetadataCursor } from '../../../../shared/worktree/metadata/workspace-metadata-set'
@@ -19,7 +15,7 @@ import {
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 export function readRuntimeWorktreeMetadata(
   store: RuntimeStore,
