@@ -9892,10 +9892,6 @@
           "openTerminalWarning_few": "В этом проекте будет закрыто {{count}} открытых терминала.",
           "openTerminalWarning_many": "В этом проекте будет закрыто {{count}} открытых терминалов."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Скрыть из боковой панели",
-          "88d402b71d": "Список шагов для начала работы"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Свернуть",
           "showMore_one": "Показать ещё {{count}} строку",
@@ -11220,8 +11216,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Освойте основные сценарии Orca для параллельной работы с агентами.",
-            "48a9e5ef2d": "Начало работы",
-            "f3b5ffb2a6": "Скрыть список"
+            "48a9e5ef2d": "Начало работы"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "Завершено шагов настройки: {{value0}} из {{value1}}"
