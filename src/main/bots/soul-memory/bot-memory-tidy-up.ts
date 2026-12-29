@@ -21,6 +21,10 @@ import { journalRowReplyText } from '../../../shared/agent-session/view/messages
 import { nativeChatProseToMarkdown } from '../../../shared/native-chat/transcript/row-content/native-chat-prose'
 import type { NativeChatTurnJournal } from '../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { fenceQuotedText } from '../../../shared/quoted-text-fence'
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '#shared/text/surrogate-safe-text-slice'
 import { BOT_MEMORY_ARCHIVE_TOPIC } from '../../../shared/bots/soul-memory/bot-memory-archive'
 import {
   completedScheduledRunSince,
@@ -311,14 +315,13 @@ function chatsText(chats: readonly TidyUpChat[]): string {
   let left: number = TIDY_UP_CHATS.total
   const parts: string[] = []
   for (const chat of chats.slice(0, TIDY_UP_CHATS.max)) {
-    // slice(-0) below would keep the whole chat once the budget is spent.
     if (left <= 0) {
       break
     }
     const lines = chat.lines.map(
       ({ by, text }) => `${by === 'owner' ? 'Owner' : 'You'}: ${text.replace(/\s+/g, ' ').trim()}`
     )
-    const text = lines.join('\n').slice(-Math.min(TIDY_UP_CHATS.chars, left))
+    const text = sliceTailAtCodeUnitLimit(lines.join('\n'), Math.min(TIDY_UP_CHATS.chars, left))
     left -= text.length
     parts.push(`## Chat${chat.title ? ` "${chat.title}"` : ''}\n${text}`)
   }
@@ -336,12 +339,15 @@ export function memoryFilesText(files: readonly TidyUpMemoryFile[]): {
     if (name === TIDY_UP_ARCHIVE || left <= 0) {
       continue
     }
-    const shown = text.trim().slice(0, Math.min(TIDY_UP_MEMORY_FILES.topic, left))
+    const shown = sliceAtCodeUnitLimit(text.trim(), Math.min(TIDY_UP_MEMORY_FILES.topic, left))
     left -= shown.length
     topics.push(`## memory/${name}.md\n${shown}`)
   }
   const archive = files.find(({ name }) => name === TIDY_UP_ARCHIVE)?.text.trim() ?? ''
-  return { topics: topics.join('\n\n'), archive: archive.slice(-TIDY_UP_MEMORY_FILES.archive) }
+  return {
+    topics: topics.join('\n\n'),
+    archive: sliceTailAtCodeUnitLimit(archive, TIDY_UP_MEMORY_FILES.archive)
+  }
 }
 
 const block = (name: string, body: string): string => `BEGIN ${name}\n${body}\nEND ${name}`

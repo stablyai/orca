@@ -59,6 +59,9 @@ export function createRepoAddActions(
               throw new Error(result.error)
             }
             repo = result.repo
+            if (result.alreadyExisted === false) {
+              options?.onProjectCreated?.()
+            }
           } else {
             const environmentId = target.environmentId
             // Queued behind any replayed removal, so a re-add of the same project is never undone.

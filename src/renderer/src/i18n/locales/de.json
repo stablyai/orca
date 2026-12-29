@@ -134,7 +134,7 @@
       "fullPageView": "Diese Seite hat keine Zeile in der Seitenleiste",
       "archived": "Archivierte Arbeitsbereiche werden in der Seitenleiste nicht aufgeführt",
       "botsOff": "Die Seitenleiste zeigt keine Bots an, daher fehlt auch dieser Bot in der Liste",
-      "projectsHidden": "Bereich „Projekte“ einblenden, um diesen Arbeitsbereich anzuzeigen",
+      "projectsHidden": "Bereich „{{section}}“ einblenden, um diesen Arbeitsbereich anzuzeigen",
       "botHidden": "Dieser Bot ist pausiert und durch die Bot-Optionen ausgeblendet",
       "renameBotPage": "Die Seite eines Bots oder einer Gruppe ist kein Worktree. Zum Umbenennen „Umbenennen“ im Menü der Zeile verwenden.",
       "renameUnlisted": "Dieser Arbeitsbereich wird gerade nicht in der Seitenleiste aufgeführt und kann dort daher nicht umbenannt werden."
@@ -447,7 +447,23 @@
       "filter": "Filter",
       "doneThreads": "Als erledigt markierte Threads",
       "plainTerminals": "Einfache Terminals",
-      "closedThreads": "Geschlossene Threads"
+      "closedThreads": "Geschlossene Threads",
+      "intro": {
+        "title": "Überall starten, in Threads verfolgen",
+        "body": "Aufgabe eingeben und Ort zum Ausführen wählen. Die neue Threads-Ansicht zeigt Chats aus allen Arbeitsbereichen in einer Liste.",
+        "task": "Checkout-Fehler beheben",
+        "workspace": "checkout-fix",
+        "otherTask": "Warenkorbzahl anzeigen",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "Neu: Threads-Ansicht",
+        "threadsBody": "Alle Chats in einer Liste.",
+        "seeThreads": "Threads anzeigen",
+        "backTitle": "Jederzeit zurückwechseln",
+        "settingPath": "Einstellungen › Experimentell › Einheitliche Seitenleiste",
+        "close": "Schließen",
+        "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut.",
+        "laterTitle": "Threads-Ansicht jederzeit testen"
+      }
     }
   },
   "app": {
@@ -622,6 +638,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Dieser Arbeitsbereich läuft auf einem gekoppelten Server. Die Browser-Tabs dieses Servers verwenden.",
+      "pairedServerWorkspaceCreate": "Dieser Arbeitsbereich läuft auf einem gekoppelten Server. Verwende die Browser-Tabs dieses Servers oder gib --on-this-device an, um die Seite im Netzwerk dieses Computers zu öffnen.",
+      "wslHostNotRunning": "Der WSL-Host dieses Arbeitsbereichs läuft nicht. Öffne den Arbeitsbereich in Orca, um ihn zu starten.",
+      "notOnThisDevice": "Dieser Arbeitsbereich kann auf diesem Gerät keinen Tab öffnen. Lass --on-this-device weg, um seine eigene Browsereinstellung zu verwenden.",
+      "noWorkspaceForWslFolder": "Orca führt keinen Arbeitsbereich auf, der {{folder}} enthält. Gib mit --worktree einen an.",
       "floatingWorkspaceDisabled": "Schwebender Arbeitsbereich ist auf diesem Desktop deaktiviert."
     },
     "newTab": {
@@ -1203,8 +1223,8 @@
       "open": "Einstellungen der Seitenleiste",
       "intro": {
         "title": "Gestalte deine Seitenleiste",
-        "body": "Zeige nur die Bereiche, die du nutzt: Projekte, Bots oder die neue Threads-Ansicht.",
-        "bodyWithoutThreads": "Zeige nur die Bereiche, die du nutzt: Projekte oder Bots.",
+        "body": "Zeige nur die Bereiche, die du nutzt. Probiere die neue Threads-Ansicht aus.",
+        "bodyWithoutThreads": "Zeige nur die Bereiche, die du nutzt.",
         "notNow": "Nicht jetzt",
         "preview": "Ausprobieren",
         "previewTitle": "Wähle deine Bereiche",
@@ -2845,7 +2865,12 @@
       "signInFailedDetail": "Der Browser hat sie trotzdem geöffnet. Dort anmelden, um fortzufahren."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay ist vom Team ausgeschaltet. LAN verwenden."
+      "teamDisabledRelay": "Orca Relay ist vom Team ausgeschaltet. LAN verwenden.",
+      "viewsBanner": {
+        "title": "Threads kommen bald auf Mobilgeräte",
+        "body": "Arbeitsbereiche und Bots funktionieren schon heute mobil. Threads kommen mit dem nächsten App-Update.",
+        "eta": "Voraussichtlich {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Dein Team hat die Computersteuerung deaktiviert."
@@ -3598,6 +3623,16 @@
           "workspaces": "Arbeitsbereiche",
           "projects": "Projekte",
           "archive": "archivieren"
+        }
+      },
+      "newAgentLoader": {
+        "title": "Neue Agent-Ladeanzeige",
+        "description": "Zeigt bewegte Punkte statt eines drehenden Rings, während ein Agent arbeitet.",
+        "kw": {
+          "loader": "Ladeanzeige",
+          "spinner": "Spinner",
+          "animation": "Animation",
+          "working": "arbeitet"
         }
       }
     },
@@ -4652,7 +4687,8 @@
       "composerCreateHandoff": {
         "reopen": "Erneut öffnen",
         "preparationTimedOut": "Zeitüberschreitung bei der Vorbereitung des Worktrees.",
-        "needsInput": "Der Worktree wurde nicht erstellt, da weitere Angaben erforderlich sind."
+        "needsInput": "Der Worktree wurde nicht erstellt, da weitere Angaben erforderlich sind.",
+        "needsSetupChoice": "Für {{project}} wurde kein Arbeitsbereich erstellt. Wähle das Projekt erneut aus und entscheide, ob seine Einrichtung ausgeführt werden soll."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Dateien werden ausgecheckt… {{percent}}%",
@@ -5401,7 +5437,6 @@
         "9b11cd233f": "MR !{{value0}} geschlossen",
         "60c13320c4": "Zeilenkommentar hinzugefügt",
         "ffdd9a78e1": "Die Diff-Referenzen des MR sind für Zeilenkommentare nicht verfügbar.",
-        "00d0d25825": "Datei, Zeile und Kommentar sind erforderlich.",
         "ceaf7c30c7": "Die Prüfer-ID ist für diesen GitLab-Benutzer nicht verfügbar.",
         "f7cb495a12": "{{value0}} erneut ausgeführt",
         "98718490e4": "Ein MR-Titel ist erforderlich.",
@@ -7020,6 +7055,7 @@
             "ownerUnaskedDaemon": "Ein älterer Terminaldienst führt dieses Terminal möglicherweise noch aus, daher hat Orca keine zweite Kopie gestartet. Orca beenden und erneut öffnen, um zu versuchen, die Verbindung wiederherzustellen.",
             "retryStillHeld": "Weiterhin belegt. Orca beenden und erneut öffnen.",
             "retryRunningElsewhere": "Diese Agenten-Sitzung läuft bereits in einem anderen Tab.",
+            "hostStoppedIdle": "Dieser Host wurde im Leerlauf gestoppt. Öffne seinen Arbeitsbereich oder starte ein Terminal, um ihn wieder zu starten.",
             "openNewTerminal": "Neues Terminal öffnen",
             "a7e2fd2699": "ein Issue erstellen",
             "5c8ce20be6": "Falls das Problem weiterhin besteht, bitte",
@@ -7287,38 +7323,10 @@
             "unreachable": "Dieses Terminal läuft auf dem Host noch unter einer älteren Orca-Version. Verbindung wird wiederhergestellt…"
           },
           "linkOpenHints": {
-            "fileMac": "⌘+Klick zum Öffnen oder ⇧⌘+Klick für Standard-App",
-            "fileMacActions": "Klicken für Aktionen, ⌘+Klick zum Öffnen oder ⇧⌘+Klick für Standard-App",
-            "fileOther": "Ctrl+Klick zum Öffnen oder Shift+Ctrl+Klick für Standard-App",
-            "fileOtherActions": "Klicken für Aktionen, Ctrl+Klick zum Öffnen oder Shift+Ctrl+Klick für Standard-App",
-            "handleMac": "⌘+Klick zum Wechseln des Terminals",
-            "handleMacActions": "Klicken für Aktionen oder ⌘+Klick zum Wechseln des Terminals",
-            "handleOther": "Ctrl+Klick zum Wechseln des Terminals",
-            "handleOtherActions": "Klicken für Aktionen oder Ctrl+Klick zum Wechseln des Terminals",
-            "orcaFileMac": "⌘+Klick zum Öffnen in Orca",
-            "orcaFileMacActions": "Klicken für Aktionen oder ⌘+Klick zum Öffnen in Orca",
-            "orcaFileOther": "Ctrl+Klick zum Öffnen in Orca",
-            "orcaFileOtherActions": "Klicken für Aktionen oder Ctrl+Klick zum Öffnen in Orca",
-            "urlInvertOrcaMac": "⌘+Klick zum Öffnen oder ⇧⌘+Klick zum Öffnen in Orca",
-            "urlInvertOrcaMacActions": "Klicken für Aktionen, ⌘+Klick zum Öffnen oder ⇧⌘+Klick zum Öffnen in Orca",
-            "urlInvertOrcaOther": "Ctrl+Klick zum Öffnen oder Shift+Ctrl+Klick zum Öffnen in Orca",
-            "urlInvertOrcaOtherActions": "Klicken für Aktionen, Ctrl+Klick zum Öffnen oder Shift+Ctrl+Klick zum Öffnen in Orca",
             "urlOrcaOnlyMac": "⇧⌘+Klick zum Öffnen in Orca",
             "urlOrcaOnlyOther": "Shift+Ctrl+Klick zum Öffnen in Orca",
-            "urlSystemMac": "⌘+Klick zum Öffnen oder ⇧⌘+Klick für Systembrowser",
-            "urlSystemMacActions": "Klicken für Aktionen, ⌘+Klick zum Öffnen oder ⇧⌘+Klick für Systembrowser",
             "urlSystemOnlyMac": "⇧⌘+Klick für Systembrowser",
-            "urlSystemOnlyOther": "Shift+Ctrl+Klick für Systembrowser",
-            "urlSystemOther": "Ctrl+Klick zum Öffnen oder Shift+Ctrl+Klick für Systembrowser",
-            "urlSystemOtherActions": "Klicken für Aktionen, Ctrl+Klick zum Öffnen oder Shift+Ctrl+Klick für Systembrowser",
-            "worktreeFinderMac": "⌘+Klick zum Wechseln des Arbeitsbereichs oder ⇧⌘+Klick zum Öffnen im Finder",
-            "worktreeFinderMacActions": "Klicken für Aktionen, ⌘+Klick zum Wechseln des Arbeitsbereichs oder ⇧⌘+Klick zum Öffnen im Finder",
-            "worktreeFolderOther": "Ctrl+Klick zum Wechseln des Arbeitsbereichs oder Shift+Ctrl+Klick zum Öffnen des Ordners",
-            "worktreeFolderOtherActions": "Klicken für Aktionen, Ctrl+Klick zum Wechseln des Arbeitsbereichs oder Shift+Ctrl+Klick zum Öffnen des Ordners",
-            "worktreeMac": "⌘+Klick zum Wechseln des Arbeitsbereichs",
-            "worktreeMacActions": "Klicken für Aktionen oder ⌘+Klick zum Wechseln des Arbeitsbereichs",
-            "worktreeOther": "Ctrl+Klick zum Wechseln des Arbeitsbereichs",
-            "worktreeOtherActions": "Klicken für Aktionen oder Ctrl+Klick zum Wechseln des Arbeitsbereichs"
+            "urlSystemOnlyOther": "Shift+Ctrl+Klick für Systembrowser"
           },
           "pasteErrors": {
             "imagePasteFailed": "Einfügen des Bildes fehlgeschlagen: {{detail}}",
@@ -10883,7 +10891,6 @@
         "AgentsPane": {
           "d83834f5e6": "Installierte Agenten werden ermittelt…",
           "024bd95089": "Agenten",
-          "e8da2af684": "Zur Installation verfügbar",
           "ed3e110e61": "erkannt",
           "03e1a5081a": "auf {{value0}}",
           "25a41a9aad": "Auf diesem Server installierte Agenten erneut ermitteln",
@@ -17709,7 +17716,6 @@
               "loadFailedOnMachine": "Laden von {{machine}} fehlgeschlagen: {{detail}}",
               "content": {
                 "755be805f6": "Keine Kommentare",
-                "751f7c6e5c": "Die ersten 100 Kommentare pro Quelle werden angezeigt",
                 "94557d68e2": "Kommentare",
                 "3fff651d32": "PR-Kommentar hinzufügen",
                 "ea9fd5ed6a": "Unterhaltung starten…",
@@ -17724,7 +17730,6 @@
                 "d3923d18fe": "Zum Kommentar wechseln",
                 "1abb17aac9": "Mehr",
                 "74c6885b8a": "Weitere Kommentaraktionen",
-                "cbcc4ab3db": "Die ersten 100 Checks werden angezeigt",
                 "0dca6bfab5": "Check-Details öffnen",
                 "991f50c7e4": "Keine Checks konfiguriert",
                 "checksUnresolvedStripHint": "Diese Checks wurden ohne Einstufung als erfolgreich oder fehlgeschlagen abgeschlossen.",
@@ -24783,7 +24788,9 @@
         "toggleBaselineUnknown": "Der aktuelle Wert ist unbekannt; stattdessen die Aktion „Umschalten“ verwenden.",
         "afterStartOnly": "Diese Option ist erst nach dem Start der Sitzung verfügbar.",
         "valueRequired": "Diese Option benötigt einen Wert.",
-        "toggleValueKnown": "Der Wert dieser Option ist bekannt; stattdessen „Ein“ oder „Aus“ auswählen."
+        "toggleValueKnown": "Der Wert dieser Option ist bekannt; stattdessen „Ein“ oder „Aus“ auswählen.",
+        "unsentTerminalText": "Im Terminal steht nicht gesendeter Text, der dabei gelöscht würde. Senden oder löschen Sie ihn und ändern Sie dann den Denkaufwand.",
+        "unreadableTerminalInput": "Das Ändern des Denkaufwands könnte hier nicht gesendeten Text im Terminal löschen. Ändern Sie ihn stattdessen im Terminal."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Das Ziel nach /goal beschreiben.",
@@ -27198,6 +27205,18 @@
           "body": "Mit dem Griff am Rand der Leiste das automatische Ausblenden umschalten. Nach der Tour auf den linken Fensterrand zeigen, um eine ausgeblendete Leiste einzublenden.",
           "action": "Fertig"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "Wähle deine Seitenleisten-Ansicht",
+          "threads": "Flache Agentenliste",
+          "workspaces": "Agenten nach Git-Worktree gruppiert",
+          "example": "Beispiel",
+          "exampleRedirectTask": "Umleitungsschleife beheben",
+          "exampleTestsTask": "Login-Tests hinzufügen",
+          "exampleThemeTask": "Designfarben aktualisieren",
+          "done": "Fertig"
+        }
       }
     },
     "dictation": {
@@ -28303,6 +28322,10 @@
       "sharedWindowsHistory": "Orca kann Codex nicht sicher mit dem ausgewählten Konto neu starten. Wähle erneut „Neu starten“ oder öffne einen neuen Codex-Bereich.",
       "title": "Codex-Konto gewechselt",
       "keepOld": "Altes behalten",
+      "heldProgram": "{{program}} läuft in seinem Terminal in {{workspace}}. Es wurde nichts beendet.",
+      "heldShell": "In seinem Terminal in {{workspace}} läuft noch ein anderes Programm oder eine andere Shell. Es wurde nichts beendet.",
+      "heldTitleMany": "{{count}} Terminals wurden nicht neu gestartet",
+      "heldMany": "Darin laufen noch andere Programme oder Shells. Es wurde nichts beendet.",
       "cancel": "Abbrechen",
       "restarting": "Wird neu gestartet…",
       "restartAllCount": "Alle neu starten ({{count}})",
@@ -28554,7 +28577,6 @@
     "pathInstructions": "Ordner aus dem Repository auswählen oder einen beliebigen Pfad relativ zum Repository eingeben.",
     "retryLoad": "Vorlagen erneut laden",
     "fullCheckout": "Vollständiger Checkout",
-    "checkoutPreset": "Checkout-Vorlage",
     "search": "Vorlage suchen…",
     "noMatches": "Keine passenden Vorlagen.",
     "allFiles": "Alle Repository-Dateien",
@@ -28576,7 +28598,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} wurde nicht auf das neue Konto umgestellt",
-      "description": "Der Prompt in {{workspace}} enthält möglicherweise nicht gesendeten Text."
+      "description": "Der Prompt in {{workspace}} enthält möglicherweise nicht gesendeten Text.",
+      "descriptionUnnamed": "Der Prompt enthält möglicherweise nicht gesendeten Text."
     },
     "wslAccountNotApplied": {
       "title": "Kontoauswahl in {{distro}} nicht übernommen",
@@ -29072,6 +29095,8 @@
       "createdBranchSkipped": "Die Einrichtung wurde nicht ausgeführt: Der Branch dieses Arbeitsbereichs enthält andere orca.yaml-Einrichtungsbefehle als die von dir genehmigten.",
       "runFailed": "Die Einrichtung konnte nicht gestartet werden.",
       "changedAgain": "Die Einrichtung wurde nicht ausgeführt: Die orca.yaml dieses Arbeitsbereichs hat sich seit deiner Prüfung erneut geändert.",
+      "checkFailed": "Die Einrichtung wurde nicht ausgeführt: Orca konnte die Einrichtung für {{repo}} nicht prüfen.",
+      "unreadable": "Die Einrichtung aus der orca.yaml von {{repo}} wurde nicht ausgeführt: Die Datei ist fehlerhaft oder nicht lesbar.",
       "hostUnsupported": "Genehmigt. Aktualisiere Orca auf dem Host des Arbeitsbereichs, um die Einrichtung für einen bestehenden Arbeitsbereich auszuführen.",
       "reviewAction": "Einrichtung prüfen",
       "branchDiffersTitle": "Der Branch dieses Arbeitsbereichs hat andere Einrichtungsbefehle",
@@ -29729,7 +29754,8 @@
       "title": "Bevor diese Projekte verschoben werden können",
       "inProjects": "In {{names}}",
       "skipOne": "{{name}} überspringen",
-      "skipMany": "{{n}} Projekte überspringen"
+      "skipMany": "{{n}} Projekte überspringen",
+      "usableUntilRestart": "Du kannst diese Projekte nutzen, bis Orca neu startet. Wähle erneut Verschieben, sobald diese Arbeit beendet ist."
     },
     "repair": {
       "action": "Reparieren",
@@ -29864,7 +29890,16 @@
       "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen.",
       "windowNotPaused": "Es wurde nichts verschoben, weil Orca sein Fenster „{{window}}“ nicht pausieren konnte. Versuche es erneut. Wenn das weiterhin passiert, schließe zuerst dieses Fenster.",
       "distroReplaced": "{{distro}} wurde seit der letzten Verwendung durch Orca ersetzt, wiederhergestellt oder erneut importiert, daher wurde nichts verschoben. Um mit dem aktuellen Stand fortzufahren, wähle in den Einstellungen beim Host {{distro}} „Auf Host verschieben“.",
-      "distroUnverified": "Orca konnte mit Windows nicht prüfen, ob {{distro}} noch dieselbe Distribution ist, daher wurde nichts verschoben. Versuche es erneut."
+      "distroUnverified": "Orca konnte mit Windows nicht prüfen, ob {{distro}} noch dieselbe Distribution ist, daher wurde nichts verschoben. Versuche es erneut.",
+      "tooLargeRunHistory": "Der Ausführungsverlauf der Automatisierungen dieser Projekte ist zu groß für einen einzelnen Verschiebevorgang ({{size}}, Limit {{limit}}).",
+      "tooLargeProjects_one": "Die gespeicherten Zustandsdaten dieses Projekts sind zu groß für einen einzelnen Verschiebevorgang ({{size}}, Limit {{limit}}).",
+      "tooLargeProjects_other": "Die gespeicherten Zustandsdaten dieser {{count}} Projekte sind zu groß für einen einzelnen Verschiebevorgang ({{size}}, Limit {{limit}}).",
+      "tooLargeMostlyRunHistory": "Das meiste davon ist der Ausführungsverlauf von Automatisierungen.",
+      "tooLargeRunHistoryStep": "Weniger Projekte auf einmal verschieben oder nicht mehr benötigte Automatisierungen löschen: Ihr Ausführungsverlauf wird mitgelöscht.",
+      "tooLargeDetailsStep": "Das meiste davon sind Arbeitsbereichsdetails wie Notizen und Review-Kommentare. Weniger Projekte auf einmal verschieben oder zuerst nicht mehr benötigte Arbeitsbereiche löschen.",
+      "tooLargeTabsStep": "Weniger Projekte auf einmal verschieben oder zuerst nicht verwendete Tabs schließen und alten Terminalverlauf löschen.",
+      "tooLargeStep": "Weniger Projekte auf einmal verschieben.",
+      "notMainWindow": "Verschiebungen zu einem WSL-Host beginnen im Hauptfenster von Orca. Wenn dieses Projekt in einem eigenen Fenster geöffnet ist, verschiebe es zuerst wieder dorthin."
     },
     "step": {
       "preparing": "Vorbereiten",
@@ -29900,6 +29935,9 @@
       "processRunning": "Das Programm (zum Beispiel einen Entwicklungsserver oder Editor) stoppen und dann erneut prüfen.",
       "agentNotResumable": "Den Agenten in seinem Terminal beenden und dann erneut prüfen.",
       "unverifiable": "Einen Moment warten und dann erneut prüfen. Es wird nichts gestoppt, um das Verschieben zu ermöglichen.",
+      "closeTerminal": "Schließe dieses Terminal und prüfe dann erneut.",
+      "closeTerminals": "Schließe diese Terminals und prüfe dann erneut.",
+      "endTerminalsNoTab": "Öffne die Ressourcenverwaltung in der Statusleiste, beende die Terminals dieser Projekte, die keinen Tab haben, und prüfe dann erneut.",
       "wait": "Den Abschluss abwarten und dann erneut prüfen.",
       "scrollbackTooLarge": "Die Ausgabe in diesen Terminals leeren und dann erneut prüfen."
     },
@@ -30068,7 +30106,13 @@
       "cannotMoveWhy": "Orca öffnet WSL-Projekte nicht mehr von Windows aus, und dieses Projekt kann in seinem jetzigen Zustand nicht auf den Host {{distro}} verschoben werden. Sieh dir an, warum und was du tun kannst, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
       "triesFailed": "Die letzten Versuche, Projekte auf den Host {{distro}} zu verschieben, sind fehlgeschlagen.",
       "moveToDrive": "Auf dein Windows-Laufwerk verschieben…",
-      "workspaceMoveInSettings": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Um diesen Arbeitsbereich weiterzuverwenden, verschiebe ihn in den Projekteinstellungen unter „Projektlaufzeitumgebung“ auf dein Windows-Laufwerk. Du kannst den Ordner auch in einem WSL-Terminal öffnen oder aus Orca entfernen (seine Dateien bleiben in WSL)."
+      "workspaceMoveInSettings": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Um diesen Arbeitsbereich weiterzuverwenden, verschiebe ihn in den Projekteinstellungen unter „Projektlaufzeitumgebung“ auf dein Windows-Laufwerk. Du kannst den Ordner auch in einem WSL-Terminal öffnen oder aus Orca entfernen (seine Dateien bleiben in WSL).",
+      "mainWindowWhy": "Orca öffnet WSL-Projekte nicht mehr von Windows aus, und Verschiebungen auf den Host {{distro}} beginnen im Hauptfenster. Wähle zuerst „{{action}}“. Deine Dateien bleiben, wo sie sind.",
+      "notInstalledWhy": "WSL listet {{distro}} nicht mehr als installiert auf, daher kann Orca keine Projekte darin öffnen. Wenn du es erneut unter demselben Namen installierst, wähle „Erneut prüfen“. Andernfalls kannst du dies aus Orca entfernen.",
+      "driveProjectRefusalPaired": "Dieser Arbeitsbereich befindet sich in {{distro}} auf einem anderen Computer, wo Orca ihn nicht mehr von Windows aus öffnet. Entferne ihn dort aus Orca (seine Dateien bleiben in {{distro}}) oder öffne ihn über ein WSL-Terminal.",
+      "driveRefusalPaired": "Projekte auf Windows-Laufwerken, die über {{distro}} auf einem anderen Computer geöffnet wurden, sind offline. Öffne sie dort unter ihrem Windows-Laufwerkspfad oder entferne sie dort aus Orca.",
+      "refusalPaired": "Projekte in {{distro}}, die auf einem anderen Computer von Windows aus geöffnet wurden, sind offline. Verschiebe sie dort auf den Host {{distro}} oder entferne sie dort aus Orca. Wenn {{distro}} WSL 1 verwendet, konvertiere es dort zuerst: {{command}}",
+      "removeNotInstalled": "Dies entfernt nur {{name}} aus Orca. Seine Dateien lagen in {{distro}}, das WSL nicht mehr als installiert auflistet."
     },
     "typingLock": {
       "title": "Projektverschiebung wird abgeschlossen…",
@@ -30777,7 +30821,7 @@
     "compat": {
       "clientTooOld": "Dieser Orca-Client ist für den ausgewählten Server zu alt. Orca auf diesem Computer aktualisieren. Client-Protokoll: {{clientProtocol}}; der Server benötigt Client-Protokoll {{requiredProtocol}}.",
       "compatible": "Client und Server der Laufzeitumgebung sind kompatibel.",
-      "serverTooOld": "Der ausgewählte Orca-Server ist für diesen Client zu alt. Orca auf dem Server aktualisieren. Server-Protokoll: {{serverProtocol}}; der Client benötigt Server-Protokoll {{requiredProtocol}}."
+      "serverTooOld": "Diese App benötigt eine neuere Orca-Version auf {{host}}. Öffne dort orca.dev/download und installiere Orca über die alte Version. Bis dahin läuft dort alles weiter."
     },
     "health": {
       "available": "Verbunden",
@@ -31014,6 +31058,7 @@
       "botFolderMissing": "Der Ordner des Bots ist nicht mehr verfügbar.",
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diese Ausführung übersprungen.",
       "earlierRunQueued": "Eine frühere geplante Ausführung wartete noch auf ihren Start. Deshalb hat Orca die aktuelle Ausführung übersprungen.",
+      "mailSenderNotConfirmed": "Eine neue E-Mail passte zu dieser Regel, aber Orca konnte den Absender anhand der Prüfungen von Gmail nicht bestätigen. Sie wurde deshalb übersprungen.",
       "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorabprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
@@ -31072,6 +31117,7 @@
       "resultsToThreadUnsupported": "Den Thread des Ereignisses (Orca Cloud unterstützt das noch nicht)",
       "resultsToNone": "Nirgendwohin",
       "channelPlaceholder": "#kanal oder ein Slack-Link",
+      "anyChannelPlaceholder": "Name eines Kanals oder einer Gruppe",
       "channelLabel": "Kanal",
       "prompt": "Was soll getan werden?",
       "when": "Wann",
@@ -37100,7 +37146,30 @@
     "running": "Läuft",
     "fewer": "Weniger anzeigen",
     "showMore": "Mehr anzeigen",
-    "moreInHistory": "{{count}} weitere im Sitzungsverlauf"
+    "moreInHistory": "{{count}} weitere im Sitzungsverlauf",
+    "hostPending": "Warten, bis Orca diesen Host überprüft hat, dann erneut versuchen.",
+    "snooze": {
+      "until": "Zurückstellen bis",
+      "time": "Uhrzeit",
+      "pickLater": "Späteren Zeitpunkt wählen",
+      "untilTime": "Bis {{time}} zurückstellen",
+      "action": "Thread zurückstellen",
+      "menu": "Zurückstellen",
+      "pick": "Zeitpunkt wählen…",
+      "forHours_one": "{{count}} Stunde",
+      "forHours_other": "{{count}} Stunden",
+      "tomorrow": "Morgen",
+      "nextWeek": "Nächste Woche",
+      "now": "jetzt",
+      "inMinutes": "in {{minutes}} Min.",
+      "inHours": "in {{hours}} Std.",
+      "inDays": "in {{days}} T.",
+      "wake": "Thread aufwecken",
+      "woke": "Aufgeweckt",
+      "section": "Zurückgestellt",
+      "wokeFrom": "Aus Zurückstellung aufgeweckt",
+      "quarterHour": "15 Minuten"
+    }
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution „{{distro}}“ läuft nicht.",
@@ -37396,7 +37465,11 @@
       "notSent": "Orca auf {{host}} ist aktualisiert, aber deine Aufgabe wurde nicht gesendet. Prüfe die Optionen darunter und sende sie dann."
     },
     "alwaysStartNew": "Immer in einem neuen Arbeitsbereich starten?",
-    "alwaysStartLast": "Immer im letzten Arbeitsbereich starten?"
+    "alwaysStartLast": "Immer im letzten Arbeitsbereich starten?",
+    "chooseDraftHost": "Vor dem Senden einen Host für diesen Entwurf auswählen.",
+    "hostChanged": "Dieser Host hat sich geändert. Vor dem Senden erneut einen Host auswählen.",
+    "hostNeedsProject": "Projekt erforderlich",
+    "hostUnavailable": "Dieser Host ist nicht verfügbar. Einen anderen Host auswählen."
   },
   "tabMove": {
     "busy": "Dieser Tab wird noch gestartet. Versuche es gleich noch einmal.",
@@ -37404,6 +37477,9 @@
     "unsaved": "Speichere diese Datei, bevor du sie in ein anderes Fenster verschiebst.",
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
-    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden."
+    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
+    "menuItem": "In Arbeitsbereich verschieben…",
+    "title": "Tab in Arbeitsbereich verschieben",
+    "description": "Wähle einen Arbeitsbereich auf demselben Host."
   }
 }

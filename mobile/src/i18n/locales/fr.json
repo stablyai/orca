@@ -3142,7 +3142,6 @@
       "inFiles": "Dans les fichiers",
       "loadFailed": "Impossible de charger les fichiers",
       "title": "Fichiers",
-      "truncatedList": "{{worktreeLabel}} - 5 000 premiers éléments affichés",
       "newEntry": "Nouveau",
       "add": "Ajouter"
     },
@@ -3834,6 +3833,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "Prêt",
+      "unconfirmed": "Impossible de confirmer l'espace de travail"
+    },
     "loadingDrawer": {
       "downloadProgress": "Téléchargement… {{progress}}",
       "downloading": "Téléchargement",
@@ -3842,6 +3845,7 @@
     "createdSetupReview": {
       "hostUnsupported": "Approuvé. Mettez à jour Orca sur l'hôte de l'espace de travail pour exécuter le setup d'un espace de travail existant.",
       "changedAgain": "Le setup n'a pas été exécuté : le fichier orca.yaml de cet espace de travail a de nouveau changé depuis que vous l'avez examiné.",
+      "changedAfterClose": "Le setup n'a pas été exécuté : le fichier orca.yaml de cet espace de travail est différent de celui que vous avez approuvé.",
       "runFailed": "Impossible de lancer le setup."
     },
     "groupProjects_one": "Groupe · {{count}} projet",
@@ -3860,9 +3864,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hôtes configurés"
-    },
-    "hostPicker": {
-      "startOn": "Démarrer sur"
     },
     "launcher": {
       "draftLoadFailed": "Impossible de charger votre brouillon",
@@ -3892,6 +3893,8 @@
       "gitlab": "Issues et MRs GitLab",
       "branches": "Branches",
       "attachmentHostChanged": "Ces fichiers sont sur un autre ordinateur. Revenez au précédent ou retirez-les et joignez-les à nouveau.",
+      "filesStayed": "Les fichiers sont toujours sur {{name}}.",
+      "machine": "Ordinateur : {{name}}",
       "agent": "Agent et modèle : {{name}}",
       "setupAsk": "Exécuter le script de setup ?",
       "setupRun": "Exécuter",
@@ -3910,7 +3913,12 @@
       "threadNeedsNewerOrca": "Le démarrage d’un agent dans un espace de travail existant nécessite une version plus récente.",
       "botGone": "Ce bot n'est plus disponible. Choisissez qui doit s'en charger.",
       "mayHaveOpened": "Le fil s'est peut-être ouvert. Vérifiez cet espace de travail avant de réessayer.",
-      "start": "Démarrer"
+      "start": "Démarrer",
+      "noProject": "Aucun projet",
+      "noProjectNeedsNewerOrca": "Démarrer sans projet nécessite une version plus récente.",
+      "noProjectNeedsUpdate": "Mettre à jour Orca",
+      "startWithoutProject": "Démarrer sans projet",
+      "updateForNoProject": "Mettez à jour Orca sur cet ordinateur pour démarrer sans projet."
     }
   },
   "notifications": {
@@ -4510,7 +4518,7 @@
       "forkOriginalLatestOnly": "{{agent}} ne peut créer une branche qu'à partir de la dernière réponse du chat d'origine. Ouvrez ce chat et créez une branche à partir de sa dernière réponse une fois qu'elle est terminée.",
       "forkOriginalLatestOnlyNamed": "{{agent}} ne peut créer une branche qu'à partir de la dernière réponse de « {{detail}} ». Ouvrez ce chat et créez une branche à partir de sa dernière réponse une fois qu'elle est terminée.",
       "accountSwitchInProgress": "La configuration de {{agent}} est en cours de modification sur cet hôte. Réessayez une fois l'opération terminée.",
-      "agentCommandNotRunnable": "{{agent}} : la Commande dans Paramètres → Agents doit être le chemin ou le nom d'un programme qu'Orca peut trouver, sans arguments ni variables. Modifiez-la ou réinitialisez-la.",
+      "agentCommandNotRunnable": "La Commande de {{agent}} dans Paramètres → Agents doit commencer par un programme qu’Orca peut trouver. Les variables, tubes et autres syntaxes shell ne sont pas pris en charge ; utilisez le réglage Environnement pour les variables. Modifiez-la ou réinitialisez-la.",
       "agentCommandFailed": "La Commande de {{agent}} dans Paramètres → Agents n’a pas lancé {{agent}} : {{detail}}. Modifiez-la ou réinitialisez-la.",
       "antigravityAccountTypeUnsupported": "Antigravity ne prend pas en charge le type de compte sélectionné. Mettez à jour Antigravity ou modifiez le type de compte dans Paramètres.",
       "antigravityCloudProjectMissing": "Google Agent Platform nécessite un projet Google Cloud. Exécutez `gcloud config set project <id>` ou saisissez un projet dans Paramètres.",
@@ -7247,7 +7255,6 @@
       "actionFailed": "Impossible de terminer cette action sur l’hôte. Actualisez et réessayez.",
       "dispatched": "Transmise",
       "skippedPrecheck": "Ignorée · vérification préalable",
-      "skippedMissedSchedule": "Ignorée · horaire manqué",
       "skippedHostUnavailable": "Ignorée · hôte indisponible",
       "skippedSignInNeeded": "Ignorée · connexion requise",
       "unknownResult": "Résultat inconnu",
@@ -7362,6 +7369,7 @@
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
       "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
+      "mailSenderNotConfirmed": "Un nouvel e-mail correspondait à cette règle, mais Orca n'a pas pu confirmer son expéditeur à partir des vérifications de Gmail, il a donc été ignoré.",
       "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
@@ -7414,6 +7422,7 @@
       "resultsToLinear": "Une issue Linear",
       "resultsToNone": "Nulle part",
       "channelPlaceholder": "#canal ou un lien Slack",
+      "anyChannelPlaceholder": "Nom d’un canal ou d’un groupe",
       "channelLabel": "Canal",
       "linearIssuePlaceholder": "Clé d’issue (p. ex. ENG-123) ou un lien Linear",
       "linearIssueLabel": "Issue Linear",
@@ -9480,6 +9489,10 @@
       },
       "telegram": {
         "message": "À chaque message Telegram"
+      },
+      "teams": {
+        "mentioned": "Quand vous êtes mentionné dans Microsoft Teams",
+        "message": "À chaque message Microsoft Teams"
       }
     },
     "chatStartFailed": "Impossible de démarrer le chat",
@@ -10596,6 +10609,13 @@
         "groupsHeading": "Groupes de {{service}}",
         "peopleIn": "Personnes dans {{org}}",
         "noMatchWithGroups": "Aucun groupe ni aucune personne ne correspond à « {{query}} »"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "les équipes de {{name}}",
+        "notYet": "Terminez d’abord la configuration pour choisir qui peut solliciter {{name}} dans Teams.",
+        "noMatchDetail": "Seules les personnes d’une équipe que vous partagez avec {{name}} peuvent être ajoutées. Les autres reçoivent un message privé les invitant à s’adresser à vous."
       }
     }
   },

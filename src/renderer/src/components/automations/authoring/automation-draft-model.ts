@@ -1,5 +1,6 @@
 import { buildAutomationRrule } from '../../../../../shared/automations/scheduling/automation-schedule-occurrences'
 import { automationLaunchInputs } from '../../../../../shared/automations/launch/automation-launch-choices'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import type { AutomationPrecheck } from '../../../../../shared/automations/automation-definition'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -81,7 +82,11 @@ export function getAgentLabel(agentId: string): string {
 export function getDraftExtraAgentArgsError(
   draft: Pick<AutomationDraft, 'agentId' | 'extraAgentArgs' | 'surface'>
 ): string | null {
-  if (draft.surface === 'chat' || !hasExtraAgentArgs(draft.extraAgentArgs)) {
+  if (
+    draft.surface === 'chat' ||
+    !isTuiAgent(draft.agentId) ||
+    !hasExtraAgentArgs(draft.extraAgentArgs)
+  ) {
     return null
   }
   const parsed = parseExtraAgentArgs({
@@ -104,6 +109,9 @@ export function draftExtraAgentArgsNeedFreshSession(
     | 'agentArgs'
   >
 ): boolean | undefined {
+  if (!isTuiAgent(draft.agentId)) {
+    return false
+  }
   const views = automationLaunchInputs(draft.agentId, draft)
   const choices = draft.surface === 'chat' ? views.chatSessionOptions : views.sessionOptions
   const consumed =
