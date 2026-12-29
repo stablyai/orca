@@ -2496,6 +2496,16 @@
           "projects": "proyectos",
           "archive": "archivar"
         }
+      },
+      "newAgentLoader": {
+        "title": "Nuevo indicador de agente",
+        "description": "Muestra puntos en movimiento en lugar de un anillo giratorio mientras un agente trabaja.",
+        "kw": {
+          "loader": "indicador",
+          "spinner": "spinner",
+          "animation": "animación",
+          "working": "trabajando"
+        }
       }
     },
     "recoverServer": {
@@ -6222,38 +6232,10 @@
             "unreachable": "Esta terminal sigue ejecutándose en el host con una versión anterior de Orca. Reconectando…"
           },
           "linkOpenHints": {
-            "fileMac": "⌘+clic para abrir, o ⇧⌘+clic para la aplicación predeterminada",
-            "fileMacActions": "Clic para acciones, ⌘+clic para abrir, o ⇧⌘+clic para la aplicación predeterminada",
-            "fileOther": "Ctrl+clic para abrir, o Shift+Ctrl+clic para la aplicación predeterminada",
-            "fileOtherActions": "Clic para acciones, Ctrl+clic para abrir, o Shift+Ctrl+clic para la aplicación predeterminada",
-            "handleMac": "⌘+clic para cambiar de terminal",
-            "handleMacActions": "Clic para acciones o ⌘+clic para cambiar de terminal",
-            "handleOther": "Ctrl+clic para cambiar de terminal",
-            "handleOtherActions": "Clic para acciones o Ctrl+clic para cambiar de terminal",
-            "orcaFileMac": "⌘+clic para abrir en Orca",
-            "orcaFileMacActions": "Clic para acciones o ⌘+clic para abrir en Orca",
-            "orcaFileOther": "Ctrl+clic para abrir en Orca",
-            "orcaFileOtherActions": "Clic para acciones o Ctrl+clic para abrir en Orca",
-            "urlInvertOrcaMac": "⌘+clic para abrir, o ⇧⌘+clic para abrir en Orca",
-            "urlInvertOrcaMacActions": "Clic para acciones, ⌘+clic para abrir, o ⇧⌘+clic para abrir en Orca",
-            "urlInvertOrcaOther": "Ctrl+clic para abrir, o Shift+Ctrl+clic para abrir en Orca",
-            "urlInvertOrcaOtherActions": "Clic para acciones, Ctrl+clic para abrir, o Shift+Ctrl+clic para abrir en Orca",
             "urlOrcaOnlyMac": "⇧⌘+clic para abrir en Orca",
             "urlOrcaOnlyOther": "Shift+Ctrl+clic para abrir en Orca",
-            "urlSystemMac": "⌘+clic para abrir, o ⇧⌘+clic para el navegador del sistema",
-            "urlSystemMacActions": "Clic para acciones, ⌘+clic para abrir, o ⇧⌘+clic para el navegador del sistema",
             "urlSystemOnlyMac": "⇧⌘+clic para el navegador del sistema",
-            "urlSystemOnlyOther": "Shift+Ctrl+clic para el navegador del sistema",
-            "urlSystemOther": "Ctrl+clic para abrir, o Shift+Ctrl+clic para el navegador del sistema",
-            "urlSystemOtherActions": "Clic para acciones, Ctrl+clic para abrir, o Shift+Ctrl+clic para el navegador del sistema",
-            "worktreeFinderMac": "⌘+clic para cambiar de espacio de trabajo, o ⇧⌘+clic para abrir en Finder",
-            "worktreeFinderMacActions": "Clic para acciones, ⌘+clic para cambiar de espacio de trabajo, o ⇧⌘+clic para abrir en Finder",
-            "worktreeFolderOther": "Ctrl+clic para cambiar de espacio de trabajo, o Shift+Ctrl+clic para abrir carpeta",
-            "worktreeFolderOtherActions": "Clic para acciones, Ctrl+clic para cambiar de espacio de trabajo, o Shift+Ctrl+clic para abrir carpeta",
-            "worktreeMac": "⌘+clic para cambiar de espacio de trabajo",
-            "worktreeMacActions": "Clic para acciones o ⌘+clic para cambiar de espacio de trabajo",
-            "worktreeOther": "Ctrl+clic para cambiar de espacio de trabajo",
-            "worktreeOtherActions": "Clic para acciones o Ctrl+clic para cambiar de espacio de trabajo"
+            "urlSystemOnlyOther": "Shift+Ctrl+clic para el navegador del sistema"
           },
           "pasteErrors": {
             "imagePasteFailed": "Error al pegar la imagen: {{detail}}",
@@ -23872,7 +23854,9 @@
         "toggleBaselineUnknown": "Se desconoce el valor actual; usa la acción «Alternar».",
         "afterStartOnly": "Esta opción solo está disponible después de iniciar la sesión.",
         "valueRequired": "Esta opción requiere un valor.",
-        "toggleValueKnown": "Esta opción tiene un valor conocido; elige «Activado» o «Desactivado»."
+        "toggleValueKnown": "Esta opción tiene un valor conocido; elige «Activado» o «Desactivado».",
+        "unsentTerminalText": "El terminal tiene texto sin enviar que se borraría. Envíalo o bórralo y luego cambia el esfuerzo.",
+        "unreadableTerminalInput": "Cambiar el esfuerzo aquí podría borrar texto sin enviar en el terminal. Cámbialo en el terminal."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Describe el objetivo después de /goal.",
@@ -31192,7 +31176,8 @@
       "title": "Antes de que estos proyectos puedan moverse",
       "inProjects": "En {{names}}",
       "skipOne": "Omitir {{name}}",
-      "skipMany": "Omitir {{n}} proyectos"
+      "skipMany": "Omitir {{n}} proyectos",
+      "usableUntilRestart": "Puedes usar estos proyectos hasta que Orca se reinicie. Cuando termine este trabajo, vuelve a elegir Mover."
     },
     "repair": {
       "action": "Reparar",
@@ -37697,6 +37682,14 @@
     "stopUnconfirmed": "No se pudo confirmar que el agente se haya detenido. Vuelve a intentar eliminar el hilo.",
     "closeError": "No se pudo cerrar el hilo.",
     "deleteError": "No se pudo eliminar el hilo.",
+    "deleteMenu": "Eliminar hilo",
+    "deleteCountMenu": "Eliminar {{count}} hilos",
+    "deleteCount": "Eliminar {{count}} hilos",
+    "deleteCountTitle": "¿Eliminar {{count}} hilos?",
+    "deleteWorkspace": "Se cerrarán todas las pestañas, se detendrán las tareas en curso y se descartarán los mensajes sin enviar. Se conservarán las sesiones guardadas.",
+    "filesKept": "Los archivos creados aquí se conservan.",
+    "showFiles": "Mostrar archivos",
+    "filesStayOnHost": "Los archivos en {{hosts}} se conservan.",
     "doneError": "No se pudo guardar el estado del hilo.",
     "closed": "Cerrado",
     "open": "Abierto",

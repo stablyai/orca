@@ -25,6 +25,7 @@ import {
   preserveDeleteSiblingPosition
 } from './worktree-context-menu-policy'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import { threadDeleteTargets } from '../deletion/thread-workspace-delete'
 import type { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
@@ -68,6 +69,8 @@ export function useWorktreeContextMenuCommands(args: {
   showsUnread: boolean
   sleepableWorktrees: readonly Worktree[]
   subtreeSleepableWorktrees: readonly Worktree[]
+  /** Set when the menu was opened on threads without a project only. */
+  threadWorktrees: readonly Worktree[]
   updateWorktreeMeta: ReturnType<typeof useAppStore.getState>['updateWorktreeMeta']
   validParent: Worktree | null
   worktree: Worktree
@@ -262,12 +265,15 @@ export function useWorktreeContextMenuCommands(args: {
     }
     const { worktree, folderWorkspaceId } = args.openedDeleteTarget
     const restoreSidebarPosition = preserveDeleteSiblingPosition(args.scopeRef.current)
-    const intent = createWorktreeContextMenuDeleteIntent({
-      worktree,
-      batchDeleteWorktrees: args.batchDeleteWorktrees,
-      isMultiContext: args.isMultiContext,
-      ...(folderWorkspaceId ? { folderWorkspaceId } : {})
-    })
+    const intent =
+      args.threadWorktrees.length > 0
+        ? ({ kind: 'threads', targets: threadDeleteTargets(args.threadWorktrees) } as const)
+        : createWorktreeContextMenuDeleteIntent({
+            worktree,
+            batchDeleteWorktrees: args.batchDeleteWorktrees,
+            isMultiContext: args.isMultiContext,
+            ...(folderWorkspaceId ? { folderWorkspaceId } : {})
+          })
     deferWorktreeContextMenuDeleteIntent(intent, restoreSidebarPosition)
     args.setMenuOpenState(false)
   }, [args])
