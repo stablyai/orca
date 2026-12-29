@@ -21,13 +21,17 @@ type OrcadDaemonStartup =
 /** Serve without a daemon only when unsupervised; never claim terminal persistence without one. */
 export async function startOrcadDaemon(
   platform: NodeJS.Platform = process.platform,
-  desktop?: { beforeDaemonSpawn(): Promise<void>; macosLoginSessionWatch: boolean }
+  desktop?: { beforeDaemonSpawn(): Promise<void>; macosLoginSessionWatch: boolean },
+  onProgress?: (stage: string) => void
 ): Promise<OrcadDaemonStartup> {
   // Taken before the daemon launches so neither it nor its terminals pass it on.
   const supervised = takeOrcadServeSupervision()
   // Daemons must survive SSH logout; macOS GUI-session retirement would kill their terminals.
   const policy = {
     beforeDaemonSpawn: desktop?.beforeDaemonSpawn,
+    onMacDaemonProgress: desktop?.macosLoginSessionWatch
+      ? (stage: string) => onProgress?.(stage)
+      : undefined,
     macosLoginSessionWatch: desktop?.macosLoginSessionWatch ?? false,
     spawnAdmission: resolveTerminalSpawnAdmissionMode(),
     // First Windows execution of uploaded Node/conpty may exceed 10 seconds under antivirus.
@@ -55,6 +59,9 @@ export async function startOrcadDaemon(
         '[orcad] Terminals will run in-process and WILL NOT survive an orcad restart.'
     )
     return { state: 'unavailable', reason }
+  } finally {
+    // The installed spawner keeps its policy for later restarts.
+    onProgress = undefined
   }
   if (!daemonOwnsFreshPersistentPtys()) {
     const reason = 'daemon adopted in degraded mode; fresh terminals run on the local provider'

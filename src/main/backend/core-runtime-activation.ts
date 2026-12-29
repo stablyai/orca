@@ -64,7 +64,8 @@ export async function activateBackendRuntime(
     loginEnvironment,
     timed,
     registerCleanup,
-    host.helperRuntime
+    host.helperRuntime,
+    host.onProgress
   )
   // A failed profile open must release a pending cold launch before daemon cleanup waits for it.
   if (host.helperRuntime) {
@@ -213,7 +214,9 @@ export async function activateBackendRuntime(
   const chatJournal = await startOrcadAgentSessionRecordStoreOpen(profileStore)
 
   // Install the daemon provider before PTY handlers can route their first call.
-  await daemonStartup
+  await (host.helperRuntime?.macosLoginSessionWatch
+    ? timed('daemon-wait', () => daemonStartup)
+    : daemonStartup)
 
   // Runtime constructor callbacks use this index only after it is installed.
   let sessionSearch: { apply(settings: AiVaultSearchSettings): void; dispose(): void } | null = null
