@@ -1,5 +1,5 @@
 import { reenterPackagedElectron } from '../runtime/app-launch/packaged-cli-interpreter'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -14,6 +14,7 @@ import {
   readServeSupervisorBrake
 } from '../runtime/serve/supervision/serve-supervisor-brake'
 import {
+  isStockOrcaSystemdUnit,
   renderServeService,
   resolveServeServiceManager,
   type ServeServiceSpec
@@ -114,6 +115,17 @@ async function mustRun(deps: ServeServiceDeps, program: string, args: string[]):
   }
 }
 
+function readExistingUnit(unitPath: string): string | null {
+  try {
+    return readFileSync(unitPath, 'utf8')
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  }
+}
+
 /** Render and optionally install the supervised serve service for the current platform. */
 export async function installServeService(
   options: {
@@ -123,6 +135,7 @@ export async function installServeService(
     pairingAddress?: string | null
     allowPublic?: boolean
     refusePublic?: boolean
+    force?: boolean
     dryRun: boolean
   },
   deps: ServeServiceDeps = defaultDeps()
@@ -134,6 +147,15 @@ export async function installServeService(
   })
   if (options.dryRun) {
     return { installed: false, dryRun: true, ...spec }
+  }
+  if (spec.manager === 'systemd' && !options.force) {
+    const existing = readExistingUnit(spec.unitPath)
+    if (existing !== null && !isStockOrcaSystemdUnit(existing)) {
+      throw new RuntimeClientError(
+        'service_unit_customized',
+        `Refusing to overwrite customized or unmanaged systemd unit at ${spec.unitPath}. Move customizations into ${spec.unitPath}.d/override.conf so reinstalls keep them, or re-run with --force to replace it.`
+      )
+    }
   }
   mkdirSync(dirname(spec.unitPath), { recursive: true })
   writeFileSync(spec.unitPath, spec.content, { mode: 0o644 })
@@ -277,6 +299,7 @@ export const SERVE_SERVICE_HANDLERS: Record<string, CommandHandler> = {
       pairingAddress: optionalString(flags.get('pairing-address')),
       allowPublic: flags.get('allow-public') === true,
       refusePublic: flags.get('refuse-public') === true,
+      force: flags.get('force') === true,
       dryRun: flags.has('dry-run')
     }
     reenterPackagedElectron()

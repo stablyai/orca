@@ -151,12 +151,112 @@ export function systemdQuote(value: string): string {
     : escaped
 }
 
+export const ORCA_SYSTEMD_UNIT_MARKER = '# Managed by Orca (orca serve service install)'
+
+const STOCK_EXEC_VALUE_FLAGS = new Set(['--port', '--bind', '--pairing-address'])
+const STOCK_EXEC_BOOL_FLAGS = new Set(['--allow-public', '--refuse-public'])
+
+const SYSTEMD_TOKEN = /("(?:\\.|[^"\\])*"|[^\s"]+)(?=$|[ \t])/g
+
+function splitSystemdArgs(raw: string): string[] | null {
+  const tokens: string[] = []
+  let rest = raw.trim()
+  while (rest) {
+    SYSTEMD_TOKEN.lastIndex = 0
+    const match = SYSTEMD_TOKEN.exec(rest)
+    if (!match || match.index !== 0) {
+      return null
+    }
+    tokens.push(match[1])
+    rest = rest.slice(match[0].length).trimStart()
+  }
+  return tokens
+}
+
+function isStockServeExecStart(value: string): boolean {
+  const tokens = splitSystemdArgs(value)
+  if (
+    !tokens ||
+    tokens.length < 4 ||
+    tokens.slice(1, 4).join(' ') !== 'serve --supervise --no-pairing'
+  ) {
+    return false
+  }
+  for (let i = 4; i < tokens.length;) {
+    if (STOCK_EXEC_VALUE_FLAGS.has(tokens[i])) {
+      if (!tokens[i + 1]) {
+        return false
+      }
+      i += 2
+    } else if (STOCK_EXEC_BOOL_FLAGS.has(tokens[i])) {
+      i += 1
+    } else {
+      return false
+    }
+  }
+  return true
+}
+
+function isStockEnvLine(line: string, key: 'PATH' | 'ORCA_USER_DATA_PATH'): boolean {
+  const tokens = line.startsWith('Environment=') ? splitSystemdArgs(line.slice(12)) : null
+  return (
+    tokens !== null &&
+    tokens.length === 1 &&
+    (tokens[0].startsWith(`${key}=`) || tokens[0].startsWith(`"${key}=`))
+  )
+}
+
+/** True only for an unmodified unit written by `orca serve service install` (with or without marker). */
+export function isStockOrcaSystemdUnit(content: string): boolean {
+  const lines = content.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n')
+  let i = 0
+  if (lines[i] === ORCA_SYSTEMD_UNIT_MARKER) {
+    i += 1
+  }
+  const expect = (expected: string): boolean => lines[i++] === expected
+  if (
+    !expect('[Unit]') ||
+    !expect('Description=Orca server (orca serve --supervise)') ||
+    !expect('StartLimitIntervalSec=900') ||
+    !expect('StartLimitBurst=5') ||
+    !expect('') ||
+    !expect('[Service]') ||
+    !expect('Type=simple')
+  ) {
+    return false
+  }
+  const execLine = lines[i++] ?? ''
+  if (
+    !execLine.startsWith('ExecStart=') ||
+    !isStockServeExecStart(execLine.slice('ExecStart='.length))
+  ) {
+    return false
+  }
+  if (
+    !isStockEnvLine(lines[i++] ?? '', 'PATH') ||
+    !isStockEnvLine(lines[i++] ?? '', 'ORCA_USER_DATA_PATH') ||
+    !expect('Restart=on-failure') ||
+    !expect('RestartSec=10') ||
+    !expect('TimeoutStopSec=90') ||
+    !expect('KillMode=process')
+  ) {
+    return false
+  }
+  if (lines[i] === 'TasksMax=infinity') {
+    i += 1
+  }
+  return (
+    expect('') && expect('[Install]') && expect('WantedBy=default.target') && i === lines.length
+  )
+}
+
 function renderSystemdUnit(argv: string[], env: Record<string, string>): string {
   const environment = Object.entries(env)
     .map(([key, value]) => `Environment=${systemdQuote(`${key}=${value}`)}`)
     .join('\n')
   // Kill only the supervisor: it stops its server while the terminal daemon survives.
-  return `[Unit]
+  return `${ORCA_SYSTEMD_UNIT_MARKER}
+[Unit]
 Description=Orca server (orca serve --supervise)
 StartLimitIntervalSec=900
 StartLimitBurst=5

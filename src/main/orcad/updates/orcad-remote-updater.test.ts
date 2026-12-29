@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { orcadPendingActivationPath } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { UPDATER_FAILURE_COPY } from '#shared/updater/updater-failure-copy'
 import type { LiveDaemonGeneration } from '../../daemon/launch/daemon-generation-liveness'
 import {
   TerminalUpdateAdmission,
@@ -224,6 +225,40 @@ describe('version pins', () => {
     await expect(
       server.updater.install('runtime', { expectedVersion: '1.4.302' })
     ).resolves.toMatchObject({ accepted: true, targetVersion: '1.4.302' })
+  })
+
+  it.each(['not-published', 'asset-missing'] as const)(
+    'reports releaseNotReady instead of not-available when a newer tag is %s',
+    async (reason) => {
+      const server = await makeServer({
+        resolveRelease: async () => ({ available: false, reason })
+      })
+
+      server.updater.check('runtime', CHECK_PIN)
+      await vi.waitFor(() => expect(server.state()).not.toBe('checking'))
+
+      expect(server.updater.getSnapshot('runtime').status).toEqual({
+        state: 'error',
+        messageCode: 'releaseNotReady',
+        message: UPDATER_FAILURE_COPY.releaseNotReady,
+        retryable: true,
+        userInitiated: true
+      })
+    }
+  )
+
+  it('still reports not-available when an unavailable tag is not newer than the running server', async () => {
+    const server = await makeServer({
+      resolveRelease: async () => ({ available: false, reason: 'not-published' })
+    })
+
+    server.updater.check('runtime', { targetTag: 'v1.4.300' })
+    await vi.waitFor(() => expect(server.state()).not.toBe('checking'))
+
+    expect(server.updater.getSnapshot('runtime').status).toEqual({
+      state: 'not-available',
+      userInitiated: true
+    })
   })
 })
 

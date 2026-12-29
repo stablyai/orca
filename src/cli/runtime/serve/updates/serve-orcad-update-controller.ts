@@ -125,6 +125,10 @@ export function createSupervisedOrcadUpdate(
 
   const blocked = async (boot: SupervisedOrcadBootBlocked): Promise<number> => {
     log(`[serve] ${boot.diagnostic}`)
+    if (options.args.supervise !== true) {
+      outcome = 'stop'
+      return 1
+    }
     if (!boot.retry) {
       outcome = 'stop'
       return 0
@@ -292,7 +296,7 @@ export async function createSupervisedOrcadUpdateForLaunch(
   if (!base) {
     return null
   }
-  const spawnChild = shouldRedactSupervisedStdout(true)
+  const spawnChild = shouldRedactSupervisedStdout(options.args.supervise === true)
     ? redactingSpawn(spawnProcess)
     : spawnProcess
   return createSupervisedOrcadUpdate({
