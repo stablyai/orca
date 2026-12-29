@@ -13,6 +13,7 @@ import {
   isLargeWorkerMessage,
   type WorkerMessageShape
 } from './worker-message-shape'
+import { startLabMemoryProbe } from '../memory/lab-memory-probe'
 import type { WorkerThreadRole } from './worker-thread-roles'
 
 /**
@@ -132,6 +133,7 @@ function claimSlot(ledger: SharedArrayBuffer, owner: number): number | undefined
 
 /** Worker side, once at startup. Recording never blocks or fails the post itself. */
 export function installWorkerSendLedger(role: WorkerThreadRole): void {
+  startLabMemoryProbe(role)
   const port = parentPort
   const ledger = sharedLedger()
   if (isMainThread || !port || !ledger) {

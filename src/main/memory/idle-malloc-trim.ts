@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
+import { startLabMemoryProbe } from './lab-memory-probe'
 import { loadPatchedNodePtyAddon } from '../pty/process-retirement/native-process-exit-watch'
 
 const WATCH_MS = 60_000
@@ -44,6 +45,7 @@ export function createIdleTrimPolicy(): {
  * never pay for it. Electron and Bun bring their own allocators.
  */
 export function startIdleMallocTrim(): void {
+  startLabMemoryProbe('main')
   if (process.platform !== 'linux' || process.versions.electron || process.versions.bun) {
     return
   }
