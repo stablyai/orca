@@ -1,3 +1,4 @@
+import { fitMailBatch } from '../../db/messages/mail-batch-size'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
 import {
   selectUndeliveredMailOwnership,
@@ -104,13 +105,12 @@ export function selectOrchestrationPointerBatch(
     return { messages: [], heldDeliveryId: undefined }
   }
   const held = input.db.mailboxDeliveries.getOutstandingMailboxDelivery(input.mailboxHandle)
-  return {
-    messages: input.db.inbox.getUndeliveredUnreadMessages(input.mailboxHandle, input.types, {
-      ...pointerExclusions(input, held?.messageIds),
-      limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
-    }),
-    heldDeliveryId: held?.id
-  }
+  const waiting = input.db.inbox.getUndeliveredUnreadMessages(input.mailboxHandle, input.types, {
+    ...pointerExclusions(input, held?.messageIds),
+    limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
+  })
+  // A pointer tells of what one check returns; the rest gets its own.
+  return { messages: fitMailBatch(waiting), heldDeliveryId: held?.id }
 }
 
 /** A pointer batch without bodies, for a session owner to decide what it takes. */

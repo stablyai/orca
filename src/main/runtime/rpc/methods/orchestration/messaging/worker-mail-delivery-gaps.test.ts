@@ -82,6 +82,49 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     needle: string,
     subject = 'Queued mail has not reached the worker'
   ) => bouncesFor(s, subject).some((m) => m.body.includes(needle))
+  it('keeps long mail that one check cannot show unread, in every mailbox', async () => {
+    const { db, runtime, ctx } = harness.setup(false)
+    const panes: Record<string, string> = {
+      term_coord: harness.coordinatorPaneKey,
+      term_worker: 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      term_peer: 'tab_peer:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    }
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation(
+      (handle) => panes[handle] ?? null
+    )
+    const run = db.runs.createRun({
+      objective: 'long reports',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: harness.coordinatorPaneKey
+    })
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    const worker = createRootDispatch(db, task.id, 'term_worker', panes.term_worker)
+    const report = (count: number, to: string, runId?: string) => {
+      for (let sent = 1; sent <= count; sent++) {
+        const body = 'x'.repeat(10_000)
+        db.messages.insertMessage({ from: 'term_x', to, subject: `${sent}`, body, runId })
+      }
+    }
+    const read = (terminal: string) => harness.call('orchestration.check', { terminal }, ctx)
+    const more = 'More mail is waiting: run check again.'
+
+    report(3, `run:${run.id}`, run.id)
+    report(2, 'term_coord')
+    expect(await read('term_coord')).toMatchObject({ count: 2, next: more })
+    // The last report and, beside it, the first of the coordinator's own mail.
+    expect(await read('term_coord')).toMatchObject({ count: 2, next: more })
+    expect(await read('term_coord')).toMatchObject({ count: 1 })
+
+    report(3, `dispatch:${worker.id}`, run.id)
+    report(3, 'term_peer')
+    for (const terminal of ['term_worker', 'term_peer']) {
+      expect(await read(terminal)).toMatchObject({ count: 2, next: more })
+      const last = await read(terminal)
+      expect(last).toMatchObject({ count: 1 })
+      expect(last).not.toHaveProperty('next')
+    }
+  })
+
   it('refuses not-read/unreachable targets, allows relayed peer replies, and queues transient holds', async () => {
     const s = harness.setup()
     const notRead = s.db.dispatches.createDispatchContext({

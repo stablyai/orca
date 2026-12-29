@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { selectOrchestrationPointerBatch } from '../../mailbox/terminal-pointer/mailbox-pointer-eligibility'
 import { OrchestrationDb } from '../orchestration-db'
 import type { MailQueuePosition } from './message-priority-order'
 import { selectUndeliveredMailOwnership } from './undelivered-inbox-query'
@@ -11,8 +12,15 @@ function busyMailbox() {
     coordinatorPaneKey: null
   })
   const mailbox = `run:${run.id}`
-  const send = (subject: string, priority: 'normal' | 'high' | 'urgent' = 'normal') =>
-    db.messages.insertMessage({ runId: run.id, from: 'term_peer', to: mailbox, subject, priority })
+  const send = (subject: string, priority: 'normal' | 'high' | 'urgent' = 'normal', body = '') =>
+    db.messages.insertMessage({
+      runId: run.id,
+      from: 'term_peer',
+      to: mailbox,
+      subject,
+      body,
+      priority
+    })
   return { db, run, mailbox, send }
 }
 
@@ -47,6 +55,42 @@ it('hands over urgent and high mail from behind a full page of older mail, oldes
   expect(subjects(db.runDeliveries.getUnreadRunMailbox(run.id, 2))).toEqual([
     'normal 3',
     'normal 4'
+  ])
+  db.close()
+})
+
+it('hands over no more text than an agent sees of one command, and leaves the rest unread', () => {
+  const { db, run, mailbox, send } = busyMailbox()
+  const report = '报告'.repeat(1_600)
+  send('normal 1', 'normal', report)
+  send('normal 2', 'normal', report)
+  send('normal 3', 'normal', report)
+  send('urgent', 'urgent', report)
+  send('longer than a batch', 'normal', report.repeat(5))
+  send('normal 4')
+  const read = () =>
+    db.mailboxDeliveries
+      .takeMailboxDelivery({
+        runId: run.id,
+        mailboxHandle: mailbox,
+        consumerGeneration: run.consumer_generation,
+        taker: { kind: 'terminal', handle: 'term_coordinator' }
+      })
+      ?.messages.map(({ subject }) => subject)
+
+  const announced = selectOrchestrationPointerBatch({
+    db,
+    mailboxHandle: mailbox,
+    waiters: undefined,
+    reservedTypes: undefined
+  })
+  expect(announced.messages.map(({ subject }) => subject)).toEqual(['urgent', 'normal 1'])
+  expect([read(), read(), read(), read(), read()]).toEqual([
+    ['normal 1', 'urgent'],
+    ['normal 2', 'normal 3'],
+    ['longer than a batch'],
+    ['normal 4'],
+    undefined
   ])
   db.close()
 })

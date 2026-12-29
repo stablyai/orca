@@ -14,6 +14,7 @@ import { requireMailboxConsumer } from './mailbox-consumer'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './mailbox-routing-page'
 import type { OrchestrationMessageSummary } from '#shared/orchestration/mailbox/orchestration-check-output'
 import { DELIVERY_COLUMN_LIST, MESSAGE_COLUMN_LIST } from '../row-column-lists'
+import { fitMailBatch } from './mail-batch-size'
 import type { MailTaker } from './mail-taker'
 import {
   selectUnfilteredMailboxMessageIds,
@@ -95,10 +96,13 @@ function selectMailboxDelivery(
         messageIds: selectUnfilteredMailboxMessageIds(db, params, limit),
         hasMore: undefined
       }
-  const { messageIds } = selection
-  if (messageIds.length === 0) {
+  if (selection.messageIds.length === 0) {
     return undefined
   }
+  const waiting = db.mailboxDeliveries.getDeliveryMessages({
+    message_ids: JSON.stringify(selection.messageIds)
+  })
+  const messages = fitMailBatch(waiting)
   if (incompatibleOutstandingId) {
     db.db
       .prepare("UPDATE deliveries SET status = 'fenced' WHERE id = ? AND status = 'outstanding'")
@@ -116,15 +120,15 @@ function selectMailboxDelivery(
       params.runId,
       params.mailboxHandle,
       params.consumerGeneration,
-      JSON.stringify(messageIds)
+      JSON.stringify(messages.map(({ id }) => id))
     )
-  const delivery = requireDeliveryRaw(db, deliveryId)
-  const messages = db.mailboxDeliveries.getDeliveryMessages(delivery)
   return {
-    delivery: exposeDeliveryTimestamps(delivery),
+    delivery: exposeDeliveryTimestamps(requireDeliveryRaw(db, deliveryId)),
     messages,
     replayed: false,
-    ...(selection.hasMore !== undefined ? { hasMoreAudienceUnread: selection.hasMore } : {})
+    ...(selection.hasMore !== undefined
+      ? { hasMoreAudienceUnread: selection.hasMore || messages.length < waiting.length }
+      : {})
   }
 }
 
@@ -145,7 +149,7 @@ export class MailboxDeliveryStore extends OrchestrationStore {
       .get(id) as DeliveryRow | undefined
   }
 
-  getDeliveryMessages(delivery: DeliveryRow): MessageRow[] {
+  getDeliveryMessages(delivery: Pick<DeliveryRow, 'message_ids'>): MessageRow[] {
     const ids = JSON.parse(delivery.message_ids) as string[]
     if (ids.length === 0) {
       return []
