@@ -11,10 +11,10 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 export const TYPING_QUIET_MS = 3000
 export const PROMPT_CARD_WANTS_FOCUS_SELECTOR = '[data-native-chat-prompt-card-focus]'
 
-// Chat roots whose focused composer, holding unsent text, went away in the current commit.
+// Chat roots where a card takes over from a composer holding unsent text in the current commit.
 const rootsLeftMidDraft = new WeakSet<Element>()
-// Cards that took focus from such a composer, even one that stayed a while below the open card.
-const cardsFocusedPastDraft = new WeakSet<Element>()
+// Cards that took over from such a composer, wherever focus was; typing on them starts no reply.
+const cardsShownPastDraft = new WeakSet<Element>()
 // When each chat root's composer last took a text key; no wait by itself, as that message may be sent.
 const composerTypedAt = new WeakMap<Element, { at: number; inIme: boolean }>()
 // The guard survives a card remount but stops adding text after a shortcut or a cursor move.
@@ -40,6 +40,24 @@ export function releaseInterruptedDraft(root: Element | null): void {
   }
 }
 
+function markLeftMidDraft(root: Element): void {
+  rootsLeftMidDraft.add(root)
+  queueMicrotask(() => {
+    rootsLeftMidDraft.delete(root)
+    const card = root.querySelector(PROMPT_CARD_WANTS_FOCUS_SELECTOR)
+    if (card) {
+      cardsShownPastDraft.add(card)
+    }
+  })
+}
+
+/** A composer held below an open card goes away; a click may have moved focus out of it before. */
+export function noteHeldComposerLeaving(root: Element | null, draft: string): void {
+  if (root && draft.trim() !== '') {
+    markLeftMidDraft(root)
+  }
+}
+
 /** A card replacing a focused draft must not put its keys on an answer. */
 export function noteComposerLeavingWithDraft(
   active: Element | null,
@@ -56,13 +74,12 @@ export function noteComposerLeavingWithDraft(
     interruptedMessages.delete(root)
     return
   }
-  rootsLeftMidDraft.add(root)
+  markLeftMidDraft(root)
   if (last && performance.now() - last.at < TYPING_QUIET_MS) {
     // An interrupted IME may deliver the keys of a candidate as bare letters.
     interruptedMessages.set(root, { at: last.at, edit: last.inIme ? undefined : edit })
   }
   queueMicrotask(() => {
-    rootsLeftMidDraft.delete(root)
     if (
       !root.contains(document.activeElement) ||
       !document.activeElement?.matches(PROMPT_CARD_WANTS_FOCUS_SELECTOR)
@@ -72,8 +89,6 @@ export function noteComposerLeavingWithDraft(
       if (last && active === document.activeElement) {
         composerTypedAt.set(root, last)
       }
-    } else {
-      cardsFocusedPastDraft.add(document.activeElement)
     }
   })
 }
@@ -83,8 +98,8 @@ export function replacesComposerMidDraft(card: HTMLElement): boolean {
   return root !== null && rootsLeftMidDraft.has(root)
 }
 
-export function tookFocusPastDraft(card: HTMLElement): boolean {
-  return cardsFocusedPastDraft.has(card)
+export function tookOverPastDraft(card: HTMLElement): boolean {
+  return cardsShownPastDraft.has(card)
 }
 
 function interruptedText(event: KeyboardEvent): string | null {

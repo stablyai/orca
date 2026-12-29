@@ -39,7 +39,10 @@ import { NativeChatSurface, NativeChatSurfaceFindBar } from './NativeChatSurface
 import type { NativeChatStructuredViewProps } from './native-chat-view-types'
 import { useNativeChatInterruptedContinuation } from './usage/NativeChatInterruptedContinue'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
-import { useNativeChatComposerImeHold } from '@/store/native-chat/mounted-composers/native-chat-composer-ime-hold'
+import {
+  useNativeChatComposerImeHold,
+  useNativeChatHeldComposerHandoff
+} from '@/store/native-chat/mounted-composers/native-chat-composer-ime-hold'
 import { NativeChatPromptSlotNotices } from './composer/controls/NativeChatComposerNotices'
 import { NativeChatAntigravityAuthProvider } from './antigravity-auth/native-chat-antigravity-auth'
 import { useNativeChatInstallSlot } from './host-access/NativeChatInstallSlot'
@@ -159,10 +162,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)
   const subagents = useStructuredNativeChatSubagents({ ...activeProps, paneKey, controller })
   const answerable = prompt !== null && !promptsUnanswerable
-  const imeHoldsComposer = useNativeChatComposerImeHold(
-    structuredAgentSessionDraftScopeKey(props.sessionId),
-    answerable
-  )
+  const draftScopeKey = structuredAgentSessionDraftScopeKey(props.sessionId)
+  const imeHoldsComposer = useNativeChatComposerImeHold(draftScopeKey, answerable)
   const composerShown = (!answerable || imeHoldsComposer) && readFailure?.final !== true
   // An owned prompt keeps its card; otherwise a missing program leaves the composer disabled.
   const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
@@ -197,6 +198,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })
+  useNativeChatHeldComposerHandoff(surface.rootRef, draftScopeKey, imeHoldsComposer)
   const hostFind = useStructuredNativeChatHostFind(
     props.target,
     props.sessionId,

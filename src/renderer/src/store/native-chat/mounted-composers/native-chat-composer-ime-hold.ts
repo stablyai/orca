@@ -1,5 +1,8 @@
-import { useEffect, useSyncExternalStore } from 'react'
-import { TYPING_QUIET_MS } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { useEffect, useLayoutEffect, useSyncExternalStore, type RefObject } from 'react'
+import {
+  noteHeldComposerLeaving,
+  TYPING_QUIET_MS
+} from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { isNativeChatComposerComposing } from './native-chat-composer-mount'
 
@@ -60,4 +63,20 @@ export function useNativeChatComposerImeHold(scopeKey: string, cardShown: boolea
     }
   }, [held, scopeKey])
   return held
+}
+
+/** When the hold ends over an unsent message, the card must not put focus on an answer. */
+export function useNativeChatHeldComposerHandoff(
+  rootRef: RefObject<HTMLElement | null>,
+  scopeKey: string,
+  held: boolean
+): void {
+  useLayoutEffect(() => {
+    if (!held) {
+      return
+    }
+    const root = rootRef.current
+    // Layout cleanup runs before the card's focus effect in the same commit.
+    return () => noteHeldComposerLeaving(root, readNativeChatComposerDraft(scopeKey).text)
+  }, [held, rootRef, scopeKey])
 }

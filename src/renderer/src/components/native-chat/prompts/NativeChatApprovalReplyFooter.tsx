@@ -12,7 +12,7 @@ import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-decline'
 import {
   replacesComposerMidDraft,
-  tookFocusPastDraft
+  tookOverPastDraft
 } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 
@@ -45,7 +45,7 @@ export function NativeChatApprovalReplyFooter({
       const { target } = event
       const modified = event.ctrlKey || event.metaKey || event.altKey || event.isComposing
       const inField = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement
-      if (/^\S$/.test(event.key) && !modified && !inField && !tookFocusPastDraft(card)) {
+      if (/^\S$/.test(event.key) && !modified && !inField && !tookOverPastDraft(card)) {
         focusAtEnd(inputRef.current)
       }
     }
