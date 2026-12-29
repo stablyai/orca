@@ -28,6 +28,10 @@ import {
   botKey,
   claims,
   foldedGroups,
+  foldedFolders,
+  mainWindow,
+  publishDeparture,
+  seedFoldedSiblings,
   workspaces,
   deferSaves,
   notifyHandoff,
@@ -55,57 +59,10 @@ afterEach(() => {
   useAppStore.setState({ collapsedGroups: new Set(), botChatFolds: {} })
 })
 
-const foldedFolders: FolderLayout = {
-  folders: [
-    {
-      id: 'source',
-      name: 'Source',
-      icon: 'Layers',
-      keys: [botKey, 'runtime:other/reviewer'],
-      folded: true
-    },
-    { id: 'destination', name: 'Destination', icon: 'Layers', keys: [], folded: true }
-  ],
-  loose: []
-}
 const moved = moveToFolder(foldedFolders, [botKey], { folder: 'destination' })
 const missingSource: FolderLayout = {
   ...foldedFolders,
   folders: foldedFolders.folders.filter(({ id }) => id !== 'source')
-}
-
-function mainWindow(folded: boolean, mirror: 'current' | 'delayed' | 'failed' = 'current') {
-  const folder = { ...foldedFolders.folders[0]!, folded }
-  localStorage.setItem(
-    BOT_FOLDER_KEY,
-    JSON.stringify({ folders: [folder, foldedFolders.folders[1]], loose: [] })
-  )
-  let persisted = folded ? foldedGroups : ['bot-folder:destination']
-  vi.stubGlobal('api', {
-    ownership: { windowKey: 'main', windowKind: 'main' },
-    ui: {
-      set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) => {
-        if (mirror === 'failed') {
-          throw new Error('mirror unavailable')
-        }
-        if (mirror === 'current' && botSidebarFolders) {
-          persisted = botFolderHandoffKeys(botSidebarFolders)
-        }
-      }
-    }
-  })
-  let transfer = 0
-  const handoff = (): WindowFolds => {
-    const botFolderHandoffId = `transfer-${++transfer}`
-    snapshotBotFolderHandoff(botFolderHandoffId)
-    return {
-      collapsedGroups: persisted,
-      botChatFolds: {},
-      departedWorkspaces: workspaces,
-      botFolderHandoffId
-    }
-  }
-  return { folder, handoff, api: window.api }
 }
 
 it.each(['new', 'empty'] as const)(
@@ -305,11 +262,6 @@ it('rolls back two folders independently when a pop-out forwards one departure i
   expect(withdraw('source')).toEqual(['bot-folder:destination', 'bot-folder:source'])
 })
 
-function publishDeparture(move: WindowFolds): void {
-  const { botFolderHandoffId: id, pendingBotFolderFolds: pending } = move
-  snapshotBotFolderHandoff(id, new Set(['source']), workspaces, pending)
-}
-
 it('keeps a failed departure rolled back when a later click saves the same fold', async () => {
   const { folder, api } = mainWindow(false)
   const finish = deferSaves()
@@ -407,10 +359,21 @@ it.each([
   }
 )
 
-it.each([{ arrival: true }, { blocked: true }, { saves: 31 }, { saves: 32 }, { saves: 65 }])(
+it.each([
+  { arrival: true },
+  { blocked: true },
+  { saves: 31 },
+  { saves: 32 },
+  { saves: 65 },
+  { saves: 31, locate: true },
+  { saves: 65, locate: true }
+])(
   'keeps the original fold through a reveal and click %j',
-  async ({ arrival, blocked, saves = 0 }) => {
+  async ({ arrival, blocked, saves = 0, locate }) => {
     const { api } = mainWindow(!arrival)
+    if (locate) {
+      seedFoldedSiblings(saves)
+    }
     const finish = deferSaves()
     const reveal = () => unfoldBotFolder('runtime:other/reviewer', () => true)
     if (blocked) {
@@ -428,7 +391,11 @@ it.each([{ arrival: true }, { blocked: true }, { saves: 31 }, { saves: 32 }, { s
     await finish()
     expect(readBotFolders()[0]?.folded).toBe(false)
     for (let i = 0; i < saves; i++) {
-      toggleBotFolder(readBotFolders()[1]!)
+      if (locate) {
+        unfoldBotFolder(`local/sibling-${i}`, () => true)
+      } else {
+        toggleBotFolder(readBotFolders()[1]!)
+      }
       await finish()
     }
     toggleBotFolder(readBotFolders()[0]!)
@@ -443,6 +410,22 @@ it.each([{ arrival: true }, { blocked: true }, { saves: 31 }, { saves: 32 }, { s
     expect(receivingBotFolderOrigins()).toEqual([])
   }
 )
+
+it('keeps an unrelated earlier reveal from displacing the first click after a move', async () => {
+  const { folder } = mainWindow(true)
+  seedFoldedSiblings(1)
+  const finish = deferSaves()
+  unfoldBotFolder('local/sibling-0', () => true)
+  await finish()
+  const moving = captureMove(true)
+  toggleBotFolder(folder)
+  await finish()
+  for (let i = 0; i < 31; i++) {
+    toggleBotFolder(readBotFolders()[1]!)
+    await finish()
+  }
+  expect(arrive(moving, 'empty')).toBe(true)
+})
 
 it('keeps the departure fold when two other saves reach the recipient before main processes the move', async () => {
   const { folder } = mainWindow(false)

@@ -3,11 +3,16 @@ import { expect, vi } from 'vitest'
 import { applyOwnershipSnapshot } from '@/app-shell/window-ownership/arriving-folds'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
-import { botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
+import {
+  botFolderFoldKey,
+  botFolderHandoffKeys,
+  type BotFolderMirror
+} from '#shared/bots/folders/bot-folder-mirror'
 import { workspaceIdentityOf, type WindowFolds } from '#shared/window-ownership/window-claims'
+import type { FolderLayout } from './bot-sidebar-folders'
 import { readBotFolderEntryFolded } from './bot-folder-storage'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { receivingBotFolderOrigins } from './bot-folder-handoff'
+import { receivingBotFolderOrigins, snapshotBotFolderHandoff } from './bot-folder-handoff'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 
 export function deferSaves(onRequest?: () => void) {
@@ -118,4 +123,71 @@ export function captureMove(saved: boolean, pending?: boolean): WindowFolds {
     savedBotFolderFolds: pending === undefined ? undefined : [['source', saved]],
     pendingBotFolderFolds: pending === undefined ? [] : [['source', pending]]
   }
+}
+
+export const foldedFolders: FolderLayout = {
+  folders: [
+    {
+      id: 'source',
+      name: 'Source',
+      icon: 'Layers',
+      keys: [botKey, 'runtime:other/reviewer'],
+      folded: true
+    },
+    { id: 'destination', name: 'Destination', icon: 'Layers', keys: [], folded: true }
+  ],
+  loose: []
+}
+
+export function mainWindow(folded: boolean, mirror: 'current' | 'delayed' | 'failed' = 'current') {
+  const folder = { ...foldedFolders.folders[0]!, folded }
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({ folders: [folder, foldedFolders.folders[1]], loose: [] })
+  )
+  let persisted = folded ? foldedGroups : ['bot-folder:destination']
+  vi.stubGlobal('api', {
+    ownership: { windowKey: 'main', windowKind: 'main' },
+    ui: {
+      set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) => {
+        if (mirror === 'failed') {
+          throw new Error('mirror unavailable')
+        }
+        if (mirror === 'current' && botSidebarFolders) {
+          persisted = botFolderHandoffKeys(botSidebarFolders)
+        }
+      }
+    }
+  })
+  let transfer = 0
+  const handoff = (): WindowFolds => {
+    const botFolderHandoffId = `transfer-${++transfer}`
+    snapshotBotFolderHandoff(botFolderHandoffId)
+    return {
+      collapsedGroups: persisted,
+      botChatFolds: {},
+      departedWorkspaces: workspaces,
+      botFolderHandoffId
+    }
+  }
+  return { folder, handoff, api: window.api }
+}
+
+export function seedFoldedSiblings(count: number): void {
+  const siblings = Array.from({ length: count }, (_, i) => ({
+    id: `sibling-${i}`,
+    name: `Sibling ${i}`,
+    icon: 'Layers',
+    keys: [`local/sibling-${i}`],
+    folded: true
+  }))
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({ folders: [...foldedFolders.folders, ...siblings], loose: [] })
+  )
+}
+
+export function publishDeparture(move: WindowFolds): void {
+  const { botFolderHandoffId: id, pendingBotFolderFolds: pending } = move
+  snapshotBotFolderHandoff(id, new Set(['source']), workspaces, pending)
 }

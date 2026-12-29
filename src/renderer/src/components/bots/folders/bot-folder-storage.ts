@@ -223,8 +223,7 @@ export function saveFolders(
     if (edited === before) {
       return false
     }
-    const committedAt = performance.timeOrigin + performance.now()
-    const next = withFoldHistory(raw, before, edited, foldedAt, committedAt)
+    const next = withFoldHistory(raw, before, edited, foldedAt)
     if (next.folders.length || next.loose.length) {
       localStorage.setItem(key, JSON.stringify(next))
     } else {
@@ -232,7 +231,7 @@ export function saveFolders(
     }
     onWrite?.()
     if (foldedAt === undefined && next.recentFolds?.length) {
-      retainBotFolderFolds({ folders: next.folders, history: next.recentFolds, committedAt })
+      retainBotFolderFolds({ folders: next.folders, history: next.recentFolds })
     }
     notifyBotFolders(raw)
     return true
