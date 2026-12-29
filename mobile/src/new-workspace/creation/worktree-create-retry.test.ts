@@ -130,6 +130,38 @@ describe('createWorktreeWithNameRetry', () => {
     ])
   })
 
+  it('gives the next name its own mutation id when the host refuses a taken name', async () => {
+    const sent: unknown[] = []
+    let minted = 0
+    const client: RpcClient = {
+      ...createFakeRpcClient(),
+      sendRequest: async (_method, params) => {
+        sent.push(params)
+        return sent.length === 1
+          ? {
+              id: 'rpc-1',
+              ok: false,
+              error: { code: 'runtime_error', message: 'Branch "feature" already exists locally.' }
+            }
+          : { id: 'rpc-2', ok: true, result: { worktree: { id: 'repo-1::/feature-2' } } }
+      }
+    }
+
+    const result = await createWorktreeWithNameRetry({
+      client,
+      baseName: 'feature',
+      buildParams: (name) => ({ repo: 'id:repo-1', name }),
+      worktreeCreateIdempotency: { dedupeTtlMs: 60_000, replayOnly: true },
+      mintMutationId: () => `mutation-${(minted += 1)}`
+    })
+
+    expect(sent).toEqual([
+      { repo: 'id:repo-1', name: 'feature', clientMutationId: 'mutation-1' },
+      { repo: 'id:repo-1', name: 'feature-2', clientMutationId: 'mutation-2' }
+    ])
+    expect(result).toEqual({ worktreeId: 'repo-1::/feature-2', name: 'feature-2' })
+  })
+
   it('anchors the windowed replay deadline on firstSentAt rather than unrelated lastInboundAt', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(100_000)
