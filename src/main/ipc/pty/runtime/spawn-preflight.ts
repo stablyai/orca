@@ -184,11 +184,8 @@ export async function prepareRuntimePtySpawn(
   if (hostEnv.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount === true) {
     markRuntimeWindowsFallbackSpawn(ctx)
   }
+  ctx.codexResumeLaunch = hostEnv.codexResumeLaunch
   ctx.agentResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
-  const { codexResumeHome, providerSession } = hostEnv.codexResumeLaunch
-  if (codexResumeHome?.transcriptPath && providerSession) {
-    args.resumeProviderSession = providerSession
-  }
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {
     args.launchConfig = {
       ...args.launchConfig,
