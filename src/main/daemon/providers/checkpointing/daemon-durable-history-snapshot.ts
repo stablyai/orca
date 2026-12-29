@@ -254,8 +254,11 @@ export function rebaseOnOlderRows(
   if (head.rowCount === 0) {
     return live
   }
-  // Scroll older rows off-screen, then leave a blank, homed screen for live replay.
-  const prefix = `${head.ansi}${OLDER_ROWS_SEAM}${'\r\n'.repeat(live.rows)}\x1b[H`
+  // ECH clears the overlap without clearing its soft-wrap flag.
+  const clearForLive = head.continuesWrappedLine
+    ? `\r\x1b[${live.cols}X`
+    : `${'\r\n'.repeat(live.rows)}\x1b[H`
+  const prefix = `${head.ansi}${OLDER_ROWS_SEAM}${clearForLive}`
   const scrollbackLines = live.scrollbackLines + head.rowCount
   if (live.modes.alternateScreen) {
     // Alternate-screen links are unaffected by older normal-buffer rows.
