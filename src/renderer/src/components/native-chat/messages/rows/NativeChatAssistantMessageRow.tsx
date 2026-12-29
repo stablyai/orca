@@ -15,6 +15,7 @@ import type { deriveNativeChatRowContent } from '../../../../../../shared/native
 import type { MessageRowProps } from './NativeChatMessageRow'
 import { withLegacyNativeChatIdeasAsList } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatPacedMarkdown } from '../../markdown/NativeChatPacedMarkdown'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatToolRun } from '../../tools/runs/NativeChatToolRun'
 import {
@@ -123,6 +124,7 @@ export function NativeChatAssistantMessageRow({
       />
       {shownWords ? (
         <NativeChatPacedMarkdown
+          tableActions={message.role === 'assistant' && !isWebClientLocation()}
           rowKey={message.id}
           data-native-chat-find-entry={isSystem ? undefined : message.id}
           savedRevision={message.journalRevision}
