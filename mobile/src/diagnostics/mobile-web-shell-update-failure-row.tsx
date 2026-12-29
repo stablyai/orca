@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
 import type { MobileWebShellUpdateFailure } from '../mobile-web-shell/update-recovery/mobile-web-shell-update-failure'
 import { processGenerationStore } from '../mobile-web-shell/generations/process-generation-store'
@@ -6,6 +6,7 @@ import { useShownRead } from '../account/computers/use-account-computers'
 import { loadHosts } from '../host-catalog/host-store'
 import { formatUpdateFailure } from './mobile-web-shell-update-failure-copy'
 import { troubleshootScreenStylesSheet } from './troubleshoot-screen-styles'
+import { recomputeOn } from '../hooks/recompute-on'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ListGroup, SectionHeader } from '../components/list/ListGroup'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -52,7 +53,13 @@ export function MobileWebShellUpdateFailureRow() {
     }
   }, [])
 
-  const lines = read && hosts ? updateFailureLines(read.failures, hosts, read.at) : []
+  const lines = useMemo(
+    () =>
+      recomputeOn([t], () =>
+        read && hosts ? updateFailureLines(read.failures, hosts, read.at) : []
+      ),
+    [read, hosts, t]
+  )
   if (lines.length === 0) {
     return null
   }
