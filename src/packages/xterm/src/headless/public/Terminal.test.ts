@@ -455,6 +455,58 @@ describe('Headless API Tests', function (): void {
       strictEqual(term.buffer.active.cursorX, 7);
     });
 
+    it('keeps ConPTY history above a repaint from the top of the screen', async () => {
+      term = new Terminal({ rows: 6, cols: 5, windowsPty: { backend: 'conpty', buildNumber: 26100 }, allowProposedApi: true });
+      await writeSync('l1\r\nl2\r\nl3\r\nl4\r\n' + 'XXXXXXX\r'.repeat(3) + 'end\r');
+      term.resize(12, 6);
+      await writeSync('\x1b[Hl3\r\nl4');
+      strictEqual(term.buffer.active.baseY, 2);
+      ['l1', 'l2', 'l3', 'l4'].forEach((text, i) => lineEquals(i, text));
+    });
+
+    it('retains the middle of a ConPTY progress line when earlier lines wrap', async () => {
+      term = new Terminal({ rows: 6, cols: 10, windowsPty: { backend: 'conpty', buildNumber: 26100 }, allowProposedApi: true });
+      await writeSync('line-one1\r\nline-two2\r\nline-thr3\r\nABCDEFGHIJKLMNOPQRS\r');
+      const b = term.buffer.active;
+      for (const [cols, base] of [[12, 0], [8, 3], [12, 1], [8, 3], [12, 1]]) {
+        term.resize(cols, 6);
+        const expected = cols === 8
+          ? ['line-one', '1', 'line-two', '2', 'line-thr', '3', 'ABCDEFGH', 'IJKLMNOP', 'QRS']
+          : ['line-one1', 'line-two2', 'line-thr3', 'ABCDEFGHIJKL', 'MNOPQRS', ''];
+        if (base === 1) {
+          expected.push('');
+        }
+        deepStrictEqual(Array.from({ length: b.length }, (_, i) => b.getLine(i)!.translateToString(true)), expected);
+        deepStrictEqual([b.baseY, b.viewportY, b.cursorY, b.cursorX], cols === 8 ? [3, 3, 4, 2] : [base, base, 3 - base, 10]);
+      }
+    });
+
+    it('uses the blank row below ConPTY output before scrolling on repeated resizes', async () => {
+      term = new Terminal({ rows: 6, cols: 110, windowsPty: { backend: 'conpty', buildNumber: 26100 }, allowProposedApi: true });
+      const progress = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.repeat(6);
+      await writeSync('line-one1\r\nline-two2\r\nline-thr3\r\n' + progress + '\r');
+      const b = term.buffer.active;
+      for (const cols of [45, 60, 45, 60]) {
+        term.resize(cols, 6);
+        const lines = Array.from({ length: b.length }, (_, i) => b.getLine(i)!.translateToString(true));
+        strictEqual(lines.join(''), 'line-one1line-two2line-thr3' + progress);
+        deepStrictEqual([b.length, b.baseY, b.viewportY, b.cursorY, b.cursorX], cols === 45 ? [7, 1, 1, 4, 20] : [7, 1, 1, 3, 50]);
+      }
+    });
+
+    it('keeps ConPTY progress on screen when every width fits', async () => {
+      term = new Terminal({ rows: 6, cols: 45, windowsPty: { backend: 'conpty', buildNumber: 26100 }, allowProposedApi: true });
+      const progress = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.repeat(6);
+      await writeSync('first\r\nsecond\r\n' + progress + '\r');
+      const b = term.buffer.active;
+      for (const cols of [110, 45, 60, 45, 60]) {
+        term.resize(cols, 6);
+        const lines = Array.from({ length: b.length }, (_, i) => b.getLine(i)!.translateToString(true));
+        strictEqual(lines.join(''), 'firstsecond' + progress);
+        deepStrictEqual([b.length, b.baseY, b.viewportY], [6, 0, 0]);
+      }
+    });
+
     it('cursorX, cursorY', async () => {
       term = new Terminal({ rows: 5, cols: 5, allowProposedApi: true });
       strictEqual(term.buffer.active.cursorX, 0);
