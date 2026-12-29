@@ -50,7 +50,8 @@ export function filesystemPathToFileUri(filePath: string): string {
       new URL(authorityUri)
       return authorityUri
     } catch {
-      return `file:////${encodeURIComponent(host)}/${encodedPath}`
+      // Chromium on Windows reads file:////host as an authority; an encoded slash stays a path.
+      return `file:///%2F${encodeURIComponent(host)}/${encodedPath}`
     }
   }
 
@@ -59,7 +60,7 @@ export function filesystemPathToFileUri(filePath: string): string {
   return normalizedPath.startsWith('/') ? `file://${encodedPath}` : `file:///${encodedPath}`
 }
 
-const PATH_FORM_UNC_URI = /^file:\/{4}([^/]+)(\/.*)$/
+const PATH_FORM_UNC_URI = /^file:\/{3}%2F([^/]+)(\/.*)$/
 const UNC_HOST_PLACEHOLDER = 'unc-host.invalid'
 
 /** Resolves an href against the document at `filePath`; throws like `new URL` when it cannot. */
@@ -73,7 +74,7 @@ export function resolveHrefFromFilesystemPath(href: string, filePath: string): U
   const [, host, path] = uncMatch
   const resolved = new URL(href, `file://${UNC_HOST_PLACEHOLDER}${path}`)
   return resolved.hostname === UNC_HOST_PLACEHOLDER
-    ? new URL(`file:////${host}${resolved.pathname}${resolved.search}${resolved.hash}`)
+    ? new URL(`file:///%2F${host}${resolved.pathname}${resolved.search}${resolved.hash}`)
     : resolved
 }
 

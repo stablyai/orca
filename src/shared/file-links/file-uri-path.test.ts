@@ -8,7 +8,8 @@ import {
 it('keeps WebDAV @SSL UNC hosts valid in file URIs', () => {
   const uri = filesystemPathToFileUri(String.raw`\\fileserver@SSL\share\docs\readme.md`)
 
-  expect(() => new URL(uri)).not.toThrow()
+  // Exact form: only Chromium on Windows rejects file:////host.
+  expect(uri).toBe('file:///%2Ffileserver%40SSL/share/docs/readme.md')
   expect(fileUriToFilesystemPath(new URL(uri))).toBe('//fileserver@SSL/share/docs/readme.md')
 })
 
