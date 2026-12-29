@@ -39,8 +39,7 @@ import { withFollowedOwnerEffort } from './launch/recorded-worker-launch-options
 import {
   effortWithoutModel,
   startsWorkerProcess,
-  withWorkerEffortInRange,
-  workerStartEffortRange
+  workerLaunchInRange
 } from './launch/worker-effort-range'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
@@ -127,23 +126,17 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     resolvedLaunch
   })
   let { mode } = preflight
-  // An inherited effort dropped above is no longer the owner's to keep outside the range.
-  const asked = { ...params, effort: preflight.launch.receipt.requested.effort ?? undefined }
-  const range = startsProcess ? workerStartEffortRange(runtime, asked, callerSession) : undefined
-  const ranged =
-    range && agent
-      ? await withWorkerEffortInRange({
-          runtime,
-          agent,
-          surface: mode.mode,
-          range,
-          reopens: followUp?.reopensTerminal,
-          launch: preflight.launch,
-          effortWithoutModel: alone,
-          ownerEffort: params.ownerEffort,
-          inherited: params.inheritedLaunchPreferences
-        })
-      : { launch: preflight.launch }
+  const ranged = await workerLaunchInRange({
+    runtime,
+    params,
+    startsProcess,
+    caller: callerSession,
+    agent,
+    surface: mode.mode,
+    reopens: followUp?.reopensTerminal,
+    launch: preflight.launch,
+    effortWithoutModel: alone
+  })
   const launchWarning = joinWorkerStartWarnings(preflight.warning, ranged.warning)
   if (followUp?.retainedChat) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()

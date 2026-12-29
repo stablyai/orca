@@ -28,7 +28,9 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../../../agent-session/runtime-bots-part'
+import type { RuntimeHostPart } from '../../../../../../construction/runtime-host-part'
+import type { StructuredChatHostPart } from '../../../../../../session-tabs/chat/structured-chat-host-part'
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import {
@@ -39,14 +41,33 @@ import type { WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { preflightWorkerLaunchMode } from './worker-agent-host-preflight'
 
+type BotsRuntime = { parts: { bots: Pick<RuntimeBotsPart, 'records'> } }
+type CatalogRuntime = {
+  parts: { chatHost: Pick<StructuredChatHostPart, 'structuredAgentModelCatalog'> }
+}
 type Surface = 'structured' | 'terminal'
 type WorkerLaunch = Awaited<ReturnType<typeof preflightWorkerLaunchMode>>['launch']
+type RangedStart = {
+  runtime: CatalogRuntime & { parts: { host: Pick<RuntimeHostPart, 'requireStore'> } }
+  agent: TuiAgent
+  surface: Surface
+  range: BotAgentEffortRange
+  /** Reopens a terminal, whatever `surface` says. */
+  reopens?: boolean
+  launch: WorkerLaunch
+  /** Not in `launch`, which was checked without it. */
+  effortWithoutModel?: string
+  /** `effortWithoutModel` is the owner's: started as named, or refused before anything is created. */
+  ownerEffort?: true
+  /** From a retry or follow-up, which drops what it can't keep instead of refusing. */
+  inherited?: boolean
+}
 type OfferedEfforts = { levels: readonly string[]; standard?: string }
 
 /** The range this start is under: its own bot's, or the one a paired Orca sent for its bot. An effort
  *  the owner named is under none. */
 export function workerStartEffortRange(
-  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  runtime: BotsRuntime,
   params: Pick<WorkerStartInput, 'agentEffortRange' | 'effort' | 'ownerEffort'>,
   caller: OrchestrationEntryCaller | undefined
 ): BotAgentEffortRange | undefined {
@@ -55,12 +76,12 @@ export function workerStartEffortRange(
   }
   return caller?.kind === 'peer'
     ? params.agentEffortRange
-    : botOfHome(runtime.bots, sessionCallerOf(caller))?.agentEffortRange
+    : botOfHome(runtime.parts.bots.records, sessionCallerOf(caller))?.agentEffortRange
 }
 
 /** An effort named without `--model`, which only a start under a range takes: Settings keeps the model. */
 export function effortWithoutModel(
-  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  runtime: BotsRuntime,
   {
     model,
     effort,
@@ -82,28 +103,46 @@ export function startsWorkerProcess(
   return !params.terminal && !followUp?.retainedChat && !reopensChat
 }
 
-/** `launch` at an effort in `range`. A model that offers none launches as it would without a range. */
-export async function withWorkerEffortInRange(args: {
-  runtime: Pick<OrcaRuntimeService, 'requireStore' | 'structuredAgentModelCatalog'>
-  agent: TuiAgent
-  surface: Surface
-  range: BotAgentEffortRange
-  /** Reopens a terminal, whatever `surface` says. */
-  reopens?: boolean
-  launch: WorkerLaunch
-  /** Not in `launch`, which was checked without it. */
-  effortWithoutModel?: string
-  /** `effortWithoutModel` is the owner's: started as named, or refused before anything is created. */
-  ownerEffort?: true
-  /** From a retry or follow-up, which drops what it can't keep instead of refusing. */
-  inherited?: boolean
+/** A start's launch, kept in the range the start is under, if any. */
+export async function workerLaunchInRange({
+  params,
+  startsProcess,
+  caller,
+  launch,
+  agent,
+  ...start
+}: Omit<RangedStart, 'agent' | 'range' | 'ownerEffort' | 'inherited'> & {
+  runtime: BotsRuntime
+  agent: TuiAgent | undefined
+  params: WorkerStartInput
+  startsProcess: boolean
+  caller: OrchestrationEntryCaller | undefined
 }): Promise<{ launch: WorkerLaunch; warning?: string }> {
+  // An inherited effort dropped by now is no longer the owner's to keep outside the range.
+  const asked = { ...params, effort: launch.receipt.requested.effort ?? undefined }
+  const range = startsProcess ? workerStartEffortRange(start.runtime, asked, caller) : undefined
+  return range && agent
+    ? withWorkerEffortInRange({
+        ...start,
+        agent,
+        range,
+        launch,
+        ownerEffort: params.ownerEffort,
+        inherited: params.inheritedLaunchPreferences
+      })
+    : { launch }
+}
+
+/** `launch` at an effort in `range`. A model that offers none launches as it would without a range. */
+async function withWorkerEffortInRange(
+  args: RangedStart
+): Promise<{ launch: WorkerLaunch; warning?: string }> {
   const { agent, range, effortWithoutModel: alone } = args
   const surface = args.reopens ? 'terminal' : args.surface
   const launch = alone ? withRequestedEffort(args.launch, alone) : args.launch
   const { listedEfforts: admitted, ...named } = launch.preferences ?? {}
   const asked = alone ? { ...named, effort: alone } : named
-  const settings = args.runtime.requireStore().getSettings()
+  const settings = args.runtime.parts.host.requireStore().getSettings()
   // What this worker would run without a range: the start's own choice over Settings > Agents.
   const seed = asked.model
     ? structuredLaunchModelSeedOptions(settings, agent, { ...asked, model: asked.model })
@@ -177,7 +216,7 @@ export function withEffortForOlderServer<
     | 'inheritedLaunchPreferences'
   >
 >(
-  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  runtime: BotsRuntime,
   params: T,
   caller: OrchestrationEntryCaller | undefined,
   serverName: string,
@@ -247,7 +286,7 @@ const movedEffortWarning = (asked: string, effort: string, range: BotAgentEffort
     : `Effort ${asked} is not in this bot's effort range (${describeEffortRange(range)}), so the worker started at ${effort}.`
 
 async function offeredEfforts(
-  runtime: Pick<OrcaRuntimeService, 'structuredAgentModelCatalog'>,
+  runtime: CatalogRuntime,
   agent: TuiAgent,
   surface: Surface,
   model: string | undefined,
@@ -283,13 +322,9 @@ async function offeredEfforts(
 }
 
 /** Only a listing already on disk: a start never waits for one. */
-async function savedModelRow(
-  runtime: Pick<OrcaRuntimeService, 'structuredAgentModelCatalog'>,
-  agent: TuiAgent,
-  model: string | undefined
-) {
+async function savedModelRow(runtime: CatalogRuntime, agent: TuiAgent, model: string | undefined) {
   try {
-    const catalog = await runtime.structuredAgentModelCatalog()
+    const catalog = await runtime.parts.chatHost.structuredAgentModelCatalog()
     const listing = await catalog?.read({ agent, progress: false, savedOnly: true })
     return listing && listing.origin !== 'unknown'
       ? listing.models.find((row) => (model ? row.id === model : row.isDefault))
