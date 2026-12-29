@@ -44,7 +44,7 @@ import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
-import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
+import { includeUnwatchedWslHost } from '../wsl/host-lifecycle/wsl-host-service-instance'
 
 function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
   const activation = state.desktopActivationGate
@@ -147,18 +147,7 @@ function startThemeAndSpeech(store: Store, fallbackMs: number): void {
 function getMaintenanceActiveWorktreeIds(): readonly (string | undefined)[] {
   const awake = state.agentAwakeService
   const active = [...(awake?.getMaintenanceActiveWorktreeIds() ?? [])]
-  // When keep-awake is Off/On on Windows, the WSL watcher is stopped; treat a ready WSL host as active so idle-only maintenance never races unobserved WSL agents on shared drives.
-  if (
-    process.platform === 'win32' &&
-    awake?.getStatus().mode !== 'auto' &&
-    (getWslHostService()
-      ?.getStatuses()
-      .some((host) => host.state === 'ready') ??
-      false)
-  ) {
-    active.push(undefined)
-  }
-  return active
+  return includeUnwatchedWslHost(active, awake?.getStatus().mode === 'auto')
 }
 
 function desktopCoreNative(store: Store): DesktopCoreNative {

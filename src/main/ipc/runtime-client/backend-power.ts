@@ -1,0 +1,132 @@
+import { app, powerMonitor } from 'electron'
+import {
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
+  BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
+  BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL
+} from '#shared/backend/backend-control-lane'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import type { BackendSupervisor } from '../../backend-desktop/backend-supervisor'
+import {
+  readDesktopAwayState,
+  RECOVERY_WINDOW_MS,
+  SAMPLE_INTERVAL_MS
+} from '../../notifications/desktop-away-state'
+import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import { createBackendBackgroundRunHold } from '../../power/backend-background-run-hold'
+import { holdDesktopForBackgroundRun } from '../../power/desktop-background-run-hold'
+import { isKeepAwakeBlockedByTeam } from '../../power/keep-awake-team-policy'
+import { readsHot } from '../../power/pr-refresh-ease-monitor'
+import {
+  getSystemPowerState,
+  subscribeSystemPowerLifecycle
+} from '../../power/system-power-lifecycle'
+
+export const backgroundRunAwake = createBackendBackgroundRunHold(holdDesktopForBackgroundRun)
+
+export function forwardSystemPowerSignalsToBackend(
+  backend: Pick<
+    BackendSupervisor,
+    'callRuntimeControl' | 'getConnectionState' | 'onConnectionStateChanged'
+  >,
+  isQuitting: () => boolean
+): () => void {
+  let connected = false
+  let lockedAt: number | undefined
+  let last: unknown[] | undefined
+  const notify = (channel: string, args: unknown[] = []): void => {
+    if (!connected || isQuitting()) {
+      return
+    }
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
+        channel,
+        senderId: 0,
+        args
+      })
+      .catch(() => {
+        if (last === args) {
+          last = undefined
+        }
+      })
+  }
+  const sample = (): void => {
+    if (!connected || isQuitting()) {
+      return
+    }
+    const away = readDesktopAwayState(powerMonitor)
+    const recent = readDesktopAwayState(powerMonitor, RECOVERY_WINDOW_MS / 1000)
+    if (
+      lockedAt !== undefined &&
+      performance.now() - lockedAt >= RECOVERY_WINDOW_MS &&
+      recent === false
+    ) {
+      lockedAt = undefined
+    }
+    const args = [away, recent, readsHot(), lockedAt !== undefined]
+    if (!last || args.some((value, i) => value !== last?.[i])) {
+      last = args
+      notify('system:presence', args)
+    }
+  }
+  const lock = (): void => {
+    lockedAt = performance.now()
+    sample()
+  }
+  const back = (): void => {
+    lockedAt = undefined
+    sample()
+  }
+  const unlock = (): void => {
+    back()
+    notify(BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL)
+    focus()
+  }
+  const unsubscribe = subscribeSystemPowerLifecycle({
+    onSuspend: () => notify(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL),
+    onResume: () => {
+      back()
+      notify(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL)
+    }
+  })
+  const connectionChanged = (state: ReturnType<BackendSupervisor['getConnectionState']>): void => {
+    connected = state.connected
+    last = undefined
+    if (!connected) {
+      backgroundRunAwake.disconnect()
+      return
+    }
+    if (getSystemPowerState() === 'suspended') {
+      notify(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL)
+    }
+    sample()
+  }
+  backgroundRunAwake.setBlocked(isKeepAwakeBlockedByTeam())
+  const stopPolicy = onTeamFeatureBlockChanged(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake,
+    backgroundRunAwake.setBlocked
+  )
+  const stopConnection = backend.onConnectionStateChanged(connectionChanged)
+  connectionChanged(backend.getConnectionState())
+  const timer = setInterval(sample, SAMPLE_INTERVAL_MS)
+  timer.unref()
+  powerMonitor.on('lock-screen', lock)
+  powerMonitor.on('unlock-screen', unlock)
+  const focus = (): void => {
+    // Focus overrides idle for PR refresh until the next sample.
+    if (last?.[0] === true) {
+      last = undefined
+    }
+  }
+  app.on('browser-window-focus', focus)
+  return () => {
+    clearInterval(timer)
+    app.off('browser-window-focus', focus)
+    powerMonitor.off('lock-screen', lock)
+    powerMonitor.off('unlock-screen', unlock)
+    unsubscribe()
+    stopConnection()
+    stopPolicy()
+    backgroundRunAwake.disconnect()
+  }
+}

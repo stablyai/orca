@@ -1,5 +1,9 @@
 import { DESKTOP_AWAY_SECONDS } from '../../shared/app-lifecycle/presence/desktop-away-threshold'
 
+export const SAMPLE_INTERVAL_MS = 5_000
+// Wayland reports zero idle for five seconds. Leave two sampling intervals after that.
+export const RECOVERY_WINDOW_MS = 3 * SAMPLE_INTERVAL_MS
+
 type IdleMonitor = {
   getSystemIdleState(threshold: number): string
   getSystemIdleTime(): number

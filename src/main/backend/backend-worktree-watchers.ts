@@ -1,3 +1,4 @@
+import { includeUnwatchedWslHost } from '../wsl/host-lifecycle/wsl-host-service-instance'
 import { BackendWindowVisibilityStateSchema } from '../../shared/backend/backend-window-host-contract'
 import type { FanoutEventSource } from '../runtime/events/event-listener-fanout'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
@@ -54,6 +55,13 @@ export function installBackendWorktreeWatchers(
       lease.renew(status)
     }
   })
+  let auto = false
+  const onWslState = (_event: unknown, _shown: unknown, watch: unknown): void => {
+    auto = watch === true
+  }
+  registrar.on('wsl:desktopState', onWslState)
+  const getActiveAgentWorktreeIds = () =>
+    includeUnwatchedWslHost(lease.listActiveMaintenanceWorktreeIds(), auto)
   const stopMaintenance = installRepoMaintenanceIdleGate({
     isQuitting: () => disposed || !visible,
     isOnBatteryPower: () => battery,
@@ -63,8 +71,8 @@ export function installBackendWorktreeWatchers(
         postpone = undefined
       }
     },
-    getWorkingAgentCount: () => lease.countEligible(),
-    getActiveAgentWorktreeIds: () => lease.listActiveMaintenanceWorktreeIds(),
+    getWorkingAgentCount: () => getActiveAgentWorktreeIds().length,
+    getActiveAgentWorktreeIds,
     getRepoPathById: (id) => store.getRepo(id)?.path,
     isShallowRepackEnabled: () => store.getSettings().experimentalShallowCloneRepack === true
   })
@@ -124,6 +132,7 @@ export function installBackendWorktreeWatchers(
       live = false
       visible = false
       registrar.removeListener?.('window:visibility', onVisibility)
+      registrar.removeListener?.('wsl:desktopState', onWslState)
       stopAgentActivity()
       lease.dispose()
       await Promise.all([closing, stopMaintenance(), disposeWorktreeBaseDirectoryWatchers()])
