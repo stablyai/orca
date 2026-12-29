@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveProviderUsagePolicy } from '../../providers/accounts/provider-usage-policy'
 import { fetchKiroRateLimits } from '../providers/kiro/kiro-usage-fetcher'
 import { RateLimitService } from './rate-limit-service'

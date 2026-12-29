@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** What Orca needs from kiro-cli's own login; the refresh token never leaves the worker. */
 export type KiroCliCredentials = {
