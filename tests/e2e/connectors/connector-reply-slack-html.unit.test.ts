@@ -74,12 +74,12 @@ function slackThread({
   const posts: ConnectorActionArgs[] = []
   const runtime = {
     parts: {
+      bots: { records: { enabled: () => true, list: () => [bot] } },
       host: {
         getRuntimeId: () => 'test-runtime'
       },
       browser: noClientBrowserPages
     },
-    bots: { enabled: () => true, list: () => [bot] },
     getExternalConversationSeam: () => ({
       replyTarget: () => ({
         key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },

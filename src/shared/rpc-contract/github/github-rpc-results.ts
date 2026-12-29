@@ -94,6 +94,7 @@ export type GitHubRpcResults = {
   'github.updateIssue': GitHubIssueUpdateResult
   'github.updatePRState': GitHubActionResult
   'github.updatePRTitle': boolean
+  'github.uploadAttachment': { url: string }
   'github.validateAccountBinding': GhAccountBindingValidationResult
   'github.workItem': GitHubHostWorkItem | null
   'github.workItemByOwnerRepo': GitHubHostWorkItem | GitHubPreviewRefused | null

@@ -223,12 +223,12 @@ export function reserveGroupMailTurn(
     groups.changed(group.id)
     return
   }
-  const bot = groups.runtime.bots.list().find((bot) => bot.id === member.botId)
+  const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === member.botId)
   if (!bot || bot.paused) {
     throw new Error('This group bot is paused or unavailable.')
   }
   const botOf = (sessionId: string) =>
-    groups.runtime.bots
+    groups.runtime.parts.bots.records
       .list()
       .find(
         (entry) => entry.id === group.members.find((other) => other.sessionId === sessionId)?.botId
