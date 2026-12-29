@@ -129,12 +129,13 @@ export async function saveOwnEditors(
 
 /**
  * Lands pending autosaves and holds autosave for every path while Git runs, so Git sees what the
- * editor shows and a delayed write cannot recreate a discarded edit; then reloads every held path.
+ * editor shows and a delayed write cannot recreate a discarded edit; then reloads the changed paths.
  */
 export async function runGitPathMutationWithEditorsHeld<T>(
   { worktreeId, worktreePath, repoTarget }: GitPathMutationEditorScope,
   filePaths: readonly string[],
-  mutate: () => Promise<T>
+  mutate: () => Promise<T>,
+  unchangedPaths: (result: T) => readonly string[] = () => []
 ): Promise<T> {
   const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
   const editorTarget = { worktreeId, worktreePath, runtimeEnvironmentId }
@@ -151,9 +152,12 @@ export async function runGitPathMutationWithEditorsHeld<T>(
       throw failed.reason
     }
     const result = await mutate()
-    // Unchanged paths are safe to notify: the external-change handler keeps dirty buffers.
+    // A notified tab with unsaved edits says that its file changed on disk.
+    const unchanged = new Set(unchangedPaths(result))
     for (const relativePath of filePaths) {
-      notifyEditorExternalFileChange({ ...editorTarget, relativePath })
+      if (!unchanged.has(relativePath)) {
+        notifyEditorExternalFileChange({ ...editorTarget, relativePath })
+      }
     }
     return result
   } finally {
