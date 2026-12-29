@@ -12,7 +12,7 @@ import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { InstalledChatAppHost } from './chat-app-host-install'
-import { APP, chatAppTestWorld } from './chat-app-accounts.test-fixture'
+import { APP, chatAppTestWorld, NOW } from './chat-app-accounts.test-fixture'
 import {
   answerAllInTestChat,
   testAnswer,
@@ -544,7 +544,7 @@ it.each([
 it('tells the plugin after a restart which message of each chat it took last', async () => {
   await startOrca()
   expect(world.plugin.last.input.seen).toBeUndefined()
-  const sentAt = Date.now()
+  const sentAt = NOW
   await write({ id: 'q2', sentAt })
   // A late one, and one that the app brings again without its time, bring nothing after them back.
   await write({ id: 'q1', sentAt: sentAt - 1 })
@@ -566,12 +566,12 @@ const DRINKS = {
   options: [{ label: 'Tea' }, { label: 'Coffee' }]
 }
 
-const pick = () => ({ id: 'pick', thread: 't1', text: '2', sentAt: Date.now() })
+const pick = () => ({ id: 'pick', thread: 't1', text: '2', sentAt: NOW })
 
 /** The assistant asks in the room and works on. */
 async function askDrinks() {
   const { state } = await startOrca()
-  world.plugin.onPost = () => ({ kind: 'done', id: 'card', sentAt: Date.now() - 1 })
+  world.plugin.onPost = () => ({ kind: 'done', id: 'card', sentAt: NOW - 1 })
   await write({ thread: 't1' })
   const { session } = taken[0]!
   asking[session] = DRINKS
@@ -607,7 +607,7 @@ it('brings a choice to the assistant that works on meanwhile', async () => {
 it('asks again after a restart, and takes no reply to the old post as an order', async () => {
   const session = await askDrinks()
   await world.quitOrca()
-  world.plugin.onPost = () => ({ kind: 'done', id: 'card2', sentAt: Date.now() - 1 })
+  world.plugin.onPost = () => ({ kind: 'done', id: 'card2', sentAt: NOW - 1 })
   world.plugin.can = ['history']
   const { state } = await startOrca()
   const history = vi.spyOn(world.plugin, 'onHistory')
@@ -764,10 +764,10 @@ it('takes nothing in, sends nothing and writes nothing while the switch is off',
 it('takes nothing that somebody passed on for their own words', async () => {
   await askDrinks()
   const forwarded = [{ sender: { name: 'Ada' }, text: '2' }]
-  await write({ thread: 't1', text: '', forwarded, sentAt: Date.now() })
-  await write({ thread: 't1', text: '1', forwarded, sentAt: Date.now() })
+  await write({ thread: 't1', text: '', forwarded, sentAt: NOW })
+  await write({ thread: 't1', text: '1', forwarded, sentAt: NOW })
   // A quote without an id is no reply to the question.
-  await write({ thread: 't1', text: '2', replyTo: { text: 'Which size?' }, sentAt: Date.now() })
+  await write({ thread: 't1', text: '2', replyTo: { text: 'Which size?' }, sentAt: NOW })
   expect(taken.map(({ text }) => text).join()).not.toMatch(/Tea|Coffee/)
   expect(taken).toMatchObject([
     {},
@@ -782,7 +782,7 @@ it('knows a group again under its new id, and asks there what is still open', as
   const session = await askDrinks()
   bot.members = [...bot.members, group]
   const { listener } = world.plugin.last.input
-  world.plugin.onPost = () => ({ kind: 'done', id: 'card', sentAt: Date.now() - 1 })
+  world.plugin.onPost = () => ({ kind: 'done', id: 'card', sentAt: NOW - 1 })
   await listener.moved('room:1', 'room:2')
   await listener.moved('room:1', 'room:2')
   await expect.poll(() => world.plugin.posts.map(({ chat }) => chat)).toEqual(['room:1', 'room:2'])
@@ -833,7 +833,7 @@ it('asks in the new place when the group moves while the question is on its way'
     if (chat === 'room:1') {
       await world.plugin.last.input.listener.moved('room:1', 'room:2')
     }
-    return { kind: 'done', id: `card in ${chat}`, sentAt: Date.now() - 1 }
+    return { kind: 'done', id: `card in ${chat}`, sentAt: NOW - 1 }
   }
   world.plugin.startAgain()
   world.plugin.last.input.listener.ended('the plugin stopped')
