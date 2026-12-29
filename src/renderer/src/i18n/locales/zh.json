@@ -9005,13 +9005,13 @@
         },
         "HostRemoveDialog": {
           "1a2b3c4d5e": "已移除 {{value0}}",
-          "2b3c4d5e6f": "删除主机失败",
+          "2b3c4d5e6f": "移除主机失败",
           "3c4d5e6f7a": "移除 {{value0}}？",
           "4d5e6f7a8b": "这会打开 Orca 服务器设置，你可以在那里移除此服务器",
           "5e6f7a8b9c": "这会从此计算机移除保存的 SSH 主机及其凭据，远程文件不会被删除",
           "6f7a8b9c0d": "取消",
           "7a8b9c0d1e": "打开设置",
-          "8b9c0d1e2f": "删除主机",
+          "8b9c0d1e2f": "移除主机",
           "workspacesFailed": "无法移除此主机的 {{count}} 个工作区，主机已保留，你可以重试",
           "advanced": "高级",
           "alsoForgetLocalHint": "仅从 Orca 中清除，远程文件、工作树和分支不受影响",
@@ -9043,7 +9043,7 @@
           "59b553e2aa": "断开连接",
           "2d3e4f5a6b": "检查连接",
           "3c4d5e6f7a": "管理主机…",
-          "6e7f8a9b0c": "删除主机...",
+          "6e7f8a9b0c": "移除主机…",
           "repair": "重新配对…"
         },
         "WorkspaceKanbanDrawer": {
@@ -9827,7 +9827,7 @@
           "6480776a03": "所选主机的浏览器配置",
           "5e19a692f7": "主机",
           "bc44903d30": "会话和 Cookie",
-          "7a366a05e1": "链路路由",
+          "7a366a05e1": "链接路由",
           "549f28cf10": "添加配置文件",
           "e25fd16b91": "默认搜索引擎",
           "ddd634b250": "会话和 Cookie",
@@ -9969,7 +9969,7 @@
         "DeveloperPermissionsPane": {
           "4c17304beb": "刷新",
           "6326a4c5cc": "按需为命令、应用或自动化授予 macOS 隐私权限。",
-          "6f011b9bf6": "终端工具继承了 Orca 的 macOS 隐私信封",
+          "6f011b9bf6": "终端工具沿用 Orca 的 macOS 隐私权限",
           "bfa3402305": "无法请求许可",
           "66e94d6cf3": "已发送权限请求",
           "fa809e8ada": "已打开 macOS 隐私与安全性",
@@ -10055,7 +10055,7 @@
             "shellEnvToggleLabel": "切换使用 shell 环境",
             "resumeTitle": "重启后恢复运行中的智能体",
             "resumeCopy": "Orca 重启时恢复中断的聊天。此计算机重启后，还会重新打开受支持的终端智能体，并要求当时正在工作的智能体继续执行任务。",
-            "resumeToggleLabel": "切换重启后自动重新连接"
+            "resumeToggleLabel": "切换“重启后恢复运行中的智能体”"
           },
           "agentDashboard": {
             "title": "智能体仪表盘",
@@ -10135,7 +10135,7 @@
           "fc5c5306ff": "ms",
           "8112cd6dcf": "上次编辑后等待多久再自动保存，首次启动默认为",
           "1bec6d8318": "Orca 在你上次编辑后等待多长时间才会自动保存",
-          "45c6e85c4d": "编辑",
+          "45c6e85c4d": "编辑器",
           "4aa4d9fb73": "在差异编辑器中换行显示长行，而不是要求水平滚动",
           "bf16ef0af2": "关闭",
           "3f6892f307": "开启",
@@ -10174,7 +10174,7 @@
         "GeneralPane": {
           "5cb5475664": "关闭固定标签页前确认",
           "editor_preview_tabs": "浏览文件时复用预览标签页",
-          "confirm_running_work_close": "关闭活动聊天或终端前确认"
+          "confirm_running_work_close": "关闭运行中的聊天或终端前确认"
         },
         "GeneralSupportSection": {
           "6922c1fa2b": "点击 Orca Star 支持项目",
@@ -10202,7 +10202,7 @@
         "GhosttyImportModal": {
           "f96688b6bc": "取消",
           "b7ddae600c": "完成",
-          "b58d4c9051": "不支持的按键",
+          "b58d4c9051": "不支持的配置键",
           "674b5ccd6b": "无需导入新设置 — 你当前设置已经匹配",
           "a4c5dec640": "要更新的设置",
           "4466f4cdaa": "导入完成",
@@ -10438,7 +10438,7 @@
           "c83b05a055": "该系统不支持通知",
           "6bc7bd7b6e": "终端响铃",
           "0acae1066d": "智能体任务完成",
-          "3b77513cd0": "通知已隐藏的工作区",
+          "3b77513cd0": "接收有关已隐藏的工作区的通知",
           "0b8141ed49": "更改自定义文件",
           "badd7ed4cf": "聚焦时静音",
           "9c41a0d367": "启用通知",
@@ -10559,7 +10559,7 @@
           "c36912efd5": "从选项卡栏中的“快捷命令”按钮运行它们，或者在任何终端内右键单击",
           "3d9dc558e8": "该快捷命令将从你保存的列表中删除",
           "9fcfc29519": "插入",
-          "9b3e338d62": "进入",
+          "9b3e338d62": "Enter",
           "4ccc63da87": "智能体",
           "0252ddd578": "无命令文本",
           "2bb9e38e93": "无题",
@@ -11162,7 +11162,7 @@
           "cb91f6375c": "可选，默认使用 SSH 代理",
           "d6a5f2ee5c": "~/.ssh/id_ed25519(SSH 代理留空)",
           "c94cfa634c": "端口",
-          "47e082bc17": "部署",
+          "47e082bc17": "deploy",
           "dc1dc52aaa": "用户名",
           "2ee9bcd2e8": "服务器，部署@服务器：2222，ssh：//服务器",
           "ce370ce674": "主机或别名 *",
@@ -11277,7 +11277,7 @@
           "d26174e1dd": "Windows PowerShell",
           "822f62ddcd": "下载 PowerShell 7+",
           "a016ffbeed": "“自动”优先使用已安装的 PowerShell 7+，否则使用 Windows PowerShell。",
-          "5ed5c95344": "为新的终端窗格选择 Windows PowerShell 和 PowerShell 7+",
+          "5ed5c95344": "为新的终端窗格选择 Windows PowerShell 或 PowerShell 7+",
           "3d88af864d": "为新 PowerShell 窗格选择 Windows PowerShell 或 PowerShell 7+。",
           "12e06178fa": "行",
           "907b0b9d3e": "自定义",
@@ -11432,7 +11432,7 @@
           "cc1b2ffeb2": "背景",
           "026a0b8013": "主文本颜色",
           "79f6bfb76e": "前景",
-          "cf37ff69f6": "根据",
+          "cf37ff69f6": "基础",
           "8abdab9f7c": "立即重启",
           "907131d741": "正在重新启动...",
           "605a35d600": "终端渲染器尚未应用此项 — xterm.js 没有粗体颜色槽位，已保存的值会被保留",
@@ -11473,7 +11473,7 @@
           "506df81ba6": "OpenAI API 密钥已保存",
           "91980ce124": "{{value0}} MB",
           "61a16c8141": "正在提取...",
-          "174da92062": "保持",
+          "174da92062": "按住",
           "118b3c2dee": "切换",
           "ad5d036ecc": "无法请求麦克风权限，未启用语音听写",
           "f9a9cf6928": "启用语音听写之前需要麦克风许可",
@@ -11544,7 +11544,7 @@
             "d819755b02": "使用 Gemini CLI 凭据",
             "35b461d817": "登入",
             "f2d666a886": "可选",
-            "8b06729e0f": "活跃",
+            "8b06729e0f": "当前使用",
             "5b3f18ef4a": "切换",
             "06662af91e": "账户",
             "70d1b8def5": "codex",
@@ -11604,7 +11604,7 @@
             "f0e6678f99": "OpenCode Go 会话 Cookie",
             "8eef999193": "OpenCode Go 工作区 ID",
             "54c541fc6e": "Codex 账户",
-            "4518496456": "活跃 Codex 账户",
+            "4518496456": "当前使用的 Codex 账户",
             "be3a748ebb": "Claude 账户",
             "9b6ce52c36": "MiniMax 使用情况",
             "deepseek": {
@@ -11968,7 +11968,7 @@
             "29193a51d5": "Cookie",
             "2d2d995c58": "浏览器",
             "060ac1fcba": "从 Chrome、Edge 或其他浏览器导入 Cookie，以复用登录信息。",
-            "a7a07d5415": "编辑",
+            "a7a07d5415": "编辑器",
             "8dd4805991": "文件",
             "68d1db8929": "markdown",
             "90425d313c": "转移",
@@ -12051,7 +12051,7 @@
               "cleaned": "清理模式",
               "restart": "重启"
             },
-            "f0eb09ce09": "链路路由",
+            "f0eb09ce09": "链接路由",
             "e2e32ba6da": "localhost 工作树标签",
             "5a70844e54": "默认搜索引擎",
             "f1da035bcb": "会话和 Cookie",
@@ -12361,7 +12361,7 @@
             "ebf8f056b5": "泽德",
             "0cb3d94f00": "cursor",
             "8fb00fcd05": "启动器",
-            "e1ee631696": "编辑",
+            "e1ee631696": "编辑器",
             "5a9df5566f": "打开菜单",
             "b8093e9a93": "打开方式",
             "a916662068": "选择工作区“打开方式”菜单中的应用。",
@@ -13167,7 +13167,7 @@
             "match_dark_mode_title": "匹配深色模式",
             "f785374072": "深色",
             "13f6310dd3": "选择深色模式下使用的终端主题",
-            "f036794286": "活跃",
+            "f036794286": "激活",
             "846a7a1204": "窗格",
             "d1fa00a9cb": "徘徊",
             "b5116e7b12": "如下",
@@ -13223,7 +13223,7 @@
               "keyword_yaml": "yaml",
               "keyword_custom": "自定义"
             },
-            "ask_before_closing_running_terminals_description": "关闭有活动命令或智能体的终端前要求确认。",
+            "ask_before_closing_running_terminals_description": "关闭仍有命令或智能体在运行的终端前要求确认。",
             "scrollSpeed": {
               "description": "调整普通、快速和全屏终端滚动。",
               "dd481aaad2": "滚动速度"
@@ -14112,7 +14112,7 @@
             "workspaceRead": "读取工作区名称、分支和终端",
             "notificationsShow": "显示桌面通知",
             "storage": "存储自己的数据",
-            "secrets": "存储自己的加密密钥",
+            "secrets": "加密存储自己的机密信息",
             "settingsOwn": "读取和更改自己的设置",
             "agentsRead": "在智能体状态更改时获得通知",
             "terminalRun": "在终端中运行命令（包括 SSH）",
@@ -14666,7 +14666,7 @@
           "keywordUnlisted": "非公开",
           "keywordRevoke": "撤销",
           "ca754fefa1": "分享技能",
-          "57e360b791": "管理技能",
+          "57e360b791": "在“技能”中管理",
           "c07ba8ab0b": "打开技能"
         },
         "bitbucket": {
@@ -18190,7 +18190,7 @@
             "grantMacosAccess": "授予 macOS 权限"
           },
           "AiCommitPrSettingsCard": {
-            "8d4152701a": "例如llama 运行 llama3.1 {{value0}}",
+            "8d4152701a": "例如 ollama run llama3.1 {{value0}}",
             "9ee54037a4": "自定义命令",
             "560d4feb00": "自定义",
             "29d119fe95": "智能体",
@@ -18457,7 +18457,7 @@
                 "msgTypecheckPasses": "类型检查已通过。接下来检查登录路由。"
               },
               "UsageAccountsCard": {
-                "6986b36708": "表面利率限制和内联掉期账户",
+                "6986b36708": "在当前界面查看速率限制并切换账户",
                 "d90d2e1f6d": "跟踪会话和每周使用情况",
                 "8919321417": "Codex 登录失败",
                 "c7b90c140b": "添加了 Codex 账户",
@@ -20461,7 +20461,7 @@
             "releasePrep": {
               "category": "发布准备",
               "name": "发布就绪评审",
-              "prompt": "准备发布准备摘要，寻找阻碍因素、未合并的风险变更、缺少验证和文档空白，以简洁的发布/不发布建议结束"
+              "prompt": "编写一份发布就绪情况摘要，寻找阻碍因素、未合并的风险变更、缺少验证和文档空白，以简洁的发布/不发布建议结束"
             },
             "recurringReview": {
               "category": "定期评审",
@@ -20645,8 +20645,8 @@
           "uncheckedHostCount_other": "无法检查 {{count}} 台主机",
           "retryUncheckedHosts": "重试",
           "uncheckedHostActions": "主机操作",
-          "removeNamedUncheckedHost": "删除 {{host}}…",
-          "removeUncheckedHost": "删除主机…",
+          "removeNamedUncheckedHost": "移除 {{host}}…",
+          "removeUncheckedHost": "移除主机…",
           "uncheckedHostCount_one": "无法检查 {{count}} 台主机"
         },
         "enablement": {
@@ -27123,7 +27123,7 @@
         "installLockWaitGivesUp_one": "正在等待此发行版中的另一个 Orca 安装完成。如果未完成，Orca 将在约 {{count}} 分钟后停止等待。",
         "downloadingNode": "正在下载 Orca 服务器所需的 Node.js。网络较慢时可能需要几分钟。",
         "downloadingNodeSized": "正在下载 Orca 服务器所需的 Node.js（{{mb}} MB）。网络较慢时可能需要几分钟。",
-        "setAsideServerRunning": "{{distro}} 中仍有一个 Orca 服务器在运行（进程 {{pid}}）。请关闭其他所有连接到 {{distro}} 的 Orca。如果服务器仍在运行，请在 {{distro}} 中使用 `kill {{pid}}` 将其停止。这也会结束其打开的终端和代理。然后重试。",
+        "setAsideServerRunning": "{{distro}} 中仍有一个 Orca 服务器在运行（进程 {{pid}}）。请关闭其他所有连接到 {{distro}} 的 Orca。如果服务器仍在运行，请在 {{distro}} 中使用 `kill {{pid}}` 将其停止。这也会结束其打开的终端和智能体。然后重试。",
         "setAsidePortHere": "{{distro}} 中的某个程序正在使用端口 {{port}}。请将其关闭，然后重试。",
         "setAsidePortOtherDistro": "另一个 WSL 发行版中的某个程序正在使用端口 {{port}}。请将其关闭，然后重试。",
         "setAsidePortInUse": "{{distro}} 或另一个 WSL 发行版中的某个程序正在使用端口 {{port}}。请将其关闭，然后重试。",
@@ -28558,7 +28558,7 @@
       },
       "oauthUsage": {
         "title": "检查 Claude 用量",
-        "description": "使用 Claude Code 登录检查用量、额度和非活跃账户。关闭后仅使用终端读取的用量。",
+        "description": "使用 Claude Code 登录检查用量、额度和当前未使用的账户。关闭后仅使用终端读取的用量。",
         "about": "关于 Claude 用量检查"
       },
       "organizationSuffix": "组织 ···{{suffix}}",
@@ -28656,7 +28656,7 @@
       "signInHold": "请重新登录此账号以读取其用量",
       "unsupportedSignIn": "仅 Google 登录会显示用量",
       "oldAgy": "请更新 agy 以读取此账号的用量",
-      "notReadInactive": "此账号处于活跃状态时更新"
+      "notReadInactive": "此账户为当前使用的账户时更新"
     },
     "directory": {
       "active": "当前使用",
@@ -28673,7 +28673,7 @@
       "loadError": "无法加载账户",
       "loading": "正在加载账户…",
       "more": "更多提供商",
-      "multiple": "{{value0}} 个活跃",
+      "multiple": "{{value0}} 个当前账户",
       "noWsl": "此主机上无法使用 WSL。",
       "order": "当 Claude、Codex 或 Antigravity 有两个或更多已保存的账户时，可拖动以设置优先级。仍可手动切换到已暂停的账户。",
       "pending": "请先完成或取消当前登录。",
