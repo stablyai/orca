@@ -193,7 +193,7 @@ export function BotConnectorRow(props: {
       }}
       narrowSpans={props.body !== undefined}
     >
-      {props.lead ? <div className="mt-2">{props.lead}</div> : null}
+      {props.lead ? <div className="mt-2 empty:hidden">{props.lead}</div> : null}
       {props.body ?? (
         <>
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>

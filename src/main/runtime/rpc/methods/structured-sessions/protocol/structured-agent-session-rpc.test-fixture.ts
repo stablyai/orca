@@ -183,8 +183,8 @@ export function dispatcher(
     registerSubscriptionCleanup: vi.fn(),
     cleanupSubscription: vi.fn(),
     cleanupSubscriptionsByPrefix: vi.fn(),
-    bots: { list: () => [] },
     parts: {
+      bots: { records: { list: () => [] } },
       host: {
         openAgentSessionRecordStore: vi.fn(async () => ({})),
         getRuntimeId: () => 'runtime-1',
