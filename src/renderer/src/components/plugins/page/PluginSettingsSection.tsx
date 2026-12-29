@@ -46,7 +46,6 @@ function TextSetting({ id, setting, value, onCommit }: SettingControlProps): Rea
     id,
     value: draft ?? shown,
     placeholder: setting.placeholder,
-    maxLength: setting.maxLength,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
     // A number input reads "7e" as '', which would bring the default back.
     onBlur: (event: { target: { validity: ValidityState } }) =>
@@ -61,6 +60,7 @@ function TextSetting({ id, setting, value, onCommit }: SettingControlProps): Rea
       min={setting.minimum}
       max={setting.maximum}
       step={setting.type === 'integer' ? 1 : undefined}
+      maxLength={setting.maxLength}
       density="compact"
       className="w-56"
       onKeyDown={(event) => {
