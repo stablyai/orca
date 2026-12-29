@@ -27,9 +27,7 @@ export async function answerDaemonControlRequest(
           error: errorMessage(error),
           relayErrorCode: readProviderRelayErrorCode(error),
           connectionErrorCode: readDaemonConnectionErrorCode(error),
-          ...(readTerminalStartFailure(error)
-            ? { terminalStartFailure: readTerminalStartFailure(error) }
-            : {})
+          terminalStartFailure: readTerminalStartFailure(error)
         })
       )
     }

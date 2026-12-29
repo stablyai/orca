@@ -6,8 +6,9 @@ import type {
   AgentJournalSubmission,
   AgentJournalTurnItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import { ownerChatLines } from './bot-memory-tidy-up'
+import { ownerChatLines, tidyUpPrompt } from './bot-memory-tidy-up'
 import { prepareTidyUpFormat } from './bot-memory-tidy-up-format'
+import { tidyUpOpsPrompt } from './bot-memory-tidy-up-ops-prompt'
 import { ownSkillsText } from './bot-memory-tidy-up-skills'
 
 const message = (
@@ -116,6 +117,31 @@ describe('Tidy-up chats: a Home turn record and its thread-scoped opener', () =>
     ]
     expect(lines(items)).toEqual([])
   })
+})
+
+// Codex rejects a turn/start holding half an emoji, and the run then waits out its limit (#92172).
+it('never cuts an emoji in half where a chat, the chats total, the archive or a topic file is cut', () => {
+  const chat = (text: string) => ({ title: null, lines: [{ by: 'owner' as const, text }] })
+  const cuts = [
+    { files: [], chats: [chat(`\u{1F68C}${'x'.repeat(3_999)}`)] },
+    // Nine full chats and one of 3,999 leave room for one unit of the last.
+    {
+      files: [],
+      chats: [
+        ...Array.from({ length: 9 }, () => chat('x'.repeat(5_000))),
+        chat('x'.repeat(3_992)),
+        chat('Bus \u{1F68C}')
+      ]
+    },
+    { files: [{ name: 'archive', text: `a\u{1F68C}${'x'.repeat(5_999)}` }], chats: [] },
+    { files: [{ name: 'release', text: `${'x'.repeat(2_999)}\u{1F68C}` }], chats: [] }
+  ]
+  for (const cut of cuts) {
+    expect(
+      tidyUpPrompt({ ...cut, memory: '', skills: '', today: '2026-12-29' }).isWellFormed()
+    ).toBe(true)
+    expect(tidyUpOpsPrompt({ ...cut, snapshot: [] }).isWellFormed()).toBe(true)
+  }
 })
 
 describe("Tidy-up's own skills", () => {

@@ -12,6 +12,7 @@ type QuickCommandPane = {
   leafId: string
   terminal: {
     focus: () => void
+    modes: { bracketedPasteMode: boolean }
   }
 }
 
@@ -40,7 +41,14 @@ export function sendTerminalQuickCommandToPane({
   }
 
   const sent = transport.sendInput(
-    buildTerminalQuickCommandInput(flattenTerminalQuickCommand(command, hostPlatform, shellFamily)),
+    buildTerminalQuickCommandInput(
+      flattenTerminalQuickCommand(
+        command,
+        hostPlatform,
+        shellFamily,
+        pane.terminal.modes.bracketedPasteMode
+      )
+    ),
     'driving'
   )
   if (sent) {

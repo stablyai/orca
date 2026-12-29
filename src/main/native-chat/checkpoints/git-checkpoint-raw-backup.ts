@@ -5,11 +5,24 @@ import {
   assertParentContainedInRoot,
   copyFileNoFollow,
   filesHaveSameBytes,
+  findLinkedParent,
+  linkedParentIdentity,
+  isUnreadableLinkError,
+  UNREADABLE_LINK_FINGERPRINT,
+  gitPathFingerprint,
   pathStatFingerprint,
   resolveContainedHostTarget,
   snapshotDirectoryTree,
   snapshotPolicyFilesForPath
 } from './git-checkpoint-file-identity'
+import { writeBackupFileList } from './git-checkpoint-backup-file-list'
+import {
+  DistroLinkTimeoutError,
+  readDistroLinks,
+  removeDistroFolder,
+  removeDistroLinks
+} from './git-checkpoint-distro-links'
+import { distroPathOf } from './git-checkpoint-path-containment'
 import {
   rollbackBackupEntries,
   type BackupEntry,
@@ -32,6 +45,8 @@ export type ApprovedDirectorySnapshot = {
 export class RawWorkspaceBackup {
   private readonly entries = new Map<string, BackupEntry>()
   private readonly verified = new Set<string>()
+  private removalTimeout: DistroLinkTimeoutError | null = null
+  private readonly linkedParents = new Map<string, string | null>()
   private counter = 0
 
   private constructor(
@@ -79,6 +94,10 @@ export class RawWorkspaceBackup {
       ...(blockingAncestor ? { blockingAncestor: true } : {})
     }
     if (!blockingAncestor && (await this.captureBlockingAncestor(baseDir, relPath, wslDistro))) {
+      // Refuse before recording it as absent: rollback deletes what it finds at an absent path.
+      if ((await gitPathFingerprint(loc)) !== 'absent') {
+        throw new Error(`Refused to restore through a linked folder: ${relPath}`)
+      }
       this.entries.set(hostPath, {
         ...loc,
         kind: 'absent',
@@ -90,9 +109,21 @@ export class RawWorkspaceBackup {
     try {
       info = await lstat(hostPath, { bigint: true })
     } catch (error) {
-      if (isDefinitiveAbsence(error)) {
-        await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
+      if (isUnreadableLinkError(error, hostPath)) {
+        this.entries.set(hostPath, {
+          ...loc,
+          kind: 'symlink',
+          target: null,
+          preFingerprint: UNREADABLE_LINK_FINGERPRINT,
+          ...extra
+        })
+        return
       }
+      // Rollback deletes what it finds at a path recorded as absent.
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+      await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
       this.entries.set(hostPath, {
         ...loc,
         kind: 'absent',
@@ -155,14 +186,24 @@ export class RawWorkspaceBackup {
       if (!ancestor) {
         throw new Error(`Unsafe or out-of-workspace ancestor path during restore: ${current}`)
       }
-      try {
-        const info = await lstat(ancestor.hostPath)
-        if (!info.isDirectory()) {
-          await this.capturePath(baseDir, current, wslDistro, undefined, undefined, true)
-          return true
+      const isDirectory = await lstat(ancestor.hostPath).then(
+        (info) => info.isDirectory(),
+        (error: unknown) => {
+          if (isUnreadableLinkError(error, ancestor.hostPath)) {
+            return false
+          }
+          if (!isDefinitiveAbsence(error)) {
+            throw error
+          }
+          return null
         }
-      } catch {
+      )
+      if (isDirectory === null) {
         return false
+      }
+      if (!isDirectory) {
+        await this.capturePath(baseDir, current, wslDistro, undefined, undefined, true)
+        return true
       }
     }
     return false
@@ -176,7 +217,7 @@ export class RawWorkspaceBackup {
     expectedBlobOid?: string,
     commitOid?: string,
     approvedDir?: ApprovedDirectorySnapshot
-  ): Promise<'moved' | 'missing' | 'invalid' | 'changed'> {
+  ): Promise<'moved' | 'missing' | 'invalid' | 'changed' | 'distro-link'> {
     const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
     if (!resolved) {
       return 'invalid'
@@ -185,7 +226,13 @@ export class RawWorkspaceBackup {
     let info: Awaited<ReturnType<typeof lstat>>
     try {
       info = await lstat(hostPath, { bigint: true })
-    } catch {
+    } catch (error) {
+      if (!approvedDir && isUnreadableLinkError(error, hostPath)) {
+        return 'distro-link'
+      }
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
       return 'missing'
     }
     if (
@@ -198,6 +245,12 @@ export class RawWorkspaceBackup {
       return 'changed'
     }
     await assertParentContainedInRoot(hostBaseDir, hostPath)
+    const folder = path.dirname(hostPath)
+    let linkedParent = this.linkedParents.get(folder)
+    if (linkedParent === undefined) {
+      linkedParent = await linkedParentIdentity({ hostBaseDir, hostPath })
+      this.linkedParents.set(folder, linkedParent)
+    }
     const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
     await rename(hostPath, backupPath)
     const recordMoved = () => {
@@ -212,6 +265,7 @@ export class RawWorkspaceBackup {
         wslDistro,
         kind: 'moved',
         backupPath,
+        linkedParent,
         ...(commitOid ? { commitOid } : {}),
         ...(expectedBlobOid ? { expectedBlobOid } : {})
       })
@@ -242,8 +296,62 @@ export class RawWorkspaceBackup {
     return 'moved'
   }
 
+  /** Windows can't move every Linux link away and back, so these are recorded, removed and made again. */
+  async removeDistroLinks(
+    baseDir: string,
+    relPaths: readonly string[],
+    wslDistro?: string | null
+  ): Promise<void> {
+    const located = relPaths.flatMap((relPath) => {
+      const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
+      return resolved ? [{ baseDir, relPath, wslDistro, ...resolved }] : []
+    })
+    const links = await readDistroLinks(located.map(({ hostPath }) => hostPath))
+    const removals = located.map((loc) => {
+      const link = links.get(loc.hostPath)
+      if (!link || link.mtimeMs > Number(this.startedAtNs) / 1e6) {
+        throw new Error(`Linux link could not be read or is too new: ${loc.relPath}`)
+      }
+      this.entries.set(loc.hostPath, {
+        ...loc,
+        kind: 'symlink',
+        target: link.target,
+        modified: link.modified,
+        preFingerprint: UNREADABLE_LINK_FINGERPRINT
+      })
+      return { hostPath: loc.hostPath, link }
+    })
+    await this.writeFileList()
+    await removeDistroLinks(removals, this.backupDir).catch((error: unknown) => {
+      if (error instanceof DistroLinkTimeoutError) {
+        this.removalTimeout = error
+      }
+      throw error
+    })
+  }
+
+  /** Without a target, the rollback can only report such a link. */
+  private async readCapturedLinkTargets(): Promise<void> {
+    const unread = [...this.entries].filter(
+      ([hostPath, entry]) =>
+        entry.kind === 'symlink' && entry.target === null && !this.verified.has(hostPath)
+    )
+    if (unread.length === 0) {
+      return
+    }
+    const links = await readDistroLinks(unread.map(([hostPath]) => hostPath)).catch(() => null)
+    for (const [hostPath, entry] of unread) {
+      const link = links?.get(hostPath)
+      if (link && entry.kind === 'symlink') {
+        this.entries.set(hostPath, { ...entry, target: link.target, modified: link.modified })
+      }
+    }
+    await this.writeFileList()
+  }
+
   /** Abort before `git restore` mutates disk if any newly backed-up path changed (stat or bytes). */
   async verifyPreRestoreUnchanged(): Promise<void> {
+    await this.readCapturedLinkTargets()
     for (const [hostPath, entry] of this.entries) {
       if (this.verified.has(hostPath)) {
         continue
@@ -252,7 +360,19 @@ export class RawWorkspaceBackup {
       if (entry.kind === 'moved') {
         continue
       }
-      const current = await pathStatFingerprint(entry.hostPath)
+      const linkedParent = entry.kind === 'absent' ? await findLinkedParent(entry) : null
+      if (linkedParent) {
+        const link = this.entries.get(linkedParent)
+        const backedUp = link?.kind === 'symlink' ? link.preFingerprint : null
+        // Git replaces the link, so it must be the one that rollback puts back.
+        if ((await pathStatFingerprint(linkedParent)) !== backedUp) {
+          throw new Error(`Workspace folder changed concurrently before restore: ${linkedParent}`)
+        }
+      }
+      const current =
+        entry.kind === 'absent'
+          ? await gitPathFingerprint(entry)
+          : await pathStatFingerprint(entry.hostPath)
       const expected = entry.kind === 'absent' ? 'absent' : entry.preFingerprint
       if (current !== expected) {
         throw new Error(`Workspace file changed concurrently before restore: ${entry.hostPath}`)
@@ -263,13 +383,34 @@ export class RawWorkspaceBackup {
     }
   }
 
-  rollback(
+  async rollback(
     assertFolderHolds?: () => Promise<void>
   ): Promise<{ failed: number; errors: unknown[] }> {
-    return rollbackBackupEntries([...this.entries.values()], assertFolderHolds)
+    const { errors } = await rollbackBackupEntries(
+      [...this.entries.values()],
+      this.backupDir,
+      assertFolderHolds
+    )
+    // It may have outlived its wsl.exe, so the backup stays even if every link looks right by now.
+    const all = this.removalTimeout ? [...errors, this.removalTimeout] : errors
+    return { failed: all.length, errors: all }
+  }
+
+  /** Also written before a link is removed: where it led is stored nowhere else. */
+  writeFileList(showPath = (hostPath: string) => hostPath): Promise<void> {
+    return writeBackupFileList(this.backupDir, [...this.entries.values()], showPath)
   }
 
   async cleanup(): Promise<void> {
-    await rm(this.backupDir, { recursive: true, force: true }).catch(() => {})
+    const { backupDir } = this
+    await rm(backupDir, { recursive: true, force: true }).catch(() => {})
+    const isLeft = () =>
+      lstat(backupDir).then(
+        () => true,
+        (error: unknown) => !isDefinitiveAbsence(error)
+      )
+    if (distroPathOf(backupDir) && (await isLeft())) {
+      await removeDistroFolder(backupDir).catch(() => {})
+    }
   }
 }

@@ -345,6 +345,21 @@ export const saveFailedOnCurrentLogin = defineFixture({
     )
 })
 
+export const adcRefreshFailed = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [],
+        activeAccountId: null,
+        selectedAccountId: null,
+        agyAdcAuth: true,
+        currentAccount: null
+      },
+      { error: 'Antigravity accounts could not be loaded.', signIn: signInControls() }
+    )
+})
+
 export const adcWithSavedAccount = defineFixture({
   width,
   render: () =>

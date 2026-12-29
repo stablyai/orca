@@ -1,4 +1,3 @@
-import { terminalLinkTooltipPlacement } from './terminal-input/terminal-link-tooltip-placement'
 import type { ManagedPaneInternal } from './pane-manager-types'
 import { safeFit } from './terminal-fit/pane-fit'
 import {
@@ -17,6 +16,7 @@ import {
 import { installTerminalLinkifierHoverResetOnWrite } from './terminal-input/terminal-linkifier-hover-reset-on-write'
 import { attachDomRendererFocusClassSync } from './pane-focus/pane-dom-focus-class-sync'
 import { attachDomBlockFill } from './terminal-rendering/terminal-dom-block-fill'
+import { attachTerminalEdgeFill } from './terminal-rendering/terminal-edge-fill'
 import { detachHiddenDomRenderer } from './terminal-rendering/terminal-hidden-dom-renderer'
 import {
   attachWebgl,
@@ -46,7 +46,6 @@ export function openTerminal(
 ): void {
   const {
     terminal,
-    container,
     xtermContainer,
     linkTooltip,
     terminalTuiScrollSensitivity,
@@ -56,9 +55,7 @@ export function openTerminal(
   } = pane
 
   terminal.open(xtermContainer)
-  // Pane-level tooltips reach the true corner; terminal.element sits inside xterm padding.
-  container.appendChild(linkTooltip)
-  terminal.loadAddon(terminalLinkTooltipPlacement(linkTooltip))
+  attachTerminalEdgeFill(terminal)
 
   // WebGL must load after open(). SearchAddon and SerializeAddon load lazily on first access.
   terminal.loadAddon(fitAddon)
@@ -193,6 +190,7 @@ export function disposePane(
   panes: Map<number, ManagedPaneInternal>
 ): void {
   cancelPendingTerminalViewportPresents(pane.terminal)
+  pane.linkTooltip.dismiss()
   if (pane.pendingInitialFitRafId != null) {
     cancelAnimationFrame(pane.pendingInitialFitRafId)
     pane.pendingInitialFitRafId = null

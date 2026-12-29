@@ -21,11 +21,7 @@ function parseScopeFlag(flags: Map<string, string | boolean>): 'isolated' | 'imp
   throw new RuntimeClientError('invalid_argument', '--scope must be "isolated" or "imported"')
 }
 
-const DEFAULT_LIST_FALLBACK = new Set([
-  'browser_profile_unavailable',
-  'forbidden',
-  'method_not_found'
-])
+const DEFAULT_LIST_FALLBACK = new Set(['browser_profile_unavailable', 'forbidden'])
 
 export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
   'tab profile list': async ({ client, json }) => {
