@@ -11,6 +11,7 @@ import {
   restoredClaudeStructuredSessionOptions
 } from './claude-structured-options'
 import type { ClaudeCliFlagFact } from '../../cli-capabilities/claude-cli-flag-support'
+import { withClaudeCodeMode } from './claude-code-mode-settings'
 
 /** Saved choices replace configured flags so the CLI receives each flag once. */
 function withoutConfiguredFlag(
@@ -41,7 +42,7 @@ export type ClaudeStructuredSpawnOptions = {
 export function claudeStructuredSpawnOptions(input: {
   launch: Pick<
     ClaudeStructuredLaunch,
-    'options' | 'resumesTranscript' | 'readOnly' | 'backgroundCompaction'
+    'options' | 'resumesTranscript' | 'readOnly' | 'backgroundCompaction' | 'codeMode'
   >
   saved: Readonly<Record<string, string>> | undefined
   effortFlag: ClaudeCliFlagFact
@@ -96,6 +97,13 @@ export function claudeStructuredSpawnOptions(input: {
     const overlay = typeof sdkOptions.settings === 'object' ? sdkOptions.settings : {}
     sdkOptions.settings = { ...overlay, precomputeCompactionEnabled: false }
     backgroundCompactionApplied = false
+  }
+  if (
+    input.launch.codeMode &&
+    !input.launch.readOnly &&
+    !Object.hasOwn(sdkOptions.extraArgs ?? {}, 'settings')
+  ) {
+    sdkOptions.settings = withClaudeCodeMode(sdkOptions.settings)
   }
   return {
     sdkOptions,

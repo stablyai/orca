@@ -14,7 +14,7 @@ rule:
         - kind: string_fragment
         - kind: property_identifier
         - kind: identifier
-    - regex: '(?i)^(CLAUDE_CODE_ENTRYPOINT|sdk-cli)$'
+    - regex: '(?i)^(CLAUDE_CODE_ENTRYPOINT|sdk-cli|sdk-ts)$'
 ---
 id: claude-chat-entrypoint-owner-tsx
 language: tsx
@@ -32,7 +32,7 @@ rule:
         - kind: string_fragment
         - kind: property_identifier
         - kind: identifier
-    - regex: '(?i)^(CLAUDE_CODE_ENTRYPOINT|sdk-cli)$'
+    - regex: '(?i)^(CLAUDE_CODE_ENTRYPOINT|sdk-cli|sdk-ts)$'
 ---
 id: claude-chat-entrypoint-callers
 language: typescript

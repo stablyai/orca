@@ -89,6 +89,7 @@ export type ClaudeStructuredLaunchPartDeps = {
   promptSuggestions?: () => boolean
   /** This host's opt-in to background compaction, read at each spawn. */
   backgroundCompaction?: () => boolean
+  codeMode?: () => boolean
   /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
   hasTranscript?: (input: {
     providerSessionId: string
@@ -306,6 +307,7 @@ export function claudeStructuredLaunchPart(
         ...(deps.backgroundCompaction !== undefined
           ? { backgroundCompaction: deps.backgroundCompaction() }
           : {}),
+        ...(deps.codeMode?.() ? { codeMode: true as const } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),

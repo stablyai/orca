@@ -69,6 +69,22 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.claudeArtifactToolSearchTokens', 'tokens']
     ])
   },
+  claudeCodeMode: {
+    targetSectionId: 'chat-claude-code-mode',
+    title: translate(
+      'components.settings.nativeChat.claudeCodeModeTitle',
+      'Claude Code Mode (experimental)'
+    ),
+    description: translate(
+      'components.settings.nativeChat.claudeCodeModeCopy',
+      "Let Claude write code that calls its tools in new chats. While on, every Claude chat uses your plan's 5-hour limit faster, up to about 2x, starting with the next agent launch."
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.claudeCodeModeSearchRepl', 'repl'],
+      ['components.settings.nativeChat.claudeCodeModeSearchUsage', 'usage'],
+      ['components.settings.nativeChat.claudeCodeModeSearchExperimental', 'experimental']
+    ])
+  },
   sendShortcut: {
     targetSectionId: 'chat-send-shortcut',
     title: translate('components.settings.nativeChat.sendShortcutTitle', 'Send messages with'),
