@@ -5,20 +5,15 @@ import { useTranslate } from '@/i18n/use-translate'
 
 /** `onShowRead` when Unreads is hiding read rows, `onClearFilters` when status/search filters hide rows. */
 export function ActivityInboxEmpty({
-  hidden = false,
   messagesOnly = false,
   onShowRead,
   onClearFilters
 }: {
-  hidden?: boolean
   messagesOnly?: boolean
   onShowRead?: () => void
   onClearFilters?: () => void
-} = {}): React.JSX.Element | null {
+} = {}): React.JSX.Element {
   const t = useTranslate()
-  if (hidden) {
-    return null
-  }
   return (
     <div className="flex flex-col items-center gap-1.5 px-6 py-10 text-center">
       <CheckCheck className="size-5 text-muted-foreground" aria-hidden />

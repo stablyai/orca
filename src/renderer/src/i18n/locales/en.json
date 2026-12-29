@@ -27207,6 +27207,9 @@
           "threads": "Flattened agent list",
           "workspaces": "Agents grouped by git worktree",
           "example": "Example",
+          "exampleRedirectTask": "Fix the redirect loop",
+          "exampleTestsTask": "Add login tests",
+          "exampleThemeTask": "Update the theme colors",
           "done": "Done"
         }
       }
@@ -37466,6 +37469,9 @@
     "unsaved": "Save this file before moving it to another window.",
     "alreadyOpen": "This file is already open in that workspace.",
     "failed": "Could not move the tab to that workspace.",
-    "otherHost": "Tabs can only move between workspaces on the same host."
+    "otherHost": "Tabs can only move between workspaces on the same host.",
+    "menuItem": "Move to Workspace…",
+    "title": "Move Tab to Workspace",
+    "description": "Choose a workspace on the same host."
   }
 }

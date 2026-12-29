@@ -27210,6 +27210,9 @@
           "threads": "扁平的代理程式清單",
           "workspaces": "依 git worktree 分組的代理程式",
           "example": "範例",
+          "exampleRedirectTask": "修正重新導向迴圈",
+          "exampleTestsTask": "新增登入測試",
+          "exampleThemeTask": "更新佈景主題色彩",
           "done": "完成"
         }
       }
@@ -36574,6 +36577,20 @@
     "clearSearch": "清除搜尋",
     "filterByStatusActive": "篩選：{{status}}",
     "rowCount_one": "{{count}} 項",
+    "noMessages": "沒有來自代理程式的訊息",
+    "noMessagesDetail": "代理程式傳給你的備註和問題會顯示在這裡。",
+    "messageQuestion": "問題",
+    "messageNote": "備註",
+    "messageFromAgent": "代理程式",
+    "messagesReadFailed": "無法讀取{{computers}}上的代理程式訊息。",
+    "messagesOmitted_one": "清除這些後，還會顯示 {{count}} 則代理程式訊息。",
+    "messagesOmitted_other": "清除這些後，還會顯示 {{count}} 則代理程式訊息。",
+    "thisComputer": "這部電腦",
+    "retryRead": "重試",
+    "viewAll": "全部",
+    "viewMessages": "訊息",
+    "viewNotifications": "通知",
+    "view": "顯示",
     "guide": {
       "open": "關於訊息",
       "close": "關閉",
@@ -37442,6 +37459,9 @@
     "unsaved": "請先儲存此檔案，再將其移到其他視窗。",
     "alreadyOpen": "此檔案已在該工作區中開啟。",
     "failed": "無法將分頁移到該工作區。",
-    "otherHost": "分頁只能在同一主機上的工作區之間移動。"
+    "otherHost": "分頁只能在同一主機上的工作區之間移動。",
+    "menuItem": "移至工作區…",
+    "title": "將分頁移至工作區",
+    "description": "選擇同一主機上的工作區。"
   }
 }

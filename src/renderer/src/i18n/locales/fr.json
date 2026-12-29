@@ -27137,6 +27137,9 @@
           "threads": "Liste d'agents à plat",
           "workspaces": "Agents regroupés par worktree git",
           "example": "Exemple",
+          "exampleRedirectTask": "Corriger la boucle de redirection",
+          "exampleTestsTask": "Ajouter des tests de connexion",
+          "exampleThemeTask": "Mettre à jour les couleurs du thème",
           "done": "Terminé"
         }
       }
@@ -37225,6 +37228,21 @@
     "searchPlaceholder": "Filtrer l’activité…",
     "clearSearch": "Effacer la recherche",
     "filterByStatusActive": "Filtre : {{status}}",
+    "noMessages": "Aucun message des agents",
+    "noMessagesDetail": "Les notes et questions que les agents vous envoient apparaissent ici.",
+    "messageQuestion": "Question",
+    "messageNote": "Note",
+    "messageFromAgent": "Agent",
+    "messagesReadFailed": "Impossible de lire les messages des agents sur {{computers}}.",
+    "messagesOmitted_one": "{{count}} autre message d’agent apparaîtra à mesure que vous effacerez ceux-ci.",
+    "messagesOmitted_many": "{{count}} autres messages d’agents apparaîtront à mesure que vous effacerez ceux-ci.",
+    "messagesOmitted_other": "{{count}} autres messages d’agents apparaîtront à mesure que vous effacerez ceux-ci.",
+    "thisComputer": "cet ordinateur",
+    "retryRead": "Réessayer",
+    "viewAll": "Tout",
+    "viewMessages": "Messages",
+    "viewNotifications": "Notifications",
+    "view": "Afficher",
     "guide": {
       "open": "À propos des messages",
       "close": "Fermer",
@@ -38126,6 +38144,9 @@
     "unsaved": "Enregistrez ce fichier avant de le déplacer vers une autre fenêtre.",
     "alreadyOpen": "Ce fichier est déjà ouvert dans cet espace de travail.",
     "failed": "Impossible de déplacer l’onglet vers cet espace de travail.",
-    "otherHost": "Les onglets ne peuvent être déplacés qu’entre des espaces de travail du même hôte."
+    "otherHost": "Les onglets ne peuvent être déplacés qu’entre des espaces de travail du même hôte.",
+    "menuItem": "Déplacer vers un espace de travail…",
+    "title": "Déplacer l’onglet vers un espace de travail",
+    "description": "Choisissez un espace de travail du même hôte."
   }
 }

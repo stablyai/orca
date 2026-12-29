@@ -36,7 +36,7 @@ import { useActivityInboxOpenedEntry } from './use-activity-inbox-opened-entry'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
-import { ActivityInboxEmpty } from './ActivityInboxEmpty'
+import { ActivityInboxNoRows } from './ActivityInboxNoRows'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
@@ -63,11 +63,7 @@ import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { buildMessageEntries, type MessageEntryCache } from './activity-inbox-message-entries'
 import { useOwnerMessages } from '@/lib/owner-messages/owner-messages'
 import { useActivityInboxView } from './use-activity-inbox-view'
-import {
-  ActivityInboxMessagesOmitted,
-  ActivityInboxMessagesReadFailed
-} from './ActivityInboxMessagesReadFailed'
-import { ActivityInboxViewSwitch } from './ActivityInboxViewSwitch'
+import { ActivityInboxViewHeader } from './ActivityInboxViewHeader'
 import { ActivityInboxGuide, ActivityInboxGuideButton } from './ActivityInboxGuide'
 import { useActivityInboxGuide } from './use-activity-inbox-guide'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
@@ -215,8 +211,14 @@ export default function ActivityInbox({
   // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
   const statusFilter = useAppStoreKey('activityInboxStatusFilter')
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
-  const { view, messagesOnly, messageReadFailures, messagesUnknown, messagesOmitted } =
-    useActivityInboxView()
+  const {
+    view,
+    messagesOnly,
+    messageReadFailures,
+    messagesUnknown,
+    messagesOmitted,
+    messagesPending
+  } = useActivityInboxView()
   const [searchQuery, setSearchQuery] = useState('')
   const setUnreadsOnly = useCallback(
     (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
@@ -329,7 +331,7 @@ export default function ActivityInbox({
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
   const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
-  const listPending = itemsPending && !messagesOnly
+  const listPending = (itemsPending && !messagesOnly) || messagesPending
   const hasRows = entries.some((entry) => matchesActivityInboxView(entry, view))
   const headerActions = actionsTarget
     ? createPortal(
@@ -412,13 +414,13 @@ export default function ActivityInbox({
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
-      <ActivityInboxViewSwitch
+      <ActivityInboxViewHeader
         view={view}
-        onChange={appStoreActions.setActivityInboxView}
+        messageReadFailures={messageReadFailures}
+        messagesUnknown={messagesUnknown}
+        messagesOmitted={messagesOmitted}
         trailing={<ActivityInboxGuideButton available={guide.available} onClick={guide.show} />}
       />
-      {messagesUnknown ? <ActivityInboxMessagesReadFailed hosts={messageReadFailures} /> : null}
-      {messagesOmitted > 0 ? <ActivityInboxMessagesOmitted count={messagesOmitted} /> : null}
       {hasRows || filtersApplied ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
@@ -471,12 +473,15 @@ export default function ActivityInbox({
               />
             </div>
           </ActivityInboxRowHandlersContext.Provider>
-        ) : listPending || messagesUnknown ? null : (
-          <ActivityInboxEmpty
-            hidden={guide.coversEmpty}
+        ) : (
+          <ActivityInboxNoRows
+            quiet={listPending || messagesUnknown || guide.coversEmpty}
             messagesOnly={messagesOnly}
-            onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
-            onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
+            hasRows={hasRows}
+            filtersApplied={filtersApplied}
+            unreadsOnly={unreadsOnly}
+            onClearFilters={clearFilters}
+            onShowRead={() => setUnreadsOnly(false)}
           />
         )}
       </div>

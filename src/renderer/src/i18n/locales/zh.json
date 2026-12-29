@@ -26021,6 +26021,9 @@
           "threads": "扁平的智能体列表",
           "workspaces": "按 git worktree 分组的智能体",
           "example": "示例",
+          "exampleRedirectTask": "修复重定向循环",
+          "exampleTestsTask": "添加登录测试",
+          "exampleThemeTask": "更新主题颜色",
           "done": "完成"
         }
       }
@@ -27400,7 +27403,7 @@
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
         "failed": "无法保存新侧边栏设置。请重试",
-        "laterTitle": "随时可以试一试"
+        "laterTitle": "随时可以试用对话视图"
       }
     }
   },
@@ -36574,6 +36577,20 @@
     "rowUnread": "未读",
     "rowRead": "已读",
     "rowCount_one": "{{count}} 项",
+    "noMessages": "没有来自智能体的消息",
+    "noMessagesDetail": "智能体发给你的备注和问题会显示在这里。",
+    "messageQuestion": "问题",
+    "messageNote": "备注",
+    "messageFromAgent": "智能体",
+    "messagesReadFailed": "无法读取{{computers}}上的智能体消息。",
+    "messagesOmitted_one": "清除这些后，还会显示 {{count}} 条智能体消息。",
+    "messagesOmitted_other": "清除这些后，还会显示 {{count}} 条智能体消息。",
+    "thisComputer": "此电脑",
+    "retryRead": "重试",
+    "viewAll": "全部",
+    "viewMessages": "消息",
+    "viewNotifications": "通知",
+    "view": "显示",
     "guide": {
       "open": "关于消息",
       "close": "关闭",
@@ -37446,6 +37463,9 @@
     "unsaved": "请先保存此文件，再将其移到其他窗口。",
     "alreadyOpen": "此文件已在该工作区中打开。",
     "failed": "无法将标签页移到该工作区。",
-    "otherHost": "标签页只能在同一主机上的工作区之间移动。"
+    "otherHost": "标签页只能在同一主机上的工作区之间移动。",
+    "menuItem": "移至工作区…",
+    "title": "将标签页移至工作区",
+    "description": "选择同一主机上的工作区。"
   }
 }

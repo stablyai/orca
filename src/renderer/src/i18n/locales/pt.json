@@ -28552,6 +28552,9 @@
           "threads": "Lista simples de agentes",
           "workspaces": "Agentes agrupados por worktree do git",
           "example": "Exemplo",
+          "exampleRedirectTask": "Corrigir o loop de redirecionamento",
+          "exampleTestsTask": "Adicionar testes de login",
+          "exampleThemeTask": "Atualizar as cores do tema",
           "done": "Concluir"
         }
       }
@@ -37222,6 +37225,21 @@
     "searchPlaceholder": "Filtrar atividade…",
     "clearSearch": "Limpar busca",
     "filterByStatusActive": "Filtro: {{status}}",
+    "noMessages": "Nenhuma mensagem de agentes",
+    "noMessagesDetail": "Notas e perguntas que os agentes enviam para você aparecem aqui.",
+    "messageQuestion": "Pergunta",
+    "messageNote": "Nota",
+    "messageFromAgent": "Agente",
+    "messagesReadFailed": "Não foi possível ler as mensagens de agentes de {{computers}}.",
+    "messagesOmitted_one": "Mais {{count}} mensagem de agente aparece conforme você limpa estas.",
+    "messagesOmitted_many": "Mais {{count}} mensagens de agentes aparecem conforme você limpa estas.",
+    "messagesOmitted_other": "Mais {{count}} mensagens de agentes aparecem conforme você limpa estas.",
+    "thisComputer": "este computador",
+    "retryRead": "Tentar novamente",
+    "viewAll": "Tudo",
+    "viewMessages": "Mensagens",
+    "viewNotifications": "Notificações",
+    "view": "Mostrar",
     "guide": {
       "open": "Sobre as mensagens",
       "close": "Fechar",
@@ -38123,6 +38141,9 @@
     "unsaved": "Salve este arquivo antes de movê-lo para outra janela.",
     "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
     "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
-    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host."
+    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host.",
+    "menuItem": "Mover para Espaço de Trabalho…",
+    "title": "Mover Aba para Espaço de Trabalho",
+    "description": "Escolha um espaço de trabalho do mesmo host."
   }
 }

@@ -26068,6 +26068,9 @@
           "threads": "에이전트 단일 목록",
           "workspaces": "git worktree별로 묶은 에이전트",
           "example": "예시",
+          "exampleRedirectTask": "리디렉션 루프 수정",
+          "exampleTestsTask": "로그인 테스트 추가",
+          "exampleThemeTask": "테마 색상 업데이트",
           "done": "완료"
         }
       }
@@ -27394,7 +27397,7 @@
         "settingPath": "설정 › 실험 기능 › 통합 사이드바",
         "close": "닫기",
         "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요.",
-        "laterTitle": "언제든지 사용해 볼 수 있습니다"
+        "laterTitle": "언제든지 스레드 보기를 사용해 보세요"
       }
     }
   },
@@ -36576,6 +36579,20 @@
     "searchPlaceholder": "활동 필터링…",
     "clearSearch": "검색 지우기",
     "filterByStatusActive": "필터: {{status}}",
+    "noMessages": "에이전트 메시지 없음",
+    "noMessagesDetail": "에이전트가 보낸 메모와 질문이 여기에 표시됩니다.",
+    "messageQuestion": "질문",
+    "messageNote": "메모",
+    "messageFromAgent": "에이전트",
+    "messagesReadFailed": "{{computers}}에서 에이전트 메시지를 읽을 수 없습니다.",
+    "messagesOmitted_one": "이 메시지를 지우면 에이전트 메시지 {{count}}개가 더 표시됩니다.",
+    "messagesOmitted_other": "이 메시지를 지우면 에이전트 메시지 {{count}}개가 더 표시됩니다.",
+    "thisComputer": "이 컴퓨터",
+    "retryRead": "다시 시도",
+    "viewAll": "모두",
+    "viewMessages": "메시지",
+    "viewNotifications": "알림",
+    "view": "표시",
     "guide": {
       "open": "메시지 안내",
       "close": "닫기",
@@ -37435,6 +37452,9 @@
     "unsaved": "다른 창으로 옮기기 전에 이 파일을 저장하세요.",
     "alreadyOpen": "이 파일은 해당 워크스페이스에 이미 열려 있습니다.",
     "failed": "탭을 해당 워크스페이스로 옮기지 못했습니다.",
-    "otherHost": "탭은 같은 호스트의 워크스페이스 간에만 옮길 수 있습니다."
+    "otherHost": "탭은 같은 호스트의 워크스페이스 간에만 옮길 수 있습니다.",
+    "menuItem": "워크스페이스로 이동…",
+    "title": "탭을 워크스페이스로 이동",
+    "description": "같은 호스트의 워크스페이스를 선택하세요."
   }
 }

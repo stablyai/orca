@@ -462,7 +462,7 @@
         "settingPath": "Ayarlar › Deneysel › Birleşik kenar çubuğu",
         "close": "Kapat",
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin.",
-        "laterTitle": "İstediğiniz zaman deneyin"
+        "laterTitle": "İleti dizileri görünümünü istediğiniz zaman deneyin"
       }
     }
   },
@@ -27181,6 +27181,9 @@
           "threads": "Düz ajan listesi",
           "workspaces": "Git worktree'ye göre gruplanmış ajanlar",
           "example": "Örnek",
+          "exampleRedirectTask": "Yönlendirme döngüsünü düzelt",
+          "exampleTestsTask": "Oturum açma testleri ekle",
+          "exampleThemeTask": "Tema renklerini güncelle",
           "done": "Bitti"
         }
       }
@@ -36572,6 +36575,20 @@
     "searchPlaceholder": "Etkinlikleri filtrele…",
     "clearSearch": "Aramayı temizle",
     "filterByStatusActive": "Filtre: {{status}}",
+    "noMessages": "Ajanlardan mesaj yok",
+    "noMessagesDetail": "Ajanların size gönderdiği notlar ve sorular burada görünür.",
+    "messageQuestion": "Soru",
+    "messageNote": "Not",
+    "messageFromAgent": "Ajan",
+    "messagesReadFailed": "{{computers}} üzerindeki ajan mesajları okunamadı.",
+    "messagesOmitted_one": "Bunları temizledikçe {{count}} ajan mesajı daha görünür.",
+    "messagesOmitted_other": "Bunları temizledikçe {{count}} ajan mesajı daha görünür.",
+    "thisComputer": "bu bilgisayar",
+    "retryRead": "Yeniden dene",
+    "viewAll": "Tümü",
+    "viewMessages": "Mesajlar",
+    "viewNotifications": "Bildirimler",
+    "view": "Göster",
     "guide": {
       "open": "Mesajlar hakkında",
       "close": "Kapat",
@@ -37448,6 +37465,9 @@
     "unsaved": "Başka bir pencereye taşımadan önce bu dosyayı kaydedin.",
     "alreadyOpen": "Bu dosya o çalışma alanında zaten açık.",
     "failed": "Sekme o çalışma alanına taşınamadı.",
-    "otherHost": "Sekmeler yalnızca aynı ana makinedeki çalışma alanları arasında taşınabilir."
+    "otherHost": "Sekmeler yalnızca aynı ana makinedeki çalışma alanları arasında taşınabilir.",
+    "menuItem": "Çalışma Alanına Taşı…",
+    "title": "Sekmeyi Çalışma Alanına Taşı",
+    "description": "Aynı ana makinedeki bir çalışma alanını seçin."
   }
 }
