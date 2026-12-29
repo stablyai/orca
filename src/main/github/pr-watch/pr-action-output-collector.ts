@@ -6,7 +6,7 @@ import {
   shellCode,
   type NativeChatOpenedPullRequest
 } from '#shared/native-chat/tools/native-chat-opened-pull-requests'
-import { ownRetainedString } from '../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import { isGitPushOutputLine, runsGitPush } from './git-push-update-lines'
 import type { PRActionOutput } from './pr-action-output'
 
