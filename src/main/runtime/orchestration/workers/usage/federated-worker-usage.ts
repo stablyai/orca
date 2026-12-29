@@ -5,6 +5,7 @@ import {
 } from '../../../../usage/agent-window/agent-window-usage'
 import { OrchestrationError } from '../../orchestration-error'
 import type { FederatedWorkerUsageRead } from './worker-usage-recorder'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const READ_TIMEOUT_MS = 15_000
 const UNAVAILABLE_REASONS: readonly AutomationRunUsage['unavailableReason'][] = [
@@ -95,15 +96,16 @@ export function federatedWorkerUsageReader(runtime: {
         )
       )
     } catch (error) {
+      const olderHost = isMethodMissing(error, HOSTS_BEFORE.v1_4_328)
       if (
-        error instanceof OrchestrationError &&
-        (error.code === 'method_not_found' || error.code === 'dispatch_not_found')
+        olderHost ||
+        (error instanceof OrchestrationError && error.code === 'dispatch_not_found')
       ) {
         return unavailableAgentUsage(
           Date.now(),
           provider,
           'remote_usage_unavailable',
-          error.code === 'method_not_found'
+          olderHost
             ? 'Update Orca on the paired server to read its workers’ usage.'
             : 'The paired server no longer holds this worker.'
         )
