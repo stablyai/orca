@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
 import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
 import { CONTACTS, REPO, SHOT } from './start-page-fixture-data'
@@ -79,6 +80,22 @@ export const lastWorkspaceOpen = defineFixture({
     </div>
   ),
   interact: () => openWhere()
+})
+export const asksDefaultPlace = defineFixture({
+  ...FRAME,
+  store: {
+    ...FRAME.store,
+    settings: { ...getDefaultSettings(''), experimentalUnifiedSidebar: true }
+  },
+  render: () => (
+    <div className="min-h-[460px]">
+      <StartPage />
+    </div>
+  ),
+  interact: () =>
+    openWhere(() =>
+      document.querySelector<HTMLElement>('[cmdk-item][data-value="last-workspace"]')?.click()
+    )
 })
 export const manyWorkspacesOpen = defineFixture({
   ...FRAME,
@@ -204,11 +221,16 @@ export const agentInTerminal = defineFixture({
 })
 export const agentInTerminalTooltip = defineFixture({
   ...FRAME,
+  width: 332,
   render: () => <StartPage {...IN_TERMINAL} />,
   interact: async () => {
-    document
-      .querySelector('[data-agent-launch-picker-trigger] [data-slot="tooltip-trigger"]')
-      ?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    const badge = document.querySelector(
+      '[data-agent-launch-picker-trigger] [data-composer-compact-icon] [data-slot="tooltip-trigger"]'
+    )
+    if (!badge?.getClientRects().length) {
+      throw new Error('Compact terminal badge is missing or hidden')
+    }
+    badge.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
     await new Promise((resolve) => setTimeout(resolve, 900))
   }
 })
