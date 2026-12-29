@@ -34,6 +34,7 @@ import { isAgentRpcCaller, rpcCallerOperationKey } from '../../callers/rpc-calle
 import { googleCallerAccount } from '../../google-caller-api'
 import { botGoogleAccess } from '#shared/google/google-bot-accounts'
 import { tellBotCardAnswer } from '../bots/requests/offer-answer'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const GOOGLE_UNAVAILABLE = 'Google is not available on this computer. Update Orca on it.'
 
@@ -210,7 +211,8 @@ export const GOOGLE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSignInFlowParams,
-    handler: async ({ flowId }, ctx) => (await google()).cancelSignIn(flowOwner(ctx), flowId)
+    handler: async ({ flowId }, ctx): Promise<RpcResultByMethod['google.signIn.cancel']> =>
+      (await google()).cancelSignIn(flowOwner(ctx), flowId)
   }),
   defineMethod({
     name: 'google.disconnect',
