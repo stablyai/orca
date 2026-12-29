@@ -39,7 +39,7 @@ export function SidebarUpdatePill() {
 
   const v = model.deriveSidebarUpdatePillView(
     { updateStatus, dismissedUpdateVersion, updateUserInitiatedCycle, updateSettingsRun },
-    { t, localCliBusy }
+    { t }
   )
   // The pill outlives its update, so an open popover must not return with the next one.
   if (!v && open) {
@@ -56,18 +56,11 @@ export function SidebarUpdatePill() {
     }
     const s = updateStatus
     const err = v.appKind === 'fail' && s.state === 'error' ? s : null
-    const card =
-      s.state === 'downloaded' &&
-      (s.requiredByTeam || s.requiredByOrca || s.installOnQuit || s.teamRestart)
     if (v.appKind === 'avail' || (err?.failurePhase === 'download' && err.retryable !== false)) {
       // A run started here reports its failure here, even after a Settings attempt.
       appStoreActions.setUpdateStartedInSettings(false)
       void window.api.updater.download()
-    } else if (
-      (v.appKind === 'ready' || err?.retryAction === 'install') &&
-      !v.localCliBusy &&
-      !card
-    ) {
+    } else if (err?.retryAction === 'install' && !localCliBusy) {
       setOpen(false)
       appStoreActions.setUpdateStartedInSettings(false)
       void window.api.updater.quitAndInstall()
@@ -80,11 +73,11 @@ export function SidebarUpdatePill() {
       return
     }
     const k = v.action?.kind
-    if (k === 'restart' || (k === 'update' && v.appKind === 'avail')) {
+    if (k === 'update' && v.appKind === 'avail') {
       runApp()
     } else if (k === 'retry' && v.appKind === 'fail') {
       const err = updateStatus.state === 'error' ? updateStatus : null
-      if (!(err?.retryAction === 'install' && v.localCliBusy)) {
+      if (!(err?.retryAction === 'install' && localCliBusy)) {
         runApp()
       }
     }
@@ -106,7 +99,7 @@ export function SidebarUpdatePill() {
       ? [Loader2, 'animate-spin text-muted-foreground motion-reduce:animate-none']
       : v?.phase === 'failed'
         ? [CircleAlert, '']
-        : v?.appKind === 'ready' || v?.appKind === 'ready-man'
+        : v?.appKind === 'ready-man'
           ? [CircleCheck, 'text-status-success']
           : v?.appKind === 'wait'
             ? [Clock3, 'text-status-warning-text']
@@ -120,9 +113,7 @@ export function SidebarUpdatePill() {
   const appBtn =
     v?.appKind === 'avail'
       ? t('agentCliUpdate.update', 'Update')
-      : v?.appKind === 'ready'
-        ? t('sidebarPill.restart', 'Restart')
-        : t('sidebarPill.details', 'Details')
+      : t('sidebarPill.details', 'Details')
 
   return (
     // The popover stays outside the exit content, so it closes at once when the pill goes.
@@ -154,7 +145,6 @@ export function SidebarUpdatePill() {
                   type="button"
                   size="xs"
                   variant={shown.phase === 'failed' ? 'destructive-chip' : 'outline'}
-                  disabled={shown.action.disabled}
                   onClick={onPrimary}
                 >
                   {shown.action.label}
@@ -191,10 +181,7 @@ export function SidebarUpdatePill() {
                 type="button"
                 variant="outline"
                 size="xs"
-                disabled={v.appKind === 'ready' && v.localCliBusy}
-                onClick={() =>
-                  v.appKind === 'avail' || v.appKind === 'ready' ? runApp() : openCard()
-                }
+                onClick={() => (v.appKind === 'avail' ? runApp() : openCard())}
               >
                 {appBtn}
               </Button>

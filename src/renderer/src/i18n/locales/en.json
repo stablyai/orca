@@ -29468,6 +29468,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "Waiting for local agent CLI update to finish"
+    },
     "releaseNotReady": {
       "title": "No update yet"
     },
