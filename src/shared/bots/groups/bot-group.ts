@@ -4,6 +4,7 @@ import { structuredAgentSessionTurnReply } from '../../agent-session/requests/st
 import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
+import { MOVED_GROUP_TURN } from './bot-group-post-answer'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
 
 export {
@@ -143,9 +144,6 @@ const WOKEN_OPERATION_PREFIX = 'woken:'
 /** The room's operation id for a turn a member opened on its own, which no send in its chat has. */
 export const botGroupWokenOperation = (sessionId: string, turnItemId: string): string =>
   `${WOKEN_OPERATION_PREFIX}${sessionId}:${turnItemId}`
-
-/** What a turn leaves on its post once its answer is a line of its own; clients read both as one. */
-export const MOVED_GROUP_TURN = ':moved'
 
 export const isBotGroupWokenOperation = (operationId: string): boolean =>
   operationId.startsWith(WOKEN_OPERATION_PREFIX)

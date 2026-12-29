@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState, type RefObject } from 'react'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { botGroupPostAnswer } from '#shared/bots/groups/bot-group-post-answer'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group-schema'
 import type { BotGroupTranscript } from '#shared/bots/groups/bot-group-transcript'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatRailVirtualItem } from '../../native-chat/viewport/rail/native-chat-active-rail-item'
@@ -14,6 +15,9 @@ import { useNativeChatMessageRail } from '../../native-chat/viewport/rail/use-na
 import { useNativeChatRailOutline } from '../../native-chat/viewport/rail/use-structured-agent-session-rail-outline'
 
 const NO_ROWS: readonly NativeChatRailVirtualItem[] = []
+
+type RemoteReply = NonNullable<BotGroupMessage['remoteAsks']>[number]['reply']
+const remoteAnswer = (reply: RemoteReply) => (reply?.kind === 'answer' ? reply.text : '')
 
 /** Native chat's rail over a room: the posts its owner typed, with older ones as the host lists them.
  *  It keeps its own state, so browsing it does not render the room. */
@@ -70,12 +74,20 @@ export function BotGroupMessageRail({
     const lines = new Map(data.messages.map((message) => [message.id, message]))
     const messages = [...ownerRows.values()].map((post): NativeChatMessage => {
       // An answer that came after later posts stands on a line of its own.
-      const answers = lines
-        .get(post.id)
-        ?.turns.map(({ operationId, botName, reply }) =>
+      const { turns = [], remoteAsks = [] } = lines.get(post.id) ?? {}
+      const answers = [
+        ...turns.map(({ operationId, botName, reply }) =>
           botGroupPostAnswer(botName, reply ?? lines.get(`reply:${operationId}`)?.turns[0]?.reply)
+        ),
+        ...remoteAsks.map(({ requestId, name, reply }) =>
+          botGroupPostAnswer(
+            name,
+            remoteAnswer(reply) ||
+              remoteAnswer(lines.get(`reply:${requestId}`)?.remoteAsks?.[0]?.reply)
+          )
         )
-      const text = answers?.findLast(Boolean) ?? ''
+      ]
+      const text = answers.findLast(Boolean) ?? ''
       return { ...post, role: 'assistant', blocks: [{ type: 'text', text }] }
     })
     return { messages, turnKeys: messages.map(({ id }) => id) }

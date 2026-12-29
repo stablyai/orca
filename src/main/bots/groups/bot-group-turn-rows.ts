@@ -1,9 +1,9 @@
+import { MOVED_GROUP_TURN } from '#shared/bots/groups/bot-group-post-answer'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { quietBotResultText } from '#shared/bot-quiet-result'
 import {
   botGroupCompletedText,
   isBotGroupMemberSession,
-  MOVED_GROUP_TURN,
   type BotGroupMessage,
   type BotGroupTurn
 } from '#shared/bots/groups/bot-group'

@@ -1,10 +1,7 @@
 // Where a member's end stands: under its post while that is the room's newest line, else as a line
 // of its own at the bottom. Its place is that line's number, written with the end itself.
-import {
-  MOVED_GROUP_TURN,
-  type BotGroupMessage,
-  type BotGroupTurn
-} from '#shared/bots/groups/bot-group'
+import { MOVED_GROUP_TURN } from '#shared/bots/groups/bot-group-post-answer'
+import type { BotGroupMessage, BotGroupTurn } from '#shared/bots/groups/bot-group'
 import type { BotGroupPeerScope } from '#shared/bots/groups/bot-group-schema'
 import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
