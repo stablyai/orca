@@ -148,23 +148,24 @@ export function installMainWindowFocusLifecycle(args: {
     ) {
       return
     }
-    if (
-      details.reason === 'launch-failed' &&
-      recoveryReloadWatchdog.deferLaunchForLowCommitPrompt(() => {
-        const retry = (): void => {
-          if (!disposed && rendererProcessGone && lastGoneDetails === details) {
-            scheduleRendererRecovery(details)
-          }
+    if (details.reason === 'launch-failed') {
+      const current = (): boolean => !disposed && rendererProcessGone && lastGoneDetails === details
+      const retry = (): void => {
+        if (current()) {
+          scheduleRendererRecovery(details)
         }
+      }
+      const resume = (): void => {
         // Another window can still cancel a Quit chosen in the low-memory dialog.
         if (opts?.getIsQuitting?.()) {
           retryAfterQuitAbort = retry
         } else {
           retry()
         }
-      })
-    ) {
-      return
+      }
+      if (recoveryReloadWatchdog.deferLaunchForLowCommitPrompt({ current, resume })) {
+        return
+      }
     }
     const epoch = ++recoveryEpoch
     // Preload during the recovery delay so the watchdog is ready before the timer fires.

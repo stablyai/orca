@@ -3,6 +3,7 @@ import { app } from 'electron'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { mainWindowLoadErrorCode } from './main-window-load-error-code'
 import type {
+  DeferredLaunch,
   RecoveryExhaustionCause,
   RecoveryPromptSubject,
   RecoveryReload,
@@ -37,7 +38,7 @@ export function createRendererRecoveryReloadWatchdog(
   let prompt: {
     subject: RecoveryPromptSubject
     cause: RecoveryExhaustionCause
-    resume?: () => void
+    launch?: DeferredLaunch
   } | null = null
   let documentLanded = false
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -149,12 +150,13 @@ export function createRendererRecoveryReloadWatchdog(
   }
 
   const retryFrom = ({ details, recentRecoveryCount }: RecoveryPromptSubject): void => {
+    const deferredLaunch = prompt?.launch?.current() === true
     prompt = null
     // A late recovery makes the prompt's Reload unnecessary.
     if (documentLanded) {
       return
     }
-    start({ attempt: 1, details, recentRecoveryCount }, 'manual-retry')
+    start({ attempt: 1, details, recentRecoveryCount, deferredLaunch }, 'manual-retry')
   }
 
   const escalate: RendererRecoveryReloadWatchdog['escalate'] = (subject, cause, lowCommit) => {
@@ -176,9 +178,9 @@ export function createRendererRecoveryReloadWatchdog(
       dismiss: () => {
         if (prompt?.subject === subject) {
           // A failed dialog can leave a launch waiting. Manual Reload already cleared the prompt.
-          const { resume } = prompt
+          const { launch } = prompt
           prompt = null
-          resume?.()
+          launch?.resume()
         }
       }
     })
@@ -204,8 +206,13 @@ export function createRendererRecoveryReloadWatchdog(
     armTimer(latest)
   }
 
+  // Only a blank manual retry inherits launch grace. A committed failure still waits for an OOM.
+  const needsLaunchGrace = (reload: RecoveryReload): boolean =>
+    policy.isWindowsLaunch(reload) ||
+    (reload.deferredLaunch === true && reload.milestone === 'none')
+
   const retryBlocked = (reload: RecoveryReload): boolean =>
-    prompt !== null || isRecoveryPending() || (policy.isWindowsLaunch(reload) && !canRetryLaunch())
+    prompt !== null || isRecoveryPending() || (needsLaunchGrace(reload) && !canRetryLaunch())
 
   const retryBlank = ({ attempt, details, recentRecoveryCount }: RecoveryReload): void =>
     start({ attempt: attempt + 1, details, recentRecoveryCount }, 'automatic')
@@ -291,7 +298,7 @@ export function createRendererRecoveryReloadWatchdog(
     }
     // Restart only loads with no document; preserve progress until the user chooses Reload.
     if (policy.canRetryBlank(reload)) {
-      if (policy.isWindowsLaunch(reload) && errorCode === 'ERR_FAILED') {
+      if (needsLaunchGrace(reload) && errorCode === 'ERR_FAILED') {
         rendererWebContents.on('did-start-navigation', onRetryNavigation)
         timer = setTimeout(() => {
           clearTimer()
@@ -331,11 +338,11 @@ export function createRendererRecoveryReloadWatchdog(
   rendererWebContents.on('did-fail-load', onDidFailLoad)
 
   return {
-    deferLaunchForLowCommitPrompt: (resume) => {
+    deferLaunchForLowCommitPrompt: (launch) => {
       if (prompt?.cause !== 'low-commit' || !opts?.onRendererRecoveryExhausted) {
         return false
       }
-      prompt.resume = resume
+      prompt.launch = launch
       // The renderer died again, so a late success no longer makes Reload redundant.
       documentLanded = false
       return true
