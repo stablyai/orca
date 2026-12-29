@@ -40,13 +40,13 @@ export async function addItem(
   const { runtime } = context
   const writer = writerOf(params, context)
   // Before the first item is there, which would read as earlier use.
-  await decideBotWorkIntro(runtime, runtime.bots.list())
+  await decideBotWorkIntro(runtime, runtime.parts.bots.records.list())
   const store = runtime.botItems.store()
   const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
-    ? botNamed(params.forBot, writer.bot, runtime.bots.list())
+    ? botNamed(params.forBot, writer.bot, runtime.parts.bots.records.list())
     : writer.bot
   const fields = {
     title: params.title,

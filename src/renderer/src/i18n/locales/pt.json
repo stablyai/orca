@@ -18924,7 +18924,8 @@
         "7f3f7b4c18": "Descrição (opcional, markdown)",
         "d3d0998b7d": "Criar issue do GitHub",
         "6244a02f46": "Abrir no Linear",
-        "606a85c774": "Abrir",
+        "606a85c774": "Em aberto",
+        "openAction": "Abrir",
         "592a55611b": "Tente selecionar mais equipes ou atualizar; os filtros de equipe se aplicam ao conjunto de issues já buscado.",
         "618107fab3": "Nenhuma issue buscada corresponde às equipes selecionadas",
         "903c7af49f": "Nenhuma issue do Linear encontrada",
@@ -25609,6 +25610,7 @@
         "unavailableFolderChanged": "O Orca não consegue confirmar que esta letra de unidade ainda leva à pasta em que o snapshot foi criado.",
         "unavailableExpired": "O snapshot de arquivos desta mensagem não está mais disponível.",
         "filesRestoreFailedAfterRewind": "O chat foi revertido, mas não foi possível restaurar os arquivos do espaço de trabalho. As alterações nos arquivos em disco foram mantidas.",
+        "filesKeptAfterRewind": "Alguns arquivos foram mantidos porque o Orca não conseguiu determinar se eles já existiam antes desta mensagem.",
         "filesPartlyRestored": "O chat foi revertido, mas os arquivos em {{folder}} podem ter sido restaurados apenas em parte. Uma cópia de backup dos seus arquivos anteriores foi mantida em {{backupDir}}.",
         "filesRestorePartialAfterRewind": "O chat foi revertido, mas a restauração e o rollback dos arquivos do espaço de trabalho não foram concluídos corretamente. Um backup dos seus arquivos anteriores foi mantido em disco."
       },
@@ -27458,7 +27460,8 @@
         "equalizeSplitsDescription": "Compartilha o espaço igualmente em uma linha ou coluna ao dividir ou fechar um painel.",
         "balance": "equilibrar",
         "equalizeSplitsFailed": "Não foi possível desativar a equalização das divisões de terminal.",
-        "equalizeSplitsNotice": "As divisões de terminal agora compartilham o espaço igualmente.",
+        "equalizeSplitsNotice": "Os painéis agora têm o mesmo tamanho",
+        "equalizeSplitsNoticeBody": "Divida ou feche um e o restante se ajusta.",
         "turnOff": "Desativar",
         "copyTrimsGutterDescription": "Remova apenas os espaços iniciais comuns a todas as linhas selecionadas.",
         "copyOnSelectDescription": "Copie automaticamente o texto selecionado em terminais e chats.",
@@ -29489,7 +29492,6 @@
       "noWsl": "O WSL não está disponível neste host.",
       "order": "Arraste para definir a prioridade quando Claude, Codex ou Antigravity tiver duas ou mais contas salvas. Você ainda pode trocar para contas pausadas manualmente.",
       "pending": "Conclua ou cancele o login atual primeiro.",
-      "reapply": "Reaplicar conta",
       "refresh": "Atualizar uso do Claude e do Codex",
       "restart": "As sessões elegíveis são reiniciadas na nova conta, interrompendo qualquer trabalho em andamento.",
       "restartAgy": "Sessões ocupadas interrompem o trabalho e reiniciam. Sessões sem um chat salvo iniciam um novo.",
@@ -31479,6 +31481,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} está pausado",
     "runFailures": {
       "botProviderErrorNotSaved": "O turno do bot falhou, mas esta execução não salvou o erro do provedor. O Chat original pode ter mais detalhes.",
       "providerDetail": "Erro: {{detail}}",
@@ -32299,7 +32302,8 @@
       "addAnotherServer": "Adicionar outro servidor",
       "telegram": "Converse com o bot em grupos do Telegram, tópicos de fórum e mensagens diretas.",
       "lark": "Converse com o bot em grupos e mensagens diretas do Feishu ou Lark.",
-      "title": "Conectores"
+      "title": "Conectores",
+      "teams": "Converse com o assistente em canais, threads e mensagens diretas do Microsoft Teams."
     },
     "files": {
       "tab": "Arquivos"
@@ -33280,7 +33284,8 @@
         "intercom": "Pesquise conversas, contatos e artigos",
         "discord": "Canais, tópicos e mensagens diretas",
         "telegram": "Grupos, tópicos e mensagens diretas",
-        "lark": "Grupos, threads e mensagens diretas"
+        "lark": "Grupos, threads e mensagens diretas",
+        "teams": "Canais, tópicos e mensagens diretas"
       },
       "composioLine": {
         "outlook": "E-mail, agenda e contatos",
@@ -33947,7 +33952,8 @@
       "reachGoogleSheets": "Ler e editar suas Planilhas",
       "reachDiscord": "Publicar no Discord como {{name}}",
       "reachTelegram": "Publicar no Telegram como {{name}}",
-      "reachLark": "Publicar no Feishu / Lark como {{name}}"
+      "reachLark": "Publicar no Feishu / Lark como {{name}}",
+      "reachTeams": "Publicar no Microsoft Teams como {{name}}"
     },
     "automations": {
       "failed": "Falhou",
@@ -34035,7 +34041,8 @@
       "continue": "Continuar",
       "webhooksChat": "Webhooks exigem login no Orca Cloud. Vou criá-lo assim que você entrar.",
       "eventsChat": "Os eventos do {{source}} exigem login no Orca Cloud. Vou salvar esta regra assim que você entrar.",
-      "discord": "A conexão com o Discord é feita pelo Orca Cloud. Entre no Orca para continuar."
+      "discord": "A conexão com o Discord é feita pelo Orca Cloud. Entre no Orca para continuar.",
+      "teams": "A conexão com o Microsoft Teams é feita pelo Orca Cloud. Entre no Orca para continuar."
     },
     "tabs": {
       "homeTitle": "Início",
@@ -35040,7 +35047,7 @@
       "toolNameTakenByCodexStdio": "O Codex já tem uma ferramenta chamada {{name}}. Renomeie a ferramenta {{name}} deste bot.",
       "toolNotUpdated": "A ferramenta não foi atualizada.",
       "toolSignInAddressIncomplete": "Cole o endereço completo em que a página de login terminou.",
-      "toolSignInAddressWrong": "Esse não é o endereço em que este login termina. Comece de novo com Conectar, faça login e cole o endereço que o navegador mostra.",
+      "toolSignInAddressWrong": "Esse endereço não corresponde a este login. Cole o último endereço que o navegador mostrou após o login ou faça login novamente.",
       "toolSignInEnded": "O login já tinha terminado ou expirado. Comece de novo com Conectar.",
       "toolNotFound": "Este bot não tem nenhuma ferramenta chamada {{name}}.",
       "toolNeedsNoSignIn": "{{name}} usa seus valores salvos e não precisa de login.",
@@ -36212,6 +36219,16 @@
         "expired": "Este login expirou. Comece novamente no Orca."
       }
     },
+    "workIntro": {
+      "title": "Agentes worker e acompanhamento de tarefas agora são opcionais",
+      "body": "Seus bots também podem fazer o trabalho sozinhos e manter tarefas e perguntas apenas no chat.",
+      "openSettings": "Abrir configurações",
+      "keep": "Manter como está",
+      "exampleRequest": "Corrigir o bug de login",
+      "exampleTask": "Encontrar e corrigir a causa",
+      "exampleWorker": "Correção de login",
+      "exampleQuestion": "Abandonar o Node 18?"
+    },
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
       "unshared": "Este agente não está mais compartilhado."
@@ -36417,6 +36434,151 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Somente este chat",
       "defaultStays": "O padrão de {{name}} continua sendo {{agent}}. Troque no Home Chat para alterá-lo."
+    },
+    "teams": {
+      "setup": {
+        "checking": "Verificando o Teams…",
+        "continue": "Continuar com a Microsoft",
+        "signedInAt": "conectado em {{company}}",
+        "title": "Conectar o Microsoft Teams",
+        "close": "Fechar",
+        "retry": "Tentar novamente",
+        "details": "Detalhes",
+        "waiting": "Conclua o login no Microsoft no seu navegador…",
+        "stoppedHelp": "Use sua conta de trabalho. Se a Microsoft ainda bloquear você, envie esta mensagem ao seu administrador.",
+        "nothingNew": "Nada de novo no Teams ainda."
+      },
+      "problem": {
+        "signInNext": "Use sua conta de trabalho. Se já usou, seu admin pode ter limitado o Orca a certas pessoas: peça para ser adicionado.",
+        "notTheMaker": "Outra pessoa começou a configurar {{name}} em {{company}}.",
+        "notTheMakerUnnamed": "Outra pessoa da sua empresa começou a configurar {{name}}.",
+        "notTheMakerNext": "A Microsoft só deixa essa pessoa terminar. Peça a ela ou entre com a conta com que você começou.",
+        "anotherAccount": "Usar outra conta",
+        "signIn": "O login na Microsoft não foi concluído.",
+        "blocked": "{{name}} foi bloqueado ou removido no Teams em {{company}}.",
+        "blockedUnnamed": "{{name}} foi bloqueado ou removido no Teams.",
+        "blockedNext": "Só seu admin do Teams pode permitir de novo.",
+        "blockedMessage": "Permita novamente o assistente {{name}} no centro de administração do Teams, em Gerenciar aplicativos.",
+        "broken": "A identidade de {{name}} em {{company}} não existe mais ou não confia mais no Orca.",
+        "brokenUnnamed": "A identidade de {{name}} na Microsoft não existe mais ou não confia mais no Orca.",
+        "brokenNext": "Alguém a alterou no Microsoft Entra. Configure {{name}} de novo para corrigir.",
+        "setUpAgain": "Configurar de novo",
+        "failed": "A Microsoft não respondeu enquanto {{name}} era criado.",
+        "failedNext": "Nada foi perdido. Tente novamente para continuar dali. Se continuar falhando, desconecte e configure {{name}} de novo."
+      },
+      "prepare": {
+        "seen": "É assim que as pessoas o veem no Teams.",
+        "check": "Confira primeiro o nome e a imagem. Mudá-los depois exige de novo seu admin do Teams."
+      },
+      "done": {
+        "title": "{{name}} está no Teams",
+        "at": "em {{company}}",
+        "tryIt": "Mencione @{{name}} em qualquer canal em que ele esteja",
+        "example": "@{{name}} resuma esta thread",
+        "direct": "Em uma mensagem direta, não é preciso mencioná-lo.",
+        "open": "Abrir o Teams",
+        "finish": "Concluído"
+      },
+      "admin": {
+        "comeBack": "Você pode fechar esta janela e voltar aqui depois que ele fizer isso.",
+        "message": "Mensagem para seu admin",
+        "copy": "Copiar mensagem"
+      },
+      "consent": {
+        "ask": "Um admin da Microsoft em {{company}} precisa permitir o Orca uma vez, para todos.",
+        "askUnnamed": "Um admin da Microsoft da sua empresa precisa permitir o Orca uma vez, para todos.",
+        "message": "O Orca é um aplicativo para assistentes de IA. Gostaria de ter o meu, {{name}}, no nosso Teams.\nPermita o Orca uma vez para nossa empresa: {{link}}\nAssim o Orca pode preparar assistentes para aprovação, mas não ler mensagens."
+      },
+      "allowed": {
+        "signIn": "O Orca está permitido em {{company}}. Entre mais uma vez para criar {{name}}.",
+        "signInUnnamed": "Sua empresa permite o Orca. Entre mais uma vez para criar {{name}}."
+      },
+      "making": "Criando {{name}} no Teams…",
+      "review": {
+        "waiting": "Aguardando seu admin do Teams…",
+        "message": "Publique o assistente {{name}} para o Microsoft Teams: {{link}}\nSe nossa empresa bloqueia aplicativos novos, disponibilize-o também para as pessoas.\nEle lê mensagens apenas nas equipes e chats aos quais é adicionado."
+      },
+      "upload": {
+        "send": "{{company}} não aceita aplicativos diretamente das pessoas. Envie este arquivo ao seu admin do Teams, que o carrega em Gerenciar aplicativos.",
+        "sendUnnamed": "Sua empresa não aceita aplicativos diretamente das pessoas. Envie este arquivo ao seu admin do Teams, que o carrega em Gerenciar aplicativos.",
+        "message": "Carregue o aplicativo anexo, o assistente {{name}}, no centro de administração do Teams, em Gerenciar aplicativos.\nDepois publique-o para que as pessoas possam adicioná-lo.\nEle lê mensagens apenas nas equipes e chats aos quais é adicionado."
+      },
+      "published": {
+        "add": "{{name}} está publicado. Adicione-o a uma equipe ou escreva para ele diretamente.",
+        "cantAdd": "Não encontra ou não consegue adicionar? Seu admin do Teams precisa disponibilizar {{name}} para as pessoas e, em algumas empresas, só o proprietário de uma equipe pode adicionar aplicativos."
+      },
+      "openInTeams": "Abrir no Teams",
+      "unknown": "O Orca não consegue verificar {{name}} no Teams.",
+      "file": {
+        "failed": "Não foi possível salvar o arquivo. Tente novamente.",
+        "save": "Salvar arquivo"
+      },
+      "errors": {
+        "off": "O Microsoft Teams não está disponível para esta conta do Orca.",
+        "unanswered": "A Microsoft não respondeu. Tente novamente.",
+        "rateLimited": "Muitas tentativas. Espere um minuto e tente novamente.",
+        "signedOut": "Entre no Orca Cloud para conectar o Microsoft Teams.",
+        "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
+        "unknownBot": "O Orca Cloud não conhece este assistente. Tente de novo em um minuto.",
+        "otherHost": "Este assistente pertence a outro computador. Conecte-o lá."
+      },
+      "status": {
+        "attention": "Precisa de atenção",
+        "waitingAdmin": "Aguardando o admin",
+        "making": "Configurando"
+      },
+      "connection": {
+        "stopped": "{{name}} não consegue responder no Teams agora.",
+        "connected": "conectado",
+        "connectedByYou": "conectado por você",
+        "waitingAdmin": "Um administrador da empresa precisa agir antes que {{name}} possa responder no Teams.",
+        "openSetup": "Abrir configuração",
+        "addCompany": "Adicionar a outra empresa",
+        "addCompanyShort": "Adicionar empresa"
+      },
+      "whoCanAsk": {
+        "place": "as equipes de {{name}}",
+        "noMatchDetail": "Só é possível adicionar pessoas de uma equipe que você compartilha com {{name}}. As demais recebem uma mensagem privada para falar com você.",
+        "outsiders": "Todas as outras pessoas em {{company}} recebem uma mensagem privada para falar com você.",
+        "outsidersUnnamed": "Todas as outras pessoas da sua empresa recebem uma mensagem privada para falar com você.",
+        "notYet": "Conclua a configuração primeiro para escolher quem pode pedir algo a {{name}} no Teams."
+      },
+      "howToAsk": "Mencione <code>@{{name}}</code> em um canal em que ele esteja ou envie uma mensagem direta.",
+      "disconnect": {
+        "title": "Desconectar {{name}} de {{company}}?",
+        "unfinished": "Isso encerra a configuração de {{name}} no Teams.",
+        "note": "{{name}} para de responder no Teams na hora. Ele continua na lista de apps do Teams da sua empresa até que um administrador o remova de lá.",
+        "confirm": "Desconectar",
+        "from": "Desconectar de {{company}}…",
+        "menu": "Desconectar…"
+      },
+      "left": {
+        "title": "{{name}} está desconectado",
+        "from": "de {{company}}",
+        "entries": "Ele não responde mais. Restam dois itens que só um administrador de {{company}} pode excluir.",
+        "entriesUnnamed": "Ele não responde mais. Restam dois itens que só um administrador da sua empresa pode excluir.",
+        "message": "O assistente {{name}} não é mais usado no Microsoft Teams.\nExclua-o no centro de administração do Teams, em Gerenciar aplicativos, e exclua a identidade dele no Microsoft Entra: {{link}}"
+      },
+      "itsMe": {
+        "title": "Conecte sua conta da Microsoft",
+        "why": "para que seus assistentes reconheçam você no Teams",
+        "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “It’s me”. Ela será vinculada à sua conta do Orca.",
+        "again": "Cada “It’s me” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
+        "goBack": "Volte ao Teams e pergunte de novo.",
+        "done": "Sua conta da Microsoft está conectada"
+      },
+      "update": {
+        "button": "Atualizar no Teams",
+        "old": "O Teams ainda mostra o nome ou a imagem antiga de {{name}}.",
+        "title": "Atualizar {{name}} no Teams",
+        "how": "O Teams ainda mostra o nome e a imagem antigos. Seu administrador do Teams os atualiza com este arquivo.",
+        "message": "Atualize o assistente {{name}} no centro de administração do Teams: abra-o em Gerenciar aplicativos, escolha Carregar arquivo e selecione o arquivo anexado.",
+        "addAgain": "Depois da atualização, remova {{name}} de cada equipe e adicione de novo. Caso contrário, ele pode deixar de ver mensagens anteriores nas conversas."
+      },
+      "unreadable": {
+        "team": "{{name}} não consegue ler mensagens anteriores em {{team}}. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo.",
+        "unnamed": "{{name}} não consegue ler mensagens anteriores em uma equipe. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo."
+      }
     }
   },
   "speechModelUpdate": {
@@ -36682,6 +36844,7 @@
     }
   },
   "languages": {
+    "orcaOfficial": "Oficial do Orca",
     "search": "Pesquisar idiomas",
     "searchPlaceholder": "Pesquisar idiomas",
     "pluginsDisabled": "As traduções da comunidade precisam que os plugins estejam ativados.",

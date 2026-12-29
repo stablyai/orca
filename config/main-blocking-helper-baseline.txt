@@ -393,6 +393,7 @@
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 3 src/main/daemon/launch/daemon-endpoint-adoption.ts
 2 src/main/daemon/launch/daemon-generation-liveness.ts # update-collection only: listLiveDaemonGenerations reuses the identity and endpoint probes, once per daemon generation; the file's own reads became async; and the path-alias recheck of a mismatched record
+1 src/main/daemon/launch/daemon-hosted-work.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
@@ -413,6 +414,7 @@
 3 src/main/daemon/providers/adapter/daemon-pty-history-isolation.ts # moved from daemon-pty-session-spawn.ts
 3 src/main/daemon/providers/adapter/daemon-pty-idle-replacement.ts # moved from daemon-pty-daemon-recovery.ts
 2 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts
+1 src/main/daemon/providers/lifecycle/daemon-provider-deferred-restart.ts # one-shot: reads the pid record and /proc once, only when a requested Restart could not start a daemon
 15 src/main/daemon/providers/lifecycle/daemon-provider-init.ts
 2 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts # one-shot manual restart also stops the provider-relay daemon (second cleanupDaemonForProtocol call)
 4 src/main/daemon/providers/lifecycle/daemon-provider-state.ts
@@ -1524,11 +1526,12 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
-9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
+2 src/main/startup/animation-offload/animation-offload.ts # startup-only: before ready, reads one tiny file to decide a Chromium feature, and which profile is active if that file has any
+10 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat); +1 one-shot animation offload marker read before ready
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
-11 src/main/startup/gpu-recovery/gpu-lifecycle.ts
+10 src/main/startup/gpu-recovery/gpu-lifecycle.ts
 31 src/main/startup/linux-display/ensure-virtual-display.ts # one-shot pre-ready Linux Xvfb startup and teardown
 3 src/main/startup/linux-display/x-display-artifacts.ts
 3 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown

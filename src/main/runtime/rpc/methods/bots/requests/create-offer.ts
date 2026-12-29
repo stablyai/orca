@@ -210,9 +210,12 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: BotCreateOfferRequest,
   handler: async ({ callerSessionId, on, ...proposal }, { runtime, pairedDeviceId }) => {
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     // A session id names a chat only on its own host.
-    const bot = pairedDeviceId === undefined ? botOfSession(runtime.bots, callerSessionId) : null
+    const bot =
+      pairedDeviceId === undefined
+        ? botOfSession(runtime.parts.bots.records, callerSessionId)
+        : null
     if (!bot) {
       throw new InvalidArgumentError("Run this from a bot's chat.")
     }
@@ -222,7 +225,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     const wanted = proposal.name.toLowerCase()
     if (
       on === undefined &&
-      runtime.bots.list().some((entry) => entry.name.toLowerCase() === wanted)
+      runtime.parts.bots.records.list().some((entry) => entry.name.toLowerCase() === wanted)
     ) {
       return {
         offered: false,

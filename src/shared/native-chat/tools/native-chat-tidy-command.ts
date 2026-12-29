@@ -13,7 +13,9 @@ const CD_QUOTED = /"(?:[^"\\]|\\\\|\\"(?!\s*(?:&&|;))|\\(?!["\\]))*\\?"/.source
 // Windows `dir\` may end before a space, or right before `;`/`&&` and a space.
 const CD_PATH = /(?:[^\s;&|\\"']|"[^"]*"|'[^']*'|\\\S|\\ (?![\s;&|]))+(?:\\(?=\s|(?:;|&&)\s))?/
   .source
-const LEADING_CD = new RegExp(`^\\s*cd[ \\t]+(?:${CD_QUOTED}|${CD_PATH})\\s*(?:&&|;|\\n)\\s*`)
+const LEADING_CD = new RegExp(
+  `^\\s*cd[ \\t]+(?:('[^']*')|(${CD_QUOTED})|${CD_PATH})\\s*(?:&&|;|\\n)\\s*`
+)
 const ASSIGNMENT_NAME = /^\s*(?:export\s+)?[A-Za-z_]\w*=/
 // Joins lines continued with a backslash; a path's own trailing backslash has no space before it.
 export const LINE_CONTINUATION = /[ \t]\\\r?\n[ \t]*/g
@@ -25,18 +27,24 @@ const PLAIN_ASSIGNMENT_LINE =
 // A comment, or `set` with nothing but plain options, on its way to the real command.
 const SETUP_LINE =
   /^(?:#.*(?:\r?\n|$)|set(?:[ \t]+[-+]\w+(?:[ \t]+[a-z]+)?)+[ \t\r]*(?:&&|;|\n)|\\\r?\n)\s*/
-// Code a path can run: a substitution, a redirect, or a bare parenthesis (PowerShell, zsh).
-const RUNS_CODE = /[`<>]|\$\(|^(?:[^"']|"[^"]*"|'[^']*')*\(/
+
+function leadingPlainCd(text: string): string | undefined {
+  const match = LEADING_CD.exec(text)
+  if (!match) {
+    return
+  }
+  const [, singleQuoted, doubleQuoted] = match
+  // Only a wholly single-quoted path rules out substitutions in both bash and PowerShell.
+  const runsCode = doubleQuoted ? /`|\$\(/ : /[`<>(]/
+  return singleQuoted || !runsCode.test(match[0]) ? match[0] : undefined
+}
 
 /** A trimmed script without its leading plain `cd`s, comments, `set` and assignment lines; empty when it is only those. */
 export function withoutLeadingSetup(script: string): string {
   let text = script
   for (;;) {
-    const cd = LEADING_CD.exec(text)?.[0]
     const skipped =
-      cd && !RUNS_CODE.test(cd)
-        ? cd
-        : (SETUP_LINE.exec(text) ?? PLAIN_ASSIGNMENT_LINE.exec(text))?.[0]
+      leadingPlainCd(text) ?? (SETUP_LINE.exec(text) ?? PLAIN_ASSIGNMENT_LINE.exec(text))?.[0]
     if (!skipped) {
       return text
     }
@@ -86,7 +94,8 @@ export function nativeChatTidyCommand(command: string): string {
   let text = firstLine
   for (let previous = ''; previous !== text;) {
     previous = text
-    text = withoutLeadingAssignment(text.replace(LEADING_CD, ''))
+    const cd = leadingPlainCd(text)
+    text = withoutLeadingAssignment(cd ? text.slice(cd.length) : text)
   }
   const tidied = text.trim()
   return tidied && !NO_COMMAND_WORD.test(tidied) ? tidied : firstLine
