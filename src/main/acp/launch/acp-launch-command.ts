@@ -144,6 +144,11 @@ export function selectAcpHostAccountHomeForCatalog(
   }
   const home = selectAcpHostAccountHome(spec, shellEnv, stateDirectory, settings)
   catalogSelections.set(spec.agent, { key, at: now, home })
+  void home.catch(() => {
+    if (catalogSelections.get(spec.agent)?.home === home) {
+      catalogSelections.delete(spec.agent)
+    }
+  })
   return home
 }
 
