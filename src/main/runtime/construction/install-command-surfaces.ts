@@ -1,3 +1,4 @@
+import { installRuntimeAutomationCommandSurface } from '../integrations/automations/runtime-automation-command-surface'
 import { RuntimeSessionSearchSettingsController } from '../integrations/ai-vault/runtime-session-search-settings'
 import { installRuntimeGitCommandSurface } from '../integrations/git/runtime-git-command-surface'
 import { installRuntimeSkillCommandSurface } from '../integrations/skill/runtime-skill-command-contract'
@@ -37,5 +38,6 @@ export function installCommandSurfaces(
     messageWaiters: input.messageWaiters
   })
   installRuntimeSkillCommandSurface(service, commands.skillCommands)
-  Object.assign(service, browser.edgeCommands.surface, commands.automations)
+  Object.assign(service, browser.edgeCommands.surface)
+  installRuntimeAutomationCommandSurface(service, commands.automations)
 }

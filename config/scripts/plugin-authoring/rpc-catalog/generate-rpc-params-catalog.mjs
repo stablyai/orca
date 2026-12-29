@@ -258,11 +258,23 @@ export type RpcParams<Method extends RpcMethodName> =
 `
 }
 
+// Teammate methods from before team Members, all refused to them. Never raise it.
+const UNDECIDED_FOR_MEMBERS = 538
+
 function renderDeclaredCallers({ methods }) {
   // The type check asks for `callers` too; a cast could still leave a method out, and refused, in silence.
   const undeclared = methods.filter((method) => !method.callers)
   if (undeclared.length > 0) {
     throw new Error(`Declare \`callers\` on: ${undeclared.map(({ name }) => name).join(', ')}`)
+  }
+  const undecided = methods.filter(
+    ({ callers }) => callers.teammate?.class && callers.teammate.member === undefined
+  )
+  if (undecided.length !== UNDECIDED_FOR_MEMBERS) {
+    throw new Error(
+      `${undecided.length} methods teammates may call don't say whether a team Member may (expected ${UNDECIDED_FOR_MEMBERS}). ` +
+        'On a new one, set `member: true` or `member: false` in its `callers.teammate`; `false` when it changes the agent or reaches the computer. If you removed or decided one, lower UNDECIDED_FOR_MEMBERS.'
+    )
   }
   // Intern repeated caller policies so Bun AOT allocates each unique policy object once at startup.
   const counts = new Map()

@@ -96,14 +96,13 @@ export async function observeStructuredAgentLaunch(
     return { status: 'missing', version: null }
   }
   const input = {
+    agent,
     program: launch.command,
     prefixArgs: [...launch.prefixArgs, ...(check.versionArgs ?? [])],
     cwd: await once(),
     env: launch.env
   }
-  const key = createHash('sha256')
-    .update(JSON.stringify([agent, input]))
-    .digest('hex')
+  const key = createHash('sha256').update(JSON.stringify(input)).digest('hex')
   const recent = reuseRecent ? recentReady.get(key) : undefined
   if (recent && performance.now() - recent.at < READY_REUSE_MS) {
     return recent.checked
