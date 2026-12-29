@@ -20,7 +20,7 @@ import {
 import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
 import { parseLinearIssueInput } from '../../../../../shared/linear/links'
 import { parseJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
-import { firstLinkField } from '#shared/text/link-in-text'
+import { soleLinkField } from '#shared/text/link-in-text'
 import { isWorkItemLinkQueryTooLarge } from '../../../../../shared/new-workspace/work-item-link-query-bounds'
 
 export const ATTACHMENT_INPUT_KINDS = [
@@ -90,7 +90,7 @@ export function parseWorkspaceAttachmentInput(
     return null
   }
   const isLink = /^https?:\/\//i.test(text)
-  const value = isLink ? firstLinkField(text) : text
+  const value = isLink ? soleLinkField(text) : text
   const github = parseSavedGitHubItemLink(value)
   const gitlab = parseGitLabIssueOrMRLink(value)
   const jira = parseJiraIssueUrl(value)
