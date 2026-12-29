@@ -20,8 +20,11 @@ import {
 import { replyDroppedXtermQuery } from '../../emulation/dropped-query-replies'
 import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
 
+const MAX_DROPPED_WRITE_QUERIES = 64
+
 export type HiddenOutputRestoreChunk = {
   answerDroppedQuery: (query: string) => void
+  answerQueriesInDroppedWrites: (writes: readonly { data: string }[]) => void
   answerSnapshotCoveredQueries: (
     chunk: PendingHiddenOutputRestoreChunk,
     snapshotSeq: number | null | undefined
@@ -136,6 +139,22 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
         send,
         isPaneReplaying(session.deps.replayingPanesRef, session.pane.id)
       )
+    }
+  }
+
+  // xterm would have answered these when it parsed them; writes thrown away before that still owe the answers.
+  session.answerQueriesInDroppedWrites = function (writes: readonly { data: string }[]): void {
+    let state = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+    let start = 0
+    const queries: string[] = []
+    for (const { data } of writes) {
+      const scan = scanTerminalReplyQuerySequences(data, start, state)
+      start += data.length
+      state = scan.state
+      queries.push(...scan.queries.map((query) => query.data))
+    }
+    for (const query of queries.slice(-MAX_DROPPED_WRITE_QUERIES)) {
+      session.answerDroppedQuery(query)
     }
   }
 

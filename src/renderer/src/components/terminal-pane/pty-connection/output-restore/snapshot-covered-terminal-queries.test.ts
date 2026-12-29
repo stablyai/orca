@@ -169,6 +169,19 @@ describe('snapshot-covered terminal queries', () => {
     expect(writes).toEqual([])
   })
 
+  it('answers each query once in writes that an image replaced before xterm got them', async () => {
+    const { session, replies, writes, settle } = createRestoreSession()
+    session.answerQueriesInDroppedWrites([
+      { data: 'old\x1b[5n display\x1b[' },
+      { data: 'c\x1b[14t' },
+      { data: 'end' }
+    ])
+    await settle()
+
+    expect(replies).toEqual(['\x1b[0n', '\x1b[?1;2c', '\x1b[4;384;640t'])
+    expect(writes).toEqual([])
+  })
+
   it('answers queries of held output that overflows while an image is drawn', async () => {
     const { session, replies, settle } = createRestoreSession()
     const dataCallback = vi.fn()
