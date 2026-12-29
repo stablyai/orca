@@ -159,8 +159,9 @@ type SeenStep = {
   transcriptKey: string
   key: string
   startedAt: number
-  betweenCallsFor?: string
-  previousPauseStart?: number
+  toolTurnKey?: string
+  pauseStart?: number
+  delayingCommand?: boolean
 }
 
 type LiveStepSource = {
@@ -189,8 +190,11 @@ function seeStep(
   const key = tail.kind === 'quiet' && heldUp ? holdKey : `${turnKey}:${tail.kind}:${id}`
   if (seen?.key === key) {
     // A hidden chat can outlive the timer that would have revealed this command.
-    if (seen.previousPauseStart !== undefined && Date.now() >= seen.startedAt + COMMAND_DELAY_MS) {
-      return { ...seen, previousPauseStart: undefined }
+    if (seen.delayingCommand && Date.now() >= seen.startedAt + COMMAND_DELAY_MS) {
+      return { ...seen, delayingCommand: false, pauseStart: undefined }
+    }
+    if (seen.toolTurnKey && tail.kind === 'quiet' && tail.thoughts.length > 0) {
+      return { ...seen, toolTurnKey: undefined, pauseStart: undefined }
     }
     return seen
   }
@@ -211,15 +215,20 @@ function seeStep(
       : Math.min(now, hostStart + hostClockOffsetMs)
   const step = { transcriptKey, key, startedAt }
   if (tail.kind === 'quiet' && tail.afterTool && !heldUp && !tail.thoughts.length) {
-    return { ...step, betweenCallsFor: turnKey }
+    return { ...step, toolTurnKey: turnKey, pauseStart: startedAt }
   }
-  if (
-    tail.kind === 'running' &&
-    seen?.betweenCallsFor === turnKey &&
-    isShellActivityToolCall(tail.call) &&
-    now - startedAt < COMMAND_DELAY_MS
-  ) {
-    return { ...step, previousPauseStart: seen.startedAt }
+  if (tail.kind === 'running') {
+    // A batch can finish one tool and start the next without ever showing a pause.
+    const delayingCommand =
+      seen?.toolTurnKey === turnKey &&
+      isShellActivityToolCall(tail.call) &&
+      now - startedAt < COMMAND_DELAY_MS
+    return {
+      ...step,
+      toolTurnKey: turnKey,
+      delayingCommand,
+      pauseStart: delayingCommand ? seen?.pauseStart : undefined
+    }
   }
   return step
 }
@@ -246,21 +255,22 @@ export function useNativeChatLiveStep(
   useEffect(() => write(held ? undefined : step), [write, held, step])
   const call = tail.kind === 'running' ? tail.call : undefined
   // Keep the summary and Thinking line together until a command lasts long enough to show.
-  const { startedAt, previousPauseStart } = step
+  const { startedAt, delayingCommand } = step
+  const previousPauseStart = delayingCommand ? step.pauseStart : undefined
   useEffect(() => {
-    if (previousPauseStart === undefined) {
+    if (!delayingCommand) {
       return
     }
     const timer = window.setTimeout(
       () => {
         setSeen((current) =>
-          current === step ? { ...step, previousPauseStart: undefined } : current
+          current === step ? { ...step, delayingCommand: false, pauseStart: undefined } : current
         )
       },
       startedAt + COMMAND_DELAY_MS - Date.now()
     )
     return () => window.clearTimeout(timer)
-  }, [previousPauseStart, startedAt, step])
+  }, [delayingCommand, startedAt, step])
   // What another visit showed says nothing about this one.
   const newVisit = () => ({ key: source.transcriptKey, shownPauses: new Map() })
   const [visit, setVisit] = useState<{ key: string; shownPauses: NativeChatShownPauses }>(newVisit)
@@ -277,7 +287,7 @@ export function useNativeChatLiveStep(
   }, [heldThoughtId, shownPauses])
   const inView = source.readCurrent !== false
   return useMemo(
-    () => ({ call, previousPauseStart, startedAt, shownPauses, inView }),
-    [call, previousPauseStart, startedAt, shownPauses, inView]
+    () => ({ call, delayingCommand, previousPauseStart, startedAt, shownPauses, inView }),
+    [call, delayingCommand, previousPauseStart, startedAt, shownPauses, inView]
   )
 }

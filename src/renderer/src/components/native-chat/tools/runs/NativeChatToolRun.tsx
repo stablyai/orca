@@ -131,7 +131,7 @@ export function NativeChatToolRun({
     [activeTurnIsWorking, blocks, trailing]
   )
   const step = fullHeader.live ? use(NativeChatLiveStepContext) : undefined
-  const pending = step?.previousPauseStart !== undefined ? step.call : undefined
+  const pending = step?.delayingCommand ? step.call : undefined
   const header = useMemo(() => {
     if (open || !pending || fullHeader.callCount < 2 || !fullHeader.work.includes(pending)) {
       return fullHeader
