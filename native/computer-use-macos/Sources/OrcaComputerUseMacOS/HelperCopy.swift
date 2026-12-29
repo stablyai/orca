@@ -63,13 +63,14 @@ enum HelperCopy {
         guard try codeHash(of: staging) == build else {
             throw Failure(description: "the installed helper changed while it was copied")
         }
-        let previous = holder.appendingPathComponent(".previous.app")
-        if !isRunning(from: previous) {
-            try? files.removeItem(at: previous)
+        // Why not unique names: macOS asks again about direct screen access for each new path.
+        let retired = (1...9).map { holder.appendingPathComponent(".previous-\($0).app") }
+        for old in retired where !isRunning(from: old) {
+            try? files.removeItem(at: old)
         }
         if isRunning(from: copy) {
             // Why: macOS checks a running process against the files at its path, so without them it loses its permissions.
-            try files.moveItem(at: copy, to: previous)
+            try files.moveItem(at: copy, to: retired.first { !files.fileExists(atPath: $0.path) } ?? retired[0])
         } else {
             try? files.removeItem(at: copy)
         }

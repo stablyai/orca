@@ -6064,7 +6064,12 @@ if arguments.first == "--agent" {
     alarm(10)
     // Why: inside Orca.app, Screen Recording is Orca's grant. Only the copy can use the helper's own.
     let copyReport = screenCaptureTrusted() ? nil : HelperCopy.permissionReport()
-    printPermissionStatus(copyReport ?? permissionReport())
+    // Why ask again: macOS can deny a new process at first (#13025). That has passed once the copy reports a denial.
+    if let copyReport, copyReport.readyHelper != nil || !screenCaptureTrusted() {
+        printPermissionStatus(copyReport)
+    } else {
+        printPermissionStatus(permissionReport())
+    }
 } else {
     runStdio()
 }

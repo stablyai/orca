@@ -27,7 +27,7 @@ type SetupLaunchRequest = { seq: number; helperAppPath: string; helperArgs: stri
 type SetupLaunchOutcome = 'launched' | 'cancelled'
 let setupLaunchInFlight: { seq: number; done: Promise<SetupLaunchOutcome> } | null = null
 let setupRequestSeq = 0
-let lastLaunch: { seq: number; coversSeq: number; argsKey: string; at: number } | null = null
+let lastLaunch: { seq: number; coversSeq: number; key: string; at: number } | null = null
 let queuedSetupLaunch: SetupLaunchRequest | null = null
 let queuedSetupTimer: ReturnType<typeof setTimeout> | null = null
 // Bumped by reset so Opens still waiting on status never launch afterwards.
@@ -51,6 +51,9 @@ function cancelPendingSetupLaunches(): void {
   }
   queuedSetupLaunch = null
 }
+
+const setupLaunchKey = ({ helperAppPath, helperArgs }: SetupLaunchRequest): string =>
+  [helperAppPath, ...helperArgs].join(' ')
 
 const setupWindowOpensAt = (): number =>
   (lastLaunch?.at ?? Number.NEGATIVE_INFINITY) + SETUP_HELPER_LAUNCH_WINDOW_MS
@@ -90,13 +93,12 @@ function armQueuedSetupTimer(): void {
       }
       const queued = queuedSetupLaunch
       queuedSetupLaunch = null
-      // Same-args requests that arrived before the last spawn were already shown by it.
+      // Requests for the same app and args that arrived before the last spawn were already shown by it.
       const covered =
         queued &&
         lastLaunch &&
         (queued.seq <= lastLaunch.seq ||
-          (lastLaunch.argsKey === queued.helperArgs.join(' ') &&
-            queued.seq <= lastLaunch.coversSeq))
+          (lastLaunch.key === setupLaunchKey(queued) && queued.seq <= lastLaunch.coversSeq))
       if (queued && !covered) {
         void startSetupHelperLaunch(queued).catch((error) => {
           console.error('[computer-use] queued setup helper launch failed:', error)
@@ -149,7 +151,7 @@ async function launchSetupHelper(
   lastLaunch = {
     seq: request.seq,
     coversSeq: setupRequestSeq,
-    argsKey: request.helperArgs.join(' '),
+    key: setupLaunchKey(request),
     at: performance.now()
   }
   helper.unref()

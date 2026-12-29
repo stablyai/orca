@@ -35,7 +35,9 @@ itself inside Orca.app.
 
 To judge the last two rows, the agent runs `--permission-status` in a new process. Setup and Settings use
 the same check. It answers from inside Orca.app if Orca.app has Screen Recording or there is no usable
-copy, otherwise from the copy, so the Accessibility it reports is always the helper's own.
+copy, otherwise from the copy, so the Accessibility it reports is always the helper's own. macOS can answer
+a new process with "unknown" at first, which reads as a denial but isn't kept (#13025), so the check asks
+about Orca.app again before it reports one.
 `helperAppPath` is the app that answered. Setup has to open that one: opened from inside Orca.app, it
 requests Screen Recording for Orca.app.
 
@@ -47,8 +49,9 @@ requests Screen Recording for Orca.app.
   so a folder per version would bring it back with each update (#52563, #76488).
 - It is reused while its code hash matches the installed helper and its signature is valid. Otherwise a
   new copy is verified beside it and moved into place, under a lock.
-- An older copy that is still running is moved to `.previous.app`, not deleted. macOS checks a process
-  against the files at its path, so without them the running helper would lose its permissions.
+- A copy that is still running is moved to the first free `.previous-<n>.app`, not deleted. macOS checks a
+  process against the files at its path, so without them the running helper would lose its permissions.
+  The next replacement removes those that are no longer in use.
 - There is no copy if the data folder is below a folder named `*.app`: it would count as inside an app too.
 - Without a usable copy the helper runs inside Orca.app. A failure to make or start it is in the system log:
   `/usr/bin/log show --last 1h --predicate 'subsystem == "com.stablyai.orca.computer-use"'`.
