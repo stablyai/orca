@@ -2793,10 +2793,13 @@
       "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
       "retry": "Réessayer",
       "unlinkTitle": "Dissocier {{name}} sur {{service}} ?",
+      "unlinkNoteTeams": "Les bots partagés avec vous ne sauront plus que c’est vous là-bas, et vos propres bots n’y répondront plus tant que vous ne vous reconnecterez pas à Microsoft.",
       "unlinkNoteWorkspace": "Les bots partagés avec vous ne vous reconnaîtront plus dans cet espace de travail.",
       "unlinkNote": "Les bots partagés avec vous ne vous reconnaîtront plus sur {{service}}.",
       "slackOff": "L’association avec Slack n’est pas encore disponible.",
-      "unlinkTitleIn": "Dissocier {{name}} dans {{workspace}} ?"
+      "unlinkTitleIn": "Dissocier {{name}} dans {{workspace}} ?",
+      "linkedOn": "Associé le {{date}}",
+      "unlinkTitleService": "Dissocier {{service}} ?"
     },
     "deleteAccount": {
       "groupTitle": "Compte Orca",
@@ -3141,22 +3144,6 @@
           "lan": "lan",
           "noRoute": "no route to host",
           "terminal": "terminal"
-        }
-      },
-      "animationOffload": {
-        "copy": "Les indicateurs et pulsations continuent de bouger sans réveiller toute la fenêtre à chaque image. Cela consomme moins de CPU et de batterie pendant que les agents travaillent. Redémarrez pour appliquer.",
-        "killSwitched": "Mises en pause par Orca pour tous les utilisateurs en raison d’un problème connu.",
-        "paused": "Mises en pause pour cette version après des plantages graphiques. Désactivez-les puis réactivez-les pour réessayer.",
-        "active": "Actives dans cette session.",
-        "restartBanner": "Redémarrez Orca pour appliquer la modification.",
-        "restartNow": "Redémarrer maintenant",
-        "title": "Animations natives",
-        "description": "Consomme moins de CPU et de batterie pour les indicateurs et autres animations de chargement.",
-        "kw": {
-          "spinner": "indicateur",
-          "animation": "animation",
-          "battery": "batterie",
-          "cpu": "cpu"
         }
       },
       "unifiedSidebar": {
@@ -4232,6 +4219,7 @@
         "provisioningVm": "Provisionnement de la VM…",
         "settingUpWorkspace": "Configuration de votre espace de travail…",
         "preparingWorkspace": "Préparation de l'espace de travail…",
+        "creatingNewWorkspace": "Création d’un nouvel espace de travail",
         "creatingWorktree": "Création du worktree…",
         "fetchingBaseBranch": "Récupération de la branche de base…",
         "checkingVmEnvironment": "Vérification de l'environnement de la VM…",
@@ -22931,7 +22919,6 @@
       "errors": {
         "hostChangedInFlight": "L'hôte a changé pendant l'exécution de {{method}} ; actualisez pour vérifier si l'opération a bien été exécutée.",
         "linearFilterUpdateRequired": "Cet environnement d'exécution distant doit être mis à jour pour filtrer les issues Linear.",
-        "quickOpenUpdateRequired": "La recherche Quick Open nécessite un hôte Orca appairé plus récent. Mettez à jour l'hôte distant et reconnectez-vous.",
         "remoteDownloadUpdateRequired": "Le téléchargement de fichiers distants nécessite un serveur Orca plus récent. Mettez à jour le serveur headless et réessayez."
       },
       "repoHooks": {
@@ -25483,7 +25470,10 @@
         "updateHostToSwitchAgents": "Le changement d’agent nécessite une version plus récente sur {{host}}",
         "hostOff": "Le changement d’agent n’est pas encore possible sur {{host}}",
         "serverOff": "Le changement d’agent n’est pas encore possible sur ce serveur",
-        "hostUnreachable": "Impossible de joindre {{host}}, le changement d’agent est donc indisponible pour le moment"
+        "hostUnreachable": "Impossible de joindre {{host}}, le changement d’agent est donc indisponible pour le moment",
+        "clearUnconfirmed": "Orca n’a pas pu confirmer que le changement d’agent en attente avait été effacé. Vérifiez le chat.",
+        "clearFailed": "Le changement d’agent en attente n’a pas été effacé.",
+        "saveFailed": "Impossible d’enregistrer le changement d’agent. Réessayez."
       },
       "attachment": {
         "preview": "Prévisualiser la pièce jointe"
@@ -29184,7 +29174,6 @@
       "notSignedIn": "{{agent}} n’a plus de quota. Vos autres comptes doivent être reconnectés avant qu’Orca puisse basculer.",
       "couldNotCheck": "Impossible de vérifier les autres comptes {{agent}} ; ce chat reste donc sur celui-ci.",
       "historyCannotMove": "{{agent}} n’a plus de quota, mais ce chat ne peut pas continuer sur un autre compte. Démarrez un nouveau chat pour en utiliser un.",
-      "onwardMoved": "{{from}} est déconnecté. Basculé sur {{to}}.",
       "onwardStopped": "{{from}} est déconnecté et aucun autre compte {{agent}} n’est prêt. Connectez-vous à {{from}} pour continuer.",
       "staysOnProfile": "Ce chat reste sur {{from}}. Les nouveaux chats utilisent {{to}}."
     },
@@ -29432,8 +29421,6 @@
       "title": "Accorder Claude Code à votre thème Orca ?",
       "description": "Claude Code sur cet ordinateur utiliserait les couleurs de votre terminal et suivrait les changements de thème, y compris en dehors d'Orca. Vous pouvez modifier ce choix dans les Paramètres.",
       "accept": "Accorder le thème",
-      "accepted": "La synchronisation du thème Claude Code est activée",
-      "acceptedDescription": "Les nouvelles sessions Claude Code sur cet ordinateur utilisent votre thème Orca.",
       "decline": "Non merci",
       "failed": "Impossible d'activer la synchronisation du thème Claude Code",
       "failedDescription": "Activez-la dans les Paramètres."
@@ -30475,6 +30462,8 @@
       "terminalEqualizePaneSizes": "Égaliser la taille des volets",
       "terminalExpandPane": "Agrandir / réduire le volet",
       "chatFind": "Rechercher dans le chat",
+      "chatIncreaseEffort": "Augmenter l’effort de raisonnement",
+      "chatDecreaseEffort": "Réduire l’effort de raisonnement",
       "terminalToggleNativeChat": "Basculer entre l'interface de chat et le terminal",
       "terminalClosePane": "Fermer le volet actif",
       "terminalCopySessionId": "Copier l'ID de session",
@@ -30571,11 +30560,6 @@
       "title": "Redémarrer Orca en mode graphique sécurisé ?",
       "message": "Le processus graphique d'Orca a planté à plusieurs reprises.",
       "detail": "Le mode graphique sécurisé désactive l'accélération matérielle et WebGL pour cette version d'Orca. Les terminaux et le contenu 3D peuvent s'afficher plus lentement. « Continuer l'exécution » ne modifie pas les réglages graphiques."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "Redémarrer",
-      "title": "Redémarrer Orca sans les animations natives ?",
-      "detail": "Les animations natives sont expérimentales et peuvent être la cause du problème. Elles restent désactivées au prochain démarrage jusqu’à ce qu’Orca soit mis à jour ou que vous les réactiviez dans les Paramètres."
     }
   },
   "profileState": {
@@ -31181,6 +31165,8 @@
     "contactBot": "Bot",
     "reasoning": "Raisonnement",
     "openInTerminal": "Ouvrir dans le terminal",
+    "commandNotRunnable": "Commande impossible à exécuter",
+    "otherAgents": "Autres agents",
     "terminalIgnoresModel": "{{agent}} utilise son propre modèle dans le terminal. Votre choix s’applique aux chats.",
     "bots": "Bots",
     "models": "Modèles",
@@ -31470,7 +31456,13 @@
       "autoMovedNoticeSkippedNamed_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkippedNamed_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} de plus"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} de plus",
+      "autoMovedNoticeChats_one": "Votre chat ouvert est toujours sur cet ordinateur. Vous le trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
+      "showChats_one": "Afficher le chat",
+      "autoMovedNoticeChats_many": "Vos chats ouverts sont toujours sur cet ordinateur. Vous les trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
+      "showChats_many": "Afficher les chats",
+      "autoMovedNoticeChats_other": "Vos chats ouverts sont toujours sur cet ordinateur. Vous les trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
+      "showChats_other": "Afficher les chats"
     },
     "bridgePrompt": {
       "label": "Déplacer les projets vers l'hôte {{distro}}",
@@ -34986,7 +34978,8 @@
         "settingUp": "Configuration en cours",
         "reconnectAccount": "Reconnecter {{email}}",
         "chooseAccounts": "Choisir des comptes…",
-        "accounts": "Comptes"
+        "accounts": "Comptes",
+        "whoNoteOwner": "Toute personne autorisée à solliciter {{name}} peut lui faire consulter et envoyer les e-mails, l’agenda et les fichiers de {{owner}}."
       },
       "copied": "Copié. Envoyez-le à votre administrateur Google.",
       "share": {
@@ -35865,7 +35858,7 @@
       "shareWithTeammates": "Partager avec des coéquipiers…",
       "addLabel": "Ajouter des personnes",
       "done": "Terminé",
-      "emailNotSent": "E-mail pas encore envoyé",
+      "emailNotSent": "E-mail non envoyé",
       "invite": "Inviter {{email}}",
       "inviteActions": "Actions d’invitation pour {{name}}",
       "invited": "Invité",
@@ -36672,6 +36665,11 @@
         "ask": "Demandez à {{owner}} de se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams.",
         "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams."
       }
+    },
+    "member": {
+      "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
+      "adminOnly": "Seul un administrateur peut faire cela.",
+      "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra."
     }
   },
   "plugins": {

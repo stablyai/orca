@@ -1,7 +1,7 @@
 // Composes Native Chat Markdown extensions (file destinations, mentions, item links, conversation links).
 
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import type { SlackPeople } from '#shared/connectors/slack-message-markup'
+import type { ChatPeople } from '#shared/connectors/slack-mention-tokens'
 import { remarkCodexFileCitations } from '#shared/markdown/remark-codex-file-citations'
 import { createNativeChatMentionExtension } from '../native-chat-markdown-mentions'
 import { createNativeChatConversationLinkExtension } from './native-chat-markdown-conversation-links'
@@ -19,7 +19,7 @@ export function withNativeChatMarkdownExtensions(
   mentionNames: readonly string[] | null,
   everyone = true,
   slackMentions = false,
-  slackPeople: SlackPeople | null = null
+  slackPeople: ChatPeople | null = null
 ): CommentMarkdownExtension {
   const names = mentionNames ?? (slackMentions || slackPeople ? NO_NAMES : null)
   const mentions = names
