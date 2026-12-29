@@ -121,7 +121,7 @@ afterEach(() => {
 })
 
 describe('desktop staged reply policy', () => {
-  it('scopes rpc.staged-reply.v1 strictly to owner show/list dedicated sockets and never mixed sockets', () => {
+  it('scopes rpc.staged-reply.v1 strictly to allowed dedicated sockets and never mixed sockets', () => {
     expect(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
       staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
     )
@@ -129,6 +129,9 @@ describe('desktop staged reply policy', () => {
       staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
     )
     expect(desktopDedicatedCapabilitiesForMethod('bots.items.owner.list')).toContain(
+      staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+    )
+    expect(desktopDedicatedCapabilitiesForMethod('aiVault.listSessions')).toContain(
       staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
     )
     expect(desktopDedicatedCapabilitiesForMethod('status.get')).not.toContain(
@@ -161,7 +164,7 @@ describe('desktop staged reply policy', () => {
     expect(telemetryMocks.recordRemoteOutcome).not.toHaveBeenCalled()
   })
 
-  it.each(['bots.items.owner.show', 'bots.items.owner.list'] as const)(
+  it.each(['bots.items.owner.show', 'bots.items.owner.list', 'aiVault.listSessions'] as const)(
     'stages and reassembles 5 MiB Unicode-safe %s on direct shared control with <= 2 parallel parts and last-part release',
     async (method) => {
       const large = makeLargePayload(5 * 1024 * 1024)
@@ -215,7 +218,11 @@ describe('desktop staged reply policy', () => {
       }
       const parsedPart = staged.RuntimeRpcReadStagedReplyParamsSchema.parse(partCalls[0]!.params)
       expect(server.replies.read('desktop-1', parsedPart.replyId, 0)).toBeNull()
-      expect(telemetryMocks.recordRemoteOutcome).toHaveBeenCalledWith('bot_item_staged_reply_ok')
+      if (method.startsWith('bots.items.owner.')) {
+        expect(telemetryMocks.recordRemoteOutcome).toHaveBeenCalledWith('bot_item_staged_reply_ok')
+      } else {
+        expect(telemetryMocks.recordRemoteOutcome).not.toHaveBeenCalled()
+      }
     }
   )
 

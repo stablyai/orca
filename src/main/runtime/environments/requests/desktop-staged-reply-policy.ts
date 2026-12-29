@@ -18,13 +18,19 @@ import * as staged from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { recordRemoteOutcome } from '../../../telemetry/remote-outcome-rollup'
 import type { RuntimeEnvironmentCall } from './runtime-environment-call'
 
-const METHODS: ReadonlySet<string> = new Set(['bots.items.owner.show', 'bots.items.owner.list'])
+const BOT_ITEM_METHODS: ReadonlySet<string> = new Set([
+  'bots.items.owner.show',
+  'bots.items.owner.list'
+])
+const METHODS: ReadonlySet<string> = new Set([...BOT_ITEM_METHODS, 'aiVault.listSessions'])
 const DEDICATED_CAPS: readonly RuntimeCapability[] = [
   ...BASE_CAPS,
   staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ]
-const recordOutcome = (o: StagedReplyOutcome): void =>
+const recordBotItemOutcome = (o: StagedReplyOutcome): void =>
   void recordRemoteOutcome(`bot_item_staged_reply_${o}`)
+const outcomeRecorderForMethod = (method: string): ((o: StagedReplyOutcome) => void) | undefined =>
+  BOT_ITEM_METHODS.has(method) ? recordBotItemOutcome : undefined
 
 export const desktopDedicatedCapabilitiesForMethod = (m: string): readonly RuntimeCapability[] =>
   METHODS.has(m) ? DEDICATED_CAPS : BASE_CAPS
@@ -35,7 +41,7 @@ export function createDesktopSharedControlRequestHandler(): SharedControlRequest
   return (raw, guard, ...a) =>
     !METHODS.has(a[0]) || a[5]?.binaryChannel !== undefined
       ? raw(...a)
-      : sendSharedControlRequestInParts(refusal, raw, guard, recordOutcome, ...a)
+      : sendSharedControlRequestInParts(refusal, raw, guard, outcomeRecorderForMethod(a[0]), ...a)
 }
 
 export async function sendDesktopOneShotRequest(
@@ -95,7 +101,7 @@ export async function sendDesktopOneShotRequest(
             signal,
             BASE_CAPS
           ),
-        recordOutcome
+        outcomeRecorderForMethod(method)
       )
     : response
 }
