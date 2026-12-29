@@ -1,6 +1,8 @@
+import { botItemUidOfPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
 import { isBotGroupMemberSession } from '../../../../src/shared/bots/groups/bot-group'
 import { parsePaneKey } from '../../../../src/shared/workspace-layout/stable-pane-id'
 import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
+import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/items/bot-items-page-host'
 import { activeSessionTabOf } from './active-session-tab'
 import type { MobileSessionTab } from './mobile-session-tabs'
 
@@ -28,17 +30,37 @@ export function notificationPaneTab(tabs: readonly MobileSessionTab[], paneKey: 
   return moved.length === 1 ? moved[0] : undefined
 }
 
+/** Items open over the chat, so their pane keys name none. */
+export function opensBotItems(paneKey: string | null | undefined): boolean {
+  return paneKey === BOT_ITEMS_OPEN_PANE_KEY || botItemUidOfPaneKey(paneKey) !== null
+}
+
 /** The stored tab to paint before the host's snapshot: the named pane's, else the strip's active one.
  *  Null for a pane the strip lacks, and for a group member, whose tap opens its room. */
 export function storedSessionTabForPane(
   tabs: readonly MobileSessionTab[],
   paneKey: string | null | undefined
 ): MobileSessionTab | null {
-  if (!paneKey) {
+  if (!paneKey || opensBotItems(paneKey)) {
     return activeSessionTabOf(tabs)
   }
   const tab = notificationPaneTab(tabs, paneKey)
   return !tab || (tab.type === 'agent-session' && isBotGroupMemberSession(tab.sessionId))
     ? null
     : tab
+}
+
+/** After /clear a tab keeps its id, so one restored from the phone's copy can come back as another chat. */
+export function tabHoldsAnotherChat(
+  tabId: string | null,
+  stored: readonly MobileSessionTab[],
+  live: readonly MobileSessionTab[]
+): boolean {
+  const before = stored.find((tab) => tab.id === tabId)
+  const now = live.find((tab) => tab.id === tabId)
+  return (
+    before?.type === 'agent-session' &&
+    now?.type === 'agent-session' &&
+    before.sessionId !== now.sessionId
+  )
 }
