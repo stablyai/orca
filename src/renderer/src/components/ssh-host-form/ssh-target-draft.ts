@@ -84,9 +84,13 @@ export type ParsedSshHostInput = {
   invalidPort?: boolean
 }
 
+export function getSshCommandBody(input: string): string | undefined {
+  return /^\s*(?:\$\s+)?ssh\s+(\S.*)$/s.exec(input)?.[1]
+}
+
 export function parseSshHostInput(rawInput: string): ParsedSshHostInput | null {
   const input = rawInput.trim()
-  if (!input) {
+  if (!input || getSshCommandBody(input) !== undefined) {
     return null
   }
 
