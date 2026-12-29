@@ -29,7 +29,7 @@ export function useThreadListRows(
   view: UnifiedSidebarView
 ) {
   const t = useTranslate()
-  const { active, archived, workspaces, currentWorkspace, repoMap, present } = list
+  const { active, snoozed, archived, workspaces, currentWorkspace, repoMap, present } = list
   const { hostIds, projectFilter, records, folded, repos, projectGroups, emptyRepoIds } = list
   const { threadGroupBy } = view
   const lanes = useThreadListLanes(threadGroupBy, repoMap, active, currentWorkspace)
@@ -119,6 +119,7 @@ export function useThreadListRows(
             live,
             present,
             arranged,
+            snoozed,
             archived,
             records,
             workspaces,
@@ -127,7 +128,7 @@ export function useThreadListRows(
             archivedLabel: lanes
               ? t('sidebar.unified.doneThreads', 'Threads marked done')
               : t('threads.done', 'Done'),
-            noProjectLabel: t('startPage.noProject', 'No project'),
+            snoozedLabel: t('threads.snooze.section', 'Snoozed'),
             groupBy: threadGroupBy,
             lanes,
             folded: folds,
@@ -144,6 +145,7 @@ export function useThreadListRows(
       live,
       present,
       arranged,
+      snoozed,
       archived,
       records,
       workspaces,

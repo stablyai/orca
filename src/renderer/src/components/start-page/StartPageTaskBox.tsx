@@ -18,6 +18,7 @@ export function StartPageTaskBox({
   holdsFiles,
   handle,
   agentPicker,
+  stepEffortRef,
   attach,
   findsSources,
   linkedSource,
@@ -32,6 +33,7 @@ export function StartPageTaskBox({
   const toolbar = useMemo(
     () => ({
       agent: agentPicker,
+      stepEffortRef,
       attach,
       linkedSource,
       onUnlinkSource,
@@ -39,7 +41,7 @@ export function StartPageTaskBox({
       primary,
       onEscape: closeStartPage
     }),
-    [agentPicker, attach, linkedSource, onCaret, onUnlinkSource, primary]
+    [agentPicker, stepEffortRef, attach, linkedSource, onCaret, onUnlinkSource, primary]
   )
   const captureLaunch = useCallback(() => {
     const submitted = readNativeChatComposerDraft(draftScopeKey)

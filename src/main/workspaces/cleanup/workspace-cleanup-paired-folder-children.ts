@@ -1,7 +1,7 @@
 // A paired server's workspace attached to one of this store's folders keeps that link only in its own
 // store: cleanup asks each paired server once per run for its saved cross-store links
 // (`worktree.lineageList`, as the desktop's lineage refresh does). Saved links don't depend on a Git scan.
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import { readCallerStoreInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
@@ -43,8 +43,9 @@ export type PairedFolderChildren = {
   children: { identity: string; parentWorkspaceKey: string; parentInstanceId: string }[]
 }
 
-export type PairedFolderChildrenRuntime = Pick<OrcaRuntimeService, 'getRuntimeId'> & {
+export type PairedFolderChildrenRuntime = {
   parts: {
+    host: Pick<RuntimeHostPart, 'getRuntimeId'>
     orchestration: Pick<
       RuntimeOrchestrationPart,
       'listOrchestrationWorkerServers' | 'callOrchestrationWorkerServer'
@@ -66,7 +67,7 @@ export async function readPairedFolderChildren(
   }
   // An unreadable identity can't tell this store's children from anyone else's.
   const own = await readCallerStoreInstallationId(
-    runtime.getRuntimeId(),
+    runtime.parts.host.getRuntimeId(),
     getCanonicalUserDataPath()
   ).catch(() => undefined)
   if (!own) {

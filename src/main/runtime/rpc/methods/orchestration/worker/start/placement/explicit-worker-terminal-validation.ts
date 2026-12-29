@@ -136,8 +136,8 @@ export async function assertExplicitWorkerTerminalUsable(args: {
     { flag: '--terminal', value: terminal },
     () => runtime.parts.queries.showTerminal(terminal)
   )
-  const targetPane = runtime.getTerminalPaneKey(terminal)
-  const callerPane = coordinator?.paneKey ?? runtime.getTerminalPaneKey(from)
+  const targetPane = runtime.parts.records.getTerminalPaneKey(terminal)
+  const callerPane = coordinator?.paneKey ?? runtime.parts.records.getTerminalPaneKey(from)
   // Structured coordinators may have no showable terminal; compare their handle/pane identity, or session address for handle-less callers.
   // A paired Orca's coordinator has no terminal here either; its address is its handle.
   const coordinatorHandle =

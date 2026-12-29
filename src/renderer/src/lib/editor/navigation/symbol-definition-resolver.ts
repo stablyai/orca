@@ -32,10 +32,15 @@ import {
   type LanguageFamilyId,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
+import { resolveModuleMember } from './module-member-resolver'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
 import { extractGoPackageName, resolvePackageSiblingDefinitions } from './package-sibling-resolver'
 import { findJavaTypeImport } from './polyglot-import-resolvers'
-import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
+import {
+  lookupSameFileDefinitions,
+  privateNameAtCursor,
+  type SameFileDefinitions
+} from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
 import { withLineContent } from './parsed-source-lines'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
@@ -204,6 +209,26 @@ export async function resolveSymbolDefinitions(
     return sameFile.ownDeclTargets.length > 0 ? [sameFile.ownDeclTargets[0]] : null
   }
 
+  // `this.#save()` means the private member, not a public `save`. An undeclared `#save` goes on as a plain word.
+  const privateName = grammar.family === 'ecmascript' ? privateNameAtCursor(request) : null
+  if (privateName) {
+    const privateResult = pickSameFileResult(
+      await lookupSameFileDefinitions(
+        { ...request, symbolName: privateName },
+        grammar.id,
+        host.findDefinitions,
+        scanSameFileDefinitions
+      )
+    )
+    if (request.signal?.aborted) {
+      return []
+    }
+    if (privateResult) {
+      resolutionCache.set(cacheKey, privateResult)
+      return privateResult
+    }
+  }
+
   // An import line's own binding is not its definition, so its same-file sites wait until direct imports miss.
   // These families' import resolvers read the parsed import text, which excludes commented-out imports.
   let sameFile =
@@ -217,6 +242,14 @@ export async function resolveSymbolDefinitions(
     sameFile?.goPackageQualifier ?? null,
     request,
     host,
+    cacheScopeKey
+  )
+  sameFile = await openModuleMember(
+    sameFile,
+    request,
+    grammar.family,
+    host,
+    findDefs,
     cacheScopeKey
   )
   if (request.signal?.aborted) {
@@ -233,7 +266,7 @@ export async function resolveSymbolDefinitions(
   }
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
-  if (hasWorktree && !goPackage) {
+  if (hasWorktree && !goPackage && !sameFile?.moduleQualifier) {
     const directHits = await resolveDirectImportDefinitions({
       worktreePath: request.worktreePath,
       relativePath: request.relativePath,
@@ -435,6 +468,33 @@ async function findImportedJavaTypes(
     imported = await findImported(declarations?.files ?? [])
   }
   return request.signal?.aborted ? [] : imported
+}
+
+/** `store.open` names the imported module's `open`; this file's own stays the answer when the module has none. */
+async function openModuleMember(
+  sameFile: SameFileDefinitions | null,
+  request: ResolveDefinitionRequest,
+  family: LanguageFamilyId,
+  host: DefinitionSearchHost,
+  findDefs: NonNullable<DefinitionSearchHost['findDefinitions']>,
+  cacheScopeKey: string
+): Promise<SameFileDefinitions | null> {
+  if (!sameFile?.moduleQualifier || !request.worktreePath) {
+    return sameFile
+  }
+  const targets = await resolveModuleMember(sameFile.moduleQualifier, {
+    worktreePath: request.worktreePath,
+    relativePath: request.relativePath,
+    sourceText: request.sourceText,
+    symbolName: request.symbolName,
+    family,
+    passive: request.passive,
+    cacheScopeKey,
+    signal: request.signal,
+    host,
+    findDefs
+  })
+  return targets.length > 0 ? { ...sameFile, targets } : sameFile
 }
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */

@@ -1201,7 +1201,6 @@
       "clear": "目標を削除",
       "expand": "完全な目標を表示",
       "collapse": "完全な目標を非表示にする",
-      "attachmentsUnsupported": "目標を設定する前に添付ファイルを削除してください。",
       "pause": "一時停止",
       "resume": "再開",
       "checks_one": "チェック {{count}} 回",
@@ -1243,7 +1242,7 @@
       "timeout": "このメッセージに戻った後、チャットが更新されませんでした。最新の内容を確認するには、開き直してください。",
       "pending": "会話が以前のメッセージに戻るまでお待ちください。",
       "folderUnverified": "Orca はこのドライブの参照先を確認できませんでした。何も変更されていません。もう一度お試しください。繰り返し発生する場合は、Orca を再起動するか更新してください。",
-      "folderChanged": "このドライブ文字がスナップショットを作成したフォルダーを今も指しているかどうか、Orca は確認できません。何も変更されていません。",
+      "folderChanged": "このパスがスナップショットを作成したフォルダーを今も指しているかどうか、Orca は確認できません。何も変更されていません。",
       "checkpointUnavailable": "このメッセージのファイルスナップショットは利用できなくなっています。変更は行われていません。",
       "workspaceBusy": "このワークスペースで別のチャットが実行中です。ファイルを巻き戻すには先に停止してください。停止しない場合は、ファイル変更を保持してください。",
       "gitIndexLocked": "このワークスペースで Git が使用中です（.git/index.lock がロックされています）。他の Git 操作が完了してから、もう一度お試しください。",
@@ -1253,7 +1252,7 @@
       "unavailableCaptureFailed": "このメッセージのファイルスナップショットを保存できませんでした。",
       "unavailableNoCheckpoint": "このメッセージのファイルスナップショットは保存されていません。",
       "unavailableFolderUnverified": "Orca はこのドライブの参照先を確認できませんでした。もう一度お試しください。繰り返し発生する場合は、Orca を再起動するか更新してください。",
-      "unavailableFolderChanged": "このドライブ文字がスナップショットを作成したフォルダーを今も指しているかどうか、Orca は確認できません。",
+      "unavailableFolderChanged": "このパスがスナップショットを作成したフォルダーを今も指しているかどうか、Orca は確認できません。",
       "unavailableExpired": "このメッセージのファイルスナップショットは利用できなくなっています。",
       "confirmationBase": "このメッセージとそれ以降のやり取りを破棄します。メッセージは入力欄に戻るため、編集して再送信できます。",
       "confirmWithFiles": "チャットとファイルを巻き戻す",
@@ -1261,6 +1260,7 @@
       "restoreFilesDescription": "このターン以降の Agent および手動によるファイル編集を元に戻します。",
       "checkingSnapshot": "ファイルスナップショットを確認中…",
       "filesRestoreFailedAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルを復元できませんでした。ディスク上のファイル変更は保持されています。",
+      "filesKeptAfterRewind": "このメッセージより前から存在していたかを Orca が判断できなかったため、一部のファイルは残されています。",
       "filesPartlyRestored": "チャットは巻き戻されましたが、{{folder}} のファイルは一部しか復元されていない可能性があります。以前のファイルのバックアップは {{backupDir}} に保持されています。",
       "filesRestorePartialAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルの復元とロールバックが正常に完了しませんでした。以前のファイルのバックアップがディスク上に保持されています。"
     },
@@ -1740,10 +1740,10 @@
       "turnedOff_other": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。",
       "title": "見回りはオフです",
       "meta_one": "直近の確認に失敗しました",
-      "meta_other": "直近 {{count}} 回の確認に失敗しました"
+      "meta_other": "直近 {{count}} 回の見回りに失敗しました"
     },
     "sharedHeld": {
-      "waiting": "{{owner}} さんのコンピューターを待機中",
+      "waiting": "{{owner}} さんのコンピュータの接続待ち",
       "notSent": "未送信",
       "notHeld": "再送信できませんでした",
       "waitingShort": "待機中",
@@ -2238,20 +2238,14 @@
       "blankTerminal": "ブランクターミナル"
     },
     "newWorktreeFormSheet": {
-      "agent": "Agent",
-      "connectTarget": "接続先に接続",
-      "options": "オプション",
       "startFrom": "作成元",
       "loadingProjects": "プロジェクトを読み込み中…",
-      "newWorkspace": "新規ワークスペース",
-      "create": "作成",
-      "connectTargetFirst": "先に接続先へ接続",
       "noProjectsFound": "プロジェクトが見つかりません",
       "note": "メモ",
       "notePlaceholder": "メモを書く",
-      "workspaceName": "ワークスペース名",
       "branchChoiceNeedsNewerOrca": "ブランチを選ぶには新しいバージョンが必要です。",
-      "noProjectsYet": "まだプロジェクトがありません"
+      "noProjectsYet": "まだプロジェクトがありません",
+      "connectTargetFirst": "先に接続先へ接続"
     },
     "newWorktreeModal": {
       "remoteRepository": "リモートリポジトリ",
@@ -2259,17 +2253,11 @@
       "agentDetectionPending": "インストール済みの Agent を確認中…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "Agent",
-      "project": "プロジェクト",
       "runOn": "実行先",
       "addProject": "プロジェクトを追加…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "プロジェクト",
-      "runOn": "実行先",
-      "selectProject": "プロジェクトを選択",
-      "selectRunTarget": "実行先を選択",
-      "where": "場所"
+      "selectProject": "プロジェクトを選択"
     },
     "prSidebar": {
       "loading": "PR を読み込み中…",
@@ -2346,7 +2334,7 @@
       "branchName": "ブランチ名",
       "derivedFromName": "名前から生成",
       "name": "名前",
-      "workspaceName": "ワークスペース名"
+      "automaticName": "自動"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "作成元を検索するには、リポジトリを接続してください。",
@@ -2361,8 +2349,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "選択した作成元を開く",
-      "searchPlaceholder": "名前を入力、または作成元を検索",
-      "optionalLabel": "任意",
       "clearSelectedSource": "選択した作成元をクリア"
     },
     "smartWorkspaceSourceRow": {
@@ -2475,6 +2461,9 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "reasoning": "推論",
+      "thought": "考えました",
+      "thoughtForDuration": "{{duration}} 考えました",
       "botRuns": {
         "today": "今日",
         "yesterday": "昨日",
@@ -2667,7 +2656,7 @@
       "steer": {
         "notAnswered": "未回答",
         "notAnsweredStop": "停止前に未回答",
-        "unread": "未読"
+        "unread": "読み取り待ち"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
@@ -2941,7 +2930,7 @@
       "handshakeTimeoutNextStep": "デスクトップで互換性のある Orca バージョンが実行されていることを確認し、再試行してください。",
       "healthy": "接続は正常です。",
       "healthyViaPath": "{{path}} 経由の接続は正常です。",
-      "keepOpenRetryAuto": "Orca を開いたままにしてください。自動的に再試行して復旧します。",
+      "keepOpenRetryAuto": "Orca を開いたままにしてください。自動的に復旧を再試行するはずです。",
       "livenessTimeout": "{{path}} が認証済みヘルスチェックに応答しなくなりました。",
       "livenessTimeoutNextStep": "Orca は古いセッションを閉じて復旧を開始しました。",
       "noActionNeeded": "対応は不要です。",
@@ -2953,7 +2942,7 @@
       "relayDialClosedNextStep": "Relay の復旧が再試行されている間、Orca を開いたままにしてください。",
       "relayDialClosedRetry": "Relay がコード {{code}} で接続を閉じました。復旧を再試行します。",
       "relayHostOffline": "Relay は応答しましたが、デスクトップが接続されていません（終了コード {{code}}、ホストがオフライン）。",
-      "relayHostOfflineNextStep": "デスクトップが起動していること、Orca が実行中であること、および Orca Cloud にサインインしていることを確認してください。",
+      "relayHostOfflineNextStep": "デスクトップがスリープしていないこと、Orca が実行中であること、および Orca Cloud にサインインしていることを確認してください。",
       "relayPending": "Relay 復旧が選択されていますが、より具体的な失敗理由はまだ記録されていません。",
       "relayPendingNextStep": "次の復旧イベントが記録されるまでこのページを開いたままにしてください。",
       "relayRecoveryInProgress": "Relay の復旧が進行中です。再試行中は Orca を開いたままにしてください。",
@@ -2965,7 +2954,7 @@
       "relayUnreachable": "スマートフォンから Relay セルに接続できませんでした（トランスポート終了コード {{code}}）。",
       "relayUnreachableNextStep": "このスマートフォンのネットワーク接続を確認してください。Relay 復旧は自動的に再試行されます。",
       "repairPhone": "このスマートフォンを再ペアリングしてください。",
-      "suspendedDial": "接続タイムアウト通知の配信が遅延しました。アプリが一時停止されていた可能性があります。",
+      "suspendedDial": "接続のタイムアウト処理が遅延しました。アプリが一時停止されていた可能性があります。",
       "suspendedDialNextStep": "Orca は接続を確認するために再接続しています。再試行中はアプリを開いたままにしてください。",
       "tailscaleTimeout": "保存された Tailscale エンドポイントがタイムアウト前に応答しませんでした。",
       "unknown": "記録されたイベントから単一の失敗原因を特定できません。",
@@ -3132,7 +3121,7 @@
       "clashTitleSeveral_one": "{{count}} 件のファイルが {{folder}} に既にあります",
       "clashTitleSeveral_other": "{{count}} 件のファイルが {{folder}} に既にあります",
       "lost_one": "{{count}} 件のファイルはアップロードされませんでした。スマートフォンが保持を終了しました。もう一度選んでください。",
-      "lost_other": "{{count}} 件のファイルはアップロードされませんでした。スマートフォンが保持を終了しました。もう一度選んでください。",
+      "lost_other": "スマートフォンが選択済みのファイルを保持できなくなったため、{{count}} 件のファイルはアップロードされませんでした。もう一度選んでください。",
       "nameTaken": "同じ名前があります · タップして選択",
       "workspaceRoot": "ワークスペースのルート",
       "lost": "{{count}} 件のファイルはアップロードされませんでした。スマートフォンが保持を終了しました。もう一度選んでください。",
@@ -3305,9 +3294,6 @@
       "removeComputerMessage": "「{{name}}」を削除しますか？後で再度ペアリングできます。",
       "sameNetworkOnly": "同じ Wi-Fi または Tailscale でのみ接続できます。どこからでも接続するには、コンピュータで Orca にサインインしてから、もう一度ペアリングしてください。"
     },
-    "bottomBar": {
-      "newWorkspace": "新規ワークスペース"
-    },
     "sections": {
       "tasks": "タスク"
     },
@@ -3379,7 +3365,10 @@
       "pinsNotSaved": "ピン留めを保存できませんでした",
       "unpinnedOne": "{{name}} のピン留めを解除しました",
       "cantReachMany": "{{count}} 台のコンピューターに接続できません。オンラインに戻るとボットが表示されます。",
-      "allBots": "すべてのボット"
+      "allBots": "すべてのボット",
+      "viewAll": "すべて表示",
+      "viewAllNeedsYou": "{{title}}をすべて表示、{{asks}}、{{bots}}",
+      "searchNeedsYou": "確認が必要を検索"
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"
@@ -3393,19 +3382,20 @@
     "search": {
       "placeholder": "検索または新規作成",
       "start": "新規作成",
-      "newWorkspace": "新規ワークスペース",
       "newBot": "新規ボット",
       "workspaces": "ワークスペース",
       "agents": "Agent",
       "noResults": "「{{query}}」に一致する Bots、ワークスペース、Agent はありません。",
-      "hint": "すべてのコンピュータの Bots、ワークスペース、Agent を検索します。"
+      "hint": "すべてのコンピュータの Bots、ワークスペース、Agent を検索します。",
+      "newThreadOrWorkspace": "新規スレッドまたはワークスペース"
     },
     "start": {
       "title": "新規作成",
       "sideChatWith": "サイドチャットを始める",
       "allBots": "すべての Bots",
       "search": "検索",
-      "noBots": "ボットはありません"
+      "noBots": "ボットはありません",
+      "hold": "長押しでボットを表示"
     },
     "more": {
       "tasksNeedsComputer": "コンピュータに接続すると、そのタスクを確認できます",
@@ -3437,6 +3427,9 @@
         "useTool": "{{tool}} を使おうとしています"
       },
       "moreWaiting": "あと {{count}} 件が待機中"
+    },
+    "bottomBar": {
+      "new": "新規"
     }
   },
   "hooks": {
@@ -3702,7 +3695,7 @@
       "activeFilters_one": "ワークスペースのオプション（{{count}} 個のフィルターが有効）",
       "activeFilters_other": "ワークスペースのオプション（{{count}} 個のフィルターが有効）",
       "search": "検索",
-      "newWorkspace": "新規ワークスペース"
+      "new": "新規"
     },
     "identity": {
       "hostNotFound": "ホストが見つかりません"
@@ -3749,9 +3742,6 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "ワークスペースの作成先ホスト"
-    },
     "loadingDrawer": {
       "downloadProgress": "ダウンロード中… {{progress}}",
       "downloading": "ダウンロード中",
@@ -3777,6 +3767,57 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} 台のホストを設定済み"
+    },
+    "hostPicker": {
+      "startOn": "開始する場所"
+    },
+    "launcher": {
+      "draftLoadFailed": "下書きを読み込めませんでした",
+      "taskUnconfirmed": "タスクの送信を確認できませんでした。再送する前にワークスペースを確認してください。",
+      "draftSaveFailed": "下書きの変更を保存できませんでした。再送信する前にワークスペースを確認してください。",
+      "draftKept": "「新規ワークスペース」をもう一度開くと下書きが表示されます。",
+      "promptNeedsUpdate": "起動時にタスクを送信するには、そのコンピュータの Orca を更新してください。",
+      "taskNotSent": "タスクは送信されませんでした。「新規ワークスペース」をもう一度開くと下書きが表示されます。",
+      "newWorkspace": "新規ワークスペース",
+      "messageBot": "{{name}} にメッセージ",
+      "terminalTakesNoTask": "ブランクターミナルを開きます",
+      "prompt": "タスクを入力",
+      "promptOrBot": "タスクを入力、または @ でボットを指定",
+      "allProjects": "すべてのプロジェクト",
+      "placeGone": "ワークスペースを選択",
+      "noteTag": "メモ: {{note}}",
+      "placeGoneNotice": "そのワークスペースはもう存在しません。開始する場所を選択してください。",
+      "searchProjects": "プロジェクトを検索する",
+      "searchWorkspaces": "ワークスペースを検索",
+      "projectLabel": "プロジェクト: {{name}}",
+      "runsOn": "{{name}} で実行",
+      "startIn": "開始する場所: {{name}}",
+      "detailsChanged": "ワークスペースの設定、変更あり",
+      "details": "ワークスペースの設定",
+      "removeTag": "{{name}} を削除",
+      "add": "ファイルや Issue などを追加",
+      "gitlab": "GitLab Issue と MR",
+      "branches": "ブランチ",
+      "attachmentHostChanged": "ファイルは別のコンピュータにあります。元に戻すか、削除して再度添付してください。",
+      "agent": "Agent とモデル: {{name}}",
+      "setupAsk": "セットアップスクリプトを実行しますか？",
+      "setupRun": "実行",
+      "setupSkip": "スキップ",
+      "defaultBranch": "デフォルトブランチ",
+      "bot": "ボット",
+      "searchModelsAndBots": "モデルとボットを検索",
+      "searchModels": "モデルを検索",
+      "bots": "ボット",
+      "defaultModel": "デフォルトのモデル",
+      "noAgent": "Agent なし",
+      "noMatches": "「{{query}}」に一致するものはありません",
+      "mainCheckout": "メインのチェックアウト",
+      "projectFolder": "プロジェクトフォルダー",
+      "messageABot": "ボットにメッセージ",
+      "threadNeedsNewerOrca": "既存のワークスペースで Agent を起動するには新しいバージョンが必要です。",
+      "botGone": "そのボットは利用できなくなりました。誰に任せるか選択してください。",
+      "mayHaveOpened": "すでに開いている可能性があります。再試行する前にそのワークスペースを確認してください。",
+      "start": "開始"
     }
   },
   "notifications": {
@@ -4791,6 +4832,7 @@
       "closeFailedPinned": "ここで閉じるには、まずコンピューターでこのタブの固定を解除してください。",
       "chatNameEmpty": "チャット名を空にすることはできません",
       "chatRenameChangedElsewhere": "チャット名は別の場所で変更されました。",
+      "terminalRenameNotConfirmed": "現在のターミナル名を確認してから、もう一度お試しください。",
       "chatRenameNotConfirmed": "もう一度お試しください。"
     },
     "useContentCreateActions": {
@@ -6722,7 +6764,8 @@
       "closeIssueTitle": "Issue を閉じる",
       "closeIssueConfirm": "Issue #{{number}} を閉じますか？",
       "reopenIssueTitle": "Issue を再オープン",
-      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？"
+      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？",
+      "detailsNotLoaded": "詳細はまだ読み込まれていません。"
     },
     "repositories": {
       "count_one": "{{count}} 件のリポジトリ",
@@ -6943,6 +6986,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} は一時停止中です",
     "mobile": {
       "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。コンピュータで {{distro}} ホストに移動するか、Orca から削除してください。{{distro}} が WSL 1 の場合は、先にコンピュータで変換してください: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。コンピュータで Windows ドライブのパスから開くか、Orca から削除してください。",
@@ -7637,7 +7681,8 @@
       "itemNotOwner": "この作業はオーナーの Orca で管理されています。Agent のオーナーのみが開けます。"
     },
     "activity": {
-      "loading": "アクティビティを読み込み中…"
+      "loading": "アクティビティを読み込み中…",
+      "waitsOnBackground": "バックグラウンドタスクを待っています"
     },
     "settings": {
       "remove": "削除",
@@ -7656,6 +7701,11 @@
       "deleteTitle": "{{name}} を削除しますか?",
       "deleteDetail": "フォルダーはソウルとメモリーとともに {{path}} に残ります。",
       "deleteConfirm": "ボットを削除",
+      "useWorkers": "ワーカー Agent を使う",
+      "trackTasks": "タスクと質問を追跡する",
+      "onlyForBot": "{{name}} のみ",
+      "resetToDefault": "デフォルトに戻す",
+      "default": "デフォルト",
       "staleTitle": "項目を停滞とみなすまでの期間",
       "staleDetail": "この期間アクティビティがない場合。「予定」の項目はその 3 倍の期間になります。",
       "staleNever": "なし",
@@ -8328,7 +8378,7 @@
       "onLabel": "メモリーを整理",
       "schedule": "スケジュール",
       "repeat": "繰り返し",
-      "runAfter": "実行時刻"
+      "runAfter": "この時刻以降に実行"
     },
     "items": {
       "chat": {
@@ -8557,7 +8607,8 @@
         "later": "今日の夕方",
         "monday": "月曜日",
         "week": "1 週間後",
-        "inHours": "{{count}} 時間後"
+        "inHours_one": "{{count}} 時間後",
+        "inHours_other": "{{count}} 時間後"
       },
       "readFailedTitle": "項目を読み込めませんでした",
       "readFailedClosedPage": "クローズ済みの項目をこれ以上読み込めませんでした。",
@@ -8723,6 +8774,7 @@
       "controlBriefIfAddedOnHost": "追加した人は誰でも {{computer}} 上であなたとして操作できます。",
       "yourComputer": "お使いのコンピュータ",
       "reachDiscord": "{{name}} として Discord に投稿",
+      "reachTeams": "{{name}} として Microsoft Teams に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿",
       "titleManyGroups": "{{count}} 個のグループに {{name}} へのアクセスを許可しますか？",
@@ -9130,6 +9182,15 @@
       "movedSince": "{{reason}} {{name}} は移動した場所に残ります。",
       "leftMoved": "{{reason}} {{name}} は現在 {{bot}} の下にあります。メニューから元に戻せます。"
     },
+    "sendTask": {
+      "menu": "ボットに送信…",
+      "title": "新しいチャットでボットに送信",
+      "note": "ボットに何を依頼しますか？",
+      "send": "送信",
+      "moreWorkspaceActions": "ワークスペースのその他の操作",
+      "notSent": "{{bot}} に送信できませんでした。もう一度お試しください。",
+      "unavailable": "{{bot}} は現在このタスクを引き受けられません。別のボットを選択してください。"
+    },
     "import": {
       "oldBot": "古いボット",
       "importedAs": "以前 {{bot}} としてインポート済み",
@@ -9143,7 +9204,7 @@
       "sendStep": "古いボットにこのメッセージを送ってください",
       "copyMessage": "メッセージをコピー",
       "seeMessage": "メッセージを見る",
-      "addStep": "作成したフォルダーを追加",
+      "addStep": "以前の bot が作成したフォルダーを追加してください",
       "removePath": "{{name}} を削除",
       "replyPlaceholder": "返信があれば貼り付けてください",
       "replyLabel": "その返信",
@@ -9255,6 +9316,7 @@
       "kindGithub": "GitHub スレッド",
       "kindAutomation": "オートメーションの実行",
       "kindSide": "サイドチャット",
+      "personHome": "{{name}} のホーム",
       "replyingState": "返信中",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
@@ -9332,7 +9394,7 @@
       "toolNameTakenByCodexStdio": "Codex にはすでに {{name}} という名前のツールがあります。このボットの {{name}} ツールの名前を変更してください。",
       "toolNotUpdated": "ツールは更新されませんでした。",
       "toolSignInAddressIncomplete": "サインインページが最後に表示したアドレスを丸ごと貼り付けてください。",
-      "toolSignInAddressWrong": "サインイン完了後に表示されるアドレスではありません。サインインを最初からやり直し、完了後にブラウザに表示されたアドレスを貼り付けてください。",
+      "toolSignInAddressWrong": "このアドレスは今回のサインインと一致しません。サインイン後にブラウザが最後に表示したアドレスを貼り付けるか、サインインをやり直してください。",
       "toolSignInEnded": "サインインはすでに終了したか、タイムアウトしました。サインインを最初からやり直してください。",
       "toolNotFound": "このボットには {{name}} という名前のツールがありません。",
       "toolNeedsNoSignIn": "{{name}} は保存済みの値を使うため、サインインは不要です。",
@@ -9671,11 +9733,11 @@
     },
     "settingsPage": {
       "off": "オフ",
-      "lastLooked": "最後の見回り {{when}}",
+      "lastLooked": "前回の見回り {{when}}",
       "yesterdayAt": "昨日 {{time}}",
       "today": "今日",
       "yesterday": "昨日",
-      "lastTidied": "最後の整理 {{when}}"
+      "lastTidied": "前回の整理 {{when}}"
     },
     "whoCanAsk": {
       "cap": "ここでは最大 {{count}} 人までです。",
@@ -9889,6 +9951,9 @@
       "orca": {
         "only": "{{name}} だけを接続",
         "already": "{{workspace}} の Slack にはすでに Orca があります。Slack で「許可する」を押すと {{name}} が追加されます。",
+        "first": "{{name}} を追加するには、Slack で Orca を承認してください。この操作は一度だけです。",
+        "unopened": "{{name}} を追加するには、Slack で Orca を承認してください。",
+        "declined": "Slack で Orca が承認されませんでした。",
         "waitingDetail": "Slack で完了してください。管理者による Orca の承認が必要な場合は、承認されたらここに戻ってください。",
         "continue": "Slack で続ける",
         "adding": "{{name}} を Slack に追加中…",
@@ -10369,7 +10434,7 @@
     "reenterHeader": "ヘッダーを再入力",
     "reenterHeadersNote": "保存すると、このサーバーの保存済みヘッダーがすべて置き換えられます。保存する前に、必要なヘッダーをすべて入力してください。",
     "reenterEnv": "環境変数の値を再入力",
-    "turnAllOff": "すべてオフ",
+    "turnAllOff": "すべてオフにする",
     "connecting": "{{host}} に接続中…",
     "addedMany": "{{count}} 件のサーバーを追加しました",
     "workspacesAddedLater": "今後追加されるワークスペース",
@@ -10619,7 +10684,7 @@
     "googleReadinessUnreachable": "Google に接続できませんでした。",
     "claudeUnrenderableContent": "Claude から、Orca がまだ表示できないコンテンツが送信されました",
     "commandNotStarted": "コマンドはまだ開始されていません。",
-    "piDialogTooLarge": "Pi が大きすぎるダイアログ、または同時に開けるダイアログの上限を超える要求を行ったため、Orca がキャンセルしました。"
+    "piDialogTooLarge": "Pi が要求したダイアログが大きすぎるか、同時に開けるダイアログの上限を超えたため、Orca がキャンセルしました。"
   },
   "workspaceRepos": {
     "defaults": "プロジェクトのデフォルト",
@@ -10666,7 +10731,7 @@
     }
   },
   "artifacts": {
-    "checkFailed": "アーティファクトの共有を確認できませんでした。もう一度試して、このコンピュータを確認してください。",
+    "checkFailed": "このコンピュータでアーティファクトの共有を確認できませんでした。もう一度お試しください。",
     "openError": "リンクを開けませんでした",
     "back": "アーティファクトに戻る",
     "phone": "スマートフォン用レイアウトを使用",

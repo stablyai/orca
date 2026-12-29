@@ -170,7 +170,6 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
         return
       }
       runTerminalSearchNavigation(pane, direction, searchState)
-      pane.terminal.focus()
       return
     }
 

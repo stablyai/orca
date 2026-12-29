@@ -7,9 +7,11 @@ import type {
   ResolveDefinitionRequest,
   SymbolDefinitionTarget
 } from './symbol-definition-resolver'
+import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
 import {
   collectSymbolCaptures,
   isCommonJsExportName,
+  isEcmascriptMember,
   nodeToSite,
   withParsedTree,
   type SymbolDefinitionSite
@@ -26,6 +28,7 @@ type SameFileDefinitionScan = {
   sites: SameFileDefinitionSite[]
   importStatementsText: string | null
   goPackageQualifier?: GoPackageQualifier | null
+  moduleQualifier?: ModuleQualifier | null
 }
 
 export type SameFileDefinitions = {
@@ -37,6 +40,7 @@ export type SameFileDefinitions = {
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
   goPackageQualifier: GoPackageQualifier | null
+  moduleQualifier: ModuleQualifier | null
 }
 
 const ECMASCRIPT_FUNCTION_SCOPES: ReadonlySet<string> = new Set([
@@ -59,9 +63,6 @@ const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<st
   python: new Set(['function_definition', 'class_definition']),
   go: new Set(['block'])
 }
-
-const ECMASCRIPT_MEMBER_TYPE =
-  /^(?:method_definition|abstract_method_signature|public_field_definition|field_definition)$/
 
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
 export async function lookupSameFileDefinitions(
@@ -107,7 +108,8 @@ export async function lookupSameFileDefinitions(
     ownDeclTargets,
     outOfScopeTargets: receiverTargets.length > 0 ? receiverTargets : outOfScopeTargets,
     importStatementsText: scan.importStatementsText,
-    goPackageQualifier: scan.goPackageQualifier ?? null
+    goPackageQualifier: scan.goPackageQualifier ?? null,
+    moduleQualifier: scan.moduleQualifier ?? null
   }
 }
 
@@ -134,8 +136,20 @@ export async function scanSameFileDefinitions(
         return unavailable
       }
       const { importNodes } = captures
-      const definitionNodes = captures.definitionNodes.filter(
-        (node) => !nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)
+      // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
+      const isCppType =
+        grammarId === 'cpp' &&
+        /^(?:type|namespace)_identifier$/.test(
+          findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type ?? ''
+        )
+      const definitionNodes = keepReachablePrivateNames(
+        captures.definitionNodes,
+        lineNumber,
+        column
+      ).filter(
+        (node) =>
+          (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
+          !(isCppType && isNestedCppFunctionName(node))
       )
       const needsReceiver = scopeTypes
         ? findMembersOutOfReach(tree, sourceText, symbolName, definitionNodes, lineNumber, column)
@@ -154,8 +168,21 @@ export async function scanSameFileDefinitions(
       })
       const goPackageQualifier =
         grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
+      // Only TypeScript, JavaScript and Python have function scopes here.
+      const moduleQualifier =
+        !moduleScopeOnly && scopeTypes && importNodes.length > 0
+          ? findModuleQualifier(
+              tree,
+              grammarId,
+              sourceText,
+              importNodes,
+              symbolName,
+              lineNumber,
+              column
+            )
+          : null
       if (!grammar.query.captureNames.includes('import') || tree.rootNode.hasError) {
-        return { sites, importStatementsText: null, goPackageQualifier }
+        return { sites, importStatementsText: null, goPackageQualifier, moduleQualifier }
       }
       const importStatementsText = importNodes
         .filter((node) => !nonModuleScopeTypes || !isInsideScope(node, nonModuleScopeTypes))
@@ -163,7 +190,7 @@ export async function scanSameFileDefinitions(
         .filter((node) => node.type === 'mod_item' || node.text.includes(symbolName))
         .map((node) => node.text)
         .join('\n')
-      return { sites, importStatementsText, goPackageQualifier }
+      return { sites, importStatementsText, goPackageQualifier, moduleQualifier }
     },
     unavailable
   )
@@ -191,6 +218,10 @@ function findMembersOutOfReach(
   return new Set(isLocalWithoutDefinition ? [] : members.map((node) => node.id))
 }
 
+function isNestedCppFunctionName(node: Node): boolean {
+  return node.type === 'identifier' && node.parent?.parent?.type === 'qualified_identifier'
+}
+
 function isPlainName(node: Node): boolean {
   const { parent } = node
   return (
@@ -202,7 +233,7 @@ function isPlainName(node: Node): boolean {
 
 function isMemberHiddenFrom(user: Node): (nameNode: Node) => boolean {
   return ({ parent: declaration }) => {
-    if (!declaration || ECMASCRIPT_MEMBER_TYPE.test(declaration.type)) {
+    if (!declaration || isEcmascriptMember(declaration)) {
       return declaration !== null
     }
     const scope = findScope(declaration)
@@ -240,6 +271,38 @@ function isLocalToFunctionOutside(
     }
   }
   return false
+}
+
+/** A `#name` means the one in the innermost class around the cursor that declares it. */
+function keepReachablePrivateNames(nameNodes: Node[], lineNumber: number, column: number): Node[] {
+  const classBodyOf = (node: Node) =>
+    node.type === 'private_property_identifier' ? node.parent?.parent : null
+  let innermost: Node | null = null
+  for (const node of nameNodes) {
+    const classBody = classBodyOf(node)
+    if (
+      classBody &&
+      isCursorInsideSite(lineNumber, column, nodeToSite(classBody)) &&
+      (!innermost || classBody.startIndex > innermost.startIndex)
+    ) {
+      innermost = classBody
+    }
+  }
+  return nameNodes.filter((node) => {
+    const classBody = classBodyOf(node)
+    return !classBody || classBody.id === innermost?.id
+  })
+}
+
+/** The editor's word at the cursor leaves out the `#` of a private class member. */
+export function privateNameAtCursor({
+  lineText,
+  column,
+  symbolName
+}: Pick<ResolveDefinitionRequest, 'lineText' | 'column' | 'symbolName'>): string | null {
+  return textBeforeSymbolAtCursor(lineText, column, symbolName).endsWith('#')
+    ? `#${symbolName}`
+    : null
 }
 
 function textBeforeSymbolAtCursor(lineText: string, column: number, symbolName: string): string {

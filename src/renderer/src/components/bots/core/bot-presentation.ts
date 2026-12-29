@@ -1,3 +1,5 @@
+import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   botFailure,
   botFailureText,
@@ -110,7 +112,9 @@ export function botCreateErrorMessage(
 
 /** A room rename's refusal; a host too old to rename a thread says to update it. */
 export function botGroupRenameErrorMessage(error: unknown): string {
-  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found' && error.target
+  return error instanceof RuntimeRpcCallError &&
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_280) &&
+    error.target
     ? translate(
         'bots.groups.renameThreadNeedsHostUpdate',
         'Update Orca on {{host}} to rename threads.',
@@ -125,6 +129,9 @@ export function botErrorMessage(error: unknown): string {
     return coded
   }
   if (error instanceof GoogleAccountsNeedHostUpdate) {
+    return error.message
+  }
+  if (error instanceof Error && isMemberRefusalSentence(error.message)) {
     return error.message
   }
   // Runtime errors carry the controller's code as their message.
