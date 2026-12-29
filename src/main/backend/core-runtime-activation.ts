@@ -52,6 +52,7 @@ import {
   startOrcadManagedRuntimeReleases,
   sweepOrcadWorktreeTrash
 } from '../orcad/host-runtime/orcad-runtime-attachments'
+import { startBackendRuntimeRpc } from './backend-runtime-rpc-startup'
 
 export async function activateBackendRuntime(
   host: BackendCoreHost,
@@ -428,7 +429,7 @@ export async function activateBackendRuntime(
   if (host.startDesktopConnections) {
     await host.startDesktopConnections(runtime, profileStore, connector.lifetime)
   }
-  await timed('rpc', () => rpc.start())
+  await timed('rpc', () => startBackendRuntimeRpc(rpc, host.onRuntimeRpcStartFailure))
   // Nothing below may reach a client until a candidate's supervisor has durably committed it.
   const collectHealth = await commitOrcadCandidateWithHealth(
     () =>

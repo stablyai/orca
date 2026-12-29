@@ -325,6 +325,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
         .optional(),
       settings: z.record(z.string(), z.unknown())
     }),
+    z.object({
+      op: z.literal('runtimeRpcStartFailure'),
+      message: z.string(),
+      code: z.string().nullable()
+    }),
     z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
     z.object({ op: z.literal('dashboardPreview'), ptyId: z.string().min(1) }),
     z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),

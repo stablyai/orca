@@ -251,6 +251,9 @@ export async function startDesktopBackendRuntimeHost(args: {
                 (await callHost({ op: 'confirmElevatedRestart' })) === true && !abortSignal.aborted
             }
           : undefined,
+      onRuntimeRpcStartFailure(failure) {
+        void notifyHost({ op: 'runtimeRpcStartFailure', ...failure })
+      },
       installMobileListeners(rpc) {
         rpc.setOnPairedDevicesChanged(() => void hostSend(null, 'mobile:devicesChanged', []))
         rpc.setOnDesktopPairingNotification(

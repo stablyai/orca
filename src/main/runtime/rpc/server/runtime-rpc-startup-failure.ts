@@ -125,6 +125,16 @@ export function createRuntimeRpcStartupFailureDialogOptions(
   }
 }
 
+export function runtimeRpcStartFailureDetails(error: unknown): {
+  message: string
+  code: string | null
+} {
+  return {
+    message: error instanceof Error ? error.message : typeof error === 'string' ? error : '',
+    code: getErrorCode(error)
+  }
+}
+
 export function recordRuntimeRpcStartFailure(error: unknown): void {
   console.error('[runtime] Failed to start local RPC transport:', error)
   try {

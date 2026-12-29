@@ -50,6 +50,7 @@ export type BackendCoreHost = {
   windowRestoresTerminals?: boolean
   pluginShortcuts?: BackendBootstrap['pluginShortcuts']
   elevatedTerminalRestart?: { signal: AbortSignal; confirm: () => Promise<boolean> }
+  onRuntimeRpcStartFailure?(failure: { message: string; code: string | null }): void
   installMobileListeners?(rpc: OrcaRuntimeRpcServer): void
   publishRelayStatus?: MobileRelayStatusPublisher
   relayNetwork?: () => RelayNetwork | undefined

@@ -226,6 +226,13 @@ export async function handleDesktopHostAction(
     }
     return uninstallDesktop[action.kind]()
   }
+  if (parsed.op === 'runtimeRpcStartFailure') {
+    const { reportBackendRuntimeRpcStartFailure } =
+      await import('../../host/backend-runtime-rpc-startup-failure')
+    signal?.throwIfAborted()
+    reportBackendRuntimeRpcStartFailure(parsed)
+    return null
+  }
   if (parsed.op === 'mobile') {
     const { action } = parsed
     switch (action.kind) {
