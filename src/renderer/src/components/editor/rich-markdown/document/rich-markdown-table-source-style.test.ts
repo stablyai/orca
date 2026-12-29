@@ -1,25 +1,60 @@
+// @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
+import { NodeSelection } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
+import {
+  TABLE_CELL_CHECKBOX_NODE,
+  toggleRichMarkdownChecklist
+} from '../tables/rich-markdown-cell-checkbox'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { reconcileSerializedMarkdown } from './rich-markdown-source-reconcile'
 
-function realRoundTrip(markdown: string): string {
+function createRealEditor(markdown: string, mount = false): Editor {
   const codec = createRichMarkdownEditorCodec()
   const editor = new Editor({
-    element: null,
+    element: mount ? document.createElement('div') : null,
     extensions: createRichMarkdownExtensions({ codec }),
     content: encodeRawMarkdownHtmlForRichEditor(markdown, codec),
     contentType: 'markdown'
   })
   normalizeEmptyListItems(editor)
+  return editor
+}
+
+function typeIntoEditor(editor: Editor, text: string): void {
+  for (const char of text) {
+    const { from, to } = editor.state.selection
+    const insert = () => editor.state.tr.insertText(char, from, to)
+    const handled = editor.view.someProp('handleTextInput', (handle) =>
+      handle(editor.view, from, to, char, insert)
+    )
+    if (!handled) {
+      editor.view.dispatch(insert())
+    }
+  }
+}
+
+function realRoundTrip(markdown: string): string {
+  const editor = createRealEditor(markdown)
   try {
     return editor.getMarkdown()
   } finally {
     editor.destroy()
   }
+}
+
+function collectCellCheckboxes(editor: Editor): { pos: number; checked: boolean }[] {
+  const found: { pos: number; checked: boolean }[] = []
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name === TABLE_CELL_CHECKBOX_NODE) {
+      found.push({ pos, checked: Boolean(node.attrs.checked) })
+    }
+  })
+  return found
 }
 
 // Mirrors a rich-editor save: the source is parsed, edited in place, and reconciled on save.
@@ -87,5 +122,201 @@ describe('rich markdown table source style', () => {
     expect(saveAfterEdit(source, (md) => md.replace('  |load', '  |||\n  |load'))).toBe(
       source.replace('  |load', '  |||\n  |load')
     )
+  })
+
+  it('round-trips leading table cell checkboxes and preserves lookalikes, links, code, pipes and CRLF', () => {
+    const source = [
+      '# Tracker',
+      '',
+      '| Done | Task | Notes |',
+      '| --- | --- | --- |',
+      '| [ ] | [ ] **Ship** `v1` | [x](https://example.com) and [x][ref] |',
+      '| [x] | [x] a \\| b | \\[ \\] literal and `[ ]` code and text [ ] mid |',
+      '| [ ]`no-space` | [ ]&nbsp;entity | &#91; &#93; entity |',
+      '',
+      'Tail paragraph',
+      '',
+      '[ref]: https://example.com',
+      ''
+    ].join('\r\n')
+
+    const editor = createRealEditor(source, true)
+    try {
+      const checkboxes = collectCellCheckboxes(editor)
+      expect(checkboxes.map((entry) => entry.checked)).toEqual([false, false, true, true])
+
+      const baseCanonical = editor.getMarkdown()
+      // Canonical serialization writes literal [ ] / [x] (never escaped \[ \]) for real checkboxes,
+      // while preserving escaped \[ \] lookalikes as escaped text.
+      expect(baseCanonical).toContain('[ ] **Ship** `v1`')
+      expect(baseCanonical).toContain('[x] a \\| b')
+      expect(baseCanonical).toContain('\\[ \\] literal')
+
+      // No edit returns the exact original bytes (including CRLF and untouched syntax).
+      expect(
+        reconcileSerializedMarkdown({
+          originalSource: source,
+          baseCanonical,
+          edited: baseCanonical,
+          roundTrip: realRoundTrip
+        })
+      ).toBe(source)
+
+      // Toggle the first checkbox, reconcile, reopen, and verify state + CRLF + untouched rows.
+      const firstCheckbox = checkboxes[0]!
+      editor.commands.command(({ tr, dispatch }) => {
+        const node = tr.doc.nodeAt(firstCheckbox.pos)
+        if (!node) {
+          return false
+        }
+        tr.setNodeMarkup(firstCheckbox.pos, undefined, { ...node.attrs, checked: true })
+        dispatch?.(tr)
+        return true
+      })
+      const toggledCanonical = editor.getMarkdown()
+      const savedAfterToggle = reconcileSerializedMarkdown({
+        originalSource: source,
+        baseCanonical,
+        edited: toggledCanonical,
+        roundTrip: realRoundTrip
+      })
+      expect(savedAfterToggle).toBe(source.replace('| [ ] | [ ] **Ship**', '| [x] | [ ] **Ship**'))
+
+      const reopened = createRealEditor(savedAfterToggle)
+      try {
+        expect(collectCellCheckboxes(reopened).map((entry) => entry.checked)).toEqual([
+          true,
+          false,
+          true,
+          true
+        ])
+      } finally {
+        reopened.destroy()
+      }
+
+      // Undo returns to the exact original bytes.
+      expect(editor.commands.undo()).toBe(true)
+      expect(
+        reconcileSerializedMarkdown({
+          originalSource: source,
+          baseCanonical,
+          edited: editor.getMarkdown(),
+          roundTrip: realRoundTrip
+        })
+      ).toBe(source)
+    } finally {
+      editor.destroy()
+    }
+
+    // Editing an unrelated paragraph leaves the table (including CRLF, pipes, lookalikes) untouched.
+    expect(saveAfterEdit(source, (md) => md.replace('Tail paragraph', 'Updated tail'))).toBe(
+      source.replace('Tail paragraph', 'Updated tail')
+    )
+  })
+
+  it('toggles cell checkboxes without duplicates and turns misplaced markers into plain text', () => {
+    const source = '| Task | Owner |\n| --- | --- |\n| Ship | Ana |\n\nOutside'
+    const editor = createRealEditor(source, true)
+    try {
+      // Place selection inside the "Ship" table cell and toggle checkbox on and off.
+      let shipPos = -1
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === 'Ship') {
+          shipPos = pos
+        }
+      })
+      expect(shipPos).toBeGreaterThan(0)
+      editor.commands.setTextSelection(shipPos)
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(collectCellCheckboxes(editor)).toHaveLength(1)
+      expect(editor.getMarkdown()).toContain('[ ] Ship')
+
+      // Typing text before a cell checkbox turns the misplaced checkbox node into plain text.
+      const checkboxPos = collectCellCheckboxes(editor)[0]!.pos
+      editor.view.dispatch(closeHistory(editor.state.tr))
+      editor.commands.insertContentAt(checkboxPos, 'pre ')
+      expect(collectCellCheckboxes(editor)).toHaveLength(0)
+      expect(editor.state.doc.textContent).toContain('pre [ ] Ship')
+
+      // Undo restores the checkbox, and toggling again removes it cleanly.
+      expect(editor.commands.undo()).toBe(true)
+      expect(collectCellCheckboxes(editor)).toHaveLength(1)
+      editor.commands.setTextSelection(checkboxPos + 2)
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(collectCellCheckboxes(editor)).toHaveLength(0)
+      expect(editor.getMarkdown()).not.toContain('[ ]')
+
+      // Outside a table, the shared command preserves ordinary taskList toggling.
+      let outsidePos = -1
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === 'Outside') {
+          outsidePos = pos
+        }
+      })
+      editor.commands.setTextSelection(outsidePos)
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(editor.getMarkdown()).toContain('- [ ] Outside')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('supports cell-only input rules and native checkbox toggle with read-only guard', () => {
+    const editor = createRealEditor('| A | B |\n| --- | --- |\n|  |  |\n\n', true)
+    try {
+      // Type `[] ` in first body cell and `[x] ` in second body cell via input rules.
+      const cellParagraphStarts: number[] = []
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'tableCell') {
+          cellParagraphStarts.push(pos + 2)
+        }
+      })
+      expect(cellParagraphStarts).toHaveLength(2)
+      editor.commands.setTextSelection(cellParagraphStarts[0]!)
+      typeIntoEditor(editor, '[] Alpha')
+      const updatedStarts: number[] = []
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'tableCell') {
+          updatedStarts.push(pos + 2)
+        }
+      })
+      editor.commands.setTextSelection(updatedStarts[1]!)
+      typeIntoEditor(editor, '[x] Beta')
+      expect(editor.getMarkdown()).toContain('| [ ] Alpha | [x] Beta |')
+
+      // Native checkbox change updates checked state in one undoable step.
+      const inputs = editor.view.dom.querySelectorAll<HTMLInputElement>(
+        '.rich-markdown-cell-checkbox input[type="checkbox"]'
+      )
+      expect(inputs).toHaveLength(2)
+      expect(inputs[0]!.checked).toBe(false)
+      inputs[0]!.checked = true
+      inputs[0]!.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([true, true])
+      expect(editor.commands.undo()).toBe(true)
+      expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([false, true])
+
+      // Keyboard Space toggles a selected checkbox node in one undoable step.
+      const firstCheckboxPos = collectCellCheckboxes(editor)[0]!.pos
+      editor.view.dispatch(
+        editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, firstCheckboxPos))
+      )
+      const spaceHandled = editor.view.someProp('handleKeyDown', (handle) =>
+        handle(editor.view, new KeyboardEvent('keydown', { key: ' ', code: 'Space' }))
+      )
+      expect(spaceHandled).toBe(true)
+      expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([true, true])
+      expect(editor.commands.undo()).toBe(true)
+      expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([false, true])
+
+      // Read-only editor rejects checkbox toggles and restores DOM checked state.
+      editor.setEditable(false)
+      inputs[0]!.checked = true
+      inputs[0]!.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([false, true])
+      expect(inputs[0]!.checked).toBe(false)
+    } finally {
+      editor.destroy()
+    }
   })
 })

@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import type { Editor } from '@tiptap/react'
 import {
   ChevronRight,
+  Code2,
   Heading1,
   Heading2,
   Heading3,
@@ -12,22 +13,26 @@ import {
   List,
   ListOrdered,
   ListTodo,
-  MoreHorizontal,
+  Minus,
   Pilcrow,
-  Quote
+  Plus,
+  Quote,
+  Sigma,
+  Table2
 } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { RichMarkdownToolbarButton } from './RichMarkdownToolbarButton'
 import { useTranslate } from '@/i18n/use-translate'
-import { insertToggle } from './rich-markdown-slash-command-primitives'
+import { slashCommands } from './rich-markdown-slash-command-catalog'
+import { insertToggle, type SlashCommandId } from './rich-markdown-slash-command-primitives'
+import { toggleRichMarkdownChecklist } from '../tables/rich-markdown-cell-checkbox'
 
 type RichMarkdownToolbarProps = {
   editor: Editor | null
@@ -39,9 +44,27 @@ function Separator(): React.JSX.Element {
   return <div className="rich-markdown-toolbar-separator" />
 }
 
-function RichMarkdownMoreBlocksMenu({ editor }: { editor: Editor | null }): React.JSX.Element {
+function runToolbarSlashCommand(editor: Editor | null, id: SlashCommandId): void {
+  if (!editor) {
+    return
+  }
+  const command = slashCommands.find((entry) => entry.id === id)
+  if (!command) {
+    return
+  }
+  editor.commands.focus()
+  command.run(editor)
+}
+
+function RichMarkdownInsertMenu({ editor }: { editor: Editor | null }): React.JSX.Element {
   const t = useTranslate()
-  const label = t('auto.components.editor.RichMarkdownToolbar.91a843fb43', 'More blocks')
+  const restoreEditorFocus = useRef(false)
+  const label = t('editor.richMarkdown.toolbar.insert', 'Insert')
+
+  const selectAndRun = (action: () => void): void => {
+    restoreEditorFocus.current = true
+    action()
+  }
 
   return (
     <DropdownMenu>
@@ -55,7 +78,7 @@ function RichMarkdownMoreBlocksMenu({ editor }: { editor: Editor | null }): Reac
                 aria-label={label}
                 onMouseDown={(event) => event.preventDefault()}
               >
-                <MoreHorizontal className="size-3.5" />
+                <Plus className="size-3.5" />
               </button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
@@ -64,26 +87,57 @@ function RichMarkdownMoreBlocksMenu({ editor }: { editor: Editor | null }): Reac
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
-      <DropdownMenuContent align="end" side="bottom">
-        <DropdownMenuLabel>
-          {t('auto.components.editor.RichMarkdownToolbar.2cd9e0bbb3', 'Headings')}
-        </DropdownMenuLabel>
+      <DropdownMenuContent
+        align="end"
+        side="bottom"
+        onCloseAutoFocus={(event) => {
+          if (restoreEditorFocus.current) {
+            event.preventDefault()
+            editor?.commands.focus()
+          }
+          restoreEditorFocus.current = false
+        }}
+      >
         <DropdownMenuItem
-          onSelect={() => editor?.chain().focus().toggleHeading({ level: 4 }).run()}
+          onSelect={() => selectAndRun(() => runToolbarSlashCommand(editor, 'code-block'))}
+        >
+          <Code2 className="size-3.5" />
+          {t('editor.richMarkdown.toolbar.codeBlock', 'Code block')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => selectAndRun(() => runToolbarSlashCommand(editor, 'math-block'))}
+        >
+          <Sigma className="size-3.5" />
+          {t('editor.richMarkdown.toolbar.math', 'Math')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => selectAndRun(() => runToolbarSlashCommand(editor, 'divider'))}
+        >
+          <Minus className="size-3.5" />
+          {t('editor.richMarkdown.toolbar.divider', 'Divider')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => selectAndRun(() => (editor ? insertToggle(editor) : undefined))}
+        >
+          <ChevronRight className="size-3.5" />
+          {t('auto.components.editor.RichMarkdownToolbar.d1bbf9a835', 'Collapsible section')}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() =>
+            selectAndRun(() => editor?.chain().focus().toggleHeading({ level: 4 }).run())
+          }
         >
           <Heading4 className="size-3.5" />
           {t('auto.components.editor.RichMarkdownToolbar.b05e14620d', 'Heading 4')}
         </DropdownMenuItem>
         <DropdownMenuItem
-          onSelect={() => editor?.chain().focus().toggleHeading({ level: 5 }).run()}
+          onSelect={() =>
+            selectAndRun(() => editor?.chain().focus().toggleHeading({ level: 5 }).run())
+          }
         >
           <Heading5 className="size-3.5" />
           {t('auto.components.editor.RichMarkdownToolbar.6bbf827ef5', 'Heading 5')}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => (editor ? insertToggle(editor) : undefined)}>
-          <ChevronRight className="size-3.5" />
-          {t('auto.components.editor.RichMarkdownToolbar.d1bbf9a835', 'Collapsible section')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -166,7 +220,7 @@ export function RichMarkdownToolbar({
       <RichMarkdownToolbarButton
         active={false}
         label={t('auto.components.editor.RichMarkdownToolbar.f97031be09', 'Checklist')}
-        onClick={() => editor?.chain().focus().toggleTaskList().run()}
+        onClick={() => (editor ? toggleRichMarkdownChecklist(editor) : undefined)}
       >
         <ListTodo className="size-3.5" />
       </RichMarkdownToolbarButton>
@@ -192,7 +246,14 @@ export function RichMarkdownToolbar({
       >
         <ImageIcon className="size-3.5" />
       </RichMarkdownToolbarButton>
-      <RichMarkdownMoreBlocksMenu editor={editor} />
+      <RichMarkdownToolbarButton
+        active={false}
+        label={t('editor.richMarkdown.toolbar.table', 'Table')}
+        onClick={() => runToolbarSlashCommand(editor, 'table')}
+      >
+        <Table2 className="size-3.5" />
+      </RichMarkdownToolbarButton>
+      <RichMarkdownInsertMenu editor={editor} />
     </div>
   )
 }
