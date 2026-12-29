@@ -45,7 +45,9 @@ export function setupChatOf(
   botId: string,
   home: BotHomeOf | null = setupHomeOf(kind, botId)
 ): string | undefined {
-  const bot = home ? runtime.bots.list().find((entry) => entry.id === botId) : undefined
+  const bot = home
+    ? runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+    : undefined
   return (bot && home && botHome(bot, home)) ?? undefined
 }
 
@@ -92,11 +94,11 @@ export function callerSetupHome(
   if (!isAgentRpcCaller(context.caller)) {
     return 'owner'
   }
-  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (
     !bot ||
     !callerSessionId ||
-    botOfSession(context.runtime.bots, callerSessionId)?.id !== bot.id
+    botOfSession(context.runtime.parts.bots.records, callerSessionId)?.id !== bot.id
   ) {
     return null
   }

@@ -79,6 +79,7 @@ export const AgentLaunchPicker = memo(
     browseOnTab,
     variant,
     modelPicker,
+    agentsLoading,
     portalContainer,
     emptyLabel,
     cli,
@@ -125,6 +126,8 @@ export const AgentLaunchPicker = memo(
     variant?: AgentPickerRailVariant
     /** Uses the flat model-and-bot picker instead of the agent-rail dropdown. */
     modelPicker?: boolean
+    /** The host is still answering which agents it has, so the model picker holds its place. */
+    agentsLoading?: boolean
     portalContainer?: HTMLElement | null
     emptyLabel?: string
     /** True when this launch is the terminal, so the closed field says "(CLI)". */
@@ -171,7 +174,9 @@ export const AgentLaunchPicker = memo(
     // Keep the same search input mounted through discovery, even when no agents are installed.
     const [menu, setMenu] = useState<'closed' | 'pending' | 'open'>('closed')
     const open = menu !== 'closed'
-    const setupDisabled = disableSetup || menu === 'pending'
+    // A model picker opened before the agents were known becomes one once they are.
+    const pending = menu === 'pending' && !(usesModelPicker && !getPendingEntries)
+    const setupDisabled = disableSetup || pending
     const pendingEntries = useMemo(
       () => (open ? getPendingEntries?.() : undefined),
       [open, getPendingEntries]
@@ -202,7 +207,8 @@ export const AgentLaunchPicker = memo(
       model,
       (open || Boolean(LaunchDefaultsFields)) && !setupDisabled && !suppliedEntries,
       selected ?? agent ?? undefined,
-      seedSource
+      seedSource,
+      usesModelPicker
     )
     const entries = suppliedEntries ?? observedEntries
     const ownsCatalog = suppliedEntries !== undefined
@@ -338,9 +344,10 @@ export const AgentLaunchPicker = memo(
     // Why: with no entries the setup dropdown has nothing to search and renders blank.
     const searchable = setupDisabled || entries.length > 0
     const zeroReady =
-      menu !== 'pending' && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
+      !pending && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
     const settled = model.state === 'settled'
-    const tabbed = settled && !setupDisabled && !zeroReady
+    const loading = usesModelPicker && pending && Boolean(agentsLoading)
+    const tabbed = loading || (settled && !setupDisabled && !zeroReady)
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',
@@ -398,7 +405,9 @@ export const AgentLaunchPicker = memo(
             style={
               tabbed && placement
                 ? {
-                    maxHeight: `min(${usesModelPicker ? '28rem' : inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
+                    // One height for every state, so nothing that loads or folds resizes the model picker.
+                    [usesModelPicker ? 'height' : 'maxHeight']:
+                      `min(${usesModelPicker ? '28rem' : inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
                   }
                 : undefined
             }
@@ -471,7 +480,9 @@ export const AgentLaunchPicker = memo(
                   browseOnTab={browseOnTab}
                   variant={variant}
                   modelPicker={usesModelPicker}
+                  loading={loading}
                   initialQuery={initialQuery}
+                  onPendingQueryChange={pending ? setInitialQuery : undefined}
                   searchInputRef={setSearchInput}
                   defaultAgent={defaultAgent}
                   onSetDefault={onSetDefault}

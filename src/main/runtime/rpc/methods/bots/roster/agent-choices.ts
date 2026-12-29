@@ -172,8 +172,8 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
     }
     const wanted = proposedName.toLowerCase()
     const offer = {
-      botsEnabled: runtime.bots.enabled(),
-      nameTaken: runtime.bots.list().some((bot) => bot.name.toLowerCase() === wanted),
+      botsEnabled: runtime.parts.bots.records.enabled(),
+      nameTaken: runtime.parts.bots.records.list().some((bot) => bot.name.toLowerCase() === wanted),
       accountReady: getActivePolicyRefreshState() !== undefined
     }
     if (!offer.botsEnabled || offer.nameTaken || !offer.accountReady) {

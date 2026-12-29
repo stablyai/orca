@@ -31,11 +31,13 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/ident
 import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
 import {
   dropListedProviderRelay,
-  keptProviderRelay,
-  stopListedDedicatedProviderRelay
+  keptProviderRelay
 } from '../../provider-relay/app-provider-relays'
 import { providerRelayPlacedRun } from '../../provider-relay/provider-relay-placed-records'
-import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/codex-shared-server-kept-runs'
+import {
+  codexRootThreadIds,
+  stopKeptAgent
+} from '../agent-session-wire/termination/structured-agent-session-kept-agent-stop'
 import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
 import { withdrawUnsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
 import { queuedByPersonInOrca } from '../agent-session-journal/queued-messages/queued-message-table'
@@ -143,14 +145,6 @@ function commitChatDeletion(
   })
 }
 
-function codexRootThreadIds(record: AgentSessionRecord): string[] {
-  return [
-    ...new Set(
-      record.providerHandleChain.map((link) => link.handle.nativeId).filter((id) => id.length > 0)
-    )
-  ]
-}
-
 /** Pauses the queue before stopping the provider so stopping a turn cannot dispatch it. Mail, automation
  *  and connector cards are withdrawn, which settles their senders; a person's text has no other copy,
  *  so it stays, paused, until the delete commits. */
@@ -200,24 +194,12 @@ async function stopChat(
     }
     if (record.provider === 'codex') {
       const current = host.deps.store.getRecord(sessionId) ?? record
-      const pooledRun = codexPooledRunFromRecord(current)
-      if (pooledRun) {
-        const pool = await import('../../codex/app-server/shared-servers/codex-shared-server-pool')
-        const stopped = await pool.sharedCodexServerPool().stopKeptChat({
-          sessionId,
-          run: pooledRun,
-          rootThreadIds: codexRootThreadIds(current)
-        })
-        if (!stopped) {
-          console.warn('[chat-delete] could not stop kept Codex chat on shared server', sessionId)
-          return false
-        }
-      } else if (providerRelayPlacedRun(current) || keptProviderRelay(sessionId)) {
-        const stopped = await stopListedDedicatedProviderRelay(sessionId)
-        if (!stopped) {
-          console.warn('[chat-delete] could not stop kept dedicated Codex chat', sessionId)
-          return false
-        }
+      if (
+        (providerRelayPlacedRun(current) || keptProviderRelay(sessionId)) &&
+        !(await stopKeptAgent(current))
+      ) {
+        console.warn('[chat-delete] could not stop a kept Codex chat', sessionId)
+        return false
       }
     }
   }
@@ -235,7 +217,7 @@ async function forgetDeletedHome(
   if (withoutBotHome(bot, deleted).shares === bot.shares) {
     return
   }
-  await runtime.bots
+  await runtime.parts.bots.records
     .update(bot.id, (saved) => withoutBotHome(saved, deleted))
     .catch((error: unknown) => console.warn('[chat-delete] could not forget a deleted Home', error))
 }
@@ -258,7 +240,7 @@ export async function deleteOrcaChat(
   if (chat.records.some((record) => isBotGroupMemberSession(record.sessionId))) {
     return { outcome: 'refused', reason: 'group' }
   }
-  const bot = botOfSession(runtime.bots, chat.root)
+  const bot = botOfSession(runtime.parts.bots.records, chat.root)
   // A managed agent's live Home is where its mail and connectors land; it is not deleted.
   if (chat.records.some((record) => record.sessionId === bot?.chatSessionId)) {
     return { outcome: 'refused', reason: 'home' }
@@ -299,7 +281,7 @@ export async function deleteOrcaChat(
   )
   if (bot) {
     await forgetDeletedHome(runtime, bot, chat.records)
-    const currentBot = runtime.bots.list().find((entry) => entry.id === bot.id) ?? bot
+    const currentBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id) ?? bot
     await handOverBotChatToHome(runtime, currentBot, {
       sessionIds: chat.records.map((r) => r.sessionId),
       chatId: chat.root,
