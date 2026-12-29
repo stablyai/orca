@@ -121,7 +121,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null =>
-    isStatusBarItemAvailable(id, detectedAgentIds) ? visibleUsage(id, limits) : null
+    isStatusBarItemAvailable(id, detectedAgentIds, limits) ? visibleUsage(id, limits) : null
   const visibleAntigravity = visibleUsage('antigravity', rateLimits.antigravity)
   const antigravityAvailable = isAntigravityStatusBarItemAvailable(
     detectedAgentIds,

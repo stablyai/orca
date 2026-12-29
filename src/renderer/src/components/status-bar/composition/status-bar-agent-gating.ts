@@ -4,6 +4,7 @@ import type {
   RateLimitRuntimeTarget
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { isProviderConfigured } from './status-bar-provider-visibility'
 
 // Hide missing CLI items and toggles after detection; unknown detection preserves them to avoid cold-start flicker.
@@ -18,9 +19,24 @@ const CLI_GATED_ITEMS: ReadonlySet<StatusBarItem> = new Set([
   'muse'
 ])
 
+/** Usage read with a login inside a WSL distro, where PATH detection on Windows can't see the CLI. */
+function hasWslUsageReading(limits: ProviderRateLimits | null | undefined): boolean {
+  if (!limits || !hasUsageData(limits)) {
+    return false
+  }
+  const metadata = limits.usageMetadata
+  const account = metadata?.readingAccount ?? metadata?.attemptedAccount
+  // Kimi has no account slot; its provenance is `<runtime>:<distro>`.
+  return (
+    account?.runtime === 'wsl' ||
+    (limits.provider === 'kimi' && metadata?.authProvenance?.startsWith('wsl:') === true)
+  )
+}
+
 export function isStatusBarItemAvailable(
   id: StatusBarItem,
-  detectedAgentIds: TuiAgent[] | null
+  detectedAgentIds: TuiAgent[] | null,
+  limits?: ProviderRateLimits | null
 ): boolean {
   if (!CLI_GATED_ITEMS.has(id)) {
     return true
@@ -28,7 +44,7 @@ export function isStatusBarItemAvailable(
   if (detectedAgentIds === null) {
     return true
   }
-  return detectedAgentIds.includes(id as TuiAgent)
+  return detectedAgentIds.includes(id as TuiAgent) || hasWslUsageReading(limits)
 }
 
 /** Keep Antigravity's toggle available when configured, targeting WSL, or backed by a live reading. */

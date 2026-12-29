@@ -147,6 +147,7 @@ export function statusBarVisibilityItems(
     if (id === 'zcode') {
       return isZcodeStatusBarItemAvailable(detectedAgentIds, rateLimits.zcodePlanApiKeyConfigured)
     }
-    return isStatusBarItemAvailable(id, detectedAgentIds)
+    const limits = id === 'claude' || id === 'codex' || id === 'kimi' ? rateLimits[id] : null
+    return isStatusBarItemAvailable(id, detectedAgentIds, limits)
   })
 }
