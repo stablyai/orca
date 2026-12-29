@@ -41,7 +41,7 @@ async function emailInvites(
   const emailed: string[] = []
   for (const invite of invites) {
     const email = { to: invite.email, agentName: bot.name, ...(mascot ? { mascot } : {}) }
-    if (await sendBotInviteEmail(context.runtime.botCloudAuth, email)) {
+    if (await sendBotInviteEmail(context.runtime.parts.bots.botCloudAuth, email)) {
       emailed.push(invite.shareId)
     }
   }
@@ -96,16 +96,10 @@ export const BOT_TEAM_SHARES_METHODS = [
       const invite = saved?.shares?.find((share) => share.shareId === shareId)
       // A declined account is asked again under a new share id: its old one is never offered again.
       if (saved && invite?.kind === 'account' && invite.declinedAt !== undefined) {
-        const { records } = context.runtime.parts.bots
-        const renewedId = randomUUID()
-        const origin = records.shareRoles.originOf(shareId)
-        if (origin) {
-          await records.shareRoles.save({ [renewedId]: origin })
-        }
-        const bot = await records.update(botId, (current) => ({
+        const bot = await context.runtime.parts.bots.records.update(botId, (current) => ({
           shares: [
             ...withBotShareRenewed(current.shares ?? [], shareId, () => ({
-              shareId: renewedId,
+              shareId: randomUUID(),
               addedAt: Date.now()
             }))
           ]

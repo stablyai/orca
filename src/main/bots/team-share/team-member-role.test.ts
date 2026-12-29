@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
-import type { BotShareOrigin } from '#shared/bots/sharing/bot-share-role'
+import type { BotTeam, TeamRole } from '#shared/bots/sharing/bot-share-role'
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
@@ -31,9 +31,29 @@ afterEach(async () => {
 })
 
 const TIMEOUT = 30_000
-const SHARE = `share-${TEAMMATE.accountId}`
-const MEMBER: BotShareOrigin = { from: 'team', orgId: 'org-1', role: 'member' }
-const ADMIN: BotShareOrigin = { from: 'team', orgId: 'org-1', role: 'admin' }
+const HOUR = 60 * 60 * 1000
+
+/** The bot's team, with Mate on it in this role; null: Mate isn't on it. */
+const team = (role: TeamRole | null, readAt = Date.now()): BotTeam => ({
+  key: 'key-1',
+  orgId: 'org-1',
+  teamName: 'Acme',
+  ownerId: 'usr_owner',
+  readAt,
+  people: role ? [{ accountId: TEAMMATE.accountId, email: 'mate@example.com', role }] : []
+})
+const saveTeam = (r: Rig, saved: BotTeam | null) =>
+  rolesOf(r).saveTeams(new Map([[TEAMMATE.botId, saved]]))
+
+/** Mate has the bot through the team alone. */
+const throughTheTeam = (r: Rig) =>
+  r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
+    shares: shares.map((share) =>
+      share.shareId === `share-${TEAMMATE.accountId}`
+        ? { ...share, shareId: 'team-key-1-mate' }
+        : share
+    )
+  }))
 
 type Rig = Awaited<ReturnType<typeof rig>>
 
@@ -119,14 +139,14 @@ describe('a team Member', () => {
     async () => {
       const r = await rig()
       startTerminalsOnTheHost(r)
-      await rolesOf(r).save({ [SHARE]: ADMIN })
+      await saveTeam(r, team('admin'))
       const mate = await matesComputer(r)
       const { terminal } = await openTerminal(r, 'mate-desk')
       const terminalStream = await mate.open('terminal.subscribe', { terminal })
       const watch = await mate.open('files.watch', { worktree: `id:${r.home}` })
       expect([terminalStream.closed, watch.closed]).toEqual([false, false])
 
-      await rolesOf(r).save({ [SHARE]: MEMBER })
+      await saveTeam(r, team('member'))
 
       await vi.waitFor(() => expect([terminalStream.closed, watch.closed]).toEqual([true, true]))
       expect(await mate.call('terminal.subscribe', { terminal })).toMatchObject(refusedAsMember)
@@ -145,7 +165,7 @@ describe('a team Member', () => {
     'calls only what is marked for Members, whatever name it sends',
     async () => {
       const r = await rig()
-      await rolesOf(r).save({ [SHARE]: MEMBER })
+      await saveTeam(r, team('member'))
       const mate = await matesComputer(r)
       const unmarked = [
         'bots.update',
@@ -179,7 +199,7 @@ describe('a team Member', () => {
 
   it('renames, deletes and rewinds only their own chats, and rewinds no files', async () => {
     const r = await rig()
-    await rolesOf(r).save({ [SHARE]: MEMBER })
+    await saveTeam(r, team('member'))
     const mate = await matesComputer(r)
     const rewind = (sessionId: string, restoreFiles?: boolean) =>
       mate.call('agentSession.rewind', {
@@ -212,7 +232,7 @@ describe('a team Member', () => {
 
   it('has agents that reach the shared agent as them, whoever they say they speak for', async () => {
     const r = await rig()
-    await rolesOf(r).save({ [SHARE]: MEMBER })
+    await saveTeam(r, team('member'))
     const mate = await matesComputer(r)
     const deliver = (to: string, id: string) =>
       mate.call('orchestration.peerMailDeliver', {
@@ -240,7 +260,7 @@ describe('a team Member', () => {
 
   it('reads no file through a link that leads out of the folder', async () => {
     const r = await rig()
-    await rolesOf(r).save({ [SHARE]: MEMBER })
+    await saveTeam(r, team('member'))
     const mate = await matesComputer(r)
     const { folderPath } = r.profile
       .getFolderWorkspaces()
@@ -280,7 +300,7 @@ describe('a team Member', () => {
 
   it('is refused in the same way by a host whose caller runs an Orca without the workspace view', async () => {
     const r = await rig()
-    await rolesOf(r).save({ [SHARE]: MEMBER })
+    await saveTeam(r, team('member'))
     const old = await matesComputer(r, { worksInWorkspaces: false })
     expect(
       await old.call('bots.update', { botId: TEAMMATE.botId, updates: { name: 'Renamed' } })
@@ -288,54 +308,103 @@ describe('a team Member', () => {
     expect(await old.call('bots.list')).toMatchObject({ ok: true })
   })
 
-  it('has nothing while the team cannot be read, and everything back after', async () => {
+  it('through the team has nothing while it cannot be read, without it, or off it', async () => {
     const r = await rig()
-    await rolesOf(r).save({ [SHARE]: { ...ADMIN, paused: true } })
+    await throughTheTeam(r)
+    await saveTeam(r, team('admin'))
     const mate = await matesComputer(r)
-    expect(await mate.call('bots.list')).toMatchObject({
-      ok: false,
-      error: { code: 'forbidden', data: { reason: 'bot_team_paused' } }
-    })
-    await rolesOf(r).save({ [SHARE]: ADMIN })
+    const watch = await mate.open('files.watch', { worktree: `id:${r.home}` })
+
+    await saveTeam(r, team('admin', Date.now() - HOUR - 1))
+    await vi.waitFor(() => expect(watch.closed).toBe(true))
+    const paused = { ok: false, error: { code: 'forbidden', data: { reason: 'bot_team_paused' } } }
+    expect(await mate.call('bots.list')).toMatchObject(paused)
+    await saveTeam(r, { ...team('admin'), notOnItSince: Date.now() })
+    expect(await mate.call('bots.list')).toMatchObject(paused)
+    await saveTeam(r, team('admin'))
     expect(await mate.call('bots.list')).toMatchObject({ ok: true })
+
+    // The same person on a later team's list: their share is of the earlier one.
+    const gone = { ok: false, error: { code: 'unauthorized' } }
+    await saveTeam(r, { ...team('admin'), key: 'key-2' })
+    expect(await mate.call('bots.list')).toMatchObject(gone)
+    await saveTeam(r, team(null))
+    expect(await mate.call('bots.list')).toMatchObject(gone)
+    await saveTeam(r, null)
+    expect(await mate.call('bots.list')).toMatchObject(gone)
   })
 })
 
 describe('where a share’s role is kept', () => {
   const file = () => join(getProfileUserDataPath(), 'bot-share-roles.json')
-  const again = (r: Rig) =>
-    new BotShareRoles({ file, bots: () => r.runtime.parts.bots.records.list(), changed: () => {} })
+  const again = (r: Rig, now = Date.now()) =>
+    new BotShareRoles({
+      file,
+      bots: () => r.runtime.parts.bots.records.list(),
+      now: () => now,
+      changed: () => {}
+    })
 
-  it('leaves a share from before roles as it was, and remembers one by hand under a team role', async () => {
+  it('leaves a share by hand as it was, but for the role of a person on the team', async () => {
     const r = await rig()
-    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('full')
     const mate = await matesComputer(r)
     expect(await mate.call('terminal.list')).toMatchObject({ ok: true })
 
-    await rolesOf(r).save({ [SHARE]: { ...MEMBER, byHandBefore: true } })
+    await saveTeam(r, team('member'))
     expect(again(r).accessOf(TEAMMATE)).toBe('member')
-    expect(again(r).originOf(SHARE)?.byHandBefore).toBe(true)
-    // A list that can't be read never gives them more than they had.
-    await rolesOf(r).save({ [SHARE]: { ...MEMBER, byHandBefore: true, paused: true } })
-    expect(again(r).accessOf(TEAMMATE)).toBe('member')
-    await rolesOf(r).save({ [SHARE]: null })
+    // A list that can't be read never gives them more than they had, or takes away what is theirs.
+    expect(again(r, Date.now() + 2 * HOUR).accessOf(TEAMMATE)).toBe('member')
+    await saveTeam(r, team(null))
     expect(again(r).accessOf(TEAMMATE)).toBe('full')
+    await saveTeam(r, null)
+    expect(again(r).accessOf(TEAMMATE)).toBe('full')
+  })
+
+  it('closes what is open once time alone has paused the team', async () => {
+    const r = await rig()
+    await throughTheTeam(r)
+    await saveTeam(r, team('admin'))
+    const [now, later] = [again(r), again(r, Date.now() + HOUR + 1)]
+    const [told, toldLater] = [vi.fn(), vi.fn()]
+    now.onAccessChanged(told)
+    later.onAccessChanged(toldLater)
+    now.endPaused()
+    later.endPaused()
+    expect(told).not.toHaveBeenCalled()
+    expect(toldLater).toHaveBeenCalledExactlyOnceWith([TEAMMATE])
+  })
+
+  it('counts a switch once it is saved, and a newer list whatever the disk does', async () => {
+    const r = await rig()
+    const roles = again(r)
+    await roles.saveTeams(new Map([[TEAMMATE.botId, team('admin')]]))
+    rmSync(file())
+    mkdirSync(file())
+    cleanups.push(() => rmSync(file(), { recursive: true, force: true }))
+    await expect(roles.saveTeams(new Map([[TEAMMATE.botId, null]]))).rejects.toThrow()
+    expect(roles.teamOf(TEAMMATE.botId)).toBeDefined()
+    await expect(roles.saveTeams(new Map([[TEAMMATE.botId, team('member')]]))).rejects.toThrow()
+    expect(roles.accessOf(TEAMMATE)).toBe('member')
   })
 
   it('gives nobody more than a Member’s access from a file it cannot read, and keeps that file', async () => {
     const r = await rig()
-    await rolesOf(r).save({ [SHARE]: ADMIN })
-    writeFileSync(file(), '{"v":1,"sha')
+    await saveTeam(r, team('admin'))
+    writeFileSync(file(), '{"v":1,"tea')
     const damaged = again(r)
     expect(damaged.accessOf(TEAMMATE)).toBe('member')
-    await expect(damaged.save({ [SHARE]: ADMIN })).rejects.toThrow('refusing to overwrite')
+    await expect(damaged.saveTeams(new Map([[TEAMMATE.botId, null]]))).rejects.toThrow(
+      'refusing to overwrite'
+    )
+    await throughTheTeam(r)
+    expect(damaged.accessOf(TEAMMATE)).toBe('paused')
   })
 
   it('ends a sign-in whose person is made a Member while it is still starting', async () => {
     const r = await rig()
     const ended = vi.fn()
     rolesOf(r).endWithAccess(TEAMMATE, ended)
-    await rolesOf(r).save({ [SHARE]: MEMBER })
+    await saveTeam(r, team('member'))
     await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(1))
     rolesOf(r).endWithAccess(TEAMMATE, ended)
     await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(2))
@@ -348,7 +417,7 @@ it('marks no method for Members that writes files, git or settings, or drives a 
   )
   expect(
     marked.filter((name) =>
-      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!(workerDock(Read|Subscribe|Result)|peerMail(Deliver|Pull|Ack|Return))$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams)\.(?!state|status|list|problems|connections|eventsStatus))/.test(
+      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!(workerDock(Read|Subscribe|Result)|peerMail(Deliver|Pull|Ack|Return))$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams)\.(?!state|status|offered|list|problems|connections|eventsStatus))/.test(
         name
       )
     )

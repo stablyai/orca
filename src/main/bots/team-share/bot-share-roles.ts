@@ -1,21 +1,25 @@
-// Where each share comes from and the role it gives, by share id, in a file of its own: an older Orca
-// drops fields it doesn't know when it saves a share, and would turn every Member into full access.
+// What each person a bot is shared with may do with it: everything for one it was shared with by hand,
+// the team's role for one on the bot's team. The teams are in a file of their own: an older Orca drops
+// fields it doesn't know when it saves a bot.
 import { readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
 import {
-  botShareAccessOf,
-  BotShareOriginSchema,
+  BotTeamSchema,
+  isTeamShareId,
+  teamShareIdPrefix,
   type BotShareAccess,
-  type BotShareOrigin
+  type BotTeam,
+  type TeamRole
 } from '#shared/bots/sharing/bot-share-role'
 import { botShareUsable, type BotAccountShare } from '#shared/bots/sharing/bot-team-shares'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 
-const RolesFile = lazyZodSchema(() =>
-  z.object({ v: z.literal(1), shares: z.record(z.string(), z.unknown()) })
+const TeamsFile = lazyZodSchema(() =>
+  z.object({ v: z.literal(1), teams: z.record(z.string(), BotTeamSchema) })
 )
 
 type SharedBots = readonly Pick<Bot, 'id' | 'shares'>[]
@@ -24,9 +28,26 @@ type Person = { botId: string; accountId: string }
 const samePerson = (a: Person, b: Person) => a.botId === b.botId && a.accountId === b.accountId
 // A finished sign-in is never taken off, so only a person's newest are kept.
 const MAX_SIGN_INS = 20
+/** Without a read of the team for this long, the people who have the bot through it wait. */
+export const TEAM_UNREAD_PAUSE_MS = 60 * 60 * 1000
+
+function withChanges(
+  teams: ReadonlyMap<string, BotTeam>,
+  changes: ReadonlyMap<string, BotTeam | null>
+): ReadonlyMap<string, BotTeam> {
+  const next = new Map(teams)
+  for (const [botId, team] of changes) {
+    if (team) {
+      next.set(botId, team)
+    } else {
+      next.delete(botId)
+    }
+  }
+  return next
+}
 
 export class BotShareRoles {
-  private loaded: Map<string, BotShareOrigin> | null = null
+  private loaded: ReadonlyMap<string, BotTeam> | null = null
   /** The file is there but can't be read: nobody is known to be more than a Member. */
   private unreadable = false
   private writing: Promise<void> = Promise.resolve()
@@ -38,7 +59,8 @@ export class BotShareRoles {
       /** Resolved on first use: the profile folder is not known when the runtime is built. */
       file: () => string
       bots: () => SharedBots
-      /** After roles changed: the shared bots read differently. */
+      now?: () => number
+      /** After people or roles changed: the shared bots read differently. */
       changed: () => void
     }
   ) {}
@@ -49,78 +71,78 @@ export class BotShareRoles {
     if (!share) {
       return 'none'
     }
-    const access = botShareAccessOf(this.origins().get(share.shareId))
-    return this.unreadable ? 'member' : access
+    const role = this.teamRoleOf(person.botId, share)
+    if (isTeamShareId(share.shareId)) {
+      if (this.unreadable || (role && this.isPaused(person.botId))) {
+        return 'paused'
+      }
+      if (!role) {
+        return 'none'
+      }
+    }
+    return role === 'member' || this.unreadable ? 'member' : 'full'
   }
 
-  /** Absent for a share made by hand. */
-  originOf(shareId: string): BotShareOrigin | undefined {
-    return this.origins().get(shareId)
-  }
-
-  /** The person's role in the team; absent when the bot was shared with them by hand. */
-  roleOf(person: Person): BotShareOrigin['role'] | undefined {
+  /** The person's role in the team; absent when they have the bot by hand alone. */
+  roleOf(person: Person): TeamRole | undefined {
     const share = this.shareOf(person)
-    const role = share && this.origins().get(share.shareId)?.role
+    const role = share && this.teamRoleOf(person.botId, share)
     return this.unreadable ? 'member' : role
   }
 
-  /** Who a Member is sent to: the bot's owner, then the team's owners and admins it is shared with,
-   *  by name: an unnamed one's email never goes into a bot's words. */
+  /** Who a Member is sent to: the bot's owner, then the team's owners and admins, by name: an unnamed
+   *  one's email never goes into a bot's words. */
   adminNames(botId: string, ownerName: string | null): string[] {
-    const shares = this.deps.bots().find((bot) => bot.id === botId)?.shares ?? []
-    const names = shares.flatMap((share) => {
-      const role = this.origins().get(share.shareId)?.role
-      return share.kind === 'account' && botShareUsable(share) && role && role !== 'member'
-        ? share.name?.trim() || []
-        : []
-    })
+    const names = (this.teamOf(botId)?.people ?? []).flatMap(({ name, role }) =>
+      role === 'member' ? [] : name?.trim() || []
+    )
     return [...new Set([...(ownerName ? [ownerName] : []), ...names])]
   }
 
-  /** Saves where shares come from; null forgets one. Save a new share's origin before the share itself,
-   *  so it never counts as made by hand. */
-  async save(origins: Readonly<Record<string, BotShareOrigin | null>>): Promise<void> {
-    const next = new Map(this.origins())
+  /** The team everyone on has this bot; absent while that is off. */
+  teamOf(botId: string): BotTeam | undefined {
+    return this.teams().get(botId)
+  }
+
+  /** The people who have the bot through the team alone wait for its next good read. */
+  isPaused(botId: string): boolean {
+    const team = this.teamOf(botId)
+    const now = this.deps.now?.() ?? Date.now()
+    // Either way: a read from the future is as unsure as an old one.
+    return (
+      team !== undefined &&
+      (team.notOnItSince !== undefined || Math.abs(now - team.readAt) > TEAM_UNREAD_PAUSE_MS)
+    )
+  }
+
+  /** Turns "Everyone on the team" on for bots, updates it, or with null turns it off. A switch counts
+   *  once it is on the disk; a newer list counts at once, whatever the disk does. */
+  async saveTeams(changes: ReadonlyMap<string, BotTeam | null>): Promise<void> {
+    const teams = this.teams()
     if (this.unreadable) {
       throw new Error(`Cannot read ${this.deps.file()}; refusing to overwrite it.`)
     }
-    for (const [shareId, origin] of Object.entries(origins)) {
-      if (origin) {
-        next.set(shareId, origin)
-      } else {
-        next.delete(shareId)
-      }
-    }
-    // Counts at once: what it ends does not wait for the disk.
-    const before = this.origins()
-    this.loaded = next
-    const people = this.deps
-      .bots()
-      .flatMap((bot) =>
-        (bot.shares ?? []).flatMap((share) =>
-          share.kind === 'account' &&
-          botShareAccessOf(before.get(share.shareId)) !== botShareAccessOf(next.get(share.shareId))
-            ? [{ botId: bot.id, accountId: share.accountId }]
-            : []
-        )
-      )
-    if (people.length > 0) {
-      this.endSignIns()
-      this.accessListeners.forEach((listener) => listener(people))
-    }
-    this.deps.changed()
+    const switched = new Map([...changes].filter(([id, team]) => !team || !teams.has(id)))
+    const newer = new Map([...changes].filter(([id]) => !switched.has(id)))
+    this.count(newer)
     const write = this.writing.then(async () => {
-      const shares = Object.fromEntries(this.origins())
-      await writeSecureFileAsync(this.deps.file(), JSON.stringify({ v: 1, shares }, null, 2), {
+      const saved = { v: 1, teams: Object.fromEntries(withChanges(this.teams(), switched)) }
+      await writeSecureFileAsync(this.deps.file(), JSON.stringify(saved, null, 2), {
         durable: true
       })
+      this.count(switched)
     })
     this.writing = write.catch(() => {})
     await write
   }
 
-  /** Told whose access a saved role changed, so what they have open starts again with the new one. */
+  /** Time alone pauses people: this closes what they still have open. */
+  endPaused(): void {
+    const people = [...this.teams().keys()].flatMap((botId) => this.peopleOf(botId))
+    this.endWhatTheyHaveOpen(people.filter((person) => this.accessOf(person) === 'paused'))
+  }
+
+  /** Told whose access changed, so what they have open starts again with the new one. */
   onAccessChanged(listener: (people: readonly Person[]) => void): () => void {
     this.accessListeners.add(listener)
     return () => this.accessListeners.delete(listener)
@@ -149,6 +171,46 @@ export class BotShareRoles {
     }
   }
 
+  private count(changes: ReadonlyMap<string, BotTeam | null>): void {
+    const reads = () =>
+      [...changes.keys()].map((id) => [this.isPaused(id), this.teamOf(id)?.people])
+    const readBefore = reads()
+    const people = [...changes.keys()].flatMap((botId) => this.peopleOf(botId))
+    const before = people.map((person) => this.accessOf(person))
+    this.loaded = withChanges(this.teams(), changes)
+    this.endWhatTheyHaveOpen(people.filter((person, at) => this.accessOf(person) !== before[at]))
+    // Most reads of a team find it as it was.
+    if (!isDeepStrictEqual(reads(), readBefore)) {
+      this.deps.changed()
+    }
+  }
+
+  private endWhatTheyHaveOpen(people: readonly Person[]): void {
+    if (people.length > 0) {
+      this.endSignIns()
+      this.accessListeners.forEach((listener) => listener(people))
+    }
+  }
+
+  private peopleOf(botId: string): Person[] {
+    const shares = this.deps.bots().find((bot) => bot.id === botId)?.shares ?? []
+    return shares.flatMap((share) =>
+      share.kind === 'account' ? [{ botId, accountId: share.accountId }] : []
+    )
+  }
+
+  /** None for a share of an earlier time the team had this bot. */
+  private teamRoleOf(botId: string, share: BotAccountShare): TeamRole | undefined {
+    const team = this.teamOf(botId)
+    if (
+      !team ||
+      (isTeamShareId(share.shareId) && !share.shareId.startsWith(teamShareIdPrefix(team.key)))
+    ) {
+      return undefined
+    }
+    return team.people.find((person) => person.accountId === share.accountId)?.role
+  }
+
   private shareOf({ botId, accountId }: Person): BotAccountShare | undefined {
     return this.deps
       .bots()
@@ -159,26 +221,15 @@ export class BotShareRoles {
       )
   }
 
-  private origins(): Map<string, BotShareOrigin> {
-    if (!this.loaded) {
-      this.loaded = this.read()
-    }
+  private teams(): ReadonlyMap<string, BotTeam> {
+    this.loaded ??= this.read()
     return this.loaded
   }
 
-  private read(): Map<string, BotShareOrigin> {
+  private read(): Map<string, BotTeam> {
     try {
-      const { shares } = RolesFile.parse(JSON.parse(readFileSync(this.deps.file(), 'utf8')))
-      return new Map(
-        Object.entries(shares).map(([shareId, origin]) => [
-          shareId,
-          BotShareOriginSchema.safeParse(origin).data ?? {
-            from: 'team',
-            orgId: '?',
-            role: 'member'
-          }
-        ])
-      )
+      const { teams } = TeamsFile.parse(JSON.parse(readFileSync(this.deps.file(), 'utf8')))
+      return new Map(Object.entries(teams))
     } catch (error) {
       if (!isFileMissing(error)) {
         this.unreadable = true
