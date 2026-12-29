@@ -1,6 +1,9 @@
 import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
-import { stopKeptAgentTurn } from './structured-agent-session-kept-agent-stop'
+import {
+  settleKeptAgentTurnIfEnded,
+  stopKeptAgentTurn
+} from './structured-agent-session-kept-agent-stop'
 import type {
   StructuredAgentSessionCloseCause,
   StructuredAgentSessionLifetimeContext
@@ -60,15 +63,24 @@ export function oweKeptAgentStop(
       return
     }
     const { startFlights, acquireAborts } = context.runtimeState
+    const session = context.sessions.get(sessionId)
+    const reopened = !context.deps.store.isSessionExplicitlyClosed(sessionId)
     if (
       keptRun(context, sessionId)?.id !== run.id ||
-      !context.deps.store.isSessionExplicitlyClosed(sessionId) ||
-      context.sessions.get(sessionId)?.child ||
+      (reopened && !session) ||
+      session?.child ||
       startFlights.has(sessionId) ||
       acquireAborts.has(sessionId)
     ) {
-      // Reopened, deleted or on a new run: this close no longer decides its agent.
+      // Deleted, started again or on a new run: this close no longer decides its agent.
       owed.cancel()
+      return
+    }
+    if (reopened) {
+      // Never ended from here, but the first close may still have reached its agent.
+      if (await settleKeptAgentTurnIfEnded(context, sessionId)) {
+        owed.cancel()
+      }
       return
     }
     await stopKeptAgentTurn(context, sessionId)
