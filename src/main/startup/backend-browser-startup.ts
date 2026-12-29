@@ -88,15 +88,7 @@ export function startBackendBrowserStartup(
       starting = false
     }
   }
-  const rulesAllowBridge = () => areBackendTeamCapabilitiesKnown() && !isTeamBrowserUseBlocked()
-  let allowed = rulesAllowBridge()
-  const offRules = onTeamCapabilitiesInvalidated(() => {
-    const next = rulesAllowBridge()
-    if (next !== allowed) {
-      allowed = next
-      void syncBridge()
-    }
-  })
+  const offRules = onBrowserPermissionChanged(() => void syncBridge())
   let disposeSsh: (() => void) | undefined
 
   setAgentBrowserUseEnabledResolver(
@@ -255,4 +247,16 @@ export function startBackendBrowserStartup(
       resetBackendTeamCapabilities()
     }
   }
+}
+
+function onBrowserPermissionChanged(onChange: () => void): () => void {
+  const rulesAllowBridge = () => areBackendTeamCapabilitiesKnown() && !isTeamBrowserUseBlocked()
+  let allowed = rulesAllowBridge()
+  return onTeamCapabilitiesInvalidated(() => {
+    const next = rulesAllowBridge()
+    if (next !== allowed) {
+      allowed = next
+      onChange()
+    }
+  })
 }
