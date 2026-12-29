@@ -20,6 +20,7 @@ import {
 } from './terminal-history-damaged-files'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
+import { readTerminalHistoryJsonAsync } from './terminal-history-file-reader'
 import { TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES } from './terminal-history-file-limits'
 import { serializeTerminalCheckpointWithinLimit } from '../restoration/terminal-checkpoint-serializer'
 import {
@@ -88,7 +89,8 @@ export class TerminalHistorySessionWriter {
     snapshot: TerminalSnapshot,
     opts?: { pendingOutputSeq?: number }
   ): Promise<{ result: 'committed' } | { result: 'retryable'; error: Error }> {
-    const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
+    // Damaged metadata can be any size, and this save replaces it.
+    const meta = this.damaged?.meta ?? (await readTerminalHistoryMetaFromDirAsync(this.dir))
     // Keep the last known cwd until the shell sends OSC 7.
     const effectiveCwd = snapshot.cwd ?? (await this.lastKnownCwd(meta))
     await this.resolveLogState()
@@ -231,9 +233,9 @@ export class TerminalHistorySessionWriter {
 
   private async readCheckpointFields(): Promise<{ generation?: number; cwd?: string }> {
     try {
-      const { generation, cwd } = JSON.parse(
-        await fsPromises.readFile(this.checkpointPath, 'utf-8')
-      )
+      const { generation, cwd } = await readTerminalHistoryJsonAsync<
+        Partial<Record<'generation' | 'cwd', unknown>>
+      >(this.checkpointPath, TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES)
       return {
         ...(typeof generation === 'number' ? { generation } : {}),
         ...(typeof cwd === 'string' ? { cwd } : {})
