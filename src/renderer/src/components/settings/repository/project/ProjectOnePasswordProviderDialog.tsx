@@ -38,8 +38,8 @@ export function ProjectOnePasswordProviderDialog({
   onDisconnect
 }: ProjectOnePasswordProviderDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const initialVault = initialConfig?.vault ?? ''
-  const initialAccount = initialConfig?.account ?? ''
+  const [initialVault] = useState(initialConfig?.vault ?? '')
+  const [initialAccount] = useState(initialConfig?.account ?? '')
   const [vault, setVault] = useState(initialVault)
   const [account, setAccount] = useState(initialAccount)
   const [saving, setSaving] = useState(false)
@@ -82,12 +82,7 @@ export function ProjectOnePasswordProviderDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent
-        size="form"
-        busy={saving}
-        onPointerDownOutside={guardOutsideDismiss}
-        onInteractOutside={guardOutsideDismiss}
-      >
+      <DialogContent size="form" busy={saving} onInteractOutside={guardOutsideDismiss}>
         <DialogHeader>
           <DialogTitle>
             <span className="inline-flex items-center gap-2">

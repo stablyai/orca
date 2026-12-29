@@ -89,22 +89,26 @@ export function ProjectSecretBindingDialog({
 
   const initialAws =
     defaultKind === 'aws-secrets-manager' ? splitAwsReference(initialReference) : null
-  const initialPrimaryInput =
-    defaultKind === 'aws-secrets-manager'
-      ? (initialAws?.secretId ?? '')
-      : defaultKind === 'onepassword'
-        ? (initialReference ??
-          (connectors?.onepassword?.vault ? `op://${connectors.onepassword.vault}/` : ''))
-        : ''
-  const initialAwsJsonKey = initialAws?.jsonKey ?? ''
 
   const [nameInput, setNameInput] = useState(initialSecretName)
   const [nameError, setNameError] = useState<string | null>(null)
-  const [providerKind, setProviderKind] = useState<SelectableSecretProviderKind>(defaultKind)
-  const [primaryInput, setPrimaryInput] = useState(() => {
-    return initialPrimaryInput
+  const [initialProviderKind] = useState(defaultKind)
+  const [providerKind, setProviderKind] = useState(initialProviderKind)
+  const [initialPrimaryInput] = useState(() => {
+    if (defaultKind === 'aws-secrets-manager') {
+      return initialAws?.secretId ?? ''
+    }
+    if (defaultKind === 'onepassword') {
+      if (initialReference) {
+        return initialReference
+      }
+      return connectors?.onepassword?.vault ? `op://${connectors.onepassword.vault}/` : ''
+    }
+    return ''
   })
+  const [primaryInput, setPrimaryInput] = useState(initialPrimaryInput)
   const [revealValue, setRevealValue] = useState(false)
+  const [initialAwsJsonKey] = useState(() => initialAws?.jsonKey ?? '')
   const [awsJsonKey, setAwsJsonKey] = useState(initialAwsJsonKey)
   const [awsRegion, setAwsRegion] = useState('')
   const [saving, setSaving] = useState(false)
@@ -113,7 +117,7 @@ export function ProjectSecretBindingDialog({
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(
     () =>
       nameInput !== initialSecretName ||
-      providerKind !== defaultKind ||
+      providerKind !== initialProviderKind ||
       primaryInput !== initialPrimaryInput ||
       awsJsonKey !== initialAwsJsonKey ||
       awsRegion !== ''
@@ -221,12 +225,7 @@ export function ProjectSecretBindingDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent
-        size="form"
-        busy={saving}
-        onPointerDownOutside={guardOutsideDismiss}
-        onInteractOutside={guardOutsideDismiss}
-      >
+      <DialogContent size="form" busy={saving} onInteractOutside={guardOutsideDismiss}>
         <DialogHeader>
           <DialogTitle>
             {isCreate

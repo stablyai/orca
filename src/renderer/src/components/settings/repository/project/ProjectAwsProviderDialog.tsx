@@ -34,8 +34,8 @@ export function ProjectAwsProviderDialog({
   onDisconnect
 }: ProjectAwsProviderDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const initialRegion = initialConfig?.region ?? 'us-east-1'
-  const initialProfile = initialConfig?.localProfile ?? ''
+  const [initialRegion] = useState(initialConfig?.region ?? 'us-east-1')
+  const [initialProfile] = useState(initialConfig?.localProfile ?? '')
   const [region, setRegion] = useState(initialRegion)
   const [localProfile, setLocalProfile] = useState(initialProfile)
   const [saving, setSaving] = useState(false)
@@ -89,12 +89,7 @@ export function ProjectAwsProviderDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent
-        size="form"
-        busy={saving}
-        onPointerDownOutside={guardOutsideDismiss}
-        onInteractOutside={guardOutsideDismiss}
-      >
+      <DialogContent size="form" busy={saving} onInteractOutside={guardOutsideDismiss}>
         <DialogHeader>
           <DialogTitle>
             <span className="inline-flex items-center gap-2">
