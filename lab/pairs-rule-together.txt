@@ -135,3 +135,13 @@ answer and 1 s for a second one and prints nothing. The holds are therefore show
 Trial 5 (builds 52560112864 and 52560112890, forced 52562201321, natural 52562299795): clean by the trial's rule. Output time over all servers +2.1%, upper end +4.1%; no freeze
 against 4; pause median 83 against 323 ms; nothing missing, no gap, no lost query. Each server alone has two jobs here, too few for its own verdict (Bun: +3.2%, upper end +8.2%).
 The counted run starts now, as fixed above.
+
+
+SECOND COUNTED RUN, judged once (builds of trial 5): EVERY LIMIT MET.
+PART 1, forced (run 52574631567, 12 jobs). both, 1,620 floods: 0 repeated, missing or changed lines, 0 jumps, 0 gaps sent, 0 blocks across a picture, all 11,880 queries at the app exactly once; queries without an answer against
+main -27.3 points (upper end -23.0). oldapp, 540 floods: 0 missing, 0 gaps sent, 0 across, 0 queries lost before the app; answers +0.7 points against main (upper end +4.8, limit 5). Its own app overdrew 3 floods, all proven, one of them left
+a repeat at the end. oldmain, shown: 15 floods with repeats, 12 with missing lines, 327 queries lost. main: 25 floods with repeats, 3 missing, 288 queries lost. newapp, shown: 0 repeats, 0 missing, 322 queries lost by main's server.
+PART 2, natural (runs 52592882109 and 52605404345, 32 jobs, 7,680 floods a build). Against main: missing 0 against 27, changed 0 against 4, repeats 0 against 769 floods, jumps 0 against 1,610, freezes over 1 s 0 against 44.
+Pause median 67 against 271 ms, 90th 84 against 476, 99th 116 against 663. Output time (upper end, limit 5%): Node +0.5% (+1.4%), Bun +2.9% (+4.4%), Bun with a Bun daemon +3.6% (+4.995%).
+The last one passes by almost nothing: the judge uses a short form of the t value; with the exact one the end is 4.99998%. The two Bun servers' lower ends are above 0, so output is a little slower there.
+Loss to newer output on the screen, median 460 against 399 ms.
