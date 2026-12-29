@@ -1,7 +1,9 @@
-/** Recover fixed ports only from parentless processes with the exact same Orca forward/host argv; user SSH and live Orca tunnels are excluded. */
+import { readFile } from 'node:fs/promises'
+import { standaloneForwardPort } from '../system-ssh-args'
 import { parseWindowsCommandLine } from '@orca/process-host/windows-command-line'
 import { getFreshShellForegroundSnapshot } from '#shared/process-observation/tables/process-table-snapshot-reader'
 import { readWindowsProcessTableFresh } from '../../../windows/windows-process-table'
+import { windowsDiscovery } from '../../../worker-thread-child-process/windows-discovery'
 import {
   PROCESS_START_TIME_TOLERANCE_MS,
   readProcessStartTimeMs
@@ -20,6 +22,7 @@ type OrphanedForwardDeps = {
   listProcesses: () => Promise<SshForwardProcessRow[]>
   kill: (pid: number, signal: NodeJS.Signals | 0) => void
   readStartTimeMs: (pid: number) => Promise<number | null>
+  readLinuxArgv: (pid: number) => Promise<string[] | null>
   platform: NodeJS.Platform
 }
 
@@ -31,7 +34,17 @@ const DEFAULT_DEPS: OrphanedForwardDeps = {
   kill: (pid, signal) => {
     process.kill(pid, signal)
   },
-  readStartTimeMs: (pid) => readProcessStartTimeMs(pid),
+  async readStartTimeMs(pid) {
+    if (process.platform === 'win32' && windowsDiscovery) {
+      const result = await windowsDiscovery.query({ kind: 'identity', pid }).catch(() => null)
+      return result?.kind === 'identity' ? result.born : null
+    }
+    return readProcessStartTimeMs(pid)
+  },
+  async readLinuxArgv(pid) {
+    const line = await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')
+    return line.endsWith('\0') ? line.slice(0, -1).split('\0') : null
+  },
   platform: process.platform
 }
 
@@ -49,10 +62,6 @@ function programName(executable: string): string {
 function splitExecutable(command: string): { name: string; rest: string } {
   const end = command.startsWith('"') ? command.indexOf('"', 1) + 1 : command.search(/\s|$/)
   return { name: programName(command.slice(0, end)), rest: command.slice(end).trim() }
-}
-
-function executableName(command: string): string {
-  return splitExecutable(command).name
 }
 
 // Orca's own options that older builds omitted: LogLevel=INFO (pre #24863), `-S none`, forward keepalives, and no FIDO keys on managed tunnels.
@@ -135,6 +144,9 @@ function parentIsGone(
   byPid: Map<number, SshForwardProcessRow>,
   platform: NodeJS.Platform
 ): boolean {
+  if (row.ppid === process.pid) {
+    return false
+  }
   const parent = byPid.get(row.ppid)
   if (platform === 'win32') {
     // Windows never reparents; a recycled pid shows up as a parent younger than its child.
@@ -145,7 +157,15 @@ function parentIsGone(
         parent.creationTimeMs > row.creationTimeMs)
     )
   }
-  return row.ppid <= 1 || !parent || REAPER_NAMES.has(executableName(parent.command))
+  if (!parent) {
+    return true
+  }
+  const { name, rest } = splitExecutable(parent.command)
+  // Linux provider launches adopt orphaned descendants until the CLI exits.
+  return (
+    REAPER_NAMES.has(name) ||
+    (platform === 'linux' && name === 'orca-provider-exec' && rest.startsWith('--cli-input-fd7 '))
+  )
 }
 
 export function findOrphanedOrcaSshForward(
@@ -202,10 +222,72 @@ export async function stopOrphanedOrcaSshForward(
   if (!orphan) {
     return false
   }
+  return stopForward(orphan, localPort, await deps.readStartTimeMs(orphan.pid), find, deps)
+}
+
+export async function stopLeftoverOrcaSshForwards(
+  deps: OrphanedForwardDeps = DEFAULT_DEPS
+): Promise<void> {
+  // POSIX start times come from a separate read. Reject PIDs born during the capture.
+  const beforeCapture = Date.now() - PROCESS_START_TIME_TOLERANCE_MS
+  const rows = await deps.listProcesses()
+  const byPid = new Map(rows.map((row) => [row.pid, row]))
+  const candidates = []
+  for (const row of rows) {
+    if (!parentIsGone(row, byPid, deps.platform)) {
+      continue
+    }
+    // A missing POSIX parent row alone can be an incomplete capture.
+    if (deps.platform !== 'win32' && row.ppid !== 1 && !byPid.has(row.ppid)) {
+      continue
+    }
+    let args = sshArgv(row.command, deps.platform)
+    if (!args) {
+      continue
+    }
+    const started =
+      deps.platform === 'win32' ? row.creationTimeMs : await deps.readStartTimeMs(row.pid)
+    if (started == null || started >= beforeCapture) {
+      continue
+    }
+    if (deps.platform === 'linux') {
+      const argv = await deps.readLinuxArgv(row.pid)
+      if (!argv || argv[0] !== row.command.split(' ', 1)[0] || argv.join(' ') !== row.command) {
+        continue
+      }
+      args = argv.slice(1)
+    }
+    const port = standaloneForwardPort(args)
+    if (port !== null) {
+      candidates.push({ row, port, started })
+    }
+  }
+  for (const { row, port, started } of candidates) {
+    const find = async (): Promise<SshForwardProcessRow | null> => {
+      const fresh = await deps.listProcesses()
+      const current = fresh.find((item) => item.pid === row.pid)
+      return current?.command === row.command &&
+        parentIsGone(current, new Map(fresh.map((item) => [item.pid, item])), deps.platform)
+        ? current
+        : null
+    }
+    await stopForward(row, port, started, find, deps)
+  }
+}
+
+async function stopForward(
+  orphan: SshForwardProcessRow,
+  localPort: number,
+  startedAtMs: number | null,
+  find: () => Promise<SshForwardProcessRow | null>,
+  deps: OrphanedForwardDeps
+): Promise<boolean> {
+  if (startedAtMs === null || (await deps.readStartTimeMs(orphan.pid)) !== startedAtMs) {
+    return false
+  }
   console.warn(
     `[ssh] Stopping a forward a previous Orca left on 127.0.0.1:${localPort} (pid ${orphan.pid})`
   )
-  const startedAtMs = await deps.readStartTimeMs(orphan.pid)
   try {
     deps.kill(orphan.pid, 'SIGTERM')
     if (await waitUntilGone(orphan.pid, deps.kill, TERM_WAIT_MS)) {
@@ -214,12 +296,7 @@ export async function stopOrphanedOrcaSshForward(
     // Re-prove pid identity/start time before SIGKILL; unreadable or reused pids must never be signalled.
     const still = await find()
     const stillStartedAtMs = await deps.readStartTimeMs(orphan.pid)
-    if (
-      still?.pid === orphan.pid &&
-      startedAtMs !== null &&
-      stillStartedAtMs !== null &&
-      Math.abs(stillStartedAtMs - startedAtMs) <= PROCESS_START_TIME_TOLERANCE_MS
-    ) {
+    if (still?.pid === orphan.pid && stillStartedAtMs === startedAtMs) {
       deps.kill(orphan.pid, 'SIGKILL')
       await waitUntilGone(orphan.pid, deps.kill, KILL_WAIT_MS)
     }
