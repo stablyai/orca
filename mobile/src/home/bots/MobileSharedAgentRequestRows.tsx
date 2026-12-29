@@ -61,14 +61,20 @@ const FACT_ICONS: readonly LucideIcon[] = [Laptop, Eye, Moon]
 function inviteFacts(
   t: ReturnType<typeof useMobileTranslation>,
   owner: string,
-  agent: string
+  { botName: agent, asMember }: SharedBotPhoneRequest
 ): string[] {
   return [
-    t(
-      'bots.share.invite.ownWorkspace',
-      'You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.',
-      { owner }
-    ),
+    asMember
+      ? t(
+          'bots.share.invite.ownChats',
+          'You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.',
+          { owner }
+        )
+      : t(
+          'bots.share.invite.ownWorkspace',
+          'You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.',
+          { owner }
+        ),
     t('bots.share.invite.everyoneSeesChats', 'Everyone with access sees all of {{name}}’s chats.', {
       name: agent
     }),
@@ -109,7 +115,7 @@ function InviteSheetContent({
             </Text>
           ) : null}
           <ListGroup>
-            {inviteFacts(t, owner, request.botName).map((fact, index) => {
+            {inviteFacts(t, owner, request).map((fact, index) => {
               const Icon = FACT_ICONS[index] ?? Laptop
               return (
                 <ListRow

@@ -9207,6 +9207,7 @@
         "invitedYou": "{{owner}} invited you",
         "view": "View invite",
         "sharedWithYou": "{{owner}} shared it with you",
+        "ownChats": "You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.",
         "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
         "pausesThere": "It pauses while that computer is off.",

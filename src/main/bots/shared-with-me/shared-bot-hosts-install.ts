@@ -4,6 +4,7 @@ import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot
 import { setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { InviteWake, InviteWakeEvent } from '../../connector-cloud/connector-invite-wake'
+import { isAdminOfEveryTeam } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { onTeamSharingSwitched, teamSharingOn } from '../team-share/team-sharing-switch'
 import { reportingSharedBotsCloud, SharedBotHostFailures } from './shared-bot-host-failures'
 import { keptSharedHostRegistry } from './shared-bot-host-key'
@@ -59,6 +60,7 @@ export function createSharedBotHosts(args: {
       invites: runningConnectorInvites(args.cloud),
       account: args.account,
       onlyAccount: args.onlyAccount,
+      adminOfEveryTeam: isAdminOfEveryTeam,
       connectorOrigin: () => args.cloud()?.origin() ?? null,
       publish: args.publish
     },

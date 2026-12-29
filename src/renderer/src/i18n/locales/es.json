@@ -35382,6 +35382,7 @@
         "view": "Ver invitación",
         "sharedWithYou": "{{owner}} lo compartió contigo",
         "uses": "Usa",
+        "ownChats": "Tienes tus propios chats en el equipo de {{owner}}, con las cuentas de {{owner}}.",
         "ownWorkspace": "Tienes tus propios chats, terminales y pestañas del navegador en el equipo de {{owner}}, con las cuentas de {{owner}}.",
         "everyoneSeesChats": "Todas las personas con acceso ven todos los chats de {{name}}.",
         "pausesThere": "Se pausa mientras ese equipo está apagado."

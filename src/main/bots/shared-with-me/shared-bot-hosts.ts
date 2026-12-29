@@ -42,6 +42,8 @@ export type SharedBotHostsDeps = Partial<Pick<SharedBotReadPaceDeps, 'invites' |
   account: () => string | null
   /** A server's: only shares kept for `account` are listed or reached, whatever the file holds. */
   onlyAccount?: boolean
+  /** Whether a share through any team gives this account an Admin's access; absent, not known. */
+  adminOfEveryTeam?: () => boolean
   /** Orca Cloud's connector origin, for this computer's phones; null without a cloud. */
   connectorOrigin?: () => string | null
   publish: (state: SharedBotHostsState) => void
@@ -146,7 +148,11 @@ export class SharedBotHosts {
   }
 
   state(): SharedBotHostsState {
-    const requests = sharedBotRequests(this.store, this.shares)
+    const requests = sharedBotRequests(
+      this.store,
+      this.shares,
+      this.deps.adminOfEveryTeam?.() ?? false
+    )
     return { hosts: this.views(), sharing: this.sharing.value, requests }
   }
 

@@ -72,7 +72,9 @@ export const SharedBotPhoneRequest = lazyZodSchema(() =>
     ownerName: Name,
     botPurpose: z.string().min(1).max(1000).optional(),
     // Its mascot and services; absent from a computer from before cards.
-    agentCard: AgentCardSchema
+    agentCard: AgentCardSchema,
+    /** As in `SharedBotRequestView`. */
+    asMember: z.literal(true).optional()
   })
 )
 export type SharedBotPhoneRequest = z.infer<typeof SharedBotPhoneRequest>

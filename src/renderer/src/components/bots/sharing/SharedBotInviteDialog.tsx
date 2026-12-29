@@ -110,11 +110,17 @@ export function SharedBotInviteDialog({
         ) : null}
         <ul className="rounded-lg border border-border py-1 text-sm dark:bg-foreground/[0.02]">
           <Fact icon={Laptop}>
-            {t(
-              'bots.share.invite.ownWorkspace',
-              'You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.',
-              { owner }
-            )}
+            {request.asMember
+              ? t(
+                  'bots.share.invite.ownChats',
+                  'You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.',
+                  { owner }
+                )
+              : t(
+                  'bots.share.invite.ownWorkspace',
+                  'You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.',
+                  { owner }
+                )}
           </Fact>
           <Fact icon={Eye}>
             {t(

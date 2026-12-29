@@ -2,6 +2,7 @@
 // waits for its Accept: until then nothing of it is kept here (no entry, no device keys), so nothing
 // pairs. A share this account declined is kept as declined and never offered again.
 import { isDeepStrictEqual } from 'node:util'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
 import type { SharedBotRequestView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { SharedBotHeldSends } from './shared-bot-held-sends'
@@ -31,7 +32,8 @@ function kept(store: SharedBotHostStore, share: MineShare): boolean {
 /** The shares that wait for this account's Accept or Decline. */
 export function sharedBotRequests(
   store: SharedBotHostStore,
-  shares: ReadonlyMap<string, MineShare> | null
+  shares: ReadonlyMap<string, MineShare> | null,
+  adminOfEveryTeam: boolean
 ): SharedBotRequestView[] {
   return (
     [...(shares?.values() ?? [])]
@@ -46,7 +48,9 @@ export function sharedBotRequests(
         botName,
         ownerName,
         ...(botPurpose ? { botPurpose } : {}),
-        ...(agentCard ? { agentCard } : {})
+        ...(agentCard ? { agentCard } : {}),
+        // The cloud doesn't say which team or role: unless it is surely an Admin's, no more is promised.
+        ...(isTeamShareId(shareId) && !adminOfEveryTeam ? { asMember: true as const } : {})
       }))
   )
 }
