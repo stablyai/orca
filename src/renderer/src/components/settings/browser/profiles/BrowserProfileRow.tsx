@@ -62,7 +62,8 @@ export function BrowserProfileRow({
     label,
     destinationRoute
   )
-  const busy = isImporting || isRefreshing || clearingCookies || removing
+  const updating = isImporting || isRefreshing || clearingCookies
+  const busy = updating || removing
 
   const sourceLabel = (() => {
     if (refreshSource) {
@@ -165,12 +166,14 @@ export function BrowserProfileRow({
           {/* An SSH host shows this computer's profiles; removing one there would delete it everywhere. */}
           {profile.scope === 'default' || destinationRoute.kind === 'ssh' ? null : (
             <Button
+              type="button"
               variant="ghost"
               size="icon"
               className="size-7 text-muted-foreground hover:text-destructive"
-              disabled={busy}
+              disabled={updating}
               aria-label={removeLabel}
-              onClick={removeProfile}
+              aria-disabled={removing || undefined}
+              onClick={removing ? undefined : removeProfile}
             >
               <Trash2 className="size-3" />
             </Button>
