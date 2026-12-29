@@ -13,17 +13,19 @@ const workflowRank = new Map(workflowTypes.map((type, rank) => [type, rank]))
 type OrderedState = { type: string; name?: string; position?: number | null }
 type StatusSection = { issues: readonly { state: OrderedState }[] }
 
-// Older hosts and cached issues carry no position: those sort last in their type.
+// Older hosts and cached issues carry no position.
 function statePosition(state: OrderedState): number {
   return typeof state.position === 'number' && Number.isFinite(state.position)
     ? state.position
     : Infinity
 }
 
+function typeRank(state: OrderedState): number {
+  return workflowRank.get(state.type) ?? workflowRank.size
+}
+
 export function compareLinearWorkflowStates(a: OrderedState, b: OrderedState): number {
-  const rankDelta =
-    (workflowRank.get(a.type) ?? workflowRank.size) -
-    (workflowRank.get(b.type) ?? workflowRank.size)
+  const rankDelta = typeRank(a) - typeRank(b)
   if (rankDelta !== 0) {
     return rankDelta
   }
@@ -50,7 +52,18 @@ export function orderLinearStatusSections<T extends StatusSection>(sections: rea
     }
     return { section, state }
   })
+  // A status edited locally can have a position while an older host's issues have none.
+  // Positions then order nothing in that type, so one section cannot jump ahead of the rest.
+  const partlyPositioned = new Set(
+    ranked
+      .filter(({ state }) => statePosition(state) === Infinity)
+      .map(({ state }) => typeRank(state))
+  )
   return ranked
-    .sort((a, b) => compareLinearWorkflowStates(a.state, b.state))
+    .sort((a, b) =>
+      partlyPositioned.has(typeRank(a.state)) || partlyPositioned.has(typeRank(b.state))
+        ? typeRank(a.state) - typeRank(b.state)
+        : compareLinearWorkflowStates(a.state, b.state)
+    )
     .map(({ section }) => section)
 }
