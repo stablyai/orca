@@ -44,8 +44,8 @@ const TOO_COSTLY_ACROSS_LINES = new RegExp(
   'y'
 )
 
-// PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
-const QUOTED_TEXT = /\\Q[^]*?(?:\\E|$)/y
+// Brackets in PCRE2 quotes and comments are inert. A POSIX class has its own closing bracket.
+const QUOTED_TEXT_OR_COMMENT = /\\Q[^]*?(?:\\E|$)|\(\?#[^)]*\)/y
 const POSIX_CLASS = /\[:\^?\w+:\]/y
 
 function matchAt(pattern: RegExp, text: string, index: number): string | undefined {
@@ -54,6 +54,8 @@ function matchAt(pattern: RegExp, text: string, index: number): string | undefin
 }
 
 function analyzeRegex(query: string): { multiline: string | null; crlfCheck: string } {
+  // Nested classes can invert the exclusion. In (?x) mode, [^ on a prior line may be in a # comment.
+  const ambiguousClass = query.includes('#') && /\(\?\^?[a-zA-Z]*x/.test(query) ? /\[|\n/ : /\[/
   let pattern = ''
   let crlfCheck = ''
   let copyFrom = 0
@@ -68,7 +70,7 @@ function analyzeRegex(query: string): { multiline: string | null; crlfCheck: str
     const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
     const token =
       lineFeed ??
-      matchAt(classStart === -1 ? QUOTED_TEXT : POSIX_CLASS, query, index) ??
+      matchAt(classStart === -1 ? QUOTED_TEXT_OR_COMMENT : POSIX_CLASS, query, index) ??
       (ch === '\\' ? query.slice(index, index + 2) : ch)
     const isLineBreak = lineFeed !== undefined
     const tokenStart = index
@@ -76,8 +78,7 @@ function analyzeRegex(query: string): { multiline: string | null; crlfCheck: str
     if (classStart !== -1) {
       namesLineBreak ||= isLineBreak && !negatedClass
       if (token === ']' && index > classStart) {
-        // [^\r\n] excludes CR. Keep nested classes intact because they can invert it again.
-        if (negatedClass && !query.slice(classStart, index).includes('[')) {
+        if (negatedClass && !ambiguousClass.test(query.slice(classStart, index))) {
           crlfCheck += `${query.slice(copyFrom, classStart)}]`
           copyFrom = index + 1
         }
