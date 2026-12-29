@@ -59,10 +59,10 @@ export function useQuickSubmitAction(
   } = groups.workspaceIdentityState
   const {
     lastAutoNoteRef,
-    revealSetupChoice,
     setCreateError,
     setCreating,
-    smartSourceSelectionRef
+    smartSourceSelectionRef,
+    stopForSetupChoice
   } = groups.asyncComposerState
   const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
     groups.derivedComposerState
@@ -140,7 +140,7 @@ export function useQuickSubmitAction(
 
       if (needsChoice) {
         // The Run/Skip choice lives in Advanced; reveal it rather than refuse silently.
-        revealSetupChoice()
+        stopForSetupChoice()
         return
       }
 
@@ -301,7 +301,7 @@ export function useQuickSubmitAction(
       selectedRepoRequiresConnection,
       selectedTargetNeedsVisibleHost,
       selectedWorkspaceTarget,
-      revealSetupChoice,
+      stopForSetupChoice,
       setCreateError,
       setCreating,
       setupDecision,
