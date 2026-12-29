@@ -20,6 +20,8 @@ export type HostBotsEntry = {
   connectorStatus?: ConnectorCloudStatus
   /** Its Orca Cloud answers an event in that event's thread; false from an older host. */
   threadReplies: boolean
+  /** Whether its Orca account has Microsoft Teams; left out while that isn't known. */
+  teams?: boolean
   /** Each bot's work that is someone else's, as the list read it, which its panel's count leaves out. */
   othersWork?: Readonly<Record<string, BotOthersWork>>
 }
