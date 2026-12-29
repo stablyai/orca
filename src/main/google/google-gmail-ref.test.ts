@@ -4,6 +4,15 @@ import { gmailLinksAccount, parseGmailRef } from './google-gmail-ref'
 const link = (path: string) => `https://mail.google.com/mail/u/1/#inbox/${path}`
 
 describe('parseGmailRef', () => {
+  it('reads the message and account from a saved draft link', async () => {
+    const draft =
+      'https://mail.google.com/mail/?authuser=ada%2Bmail%40acme.dev#drafts?compose=1a21112a62173574'
+    expect(parseGmailRef(draft)).toEqual({ kind: 'msg', id: '1a21112a62173574' })
+    await expect(gmailLinksAccount([draft], async () => [])).resolves.toBe('ada+mail@acme.dev')
+    const invalid = 'https://mail.google.com/mail/#drafts?compose=1234567890abcdeg'
+    expect(() => parseGmailRef(invalid)).toThrow(/orca gmail search/)
+  })
+
   // Published token/id pairs (Arsenal Recon, Gmail URL Decoder, 2019), plus a current FMfcgz link
   // whose older form ends in 1a21112a62173574.
   it.each([
