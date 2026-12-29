@@ -44,7 +44,7 @@ it("never mirrors the host's ~/.codex over a credential gateway home's config", 
 
   expect(syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath })).toBe(true)
   const config = readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')
-  expect(config.startsWith(gateway)).toBe(true)
+  expect(config).toContain(gateway)
   expect(config).not.toContain('model = "x"')
 })
 

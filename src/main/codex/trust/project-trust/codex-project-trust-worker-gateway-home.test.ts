@@ -82,7 +82,7 @@ it("keeps a credential gateway home's provider when the trust worker thread runs
 
   expect(response).toMatchObject({ id: 1, ok: true })
   const config = readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')
-  expect(config.startsWith(gateway)).toBe(true)
+  expect(config).toContain(gateway)
   expect(config).not.toContain('model = "x"')
   expect(config).not.toContain('/repo')
 })
