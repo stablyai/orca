@@ -172,7 +172,8 @@ export function forwardedTargetForRemoteUrl(
 }
 
 export function addressForPortForwardEntry(entry: PortForwardEntry): string {
-  return new URL(browserUrlForPortForwardEntry(entry)).host
+  const { hostname } = new URL(browserUrlForPortForwardEntry(entry))
+  return `${hostname}:${entry.localPort}`
 }
 
 export function advertisedBrowserUrlForForwardedRow(entry: PortForwardEntry): string | null {
