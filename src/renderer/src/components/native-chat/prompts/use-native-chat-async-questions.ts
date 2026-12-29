@@ -15,6 +15,7 @@ import {
 } from '../pane/ownership/native-chat-view-memory'
 import {
   aggregateAsyncQuestions,
+  type AsyncQuestionContributor,
   newestShownAsyncQuestionRow,
   scanPendingAsks
 } from '../../../../../shared/native-chat/input/native-chat-ask'
@@ -27,7 +28,12 @@ import { nativeChatPromptDismissals as dismissals } from '@/store/native-chat/pr
 import { shownStructuredAgentSessionAsyncQuestions } from '../../../../../shared/agent-session/view/structured-agent-session-async-questions'
 import type { StructuredAgentSessionAsyncQuestionSkip } from './use-structured-agent-session-async-question-skip'
 import { projectionBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import { heldSteerQueuedCards } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import {
+  heldSteerQueuedCards,
+  isPendingNativeChatUserMessage,
+  quotedByQueuedAnswer
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import { nativeChatAskScanOrder } from '#shared/native-chat/input/questions/native-chat-ask-order'
 
 const NO_ANNOUNCEMENT = { id: 0, text: '' }
 const NO_HELD_STEERS: ReturnType<typeof heldSteerQueuedCards> = []
@@ -55,6 +61,51 @@ export function forgetNativeChatAsyncSkipsForTabs(tabIds: Iterable<string>): voi
     keptAsyncScopesByTab.get(tabId)?.forEach((scopeKey) => dismissals.forgetAsync(scopeKey))
     keptAsyncScopesByTab.delete(tabId)
   }
+}
+
+// Until handover even a direct send is marked queued, but it has no queue card ID.
+function isSavedDirectSend(message: NativeChatMessage): boolean {
+  return (
+    message.deliveryState === 'pending' &&
+    message.journalRevision !== undefined &&
+    !message.queuedMessageId &&
+    isPendingNativeChatUserMessage(message)
+  )
+}
+
+function shownDesktopAsyncQuestions(
+  contributors: readonly AsyncQuestionContributor[],
+  messages: readonly NativeChatMessage[] | null,
+  host: StructuredAgentSessionAsyncQuestionSkip
+): readonly AsyncQuestionContributor[] {
+  let shown = shownStructuredAgentSessionAsyncQuestions(contributors, messages, host)
+  if (!shown.length || !messages?.some(isSavedDirectSend)) {
+    return shown
+  }
+  // A direct reply submits the whole card, even with questions left blank. Later asks can repeat.
+  const upcoming = new Set(contributors.map((row) => row.sourceRowId))
+  for (const message of nativeChatAskScanOrder(messages)) {
+    upcoming.delete(message.id)
+    if (!isSavedDirectSend(message)) {
+      continue
+    }
+    const texts = [
+      message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('')
+    ]
+    if (
+      shown.some(
+        (row) =>
+          !upcoming.has(row.sourceRowId) &&
+          row.questions.some((question) => quotedByQueuedAnswer(question, texts))
+      )
+    ) {
+      if (upcoming.size === 0) {
+        return []
+      }
+      shown = shown.filter((row) => upcoming.has(row.sourceRowId))
+    }
+  }
+  return shown
 }
 
 export function useNativeChatAsyncQuestions({
@@ -119,14 +170,10 @@ export function useNativeChatAsyncQuestions({
   const awaiting = skip?.awaiting
   const contributors = useMemo(
     () =>
-      shownStructuredAgentSessionAsyncQuestions(
-        scan?.contributors ?? [],
-        settled ? structure : null,
-        {
-          awaiting,
-          skippedThrough
-        }
-      ),
+      shownDesktopAsyncQuestions(scan?.contributors ?? [], settled ? structure : null, {
+        awaiting,
+        skippedThrough
+      }),
     [scan, awaiting, settled, structure, skippedThrough]
   )
   const promptForQueue = useCallback(
