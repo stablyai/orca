@@ -36,9 +36,10 @@ function serviceLabel(source: ConnectorLinkSource): string {
 }
 
 // The cloud keeps no names of Teams, and an id says nothing.
-function shownLinkName({ source, name, userId }: ConnectorLink): string {
-  return name || (source === 'teams' ? serviceLabel(source) : userId)
-}
+const isNamelessTeams = ({ source, name }: ConnectorLink): boolean => source === 'teams' && !name
+
+const shownLinkName = (link: ConnectorLink): string =>
+  isNamelessTeams(link) ? serviceLabel(link.source) : link.name || link.userId
 
 function canStartLink(trip: LinkedAccountsTrip): boolean {
   return Boolean(trip?.canLink && !trip.waiting)
@@ -67,7 +68,7 @@ function UnlinkButton({
         <div className="space-y-3 p-3.5">
           <div className="space-y-1">
             <p className="text-sm font-medium">
-              {name === label
+              {isNamelessTeams(link)
                 ? t('settings.linkedAccounts.unlinkTitleService', 'Unlink {{service}}?', {
                     service: label
                   })
@@ -145,7 +146,7 @@ function LinkedAccountsSourceRows({
           <div className="min-w-0 flex-1 space-y-0.5">
             <p className="truncate text-sm font-medium">{shownLinkName(link)}</p>
             <p className="truncate text-xs text-muted-foreground">
-              {shownLinkName(link) === label
+              {isNamelessTeams(link)
                 ? t('settings.linkedAccounts.linkedOn', 'Linked {{date}}', {
                     date: new Date(link.linkedAt).toLocaleDateString(intlLocale)
                   })

@@ -115,6 +115,10 @@ const SLACK_ID_TOKEN =
   /<((?:@(?:[UW][A-Z0-9]{2,}|ou_\w+|\d{17,19}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})|#[CG][A-Z0-9]{2,}|!(?:here|channel|everyone)|!subteam\^S[A-Z0-9]+)(?:\|[^<>]*)?)>/g
 const SLACK_ID_TOKEN_PROBE = new RegExp(SLACK_ID_TOKEN.source)
 
+/** Whether an agent's words for a thread there tag people as `<@id>`, which a notification must not show. */
+export const notifiesWithSlackMentions = (source: string): boolean =>
+  source === 'slack' || source === 'teams'
+
 export function hasSlackMentionMarkup(text: string): boolean {
   return text.includes('<') && SLACK_ID_TOKEN_PROBE.test(text)
 }
