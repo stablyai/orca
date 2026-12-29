@@ -6,7 +6,7 @@ import {
 } from '../windows/windows-terminal-restart-request'
 import { backendSshHolds } from './backend-ssh-holds'
 import { randomUUID } from 'node:crypto'
-import { app, type MessagePortMain, type UtilityProcess } from 'electron'
+import { app, nativeTheme, type MessagePortMain, type UtilityProcess } from 'electron'
 import {
   createDesktopOwnerWatchServer,
   readDesktopOwnerIdentity,
@@ -109,6 +109,7 @@ export function sendBackendBootstrap(
                 sshHolds: backendSshHolds,
                 orcaRootTrace: orcaRootTraceAtEntry(),
                 desktopPid: process.pid,
+                systemPrefersDark: nativeTheme.shouldUseDarkColors,
                 windowRestoresTerminals,
                 windowRestore: options?.readWindowRestore?.(),
                 pluginShortcuts: options?.readPluginShortcuts?.()

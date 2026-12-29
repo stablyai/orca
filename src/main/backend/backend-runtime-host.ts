@@ -1,9 +1,7 @@
+import { createBackendControlDispatch } from './backend-control-dispatch'
+import { createBackendAppearance, startBackendThemeSync } from './backend-appearance'
 import type { DesktopBackendRuntimeHost } from './backend-runtime-host-contract'
 export type { DesktopBackendRuntimeHost } from './backend-runtime-host-contract'
-import {
-  PLUGIN_DESKTOP_METHOD,
-  type PluginDesktopRequest
-} from '../plugins/plugin-desktop-snapshot'
 import { adoptDesktopBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { HOSTED_BROWSER } from '#shared/backend/backend-hosted-browser'
 import { createHostedBrowserSockets } from './backend-hosted-browser'
@@ -13,10 +11,7 @@ import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import { createDesktopPairing } from './backend-desktop-pairing'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
-import {
-  dispatchBackendCoreInvoke,
-  dispatchDesktopRuntime
-} from './backend-desktop-runtime-dispatch'
+import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { registerBackendSharedBotHosts } from './backend-shared-bot-hosts-ipc-registration'
@@ -32,11 +27,7 @@ import {
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
-import {
-  BACKEND_PUBLIC_USAGE_METHOD,
-  UsageCallParams,
-  type BackendBootstrap
-} from '../../shared/backend/backend-service-contract'
+import type { BackendBootstrap } from '../../shared/backend/backend-service-contract'
 import {
   BACKEND_BROWSER_VIEWER,
   BACKEND_BROWSER_HOST,
@@ -44,22 +35,10 @@ import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_JIRA_IMAGE_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
-  BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
-  BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
   BackendRuntimeCleanupConnectionParamsSchema,
-  BackendRuntimeTerminalInvokeParamsSchema,
-  BackendRuntimeTerminalNotifyParamsSchema,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
-import {
-  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
-  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
-  BackendRuntimeControlInvokeParamsSchema,
-  BackendRuntimeControlNotifyParamsSchema
-} from '../../shared/backend/backend-control-lane'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
@@ -77,8 +56,7 @@ import { installBackendAgentStatusPublisher } from './backend-core-ipc-registrat
 import { createBackendStatusBarVisibility } from './backend-limits-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { createBackendHostCalls, sendBackendHostPush } from './backend-window-broadcast'
-import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
-import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
+import { installBackendJiraBridge } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { receiveBrowserViewerMessage } from './backend-browser-screencast'
 import { attachBackendBrowserRows, type BrowserPageRow } from './backend-browser-rows'
@@ -172,6 +150,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs, dispatch)
   })
   registerCleanup(() => coreIpcHost.dispose())
+  const appearance = createBackendAppearance(
+    coreIpcHost.registrar,
+    config.systemPrefersDark ?? true
+  )
   const terminalIpcHost = createBackendTerminalIpcHost(
     createBackendNoticeSurface(notifyHost, (signal) =>
       control.call(
@@ -273,7 +255,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       relayNetwork: () => httpClient?.relayNetwork,
       browsers,
       desktopPairing: createDesktopPairing(placementHost, hostedBrowser),
-      desktopTerminal: terminalIpcHost.desktopTerminal,
+      desktopTerminal: { ...terminalIpcHost.desktopTerminal, systemAppearance: appearance },
       options: { noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
       ...(config.agentHookEndpointNamespace
@@ -389,6 +371,13 @@ export async function startDesktopBackendRuntimeHost(args: {
   const updateBrowserRows = attachBackendBrowserRows(runtime, liveBrowserPages)
   registerCleanup(() => setBrowserHostClientProfileResolver(null))
   const store = activatedStore
+  startBackendThemeSync(
+    appearance,
+    coreIpcHost.registrar,
+    store,
+    config.paths.userData,
+    abortSignal
+  )
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   registerCleanup(installBackendJiraBridge(control, abortSignal))
@@ -418,6 +407,15 @@ export async function startDesktopBackendRuntimeHost(args: {
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
   registerCleanup(() => documentLifecycle.dispose())
 
+  const dispatchControl = createBackendControlDispatch({
+    documentLifecycle,
+    coreIpcHost,
+    terminalIpcHost,
+    activatedServices,
+    incarnation: args.incarnation,
+    dispatcher,
+    control
+  })
   return {
     terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store, callHost),
     async invokeControl(method, params, signal, binding) {
@@ -451,59 +449,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       if (method === SERVER_CALL) {
         return invokeServerCall(config.paths.userData, control, params, signal)
       }
-      params = documentLifecycle.authorize(params)
-      if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
-        return dispatchBackendCoreInvoke(
-          coreIpcHost,
-          documentLifecycle,
-          args.incarnation,
-          params,
-          signal,
-          binding
-        )
-      }
-      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
-        const invoke = BackendRuntimeControlInvokeParamsSchema.parse(params)
-        return coreIpcHost.invoke(invoke, signal)
-      }
-      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
-        const notify = BackendRuntimeControlNotifyParamsSchema.parse(params)
-        coreIpcHost.notify(notify)
-        return null
-      }
-      if (method === PLUGIN_DESKTOP_METHOD) {
-        const plugins = activatedServices?.plugins
-        return plugins?.desktop.receive(
-          plugins.pluginService,
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main can call this control method.
-          params as PluginDesktopRequest,
-          signal
-        )
-      }
-      if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
-        return readBackendJiraImage(params, signal)
-      }
-      if (method === BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD) {
-        const { readBackendMediaPreviewRange } =
-          await import('../media/backend-media-preview-server')
-        return readBackendMediaPreviewRange(params, signal)
-      }
-      if (method === BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD) {
-        const invoke = BackendRuntimeTerminalInvokeParamsSchema.parse(params)
-        return terminalIpcHost.invoke(invoke, signal)
-      }
-      if (method === BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD) {
-        const notify = BackendRuntimeTerminalNotifyParamsSchema.parse(params)
-        terminalIpcHost.notify(notify)
-        return null
-      }
-      if (method === BACKEND_RUNTIME_CALL_METHOD || method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
-        return dispatchDesktopRuntime(dispatcher, control, method, params, signal)
-      }
-      if (method === BACKEND_PUBLIC_USAGE_METHOD) {
-        return invokeHostUsageAnalytics(UsageCallParams.parse(params))
-      }
-      return invokeHostUsageAnalytics({ method, params })
+      return dispatchControl(method, params, signal, binding)
     },
     async invokeDocument(binding, method, params, signal) {
       if (method === BACKEND_RUNTIME_CALL_METHOD || method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
