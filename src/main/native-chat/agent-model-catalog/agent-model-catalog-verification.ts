@@ -3,7 +3,8 @@ import {
   expiresAgentModelListing,
   independentAgentModelCatalog
 } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
+import type { AgentModelCatalogEntry, AgentModelCatalogSuccess } from './agent-model-catalog-entry'
+import { newestModelList } from './agent-model-catalog-models'
 import {
   AgentModelCatalogListingDeferredError,
   type AgentModelCatalogFailures
@@ -12,7 +13,8 @@ import { withAgentModelCatalogVerification } from './agent-model-catalog-hydrati
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 
 export function agentModelListingExpired(entry: AgentModelCatalogEntry, now: number): boolean {
-  if (!expiresAgentModelListing(entry.agent) || !entry.discovered) {
+  // Hermes rechecks on the host without adding a manual relist to the picker.
+  if (!entry.discovered || (entry.agent !== 'hermes' && !expiresAgentModelListing(entry.agent))) {
     return false
   }
   const age = now - (entry.verifiedAt ?? entry.discovered.at)
@@ -89,9 +91,24 @@ export function recordAgentModelCatalogListingFailure(
   if (error instanceof AgentModelCatalogListingDeferredError && !onlyExpired()) {
     return
   }
+  // Recording unavailability invalidates verification, hiding an age-only refresh.
+  const hermes = agent === 'hermes' ? state.entries.get(fingerprint) : undefined
+  const holdHermesRetry =
+    hermes && (onlyExpired() || (hermes.hermesRetentionStamp && !state.dueEntries.has(fingerprint)))
   state.partialAttempts.delete(fingerprint)
   recordAgentModelCatalogProbeFailure(state, fingerprint, agent, error)
-  if (state.entries.has(fingerprint) && !onlyExpired()) {
+  if (holdHermesRetry) {
+    const failure = state.failures.get(fingerprint)
+    if (failure) {
+      failure.holdMs = EXPIRING_AGENT_MODEL_LISTING_TTL_MS
+      if (failure.unavailable && hermes.inputStamp) {
+        const unverified = state.entries.get(fingerprint)
+        if (unverified) {
+          state.entries.set(fingerprint, { ...unverified, hermesRetentionStamp: hermes.inputStamp })
+        }
+      }
+    }
+  } else if (state.entries.has(fingerprint) && !onlyExpired()) {
     state.dueEntries.add(fingerprint)
   }
 }
@@ -126,4 +143,54 @@ export function claudePartialAttemptHeld(
     attempts.delete(fingerprint)
   }
   return false
+}
+
+export function retainHermesModels(
+  standing: AgentModelCatalogEntry,
+  success: AgentModelCatalogSuccess,
+  inputStamp: string | null | undefined,
+  now: number
+): AgentModelCatalogSuccess {
+  const { discovered, live, hermesRetentionStamp } = standing
+  const stamp = standing.inputStamp ?? hermesRetentionStamp
+  if (
+    !discovered ||
+    standing.unavailable ||
+    !stamp ||
+    stamp !== inputStamp ||
+    success.unavailable ||
+    success.offlineFallback ||
+    !agentModelListingExpired(standing, now)
+  ) {
+    return success
+  }
+  const newest = newestModelList(discovered, live) ?? discovered
+  const prior = new Map(newest.models.map((model) => [model.id, model]))
+  if (hermesRetentionStamp && newest !== discovered) {
+    for (const model of discovered.models) {
+      if (!prior.has(model.id)) {
+        prior.set(model.id, model)
+      }
+    }
+  }
+  if (success.models.length >= prior.size) {
+    return success
+  }
+  for (const model of success.models) {
+    prior.delete(model.id)
+  }
+  const missing = Array.from(prior.values(), (model) => ({ ...model, isDefault: false }))
+  return { ...success, models: [...success.models, ...missing], canPersistVerification: false }
+}
+
+export function carryHermesRetry(
+  previous: AgentModelCatalogEntry | undefined,
+  rebuilt: AgentModelCatalogEntry,
+  retained = false
+): AgentModelCatalogEntry {
+  if (!previous || (!retained && previous.discovered !== rebuilt.discovered)) {
+    return rebuilt
+  }
+  const stamp = previous.hermesRetentionStamp ?? (retained ? previous.inputStamp : undefined)
+  return stamp ? { ...rebuilt, hermesRetentionStamp: stamp } : rebuilt
 }

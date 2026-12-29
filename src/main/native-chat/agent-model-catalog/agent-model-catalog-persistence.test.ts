@@ -7,6 +7,7 @@ import { agentModelCatalogEntry, type AgentModelCatalogEntry } from './agent-mod
 import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-persistence'
 import { catalogRowKey, encodeCatalogRow } from './agent-model-catalog-row-codec'
 import { AgentModelCatalogStore, type AgentModelCatalogSuccess } from './agent-model-catalog-store'
+import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
 
 const directories: string[] = []
 afterEach(() => {
@@ -258,4 +259,95 @@ describe('agent model catalog off-main persistence', () => {
       await signedIn.persistence.close()
     }
   })
+})
+
+it('keeps Hermes models across a short background listing and restart, but not a setup change', async () => {
+  const dir = tempDir()
+  let now = 1_000
+  const open = async () => {
+    const persistence = createAgentModelCatalogFilePersistence(dir)
+    const store = new AgentModelCatalogStore({ now: () => now })
+    await store.attachPersistence(persistence)
+    store.observeInputs('picker', 'setup')
+    return { store, persistence }
+  }
+  const list = (...ids: string[]): AgentModelCatalogSuccess => ({
+    models: ids.map((id, i) => ({ id, label: id, isDefault: i === 0, efforts: [] })),
+    origin: 'probe'
+  })
+  const first = await open()
+  try {
+    first.store.recordSuccess('picker', 'hermes', list('one'), 'discovery')
+    now += 51 * 60_000
+    expect(first.store.probeDue('picker')).toBe(true)
+    await first.store.refresh('picker', 'hermes', async () => list('one', 'two'))
+    first.store.recordSuccess(
+      'picker',
+      'hermes',
+      { ...list('one', 'two', 'three'), origin: 'live-session' },
+      'live'
+    )
+    now += 51 * 60_000
+    await first.store.refresh('picker', 'hermes', async () => list('two', 'four'))
+    await first.persistence.flush()
+  } finally {
+    await first.persistence.close()
+  }
+
+  const { store, persistence } = await open()
+  try {
+    const ids = () => store.get('picker')?.models.map((m) => m.id)
+    expect(ids()).toEqual(['two', 'four', 'one', 'three'])
+    expect(
+      store
+        .get('picker')
+        ?.models.filter((m) => m.isDefault)
+        .map((m) => m.id)
+    ).toEqual(['two'])
+    expect(store.get('picker')?.verifiedAt).toBeUndefined()
+    expect(store.probeDue('picker')).toBe(true)
+    await store.refresh('picker', 'hermes', async () => list('two', 'four', 'one', 'three'))
+    expect(store.probeDue('picker')).toBe(false)
+    now += 15 * 60_000
+    const unavailable = async () => {
+      throw new AgentModelCatalogUnavailableError({ reason: 'notSignedIn' })
+    }
+    await store.refresh('picker', 'hermes', unavailable)
+    now += 31_000
+    expect(store.probeDue('picker')).toBe(false)
+    store.recordSuccess(
+      'picker',
+      'hermes',
+      { ...list('four', 'live-only'), origin: 'live-session' },
+      'live'
+    )
+    store.recordConfiguredDefault('picker', { modelId: 'four' })
+    expect(store.get('picker')?.inputStamp).toBeUndefined()
+    now += 15 * 60_000 - 31_000
+    await store.refresh('picker', 'hermes', async () => list('four'))
+    expect(store.get('picker')?.discovered?.models.map((model) => model.id)).toEqual([
+      'four',
+      'live-only',
+      'two',
+      'one',
+      'three'
+    ])
+    await persistence.flush()
+    const restart = await open()
+    try {
+      expect(restart.store.get('picker')?.models).toHaveLength(5)
+      expect(restart.store.get('picker')?.verifiedAt).toBeUndefined()
+      expect(restart.store.probeDue('picker')).toBe(true)
+    } finally {
+      await restart.persistence.close()
+    }
+    now += 15 * 60_000
+    await store.refresh('picker', 'hermes', unavailable)
+    store.observeInputs('picker', 'new setup')
+    expect(store.probeDue('picker')).toBe(true)
+    await store.refresh('picker', 'hermes', async () => list('four'))
+    expect(ids()).toEqual(['four'])
+  } finally {
+    await persistence.close()
+  }
 })

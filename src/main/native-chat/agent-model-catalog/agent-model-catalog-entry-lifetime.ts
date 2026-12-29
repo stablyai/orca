@@ -1,3 +1,4 @@
+import { carryHermesRetry, retainHermesModels } from './agent-model-catalog-verification'
 import { fillUnknownModelEfforts } from '#shared/agent-session/options/model-catalog/agent-session-model-efforts'
 import {
   isPersistedAgentModelCatalogEntryFresh,
@@ -250,6 +251,15 @@ function writeAgentModelCatalogSuccess(
     }
     return null
   }
+  const reported = success
+  if (
+    agent === 'hermes' &&
+    source === 'discovery' &&
+    standing &&
+    !state.dueEntries.has(fingerprint)
+  ) {
+    success = retainHermesModels(standing, success, state.inputs.stampFor(fingerprint), state.now())
+  }
   const observed =
     (unchanged && !halfFinished ? previous : undefined) ??
     createAgentModelCatalogEntryFactory(state.entries, state.retiredObservations, state.now)(
@@ -268,7 +278,7 @@ function writeAgentModelCatalogSuccess(
   const factsChanged = agentModelCatalogFactsChanged(previous, observed)
   const stamp = state.inputs.stampFor(fingerprint) ?? undefined
   const now = state.now()
-  const entry =
+  const verified =
     source === 'live'
       ? withAgentModelCatalogVerification(observed, previous?.inputStamp, previous?.verifiedAt)
       : verifiedDiscoveryEntry(observed, success, reading, {
@@ -278,6 +288,7 @@ function writeAgentModelCatalogSuccess(
           now,
           ttlMs: state.persistenceTtlMs
         })
+  const entry = carryHermesRetry(standing, verified, success !== reported)
   state.retiredObservations.delete(fingerprint)
   state.entries.delete(fingerprint)
   state.entries.set(fingerprint, entry)
@@ -312,10 +323,11 @@ export function recordAgentModelCatalogConfiguredDefault(
   source?: AgentModelCatalogEntry['live']
 ): void {
   const previous = state.entries.get(fingerprint)
-  const entry = previous && entryWithConfiguredDefault(previous, choice, state.now(), source)
-  if (!previous || !entry) {
+  const rebuilt = previous && entryWithConfiguredDefault(previous, choice, state.now(), source)
+  if (!previous || !rebuilt) {
     return
   }
+  const entry = carryHermesRetry(previous, rebuilt)
   const inputStamp =
     state.inputs.lastStampFor(fingerprint) ?? previous.configured?.inputStamp ?? previous.inputStamp
   const { configured } = entry
