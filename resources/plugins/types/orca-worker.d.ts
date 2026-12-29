@@ -146,7 +146,7 @@ declare module 'orca/worker' {
       on<H extends PluginHookName>(hook: H, handler: HookHandler<H>): Disposable
     }
     readonly host: HostApi<'worker'>
-    /** Answers for `contributes.chatLinks`, by link id (Orca 1.4.325). */
+    /** Answers for `contributes.chatLinks`, by link id (Orca 1.4.327). */
     readonly chatLinks: {
       handle(linkId: string, handlers: ChatLinkHandlers): Disposable
     }

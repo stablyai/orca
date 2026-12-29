@@ -16,7 +16,7 @@ function manifest(title = 'Tasks'): PluginManifest {
     publisher: 'samples',
     name: 'Board',
     version: '1.0.0',
-    engines: { orca: '>=1.4.325' },
+    engines: { orca: '>=1.4.327' },
     pluginApi: 1,
     execution: 'trusted-worker',
     main: 'worker.js',
