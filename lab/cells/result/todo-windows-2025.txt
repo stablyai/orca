@@ -1,0 +1,182 @@
+[
+ [
+  "bun",
+  "parse marks",
+  "WORSE"
+ ],
+ [
+  "bun",
+  "snapshot marks",
+  "WORSE"
+ ],
+ [
+  "bun",
+  "snapshot linkrow",
+  "NOT SHOWN"
+ ],
+ [
+  "bun",
+  "open",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "bun",
+  "memory marks",
+  "WORSE"
+ ],
+ [
+  "bun",
+  "memory accents",
+  "WORSE"
+ ],
+ [
+  "node",
+  "snapshot seq",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "parse marks",
+  "WORSE"
+ ],
+ [
+  "node",
+  "snapshot marks",
+  "WORSE"
+ ],
+ [
+  "node",
+  "parse wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "snapshot wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "restore wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "parse tui",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "parse linkrow",
+  "WORSE"
+ ],
+ [
+  "node",
+  "snapshot linkrow",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "snapshot seq",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "nodeFast",
+  "snapshot logs",
+  "NOT SHOWN"
+ ],
+ [
+  "nodeFast",
+  "parse marks",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "snapshot marks",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "parse wide",
+  "NOT SHOWN"
+ ],
+ [
+  "nodeFast",
+  "snapshot wide",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "restore wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "nodeFast",
+  "parse tui",
+  "NOT SHOWN"
+ ],
+ [
+  "nodeFast",
+  "snapshot tui",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "restore tui",
+  "NOT SHOWN"
+ ],
+ [
+  "nodeFast",
+  "parse linkrow",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "snapshot linkrow",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "resize logs",
+  "NOT SHOWN"
+ ],
+ [
+  "page",
+  "read seq",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read logs",
+  "WORSE"
+ ],
+ [
+  "page",
+  "parse marks",
+  "NOT SHOWN"
+ ],
+ [
+  "page",
+  "read marks",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read wide",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read tui",
+  "WORSE"
+ ],
+ [
+  "page",
+  "parse linkrow",
+  "NOT SHOWN"
+ ],
+ [
+  "page",
+  "read linkrow",
+  "WORSE"
+ ]
+]

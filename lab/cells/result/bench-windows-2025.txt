@@ -1,0 +1,167 @@
+COMPLETE
+windows-2025 bun parse seq (43.2 ms)         PR  -5.64% [-7.21, -4.07] limit +2  control +0.04  better
+windows-2025 bun snapshot seq (11.2 ms)      PR  -9.95% [-12.05, -7.85] limit +2  control -0.23  better
+windows-2025 bun restore seq (19.7 ms)       PR -21.40% [-24.60, -18.19] limit +2  control -0.01  better
+windows-2025 bun parse logs (16.6 ms)        PR  -1.86% [-3.26, -0.47] limit +2  control -0.13  better
+windows-2025 bun snapshot logs (17.0 ms)     PR  -0.48% [-2.51, +1.56] limit +2  control -0.27  passed
+windows-2025 bun restore logs (12.5 ms)      PR  -9.53% [-10.89, -8.18] limit +2  control -0.17  better
+windows-2025 bun parse marks (38.5 ms)       PR  +2.66% [+0.98, +4.33] limit +2  control -0.06  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '63/288', 'same': '63/288', 'fix': '70/288'}
+windows-2025 bun snapshot marks (22.4 ms)    PR  +4.76% [+3.52, +5.99] limit +2  control -0.20  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 bun restore marks (31.1 ms)     PR  -1.85% [-3.49, -0.21] limit +2  control +0.02  better
+windows-2025 bun parse wide (34.9 ms)        PR  -1.33% [-2.83, +0.16] limit +2  control -0.55  passed
+windows-2025 bun snapshot wide (13.4 ms)     PR  +0.35% [-0.88, +1.59] limit +2  control -0.09  passed
+windows-2025 bun restore wide (9.6 ms)       PR  -5.21% [-6.33, -4.09] limit +2  control -0.29  better
+windows-2025 bun parse tui (21.9 ms)         PR  -4.61% [-6.34, -2.87] limit +2  control +0.26  better
+windows-2025 bun snapshot tui (10.5 ms)      PR  -0.68% [-2.36, +0.99] limit +2  control -0.37  passed
+windows-2025 bun restore tui (6.6 ms)        PR -42.03% [-42.81, -41.25] limit +2  control +0.15  better
+windows-2025 bun parse linkrow (78.4 ms)     PR  -0.06% [-2.55, +2.42] limit +2  control -0.20  passed
+windows-2025 bun snapshot linkrow (145.2 ms) PR  -0.09% [-3.33, +3.14] limit +2  control -0.01  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '1/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 bun restore linkrow (59.2 ms)   PR  -2.51% [-7.79, +2.77] limit +2  control +0.17  passed
+windows-2025 bun resize logs (9.0 ms)        PR  -1.42% [-4.60, +1.76] limit +2  control +0.04  passed
+windows-2025 bun open (13.4 ms)              PR -90.68% [-96.77, -84.58] limit +2  control +1.20  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '247/288', 'same': '250/288', 'fix': '0/288'}
+windows-2025 bun memory idle heap (42 MB)    PR -43.05% [-43.05, -43.04] limit +1  control +0.00  better
+windows-2025 bun memory idle rss (39 MB) reported PR -31.81% [-32.14, -31.49] limit +3  control -0.82  better
+windows-2025 bun memory seq heap (154 MB)    PR -17.60% [-17.60, -17.60] limit +1  control +0.00  better
+windows-2025 bun memory seq rss (180 MB) reported PR -18.19% [-19.97, -16.40] limit +3  control -0.60  better
+windows-2025 bun memory logs heap (200 MB)   PR -13.42% [-13.55, -13.29] limit +1  control +0.06  better
+windows-2025 bun memory logs rss (212 MB) reported PR -15.94% [-18.57, -13.30] limit +3  control +0.45  better
+windows-2025 bun memory marks heap (444 MB)  PR  +6.32% [+6.32, +6.32] limit +1  control -0.00  WORSE
+windows-2025 bun memory marks rss (520 MB) reported PR  +7.04% [+2.97, +11.10] limit +3  control +0.79  WORSE
+windows-2025 bun memory read heap (201 MB)   PR -13.49% [-13.51, -13.47] limit +1  control +0.01  better
+windows-2025 bun memory read rss (217 MB) reported PR -11.78% [-14.11, -9.46] limit +3  control -0.78  better
+windows-2025 bun memory linkrow heap (1072 MB) PR  -0.27% [-0.27, -0.27] limit +1  control +0.00  passed
+windows-2025 bun memory linkrow rss (1200 MB) reported PR  -0.88% [-2.13, +0.36] limit +3  control -0.01  passed
+windows-2025 bun memory accents heap (1432 MB) PR  +1.69% [+1.69, +1.69] limit +1  control -0.00  WORSE
+windows-2025 bun memory accents rss (1529 MB) reported PR  -0.12% [-0.94, +0.69] limit +3  control -0.03  passed
+windows-2025 node parse seq (50.0 ms)        PR  -1.33% [-1.90, -0.77] limit +2  control +0.27  better
+windows-2025 node snapshot seq (4.2 ms)      PR -15.13% [-34.87, +4.61] limit +2  control -1.15  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '63/288', 'same': '57/288', 'fix': '2/288'}
+windows-2025 node restore seq (19.9 ms)      PR  -4.52% [-5.17, -3.88] limit +2  control +0.39  better
+windows-2025 node parse logs (27.8 ms)       PR  -1.21% [-1.64, -0.79] limit +2  control +0.08  better
+windows-2025 node snapshot logs (8.2 ms)     PR  +0.47% [-0.80, +1.74] limit +2  control -0.06  passed
+windows-2025 node restore logs (20.2 ms)     PR  -2.83% [-3.30, -2.35] limit +2  control +0.09  better
+windows-2025 node parse marks (39.8 ms)      PR  +9.77% [+5.98, +13.56] limit +2  control +0.06  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '3/288', 'same': '0/288', 'fix': '19/288'}
+windows-2025 node snapshot marks (8.0 ms)    PR +16.92% [+13.03, +20.81] limit +2  control +0.41  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 node restore marks (32.2 ms)    PR  -0.33% [-0.94, +0.27] limit +2  control -0.13  passed
+windows-2025 node parse wide (212.2 ms)      PR -53.09% [-77.52, -28.66] limit +2  control +1.66  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '219/288', 'same': '223/288', 'fix': '51/288'}
+windows-2025 node snapshot wide (15.5 ms)    PR  -4.12% [-29.46, +21.22] limit +2  control -0.34  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '209/288', 'same': '221/288', 'fix': '185/288'}
+windows-2025 node restore wide (87.6 ms)     PR +66.70% [+46.60, +86.80] limit +2  control -3.23  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '99/288', 'same': '86/288', 'fix': '285/288'}
+windows-2025 node parse tui (40.7 ms)        PR  -3.35% [-6.45, -0.24] limit +2  control -1.18  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 node snapshot tui (4.3 ms)      PR  +0.50% [-0.73, +1.74] limit +2  control -0.16  passed
+windows-2025 node restore tui (7.1 ms)       PR -39.23% [-39.87, -38.59] limit +2  control -0.16  better
+windows-2025 node parse linkrow (95.2 ms)    PR  +3.67% [+0.29, +7.04] limit +2  control +0.07  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '62/288', 'same': '58/288', 'fix': '73/288'}
+windows-2025 node snapshot linkrow (42.7 ms) PR  +3.36% [+2.35, +4.37] limit +2  control +1.09  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '1/288', 'fix': '6/288'}
+windows-2025 node restore linkrow (58.7 ms)  PR  -5.30% [-7.47, -3.14] limit +2  control +0.18  better
+windows-2025 node resize logs (11.9 ms)      PR  -0.80% [-1.68, +0.08] limit +2  control -0.58  passed
+windows-2025 node open (16.4 ms)             PR -62.21% [-64.93, -59.48] limit +2  control -0.13  better
+windows-2025 node memory idle heap (48 MB)   PR -38.38% [-38.39, -38.38] limit +1  control -0.00  better
+windows-2025 node memory idle rss (79 MB) reported PR -43.05% [-43.63, -42.47] limit +3  control +0.50  better
+windows-2025 node memory seq heap (226 MB)   PR -23.67% [-23.68, -23.67] limit +1  control +0.00  better
+windows-2025 node memory seq rss (320 MB) reported PR -16.55% [-16.92, -16.18] limit +3  control +0.07  better
+windows-2025 node memory logs heap (782 MB)  PR  -1.97% [-1.97, -1.97] limit +1  control -0.00  better
+windows-2025 node memory logs rss (887 MB) reported PR  -1.66% [-1.99, -1.33] limit +3  control -0.00  better
+windows-2025 node memory marks heap (766 MB) PR  -0.21% [-0.22, -0.21] limit +1  control +0.00  passed
+windows-2025 node memory marks rss (949 MB) reported PR  +0.56% [-0.64, +1.76] limit +3  control +0.87  passed
+windows-2025 node memory read heap (782 MB)  PR  -1.97% [-1.97, -1.97] limit +1  control -0.00  better
+windows-2025 node memory read rss (904 MB) reported PR  -1.23% [-2.37, -0.08] limit +3  control -0.11  better
+windows-2025 node memory linkrow heap (1237 MB) PR  -0.76% [-0.76, -0.76] limit +1  control -0.00  better
+windows-2025 node memory linkrow rss (1396 MB) reported PR  -0.98% [-1.33, -0.62] limit +3  control +0.10  better
+windows-2025 node memory accents heap (747 MB) PR  -0.76% [-0.76, -0.76] limit +1  control +0.00  better
+windows-2025 node memory accents rss (888 MB) reported PR  +0.77% [+0.05, +1.49] limit +3  control +0.66  WORSE
+windows-2025 nodeFast parse seq (37.8 ms)    PR  -1.67% [-2.35, -1.00] limit +2  control -0.14  better
+windows-2025 nodeFast snapshot seq (3.9 ms)  PR  +3.49% [+1.39, +5.60] limit +2  control -1.04  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '3/288'}
+windows-2025 nodeFast restore seq (14.1 ms)  PR  -6.45% [-7.21, -5.68] limit +2  control -0.41  better
+windows-2025 nodeFast parse logs (16.9 ms)   PR  -1.89% [-2.13, -1.66] limit +2  control -0.13  better
+windows-2025 nodeFast snapshot logs (7.5 ms) PR  +5.73% [-0.10, +11.56] limit +2  control -0.71  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '8/288', 'same': '14/288', 'fix': '1/288'}
+windows-2025 nodeFast restore logs (12.5 ms) PR  -3.20% [-3.56, -2.83] limit +2  control -0.11  better
+windows-2025 nodeFast parse marks (36.8 ms)  PR  +9.91% [+7.09, +12.74] limit +2  control +0.64  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '39/288', 'same': '48/288', 'fix': '59/288'}
+windows-2025 nodeFast snapshot marks (7.3 ms) PR +23.22% [+21.95, +24.48] limit +2  control -0.22  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '1/288'}
+windows-2025 nodeFast restore marks (31.2 ms) PR  -1.30% [-2.32, -0.28] limit +2  control +0.28  better
+windows-2025 nodeFast parse wide (49.2 ms)   PR  +5.57% [-3.30, +14.44] limit +2  control +0.37  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 nodeFast snapshot wide (5.1 ms) PR +15.07% [+11.83, +18.30] limit +2  control -0.66  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '7/288'}
+windows-2025 nodeFast restore wide (234.3 ms) PR -134.40% [-153.23, -115.58] limit +2  control -1.08  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '288/288', 'same': '288/288', 'fix': '4/288'}
+windows-2025 nodeFast parse tui (39.0 ms)    PR -10.31% [-27.82, +7.21] limit +2  control -0.14  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '5/288', 'same': '1/288', 'fix': '0/288'}
+windows-2025 nodeFast snapshot tui (5.1 ms)  PR +28.17% [+8.14, +48.21] limit +2  control +0.01  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '16/288', 'same': '10/288', 'fix': '65/288'}
+windows-2025 nodeFast restore tui (6.6 ms)   PR +15.99% [-22.03, +54.02] limit +2  control +0.25  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '21/288', 'same': '17/288', 'fix': '18/288'}
+windows-2025 nodeFast parse linkrow (99.8 ms) PR +63.97% [+21.57, +106.37] limit +2  control +0.32  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '59/288', 'same': '54/288', 'fix': '240/288'}
+windows-2025 nodeFast snapshot linkrow (40.7 ms) PR +10.91% [+7.96, +13.86] limit +2  control -0.00  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '2/288', 'same': '3/288', 'fix': '9/288'}
+windows-2025 nodeFast restore linkrow (54.3 ms) PR  -2.64% [-3.31, -1.97] limit +2  control +0.17  better
+windows-2025 nodeFast resize logs (9.5 ms)   PR  +1.41% [-0.29, +3.11] limit +2  control +0.02  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 nodeFast open (16.5 ms)         PR -70.10% [-72.76, -67.45] limit +2  control +0.23  better
+windows-2025 nodeFast memory idle heap (48 MB) PR -38.38% [-38.38, -38.38] limit +1  control +0.00  better
+windows-2025 nodeFast memory idle rss (80 MB) reported PR -43.92% [-45.18, -42.66] limit +3  control +1.02  NO ANSWER, control too noisy
+windows-2025 nodeFast memory seq heap (191 MB) PR -28.09% [-28.09, -28.09] limit +1  control +0.00  better
+windows-2025 nodeFast memory seq rss (269 MB) reported PR -22.51% [-24.14, -20.89] limit +3  control -1.20  NO ANSWER, control too noisy
+windows-2025 nodeFast memory logs heap (216 MB) PR -24.83% [-24.84, -24.83] limit +1  control -0.00  better
+windows-2025 nodeFast memory logs rss (304 MB) reported PR -16.00% [-16.85, -15.14] limit +3  control +0.14  better
+windows-2025 nodeFast memory marks heap (741 MB) PR  -0.22% [-0.22, -0.22] limit +1  control -0.00  passed
+windows-2025 nodeFast memory marks rss (930 MB) reported PR  +0.01% [-0.85, +0.87] limit +3  control -0.47  passed
+windows-2025 nodeFast memory read heap (216 MB) PR -24.81% [-24.82, -24.80] limit +1  control -0.00  better
+windows-2025 nodeFast memory read rss (327 MB) reported PR -18.00% [-18.68, -17.32] limit +3  control -0.71  better
+windows-2025 nodeFast memory linkrow heap (1212 MB) PR  -0.78% [-0.78, -0.77] limit +1  control +0.00  better
+windows-2025 nodeFast memory linkrow rss (1376 MB) reported PR  -1.32% [-1.99, -0.65] limit +3  control -0.23  better
+windows-2025 nodeFast memory accents heap (722 MB) PR  -0.78% [-0.78, -0.78] limit +1  control -0.00  better
+windows-2025 nodeFast memory accents rss (870 MB) reported PR  +0.36% [-0.02, +0.74] limit +3  control -0.03  passed
+windows-2025 page parse seq (58.8 ms)        PR  -1.90% [-2.30, -1.51] limit +2  control +0.02  better
+windows-2025 page read seq (2.9 ms)          PR  +1.83% [+1.27, +2.39] limit +2  control -0.22  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '1/288', 'same': '2/288', 'fix': '2/288'}
+windows-2025 page parse logs (26.9 ms)       PR  -1.89% [-2.36, -1.41] limit +2  control -0.27  better
+windows-2025 page read logs (6.9 ms)         PR  +9.94% [+7.82, +12.06] limit +2  control -0.25  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 page parse marks (33.3 ms)      PR  +1.92% [-1.48, +5.31] limit +2  control +0.27  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 page read marks (3.2 ms)        PR +55.51% [+51.51, +59.51] limit +2  control +0.19  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '216/288'}
+windows-2025 page parse wide (64.1 ms)       PR  -2.50% [-3.37, -1.63] limit +2  control -0.45  better
+windows-2025 page read wide (7.7 ms)         PR +44.30% [+42.40, +46.20] limit +2  control -0.17  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '73/288'}
+windows-2025 page parse tui (21.6 ms)        PR  -0.21% [-0.61, +0.19] limit +2  control -0.04  passed
+windows-2025 page read tui (1.0 ms)          PR +19.66% [+15.82, +23.51] limit +2  control -0.04  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 page parse linkrow (71.2 ms)    PR  +4.02% [-2.95, +11.00] limit +2  control -0.25  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 page read linkrow (14.2 ms)     PR +31.11% [+21.89, +40.33] limit +2  control +0.02  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 page resize logs (13.2 ms)      PR  -3.10% [-4.04, -2.16] limit +2  control -0.26  better
+windows-2025 page open (7.9 ms)              PR -14.13% [-14.84, -13.42] limit +2  control -0.04  better
+windows-2025 page memory idle heap (16 MB)   PR  -2.72% [-2.72, -2.72] limit +1  control +0.00  better
+windows-2025 page memory idle rss (28 MB) reported PR  -2.79% [-3.50, -2.09] limit +3  control +0.69  better
+windows-2025 page memory seq heap (73 MB)    PR -13.73% [-13.74, -13.72] limit +1  control -0.00  better
+windows-2025 page memory seq rss (126 MB) reported PR -13.59% [-15.96, -11.23] limit +3  control +0.51  better
+windows-2025 page memory logs heap (258 MB)  PR  -0.17% [-0.17, -0.17] limit +1  control -0.00  passed
+windows-2025 page memory logs rss (317 MB) reported PR  -0.09% [-0.36, +0.18] limit +3  control +0.02  passed
+windows-2025 page memory marks heap (218 MB) PR  +0.18% [+0.18, +0.19] limit +1  control +0.00  passed
+windows-2025 page memory marks rss (321 MB) reported PR  -0.68% [-2.22, +0.85] limit +3  control -0.17  passed
+windows-2025 page memory read heap (258 MB)  PR  -0.14% [-0.15, -0.14] limit +1  control -0.00  passed
+windows-2025 page memory read rss (318 MB) reported PR  -0.25% [-0.48, -0.01] limit +3  control -0.12  passed
+windows-2025 page memory linkrow heap (406 MB) PR  -0.36% [-0.36, -0.36] limit +1  control -0.00  passed
+windows-2025 page memory linkrow rss (495 MB) reported PR  -0.74% [-1.10, -0.38] limit +3  control -0.18  better
+windows-2025 page memory accents heap (474 MB) PR  -0.13% [-0.13, -0.13] limit +1  control -0.00  passed
+windows-2025 page memory accents rss (556 MB) reported PR  +2.01% [+1.81, +2.22] limit +3  control +0.24  WORSE
+{'NO ANSWER, control too noisy': 8, 'NOT SHOWN': 8, 'WORSE': 20, 'better': 46, 'passed': 20}
+=> windows-2025: NOT PASSED

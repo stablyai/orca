@@ -1,0 +1,29 @@
+COMPLETE
+flood, GPU: highest while it runs (223 MB): median difference {'same': -1.5, 'fix': -1.0} limit +10 MB, each {'same': [-1, 0, -2, 1, -7, -1, -2, -3], 'fix': [-3, 0, -2, 3, -10, 0, 1, -4]} passed
+flood, GPU: 10 s after (223 MB): median difference {'same': -1.5, 'fix': -1.5} limit +10 MB, each {'same': [-1, 1, -3, 0, -8, -1, -2, -3], 'fix': [-3, 0, -3, 0, -10, 0, 1, -4]} passed
+flood, GPU: 390 s after (222 MB): median difference {'same': -1.5, 'fix': -1.0} limit +10 MB, each {'same': [0, 1, -2, 1, -66, -1, -2, -3], 'fix': [-2, 0, -2, 1, -11, 0, 1, -4]} passed
+flood, GPU: live (151 MB)                    PR  +0.25 MB [-0.72, +1.22] limit +5  control -0.38  passed
+flood, GPU: terminal process, 390 s after (26 MB) PR  +0.00 MB [+0.00, +0.00] limit +5  control +0.00  passed
+flood, GPU: terminal process, live (26 MB)   PR  +0.00 MB [+0.00, +0.00] limit +5  control +0.00  passed
+flood, GPU: time of 1,000,000 lines (4806 ms) PR  +0.05% [-2.34, +2.43] limit +5  control +0.67  passed
+flood, GPU: reported: window processor time (8.7 s) PR  +0.02% [-3.11, +3.16] limit +5  control +0.23  passed
+flood, GPU: reported: rest of the app (13.1 s) PR  -1.52% [-4.39, +1.35] limit +5  control +1.62  passed
+flood, no GPU: highest while it runs (395 MB): median difference {'same': 1.5, 'fix': -97.5} limit +25 MB, each {'same': [10, 3, 7, 0, 208, -248, -249, -9], 'fix': [250, -166, -236, 236, 228, -29, -255, -250]} passed
+flood, no GPU: 10 s after (272 MB): median difference {'same': 4.0, 'fix': -17.0} limit +25 MB, each {'same': [10, 298, -299, 1, -95, -239, 60, 7], 'fix': [-64, -5, -231, -66, 220, -29, 59, 73]} passed
+flood, no GPU: 390 s after (202 MB): median difference {'same': 4.0, 'fix': 6.0} limit +10 MB, each {'same': [9, 6, 1, -38, -94, 101, 16, 2], 'fix': [-63, 5, 67, -64, -94, 7, 56, 18]} passed
+flood, no GPU: live (158 MB)                 PR  +0.12 MB [-3.46, +3.71] limit +5  control +0.38  passed
+flood, no GPU: terminal process, 390 s after (26 MB) PR  +0.00 MB [+0.00, +0.00] limit +5  control +0.00  passed
+flood, no GPU: terminal process, live (26 MB) PR  +0.00 MB [+0.00, +0.00] limit +5  control +0.00  passed
+flood, no GPU: time of 1,000,000 lines (2458 ms) PR  -1.27% [-4.00, +1.46] limit +5  control -0.51  passed
+flood, no GPU: reported: window processor time (17.0 s) PR  +1.56% [-9.51, +12.62] limit +5  control +2.26  NO ANSWER, control too noisy
+flood, no GPU: reported: rest of the app (17.7 s) PR  -1.28% [-5.46, +2.89] limit +5  control -1.05  passed
+normal use, GPU: highest while it runs (202 MB): median difference {'same': -1.0, 'fix': 0.0} limit +10 MB, each {'same': [2, -3, -4, -1, -3, 6, 4, -1], 'fix': [3, -4, -1, 5, 0, 6, 0, -2]} passed
+normal use, GPU: in use (197 MB): median difference {'same': 0.5, 'fix': 0.5} limit +10 MB, each {'same': [2, 0, -3, 1, -3, 5, 4, 0], 'fix': [2, -3, -3, 4, 0, 5, 1, -1]} passed
+normal use, GPU: 390 s after (200 MB): median difference {'same': 1.0, 'fix': 0.0} limit +10 MB, each {'same': [2, -4, -2, 6, -6, 6, 5, 0], 'fix': [0, -4, 1, 9, 0, 4, 0, -2]} passed
+normal use, GPU: live (161 MB)               PR  -0.38 MB [-1.63, +0.88] limit +5  control +0.25  passed
+normal use, GPU: terminal process, 390 s after (26 MB) PR  +2.00 MB [-2.73, +6.73] limit +5  control +0.00  NOT SHOWN
+normal use, GPU: terminal process, live (26 MB) PR  +2.00 MB [-2.73, +6.73] limit +5  control +0.00  NOT SHOWN
+normal use, GPU: reported: window processor time (60.6 s) PR  -1.08% [-2.28, +0.11] limit +5  control -0.83  passed
+normal use, GPU: reported: rest of the app (69.6 s) PR  -0.24% [-2.14, +1.65] limit +5  control -0.95  passed
+{'NOT SHOWN': 2, 'passed': 18}
+=> window: NOT PASSED

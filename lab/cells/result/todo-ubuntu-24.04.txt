@@ -1,0 +1,192 @@
+[
+ [
+  "bun",
+  "snapshot logs",
+  "NOT SHOWN"
+ ],
+ [
+  "bun",
+  "parse marks",
+  "WORSE"
+ ],
+ [
+  "bun",
+  "snapshot marks",
+  "NOT SHOWN"
+ ],
+ [
+  "bun",
+  "parse wide",
+  "WORSE"
+ ],
+ [
+  "bun",
+  "resize logs",
+  "NOT SHOWN"
+ ],
+ [
+  "bun",
+  "open",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "bun",
+  "memory marks",
+  "WORSE"
+ ],
+ [
+  "bun",
+  "memory accents",
+  "WORSE"
+ ],
+ [
+  "node",
+  "snapshot seq",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "parse marks",
+  "NOT SHOWN"
+ ],
+ [
+  "node",
+  "snapshot marks",
+  "WORSE"
+ ],
+ [
+  "node",
+  "restore marks",
+  "WORSE"
+ ],
+ [
+  "node",
+  "parse wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "snapshot wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "restore wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "parse tui",
+  "NOT SHOWN"
+ ],
+ [
+  "node",
+  "snapshot linkrow",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "resize logs",
+  "NOT SHOWN"
+ ],
+ [
+  "nodeFast",
+  "snapshot seq",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "parse marks",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "snapshot marks",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "parse wide",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "snapshot wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "nodeFast",
+  "restore wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "nodeFast",
+  "parse tui",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "nodeFast",
+  "parse linkrow",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "snapshot linkrow",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "nodeFast",
+  "resize logs",
+  "NOT SHOWN"
+ ],
+ [
+  "page",
+  "read seq",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read logs",
+  "WORSE"
+ ],
+ [
+  "page",
+  "parse marks",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read marks",
+  "WORSE"
+ ],
+ [
+  "page",
+  "parse wide",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "page",
+  "read tui",
+  "WORSE"
+ ],
+ [
+  "page",
+  "parse linkrow",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read linkrow",
+  "WORSE"
+ ],
+ [
+  "page",
+  "resize logs",
+  "NO ANSWER, control too noisy"
+ ]
+]

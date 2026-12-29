@@ -1,0 +1,197 @@
+[
+ [
+  "bun",
+  "parse marks",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "bun",
+  "snapshot marks",
+  "WORSE"
+ ],
+ [
+  "bun",
+  "restore marks",
+  "WORSE"
+ ],
+ [
+  "bun",
+  "restore linkrow",
+  "WORSE"
+ ],
+ [
+  "bun",
+  "resize logs",
+  "NOT SHOWN"
+ ],
+ [
+  "bun",
+  "open",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "bun",
+  "memory marks",
+  "WORSE"
+ ],
+ [
+  "bun",
+  "memory accents",
+  "WORSE"
+ ],
+ [
+  "node",
+  "snapshot seq",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "snapshot logs",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "parse marks",
+  "WORSE"
+ ],
+ [
+  "node",
+  "snapshot marks",
+  "WORSE"
+ ],
+ [
+  "node",
+  "parse wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "snapshot wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "restore wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "parse tui",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "snapshot tui",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "snapshot linkrow",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "node",
+  "restore linkrow",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "nodeFast",
+  "parse marks",
+  "NOT SHOWN"
+ ],
+ [
+  "nodeFast",
+  "snapshot marks",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "parse wide",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "snapshot wide",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "nodeFast",
+  "parse tui",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "nodeFast",
+  "snapshot tui",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "nodeFast",
+  "restore tui",
+  "NO ANSWER, control too noisy"
+ ],
+ [
+  "nodeFast",
+  "parse linkrow",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "snapshot linkrow",
+  "WORSE"
+ ],
+ [
+  "nodeFast",
+  "resize logs",
+  "WORSE"
+ ],
+ [
+  "page",
+  "parse seq",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read seq",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read logs",
+  "WORSE"
+ ],
+ [
+  "page",
+  "parse marks",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read marks",
+  "WORSE"
+ ],
+ [
+  "page",
+  "parse wide",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read wide",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read tui",
+  "WORSE"
+ ],
+ [
+  "page",
+  "parse linkrow",
+  "WORSE"
+ ],
+ [
+  "page",
+  "read linkrow",
+  "WORSE"
+ ]
+]
