@@ -19,6 +19,7 @@ import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
+import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 
 const botChatSearchRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -65,13 +66,16 @@ export function usePhoneBotChatTree({
   client,
   botId,
   showing,
-  reads
+  reads = 0,
+  watch
 }: {
   client: RpcClient | null
   botId: string
   showing: boolean
   /** The route's read count: each botsChanged, reconnect or foreground read reads this too. */
-  reads: number
+  reads?: number
+  /** Pages without a route-wide read counter can follow the bot directly. */
+  watch?: (client: RpcClient, botId: string, read: () => Promise<void>) => () => void
 }): PhoneBotChatTree {
   // `tree: undefined` until the host answers; null when its first read failed.
   const [read, setRead] = useState<{
@@ -114,28 +118,36 @@ export function usePhoneBotChatTree({
           ? { ...shown, failed: true }
           : { botId, tree: null, client, reads, attempt, failed: true }
       )
-    void botChatTreeRead
-      .request(client, { botId })
-      .then((reply) => {
+    const refresh = async () => {
+      try {
+        const reply = await botChatTreeRead.request(client, { botId })
         const answer = readHostMethodReply(reply, botChatTreeRead.interpret)
         if (!current) {
           return
         }
         if (answer.kind === 'answered') {
-          setRead({ botId, tree: answer.value, client, reads, attempt, failed: false })
+          const next = { botId, tree: answer.value, client, reads, attempt, failed: false }
+          setRead((shown) =>
+            shown.client === client && areStructurallyEqual(shown, next) ? shown : next
+          )
         } else {
           settleFailed()
         }
-      })
-      .catch(() => {
+      } catch {
         if (current) {
           settleFailed()
         }
-      })
+      }
+    }
+    const stop = watch?.(client, botId, refresh)
+    if (!watch) {
+      void refresh()
+    }
     return () => {
       current = false
+      stop?.()
     }
-  }, [client, botId, showing, reads, attempt])
+  }, [client, botId, showing, reads, attempt, watch])
 
   const tree = read.botId === botId ? read.tree : undefined
   const byChat = pages.botId === botId ? pages.byChat : null

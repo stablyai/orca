@@ -6,6 +6,7 @@ import {
 } from '../../../shared/agent-status/presentation/agent-turn-unread'
 import type { RuntimeEvents } from '../../runtime/events/runtime-events-contract'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentBackgroundWait } from '#shared/agent-status/lifecycle/agent-background-wait'
 import { getAutomationRunLastRunAt } from '../../../shared/automations/history/automation-run'
 import { getToneForAutomationRunStatus } from '../../../shared/automation-last-run'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -14,15 +15,16 @@ import { automationRunDot } from '../../../shared/bots/work/bot-activity-model'
 import type { BotChatFacts } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 
 export function chatLive(
-  row: AgentStatusIpcPayload | undefined
+  row: AgentStatusIpcPayload | undefined,
+  fallback: 'idle' | 'replying' = 'idle'
 ): Pick<BotChatFacts, 'live' | 'waitsOnBackground'> {
   if (row?.state === 'blocked' || row?.state === 'waiting') {
     return { live: 'needs-you' }
   }
   if (row?.state !== 'working') {
-    return { live: 'idle' }
+    return { live: fallback }
   }
-  return row.workingMode === 'monitoring'
+  return agentBackgroundWait(row)
     ? { live: 'replying', waitsOnBackground: true }
     : { live: 'replying' }
 }
@@ -57,17 +59,13 @@ export function terminalRunChats(
       return []
     }
     const running = automationRunDot(run.status) === 'working'
-    const pane = chatLive(run.terminalPaneKey ? rowByPaneKey.get(run.terminalPaneKey) : undefined)
+    const pane = running && run.terminalPaneKey ? rowByPaneKey.get(run.terminalPaneKey) : undefined
     return [
       {
         chatId: terminalRunChatId(run.id),
         title: automation.name,
         origin: 'automation',
-        ...(!running
-          ? { live: 'idle' as const }
-          : pane.live === 'idle'
-            ? { live: 'replying' as const }
-            : pane),
+        ...chatLive(pane, running ? 'replying' : 'idle'),
         lastActiveAt: getAutomationRunLastRunAt(run),
         unread: false,
         closed: false,
