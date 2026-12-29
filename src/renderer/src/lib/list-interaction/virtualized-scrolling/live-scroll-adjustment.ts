@@ -72,8 +72,9 @@ export function readerScrollOffset(instance: ScrollVirtualizer): number {
 
 /** Whether a resize of this row moves everything the reader sees, and nothing scrolled for it yet. */
 export function isRowAboveReader(item: VirtualItem, instance: ScrollVirtualizer): boolean {
+  // The browser can round the offset down, so a row aligned to the top leaves a fraction of the one above.
   return (
-    item.end <= readerScrollOffset(instance) && unmeasuredInnerGrowth(instance)?.key !== item.key
+    item.end < readerScrollOffset(instance) + 1 && unmeasuredInnerGrowth(instance)?.key !== item.key
   )
 }
 

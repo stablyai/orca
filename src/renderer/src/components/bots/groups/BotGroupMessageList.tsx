@@ -279,6 +279,15 @@ export function BotGroupMessageList({
       if (index === -1) {
         return false
       }
+      // The restored position no longer holds the view, so its row counts like any other.
+      restoredAnchorKeyRef.current = null
+      const drawn = scrollRef.current?.querySelector<HTMLElement>(
+        `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
+      )
+      if (drawn) {
+        scrollMessageToTop(drawn)
+        return true
+      }
       leaveEnd()
       virtualizer.scrollToIndex(index, {
         align: 'start',
