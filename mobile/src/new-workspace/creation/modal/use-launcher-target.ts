@@ -67,8 +67,10 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY
   )
   // A project brought from another computer comes before the last pick here.
-  const shownFirst =
-    draftProject || project?.carried || (saved.noProject && takesNoProject ? NO_PROJECT_DRAFT : '')
+  // Only once loaded: the draft may name a project of its own.
+  const lastPick =
+    saved.status === 'loaded' && saved.noProject && takesNoProject ? NO_PROJECT_DRAFT : ''
+  const shownFirst = draftProject || project?.carried || lastPick
   const group =
     pickedGroup === undefined && !folderLaunch ? readDraftGroup(shownFirst) : (pickedGroup ?? null)
   // Replacing all the text in a restored draft must not switch back to the underlying repo.
@@ -144,8 +146,10 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     ...saved,
     ...edits,
     // A moved draft may still name a project shared by several checkouts.
-    sendDraft: (withPrompt: boolean, withNote: boolean, source: ComposerSourceState | null) =>
-      saved.sendDraft(withPrompt, withNote, checkout ?? undefined, source)
+    sendDraft: (withPrompt: boolean, withNote: boolean, source: ComposerSourceState | null) => {
+      setNoProject(isNoProject(group) ? '1' : '')
+      return saved.sendDraft(withPrompt, withNote, checkout ?? undefined, source)
+    }
   }
   return {
     draft,
