@@ -5,20 +5,28 @@
 import type {
   BrowserPasswordGuestCapture,
   BrowserPasswordGuestFormGone,
+  BrowserPasswordGuestFormReturned,
   BrowserPasswordGuestSubmitted,
   BrowserPasswordSubmitSource
 } from '../../../shared/browser/passwords/browser-passwords-types'
+import { BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS } from '../../../shared/browser/passwords/browser-password-same-form'
 import { PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS } from './browser-password-guest-channels'
 import type { BrowserPasswordGuestPort } from './browser-password-guest-port'
 import {
   fieldRoleOf,
   formRootOf,
   inputFromEvent,
-  isRenderedElement,
   type BrowserPasswordFormRoot,
   type BrowserPasswordFormScanner,
   type ScannedPasswordForm
 } from './browser-password-form-scan'
+import {
+  hasMatchingVisiblePasswordForm,
+  isWatchedFormOffScreen,
+  matchesWatchedForm,
+  snapshotWatchedForm,
+  type WatchedFormSnapshot
+} from './browser-password-form-match'
 
 export type BrowserPasswordSubmitTracker = {
   onSubmit: (event: Event) => void
@@ -26,6 +34,8 @@ export type BrowserPasswordSubmitTracker = {
   onClick: (event: Event) => void
   /** Called after DOM mutations settle while a submitted form is being watched. */
   checkFormGone: () => void
+  /** Cancels any pending settle timer (e.g. when the page is hidden for bfcache/unload). */
+  reset: () => void
 }
 
 type SubmitTrackerContext = {
@@ -34,6 +44,8 @@ type SubmitTrackerContext = {
   captureOf: (form: ScannedPasswordForm) => BrowserPasswordGuestCapture
   /** Sends any pending `typed` first, so main sees captures in the order the user made them. */
   flushTyped: () => void
+  /** Discovers any newly attached shadow roots before a synchronous settle scan. */
+  prepareScan?: () => void
 }
 
 const SUBMIT_CONTROL_SELECTOR =
@@ -42,6 +54,21 @@ const SUBMIT_WORDS_PATTERN =
   /sign.?in|log.?in|login|continue|next|submit|sign.?up|register|create|save|update|change/i
 // Why: a click on a submit button also fires `submit`, and Enter fires the default button's click.
 const SAME_GESTURE_MS = 1000
+// Wait long enough for a same-page spinner to reject and re-render the form while leaving
+// headroom inside main's 6s window (even under 1s background tab timer throttling).
+const SAME_DOCUMENT_SUBMIT_SETTLE_MS = 3000
+const SAME_DOCUMENT_GONE_SETTLE_MS = 2500
+const SAME_DOCUMENT_MAX_SETTLE_MS = 4500
+// Keep watching passively (no timer) after provisional formGone so slow rejections retract the offer.
+const SAME_DOCUMENT_RETRACTION_MS = 10_000
+
+type WatchedSubmission = {
+  snapshot: WatchedFormSnapshot
+  submittedAt: number
+  goneAt: number | null
+  reportedGone: boolean
+  settleTimer: ReturnType<typeof setTimeout> | null
+}
 
 function submitControlText(control: Element): string {
   const value = control instanceof HTMLInputElement ? control.value : ''
@@ -67,15 +94,75 @@ function hasTypedValue(capture: BrowserPasswordGuestCapture): boolean {
   return capture.username !== null || capture.password !== null || capture.newPassword !== null
 }
 
+function hasSecretValue(capture: BrowserPasswordGuestCapture): boolean {
+  return capture.password !== null || capture.newPassword !== null
+}
+
 export function createBrowserPasswordSubmitTracker(
   context: SubmitTrackerContext
 ): BrowserPasswordSubmitTracker {
   let lastGesture: { signature: string; values: string; at: number } | null = null
-  let watched: {
-    root: BrowserPasswordFormRoot
-    signature: string
-    fields: HTMLInputElement[]
-  } | null = null
+  let watched: WatchedSubmission | null = null
+
+  const clearWatched = (): void => {
+    if (watched?.settleTimer !== null && watched?.settleTimer !== undefined) {
+      clearTimeout(watched.settleTimer)
+    }
+    watched = null
+  }
+
+  const reportFormReturned = (entry: WatchedSubmission): void => {
+    clearWatched()
+    lastGesture = null
+    const payload: BrowserPasswordGuestFormReturned = {
+      formSignature: entry.snapshot.summary.formSignature
+    }
+    context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.formReturned, payload)
+  }
+
+  const sendFormGone = (entry: WatchedSubmission): void => {
+    entry.reportedGone = true
+    const payload: BrowserPasswordGuestFormGone = {
+      formSignature: entry.snapshot.summary.formSignature
+    }
+    context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.formGone, payload)
+  }
+
+  const finishSettle = (): void => {
+    const current = watched
+    if (!current || current.reportedGone) {
+      return
+    }
+    current.settleTimer = null
+    context.prepareScan?.()
+    if (
+      !isWatchedFormOffScreen(current.snapshot) ||
+      hasMatchingVisiblePasswordForm(context.scanner, current.snapshot)
+    ) {
+      reportFormReturned(current)
+      return
+    }
+    sendFormGone(current)
+  }
+
+  const scheduleSettle = (entry: WatchedSubmission): void => {
+    if (entry.settleTimer !== null || entry.goneAt === null || entry.reportedGone) {
+      return
+    }
+    const targetAt = Math.min(
+      Math.max(
+        entry.submittedAt + SAME_DOCUMENT_SUBMIT_SETTLE_MS,
+        entry.goneAt + SAME_DOCUMENT_GONE_SETTLE_MS
+      ),
+      entry.submittedAt + SAME_DOCUMENT_MAX_SETTLE_MS
+    )
+    const delay = targetAt - performance.now()
+    if (delay <= 0) {
+      sendFormGone(entry)
+      return
+    }
+    entry.settleTimer = setTimeout(finishSettle, delay)
+  }
 
   const report = (form: ScannedPasswordForm, source: BrowserPasswordSubmitSource): void => {
     context.flushTyped()
@@ -84,7 +171,7 @@ export function createBrowserPasswordSubmitTracker(
       return
     }
     const values = JSON.stringify([capture.username, capture.password, capture.newPassword])
-    const now = Date.now()
+    const now = performance.now()
     if (
       lastGesture?.signature === form.signature &&
       lastGesture.values === values &&
@@ -92,16 +179,30 @@ export function createBrowserPasswordSubmitTracker(
     ) {
       return
     }
+    if (
+      watched?.reportedGone &&
+      hasSecretValue(capture) &&
+      now - watched.submittedAt < SAME_DOCUMENT_RETRACTION_MS &&
+      (matchesWatchedForm(context.scanner, form, watched.snapshot) ||
+        !isWatchedFormOffScreen(watched.snapshot) ||
+        hasMatchingVisiblePasswordForm(context.scanner, watched.snapshot))
+    ) {
+      // A fast retry or return of the previous form before the 500ms DOM check retracts its offer.
+      reportFormReturned(watched)
+    }
     lastGesture = { signature: form.signature, values, at: now }
     const payload: BrowserPasswordGuestSubmitted = { ...capture, source }
     context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, payload)
-    const { parsed } = form
+    if (!hasSecretValue(capture)) {
+      return
+    }
+    clearWatched()
     watched = {
-      root: form.root,
-      signature: form.signature,
-      fields: [parsed.username, parsed.password, parsed.newPassword, parsed.confirmPassword]
-        .filter((field) => field !== null)
-        .map((field) => field.element)
+      snapshot: snapshotWatchedForm(form, context.scanner.summaryOf(form)),
+      submittedAt: now,
+      goneAt: null,
+      reportedGone: false,
+      settleTimer: null
     }
   }
 
@@ -139,17 +240,41 @@ export function createBrowserPasswordSubmitTracker(
       if (!watched) {
         return
       }
-      const rootGone = watched.root instanceof HTMLFormElement && !watched.root.isConnected
-      const fieldsGone = watched.fields.every(
-        // Why not `disabled`: many forms disable their fields while the login request runs.
-        (field) => !field.isConnected || !isRenderedElement(field)
-      )
-      if (!rootGone && !fieldsGone) {
+      const elapsed = performance.now() - watched.submittedAt
+      if (watched.reportedGone) {
+        if (elapsed >= SAME_DOCUMENT_RETRACTION_MS) {
+          clearWatched()
+          return
+        }
+        if (
+          !isWatchedFormOffScreen(watched.snapshot) ||
+          hasMatchingVisiblePasswordForm(context.scanner, watched.snapshot)
+        ) {
+          reportFormReturned(watched)
+        }
         return
       }
-      const payload: BrowserPasswordGuestFormGone = { formSignature: watched.signature }
-      watched = null
-      context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.formGone, payload)
+      if (watched.settleTimer === null && elapsed >= BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS) {
+        clearWatched()
+        return
+      }
+      if (!isWatchedFormOffScreen(watched.snapshot)) {
+        if (watched.goneAt !== null) {
+          reportFormReturned(watched)
+        }
+        return
+      }
+      if (hasMatchingVisiblePasswordForm(context.scanner, watched.snapshot)) {
+        reportFormReturned(watched)
+        return
+      }
+      if (watched.goneAt === null) {
+        watched.goneAt = performance.now()
+      }
+      scheduleSettle(watched)
+    },
+    reset() {
+      clearWatched()
     }
   }
 }

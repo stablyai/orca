@@ -3,7 +3,7 @@ import type { Repo } from './repo-types'
 
 declare const hostScopedRepoKeyBrand: unique symbol
 
-// Why: for new code only; existing raw-id stores stay as they are (D7).
+// Why: for new code only; existing raw-id stores stay as they are.
 export type HostScopedRepoKey = string & { readonly [hostScopedRepoKeyBrand]: true }
 
 /** A repo write's target: the row's own identity fields, so its host can't be dropped or guessed. */

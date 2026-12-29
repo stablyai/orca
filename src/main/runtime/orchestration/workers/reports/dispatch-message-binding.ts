@@ -33,6 +33,6 @@ export function workerReportSettings(
   if (type !== 'worker_done' || !senderDispatchId) {
     return undefined
   }
-  const json = db.getWorkerDispatch(senderDispatchId)?.start_options
+  const json = db.workerDispatches.getWorkerDispatch(senderDispatchId)?.start_options
   return json ? workerSettings(workerStartOptions(json)) : undefined
 }

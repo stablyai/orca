@@ -8,6 +8,7 @@ import { shownStructuredAgentSessionAsyncQuestions } from '../../../../../../src
 import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import {
+  programReportedApproval,
   resolveNativeChatInteractivePromptCard,
   type ChatApproval
 } from '../../../../../../src/shared/native-chat/input/native-chat-interactive-prompt'
@@ -74,17 +75,27 @@ export function useMobileNativeChatPrompts(args: {
   const interactivePrompt = status?.interactivePrompt
   const toolName = status?.toolName
   const agent = status?.agentType
+  const reportedApproval = programReportedApproval(status)
   const card = useMemo(
     () =>
       resolveNativeChatInteractivePromptCard({
         interactivePrompt,
         toolName,
         agent,
+        reportedApproval,
         messages,
         transcriptAsk,
         transcriptSettled: !transcriptLoading
       }),
-    [interactivePrompt, toolName, agent, messages, transcriptLoading, transcriptAsk]
+    [
+      interactivePrompt,
+      toolName,
+      agent,
+      reportedApproval,
+      messages,
+      transcriptLoading,
+      transcriptAsk
+    ]
   )
   const structuredAsk = useMobileStructuredAsyncQuestion({
     structured,
@@ -107,10 +118,12 @@ export function useMobileNativeChatPrompts(args: {
   }
   // An approval needs no resolved chat; an ask waits for one.
   const shown = enabled || card?.kind === 'approval' ? card : null
+  const ask = shown?.kind === 'question' ? shown.prompt : null
   return {
     structuredAnswer: null,
     permission: shown?.kind === 'approval' ? shown.approval : null,
-    ask: shown?.kind === 'question' ? shown.prompt : null,
-    waitStartedAt: nativeChatPromptWaitStartedAt(shown, status)
+    ask,
+    // Async questions follow their transcript occurrence, even when a relay restamps the wait.
+    waitStartedAt: ask?.replyAsMessage ? null : nativeChatPromptWaitStartedAt(shown, status)
   }
 }

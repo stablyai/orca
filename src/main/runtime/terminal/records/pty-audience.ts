@@ -5,10 +5,10 @@ import {
   isPersonWorkspaceKey,
   parsePersonWorkspaceKey,
   type PersonWorkspaceRef
-} from '../../../../shared/workspace/identity/person-workspace-key'
-import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+} from '#shared/workspace/identity/person-workspace-key'
+import { structuredAgentSessionIdOfTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { teammateOfPty } from './runtime-terminal-state-records'
 

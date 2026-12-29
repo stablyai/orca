@@ -1,4 +1,4 @@
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
 import { getBrowserExtensionDnrStore } from '../declarative-net-request/session/browser-extension-dnr-store'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
 import type { BrowserExtensionLoadKind } from './browser-extension-runtime-lifecycle'

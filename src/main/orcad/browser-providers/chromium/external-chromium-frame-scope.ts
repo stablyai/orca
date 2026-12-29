@@ -1,4 +1,15 @@
+import { BrowserError } from '../../../browser/browser-error'
+import type { ExternalChromiumIntercepts } from './external-chromium-intercepts'
+import {
+  externalChromiumCommandArguments,
+  normalizeExternalChromiumCommandResult
+} from './external-chromium-command-arguments'
 import { resolvePassthroughFrameScopeEffect } from '../../../browser/agent-browser/observation/agent-browser-snapshot-dom-fallback'
+import {
+  agentBrowserOfflineChange,
+  type AgentBrowserOfflineState,
+  unconfirmedOfflineWrite
+} from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import type { ExternalChromiumBrowserSession } from './external-chromium-browser-session'
 import {
   updateHeldButtonsFromPassthroughExec,
@@ -85,18 +96,55 @@ export async function runExternalChromiumCommandTrackingFrame(
   heldButtons: ExternalChromiumHeldButtonsState,
   agentPageId: string,
   method: string,
-  command: string[]
+  params: Record<string, unknown>,
+  intercepts: ExternalChromiumIntercepts,
+  offlineMode: AgentBrowserOfflineState,
+  recordOfflineChange: (offline: AgentBrowserOfflineState) => void
 ): Promise<unknown> {
+  const command = externalChromiumCommandArguments(method, params, offlineMode)
+  if (!command) {
+    throw new BrowserError(
+      'browser_command_unavailable',
+      `${method} is not supported by this browser provider.`
+    )
+  }
   const isExec = method === 'browserExec'
+  // The URL guard can time out before dispatch, and snapshot masking can time out after the reply.
+  let awaitingReply = false
+  let firstCurrentStep = 0
   try {
-    const result = await session.run(command, { cliArgv: isExec })
+    const result = await session.run(command, {
+      cliArgv: isExec,
+      onDispatch: () => {
+        awaitingReply = true
+      },
+      onFreshLaunch: (step) => {
+        // A fresh helper loses earlier writes in the same batch. A browser-only relaunch retains them.
+        firstCurrentStep = step
+      }
+    })
+    awaitingReply = false
+    // A snapshot masking probe can launch a new helper and reset emulation.
+    const offline = await agentBrowserOfflineChange(command, result, firstCurrentStep)
+    if (offline !== undefined) {
+      recordOfflineChange(offline)
+    }
+    if (isExec || method === 'browserInterceptDisable') {
+      await intercepts.record(command, result, firstCurrentStep)
+    }
     if (isExec) {
       updateExternalChromiumChildFrameScope(scopedPages, agentPageId, command, result)
       updateHeldButtonsFromPassthroughExec(heldButtons, command, result)
       return await maskExternalChromiumExecSnapshotResult(session, method, command, result)
     }
-    return result
+    return normalizeExternalChromiumCommandResult(method, params, result)
   } catch (error) {
+    if (awaitingReply && (isExec || method === 'browserInterceptDisable')) {
+      await intercepts.onFailure(command, error)
+    }
+    if (awaitingReply && (await unconfirmedOfflineWrite(command, error))) {
+      recordOfflineChange('unknown')
+    }
     if (isExec) {
       updateExternalChromiumChildFrameScope(scopedPages, agentPageId, command, undefined, true)
     }

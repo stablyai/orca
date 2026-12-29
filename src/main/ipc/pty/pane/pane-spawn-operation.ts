@@ -1,5 +1,5 @@
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { Store } from '../../../persistence/loading-store/store'
 import { ptyBindingIsRefused } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
@@ -19,7 +19,7 @@ export type AbsentPaneBinding = { ptyId: string; incarnationIds: readonly string
 export type PaneSpawnOperation = {
   mustExist: boolean
   absentOwner?: AbsentPaneBinding
-  /** The dead binding the fresh bind swaps out in one write (layout-owner build). */
+  /** The dead binding the fresh bind swaps out in one write. */
   replacedOwner?: ReplacedPaneOwner
   acquisition?: {
     key: string

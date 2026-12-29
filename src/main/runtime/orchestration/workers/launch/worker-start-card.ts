@@ -1,5 +1,5 @@
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
-import { loadedBotGroups } from '../../../../bots/bot-group-runtime-registry'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
+import { loadedBotGroups } from '../../../../bots/groups/bot-group-runtime-registry'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type {
   AgentJournalAgentHandoffItem,
@@ -14,8 +14,8 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../addressing/orchestration-caller-identity'
-import { botWorkHostOf } from '../../../../bots/bot-work-runtime'
-import { prepareBotWorkerStart } from '../../../../bots/bot-work-start'
+import { botWorkHostOf } from '../../../../bots/work/bot-work-runtime'
+import { prepareBotWorkerStart } from '../../../../bots/work/bot-work-start'
 
 export type AgentCreationCard = AgentJournalAgentStartItem | AgentJournalAgentHandoffItem
 
@@ -57,7 +57,7 @@ export function startedAgentSender(
   agent: AgentType | null,
   dispatchId?: string
 ): AgentMessageSender {
-  const sender = runtime.orchestrationSenderNames.sender(address, dispatchId)
+  const sender = runtime.parts.mail.orchestrationSenderNames.sender(address, dispatchId)
   return sender.agent || !agent ? sender : { ...sender, agent }
 }
 
@@ -106,9 +106,10 @@ export async function prepareWorkerStartCard(
   const publish = prepareAgentCreationCard(sessionId)
   const botWork = prepareBotWorkerStart(
     {
-      bots: runtime.bots,
-      botWork: runtime.botWork,
-      hostOf: (dispatchId) => botWorkHostOf(runtime.getOrchestrationDb(), dispatchId)
+      bots: runtime.parts.bots.records,
+      botWork: runtime.parts.bots.botWork,
+      hostOf: (dispatchId) =>
+        botWorkHostOf(runtime.parts.orchestration.getOrchestrationDb(), dispatchId)
     },
     callerSession
   )

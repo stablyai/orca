@@ -2,7 +2,7 @@ import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { isRestoredClientHostedBrowserPlacement } from './client-hosted-browser-page-persistence'
 
 /** Retained pages match paired device and client identity across generations. Restored pages match paired device.

@@ -13,7 +13,7 @@ import {
   JOURNAL_FIND_TEXTS_PAGE,
   type JournalFindRow,
   type JournalSqlFindReads
-} from '../agent-session-journal/journal-find-reads'
+} from '../agent-session-journal/find/journal-find-reads'
 import {
   findCounts,
   findRowKey,
@@ -38,7 +38,7 @@ async function countRows(
   signal?.throwIfAborted()
   const rows = opened.rows
   const start = firstOnly ? firstFrom(rows, anchor) : 0
-  const variants = foldSearchVariants === true
+  const variants = foldSearchVariants ?? false
   const folded = findFoldedText(query, variants)
   if (!folded || folded.includes(NATIVE_CHAT_FIND_SEGMENT_BREAK)) {
     return { counts: firstOnly ? [] : rows.map(() => 0), complete: true }

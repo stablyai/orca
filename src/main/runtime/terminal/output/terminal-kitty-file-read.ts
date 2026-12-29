@@ -7,13 +7,13 @@ import {
   toLinuxPath,
   toWindowsWslPath,
   toWindowsWslUncPath
-} from '../../../../shared/file-access/wsl-paths'
-import { readNodeFileHandleWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+} from '#shared/file-access/wsl-paths'
+import { readNodeFileHandleWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import {
   TERMINAL_KITTY_FILE_MAX_BYTES,
   type TerminalKittyFileRequest,
   type TerminalKittyFileResult
-} from '../../../../shared/terminal/images/terminal-kitty-file'
+} from '#shared/terminal/images/terminal-kitty-file'
 import { kittyTemporaryRoots } from './terminal-kitty-temporary-roots'
 
 export async function readTerminalKittyFile(

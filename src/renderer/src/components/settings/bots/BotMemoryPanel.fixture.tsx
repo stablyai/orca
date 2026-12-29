@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { BotMemoryHistoryView } from '../../../../../shared/bots/bot-memory-history'
+import type { BotMemoryHistoryView } from '../../../../../shared/bots/soul-memory/bot-memory-history'
 import { BotMemoryPanel } from './BotMemoryPanel'
 
 const MEMORY = [
@@ -66,6 +66,14 @@ const ROWS: BotMemoryHistoryView[] = [
     by: { kind: 'bot', sessionId: 's1' },
     chat: 'Release prep',
     change: { added: [], removed: [line('- 2026-10-20 Cut releases on Fridays')] },
+    undoable: true
+  },
+  {
+    id: 'r7',
+    at: at(1, 13, 20),
+    by: { kind: 'owner', via: 'cli' },
+    chat: null,
+    change: { added: [], removed: [line('- 2026-10-18 Standup is at 9:30')] },
     undoable: true
   },
   {

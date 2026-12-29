@@ -1,6 +1,6 @@
-import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { StructuredAgentSessionHostDeps } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
 export type WorkspacePathResolvers = Pick<

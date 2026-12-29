@@ -116,11 +116,15 @@ function rekeyWorkspaceLineageRecord(
 ): PersistedState['workspaceLineageByChildKey'] {
   const next: PersistedState['workspaceLineageByChildKey'] = {}
   for (const [oldKey, lineage] of Object.entries(record)) {
-    const newChildKey = rekeyWorkspaceKey(oldRepoId, newRepoId, oldKey as WorkspaceKey)
-    const newParentKey = rekeyWorkspaceKey(oldRepoId, newRepoId, lineage.parentWorkspaceKey)
-    if (newChildKey === oldKey && newParentKey === lineage.parentWorkspaceKey) {
+    // Membership, not key change: a move keeps the repo id, so keys can stay identical.
+    if (
+      !ownerKeyBelongsToRepo(oldKey, oldRepoId) &&
+      !ownerKeyBelongsToRepo(lineage.parentWorkspaceKey, oldRepoId)
+    ) {
       continue
     }
+    const newChildKey = rekeyWorkspaceKey(oldRepoId, newRepoId, oldKey as WorkspaceKey)
+    const newParentKey = rekeyWorkspaceKey(oldRepoId, newRepoId, lineage.parentWorkspaceKey)
     next[newChildKey] = {
       ...structuredClone(lineage),
       childWorkspaceKey: newChildKey,

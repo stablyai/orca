@@ -22,6 +22,7 @@ import type { Components } from 'react-markdown'
 import { useTranslate } from '@/i18n/use-translate'
 import { MarkdownTableOfContentsPanel } from '../../markdown/navigation/MarkdownTableOfContentsPanel'
 import { MarkdownPreviewBody } from '../render-tree/MarkdownPreviewBody'
+import { useMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
 import { MarkdownPreviewReviewToolbar } from '../review/MarkdownPreviewReviewToolbar'
 import { MarkdownPreviewSearchBar } from '../search/MarkdownPreviewSearchBar'
 import type { MarkdownPreviewFoundation } from './use-markdown-preview-foundation'
@@ -110,6 +111,11 @@ export function MarkdownPreviewSurface({
 
   const displayedContent =
     documentState.status === 'ready' ? documentState.content : renderedContent
+  useMarkdownCodeCssHighlights(
+    bodyElement,
+    bodyElement?.parentElement ?? foundation.rootRef.current,
+    displayedContent
+  )
   const frontMatter = useMemo(() => extractFrontMatter(displayedContent), [displayedContent])
   const frontMatterInner = useMemo(() => markdownFrontMatterInner(frontMatter), [frontMatter])
 
@@ -143,7 +149,8 @@ export function MarkdownPreviewSurface({
           overflowAnchor: largePreview ? 'none' : undefined
         }}
         // Why: blocks get annotation controls exactly when review tools show and a comment owner exists.
-        className={`markdown-preview h-full min-h-0 overflow-auto scrollbar-editor ${isDark ? 'markdown-dark' : 'markdown-light'}${canShowReviewTools && foundation.commentOwner ? ' has-markdown-review-rail' : ''}`}
+        // A zero translation reduces KaTeX hit testing without forcing a compositor layer.
+        className={`markdown-preview h-full min-h-0 overflow-auto scrollbar-editor has-[.katex]:translate-0 ${isDark ? 'markdown-dark' : 'markdown-light'}${canShowReviewTools && foundation.commentOwner ? ' has-markdown-review-rail' : ''}`}
       >
         {isSearchOpen ? (
           <MarkdownPreviewSearchBar
@@ -220,6 +227,7 @@ export function MarkdownPreviewSurface({
                   activeMatchIndex={foundation.activeMatchIndex}
                   searchInstance={foundation.searchInstanceRef.current}
                   scrollCacheKey={scrollCacheKey}
+                  scrollMarks={foundation.scrollMarks}
                   activeAnnotationBlockKey={foundation.activeAnnotationBlockKey}
                 />
               ) : documentState.status === 'error' ? (

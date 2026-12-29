@@ -8,12 +8,12 @@ import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadat
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutation-client'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { refreshWorktreeCopyStatus } from '../../source-control/branches/workspace-branch-switch-status'
-import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
-import type { TreeNode } from '../tree/file-explorer-types'
+import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import {
   appendIgnorePatterns,
   findIgnoreGitRoot,

@@ -1,22 +1,24 @@
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import type { PairedConnectorReturn } from './connector-return-host'
 import { signedInOrcaAccount } from './signed-in-orca-account'
 import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
 import {
-  CONNECTOR_CONNECT_SOURCES,
+  CONNECTOR_TRIP_SOURCES,
   type ConnectorConnectSource
 } from '../../../shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
+import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
 
 /** `linked` carries what the trip linked; the account's state is refreshed before it shows. */
 export type ConnectorConnectView =
   | { status: 'idle' }
-  | { status: 'waiting' }
-  | { status: 'linked'; link: ConnectorConnectRedeem }
+  /** `allowUrl`: Microsoft's page where an admin allows Orca, for a person it stops. */
+  | { status: 'waiting'; allowUrl?: string }
+  | { status: 'linked'; link: ConnectorLinkedAccount }
   | { status: 'failed'; error: string }
 
 export const IDLE: ConnectorConnectView = { status: 'idle' }
@@ -27,11 +29,15 @@ type Trip = {
   latest: number
   owner: string | null
   resume: string | null
+  /** Teams: the start's place among the questions about Teams. */
+  question?: number
+  /** Where a client-returned trip begun here comes back. */
+  paired?: PairedConnectorReturn
   redemption?: {
     request: number
     generation: number
     token: string
-    result: Promise<BotSlackResult<ConnectorConnectRedeem>>
+    result: Promise<BotSlackResult<ConnectorLinkedAccount>>
   }
 }
 
@@ -67,9 +73,9 @@ export function trackConnectorRedemption(
   trip: Trip,
   request: number,
   token: string,
-  result: Promise<BotSlackResult<ConnectorConnectRedeem>>,
+  result: Promise<BotSlackResult<ConnectorLinkedAccount>>,
   generation = request
-): Promise<BotSlackResult<ConnectorConnectRedeem>> {
+): Promise<BotSlackResult<ConnectorLinkedAccount>> {
   const settled = result.finally(() => {
     if (trip.redemption?.request === request) {
       trip.redemption = undefined
@@ -83,8 +89,8 @@ export async function followConnectorRedemption(
   trip: Trip,
   active: NonNullable<Trip['redemption']>,
   token: string,
-  retry: (generation: number) => Promise<BotSlackResult<ConnectorConnectRedeem>> | null
-): Promise<BotSlackResult<ConnectorConnectRedeem>> {
+  retry: (generation: number) => Promise<BotSlackResult<ConnectorLinkedAccount>> | null
+): Promise<BotSlackResult<ConnectorLinkedAccount>> {
   const redeemed = await active.result
   const next = trip.redemption
   const sameTrip =
@@ -110,12 +116,14 @@ export function subscribeToConnectorTrips(listener: () => void): () => void {
 
 export function useConnectorConnect(
   hostId: ExecutionHostId,
-  source: ConnectorConnectSource
+  source: ConnectorConnectSource,
+  /** Reads only a trip this surface started (see `owner` in Trip): another's is idle here. */
+  owner?: string
 ): ConnectorConnectView {
-  return useSyncExternalStore(
-    subscribeToConnectorTrips,
-    () => readConnectorTrip(hostId, source)?.view ?? IDLE
-  )
+  return useSyncExternalStore(subscribeToConnectorTrips, () => {
+    const trip = readConnectorTrip(hostId, source)
+    return trip && (owner === undefined || trip.owner === owner) ? trip.view : IDLE
+  })
 }
 
 let watching = false
@@ -135,7 +143,7 @@ function watchSignedInAccount(): void {
       return
     }
     shownAccount = account
-    for (const source of CONNECTOR_CONNECT_SOURCES) {
+    for (const source of CONNECTOR_TRIP_SOURCES) {
       const trip = trips.get(tripKey(LOCAL_EXECUTION_HOST_ID, source))
       if (trip) {
         trip.latest++

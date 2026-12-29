@@ -13,7 +13,8 @@ import {
   WorkItemByOwnerRepo,
   WorkItemDetails,
   WorkItemsCount,
-  WorkItemsList
+  WorkItemsList,
+  WorkItemsListBatch
 } from '../../../../../../shared/rpc-contract/github/github-repo-work-item-params'
 
 export const GITHUB_REPO_WORK_ITEM_METHODS = [
@@ -21,6 +22,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.repoSlug',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoIdentityRead,
     handler: async (params, { runtime }) =>
       runtime.getRepoSlug(params.repo, { wakeWslDistro: params.wakeWslDistro })
@@ -29,6 +31,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.repoUpstream',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoIdentityRead,
     handler: async (params, { runtime }) =>
       runtime.getRepoUpstream(params.repo, { wakeWslDistro: params.wakeWslDistro })
@@ -37,6 +40,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.repoIssueSource',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitHubRepoIssueSource,
     handler: async (params, { runtime }) =>
       runtime.getRepoIssueSource(
@@ -48,6 +52,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.rateLimit',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RateLimit,
     handler: async (params, { runtime }) => runtime.getGitHubRateLimit(params)
   }),
@@ -55,6 +60,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.listWorkItems',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkItemsList,
     handler: async (params, { runtime }) =>
       runtime.listRepoWorkItems(
@@ -67,9 +73,26 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
       )
   }),
   defineMethod({
+    name: 'github.listWorkItemsBatch',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: WorkItemsListBatch,
+    handler: async (params, { runtime }) =>
+      runtime.listRepoWorkItemsBatch(
+        params.repo,
+        params.queries,
+        params.limit,
+        params.page,
+        params.noCache,
+        { wakeWslDistro: params.wakeWslDistro }
+      )
+  }),
+  defineMethod({
     name: 'github.listIssues',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: IssuesList,
     handler: async (params, { runtime }) => runtime.listRepoIssues(params.repo, params.limit)
   }),
@@ -77,6 +100,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.countWorkItems',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkItemsCount,
     handler: async (params, { runtime }) =>
       runtime.countRepoWorkItems(params.repo, params.query, {
@@ -87,6 +111,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.listLabels',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoLabelsParams,
     handler: async (params, { runtime }) =>
       runtime.listRepoLabels(
@@ -100,6 +125,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.listAssignableUsers',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoWithGitHubAccountExpectation,
     handler: async (params, { runtime }) =>
       params.expectedGhAccount !== undefined
@@ -113,6 +139,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.workItem',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkItem,
     handler: async (params, { runtime }) =>
       runtime.getRepoWorkItem(params.repo, params.number, params.type)
@@ -121,6 +148,8 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.workItemByOwnerRepo',
     permission: 'workspace',
     share: 'not-shared',
+    // Lets the mobile Smart picker resolve a pasted github.com URL for a different repo.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkItemByOwnerRepo,
     handler: async (params, { runtime }) =>
       runtime.getRepoWorkItemByOwnerRepo(
@@ -132,13 +161,18 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
         },
         params.number,
         params.type,
-        { preview: params.preview === true }
+        {
+          preview: params.preview === true,
+          speculative: params.speculative === true,
+          omitMergeSettings: params.omitMergeSettings === true
+        }
       )
   }),
   defineMethod({
     name: 'github.workItemDetails',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkItemDetails,
     handler: async (params, { runtime }) => {
       if (params.expectedGhAccount !== undefined) {

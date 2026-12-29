@@ -3,10 +3,24 @@ import { useAppStore } from '@/store'
 import * as keyedRecordTransitions from '@/store/record-transitions/keyed-record-transitions'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { makeUnifiedTab } from '../../tabs/tab-group.test-fixture'
 
 const FIXED_TIME = 1_700_000_000_000
+
+function makeTerminalTab(id: string, worktreeId: string, sortOrder: number): TerminalTab {
+  return {
+    id,
+    ptyId: null,
+    worktreeId,
+    title: id,
+    customTitle: null,
+    color: null,
+    sortOrder,
+    createdAt: FIXED_TIME
+  }
+}
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -55,34 +69,233 @@ it('bounds orphaned sleeping-pane status rows across N and 10N while keeping pla
   const atN = measureRetained(600)
   const at10N = measureRetained(6_000)
 
-  expect(atN.size).toBeLessThanOrEqual(500)
-  expect(at10N.size).toBeLessThanOrEqual(500)
+  expect(atN.size).toBe(501)
+  expect(at10N.size).toBe(501)
   expect(atN.hasPlaced).toBe(true)
   expect(at10N.hasPlaced).toBe(true)
 })
 
-it('retires launch config after an earlier update in the same batch', () => {
-  const paneKey = 'tab-batched-retire:leaf-0'
-  const launchConfig = { agentArgs: '', agentEnv: {} }
-
-  useAppStore.getState().registerAgentLaunchConfig(paneKey, launchConfig, { agentType: 'claude' })
-  useAppStore.getState().transactAgentStatuses((tx) => {
-    tx.apply({
-      paneKey,
-      payload: { state: 'working', prompt: 'start', agentType: 'claude' },
-      timing: { updatedAt: FIXED_TIME },
-      metadata: { launchConfig }
+it('keeps unfinished open terminals (with and without layouts) over 500 while capping finished rows oldest-first', () => {
+  const terminalTabs: TerminalTab[] = []
+  const layouts: ReturnType<typeof useAppStore.getState>['terminalLayoutsByTabId'] = {}
+  const unfinishedKeys: string[] = []
+  for (let i = 0; i < 600; i++) {
+    const tabId = `tab-term-${i}`
+    const leafId = `leaf-${i}`
+    terminalTabs.push(makeTerminalTab(tabId, 'wt-bg', i))
+    if (i % 2 === 0) {
+      layouts[tabId] = {
+        root: { type: 'leaf', leafId },
+        activeLeafId: leafId,
+        expandedLeafId: null
+      }
+    }
+    unfinishedKeys.push(`${tabId}:${leafId}`)
+  }
+  const chatTabs = Array.from({ length: 600 }, (_, i) =>
+    makeUnifiedTab({
+      id: `tab-chat-${i}`,
+      entityId: `conv-${i}`,
+      groupId: 'g-bg',
+      worktreeId: 'wt-bg',
+      contentType: 'agent-session',
+      agentSessionAgent: 'claude'
     })
-    tx.apply({
-      paneKey,
-      payload: { state: 'working', prompt: 'retired', agentType: 'claude' },
-      timing: { updatedAt: FIXED_TIME + 1 },
-      metadata: { launchConfig: null }
-    })
+  )
+  useAppStore.setState({
+    tabsByWorktree: { 'wt-bg': terminalTabs },
+    terminalLayoutsByTabId: layouts,
+    unifiedTabsByWorktree: { 'wt-bg': chatTabs }
   })
 
-  expect(useAppStore.getState().agentStatusByPaneKey.get(paneKey)?.launchAttested).toBe(false)
-  expect(useAppStore.getState().agentLaunchConfigByPaneKey[paneKey]).toBeUndefined()
+  const store = useAppStore.getState()
+  for (let i = 0; i < 600; i++) {
+    const mode = i % 4
+    const state =
+      mode === 0 ? 'working' : mode === 1 ? 'waiting' : mode === 2 ? 'blocked' : 'working'
+    const updatedAt = mode === 1 ? FIXED_TIME - 31 * 60_000 : FIXED_TIME + i
+    store.setAgentStatus(
+      unfinishedKeys[i],
+      { state, prompt: state, ...(mode === 3 ? { restoredUnconfirmed: true } : {}) },
+      undefined,
+      { updatedAt },
+      { worktreeId: 'wt-bg' }
+    )
+  }
+  const chatKeys: string[] = []
+  for (let i = 0; i < 600; i++) {
+    const key = chatPaneKey(`conv-${i}`)
+    chatKeys.push(key)
+    store.setAgentStatus(
+      key,
+      { state: 'done', prompt: 'done' },
+      undefined,
+      { updatedAt: FIXED_TIME + 1_000 + i },
+      { worktreeId: 'wt-bg' },
+      { structuredHostOwned: true }
+    )
+  }
+
+  const statuses = useAppStore.getState().agentStatusByPaneKey
+  expect(statuses.size).toBe(1_100)
+  for (const key of unfinishedKeys) {
+    expect(statuses.has(key)).toBe(true)
+  }
+  for (let i = 0; i < 100; i++) {
+    expect(statuses.has(chatKeys[i])).toBe(false)
+  }
+  for (let i = 100; i < 600; i++) {
+    expect(statuses.has(chatKeys[i])).toBe(true)
+  }
+
+  // 601 unfinished open, 600 lose their place, the last one reports: at most 500 forgettable rows stay.
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  const displacedTabs: TerminalTab[] = []
+  const displacedLayouts: ReturnType<typeof useAppStore.getState>['terminalLayoutsByTabId'] = {}
+  const displacedKeys: string[] = []
+  for (let i = 0; i < 601; i++) {
+    const tabId = `tab-lost-${i}`
+    const leafId = `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`
+    displacedTabs.push(makeTerminalTab(tabId, 'wt-bg', i))
+    if (i % 2 === 0) {
+      displacedLayouts[tabId] = {
+        root: { type: 'leaf', leafId },
+        activeLeafId: leafId,
+        expandedLeafId: null
+      }
+    }
+    displacedKeys.push(`${tabId}:${leafId}`)
+  }
+  useAppStore.setState({
+    tabsByWorktree: { 'wt-bg': displacedTabs },
+    terminalLayoutsByTabId: displacedLayouts
+  })
+  const resetStore = useAppStore.getState()
+  for (let i = 0; i < 601; i++) {
+    resetStore.setAgentStatus(
+      displacedKeys[i],
+      { state: 'working', prompt: 'working' },
+      undefined,
+      { updatedAt: FIXED_TIME + i },
+      { worktreeId: 'wt-bg' }
+    )
+  }
+  expect(useAppStore.getState().agentStatusByPaneKey.size).toBe(601)
+
+  const keptTab = displacedTabs[600]
+  const keptKey = displacedKeys[600]
+  useAppStore.setState({
+    tabsByWorktree: { 'wt-bg': [keptTab] },
+    terminalLayoutsByTabId: { [keptTab.id]: displacedLayouts[keptTab.id] }
+  })
+  useAppStore
+    .getState()
+    .setAgentStatus(
+      keptKey,
+      { state: 'working', prompt: 'still-working' },
+      undefined,
+      { updatedAt: FIXED_TIME + 601 },
+      { worktreeId: 'wt-bg' }
+    )
+
+  const trimmed = useAppStore.getState().agentStatusByPaneKey
+  expect(trimmed.has(keptKey)).toBe(true)
+  expect(trimmed.size).toBe(501)
+})
+
+it('forgets dead panes then oldest finished rows across terminals and chats, keeping floating and active workspaces last', () => {
+  const floatingTab = makeTerminalTab('tab-float', FLOATING_TERMINAL_WORKTREE_ID, 0)
+  const activeTab = makeTerminalTab('tab-active', 'wt-active', 0)
+  const splitTab = makeTerminalTab('tab-split', 'wt-bg', 0)
+  const bgTermTab = makeTerminalTab('tab-bg-term', 'wt-bg', 1)
+  const chatTabs = Array.from({ length: 498 }, (_, i) =>
+    makeUnifiedTab({
+      id: `tab-c-${i}`,
+      entityId: `c-${i}`,
+      groupId: 'g-bg',
+      worktreeId: 'wt-bg',
+      contentType: 'agent-session',
+      agentSessionAgent: 'claude'
+    })
+  )
+  useAppStore.setState({
+    activeWorktreeId: 'wt-active',
+    tabsByWorktree: {
+      [FLOATING_TERMINAL_WORKTREE_ID]: [floatingTab],
+      'wt-active': [activeTab],
+      'wt-bg': [splitTab, bgTermTab]
+    },
+    terminalLayoutsByTabId: {
+      'tab-split': {
+        root: { type: 'leaf', leafId: 'leaf-live' },
+        activeLeafId: 'leaf-live',
+        expandedLeafId: null
+      }
+    },
+    unifiedTabsByWorktree: { 'wt-bg': chatTabs }
+  })
+
+  const store = useAppStore.getState()
+  const now = FIXED_TIME + 60 * 60_000
+  const floatingKey = 'tab-float:leaf-0'
+  const activeKey = 'tab-active:leaf-0'
+  const deadSplitKey = 'tab-split:leaf-closed'
+  const oldTerminalKey = 'tab-bg-term:leaf-0'
+  // Floating & active are oldest, dead split is newest, old terminal is >30m old yet newer than chat 0.
+  store.setAgentStatus(
+    floatingKey,
+    { state: 'done', prompt: 'float' },
+    undefined,
+    { updatedAt: FIXED_TIME },
+    { worktreeId: FLOATING_TERMINAL_WORKTREE_ID }
+  )
+  store.setAgentStatus(
+    activeKey,
+    { state: 'done', prompt: 'active' },
+    undefined,
+    { updatedAt: FIXED_TIME + 1 },
+    { worktreeId: 'wt-active' }
+  )
+  store.setAgentStatus(
+    chatPaneKey('c-0'),
+    { state: 'done', prompt: 'oldest-chat' },
+    undefined,
+    { updatedAt: FIXED_TIME + 2 },
+    { worktreeId: 'wt-bg' },
+    { structuredHostOwned: true }
+  )
+  store.setAgentStatus(
+    oldTerminalKey,
+    { state: 'done', prompt: 'old-term' },
+    undefined,
+    { updatedAt: FIXED_TIME + 10 },
+    { worktreeId: 'wt-bg' }
+  )
+  store.setAgentStatus(
+    deadSplitKey,
+    { state: 'working', prompt: 'closed-leaf' },
+    undefined,
+    { updatedAt: now },
+    { worktreeId: 'wt-bg' }
+  )
+  for (let i = 1; i < 498; i++) {
+    store.setAgentStatus(
+      chatPaneKey(`c-${i}`),
+      { state: 'done', prompt: 'chat' },
+      undefined,
+      { updatedAt: now + i },
+      { worktreeId: 'wt-bg' },
+      { structuredHostOwned: true }
+    )
+  }
+
+  const statuses = useAppStore.getState().agentStatusByPaneKey
+  expect(statuses.size).toBe(500)
+  expect(statuses.has(deadSplitKey)).toBe(false)
+  expect(statuses.has(chatPaneKey('c-0'))).toBe(false)
+  expect(statuses.has(oldTerminalKey)).toBe(true)
+  expect(statuses.has(floatingKey)).toBe(true)
+  expect(statuses.has(activeKey)).toBe(true)
 })
 
 // Guards #53209 perf-scan: evicting a sleeping orphan during a resumable status update
@@ -158,377 +371,4 @@ it('materializes sleepingAgentSessionsByPaneKey once per eviction frame across R
 
   expect(measureMaterializations(750)).toBe(1)
   expect(measureMaterializations(7_500)).toBe(1)
-})
-
-function makeChatTab(id: string, entityId: string, worktreeId: string): Tab {
-  return {
-    id,
-    entityId,
-    groupId: `group-${worktreeId}`,
-    worktreeId,
-    contentType: 'agent-session',
-    label: id,
-    customLabel: null,
-    color: null,
-    sortOrder: 0,
-    createdAt: FIXED_TIME,
-    agentSessionAgent: 'claude'
-  }
-}
-
-it('bounds open background done chat tabs across N and 10N while preserving active workspace and active agents', () => {
-  const measureChatRetention = (chatCount: number) => {
-    useAppStore.setState(useAppStore.getInitialState(), true)
-    const activeWt = 'wt-active'
-    const activeDoneTab = makeChatTab('tab-active-done', 'session-active-done', activeWt)
-    const activeDoneKey = chatPaneKey(activeDoneTab.entityId)
-    const bgWorkingTab = makeChatTab('tab-bg-working', 'session-bg-working', 'wt-bg-working')
-    const bgWorkingKey = chatPaneKey(bgWorkingTab.entityId)
-    const bgWaitingTab = makeChatTab('tab-bg-waiting', 'session-bg-waiting', 'wt-bg-waiting')
-    const bgWaitingKey = chatPaneKey(bgWaitingTab.entityId)
-
-    const unifiedTabsByWorktree: Record<string, Tab[]> = {
-      [activeWt]: [activeDoneTab],
-      'wt-bg-working': [bgWorkingTab],
-      'wt-bg-waiting': [bgWaitingTab]
-    }
-    for (let i = 0; i < chatCount; i++) {
-      const wt = `wt-bg-${i}`
-      unifiedTabsByWorktree[wt] = [makeChatTab(`tab-bg-${i}`, `session-bg-${i}`, wt)]
-    }
-
-    useAppStore.setState({
-      activeWorktreeId: activeWt,
-      unifiedTabsByWorktree
-    })
-
-    const store = useAppStore.getState()
-    store.setAgentStatus(
-      activeDoneKey,
-      { state: 'done', prompt: 'done', agentType: 'claude' },
-      undefined,
-      { updatedAt: FIXED_TIME },
-      { tabId: activeDoneTab.id, worktreeId: activeWt },
-      { structuredHostOwned: true }
-    )
-    store.setAgentStatus(
-      bgWorkingKey,
-      { state: 'working', prompt: 'working', agentType: 'claude' },
-      undefined,
-      { updatedAt: FIXED_TIME },
-      { tabId: bgWorkingTab.id, worktreeId: 'wt-bg-working' },
-      { structuredHostOwned: true }
-    )
-    store.setAgentStatus(
-      bgWaitingKey,
-      { state: 'waiting', prompt: 'waiting', agentType: 'claude' },
-      undefined,
-      { updatedAt: FIXED_TIME },
-      { tabId: bgWaitingTab.id, worktreeId: 'wt-bg-waiting' },
-      { structuredHostOwned: true }
-    )
-
-    for (let i = 0; i < chatCount; i++) {
-      const key = chatPaneKey(`session-bg-${i}`)
-      useAppStore
-        .getState()
-        .setAgentStatus(
-          key,
-          { state: 'done', prompt: 'done', agentType: 'claude' },
-          undefined,
-          { updatedAt: FIXED_TIME + i + 1 },
-          { tabId: `tab-bg-${i}`, worktreeId: `wt-bg-${i}` },
-          { structuredHostOwned: true }
-        )
-    }
-
-    const statuses = useAppStore.getState().agentStatusByPaneKey
-    return {
-      size: statuses.size,
-      hasActiveDone: statuses.has(activeDoneKey),
-      hasBgWorking: statuses.has(bgWorkingKey),
-      hasBgWaiting: statuses.has(bgWaitingKey),
-      hasOldestBg: statuses.has(chatPaneKey('session-bg-0')),
-      hasNewestBg: statuses.has(chatPaneKey(`session-bg-${chatCount - 1}`))
-    }
-  }
-
-  const atN = measureChatRetention(600)
-  const at10N = measureChatRetention(2_500)
-
-  expect(atN.size).toBeLessThanOrEqual(500)
-  expect(at10N.size).toBeLessThanOrEqual(500)
-  expect(atN.hasActiveDone).toBe(true)
-  expect(at10N.hasActiveDone).toBe(true)
-  expect(atN.hasBgWorking).toBe(true)
-  expect(at10N.hasBgWorking).toBe(true)
-  expect(atN.hasBgWaiting).toBe(true)
-  expect(at10N.hasBgWaiting).toBe(true)
-  expect(atN.hasOldestBg).toBe(false)
-  expect(at10N.hasOldestBg).toBe(false)
-  expect(atN.hasNewestBg).toBe(true)
-  expect(at10N.hasNewestBg).toBe(true)
-
-  // Evicted background done chat stays absent until a new status update arrives, which restores it.
-  const evictedKey = chatPaneKey('session-bg-0')
-  expect(useAppStore.getState().agentStatusByPaneKey.has(evictedKey)).toBe(false)
-  useAppStore
-    .getState()
-    .setAgentStatus(
-      evictedKey,
-      { state: 'working', prompt: 'resumed', agentType: 'claude' },
-      undefined,
-      { updatedAt: FIXED_TIME + 100_000 },
-      { tabId: 'tab-bg-0', worktreeId: 'wt-bg-0' },
-      { structuredHostOwned: true }
-    )
-  expect(useAppStore.getState().agentStatusByPaneKey.get(evictedKey)?.state).toBe('working')
-})
-
-it('preserves placed sleeping panes and their resume records when live overflow has no orphans', () => {
-  useAppStore.setState(useAppStore.getInitialState(), true)
-  const placedTabId = 'tab-placed-sleep'
-  const placedLeafId = 'leaf-placed-sleep'
-  const placedKey = `${placedTabId}:${placedLeafId}`
-  const placedDoneTerminalTabId = 'tab-placed-done'
-  const placedDoneTerminalLeafId = 'leaf-placed-done'
-  const placedDoneTerminalKey = `${placedDoneTerminalTabId}:${placedDoneTerminalLeafId}`
-
-  const unifiedTabsByWorktree: Record<string, Tab[]> = {}
-  for (let i = 0; i < 510; i++) {
-    const wt = `wt-live-${i}`
-    unifiedTabsByWorktree[wt] = [makeChatTab(`tab-live-${i}`, `session-live-${i}`, wt)]
-  }
-
-  useAppStore.setState({
-    unifiedTabsByWorktree,
-    terminalLayoutsByTabId: {
-      [placedTabId]: {
-        root: { type: 'leaf', leafId: placedLeafId },
-        activeLeafId: placedLeafId,
-        expandedLeafId: null
-      },
-      [placedDoneTerminalTabId]: {
-        root: { type: 'leaf', leafId: placedDoneTerminalLeafId },
-        activeLeafId: placedDoneTerminalLeafId,
-        expandedLeafId: null
-      }
-    }
-  })
-
-  useAppStore
-    .getState()
-    .setAgentStatus(
-      placedKey,
-      { state: 'done', prompt: 'sleeping', paneSleep: { ptyId: 'pty-placed' } },
-      undefined,
-      { updatedAt: FIXED_TIME }
-    )
-  useAppStore
-    .getState()
-    .setAgentStatus(placedDoneTerminalKey, { state: 'done', prompt: 'done' }, undefined, {
-      updatedAt: FIXED_TIME + 1
-    })
-
-  const makeRecovery = (paneKey: string): SleepingAgentSessionRecord => ({
-    paneKey,
-    worktreeId: 'wt-sleep',
-    agent: 'claude',
-    providerSession: { key: 'session_id', id: '00000000-0000-4000-8000-000000000001' },
-    prompt: 'done',
-    state: 'done',
-    capturedAt: FIXED_TIME,
-    updatedAt: FIXED_TIME
-  })
-  useAppStore.setState({
-    sleepingAgentSessionsByPaneKey: {
-      [placedKey]: makeRecovery(placedKey),
-      [placedDoneTerminalKey]: makeRecovery(placedDoneTerminalKey)
-    }
-  })
-
-  // Overflow strictly with live chat tabs (no orphans)
-  for (let i = 0; i < 510; i++) {
-    useAppStore
-      .getState()
-      .setAgentStatus(
-        chatPaneKey(`session-live-${i}`),
-        { state: 'done', prompt: 'done', agentType: 'claude' },
-        undefined,
-        { updatedAt: FIXED_TIME + 10 + i },
-        { tabId: `tab-live-${i}`, worktreeId: `wt-live-${i}` },
-        { structuredHostOwned: true }
-      )
-  }
-
-  const after = useAppStore.getState()
-  expect(after.agentStatusByPaneKey.size).toBeLessThanOrEqual(500)
-  // Placed sleeping pane is never evicted and keeps its resume record.
-  expect(after.agentStatusByPaneKey.has(placedKey)).toBe(true)
-  expect(after.sleepingAgentSessionsByPaneKey[placedKey]).toBeDefined()
-  // Placed non-sleeping done pane may be evicted over capacity, but its resume record is preserved.
-  expect(after.agentStatusByPaneKey.has(placedDoneTerminalKey)).toBe(false)
-  expect(after.sleepingAgentSessionsByPaneKey[placedDoneTerminalKey]).toBeDefined()
-})
-
-it('evicts in tier order: dead -> fresh unprovable -> live-stale (incl. unconfirmed & expired) -> live-done -> active workspace fallback', () => {
-  vi.useFakeTimers()
-  try {
-    const baseTime = FIXED_TIME
-    const afterStale = baseTime + AGENT_STATUS_STALE_AFTER_MS + 10_000
-    vi.setSystemTime(baseTime)
-    useAppStore.setState(useAppStore.getInitialState(), true)
-    const activeWt = 'wt-active'
-    const activeDoneTab = makeChatTab('tab-active', 'session-active', activeWt)
-    const unconfirmedTab = makeChatTab('tab-unconfirmed', 'session-unconfirmed', 'wt-unconfirmed')
-    const expiringDoneTab = makeChatTab('tab-expiring-done', 'session-expiring-done', 'wt-expiring')
-    const freshDoneTab = makeChatTab('tab-fresh-done', 'session-fresh-done', 'wt-fresh-done')
-    const activeDoneKey = chatPaneKey(activeDoneTab.entityId)
-    const unconfirmedKey = chatPaneKey(unconfirmedTab.entityId)
-    const expiringDoneKey = chatPaneKey(expiringDoneTab.entityId)
-    const freshDoneKey = chatPaneKey(freshDoneTab.entityId)
-    const deadTerminalTabId = 'tab-dead-term'
-    const deadKey = `${deadTerminalTabId}:leaf-removed`
-    const unprovableKey = 'tab-unprovable:leaf-0'
-
-    const unifiedTabsByWorktree: Record<string, Tab[]> = {
-      [activeWt]: [activeDoneTab],
-      'wt-unconfirmed': [unconfirmedTab],
-      'wt-expiring': [expiringDoneTab],
-      'wt-fresh-done': [freshDoneTab]
-    }
-    const fillCount = 494
-    for (let i = 0; i < fillCount; i++) {
-      const wt = `wt-fill-${i}`
-      unifiedTabsByWorktree[wt] = [makeChatTab(`tab-fill-${i}`, `session-fill-${i}`, wt)]
-    }
-    for (let i = 0; i < 6; i++) {
-      const wt = `wt-ov-${i}`
-      unifiedTabsByWorktree[wt] = [makeChatTab(`tab-ov-${i}`, `session-ov-${i}`, wt)]
-    }
-
-    useAppStore.setState({
-      activeWorktreeId: activeWt,
-      unifiedTabsByWorktree,
-      terminalLayoutsByTabId: {
-        [deadTerminalTabId]: {
-          root: { type: 'leaf', leafId: 'leaf-existing' },
-          activeLeafId: 'leaf-existing',
-          expandedLeafId: null
-        }
-      }
-    })
-
-    const store = useAppStore.getState()
-
-    // Seed at baseTime so expiringDoneKey starts fresh in liveDone + candidateExpiries:
-    // 1. Active workspace done (oldest timestamp, protected until last fallback)
-    store.setAgentStatus(
-      activeDoneKey,
-      { state: 'done', prompt: 'done', agentType: 'claude' },
-      undefined,
-      { updatedAt: baseTime },
-      { tabId: activeDoneTab.id, worktreeId: activeWt },
-      { structuredHostOwned: true }
-    )
-    // 2. Non-host-owned live done that starts fresh at baseTime and expires via takeDue at afterStale
-    store.setAgentStatus(
-      expiringDoneKey,
-      { state: 'done', prompt: 'done', agentType: 'claude' },
-      undefined,
-      { updatedAt: baseTime + 2 },
-      { tabId: expiringDoneTab.id, worktreeId: 'wt-expiring' }
-    )
-    // 3. Restored unconfirmed live working row (expiresAt = -Infinity -> immediate liveStale)
-    store.setAgentStatus(
-      unconfirmedKey,
-      { state: 'working', prompt: 'restored', agentType: 'claude', restoredUnconfirmed: true },
-      undefined,
-      { updatedAt: baseTime + 1 },
-      { tabId: unconfirmedTab.id, worktreeId: 'wt-unconfirmed' }
-    )
-
-    // Advance wall clock past stale threshold so expiringDoneKey is due in candidateExpiries,
-    // while unprovableKey and freshDoneKey remain fresh.
-    vi.setSystemTime(afterStale)
-
-    // 4. Fresh host-owned background done
-    store.setAgentStatus(
-      freshDoneKey,
-      { state: 'done', prompt: 'done', agentType: 'claude' },
-      undefined,
-      { updatedAt: afterStale - 100 },
-      { tabId: freshDoneTab.id, worktreeId: 'wt-fresh-done' },
-      { structuredHostOwned: true }
-    )
-    // 5. Fresh unprovable orphan
-    store.setAgentStatus(unprovableKey, { state: 'working', prompt: 'orphan' }, undefined, {
-      updatedAt: afterStale - 50
-    })
-    // 6. Dead terminal leaf (tab layout exists without leaf-removed)
-    store.setAgentStatus(deadKey, { state: 'working', prompt: 'dead' }, undefined, {
-      updatedAt: afterStale - 10
-    })
-
-    // Fill remaining 494 slots with fresh host-owned working agents (un-evictable) to reach 500
-    for (let i = 0; i < fillCount; i++) {
-      useAppStore
-        .getState()
-        .setAgentStatus(
-          chatPaneKey(`session-fill-${i}`),
-          { state: 'working', prompt: 'working', agentType: 'claude' },
-          undefined,
-          { updatedAt: afterStale },
-          { tabId: `tab-fill-${i}`, worktreeId: `wt-fill-${i}` },
-          { structuredHostOwned: true }
-        )
-    }
-
-    expect(useAppStore.getState().agentStatusByPaneKey.size).toBe(500)
-
-    const pushLiveWorking = (i: number) => {
-      useAppStore
-        .getState()
-        .setAgentStatus(
-          chatPaneKey(`session-ov-${i}`),
-          { state: 'working', prompt: 'working', agentType: 'claude' },
-          undefined,
-          { updatedAt: afterStale + i + 1 },
-          { tabId: `tab-ov-${i}`, worktreeId: `wt-ov-${i}` },
-          { structuredHostOwned: true }
-        )
-    }
-
-    // Step 1: evicts dead terminal leaf first
-    pushLiveWorking(0)
-    expect(useAppStore.getState().agentStatusByPaneKey.has(deadKey)).toBe(false)
-    expect(useAppStore.getState().agentStatusByPaneKey.has(unprovableKey)).toBe(true)
-
-    // Step 2: evicts fresh unprovable orphan second
-    pushLiveWorking(1)
-    expect(useAppStore.getState().agentStatusByPaneKey.has(unprovableKey)).toBe(false)
-    expect(useAppStore.getState().agentStatusByPaneKey.has(unconfirmedKey)).toBe(true)
-
-    // Step 3: evicts oldest live-stale (restoredUnconfirmed, updatedAt = baseTime + 1)
-    pushLiveWorking(2)
-    expect(useAppStore.getState().agentStatusByPaneKey.has(unconfirmedKey)).toBe(false)
-    expect(useAppStore.getState().agentStatusByPaneKey.has(expiringDoneKey)).toBe(true)
-
-    // Step 4: evicts expired non-host-owned live-done promoted to live-stale via takeDue (updatedAt = baseTime + 2)
-    pushLiveWorking(3)
-    expect(useAppStore.getState().agentStatusByPaneKey.has(expiringDoneKey)).toBe(false)
-    expect(useAppStore.getState().agentStatusByPaneKey.has(freshDoneKey)).toBe(true)
-
-    // Step 5: evicts background fresh live-done before active workspace
-    pushLiveWorking(4)
-    expect(useAppStore.getState().agentStatusByPaneKey.has(freshDoneKey)).toBe(false)
-    expect(useAppStore.getState().agentStatusByPaneKey.has(activeDoneKey)).toBe(true)
-
-    // Step 6: active workspace fallback evicts activeDoneKey to keep size bounded at 500
-    pushLiveWorking(5)
-    expect(useAppStore.getState().agentStatusByPaneKey.has(activeDoneKey)).toBe(false)
-    expect(useAppStore.getState().agentStatusByPaneKey.size).toBe(500)
-  } finally {
-    vi.useRealTimers()
-  }
 })

@@ -1,11 +1,11 @@
-import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   OFFICIAL_MARKETPLACE_OWNER,
   isOfficialMarketplaceGitSource,
   isOfficialOrganizationGitSource,
   isReservedPluginIdentity,
   type PluginMarketplace
-} from '../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-marketplace'
 import type { PluginMarketplaceFetchResult } from './plugin-marketplace-fetch'
 import type {
   PluginMarketplaceCachedSnapshot,

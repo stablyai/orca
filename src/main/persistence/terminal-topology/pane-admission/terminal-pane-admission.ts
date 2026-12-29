@@ -1,8 +1,12 @@
 // Persist runtime pane membership before spawning through the same layout model used by client commands.
 
 import { randomUUID } from 'node:crypto'
+import { planSplitWithdrawal, type SplitRollback } from './pending-split-ratios'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
+import { setPaneRatios } from '#shared/workspace-layout/commands/workspace-layout-pane-commands'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { PaneStartGuard } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
 import { locatePane } from '../../../../shared/workspace-layout/commands/workspace-layout-command-steps'
 import type {
   CommandOf,
@@ -21,6 +25,7 @@ import {
 } from '../../../../shared/workspace-layout/workspace-layout-model'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { recordCleanCommittedSlice } from './committed-slice-projection'
+import { leafHeldByOtherTab } from '../pane-moves/terminal-leaf-move'
 import {
   followRemoteSessionAfterPaneClose,
   followRemoteSessionAfterPaneDetach
@@ -49,7 +54,7 @@ import {
 
 export type TerminalPaneAdmission =
   | (CommandOf<'createTerminalTab'> & { tabId: string; leafId: string })
-  | (CommandOf<'splitPane'> & { newLeafId: string })
+  | (CommandOf<'splitPane'> & { newLeafId: string; splitRollback?: SplitRollback })
 
 /** exists attaches without rewriting layout. */
 export type TerminalPaneAdmissionOutcome = 'admitted' | 'exists' | LayoutRefusalCode
@@ -71,20 +76,29 @@ export type PaneLayoutChange<T> = {
 export type LayoutLiveContext = Pick<
   LayoutContext,
   'isBindingLive' | 'retiresBinding' | 'visibility' | 'isStartConsumed' | 'leadChatOf'
->
+> &
+  PaneStartGuard
 
 function applyPaneMutation(
   hostId: WorkspaceSessionPartitionId,
   loaded: LoadedWorkspaceLayout,
   sliced: boolean,
   command: LayoutCommand,
-  write: (after: WorkspaceSessionState) => WorkspaceSessionState | null
+  write: (after: WorkspaceSessionState) => WorkspaceSessionState | null,
+  restoreRatios?: TerminalPaneLayoutNode
 ): PaneLayoutChange<LayoutApplyOutcome> {
   let committedModel: WorkspaceLayoutModel | null = null
-  const change = applyToSession(loaded, command, false, {}, (after, model) => {
-    committedModel = model
-    return write(after)
-  })
+  const change = applyToSession(
+    loaded,
+    command,
+    false,
+    {},
+    (after, model) => {
+      committedModel = model
+      return write(after)
+    },
+    restoreRatios
+  )
   if (sliced) {
     recordCleanCommittedSlice(
       change.session,
@@ -128,29 +142,45 @@ export function admitPaneToSession(
     return { value: held, session: null }
   }
   const change = applyPaneMutation(hostId, loaded, sliced, admission, write)
+  if (admission.type === 'splitPane' && admission.splitRollback && change.session) {
+    admission.splitRollback.before =
+      session.terminalLayoutsByTabId?.[admission.tabId]?.root ?? undefined
+    admission.splitRollback.admitted =
+      change.session.terminalLayoutsByTabId?.[admission.tabId]?.root ?? undefined
+  }
   return { ...change, value: change.value.ok ? 'admitted' : change.value.code }
 }
 
 export function withdrawPaneFromSession(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
-  pane: CommandOf<'closePane'>
+  pane: CommandOf<'closePane'> & { splitRollback?: SplitRollback }
 ): PaneLayoutChange<LayoutRefusalCode | null> {
-  if (
+  const restore = pane.splitRollback
+    ? planSplitWithdrawal(
+        pane.splitRollback,
+        pane.leafId,
+        session.terminalLayoutsByTabId?.[pane.tabId]?.root
+      )
+    : undefined
+  const withdraw = (): PaneLayoutChange<LayoutRefusalCode | null> => {
+    const { loaded, sliced, write } = loadPaneChange(hostId, session, {
+      workspace: pane.workspace,
+      tabIds: [pane.tabId],
+      leafIds: [pane.leafId]
+    })
+    const change = applyPaneMutation(hostId, loaded, sliced, pane, write, restore?.root)
+    return { ...change, value: change.value.ok ? null : change.value.code }
+  }
+  const change =
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
     shouldStartSlicedOracle(session)
-  ) {
-    return runWithSlicedOracle('sliced-pane-withdraw', `${pane.type}@${pane.workspace}`, () =>
-      withdrawPaneFromSession(hostId, session, pane)
-    )
+      ? runWithSlicedOracle('sliced-pane-withdraw', `${pane.type}@${pane.workspace}`, withdraw)
+      : withdraw()
+  if (change.session) {
+    restore?.commit()
   }
-  const { loaded, sliced, write } = loadPaneChange(hostId, session, {
-    workspace: pane.workspace,
-    tabIds: [pane.tabId],
-    leafIds: [pane.leafId]
-  })
-  const change = applyPaneMutation(hostId, loaded, sliced, pane, write)
-  return { ...change, value: change.value.ok ? null : change.value.code }
+  return change
 }
 
 /** Mint IDs in main and rewrite only changed records, preserving unnormalized untouched rows. */
@@ -173,7 +203,14 @@ export function applyCommandToSession(
   const context = views
     ? { ...nameBasedLoadContext(), ...heldLayoutLoadContext(views) }
     : nameBasedLoadContext()
-  const { loaded, sliced } = loadLayoutCommand(hostId, session, command, context)
+  const { loaded, sliced, stored } = loadLayoutCommand(hostId, session, command, context)
+  if (command.type === 'movePaneToTab') {
+    // The slice includes every workspace sharing the leaf, before duplicate IDs are repaired.
+    const source = stored.unifiedTabs?.[command.workspace]?.find((tab) => tab.id === command.tabId)
+    if (leafHeldByOtherTab(stored, source?.entityId ?? command.tabId, command.leafId)) {
+      return { value: { ok: false, code: 'pane_in_other_tab' }, session: null }
+    }
+  }
   const taken = takenIds(loaded.layout, command)
   if (taken) {
     return { value: taken, session: null }
@@ -192,6 +229,7 @@ export function applyCommandToSession(
     prunedElsewhere = pruned.pruned
     const next = followRemoteSessionAfterPaneDetach(
       command,
+      session,
       followRemoteSessionAfterPaneClose(command, session, pruned.session)
     )
     if (sliced && !pruned.pruned && next !== patched) {
@@ -226,7 +264,11 @@ function applyToSession(
   command: LayoutCommand,
   keepsViews: boolean,
   live: LayoutLiveContext,
-  write: (after: WorkspaceSessionState, model: WorkspaceLayoutModel) => WorkspaceSessionState | null
+  write: (
+    after: WorkspaceSessionState,
+    model: WorkspaceLayoutModel
+  ) => WorkspaceSessionState | null,
+  restoreRatios?: TerminalPaneLayoutNode
 ): PaneLayoutChange<LayoutApplyOutcome> {
   const closed = closedIds(loaded.layout, command)
   if (closed) {
@@ -243,6 +285,22 @@ function applyToSession(
     now: import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test' ? oracleNow : Date.now,
     droppedLeafReason: 'live-edit'
   })
+  if (
+    restoreRatios &&
+    command.type === 'closePane' &&
+    applied.ok &&
+    applied.model !== loaded.layout
+  ) {
+    const restored = setPaneRatios(applied.model, {
+      type: 'setPaneRatios',
+      workspace: command.workspace,
+      tabId: command.tabId,
+      root: restoreRatios
+    })
+    if (restored.ok) {
+      applied.model = restored.model
+    }
+  }
   // An unchanged model writes, publishes and reloads nothing; its effects (a live start) still run.
   const changed = applied.ok && applied.model !== loaded.layout
   return applied.ok

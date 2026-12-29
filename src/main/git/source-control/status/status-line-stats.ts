@@ -41,7 +41,7 @@ async function runNumstat(
     'diff.autoRefreshIndex=false',
     'diff',
     '-z',
-    ...(cached ? ['--cached'] : []),
+    ...(cached ? ['--cached', '--ignore-submodules=dirty'] : []),
     '--numstat',
     detectRenames ? '-M' : '--no-renames'
   ]

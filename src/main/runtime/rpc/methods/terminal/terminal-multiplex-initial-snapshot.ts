@@ -19,7 +19,7 @@ import {
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import {
   discardPendingMultiplexOutput,
-  replaySnapshotCoveredStatelessQueries
+  replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 
 export type MultiplexPublishedInitialState = {
@@ -32,7 +32,8 @@ export async function publishMultiplexInitialSnapshot(
   state: TerminalMultiplexConnection,
   request: MultiplexSubscribeRequest,
   stream: TerminalMultiplexStream,
-  incarnationId = state.runtime.getPtyExecutionHostMetadata(stream.ptyId).incarnationId
+  incarnationId = state.runtime.parts.launches.getPtyExecutionHostMetadata(stream.ptyId)
+    .incarnationId
 ): Promise<MultiplexPublishedInitialState | null> {
   const { runtime, emit } = state
   const { ptyId } = stream
@@ -43,16 +44,26 @@ export async function publishMultiplexInitialSnapshot(
   const firstRows = isMovedPaneHistorySessionId(ptyId)
     ? MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS
     : MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
-  let read = await runtime.readTerminal(request.terminal)
-  let serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId, undefined, firstRows)
+  let read = await runtime.parts.queries.readTerminal(request.terminal)
+  let serialized = await serializeBudgetedMobileSnapshot(
+    runtime.parts.screens,
+    ptyId,
+    undefined,
+    firstRows
+  )
   if (!isMultiplexStreamAttached(state, stream)) {
     return null
   }
   let initialOutputOverflowed = forcedInitialSnapshotTruncated
   if (stream.pendingOutputOverflowed) {
     discardPendingMultiplexOutput(stream)
-    read = await runtime.readTerminal(request.terminal)
-    serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId, undefined, firstRows)
+    read = await runtime.parts.queries.readTerminal(request.terminal)
+    serialized = await serializeBudgetedMobileSnapshot(
+      runtime.parts.screens,
+      ptyId,
+      undefined,
+      firstRows
+    )
     if (!isMultiplexStreamAttached(state, stream)) {
       return null
     }
@@ -61,21 +72,21 @@ export async function publishMultiplexInitialSnapshot(
       discardPendingMultiplexOutput(stream)
     }
   }
-  const size = runtime.getTerminalSize(ptyId)
-  const displayMode = runtime.getMobileDisplayMode(ptyId)
-  const layoutSeq = runtime.getLayout(ptyId)?.seq
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
+  const displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
+  const layoutSeq = runtime.parts.views.getLayout(ptyId)?.seq
   // Why: layout versions and output offsets are different sequence domains.
   const snapshotOutputSeq = serialized?.seq
   // Snapshot awaits may outlive the handle binding or the physical shell.
   if (
-    runtime.resolveLiveLeafForHandle(request.terminal)?.ptyId !== ptyId ||
-    runtime.getPtyExecutionHostMetadata(ptyId).incarnationId !== incarnationId
+    runtime.parts.records.resolveLiveLeafForHandle(request.terminal)?.ptyId !== ptyId ||
+    runtime.parts.launches.getPtyExecutionHostMetadata(ptyId).incarnationId !== incarnationId
   ) {
     throw new Error('terminal_handle_stale')
   }
-  let launchResult: ReturnType<typeof runtime.getTerminalLaunchResult>
+  let launchResult: ReturnType<typeof runtime.parts.launches.getTerminalLaunchResult>
   try {
-    launchResult = runtime.getTerminalLaunchResult(ptyId)
+    launchResult = runtime.parts.launches.getTerminalLaunchResult(ptyId)
   } catch (error) {
     console.warn('Terminal launch result unavailable', error)
   }
@@ -124,6 +135,7 @@ export async function publishMultiplexInitialSnapshot(
     alternateScreen: serialized?.alternateScreen,
     terminalOwner: serialized?.terminalOwner,
     lastTitle: serialized?.lastTitle,
+    mode2031Subscribed: !isMobile && runtime.parts.output.isMode2031Subscribed(ptyId),
     oscLinks: serialized?.oscLinks,
     pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
     // E2E: a forced-unavailable host retains nothing, so it has no tail to fall back on either.
@@ -137,7 +149,7 @@ export async function publishMultiplexInitialSnapshot(
   stream.lastResizeCols = serialized?.cols ?? size?.cols
   stream.buffering = false
   const pendingOutput = stream.pendingOutput.splice(0)
-  replaySnapshotCoveredStatelessQueries(
+  replaySnapshotCoveredQueries(
     state,
     stream,
     pendingOutput,

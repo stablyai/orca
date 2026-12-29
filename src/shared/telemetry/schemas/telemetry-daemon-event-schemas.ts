@@ -31,6 +31,7 @@ import {
   HELPER_AGE_BUCKETS,
   HELPER_ORIGIN_VALUES,
   ICLOUD_MANAGED_VALUES,
+  KERNEL_DENY_VALUES,
   REQUIREMENT_FAILURE_VALUES,
   SIGNATURE_CHECK_VALUES,
   TCC_ASKED_VALUES,
@@ -38,24 +39,19 @@ import {
   TCC_AUTH_VALUES,
   TCC_LOG_ACCESS_VALUES,
   TCC_SERVICE_VALUES,
-  VOLUME_TYPE_VALUES,
-  YES_NO_VALUES
+  VOLUME_TYPE_VALUES
 } from '../../terminal/daemon/daemon-tcc-denial-capture'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export {
   daemonStartFailedSchema,
-  runtimeRpcStartErrorClassSchema,
   runtimeRpcStartFailedSchema,
   remoteOutboundBudgetCloseSchema,
   mainThreadHangDetectedSchema,
   codexTrustGrantSchema,
   settingsChangedSchema,
   profileStateAuthoritySelectedSchema,
-  hookInstallAgentSchema,
-  agentHookInstallFailedSchema,
-  agentHookUnattributedSchema,
-  agentHookTransportBlockedSchema,
+  agentHookEventSchemas,
   type RuntimeRpcStartErrorClass,
   type HookInstallAgent
 } from './telemetry-daemon-runtime-event-schemas'
@@ -115,7 +111,7 @@ export const daemonPtyCwdDenialCaptureSchema = lazyZodSchema(() =>
       auth_reason: z.enum(TCC_AUTH_REASONS),
       service: z.enum(TCC_SERVICE_VALUES),
       requirement_failure: z.enum(REQUIREMENT_FAILURE_VALUES),
-      kernel_deny: z.enum(YES_NO_VALUES),
+      kernel_deny: z.enum(KERNEL_DENY_VALUES),
       live_signature: z.enum(SIGNATURE_CHECK_VALUES),
       disk_copy_signature: z.enum(SIGNATURE_CHECK_VALUES),
       helper_age_bucket: z.enum(HELPER_AGE_BUCKETS),
@@ -124,12 +120,29 @@ export const daemonPtyCwdDenialCaptureSchema = lazyZodSchema(() =>
       since_good_read_bucket: z.enum(ELAPSED_BUCKETS),
       since_resume_bucket: z.enum(ELAPSED_BUCKETS),
       since_unlock_bucket: z.enum(ELAPSED_BUCKETS),
-      since_user_active_bucket: z.enum(ELAPSED_BUCKETS),
       full_disk_access: z.enum(FULL_DISK_ACCESS_VALUES),
       fork_fallback: z.enum(FORK_FALLBACK_VALUES),
       folder_dataless: z.enum(FOLDER_FLAG_VALUES),
       folder_icloud: z.enum(ICLOUD_MANAGED_VALUES),
       volume_type: z.enum(VOLUME_TYPE_VALUES)
+    })
+    .strict()
+)
+
+// One start of the macOS terminal daemon. A fork leaves its permissions tied to the app, not to the launchd job.
+export const macDaemonStartSchema = lazyZodSchema(() =>
+  z
+    .object({
+      outcome: z.enum(['launchd', 'fork', 'handover_declined']),
+      // Why launchd was not used; absent for `launchd`.
+      reason: z.enum(FORK_FALLBACK_VALUES).optional(),
+      runtime: z.enum(['node', 'bun', 'node_after_bun']),
+      // Whether Node's checked copy was there before the start; absent when only Bun ran.
+      node_copy: z.enum(['ready', 'made', 'unfinished']).optional(),
+      // Absent when the previous start's version is unknown.
+      first_after_update: z.boolean().optional(),
+      duration_ms: z.number().int().nonnegative(),
+      sample_rate: z.literal(0.1).optional()
     })
     .strict()
 )
@@ -183,7 +196,7 @@ export const daemonLifecycleSchema = lazyZodSchema(() =>
   ])
 )
 
-export const daemonAuditEligibilityBaseSchema = lazyZodSchema(() =>
+const daemonAuditEligibilityBaseSchema = lazyZodSchema(() =>
   z.object({
     state: z.enum(DAEMON_AUDIT_STATE_VALUES),
     reason: z.enum(DAEMON_AUDIT_REASON_VALUES),

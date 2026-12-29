@@ -1,8 +1,11 @@
 import type { AgentSessionContinuationRequest } from '../../agent-session/conversation-context/agent-session-continuation'
 import type { AiVaultSession, AiVaultSessionPreviewMessage } from '../contracts/ai-vault-types'
-import { isAiVaultDatabaseSession } from '../contracts/ai-vault-session-handoff'
+import {
+  isAiVaultDatabaseSession,
+  isHostPreparedAiVaultHandoff
+} from '../contracts/ai-vault-session-handoff'
+import { aiVaultSessionLogFilePath } from '../session-display/ai-vault-session-log-resource'
 import { isCursorAcpSessionRow } from '../session-display/cursor-acp-session-path'
-import { isOrcaJournalSessionPath } from '../session-display/orca-journal-session-path'
 
 export function canContinueAiVaultSessionInNewSession(
   session: AiVaultSession,
@@ -12,18 +15,21 @@ export function canContinueAiVaultSessionInNewSession(
     targetWorktreeId &&
     // Only its chat holds the conversation, so the hand-off starts from that chat instead.
     !isCursorAcpSessionRow(session) &&
-    // A database row's host saves its conversation when Hand Off opens, even with no preview text.
-    (isAiVaultDatabaseSession(session) ||
+    // Its host prepares the conversation when Hand Off opens, even with no preview text.
+    (isHostPreparedAiVaultHandoff(session) ||
       vaultTranscriptPath(session) ||
       session.previewMessages.some((message) => message.text.trim()))
   )
 }
 
-/** The History row fields a hand-off reads; a phone sends exactly these to its host. */
+/** The History row fields a hand-off reads; a phone sends the required ones to its host. */
 export type AiVaultContinuationSession = Pick<
   AiVaultSession,
   'agent' | 'title' | 'cwd' | 'filePath' | 'lastUserPrompt'
-> & { previewMessages: readonly Pick<AiVaultSessionPreviewMessage, 'role' | 'text'>[] }
+> &
+  Partial<Pick<AiVaultSession, 'messageCount' | 'previewMessagesUnread'>> & {
+    previewMessages: readonly Pick<AiVaultSessionPreviewMessage, 'role' | 'text'>[]
+  }
 
 export type AiVaultSessionContinuationTarget = {
   session: AiVaultContinuationSession
@@ -33,7 +39,7 @@ export type AiVaultSessionContinuationTarget = {
 
 export function prepareAiVaultSessionContinuation(
   args: AiVaultSessionContinuationTarget & {
-    /** This conversation's own hand-off snapshot, for database-backed rows. */
+    /** The conversation's file as its host prepared it, for rows that name no readable one. */
     savedTranscriptPath?: string
   }
 ): AgentSessionContinuationRequest {
@@ -68,14 +74,19 @@ function previewTranscript(session: AiVaultContinuationSession): string {
     .join('\n\n')
 }
 
-function vaultTranscriptPath(session: Pick<AiVaultSession, 'agent' | 'filePath'>): string | null {
-  // These rows name an account-wide database; handing that path over would expose every conversation in it.
-  if (
-    isAiVaultDatabaseSession(session) ||
-    isCursorAcpSessionRow(session) ||
-    isOrcaJournalSessionPath(session.filePath)
-  ) {
+function vaultTranscriptPath(session: AiVaultContinuationSession): string | null {
+  // Database rows name an account-wide file; handing that over would expose every conversation in it.
+  if (isAiVaultDatabaseSession(session) || isCursorAcpSessionRow(session)) {
     return null
   }
-  return session.filePath.trim() || null
+  if (isHostPreparedAiVaultHandoff(session)) {
+    // Its host prepared nothing (older or failed): with no preview, only the row's own file is left.
+    return previewTranscript(session) ? null : session.filePath.trim() || null
+  }
+  const logPath = aiVaultSessionLogFilePath(session)
+  // A log beside its metadata may be missing: read messages prove it, or a search hit's count.
+  const hasMessages = session.previewMessagesUnread
+    ? (session.messageCount ?? 0) > 0
+    : session.previewMessages.length > 0
+  return logPath === session.filePath.trim() || hasMessages ? logPath : null
 }

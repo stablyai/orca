@@ -1,10 +1,15 @@
+import type { AgentHookEditResult } from '../../agent-hooks/installation/agent-hook-settings-transition'
+import {
+  loadAgentHookEdit,
+  pendingAgentHookBirthProof
+} from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { sanitizeRendererSettingsUpdate } from './renderer-settings-update'
-import { sanitizeFloatingWorkspaceDirectorySetting } from '../worktrees/floating-workspace-directory'
+import { sanitizeFloatingWorkspaceDirectorySetting } from '../../workspaces/paths/floating-workspace-directory'
 import { sanitizeNetworkSettings } from './network-settings-sanitization'
 import { normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-icon'
 import { normalizeUiLanguage } from '../../../shared/i18n/ui-language'
@@ -26,12 +31,15 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
+import { trackAgentHookMasterSettingUpdate } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type SettingsSetHostEffects = {
   confirmDisablePasswordReauth?: () => Promise<boolean>
   onThemeChanged?: (theme: GlobalSettings['theme']) => void
   applySideEffects?: (args: {
     store: Store
+    managedHooksDispatched?: boolean
+    heldProof?: Promise<void> | null
     sanitizedArgs: Partial<GlobalSettings>
     before: GlobalSettings
     result: GlobalSettings
@@ -49,6 +57,7 @@ export async function handleSettingsSet(
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
   result: GlobalSettings
+  hookResult?: AgentHookEditResult
 }> {
   const sanitizedArgs = sanitizeRendererSettingsUpdate(args)
   // Generic settings writers cannot change the server preference owned by Advanced controls.
@@ -141,17 +150,21 @@ export async function handleSettingsSet(
       args.mobilePairingCustomAddresses
     )
   }
-  if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
-    if (
-      store.getSettings().browserPasswordsFillRequiresReauth !== true ||
-      !(await hostEffects?.confirmDisablePasswordReauth?.())
-    ) {
-      delete sanitizedArgs.browserPasswordsFillRequiresReauth
-    }
+  if (
+    sanitizedArgs.browserPasswordsFillRequiresReauth === false &&
+    (store.getSettings().browserPasswordsFillRequiresReauth !== true ||
+      !(await hostEffects?.confirmDisablePasswordReauth?.()))
+  ) {
+    delete sanitizedArgs.browserPasswordsFillRequiresReauth
   }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
-  const before = store.getSettings()
+  const proof =
+    typeof sanitizedArgs.agentStatusHooksEnabled === 'boolean' ? pendingAgentHookBirthProof() : null
+  const pending = loadAgentHookEdit(store, sanitizedArgs, proof)
+  const hooks = pending ? (await pending)?.prepareAgentHookEdit(store, sanitizedArgs) : undefined
+  const initial = store.getSettings()
   const updateOptions = {
+    deriveUpdates: hooks?.deriveUpdates,
     notifyListeners: true,
     originWebContentsId: event.sender.id
   }
@@ -159,7 +172,7 @@ export async function handleSettingsSet(
     sanitizedArgs.experimentalAppRail === true && sanitizedArgs.experimentalActivityCenter === true
   let result: GlobalSettings
   if (saveConsent) {
-    result = await saveConsent(event.sender.id)
+    result = await saveConsent(event.sender.id, hooks?.deriveUpdates)
   } else if (enablingRailAndInbox) {
     // A native menu edit can land while this write waits for an earlier profile save.
     const edited = new Set<string>()
@@ -177,7 +190,7 @@ export async function handleSettingsSet(
             const value = Reflect.get(current, key)
             return (
               !Object.is(value, requested) &&
-              (edited.has(key) || !Object.is(value, Reflect.get(before, key)))
+              (edited.has(key) || !Object.is(value, Reflect.get(initial, key)))
             )
           })
           return !superseded
@@ -196,6 +209,7 @@ export async function handleSettingsSet(
       throw new Error('App rail preferences changed while saving')
     }
   } else if (
+    hooks ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
   ) {
@@ -203,6 +217,9 @@ export async function handleSettingsSet(
   } else {
     result = store.updateSettings(sanitizedArgs, updateOptions)
   }
+  const saved = hooks?.finish(result)
+  const before = saved?.before ?? initial
+  trackAgentHookMasterSettingUpdate(before, result, sanitizedArgs, 'desktop')
   if (args.theme) {
     hostEffects?.onThemeChanged?.(store.getSettings().theme)
   }
@@ -210,8 +227,10 @@ export async function handleSettingsSet(
   await hostEffects?.applySideEffects?.({
     store,
     sanitizedArgs,
+    managedHooksDispatched: !!saved,
+    heldProof: proof,
     before,
     result
   })
-  return { sanitizedArgs, before, result }
+  return { sanitizedArgs, before, result, ...(saved && { hookResult: saved.hookResult }) }
 }

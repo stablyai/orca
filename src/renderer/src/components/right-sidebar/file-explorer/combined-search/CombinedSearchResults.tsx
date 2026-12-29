@@ -38,17 +38,20 @@ export function CombinedSearchResults({
   announcementWorktreeId,
   scopeLabel,
   query,
+  nameQuery,
   rowActions,
   toNode,
   workspaceId,
-  onMenuClosed
+  onFocusLost
 }: CombinedSearchResultsState & {
   scopeLabel?: string
   query: string
+  /** What the file names matched. */
+  nameQuery: string
   rowActions: NameMatchRowActions
   toNode: ToNode
   workspaceId: string | null
-  onMenuClosed: () => void
+  onFocusLost: () => void
 }): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<HTMLDivElement>({
@@ -99,6 +102,7 @@ export function CombinedSearchResults({
         <div
           id={listboxId}
           role={listboxId ? 'listbox' : undefined}
+          data-focus-behavior="page"
           className="relative w-full"
           style={{ height: totalSize }}
         >
@@ -123,11 +127,11 @@ export function CombinedSearchResults({
                   onActivate={activate}
                   scopeLabel={scopeLabel}
                   // Only rows that read the query get it, so a keystroke leaves the others' memo intact.
-                  query={row.type === 'search-text' || row.type === 'name' ? query : ''}
+                  query={row.type === 'search-text' ? query : row.type === 'name' ? nameQuery : ''}
                   rowActions={rowActions}
                   toNode={toNode}
                   workspaceId={workspaceId}
-                  onMenuClosed={onMenuClosed}
+                  onFocusLost={onFocusLost}
                 />
               </div>
             )

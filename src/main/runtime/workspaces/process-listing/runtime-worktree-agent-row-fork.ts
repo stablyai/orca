@@ -1,4 +1,4 @@
-import { structuredAgentSessionIdFromTabId } from '../../../../shared/agent-session/view/structured-agent-session-tab-id'
+import { structuredAgentSessionIdFromTabId } from '#shared/agent-session/view/structured-agent-session-tab-id'
 import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession,

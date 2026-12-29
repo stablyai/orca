@@ -3,7 +3,7 @@
 
 import { readlink, realpath } from 'node:fs/promises'
 import { delimiter, posix } from 'node:path'
-import { isDrvfsLinuxPath } from '../../shared/file-access/wsl-paths'
+import { isDrvfsLinuxPath } from '#shared/file-access/wsl-paths'
 import type { ManagedPackage } from './agent-cli-own-install'
 
 const STORE_PATH = /\/nix\/store\/[0-9a-z]{32}-[^/]+\//

@@ -15,8 +15,6 @@ import {
   parseMultipartFields
 } from './fake-telegram-updates'
 
-export type { FakeTelegramPairingHandoff, FakeTelegramPairingRecord }
-
 export type FakeTelegramFault = {
   status: number
   errorCode: number
@@ -39,9 +37,13 @@ type FakeBotSlot = {
   webhookUrl: string
   queue: TelegramUpdate[]
   waiters: (() => void)[]
+  lastUpdateId?: number
+  lastPoll?: { offset: number; at: number }
   faults: Map<string, FakeTelegramFault[]>
   files: Map<string, { path: string; bytes: Uint8Array }>
   admins: Map<number, TelegramChatMember[]>
+  groups: Map<number, { title: string; memberIds: number[] }>
+  profileText: { description: string; short_description: string }
 }
 
 export class FakeTelegramServer {
@@ -102,7 +104,9 @@ export class FakeTelegramServer {
       waiters: [],
       faults: new Map(),
       files: new Map(),
-      admins: new Map()
+      admins: new Map(),
+      groups: new Map(),
+      profileText: { description: '', short_description: '' }
     })
   }
 
@@ -116,6 +120,7 @@ export class FakeTelegramServer {
     }
     const updateId = partial.update_id ?? this.nextUpdateId++
     bot.queue.push({ ...partial, update_id: updateId })
+    bot.lastUpdateId = updateId
     bot.waiters.splice(0).forEach((wake) => wake())
     return updateId
   }
@@ -135,6 +140,9 @@ export class FakeTelegramServer {
   setChatAdministrators(token: string, chatId: number, admins: TelegramChatMember[]): void {
     this.bots.get(token)?.admins.set(chatId, admins)
   }
+  setGroup(token: string, chatId: number, title: string, memberIds: number[]): void {
+    this.bots.get(token)?.groups.set(chatId, { title, memberIds })
+  }
   addDownloadableFile(token: string, fileId: string, filePath: string, bytes: Uint8Array): void {
     this.bots.get(token)?.files.set(fileId, { path: filePath, bytes })
   }
@@ -143,6 +151,10 @@ export class FakeTelegramServer {
     if (bot) {
       bot.faults.set(method, [...(bot.faults.get(method) ?? []), fault])
     }
+  }
+  /** The live text of a registered bot; edit it to stand in for an owner's BotFather change. */
+  profileText(token: string): FakeBotSlot['profileText'] {
+    return this.bots.get(token)!.profileText
   }
   completePairing(pairingId: string, handoff: FakeTelegramPairingHandoff): void {
     this.pairings.complete(pairingId, handoff)
@@ -249,6 +261,20 @@ export class FakeTelegramServer {
           : {})
       }
     }
+    if (method === 'getMyDescription') {
+      const { description } = bot.profileText
+      return sendJsonResponse(res, 200, { ok: true, result: { description } })
+    }
+    if (method === 'getMyShortDescription') {
+      const { short_description } = bot.profileText
+      return sendJsonResponse(res, 200, { ok: true, result: { short_description } })
+    }
+    if (method === 'setMyDescription') {
+      bot.profileText.description = String(body.description ?? '')
+    }
+    if (method === 'setMyShortDescription') {
+      bot.profileText.short_description = String(body.short_description ?? '')
+    }
     if (method === 'getWebhookInfo') {
       return sendJsonResponse(res, 200, { ok: true, result: { url: bot.webhookUrl } })
     }
@@ -280,6 +306,22 @@ export class FakeTelegramServer {
             ok: false,
             error_code: 400,
             description: 'Bad Request: invalid file_id'
+          })
+    }
+    if (method === 'getChat' || method === 'getChatMember') {
+      const id = Number(body.chat_id)
+      const group = bot.groups.get(id)
+      const there = group?.memberIds.includes(Number(body.user_id))
+      const result =
+        method === 'getChat'
+          ? group && { id, type: 'supergroup', title: group.title, is_forum: true }
+          : group && { status: there ? 'member' : 'left', user: { id: body.user_id } }
+      return result
+        ? sendJsonResponse(res, 200, { ok: true, result })
+        : sendJsonResponse(res, 400, {
+            ok: false,
+            error_code: 400,
+            description: 'Bad Request: chat not found'
           })
     }
     if (method === 'getChatAdministrators') {

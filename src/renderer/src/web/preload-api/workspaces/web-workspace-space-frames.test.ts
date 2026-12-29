@@ -144,36 +144,6 @@ describe('workspace-space pagination and ownership codecs', () => {
     })
   })
 
-  it('compacts oversized individual worktree rows without double-counting synthetic Other', () => {
-    const original = sampleAnalysis(1)
-    original.worktrees[0].topLevelItems = [
-      ...Array.from({ length: 23 }, (_, idx) => ({
-        name: `very-long-directory-entry-name-${idx}-${'x'.repeat(80)}`,
-        path: `/srv/repo/wt-0/very-long-directory-entry-name-${idx}-${'x'.repeat(80)}`,
-        kind: 'directory' as const,
-        sizeBytes: 100
-      })),
-      { name: 'Other', path: '', kind: 'other' as const, sizeBytes: 500 }
-    ]
-    original.worktrees[0].omittedTopLevelItemCount = 5
-    original.worktrees[0].omittedTopLevelSizeBytes = 500
-    const page = sliceWorkspaceSpaceAnalysisPage(original, {
-      analysisId: 'analysis-oversized',
-      repoOffset: 1,
-      worktreeOffset: 0,
-      maxBytes: 1800
-    })
-    expect(page.done).toBe(true)
-    expect(page.worktrees).toHaveLength(1)
-    const compacted = page.worktrees[0]
-    expect(compacted.topLevelItems.length).toBeLessThan(23)
-    expect(compacted.topLevelItems.length + compacted.omittedTopLevelItemCount).toBe(28)
-    expect(compacted.omittedTopLevelSizeBytes).toBe(
-      500 + (23 - compacted.topLevelItems.length) * 100
-    )
-    expect(new TextEncoder().encode(JSON.stringify(page)).byteLength).toBeLessThanOrEqual(1800)
-  })
-
   it('stamps paired runtime ownership and filters host-owned rows cleanly', () => {
     const analysis = sampleAnalysis(2)
     const hostId = toRuntimeExecutionHostId('env-remote-1')

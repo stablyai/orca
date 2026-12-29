@@ -24,7 +24,8 @@ export type BackendWindowTitlesDeps = {
 }
 
 export type BackendWindowTitlesPublisher = {
-  translateLabel(key: keyof BackendWindowLabels): string
+  translateLabel(key: 'mainWindow' | 'floatingTerminal'): string
+  formatClaimsOverflow(count: number): string
   onVisibility(nextLabels?: BackendWindowLabels, reconnected?: boolean): void
   publish(force?: boolean): void
   dispose(): void
@@ -35,7 +36,7 @@ export function createBackendWindowTitles(
   deps: BackendWindowTitlesDeps
 ): BackendWindowTitlesPublisher {
   const { runtime, store, send } = deps
-  const own = runtime.windowOwnership
+  const own = runtime.parts.window.windowOwnership
   const needsYouByKey = new Map<string, WorkspaceIdentity>()
   let labels: BackendWindowLabels = {
     mainWindow: 'Main Window',
@@ -119,11 +120,28 @@ export function createBackendWindowTitles(
 
   return {
     translateLabel: (key) => labels[key],
+    formatClaimsOverflow: (count) => {
+      const forms = labels.andMoreForms
+      if (forms) {
+        let category: string = count === 1 ? 'one' : 'other'
+        try {
+          category = new Intl.PluralRules(labels.locale || 'en').select(count)
+        } catch {}
+        const template = forms[category] ?? forms.other
+        if (template) {
+          return template.replace('{{count}}', String(count))
+        }
+      }
+      return `and ${count} more`
+    },
     onVisibility(nextLabels, reconnected) {
       const changed =
         nextLabels !== undefined &&
         (nextLabels.mainWindow !== labels.mainWindow ||
-          nextLabels.floatingTerminal !== labels.floatingTerminal)
+          nextLabels.floatingTerminal !== labels.floatingTerminal ||
+          nextLabels.locale !== labels.locale ||
+          JSON.stringify(nextLabels.andMoreForms ?? null) !==
+            JSON.stringify(labels.andMoreForms ?? null))
       if (changed) {
         labels = nextLabels
       }

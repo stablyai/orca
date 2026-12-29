@@ -101,8 +101,10 @@ export function PluginManager({
   // Why: an install counts as from a link only while the page that link opened is showing.
   const [linkedKey, setLinkedKey] = useState<string | null>(null)
   const installLink = usePluginInstallLink({
+    plugins,
     sources: catalog.sources,
-    loading: catalog.loading,
+    listings: catalog.listings,
+    loading: pluginsLoading || catalog.loading,
     loadMarketplaceData: catalog.loadMarketplaceData,
     open: (pluginKey) => {
       setLinkedKey(pluginKey)
@@ -138,7 +140,7 @@ export function PluginManager({
   const filterSize = pluginFilterSize(listFilter)
   const narrowed = Boolean(query) || filterSize > 0
   const matches = (entry: PluginListEntry): boolean =>
-    matchesPluginSearch(entry, query) && matchesPluginFilter(entry, listFilter)
+    matchesPluginSearch(entry, query, t) && matchesPluginFilter(entry, listFilter)
   const installed = entries.installed.filter(matches)
   const updates = entries.installed.filter((entry) => entry.updateVersion)
   // Why: once the last update lands the Updates filter is gone, so the list falls back to Installed.
@@ -288,7 +290,10 @@ export function PluginManager({
   if (openKey && !openedEntry) {
     return (
       <>
-        <PluginPageMissing loading={pluginsLoading || catalog.loading} onBack={back} />
+        <PluginPageMissing
+          loading={pluginsLoading || catalog.loading || installLink.refreshingKey === openKey}
+          onBack={back}
+        />
         {dialogs}
       </>
     )

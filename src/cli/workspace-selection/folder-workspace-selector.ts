@@ -1,5 +1,4 @@
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -20,7 +19,7 @@ export async function resolveFolderWorkspaceSelector(
     return selector
   }
   try {
-    const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    const shown = await client.call('worktree.show', {
       worktree: selector,
       matchFolderWorkspaces: true
     })

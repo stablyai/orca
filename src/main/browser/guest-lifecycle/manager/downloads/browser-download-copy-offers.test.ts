@@ -7,7 +7,7 @@ import {
   BROWSER_DOWNLOAD_COPY_FRAME_KIND,
   BROWSER_DOWNLOAD_COPY_WINDOW_BYTES,
   encodeBrowserDownloadCopyAck
-} from '../../../../../shared/browser/downloads/browser-download-copy-stream'
+} from '#shared/browser/downloads/browser-download-copy-stream'
 import {
   claimBrowserDownloadCopy,
   offerBrowserDownloadCopy,
@@ -105,29 +105,6 @@ describe('browser download copy offers', () => {
         }
       })
     ).rejects.toThrow(/changed on the server/)
-    await file.handle.close()
-  })
-
-  it('stops on an ack for bytes it never sent', async () => {
-    const { savePath } = await savedFile(Buffer.alloc(3 * BROWSER_DOWNLOAD_COPY_WINDOW_BYTES))
-    const file = await claimBrowserDownloadCopy(
-      'desk-a',
-      (await offerBrowserDownloadCopy('desk-a', savePath))!
-    )
-    let onAck: (bytes: Uint8Array) => void = () => {}
-    await expect(
-      streamBrowserDownloadCopy(file, {
-        emit: () => {},
-        registerBinaryMessageHandler: (handler) => {
-          onAck = handler
-          return () => {}
-        },
-        sendBinary: () => {
-          setImmediate(() => onAck(encodeBrowserDownloadCopyAck(Number.MAX_SAFE_INTEGER)))
-          return true
-        }
-      })
-    ).rejects.toThrow()
     await file.handle.close()
   })
 

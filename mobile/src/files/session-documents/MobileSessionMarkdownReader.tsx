@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -36,12 +37,23 @@ import {
   type OrphanedMarkdownDraft
 } from './orphaned-markdown-draft-tabs'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { MobileSessionController } from '../../session/use-mobile-session-controller'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 
 type ReadyMarkdownDoc = Extract<MarkdownDocState, { status: 'ready' }>
+
+export type MobileSessionMarkdownPaneController = Pick<
+  MobileSessionGroups,
+  | 'route'
+  | 'connection'
+  | 'tabState'
+  | 'documents'
+  | 'feedback'
+  | 'tabApplication'
+  | 'documentReaders'
+  | 'markdownActions'
+>
 
 export function MobileSessionMarkdownPane({
   controller,
@@ -50,25 +62,27 @@ export function MobileSessionMarkdownPane({
   onOpenLink,
   keyboardLift
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionMarkdownPaneController
   tab: Extract<MobileSessionTab, { type: 'markdown' }>
   executionHost?: ExecutionHostId
   onOpenLink?: (url: string) => void
   keyboardLift: number
 }) {
-  const { client, hostId, worktreeId, orphanedMarkdownTabIds, persistedOrphanedDrafts } = controller
+  const { client } = controller.connection
+  const { hostId, worktreeId } = controller.route
+  const { orphanedMarkdownTabIds, persistedOrphanedDrafts } = controller.tabApplication
   const orphanedDrafts = useMemo(
     () =>
       collectOrphanedMarkdownDrafts({
         scope: { hostId, executionHost, worktreeId },
-        sessionTabs: controller.sessionTabs,
-        markdownDocs: controller.markdownDocs,
+        sessionTabs: controller.tabState.sessionTabs,
+        markdownDocs: controller.documents.markdownDocs,
         orphanedTabIds: orphanedMarkdownTabIds,
         persistedDrafts: persistedOrphanedDrafts
       }),
     [
-      controller.markdownDocs,
-      controller.sessionTabs,
+      controller.documents.markdownDocs,
+      controller.tabState.sessionTabs,
       executionHost,
       hostId,
       orphanedMarkdownTabIds,
@@ -80,26 +94,26 @@ export function MobileSessionMarkdownPane({
     <MarkdownReader
       tab={tab}
       session={{ client, hostId, executionHost, worktreeId }}
-      doc={controller.markdownDocs.get(tab.id)}
+      doc={controller.documents.markdownDocs.get(tab.id)}
       orphaned={orphanedMarkdownTabIds.has(tab.id)}
       orphanedDrafts={orphanedDrafts}
-      onRefresh={() => void controller.readMarkdownTab(tab)}
-      onChange={(content) => controller.updateMarkdownLocalContent(tab.id, content)}
-      onSave={() => void controller.saveMarkdownTab(tab)}
-      onCopy={(text) => void controller.copyMarkdownText(text)}
-      onDiscard={() => controller.discardMarkdownLocalContent(tab)}
-      onDiscardOffer={() => controller.forgetIndexedMarkdownDraft(tab.id)}
+      onRefresh={() => void controller.documentReaders.readMarkdownTab(tab)}
+      onChange={(content) => controller.markdownActions.updateMarkdownLocalContent(tab.id, content)}
+      onSave={() => void controller.markdownActions.saveMarkdownTab(tab)}
+      onCopy={(text) => void controller.markdownActions.copyMarkdownText(text)}
+      onDiscard={() => controller.markdownActions.discardMarkdownLocalContent(tab)}
+      onDiscardOffer={() => controller.tabApplication.forgetIndexedMarkdownDraft(tab.id)}
       onDiscardOrphanedDraft={(draft) => {
         if (draft.isLiveDirty) {
-          const orphanTab = controller.sessionTabs.find(
+          const orphanTab = controller.tabState.sessionTabs.find(
             (candidate) => candidate.type === 'markdown' && candidate.id === draft.tabId
           )
           if (orphanTab?.type === 'markdown') {
-            controller.discardMarkdownLocalContent(orphanTab)
+            controller.markdownActions.discardMarkdownLocalContent(orphanTab)
             return
           }
         }
-        void controller
+        void controller.tabApplication
           .discardOrphanedMarkdownDraft(
             draft.tabId,
             !draft.isLiveDirty && draft.savedAt > 0 && draft.baseHash ? draft : undefined
@@ -107,7 +121,7 @@ export function MobileSessionMarkdownPane({
           .then((ok) => ok || triggerError())
       }}
       onOpenLink={onOpenLink}
-      onOpenFileFailed={controller.showToast}
+      onOpenFileFailed={controller.feedback.showToast}
       keyboardLift={keyboardLift}
     />
   )

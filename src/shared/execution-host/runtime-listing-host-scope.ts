@@ -1,7 +1,7 @@
 import { parseExecutionHostId, type ExecutionHostId } from './execution-host'
 
 /** Bounded listing evidence applies only to covered hosts; absent scopes on old hosts prove no coverage
- * (docs/reference/ssh-execution-boundary.md). */
+ * (docs/agents-md-refs/ssh-execution-boundary.md). */
 export type RuntimeListingHostScope = {
   hostIds: ExecutionHostId[]
   omittedHostIds: ExecutionHostId[]

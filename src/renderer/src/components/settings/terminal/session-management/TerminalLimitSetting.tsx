@@ -7,7 +7,7 @@ import { Input } from '../../../ui/input'
 import { Button } from '../../../ui/button'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { readTerminalLimit, saveTerminalLimit } from './terminal-limit-transport'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -264,6 +264,10 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
                   void commit()
                 }
                 if (event.key === 'Escape') {
+                  if (draft !== null && draft !== String(status?.maxTerminals)) {
+                    // Settings closes on an Escape nothing has handled.
+                    event.preventDefault()
+                  }
                   setDraft(null)
                   setFailed(false)
                 }

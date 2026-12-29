@@ -3,7 +3,8 @@ import { salvagedOptional, salvagingArray } from '../../../../src/shared/validat
 
 // Require the reply object; browserPageId is only a guarded optional focus hint.
 export const browserTabCreatedSchema = z.looseObject({
-  browserPageId: salvagedOptional('browserPageId', z.string())
+  browserPageId: salvagedOptional('browserPageId', z.string()),
+  homePageUsed: salvagedOptional('homePageUsed', z.boolean())
 })
 
 // The phone only names and offers profiles, so it reads id and label and keeps the rest of a row.

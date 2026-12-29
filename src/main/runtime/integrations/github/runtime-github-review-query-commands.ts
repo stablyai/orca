@@ -9,7 +9,7 @@ import { getPRComments } from '../../../github/client/fetch/get-pr-comments'
 import { getPRFileContents } from '../../../github/pull-requests/files/pull-request-file-contents'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type { GitHubPRRefreshReason } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
@@ -18,7 +18,7 @@ type RuntimeGitHubReviewQueryCommandsDeps = {
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
 }
 
-// A client's poll or open is passive; only an explicit `wakeWslDistro` may start a stopped distro (E9).
+// A client's poll or open is passive; only an explicit `wakeWslDistro` may start a stopped distro.
 export class RuntimeGitHubReviewQueryCommands {
   constructor(private readonly deps: RuntimeGitHubReviewQueryCommandsDeps) {}
 

@@ -1,3 +1,4 @@
+import { hiddenCommentLabel } from '../../../../src/shared/github/comments/hidden-comment-label'
 import type { TaskCreateActionsModel } from '../task-list/use-mobile-tasks-task-create-actions'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
@@ -16,10 +17,15 @@ import {
   renderCommentReactions
 } from './mobile-tasks-item-comments'
 import { stylesSheet } from '../mobile-tasks-legacy-styles'
-import { formatUpdatedAt } from './mobile-tasks-item-mapping'
+import { useTaskAge } from './use-task-age'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
+
+function TaskCommentAge({ at }: { at: string }): ReactNode {
+  const age = useTaskAge(at)
+  return age ? ` · ${age}` : null
+}
 
 export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsModel) {
   const styles = useThemedStyles(stylesSheet)
@@ -73,9 +79,7 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       ) : null}
       <Text style={styles.commentMeta}>
         <Text style={styles.commentAuthor}>{commentAuthor(comment, t)}</Text>
-        {formatUpdatedAt(comment.createdAt ?? '', t)
-          ? ` · ${formatUpdatedAt(comment.createdAt ?? '', t)}`
-          : ''}
+        <TaskCommentAge at={comment.createdAt ?? ''} />
       </Text>
       <MobileMarkdown content={comment.body} autoLoadRemoteImages />
       {renderCommentReactions(styles, comment)}
@@ -153,13 +157,15 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
                     author: commentAuthor(root, t)
                   }
                 )
-              : t(
-                  'tasks.detailCommentRenderers.resolvedCommentBy',
-                  'Resolved comment by {{author}}',
-                  {
-                    author: commentAuthor(root, t)
-                  }
-                )}
+              : root.hiddenReason
+                ? hiddenCommentLabel(root.hiddenReason, commentAuthor(root, t), t)
+                : t(
+                    'tasks.detailCommentRenderers.resolvedCommentBy',
+                    'Resolved comment by {{author}}',
+                    {
+                      author: commentAuthor(root, t)
+                    }
+                  )}
           </Text>
           <Text style={styles.detailSectionMeta}>
             {count > 1 ? countLabel : t('tasks.detailCommentRenderers.show', 'Show')}

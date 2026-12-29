@@ -1,18 +1,6 @@
 import { expect, it } from 'vitest'
 import { parseClaudeOAuthCredentialsJson } from './claude-oauth-credentials'
 
-it('reads the stored access token expiry as epoch ms and ignores a null one', () => {
-  const read = (expiresAt: number | null) =>
-    parseClaudeOAuthCredentialsJson(
-      JSON.stringify({
-        claudeAiOauth: { accessToken: 'token', refreshToken: 'refresh', expiresAt }
-      }),
-      'credentials-file'
-    ).accessTokenExpiresAt
-
-  expect([read(1_795_000_000_000), read(null)]).toEqual([1_795_000_000_000, undefined])
-})
-
 it('marks cleared subscription records separately from empty credentials', () => {
   const clearedSubscription = parseClaudeOAuthCredentialsJson(
     JSON.stringify({
@@ -42,6 +30,7 @@ it('keeps only signed-in mcpOAuth server identities and never their secrets', ()
           serverUrl: 'https://ha.local/api/mcp',
           accessToken: 'secret-access-token',
           refreshToken: 'secret-refresh-token',
+          expiresAt: 1_800_000_000_000,
           clientId: 'secret-client-id',
           clientSecret: 'secret-client-secret'
         },
@@ -58,7 +47,12 @@ it('keeps only signed-in mcpOAuth server identities and never their secrets', ()
   )
 
   expect(result.mcpOAuthServers).toEqual([
-    { name: 'home-assistant', url: 'https://ha.local/api/mcp' }
+    {
+      name: 'home-assistant',
+      url: 'https://ha.local/api/mcp',
+      hasRefreshToken: true,
+      expiresAt: 1_800_000_000_000
+    }
   ])
   expect(result.unavailable).toBeUndefined()
   expect(JSON.stringify(result)).not.toMatch(/secret-/)

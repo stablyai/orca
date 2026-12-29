@@ -1,5 +1,7 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { FILESYSTEM_DOWNLOAD_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
+import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
 import { getUnavailableKeybindingActionIds } from '../../shared/keybindings/keybinding-feature-gates'
 import {
   createDefaultLocalOrcaProfile,
@@ -18,18 +20,26 @@ import {
   CRASH_REPORTING_IPC_CHANNELS,
   registerLazyCrashReportingHandlers
 } from '../ipc/crash-reporting/lazy-crash-reporting-handlers'
-import { registerFilesystemWatcherHandlers } from '../ipc/filesystem/watchers/filesystem-watcher-handlers'
+import { createDownloadSessionContext } from '../ipc/filesystem/filesystem-handler-context'
+import { registerLazyFilesystemSecondaryHandlers } from '../ipc/filesystem/lazy-filesystem-secondary-handlers'
 import { registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
 import {
   KEYBINDINGS_IPC_CHANNELS,
   registerLazyKeybindingHandlers
 } from '../ipc/lazy-keybindings-handlers'
 import { registerNativeAppHandlers } from '../ipc/native-app-handlers'
+import { routeAppRestartRequest } from '../ipc/renderer-requests/app-restart-request'
+import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
+import {
+  DEVELOPER_PERMISSION_CHANNELS,
+  registerLazyDeveloperPermissionHandlers
+} from '../ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers'
 import {
   CLI_IPC_CHANNELS,
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
 import { registerNativeUIHandlers } from '../ipc/ui'
+import { registerLazyNativeChatFrameCaptureHandler } from '../window/capture/lazy-native-chat-frame-capture'
 import {
   NON_WINDOWS_ALL_CHANNELS,
   registerNonWindowsWslIpcStubs
@@ -44,7 +54,9 @@ import {
   UPDATER_IPC_CHANNELS
 } from '../updater/lifecycle/updater-ipc-handlers'
 import { applyAutomaticUpdatesSetting } from '../updater/updater-service-slot'
+import { registerBackendDesktopActions } from './backend-desktop-actions'
 import { mainProcessState as state } from './main-process-state'
+import { restartApp } from './quit/app-relaunch'
 
 export type RegisterBackendNativeIpcOptions = {
   nativeSettings: NativeSettingsProjection
@@ -60,10 +72,10 @@ const NATIVE_MEMORY_IPC_CHANNELS = [
   'memory:countHiddenBrowserPages'
 ] as const
 const DIRECT_NATIVE_CHANNELS = [
-  'fs:watchWorktree',
-  'fs:unwatchWorktree',
   'agentAwake:getStatus',
   'agentAwake:needsScreenOn',
+  'app:relaunch',
+  'app:restart',
   'orcaProfiles:list',
   'settings:listFonts',
   ...NATIVE_MEMORY_IPC_CHANNELS
@@ -125,8 +137,12 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }))
   })
 
-  removeHandlers([...DIRECT_NATIVE_CHANNELS, ...KEYBINDINGS_IPC_CHANNELS, ...CLI_IPC_CHANNELS])
-  registerFilesystemWatcherHandlers()
+  removeHandlers([
+    ...DIRECT_NATIVE_CHANNELS,
+    ...KEYBINDINGS_IPC_CHANNELS,
+    ...CLI_IPC_CHANNELS,
+    ...DEVELOPER_PERMISSION_CHANNELS
+  ])
 
   const initialSettings = nativeSettings.getSettings()
   const createKeybindings = (settings = initialSettings) =>
@@ -140,7 +156,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
           : settings.nonMacSearchKeybindingSeed) === 'legacy',
       getFloatingWorkspaceShortcutsActive: () =>
         areFloatingWorkspaceShortcutsActive(nativeSettings.getSettings()),
-      getUnavailableActionIds: () => getUnavailableKeybindingActionIds(nativeSettings.getSettings())
+      getUnavailableActionIds: () =>
+        getUnavailableKeybindingActionIds(nativeSettings.getSettings()),
+      getHiddenActionIds: () => hiddenKeybindingActionIds(nativeSettings.getSettings())
     })
   let keybindings = createKeybindings()
   let hydratedKeybindings = false
@@ -214,6 +232,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   let unsubscribeFloatingKeybindingSync = syncFloating()
 
   registerLazyCliHandlers()
+  registerLazyDeveloperPermissionHandlers()
   const registeredWslStubs = process.platform !== 'win32'
   if (registeredWslStubs) {
     registerNonWindowsWslIpcStubs()
@@ -234,6 +253,26 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     ipc.handle('memory:countHiddenBrowserPages', (_event, hiddenForMs: unknown) =>
       countHiddenBrowserPages(typeof hiddenForMs === 'number' ? hiddenForMs : 0)
     )
+  })
+  const downloadContext = createDownloadSessionContext()
+  registerLazyFilesystemSecondaryHandlers(downloadContext)
+  registerLazyNativeChatFrameCaptureHandler()
+  const disposeDesktopActions = registerBackendDesktopActions(state.backend, nativeSettings)
+  ipcMain.handle('app:restart', async (event) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized app:restart sender')
+    }
+    if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
+      return
+    }
+    await restartApp('renderer-request')
+  })
+  ipcMain.handle('app:relaunch', async (event) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized app:relaunch sender')
+    }
+    // Use normal quit so will-quit flushes pending UI writes and waits for the old backend to exit.
+    await restartApp('renderer-request')
   })
   const disposeNativeApp = registerNativeAppHandlers(nativeSettings, {
     onQuit: options.onQuit,
@@ -257,21 +296,25 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     if (state.core.keybindings === keybindings) {
       state.core.keybindings = null
     }
+    disposeDesktopActions()
     disposeNativeApp()
     disposeNativeUI()
+    for (const transferId of Array.from(downloadContext.downloadSessions.keys())) {
+      void downloadContext.closeDownloadSession(transferId, true)
+    }
     removeHandlers([
       ...DIRECT_NATIVE_CHANNELS,
+      ...FILESYSTEM_DOWNLOAD_CHANNELS,
       ...BROWSER_HUB_IPC_CHANNELS,
       'browser:session:clientRouteImportSources',
       ...KEYBINDINGS_IPC_CHANNELS,
       ...CRASH_REPORTING_IPC_CHANNELS,
       ...UPDATER_IPC_CHANNELS,
       ...CLI_IPC_CHANNELS,
+      'nativeChat:captureFrame',
+      ...DEVELOPER_PERMISSION_CHANNELS,
       ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])
     ])
     ipcMain.removeAllListeners?.('crashReports:recordBreadcrumb')
-    void import('./quit/filesystem-watcher-quit-shutdown')
-      .then(({ shutdownWatchersOnce }) => shutdownWatchersOnce())
-      .catch(() => {})
   }
 }

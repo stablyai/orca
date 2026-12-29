@@ -15,6 +15,7 @@ import {
   type AgentSessionExecutionLocation,
   agentSessionExecutionLocationsEqual
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { AgentSessionAttachParams } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { listStructuredProviderSessionOwnership } from '../../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
@@ -150,7 +151,7 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(
     throw agentSessionRefusalError(
       'agent_session_identity_required',
       { reason: 'transcriptUnreadable' },
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
   }
 }

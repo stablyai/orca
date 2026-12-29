@@ -11,7 +11,7 @@ import { joinPath } from '@/lib/path'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   IGNORE_FILE_ENTRIES,
   findIgnoreGitRoot,

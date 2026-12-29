@@ -38,5 +38,5 @@ export function viewportToCell(scope: TerminalDocumentScope, clientX: number, cl
     viewportRow = scope.term.rows - 1
   }
   const viewportY = scope.term.buffer.active.viewportY
-  return { col: col, row: viewportRow + viewportY }
+  return { col, row: viewportRow + viewportY }
 }

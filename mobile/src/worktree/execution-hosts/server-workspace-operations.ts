@@ -50,6 +50,7 @@ const relayHostSchema = z.looseObject({
   installationId: z.string().optional().catch(undefined),
   runtimeId: z.string().max(128).optional().catch(undefined),
   rowChanges: z.literal(true).optional().catch(undefined),
+  sleepAwareEmptyChats: z.literal(true).optional().catch(undefined),
   managedOverSsh: z.literal(true).optional().catch(undefined),
   vmState: z.enum(VM_STATES).optional().catch(undefined),
   wsl: z

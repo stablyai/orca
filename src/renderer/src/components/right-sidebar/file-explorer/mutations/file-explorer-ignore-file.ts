@@ -1,8 +1,8 @@
 import { getRelativePathInsideRoot } from '@/lib/path'
-import type { TreeNode } from '../tree/file-explorer-types'
-import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 
 type IgnorePatternNode = Pick<TreeNode, 'relativePath' | 'isDirectory'>
 

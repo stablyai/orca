@@ -2,9 +2,9 @@
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
-import { buildAnswerCard, LARK_CARD_MAX_BYTES, serializedCardByteLength } from './lark-cards'
+import { buildAnswerCard, cardFits } from './lark-cards'
 import { normalizeLarkEmoji } from './lark-emoji'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
@@ -20,9 +20,10 @@ import {
 import {
   formatLarkMessageRef,
   mapLarkActionError,
-  normalizeLarkCardMentions,
+  NO_SUCH_LARK_REACTION,
   type ParsedLarkRef
 } from './lark-action-refs'
+import { larkMentionText } from './lark-mentions'
 
 type OwnMessageDest = Extract<ParsedLarkRef, { kind: 'message' }>
 
@@ -89,11 +90,7 @@ export async function handleLarkReact(
   }
   const emojiType = args.emoji ? normalizeLarkEmoji(args.emoji) : null
   if (!emojiType) {
-    return {
-      ok: false,
-      refusal: 'invalid_args',
-      message: 'Pass a valid emoji or Feishu reaction name (e.g. 👍, :thumbsup:, or THUMBSUP).'
-    }
+    return { ok: false, refusal: 'invalid_args', message: NO_SUCH_LARK_REACTION }
   }
   const resolved = await resolveBotLarkClient(host, context.bot, dest.appId)
   if ('error' in resolved) {
@@ -169,26 +166,27 @@ export async function handleLarkEdit(
     if ('refusal' in owned) {
       return owned.refusal
     }
+    const { client, existing } = owned
+    const place = { chatId: existing.chatId ?? owned.dest.chatId }
+    const text = await larkMentionText(client, place, rawText)
+    const card = await buildAnswerCard(text)
     const aborted = abortedLarkAction(context.signal, 'Nothing changed.')
     if (aborted) {
       return aborted
     }
-    const { client, existing } = owned
-    const text = normalizeLarkCardMentions(rawText)
     if (existing.msgType === 'interactive') {
-      const card = buildAnswerCard({ markdown: text })
-      if (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES) {
+      if (!cardFits(card)) {
         return {
           ok: false,
           refusal: 'too_large',
-          message: 'Edited text exceeds Feishu / Lark’s 24 KB card limit. Nothing changed.'
+          message: 'Edited text exceeds Feishu / Lark’s card size limit. Nothing changed.'
         }
       }
       writeAttempted = true
       await client.patchCardMessage(owned.dest.messageId, card)
     } else if (existing.msgType === 'text') {
       writeAttempted = true
-      await updateLarkMessage(client, owned.dest.messageId, 'text', { text: rawText })
+      await updateLarkMessage(client, owned.dest.messageId, 'text', { text: text.message })
     } else {
       return {
         ok: false,
@@ -196,7 +194,7 @@ export async function handleLarkEdit(
         message: `Feishu / Lark doesn't support editing ${existing.msgType} messages. Nothing changed.`
       }
     }
-    recordLarkSentReply(owned.dest.messageId, text)
+    recordLarkSentReply(owned.dest.messageId, text.plain)
     return {
       ok: true,
       result: {

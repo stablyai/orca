@@ -2,24 +2,24 @@ import { open, type FileHandle } from 'node:fs/promises'
 import type {
   BrowserServerDownloadCopyArgs,
   BrowserServerDownloadCopyResult
-} from '../../../shared/browser/downloads/browser-server-download-copy'
+} from '#shared/browser/downloads/browser-server-download-copy'
 import {
   BROWSER_DOWNLOAD_COPY_FRAME_BYTES,
   BROWSER_DOWNLOAD_COPY_FRAME_KIND,
   BROWSER_DOWNLOAD_COPY_WINDOW_BYTES,
   encodeBrowserDownloadCopyAck,
   readBrowserDownloadCopyStreamEvent
-} from '../../../shared/browser/downloads/browser-download-copy-stream'
-import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { RemoteRuntimeTransportSubscription } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
+} from '#shared/browser/downloads/browser-download-copy-stream'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import type { RemoteRuntimeTransportSubscription } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import {
   callRuntimeEnvironment,
   subscribeRuntimeEnvironment
-} from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import { runtimeEnvironmentRevisionFailure } from '../../ipc/runtime-environments/requests/runtime-environment-revision-guard'
-import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
-import { onRuntimeEnvironmentTransportGenerationRetired } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
+} from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import { runtimeEnvironmentRevisionFailure } from '../../runtime/environments/requests/runtime-environment-revision-guard'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
+import { onRuntimeEnvironmentTransportGenerationRetired } from '../../runtime/environments/connections/runtime-environment-transport-generation'
 import {
   cleanupLocalTransferPath,
   createSiblingTransferPath,
@@ -27,7 +27,7 @@ import {
 } from '../../ipc/filesystem/downloads/filesystem-download-promotion'
 import { BROWSER_DOWNLOAD_COPY_MAX_BYTES } from '../guest-lifecycle/manager/downloads/browser-download-copy-offers'
 import { browserDownloadDestinationReservations } from './browser-download-destination'
-import { withBrowserPaneUiRuntimeRpcSource } from '../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
+import { withBrowserPaneUiRuntimeRpcSource } from '#shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 
 const COPY_START_TIMEOUT_MS = 60_000
 const COPY_PROGRESS_TIMEOUT_MS = 60_000

@@ -53,7 +53,7 @@ export type BotSettingsAccount = {
   hostName: string | null
   /** Every computer here on this account, this one first. */
   computers: string[]
-  /** Those computers' ids, whose bots all share the account's Slack, Linear and GitHub. */
+  /** Those computers' ids, `hostId` first, whose bots all share the account's Slack, Linear and GitHub. */
   hostIds: ExecutionHostId[]
   /** This computer's own account. */
   own: boolean

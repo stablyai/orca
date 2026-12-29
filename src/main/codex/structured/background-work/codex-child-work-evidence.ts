@@ -2,7 +2,7 @@ import type { StructuredAgentSessionEndedEvent } from '../../../native-chat/agen
 import type {
   AgentChildWorkEvidence,
   AgentChildWorkLiveObservation
-} from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+} from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { CodexBackgroundCommandChange } from './codex-background-command-tracker'
 import type {
   CodexBackgroundTaskEvent,
@@ -16,7 +16,6 @@ import {
   type CodexChildToolCall
 } from './codex-child-work-translation'
 import { readRecord } from '../../app-server/codex-item-field-readers'
-import '../items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   codexThreadWaitsOnUser,

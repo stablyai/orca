@@ -3,7 +3,9 @@ import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { expandMarkdownImageCarouselsForExport } from '../../document-images/markdown-image-carousel-export'
 import { buildMarkdownExportHtml } from './markdown-export-html'
+import { holdLocalImageUrl } from '../../document-images/local-image-cache-pinning'
 import { pinMermaidColors } from '../../../../../../shared/document-preview/mermaid-diagram'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export type MarkdownExportPayload = {
   title: string
@@ -64,18 +66,11 @@ export async function getActiveMarkdownExportPayload({
   const liveDiagrams = subtree.querySelectorAll<SVGSVGElement>('svg.pele')
   const diagrams = liveDiagrams.length ? clone.querySelectorAll<SVGSVGElement>('svg.pele') : []
   liveDiagrams.forEach((svg, index) => pinMermaidColors(svg, diagrams[index]))
-  await expandMarkdownImageCarouselsForExport(subtree, clone, readBlobImageAsDataUrl)
-  for (const selector of UI_ONLY_SELECTORS) {
-    for (const node of clone.querySelectorAll(selector)) {
-      node.remove()
-    }
-  }
   for (const match of clone.querySelectorAll('.rich-markdown-search-match')) {
     match.classList.remove('rich-markdown-search-match')
     match.removeAttribute('data-active')
   }
-  // Inline renderer-owned blob images because the hidden PDF window cannot resolve their URLs.
-  await inlineBlobImageSources(clone)
+  await inlineExportImages(subtree, clone)
 
   const renderedHtml = clone.innerHTML.trim()
   if (!renderedHtml) {
@@ -85,6 +80,26 @@ export async function getActiveMarkdownExportPayload({
   const title = basenameWithoutExt(activeFile.relativePath || activeFile.filePath)
   const html = buildMarkdownExportHtml({ title, renderedHtml })
   return { title, html }
+}
+
+async function inlineExportImages(subtree: Element, clone: Element): Promise<void> {
+  // An image file can change during the export, which would revoke the URL the clone still shows.
+  const releases = Array.from(
+    clone.querySelectorAll<HTMLImageElement>('img[src^="blob:"]'),
+    (image) => holdLocalImageUrl(image.src, 'tile')
+  )
+  try {
+    await expandMarkdownImageCarouselsForExport(subtree, clone, readBlobImageAsDataUrl)
+    for (const selector of UI_ONLY_SELECTORS) {
+      for (const node of clone.querySelectorAll(selector)) {
+        node.remove()
+      }
+    }
+    // Inline renderer-owned blob images because the hidden PDF window cannot resolve their URLs.
+    await inlineBlobImageSources(clone)
+  } finally {
+    releases.forEach((release) => release())
+  }
 }
 
 async function inlineBlobImageSources(root: Element): Promise<void> {
@@ -110,7 +125,7 @@ async function readBlobImageAsDataUrl(src: string): Promise<string> {
     const bytes = new Uint8Array(await blob.arrayBuffer())
     return `data:${blob.type || 'application/octet-stream'};base64,${encodeBase64Bytes(bytes)}`
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     throw new Error(`Failed to inline image for PDF export: ${message}`)
   }
 }

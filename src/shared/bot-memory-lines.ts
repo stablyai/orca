@@ -25,7 +25,8 @@ export const BOT_MEMORY_SEED_INTRO =
   'One line per fact, newest first. Longer notes go in memory/<topic>.md.'
 // Headings ("# x", never "#123"), table rows, HTML comments and rules (---, ***, ===, * * *).
 const NOT_A_FACT = /^(?:#{1,6}(?:\s|$)|\||<!--|[\s*_=:-]+$)/
-const DATED_TEXT = /^(\d{4}-\d{2}-\d{2})(?:\s*[:\u2013\u2014-]\s*|\s+)(.*)$/
+// A hyphen touching the date separates it from the fact. After a space, keep -20°C and --dry-run.
+const DATED_TEXT = /^(\d{4}-\d{2}-\d{2})(?:\s*[:\uFF1A\u2013\u2014]\s*|-\s*|\s+-(?:\s+|$)|\s+)(.*)$/
 
 function splitLines(text: string): { lines: string[]; eol: string } {
   return { lines: text.split(/\r?\n/), eol: text.includes('\r\n') ? '\r\n' : '\n' }
@@ -165,7 +166,12 @@ export function dropBotMemoryFact(text: string, fact: string): { text: string; d
 }
 
 /** A fact line, and the non-blank line it followed (null: the top of the file). */
-export type BotMemoryLine = { line: string; after: string | null }
+export type BotMemoryLine = {
+  line: string
+  after: string | null
+  /** An Undo put it back in Orca's record only: the file already had the fact. */
+  alreadyInFile?: boolean
+}
 
 /** What a write did to MEMORY.md's facts, by their words: dates, marks and spacing aside. */
 export type BotMemoryChange = { added: BotMemoryLine[]; removed: BotMemoryLine[] }
@@ -193,7 +199,7 @@ export function botMemoryLineKey({ line }: BotMemoryLine): string | null {
   return rawFactKey(line)
 }
 
-/** Both changes as one, each fact once. */
+/** Both changes as one, each fact once: for a Tidy-up, which merges a fact's lines into one. */
 export function mergeBotMemoryChanges(a: BotMemoryChange, b: BotMemoryChange): BotMemoryChange {
   const unique = (lines: BotMemoryLine[]): BotMemoryLine[] => {
     const seen = new Set<string | null>()
@@ -247,9 +253,9 @@ export function botMemoryChange(before: string, after: string): BotMemoryChange 
   return { added: only(after, before, afterKeys), removed: only(before, afterKeys) }
 }
 
-/** `text` with `change` made: its removed facts gone, and each added one not already there where
- *  botMemoryPutBack puts it. `text` itself when that
- *  changes no line, so its line endings stay as they are. */
+/** `text` with `change` made: its removed facts gone, and every added line whose fact `text` doesn't
+ *  still state where botMemoryPutBack puts it, so lines that differ only in date or spacing all come
+ *  back. `text` itself when that changes no line, so its line endings stay as they are. */
 export function applyBotMemoryChange(text: string, change: BotMemoryChange): string {
   if (isEmptyBotMemoryChange(change)) {
     return text
@@ -270,7 +276,6 @@ export function applyBotMemoryChange(text: string, change: BotMemoryChange): str
     if (key === null || present.has(key)) {
       continue
     }
-    present.add(key)
     putBack(added.line, added.after)
     changed = true
   }
@@ -345,10 +350,6 @@ export function editBotMemoryFact(text: string, fact: BotMemoryFact, nextText: s
     }
   }
   return lines.join(eol)
-}
-
-export function forgetBotMemoryFact(text: string, fact: BotMemoryFact): string {
-  return editBotMemoryFact(text, fact, '')
 }
 
 /** Newest first: above the first fact, else at the end, or above a code fence the end is in. The

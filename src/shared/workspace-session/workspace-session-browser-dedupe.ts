@@ -181,16 +181,16 @@ function dedupeWorktreeTabGroups(
       : mappedActive && seen.has(mappedActive)
         ? mappedActive
         : (baseRecent?.[0] ?? nextOrder[0] ?? null)
-    const nextRecent = baseRecent
-      ? promoteHere
-        ? [promotedFocusTabId, ...baseRecent.filter((id) => id !== promotedFocusTabId)]
-        : baseRecent
-      : undefined
+    const nextRecent = promoteHere
+      ? // Why: close and live selection treat the MRU tail as newest.
+        [...(baseRecent ?? []).filter((id) => id !== promotedFocusTabId), promotedFocusTabId]
+      : baseRecent
     changed ||=
       nextActive !== group.activeTabId ||
       (group.recentTabIds !== undefined &&
         (nextRecent?.length !== group.recentTabIds.length ||
-          nextRecent.some((id, idx) => id !== group.recentTabIds?.[idx])))
+          nextRecent.some((id, idx) => id !== group.recentTabIds?.[idx]))) ||
+      (group.recentTabIds === undefined && nextRecent !== undefined)
     if (nextOrder.length === 0 && group.tabOrder.length > 0) {
       emptiedGroupIds.add(group.id)
     }
