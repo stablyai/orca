@@ -17,6 +17,7 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
         'reply_to',
         'whole_offer_operation_id',
         'redirected_dispatch_id',
+        'reply_dispatch_id',
         'taken_for_dispatch_id'
       ]
     ],

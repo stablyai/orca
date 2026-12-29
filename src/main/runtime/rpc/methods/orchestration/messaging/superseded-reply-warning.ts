@@ -1,6 +1,8 @@
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
+import { partyReadsRoleMailbox } from '../../../../orchestration/addressing/role-mailbox-reader'
+import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import type { SendRecipientWarning } from './recipient-routing'
 import { localOrchestrationCliCommand } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 
@@ -10,13 +12,21 @@ import { localOrchestrationCliCommand } from '../../../../orchestration/workers/
  *  other pairs, such as two bots or a worker asking a bot, carry unrelated topics and stay thread-scoped. */
 export function supersededReplyWarning(
   db: OrchestrationDb,
-  original: Pick<MessageRow, 'id' | 'from_handle' | 'to_handle' | 'sequence' | 'thread_id'>
+  original: Pick<MessageRow, 'id' | 'from_handle' | 'to_handle' | 'sequence' | 'thread_id'>,
+  replier: OrchestrationPartyIdentity,
+  replierDispatchId: string | undefined
 ): SendRecipientWarning | undefined {
-  const toWorkerMailbox = original.to_handle.startsWith('dispatch:')
-  const workerDispatchId =
-    toWorkerMailbox || db.botRequests.getBotRequest(original.id)
-      ? null
-      : (readMessageSenderDispatch(db, original.id)?.dispatchId ?? null)
+  const mailbox = original.to_handle
+  const reader =
+    replier.address === mailbox ||
+    (mailbox.startsWith('dispatch:')
+      ? replierDispatchId === mailbox.slice('dispatch:'.length)
+      : partyReadsRoleMailbox(db, mailbox, replier))
+  const checkTask = reader && !db.botRequests.getBotRequest(original.id)
+  const senderDispatchId =
+    checkTask && mailbox.startsWith('run:')
+      ? (readMessageSenderDispatch(db, original.id)?.dispatchId ?? null)
+      : null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects these columns.
   const newer = db.db
     .prepare(
@@ -28,11 +38,17 @@ export function supersededReplyWarning(
          AND newer.type <> 'heartbeat'
          AND (
            COALESCE(newer.thread_id, newer.id) = ?4
-           OR ?5 = 1
-           OR EXISTS (
-             SELECT 1 FROM message_dispatch_provenance provenance
-             WHERE provenance.message_id = newer.id AND provenance.dispatch_id = ?6
-           )
+           OR (NOT EXISTS (SELECT 1 FROM bot_requests WHERE message_id = newer.id) AND (
+             EXISTS (
+               SELECT 1 FROM message_dispatch_provenance p JOIN dispatch_contexts d ON d.id = p.dispatch_id
+               WHERE p.message_id = newer.id AND p.dispatch_id = ?5 AND ?1 = 'run:' || d.run_id
+             )
+             OR newer.reply_dispatch_id = (
+               SELECT d.id FROM messages m JOIN dispatch_contexts d ON d.id = m.reply_dispatch_id
+               WHERE m.id = ?6 AND (d.id = ?7 OR m.to_handle = 'dispatch:' || d.id
+                 OR m.to_handle = 'dispatch:' || d.creator_dispatch_id)
+             )
+           ))
          )
          AND NOT EXISTS (
            SELECT 1 FROM messages answer
@@ -45,8 +61,9 @@ export function supersededReplyWarning(
       original.from_handle,
       original.sequence,
       original.thread_id ?? original.id,
-      toWorkerMailbox ? 1 : 0,
-      workerDispatchId
+      senderDispatchId,
+      checkTask ? original.id : null,
+      replierDispatchId ?? null
     ) as { id: string; same_thread: number; rows_since: number } | undefined
   if (!newer) {
     return undefined
