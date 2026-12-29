@@ -217,26 +217,38 @@ function addSavedLoads(
 }
 
 const NEEDS_PARSER = [
-  // Match a possible call, including (0, m.createRequire)(...), without parsing entire bundles for regex literals.
+  // Include (0, m.createRequire)(...) but skip the name in regexes like /createRequire\(/.
   /createRequire[\s/()?]/,
   // Comments, optional calls and extra parentheses around the loader or its argument.
   /\b(?:require|import)\s*(?:\/[*/]|\?\.|\)\s*[(?/)]|\(\s*[(/])/,
-  /\brequire\s*\.|\bfrom\s*\/[*/]/,
-  // An escaped ASCII letter can hide a loader name. Let the parser decode escaped requests too.
-  /\\u(?:00|\{0*)(?:[46][1-9a-f]|[57][0-9a])/i,
-  /(?:\b(?:require|import)\s*\(\s*["'`]|\b(?:import|from)\s*["'])[^"'`\n]*\\/
+  // require.resolve, import.source, import.defer and commented re-exports.
+  /\brequire\s*\.|\bimport\s*\.\s*(?:source|defer|\/)|\bfrom\s*\/[*/]/,
+  // An escaped ASCII letter can hide a loader name.
+  /\\u(?:00|\{0*)(?:[46][1-9a-f]|[57][0-9a])/i
 ]
 
-const MODULE_EDGE_RE =
-  /(?:\brequire\s*\(|\bimport\s*\(?|\bfrom)\s*(["'`])((?:\.|\/|%|file:|[A-Za-z]:|(?:node:)?electron(?:\/|\1))[^"'`\n]*)/g
+// Stop at the opening quote. An apparent request in a comment can overlap a real one.
+const REQUEST_START = /\b(?:(?:require|import)\s*\(\s*["'`]|(?:import|from)\s*["'])/g
 
 /** Quoted requests that could be module edges, or null when only a parse can tell. */
 function possibleRequests(code: string): string[] | null {
   if (NEEDS_PARSER.some((pattern) => pattern.test(code))) {
     return null
   }
-  const requests = Array.from(code.matchAll(MODULE_EDGE_RE), (match) => match[2]!)
-  return requests.some((request) => /^(?:node:)?electron/.test(request)) ? null : requests
+  const requests: string[] = []
+  for (const match of code.matchAll(REQUEST_START)) {
+    const start = match.index + match[0].length
+    const end = code.indexOf(code[start - 1]!, start)
+    if (end === -1) {
+      return null
+    }
+    const request = code.slice(start, end)
+    if (request.includes('\\') || /^(?:node:)?electron/.test(request)) {
+      return null
+    }
+    requests.push(request)
+  }
+  return requests
 }
 
 // Audit Rolldown's emitted static and literal module edges, including deferred requires.
