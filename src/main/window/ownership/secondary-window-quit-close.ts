@@ -34,6 +34,8 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
 
   // will-quit waits for window close; bound frozen-renderer acknowledgement so Quit remains usable.
   const quitAckWatchdog = createQuitRendererAckWatchdog({
+    contents: rendererWebContents,
+    onQuitAborted,
     timeoutMs: QUIT_RENDERER_ACK_TIMEOUT_MS,
     onTimeout: () => {
       if (disposed || window.isDestroyed() || !isQuitting()) {
@@ -180,7 +182,6 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
       return
     }
     setWindowCloseInFlight(rendererWebContents, null)
-    quitAckWatchdog.clear()
     console.warn('[window] Secondary renderer exited during a quit request; destroying window')
     window.destroy()
   }
@@ -217,7 +218,7 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
     }
     disposed = true
     unregisterQuitParticipant()
-    quitAckWatchdog.clear()
+    quitAckWatchdog.windowClosed()
     setWindowCloseInFlight(rendererWebContents, null)
     if (hasIpcMain && typeof ipcMain?.removeListener === 'function') {
       ipcMain.removeListener(confirmCloseChannel, onConfirmClose)

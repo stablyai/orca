@@ -40,6 +40,8 @@ export function installMainWindowCloseLifecycle(args: {
   let disposed = false
   // will-quit waits for window close; bound frozen-renderer acknowledgement so Quit remains usable.
   const quitAckWatchdog = createQuitRendererAckWatchdog({
+    contents: rendererWebContents,
+    onQuitAborted: opts?.onQuitAborted,
     timeoutMs: QUIT_RENDERER_ACK_TIMEOUT_MS,
     onTimeout: () => {
       if (disposed || mainWindow.isDestroyed()) {
@@ -208,7 +210,6 @@ export function installMainWindowCloseLifecycle(args: {
     if (!close.quitting && lastAcknowledgedRequestId < trackedCloseFirstRequestId) {
       return
     }
-    quitAckWatchdog.clear()
     console.warn('[window] Renderer exited during a close request; destroying window')
     state.freezeBoundsOnQuit()
     mainWindow.destroy()
@@ -312,7 +313,7 @@ export function installMainWindowCloseLifecycle(args: {
     cancelPendingTrayClose(mainWindow)
     mainWindow.removeListener('restore', onReactivate)
     mainWindow.removeListener('focus', onReactivate)
-    quitAckWatchdog.clear()
+    quitAckWatchdog.windowClosed()
     unregisterMainRequestClose()
     ipcMain.removeListener(confirmCloseChannel, onConfirmClose)
     ipcMain.removeListener(closeRequestReceivedChannel, onCloseRequestReceived)
