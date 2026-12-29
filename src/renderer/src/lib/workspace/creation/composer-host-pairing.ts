@@ -10,6 +10,8 @@ import {
 } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { recomputeOn } from '@/lib/recompute-on'
 import {
+  captureRuntimeEnvironmentMachine,
+  getRuntimeEnvironmentRegistration,
   getRuntimeEnvironmentRevision,
   isRuntimeEnvironmentContinuationPending,
   onRuntimeEnvironmentRevisionsPublished,
@@ -36,6 +38,9 @@ export function readComposerHostPairing(
   const environmentId = hostEnvironmentId(hostId)
   const id = environmentId && pairingEnvironmentId(environmentId)
   const revision = id ? getRuntimeEnvironmentRevision(id) : undefined
+  const awaitingProof = Boolean(
+    id && getRuntimeEnvironmentRegistration(id) && !captureRuntimeEnvironmentMachine(id).isProven()
+  )
   const installationId = relayedWslHostOf(hostId)?.installationId
   // A reconnect can leave the previous installation listed until the machine answers again.
   const awaitingList = !!id && id !== environmentId && isRelayedWslMachineUnverified(id)
@@ -53,8 +58,9 @@ export function readComposerHostPairing(
   return {
     revision,
     installationId,
-    matches: sameParent && !awaitingList && sameDistro,
+    matches: sameParent && !awaitingProof && !awaitingList && sameDistro,
     pending:
+      awaitingProof ||
       waitingForParent ||
       (sameParent && (awaitingList || (!sameDistro && installationId === undefined)))
   }
