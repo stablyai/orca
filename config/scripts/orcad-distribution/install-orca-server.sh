@@ -106,15 +106,15 @@ if [ -n "$glibc_ver" ]; then
   fi
 fi
 
-for tool in tar sha256sum mktemp chmod mv rm ln mkdir; do
+for tool in tar sha256sum mktemp chmod mv rm ln mkdir readlink; do
   command -v "$tool" >/dev/null 2>&1 || fail "Required command not found: ${tool}"
 done
 if command -v curl >/dev/null 2>&1; then
   downloader="curl"
 elif command -v wget >/dev/null 2>&1; then
   downloader="wget"
-  if "$https_only" && ! wget --help 2>&1 | grep -q -- '--https-only'; then
-    fail "Installed wget does not support --https-only; install curl or GNU wget to download over HTTPS."
+  if ! wget --help 2>&1 | grep -q -- '--max-redirect'; then
+    fail "Installed wget does not support --max-redirect; install curl or GNU wget to download safely."
   fi
 else
   fail "Either curl or wget is required."
@@ -123,6 +123,23 @@ fi
 versions_dir="${install_root}/versions"
 current_link="${install_root}/current"
 wrapper_path="${bin_dir}/orca-ide"
+nested_bin_rel=""
+nested_bin_top=""
+if [ "$bin_dir" = "$install_root" ]; then
+  nested_bin_rel="."
+else
+  case "$bin_dir" in
+    "${install_root}/"*)
+      nested_bin_rel="${bin_dir#"${install_root}/"}"
+      nested_bin_top="${nested_bin_rel%%/*}"
+      case "$nested_bin_top" in
+        versions | current | .current-*)
+          fail "Refusing --bin-dir inside managed Orca Server path: ${bin_dir}"
+          ;;
+      esac
+      ;;
+  esac
+fi
 nl='
 '
 wrapper_head="#!/bin/sh${nl}# Managed by Orca server installer${nl}exec '"
@@ -169,6 +186,48 @@ is_recognized_version_dir() {
   [ -f "${1}/.install-complete" ] || [ -f "${1}/bin/orca-ide" ]
 }
 
+validate_nested_bin_dir() {
+  cur_dir="$install_root"
+  rem_path="$nested_bin_rel"
+  while [ -n "$rem_path" ]; do
+    case "$rem_path" in
+      */*)
+        seg="${rem_path%%/*}"
+        rem_path="${rem_path#*/}"
+        next_dir="${cur_dir}/${seg}"
+        [ -e "$next_dir" ] || [ -L "$next_dir" ] || return 0
+        [ -d "$next_dir" ] && [ ! -L "$next_dir" ] \
+          || fail "Refusing to use ${install_root}: nested bin path '${next_dir}' is not a directory."
+        next_seg="${rem_path%%/*}"
+        for nentry in "$next_dir"/* "$next_dir"/.[!.]* "$next_dir"/..?*; do
+          [ -e "$nentry" ] || [ -L "$nentry" ] || continue
+          nbase="${nentry##*/}"
+          [ "$nbase" = "$next_seg" ] \
+            || fail "Refusing to use ${install_root}: nested bin path '${next_dir}' contains unrecognized entry '${nbase}'."
+        done
+        cur_dir="$next_dir"
+        ;;
+      *)
+        target_bin="${cur_dir}/${rem_path}"
+        rem_path=""
+        [ -e "$target_bin" ] || [ -L "$target_bin" ] || return 0
+        [ -d "$target_bin" ] && [ ! -L "$target_bin" ] \
+          || fail "Refusing to use ${install_root}: nested bin directory '${target_bin}' is not a directory."
+        for bentry in "$target_bin"/* "$target_bin"/.[!.]* "$target_bin"/..?*; do
+          [ -e "$bentry" ] || [ -L "$bentry" ] || continue
+          bbase="${bentry##*/}"
+          if [ "$bbase" = "orca-ide" ]; then
+            is_owned_wrapper "$bentry" \
+              || fail "Refusing to overwrite ${bentry}; it is not managed by Orca Server. Remove it or pass --bin-dir."
+          else
+            fail "Refusing to use ${install_root}: nested bin directory '${target_bin}' contains unrecognized entry '${bbase}'."
+          fi
+        done
+        ;;
+    esac
+  done
+}
+
 validate_install_root() {
   if [ -L "$install_root" ]; then
     [ -d "$install_root" ] || fail "${install_root} is a broken symlink. Remove it or pass --install-dir."
@@ -198,7 +257,14 @@ validate_install_root() {
       .current-*)
         ;;
       *)
-        fail "Refusing to use ${install_root}: contains unrecognized entry '${base}'. Use an empty or dedicated Orca Server directory."
+        if [ "$nested_bin_rel" = "." ] && [ "$base" = "orca-ide" ]; then
+          is_owned_wrapper "$entry" \
+            || fail "Refusing to overwrite ${entry}; it is not managed by Orca Server. Remove it or pass --bin-dir."
+        elif [ -n "$nested_bin_top" ] && [ "$base" = "$nested_bin_top" ]; then
+          validate_nested_bin_dir
+        else
+          fail "Refusing to use ${install_root}: contains unrecognized entry '${base}'. Use an empty or dedicated Orca Server directory."
+        fi
         ;;
     esac
   done
@@ -234,6 +300,122 @@ if [ -e "$wrapper_path" ] || [ -L "$wrapper_path" ]; then
   is_owned_wrapper "$wrapper_path" || fail "Refusing to overwrite ${wrapper_path}; it is not managed by Orca Server. Remove it or pass --bin-dir."
 fi
 
+resolve_redirect_url() {
+  cur_url="$1"
+  loc="$2"
+  case "$loc" in
+    '') return 1 ;;
+    [Hh][Tt][Tt][Pp][Ss]://[!/?#]*)
+      next_url="https://${loc#*://}"
+      ;;
+    [Hh][Tt][Tt][Pp]://[!/?#]*)
+      "$https_only" && return 1
+      next_url="http://${loc#*://}"
+      ;;
+    //*)
+      return 1
+      ;;
+    /*)
+      cur_scheme="${cur_url%%://*}"
+      cur_rest="${cur_url#*://}"
+      cur_auth="${cur_rest%%[/?#]*}"
+      [ -n "$cur_auth" ] || return 1
+      next_url="${cur_scheme}://${cur_auth}${loc}"
+      ;;
+    \?*)
+      base_no_qf="${cur_url%%[?#]*}"
+      next_url="${base_no_qf}${loc}"
+      ;;
+    *)
+      first_seg="${loc%%[/?#]*}"
+      case "$first_seg" in *:*) return 1 ;; esac
+      base_no_qf="${cur_url%%[?#]*}"
+      base_rest="${base_no_qf#*://}"
+      case "$base_rest" in
+        */*) next_url="${base_no_qf%/*}/${loc}" ;;
+        *) next_url="${base_no_qf}/${loc}" ;;
+      esac
+      ;;
+  esac
+  next_rest="${next_url#*://}"
+  next_auth="${next_rest%%[/?#]*}"
+  case "$next_auth" in '' | *@*) return 1 ;; esac
+  if "$https_only"; then
+    case "$next_url" in
+      https://[!/?#]*) ;;
+      *) return 1 ;;
+    esac
+  fi
+  printf '%s' "$next_url"
+}
+
+wget_follow_hops() {
+  mode="$1"
+  cur_url="$2"
+  out_file="${3:-}"
+  hops=0
+  while :; do
+    if "$https_only"; then
+      case "$cur_url" in
+        https://[!/?#]*) ;;
+        *)
+          printf 'orca-server install: Refusing non-HTTPS URL.\n' >&2
+          return 1
+          ;;
+      esac
+    fi
+
+    wget_rc=0
+    if [ "$mode" = spider ]; then
+      wget_hdrs="$(wget --spider -nv --server-response --max-redirect=0 "$cur_url" 2>&1)" || wget_rc=$?
+    else
+      wget -nv --server-response --max-redirect=0 "$cur_url" -O "$out_file" 2>"${out_file}.headers" || wget_rc=$?
+      wget_hdrs="$(cat "${out_file}.headers" 2>/dev/null || true)"
+      rm -f "${out_file}.headers"
+    fi
+
+    http_code="$(printf '%s\n' "$wget_hdrs" | tr -d '\r' | sed -n 's/^[[:space:]]*HTTP\/[0-9.][0-9.]*[[:space:]][[:space:]]*\([0-9][0-9][0-9]\).*/\1/p' | tail -n 1)"
+    loc="$(printf '%s\n' "$wget_hdrs" | tr -d '\r' | sed -n 's/^[[:space:]]*[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:[[:space:]]*\([^[:space:]]*\).*/\1/p' | head -n 1)"
+
+    case "$http_code" in
+      301 | 302 | 303 | 307 | 308)
+        [ "$mode" != download ] || rm -f "$out_file"
+        [ -n "$loc" ] || { printf 'orca-server install: Redirect from %s missing Location header.\n' "$cur_url" >&2; return 1; }
+        hops=$((hops + 1))
+        if [ "$hops" -gt 10 ]; then
+          printf 'orca-server install: Too many redirects while fetching %s.\n' "$2" >&2
+          return 1
+        fi
+        next_url="$(resolve_redirect_url "$cur_url" "$loc")" || {
+          printf 'orca-server install: Refusing non-HTTPS redirect target.\n' >&2
+          return 1
+        }
+        cur_url="$next_url"
+        continue
+        ;;
+      2??)
+        if [ "$wget_rc" -ne 0 ]; then
+          [ "$mode" != download ] || rm -f "$out_file"
+          return 1
+        fi
+        if [ "$mode" = spider ]; then
+          printf '%s' "$cur_url"
+        fi
+        return 0
+        ;;
+      404)
+        [ "$mode" != download ] || rm -f "$out_file"
+        return 44
+        ;;
+      *)
+        [ "$mode" != download ] || rm -f "$out_file"
+        [ -z "$http_code" ] || printf 'orca-server install: GET %s returned HTTP %s\n' "$cur_url" "$http_code" >&2
+        return 1
+        ;;
+    esac
+  done
+}
+
 resolve_latest_tag() {
   if [ "$downloader" = curl ]; then
     if "$https_only"; then
@@ -244,14 +426,8 @@ resolve_latest_tag() {
         || fail "Could not resolve latest release from ${releases_base}/latest."
     fi
   else
-    if "$https_only"; then
-      wget_out="$(wget --https-only --spider --max-redirect=10 -S "${releases_base}/latest" 2>&1)" \
-        || fail "Could not resolve latest release from ${releases_base}/latest."
-    else
-      wget_out="$(wget --spider --max-redirect=10 -S "${releases_base}/latest" 2>&1)" \
-        || fail "Could not resolve latest release from ${releases_base}/latest."
-    fi
-    effective_url="$(printf '%s\n' "$wget_out" | tr -d '\r' | sed -n 's/^[[:space:]]*[Ll]ocation:[[:space:]]*\([^[:space:]]*\).*/\1/p' | tail -n 1)"
+    effective_url="$(wget_follow_hops spider "${releases_base}/latest")" \
+      || fail "Could not resolve latest release from ${releases_base}/latest."
   fi
   if "$https_only"; then
     case "$effective_url" in
@@ -275,13 +451,7 @@ fetch_file() {
     fi
     case "$http_code" in 2??) return 0 ;; 404) return 44 ;; *) printf 'orca-server install: GET %s returned HTTP %s\n' "$1" "$http_code" >&2; return 1 ;; esac
   else
-    if "$https_only"; then
-      if wget --https-only -q --server-response "$1" -O "$2" 2>"${2}.headers"; then rm -f "${2}.headers"; return 0; fi
-    else
-      if wget -q --server-response "$1" -O "$2" 2>"${2}.headers"; then rm -f "${2}.headers"; return 0; fi
-    fi
-    if grep -q ' 404 ' "${2}.headers" 2>/dev/null; then rm -f "${2}.headers"; return 44; fi
-    rm -f "${2}.headers"; return 1
+    wget_follow_hops download "$1" "$2"
   fi
 }
 
