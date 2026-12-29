@@ -11,11 +11,22 @@ import {
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '#shared/automations/history/automation-run'
-import { probePtyRunningWorkWithInspection } from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
+import {
+  probePtyRunningWorkWithInspection,
+  type PtyRunningWorkProbe
+} from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { WslMoveTerminalScope } from '../execution/wsl-move-driver-ports'
 import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
+import {
+  logWslMoveTerminalChecks,
+  unlistedWslMovePanes,
+  wslMoveTerminalCheck
+} from './wsl-move-unlisted-terminals'
 import { WSL_MOVE_LIVE_WORKER_STATES } from '../desktop-state/wsl-move-orchestration-history-rewrite'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import type {
@@ -28,6 +39,8 @@ export type WslMoveLiveTerminal = {
   ptyId: string
   workspaceId: string
   paneKey: string | null
+  /** The key its shell was started with, which stays when the pane moves to another tab. */
+  shellPaneKey?: string | null
   wslDistro: string | null
   foregroundAgent: string | null
 }
@@ -47,6 +60,8 @@ export type WslMoveGateFactSources = {
    * named yet; without it the terminal reads unverifiable and blocks every move.
    */
   paneKeyForPty?: (ptyId: string) => string | null
+  /** The running sessions the terminal service holds for the scope; null when it did not answer. */
+  liveSessions: (scope: WslMoveTerminalScope) => Promise<readonly string[] | null>
   inspect: (ptyId: string) => Promise<TerminalProcessInspection>
   /** The hook server's rows for a pane. */
   agentRows: (paneKey: string) => readonly AgentStatusIpcPayload[]
@@ -82,20 +97,29 @@ export async function collectWslMoveGateInputs(
   scope: WslMoveTerminalScope
 ): Promise<WslMoveGateInputs> {
   const terminals = withPaneKeys(sources, sources.listTerminals(scope.workspaceIds))
+  // After the list: a terminal that ends in between is then in neither.
+  const live = await withTimeout(sources.liveSessions(scope), PROBE_TIMEOUT_MS, null)
   const probes = await probePtyRunningWorkWithInspection(
     terminals.map((terminal) => terminal.ptyId),
     { timeoutMs: PROBE_TIMEOUT_MS },
     sources.inspect
   )
-  const verdicts = new Map(probes.map((probe) => [probe.ptyId, probe.verdict]))
-  // A slept pane's wsl.exe already exited and it has no guest shell left to find, so the distro is
-  // asked only about panes still running or ones Windows cannot observe: after a relaunch the
-  // reattached wsl.exe's children read unverifiable, and only the distro can tell idle from busy.
+  // An ended session never reads `exited`: its owner refuses the inspection, and the census drops it.
+  const distroByPty = new Map(terminals.map(({ ptyId, wslDistro }) => [ptyId, wslDistro]))
+  const verdicts = new Map(
+    probes.map((probe) => [
+      probe.ptyId,
+      probe.verdict === 'exited' && mayHideGuestWork(probe, distroByPty.get(probe.ptyId) ?? null)
+        ? 'unverifiable'
+        : probe.verdict
+    ])
+  )
   const guest = await readGuestForegrounds(
     sources,
     terminals.filter((terminal) => verdicts.get(terminal.ptyId) !== 'exited')
   )
-  const panes: WslMovePaneFacts[] = []
+  const panes = unlistedWslMovePanes(terminals, live, sources.paneKeyForPty)
+  const checks: string[] = []
   for (const terminal of terminals) {
     const verdict = verdicts.get(terminal.ptyId) ?? 'unverifiable'
     const guestAnswer = guest.get(terminal.ptyId)
@@ -113,6 +137,7 @@ export async function collectWslMoveGateInputs(
           : typeof answer === 'object'
             ? 'process-running'
             : answer
+    checks.push(wslMoveTerminalCheck(terminal.ptyId, verdict, guestAnswer, foreground))
     const pane = terminal.paneKey ? parsePaneKey(terminal.paneKey) : null
     if (!terminal.paneKey || !pane) {
       // A terminal with no pane cannot be restored on the host, so it can never pass as idle.
@@ -134,6 +159,7 @@ export async function collectWslMoveGateInputs(
       scrollbackBytes: await sources.scrollbackBytes(pane.tabId, pane.leafId).catch(() => -1)
     })
   }
+  logWslMoveTerminalChecks(terminals, live, checks)
   const inScope = workspaceMatcher(scope)
   return {
     panes,
@@ -149,6 +175,17 @@ export async function collectWslMoveGateInputs(
       )
       .map((row) => row.dispatchId)
   }
+}
+
+/** `exited` only means no Windows children: a lone wsl.exe can still run a program in its distro. */
+function mayHideGuestWork(
+  { foregroundProcess }: PtyRunningWorkProbe,
+  wslDistro: string | null
+): boolean {
+  // A Windows shell opened in a distro's folder carries the distro too, but has no guest.
+  return wslDistro
+    ? !isShellProcess(foregroundProcess ?? '')
+    : !foregroundProcess || isWslShellName(foregroundProcess)
 }
 
 /** Nothing settles such a row after a restart, and an agent left over is the pause's to find. */
@@ -176,16 +213,14 @@ async function readGuestForegrounds(
   }
   await Promise.all(
     [...byDistro].map(async ([distro, members]) => {
-      const answers = await read(
-        distro,
-        members.map((terminal) => terminal.paneKey ?? '')
-      ).catch(() => null)
-      for (const terminal of members) {
-        byPty.set(
-          terminal.ptyId,
-          (terminal.paneKey && answers?.get(terminal.paneKey)) || 'unverifiable'
-        )
-      }
+      const keys = members.map((terminal) => terminal.shellPaneKey ?? terminal.paneKey ?? '')
+      const answers = await read(distro, keys).catch(() => null)
+      members.forEach(({ ptyId }, index) => {
+        const key = keys[index]
+        // One answer for two terminals says nothing about which of them it is.
+        const isShared = keys.indexOf(key) !== keys.lastIndexOf(key)
+        byPty.set(ptyId, (!isShared && answers?.get(key)) || 'unverifiable')
+      })
     })
   )
   return byPty
@@ -198,7 +233,14 @@ export function listWslMovePanes(
 ): WslMoveRestoreHintPane[] {
   return withPaneKeys(sources, sources.listTerminals(scope.workspaceIds)).flatMap((terminal) =>
     terminal.paneKey
-      ? [{ paneKey: terminal.paneKey, sessionId: terminal.ptyId, wslDistro: terminal.wslDistro }]
+      ? [
+          {
+            paneKey: terminal.paneKey,
+            sessionId: terminal.ptyId,
+            wslDistro: terminal.wslDistro,
+            ...(terminal.shellPaneKey ? { shellPaneKey: terminal.shellPaneKey } : {})
+          }
+        ]
       : []
   )
 }
