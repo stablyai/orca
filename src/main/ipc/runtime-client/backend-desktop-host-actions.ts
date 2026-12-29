@@ -1,3 +1,4 @@
+import { acceptSavedBrowserTabs } from '../../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
 import { routeWslHostSend } from './backend-wsl-signals'
 export { forwardFocusAndWslSignalsToBackend } from './backend-wsl-signals'
 import { readDesktopMetrics } from './backend-resource-view'
@@ -339,6 +340,7 @@ function handleDesktopStateAction(
       op:
         | 'backgroundRunAwake'
         | 'teamRules'
+        | 'savedBrowserTabs'
         | 'settingsSnapshot'
         | 'bunAotRuntime'
         | 'profileSaveDelay'
@@ -354,6 +356,10 @@ function handleDesktopStateAction(
   }
   if (parsed.op === 'teamRules') {
     applyBackendTeamRules(parsed)
+    return null
+  }
+  if (parsed.op === 'savedBrowserTabs') {
+    acceptSavedBrowserTabs(parsed)
     return null
   }
   if (parsed.op === 'settingsSnapshot') {

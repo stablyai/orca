@@ -1,4 +1,5 @@
 import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { createBackendSavedBrowserTabs } from '../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isTeamBrowserExtensionsBlocked,
@@ -46,6 +47,7 @@ export function startBackendBrowserStartup(
 ): BackendBrowserStartupHandle {
   const { orcaProfileId, profileDirectory, nativeSettings, backend } = options
   const coreCalls = createBackendDesktopCoreCalls(backend)
+  const savedBrowserTabs = createBackendSavedBrowserTabs(coreCalls)
   const routeMaintenance = hasBrowserRoutePartitionMaintenance(profileDirectory)
   const localHubNeeded = browserHubNeededFromLocalFiles({
     browserSessionMetaFile: getOrcaProfileBrowserSessionMetaFile(orcaProfileId),
@@ -84,7 +86,11 @@ export function startBackendBrowserStartup(
       if (!stillCurrent()) {
         return
       }
-      await initializeBrowserExtensionSupportIfEnabled({ enabled, attachToOpenPages })
+      await initializeBrowserExtensionSupportIfEnabled({
+        enabled,
+        attachToOpenPages,
+        savedBrowserTabs
+      })
     } else {
       const { switchBrowserExtensionSupport } =
         await import('../browser/extensions/browser-extension-startup')
@@ -190,6 +196,7 @@ export function startBackendBrowserStartup(
         return
       }
       connectionGeneration += 1
+      savedBrowserTabs.connectionChanged(connected)
       if (!connected) {
         confirmedAgentBrowserUseEnabled = null
         return
@@ -203,6 +210,7 @@ export function startBackendBrowserStartup(
       }
       disposed = true
       stopFollowingPolicy()
+      savedBrowserTabs.dispose()
       connectionGeneration += 1
       confirmedAgentBrowserUseEnabled = null
       setAgentBrowserUseEnabledResolver(null)

@@ -5,7 +5,6 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionWriteListener } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import type {
   BrowserPage,
@@ -27,10 +26,20 @@ import { noteBrowserPageGuestGone, unloadedPageIds } from './browser-extension-u
  * host partition) and names each with a synthetic tab id until its guest loads (tabs.onReplaced).
  */
 
+type SavedTab = Pick<BrowserWorkspace, 'id' | 'sessionProfileId' | 'sessionPartition'>
+type SavedPage = Pick<BrowserPage, 'id' | 'url' | 'title'> & {
+  docLocation?: BrowserPage['docLocation'] | boolean
+  remoteBrowserPageId?: BrowserPage['remoteBrowserPageId'] | boolean
+  remoteBrowserPageClientHosted?: boolean
+}
+
 /** Saved-session reads the core answers for main's extension tab listing. */
 export type SavedBrowserTabsSource = {
   getWorkspaceSessionHostIds(): ExecutionHostId[]
-  getWorkspaceSession(hostId?: string | null): WorkspaceSessionState
+  getWorkspaceSession(hostId?: string | null): {
+    browserTabsByWorktree?: Record<string, SavedTab[]>
+    browserPagesByWorkspace?: Record<string, SavedPage[]>
+  }
   onWorkspaceSessionWritten(listener: WorkspaceSessionWriteListener): () => void
 }
 
@@ -54,7 +63,7 @@ let nextTabId = FIRST_DISCARDED_BROWSER_TAB_ID
 const assignedByPageId = new Map<string, { tabId: number; session: Electron.Session }>()
 
 /** The extension session a tab's guest would load in, as the renderer picks its partition. */
-function extensionSessionFor(tab: BrowserWorkspace): Electron.Session | null {
+function extensionSessionFor(tab: SavedTab): Electron.Session | null {
   const partition = tab.sessionPartition || resolveKnownPartition(tab.sessionProfileId)
   const profile = partition ? getBrowserExtensionProfileForPartition(partition) : null
   return profile ? getBrowserExtensionSessionForProfile(profile.id) : null
@@ -66,7 +75,7 @@ function extensionSessionFor(tab: BrowserWorkspace): Electron.Session | null {
  */
 function visitSavedPages(
   from: SavedBrowserTabsSource,
-  visit: (page: BrowserPage, session: Electron.Session) => boolean | void
+  visit: (page: SavedPage, session: Electron.Session) => boolean | void
 ): void {
   for (const hostId of from.getWorkspaceSessionHostIds()) {
     const state = from.getWorkspaceSession(hostId)
@@ -93,7 +102,7 @@ function visitSavedPages(
   }
 }
 
-function withTabId(page: BrowserPage, session: Electron.Session): DiscardedBrowserTab {
+function withTabId(page: SavedPage, session: Electron.Session): DiscardedBrowserTab {
   let assigned = assignedByPageId.get(page.id)
   if (!assigned) {
     assigned = { tabId: nextTabId++, session }

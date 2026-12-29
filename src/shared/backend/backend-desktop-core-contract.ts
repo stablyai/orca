@@ -165,6 +165,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
         botItem: z.number().int().positive().optional()
       })
     }),
+    z.object({ call: z.literal('watchSavedBrowserTabs'), watching: z.boolean() }),
     z.object({ call: z.literal('getBrowserStartupState') }),
     z.object({ call: z.literal('canStopAllSessions') }),
     z.object({ call: z.literal('confirmNoDaemonSessionsRemain') })

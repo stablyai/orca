@@ -1,3 +1,4 @@
+import { savedBrowserTabsSchema } from './backend-saved-browser-tabs'
 import { MOBILE_RELAY_STATUSES } from '../remote-runtime/relay/mobile-relay-status'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
 import {
@@ -258,6 +259,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       paneKey: z.string(),
       ids: z.array(z.string()).readonly().optional()
     }),
+    savedBrowserTabsSchema,
     z.object({ op: z.literal('appMetrics') }),
     z.object({ op: z.literal('desktopAway') }),
     z.object({ op: z.literal('plugin'), action: z.unknown() }),
