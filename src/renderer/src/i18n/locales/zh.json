@@ -3504,7 +3504,8 @@
       "composerCreateHandoff": {
         "reopen": "重新打开",
         "preparationTimedOut": "工作树准备超时",
-        "needsInput": "需要更多输入，因此未创建工作树"
+        "needsInput": "需要更多输入，因此未创建工作树",
+        "needsSetupChoice": "未为 {{project}} 创建工作区。请重新选择该项目，并选择是否运行其设置。"
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "正在检出文件… {{percent}}%",
@@ -31066,6 +31067,7 @@
       "resultsToThreadUnsupported": "事件所在的话题（Orca Cloud 尚不支持）",
       "resultsToNone": "不发送",
       "channelPlaceholder": "#频道名或 Slack 链接",
+      "anyChannelPlaceholder": "频道或群组的名称",
       "channelLabel": "频道",
       "prompt": "它要做什么？",
       "when": "运行时机",

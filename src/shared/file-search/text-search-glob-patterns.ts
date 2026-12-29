@@ -125,9 +125,14 @@ export function toRgExcludeGlobs(excludePattern: string, withDescendants = false
   )
 }
 
-export function toRgIncludeGlobs(includePattern: string): string[] {
+export function toRgIncludeGlobs(includePattern: string, withDescendants = false): string[] {
   const patterns = splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
-  const globs = patterns.flatMap((pat) => (pat.startsWith('!') ? [pat] : expandSearchGlob(pat)))
+  const globs = patterns.flatMap((pat) => {
+    if (!pat.startsWith('!')) {
+      return expandSearchGlob(pat)
+    }
+    return withDescendants ? expandSearchGlob(pat.slice(1)).map((glob) => `!${glob}`) : [pat]
+  })
   // Why: an include that expands to nothing (e.g. `/`) must match nothing, not drop the filter, even beside a negation.
   if (patterns.some((pat) => !pat.startsWith('!')) && globs.every((glob) => glob.startsWith('!'))) {
     return ['!*']
@@ -141,29 +146,40 @@ export function isFileExtensionGlob(glob: string): boolean {
   return /^(?:\*\*\/)?\*\.[\w.{},-]+$/.test(glob)
 }
 
-/** File extensions with trailing exclusions, or one recursive extension glob inside a plain folder. */
+/** File extensions with trailing exclusions, optionally scoped to one plain folder. */
 export function fileExtensionIncludes(
   includePattern: string
 ): { nameGlobs: string[]; negations: string; folder?: string[] } | null {
   const patterns = splitSearchGlobPatterns(includePattern, 'rg')
-  const scoped = patterns.length === 1 && /^(.+\/\*\*)\/([^/]+)$/s.exec(patterns[0])
-  if (scoped && isFileExtensionGlob(scoped[2])) {
-    const folder = singleIncludeFolderSegments(scoped[1])
-    return folder ? { folder, nameGlobs: [scoped[2]], negations: '' } : null
-  }
   const firstNegation = patterns.findIndex((glob) => glob.startsWith('!'))
   const end = firstNegation === -1 ? patterns.length : firstNegation
   const extensions = patterns.slice(0, end)
   const negations = patterns.slice(end)
   // A later rg glob wins, so an include after a negation re-includes files.
-  return extensions.length > 0 &&
-    extensions.every(isFileExtensionGlob) &&
-    negations.every((glob) => glob.startsWith('!'))
-    ? {
-        nameGlobs: extensions.map((glob) => glob.replace(/^\*\*\//, '')),
-        negations: negations.join(',')
-      }
-    : null
+  if (extensions.length === 0 || negations.some((glob) => !glob.startsWith('!'))) {
+    return null
+  }
+  if (extensions.every(isFileExtensionGlob)) {
+    return {
+      nameGlobs: extensions.map((glob) => glob.replace(/^\*\*\//, '')),
+      negations: negations.join(',')
+    }
+  }
+  let folder: string[] | undefined
+  const nameGlobs: string[] = []
+  for (const extension of extensions) {
+    const scoped = /^(.+\/\*\*)\/([^/]+)$/s.exec(extension)
+    if (!scoped || !isFileExtensionGlob(scoped[2])) {
+      return null
+    }
+    const segments = singleIncludeFolderSegments(scoped[1])
+    if (!segments || (folder && segments.join('/') !== folder.join('/'))) {
+      return null
+    }
+    folder = segments
+    nameGlobs.push(scoped[2])
+  }
+  return { folder, nameGlobs, negations: negations.join(',') }
 }
 
 /** Path segments when the include is one root-relative path (`packages/app`, or `src/**` as Find in Folder writes it), else null. */
