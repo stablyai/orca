@@ -1,3 +1,4 @@
+import { exportAttachments } from './attachments'
 import type { AgentSessionHistoryRequest } from '#shared/agent-session/agent-session-wire'
 import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -31,10 +32,21 @@ export async function exportChat(
       throw new Error('Chat changed or has queued messages.')
     }
     head = current
-    const batch = portableMessages(page.items)
-    bytes += Buffer.byteLength(JSON.stringify(batch))
-    if (bytes > 8 * 1024 * 1024) {
-      throw new Error('Chat too large to move.')
+    const batch: ReturnType<typeof portableMessages> = []
+    for (const item of page.items) {
+      const [message] = portableMessages([item])
+      if (!message) {
+        continue
+      }
+      const attachments = await exportAttachments(row.id, item, 8 * 1024 * 1024 - bytes)
+      if (attachments.length) {
+        message.attachments = attachments
+      }
+      bytes += Buffer.byteLength(JSON.stringify(message))
+      if (bytes > 8 * 1024 * 1024) {
+        throw new Error('Chat too large to move.')
+      }
+      batch.push(message)
     }
     pages.push(batch)
     if (!page.hasOlder) {

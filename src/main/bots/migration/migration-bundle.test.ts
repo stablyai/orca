@@ -1,3 +1,4 @@
+import { attachmentBytes } from './attachments'
 import { mkdtemp, mkdir, writeFile, rm, symlink, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -92,4 +93,24 @@ it('keeps historical tool output and image descriptions without restoring local 
       ]
     }
   ])
+})
+
+it('rejects changed bytes, executable names and credentials before restoring a chat attachment', () => {
+  const file = {
+    name: 'note.txt',
+    base64: 'Ymx1ZQ==',
+    digest: '16477688c0e00699c6cfa4497a3612d7e83c532062b64b250fed8908128ed548'
+  }
+  expect(attachmentBytes(file).bytes.toString()).toBe('blue')
+  expect(() => attachmentBytes({ ...file, base64: 'cmVk' })).toThrow()
+  expect(() => attachmentBytes({ ...file, name: 'note.sh' })).toThrow()
+  expect(() => attachmentBytes({ ...file, name: '../note.txt' })).toThrow()
+  expect(() => attachmentBytes({ ...file, name: 'fake.png' })).toThrow()
+  expect(() =>
+    attachmentBytes({
+      ...file,
+      base64: 'cGFzc3dvcmQ9Zml4dHVyZQ==',
+      digest: '7020fe1fe4dedf996ea906cea55cc6ace43549d4ae57cb30eb43f28323b29570'
+    })
+  ).toThrow('private text')
 })

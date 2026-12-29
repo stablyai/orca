@@ -1,3 +1,4 @@
+import { restoreAttachments } from './attachments'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
@@ -29,7 +30,8 @@ export async function importMessages(
       ]
     }
   ]
-  const steps = messages.map(({ role, observedAt, blocks }, index): JournalWriterStep => {
+  const steps: JournalWriterStep[] = []
+  for (const [index, { role, observedAt, blocks }] of messages.entries()) {
     const identity = {
       provider: 'orca' as const,
       clientMessageId: `migration:${bundle.transferId}:${index}`
@@ -39,14 +41,15 @@ export async function importMessages(
       role,
       blocks: blocks.map((text) => ({ type: 'text', text }))
     }
-    return {
+    await restoreAttachments(sessionId, body, chat.messages[index]?.attachments)
+    steps.push({
       kind: 'item',
       identity,
       body,
       reservedBytes: estimateStructuredAgentSessionItemBytes(identity, body),
       options: { turnScope: AGENT_JOURNAL_THREAD_SCOPE, fence, observedAt, onlyBetweenTurns: true }
-    }
-  })
+    })
+  }
   const result = await journal.appendSteps(
     steps,
     () => host.deps.store.getConversation(sessionId)?.currentFence === fence

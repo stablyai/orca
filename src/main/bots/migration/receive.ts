@@ -14,7 +14,7 @@ import { saveTransfer, serializedMigration, type Transfer, type Receipt } from '
 
 async function rollback(runtime: OrcaRuntimeService, transfer: Transfer) {
   const records = runtime.parts.bots.records
-  const bot = records.list().find((entry) => entry.id === transfer.botId)
+  const bot = records.migrationRecord(transfer.botId)
   if (!bot) {
     return
   }
@@ -22,7 +22,7 @@ async function rollback(runtime: OrcaRuntimeService, transfer: Transfer) {
   for (const sessionId of transfer.chats) {
     await forgetUnstartedImport(host, sessionId, folderWorkspaceKey(bot.folderWorkspaceId))
   }
-  await records.delete({ botId: bot.id, deleteFolder: true })
+  await records.delete({ botId: bot.id, deleteFolder: true }, true)
 }
 
 export function receive(

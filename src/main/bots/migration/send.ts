@@ -38,7 +38,7 @@ export async function migrate(
     throw new Error('Choose a paired desktop server.')
   }
   const options = { expectedEnvironmentPairingRevision: server.pairingRevision }
-  const { target } = await hosts.callOrchestrationWorkerServer(
+  const { target, attachmentVersion } = await hosts.callOrchestrationWorkerServer(
     server.environmentId,
     'bots.migration.peer',
     { source },
@@ -143,6 +143,12 @@ export async function migrate(
             throw new Error('Stop active sessions before moving.')
           }
           chats.push(await exportChat(host, row))
+        }
+        if (
+          attachmentVersion !== 1 &&
+          chats.some((entry) => entry.messages.some((message) => message.attachments?.length))
+        ) {
+          throw new Error('Update the destination to move attachments.')
         }
         const files = await migrationFiles(botHomeFolder(bot))
         const raw = JSON.stringify({

@@ -200,6 +200,13 @@ export class BotController {
     })
   }
 
+  migrationRecord(botId: string): Bot | undefined {
+    return this.deps
+      .getStore()
+      ?.getBotsIncludingPending()
+      .find((entry) => entry.id === botId)
+  }
+
   createForMigration(
     input: BotCreateParams,
     checkpoint: BotAllocationCheckpoint,
@@ -213,10 +220,29 @@ export class BotController {
         const suffix = ` (${n})`
         name = `${sliceAtCodeUnitLimit(input.name, BOT_NAME_MAX_LENGTH - suffix.length)}${suffix}`
       }
+      let reserved: Bot | undefined
       const bot = {
-        ...(await this.makeBot(store, { ...input, name }, {}, checkpoint, prepare)),
+        ...(await this.makeBot(
+          store,
+          { ...input, name },
+          {},
+          async (draft) => {
+            await checkpoint(draft)
+            reserved = draft
+          },
+          async (path) => {
+            if (!reserved) {
+              throw new Error('Missing migration reservation.')
+            }
+            // Record ownership only after exclusive directory creation, before staging the first file.
+            store.saveBotOfferDraft({ ...reserved, paused: true })
+            await persistBotStore(store)
+            await prepare(path)
+          }
+        )),
         paused: true
       }
+      store.saveBotOfferDraft({ botId: bot.id })
       store.saveBot(bot)
       await persistBotStore(store)
       return bot
@@ -447,6 +473,9 @@ export class BotController {
           await this.deps.filesystem.removeTree(folderPath)
         }
         store.removeBot(bot)
+        if (includePending) {
+          store.saveBotOfferDraft({ botId })
+        }
       })
       this.specialties.delete(bot.id)
       this.avatarUploads.forget(bot.id)

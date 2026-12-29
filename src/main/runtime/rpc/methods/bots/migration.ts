@@ -76,7 +76,7 @@ export const BOT_MIGRATION_METHODS = [
       if (target === source) {
         throw new InvalidArgumentError('Choose a different host.')
       }
-      return { target }
+      return { target, attachmentVersion: 1 }
     }
   }),
   defineMethod({

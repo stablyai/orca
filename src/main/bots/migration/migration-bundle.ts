@@ -32,7 +32,19 @@ const message = lazyZodSchema(() =>
     .object({
       role: z.enum(NATIVE_CHAT_ROLES),
       observedAt: z.number().int().nonnegative(),
-      blocks: z.array(text).max(1024)
+      blocks: z.array(text).max(1024),
+      attachments: z
+        .array(
+          z
+            .object({
+              name: label,
+              base64: z.string().max(8388608),
+              digest: z.string().regex(/^[a-f0-9]{64}$/)
+            })
+            .strict()
+        )
+        .max(128)
+        .optional()
     })
     .strict()
 )

@@ -128,7 +128,7 @@ type BotGoogleSetupAnswer = {
 
 export type BotRpcResults = {
   'bots.migrate': MigrationReceipt
-  'bots.migration.peer': { target: string }
+  'bots.migration.peer': { target: string; attachmentVersion?: number }
   'bots.migration.import': MigrationReceipt | null
   'bots.migration.targets': { environmentId: string; name: string }[]
   'bots.access.decide': BotSlackResult<undefined>
