@@ -1,8 +1,5 @@
 import type { MobileSpeechSetup } from './mobile-dictation-setup'
-import {
-  DEFAULT_DICTATION_AUTO_SEND_DELAY_MS,
-  dictationAutoSendDelayMs
-} from '../../../src/shared/speech/dictation/dictation-auto-send'
+import { dictationAutoSendDelayMs } from '../../../src/shared/speech/dictation/dictation-auto-send'
 
 // Null when the setting is off or the computer predates it.
 export function mobileDictationAutoSendDelayMs(
@@ -11,9 +8,7 @@ export function mobileDictationAutoSendDelayMs(
   if (setup.autoSendAfterDictation !== true) {
     return null
   }
-  return dictationAutoSendDelayMs({
-    autoSendDelayMs: setup.autoSendDelayMs ?? DEFAULT_DICTATION_AUTO_SEND_DELAY_MS
-  })
+  return dictationAutoSendDelayMs(setup)
 }
 
 export type MobileDictationAutoSendCountdown = {

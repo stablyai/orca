@@ -126,7 +126,7 @@ export function useMobileScreenDictation(
     if (destination.landsInChat(showNativeChatRef.current)) {
       if (destination.insertInChat(text)) {
         // One announcement for the insert and the countdown it starts, if this dictation sends itself.
-        host.announce(dictationAnnounceCopy.inserted(autoSend.start(heard)?.delayMs))
+        host.announce(dictationAnnounceCopy.inserted(autoSend?.start(heard)?.delayMs))
       } else {
         keepUndeliveredDictation(text)
       }
@@ -243,7 +243,7 @@ export function useMobileScreenDictation(
     const target = destination.captureDestination(showNativeChat, activeHandle)
     route.onStart?.()
     // Only a dictation started into a chat's draft sends itself; a terminal's or a non-chat box's never does.
-    autoSend.arm(
+    autoSend?.arm(
       target?.field === 'chat' && !route.awayDraft ? target.scope : null,
       autoSendDelayMs,
       readAutoSendDelayMs
@@ -306,7 +306,7 @@ export function useMobileScreenDictation(
   const cancelDictation = useCallback(() => {
     dictationRouteContextRef.current = null
     // Nothing of a cancelled run sends, so it keeps no pending send or listeners.
-    autoSend.withdraw()
+    autoSend?.withdraw()
     void dictation.cancel()
   }, [autoSend, dictationRouteContextRef, dictation])
 

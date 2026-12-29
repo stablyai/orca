@@ -166,7 +166,8 @@ export function useMobileSessionNativeChatDictation(
       conversation: JSON.stringify([
         activeHandle,
         resolveMobileNativeChatSessionId(activeSessionTab ?? null)
-      ])
+      ]),
+      sendsWhenDictationEnds: true
     },
     itemsInFront
   )
