@@ -1,8 +1,4 @@
-import type {
-  SpeechModelManifest as Model,
-  SpeechModelState,
-  VoiceSettings
-} from '#shared/speech/speech-types'
+import type { SpeechModelManifest as Model, VoiceSettings } from '#shared/speech/speech-types'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { startSpeechModelDownload } from './speech-model-download'
@@ -17,11 +13,12 @@ type FirstRunOptions = {
   readVoice: () => VoiceSettings
   updateVoiceSettings: (patch: Partial<VoiceSettings>) => void | Promise<void>
   refreshModelStates: () => void
-  catalog?: Model[] | null
-  modelStates?: SpeechModelState[]
+  loadCatalog?: (key: string) => Promise<Model[]>
+  readUiLanguage?: () => string | undefined
   downloadId?: string
   setPermissionPending?: (pending: boolean) => void
   isMounted?: () => boolean
+  isSuperseded?: () => boolean
   notifyPermissionGranted?: () => void
 }
 
@@ -29,50 +26,100 @@ export function recommendedLocalModel(catalog: Model[]): Model | undefined {
   return catalog.find((model) => model.provider === 'local' && model.recommended)
 }
 
+export function speechCatalogKey(voice: VoiceSettings, uiLanguage?: string): string {
+  return JSON.stringify([voice.dictationLanguage, voice.speechGpu, uiLanguage])
+}
+
+export function createSpeechCatalogLoader(): (key: string) => Promise<Model[]> {
+  let current: { key: string; promise: Promise<Model[]> } | undefined
+  return (key) => {
+    if (current?.key === key) {
+      return current.promise
+    }
+    const promise = window.api.speech.getCatalog({ recommend: true })
+    current = { key, promise }
+    void promise.catch(() => {
+      if (current?.promise === promise) {
+        current = undefined
+      }
+    })
+    return promise
+  }
+}
+
 export async function setUpDictation(options: FirstRunOptions): Promise<void> {
   const { readVoice, updateVoiceSettings, downloadId, refreshModelStates } = options
+  const initial = readVoice()
+  const { sttModel, enabled } = initial
+  const key = speechCatalogKey(initial, options.readUiLanguage?.())
+  const isCurrent = (expected: string): boolean => {
+    const voice = readVoice()
+    return (
+      (options.isMounted?.() ?? true) &&
+      !options.isSuperseded?.() &&
+      voice.sttModel === expected &&
+      speechCatalogKey(voice, options.readUiLanguage?.()) === key
+    )
+  }
+
+  if (downloadId && sttModel && downloadId !== sttModel) {
+    startSpeechModelDownload(downloadId, refreshModelStates)
+    return
+  }
+
   options.setPermissionPending?.(true)
   try {
-    const initial = readVoice()
-    if (downloadId && initial.sttModel) {
+    let modelId = downloadId || sttModel
+    if (downloadId) {
       startSpeechModelDownload(downloadId, refreshModelStates)
-      if (initial.sttModel !== downloadId) {
+    } else {
+      const catalog = await (options.loadCatalog?.(key) ??
+        window.api.speech.getCatalog({ recommend: !sttModel }))
+      if (!isCurrent(sttModel)) {
         return
       }
-    }
-    const modelId =
-      initial.sttModel ||
-      downloadId ||
-      recommendedLocalModel(
-        options.catalog ?? (await window.api.speech.getCatalog({ recommend: true }))
-      )?.id
-    if (!modelId) {
-      throw new Error('No local speech model available')
-    }
-    if (!initial.sttModel) {
-      const states = options.modelStates ?? (await window.api.speech.getModelStates())
-      if (readVoice().sttModel) {
-        return
+      const model = sttModel
+        ? catalog.find((entry) => entry.id === sttModel)
+        : recommendedLocalModel(catalog)
+      if (!model) {
+        throw new Error('No speech model available')
       }
-      const state = states.find((item) => item.id === modelId)
-      if (state?.status !== 'ready' && !state?.restoring && !isSpeechModelDownloading(state)) {
-        startSpeechModelDownload(modelId, refreshModelStates)
+      modelId = model.id
+      if (model.provider === 'local') {
+        const states = await window.api.speech.getModelStates({ setup: modelId })
+        if (!isCurrent(sttModel)) {
+          return
+        }
+        const state = states.find((entry) => entry.id === modelId)
+        if (
+          state?.status !== 'ready' &&
+          !state?.restoring &&
+          !isSpeechModelDownloading(state) &&
+          (!sttModel || state?.status === 'not-downloaded' || state?.needsUpdate)
+        ) {
+          startSpeechModelDownload(modelId, refreshModelStates)
+        }
       }
+    }
+    if (!sttModel) {
       await updateVoiceSettings({ sttModel: modelId })
     }
-    if (!initial.enabled || !initial.sttModel) {
+    if ((!enabled || !sttModel) && isCurrent(modelId)) {
       await handleVoiceDictationToggle({
         voiceEnabled: false,
         markFeatureTipsSeen: options.markFeatureTipsSeen ?? (() => {}),
         updateVoiceSettings: (patch) => {
-          const current = readVoice().sttModel
-          if (!current || current === modelId) {
-            void updateVoiceSettings({ ...patch, sttModel: modelId })
+          if (isCurrent(modelId)) {
+            void updateVoiceSettings(patch)
           }
         },
         requestMicrophonePermission: () =>
           window.api.developerPermissions.request({ id: 'microphone' }),
-        notifyPermissionGranted: options.notifyPermissionGranted,
+        notifyPermissionGranted: () => {
+          if (isCurrent(modelId)) {
+            options.notifyPermissionGranted?.()
+          }
+        },
         ...voiceDictationPermissionToasts
       })
     }

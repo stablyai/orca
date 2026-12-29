@@ -192,6 +192,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
         const readVoice = () => useAppStore.getState().settings?.voice ?? getDefaultVoiceSettings()
         await setUpDictation({
           readVoice,
+          readUiLanguage: () => useAppStore.getState().settings?.uiLanguage,
           updateVoiceSettings: (patch) => updateSettings({ voice: { ...readVoice(), ...patch } }),
           refreshModelStates: appStoreActions.refreshModelStates
         })

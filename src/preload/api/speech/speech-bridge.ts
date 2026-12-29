@@ -22,8 +22,8 @@ const audioPorts = new Map<string, MessagePort>()
 export const speechApi = {
   getCatalog: (options?: { recommend?: boolean }): Promise<SpeechModelManifest[]> =>
     ipcRenderer.invoke('speech:getCatalog', options),
-  getModelStates: (waitForModel?: string): Promise<SpeechModelState[]> =>
-    ipcRenderer.invoke('speech:getModelStates', waitForModel),
+  getModelStates: (request?: string | { setup: string }): Promise<SpeechModelState[]> =>
+    ipcRenderer.invoke('speech:getModelStates', request),
   getOpenAiApiKeyStatus: (): Promise<{
     configured: boolean
     protection: SecretAtRestProtection | null
