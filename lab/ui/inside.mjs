@@ -367,7 +367,7 @@ const METER = `function () {
     return { ...r, top }
   }
   // Positions of all that reaches the pane, in the order it gets it. Output held back during a repaint comes a second time from finish().
-  const w = (m.at = { blocks: 0, pictures: 0, across: 0, shown: 0, gaps: 0, near: 0, nearRepeats: 0, nearMissing: 0, nearEvicted: 0, evictions: 0, statusEvicted: 0, attributesEvicted: 0, status: 0, attributes: 0, statusOut: 0, attributesOut: 0, statusCovered: 0, attributesCovered: 0, log: [] })
+  const w = (m.at = { blocks: 0, pictures: 0, across: 0, shown: 0, gaps: 0, near: 0, nearRepeats: 0, nearMissing: 0, nearEvicted: 0, evictions: 0, statusEvicted: 0, attributesEvicted: 0, status: 0, attributes: 0, statusOut: 0, attributesOut: 0, statusCovered: 0, attributesCovered: 0, statusGiven: 0, attributesGiven: 0, statusMade: 0, attributesMade: 0, acrossDrawn: 0, acrossCovered: 0, acrossEvicted: 0, log: [] })
   // Right after a picture the first new output is given to the terminal in two parts, and between them its rows are read:
   // in a flood they are gone from the history a moment later.
   // evicted: the app itself threw away output that it held over its limit of 512 KB, so numbers are missing there whatever the server sent.
@@ -386,7 +386,19 @@ const METER = `function () {
     }
   }
   const write = t.write
+  // Where the app loses an answer: output given to the terminal, answers that the terminal makes, answers that leave the app.
+  const answers = (d, to) => {
+    const a = d.split('\\x1b[0n').length - 1, b = (d.match(/\\x1b\\[\\?[\\d;]*c/g) ?? []).length
+    w['status' + to] += a; w['attributes' + to] += b
+    if (a + b) note('answer ' + to, a, b)
+  }
+  t.onData((d) => answers(d, 'Made'))
   t.write = function (d, done) {
+    if (typeof d === 'string') {
+      const a = d.split('\\x1b[5n').length - 1, b = d.split('\\x1b[c').length - 1
+      w.statusGiven += a; w.attributesGiven += b
+      if (a + b) note('query given to the terminal', a, b)
+    }
     if (!after || typeof d !== 'string' || !d) return write.apply(this, arguments)
     after--
     write.call(this, d.slice(0, 1200), joint)
@@ -394,7 +406,7 @@ const METER = `function () {
   }
   // Every answer of the app goes through here, whether its terminal or its own code made it.
   const send = s.transport.sendInputImmediate
-  s.transport.sendInputImmediate = function (d, ...a) { w.statusOut += d.split('\\x1b[0n').length - 1; w.attributesOut += (d.match(/\\x1b\\[\\?[\\d;]*c/g) ?? []).length; return send.call(this, d, ...a) }
+  s.transport.sendInputImmediate = function (d, ...a) { answers(d, 'Out'); return send.call(this, d, ...a) }
   // A query can be split between two blocks, or between a picture and the block after it.
   let tail = null
   const asks = (d, to, next) => {
@@ -402,13 +414,14 @@ const METER = `function () {
     const cut = next && !to && tail === null
     w['status' + to] += joined.split('\\x1b[5n').length - 1 + (cut && /^(\\[5|5)?n/.test(d))
     w['attributes' + to] += joined.split('\\x1b[c').length - 1 + (cut && /^\\[?c/.test(d))
+    if (/\\x1b\\[(5n|c)/.test(joined)) note('query arrived' + (to && ', then ' + to), joined.split('\\x1b[5n').length - 1, joined.split('\\x1b[c').length - 1)
     if (!to) tail = d.match(/\\x1b(\\[5?)?$/)?.[0] ?? ''
   }
   let at = null, again = false
-  const note = (...a) => { w.log.push([Math.round(performance.now()), ...a]); if (w.log.length > 400) w.log.splice(0, 200) }
+  const note = (...a) => { w.log.push([Math.round(performance.now()), ...a]); if (w.log.length > 3000) w.log.splice(0, 1000) }
   const over = (o, k, f) => { const was = o[k]; o[k] = function (...a) { f(...a); return was.apply(this, a) } }
   const hold = s.reattachDeferral, finish = hold.finish
-  let held = [], drawn = null, asked = -1, open = []
+  let held = [], drawn = null, asked = -1, open = [], crossed = []
   hold.finish = function (...a) {
     const was = again; again = true; drawn = new Set()
     if (held.length) { after = 3; fresh = false }
@@ -417,6 +430,9 @@ const METER = `function () {
       if (!hold.active) {
         const lost = drawn.size ? held.filter((b) => !drawn.has(b[1])) : []
         evicted = lost.length > 0
+        // Only output that is really drawn can show a repeat; the rest was thrown away or was already in a newer picture.
+        for (const c of crossed) { const k = c.covered ? 'acrossCovered' : drawn.has(c.seq) ? 'acrossDrawn' : 'acrossEvicted'; w[k]++; note(k, c.seq) }
+        crossed = []
         if (evicted) { w.evictions++; note('evicted', lost.reduce((n, b) => n + b[1] - b[0], 0), lost[0][0], lost.at(-1)[1]); for (const b of lost) asks(b[2], 'Evicted', false) }
         held = []
       }
@@ -429,7 +445,7 @@ const METER = `function () {
     asked = x.seq; const was = open.length; open = open.filter((from) => from > asked); w.gaps -= was - open.length
   })
   over(s, 'dataCallback', (d, x) => {
-    if (again) { drawn?.add(x?.seq); note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); if (x?.seq <= x?.coveredThroughSeq) asks(d, 'Covered', false); return }
+    if (again) { drawn?.add(x?.seq); for (const c of crossed) if (c.seq === x?.seq && x.coveredThroughSeq >= c.at) c.covered = true; note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); if (x?.seq <= x?.coveredThroughSeq) asks(d, 'Covered', false); return }
     asks(d, '', typeof x?.seq === 'number' && x.seq - (x.rawLength ?? d.length) === at)
     w.blocks++
     if (typeof x?.seq !== 'number') { note('no position', d.length, d.slice(0, 20)); return }
@@ -437,6 +453,7 @@ const METER = `function () {
     const kind = at === null || from === at || (from > at && from <= asked) ? '' : from > at ? 'gaps' : x.seq > at ? 'across' : 'shown'
     if (kind) w[kind]++
     if (kind === 'gaps') open.push(from)
+    if (kind === 'across') { if (hold.active) crossed.push({ seq: x.seq, at }); else { w.acrossDrawn++; note('acrossDrawn', x.seq) } }
     if (hold.active) held.push([from, x.seq, d])
     else if (fresh) { fresh = false; evicted = false; after = 3 }
     note(kind || 'output', from, x.seq)

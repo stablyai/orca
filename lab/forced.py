@@ -28,8 +28,9 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
                     t[arm, k] += v > 0
                     t[arm, mode, k] += v > 0
                 t[arm, 'of these at the end'] += sum(q[1:4]) > 0
-                for k, v in zip(('pictures', 'across', 'shown', 'gaps', 'blocks', 'joints read', '', '', 'joints after output that the app threw away', 'times the app threw held output away'), w):
+                for k, v in zip(('pictures', 'across', 'shown', 'gaps', 'blocks', 'joints read', '', '', 'joints after output that the app threw away', 'times the app threw held output away', 'crossings drawn', 'crossings already in a newer picture', 'crossings that the app threw away'), w):
                     t[arm, k] += v
+                if len(w) > 10 and w[10]: t[arm, 'floods with a crossing drawn'] += 1; t[arm, '  and a repeat read there'] += w[6] > 0
                 t[arm, mode, 'pictures'] += w[0]
                 t[arm, mode, 'across'] += w[1]
             for q in n['queries']:
@@ -62,6 +63,9 @@ for a in ARMS:
                 c['asked'] += want; c['answered'] += g[i]
                 c['lost before the app'] += max(0, want - got); c['reached the app twice'] += max(0, got - want)
                 c['lost in the app'] += max(0, got - sent); c['  held there and already in a picture'] += held; c['  held there over 512 KB and thrown away'] += q[i + 6]
+                if len(q) > 8:
+                    given, made = q[i + 8], q[i + 10]
+                    c['  not given to the terminal, else'] += max(0, got - given - held - q[i + 6]); c['  given, but the terminal made no answer'] += max(0, given - made); c['  answer made, but not let out'] += max(0, made - sent)
                 c['answered twice by the app'] += max(0, sent - got); c['lost after the app'] += max(0, sent - g[i])
         t[a, 'not exactly once at the app'] += c['lost before the app'] + c['reached the app twice']
         t[a, 'too many answers'] += c['answered twice by the app'] + max(0, c['answered'] - c['asked'])

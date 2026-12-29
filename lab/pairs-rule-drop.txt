@@ -70,3 +70,9 @@ Queries: nearly all answers that main and fix lost were lost in the app. The rec
 More floods with queries: two of every three, not one (30 of 45 in a session). In the trial single floods lost from 0 to 7 of 11 answers, so 15 floods a session leave
 an interval about as wide as the limit of 5 points, and chance alone could decide. The limit is unchanged.
 A flood with a repeat on main is one with a repeat at a joint or at the end, as said after the second trial.
+
+CORRECTED AFTER THE FOURTH TRIAL (52407683216). All setups and self-tests passed. On main 20 blocks went across 54 pictures, but only 3 of 27 floods showed a repeat. In the three floods with a
+record, six crossings: three were drawn and all three showed a repeat; three were never drawn (thrown away by the app, or already in a newer picture). The recorder now names the fate of
+every crossing. The judge shows how many floods with a drawn crossing also had a repeat read there; a low share means that the line check is blind, and there is no verdict.
+The recorder also names the stage at which the app loses an answer: not given to the terminal, no answer made, or made and not let out. Each such flood keeps its record.
+Limits unchanged. One query of 198 did not reach the app with the fix. That stands as a miss of the trial; what follows from it is not decided here.

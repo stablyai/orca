@@ -1211,7 +1211,7 @@ if (MODE.endsWith('-ab')) {
       n.starts.push(t)
       await p().evaluate(() => globalThis.__meter.start())
       const ask = FORCED && i % 3 !== 0
-      const at0 = await p().evaluate(() => { const { log, ...now } = __meter.at; return now })
+      const at0 = await p().evaluate(() => { const { log, ...now } = __meter.at; log.length = 0; return now })
       await ui.type(`${ask ? `python3 /usr/local/bin/ask.py /tmp/${id}.ask` : 'seq 1 1000000'}; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
       let froze = false
       try {
@@ -1225,11 +1225,14 @@ if (MODE.endsWith('-ab')) {
       const wrong = await look(id)
       const r = await p().evaluate((id) => __meter.lines(id), id)
       n.lines.push([r.rows, r.repeats, r.missing, r.changed, r.top])
-      n.pos.push(await p().evaluate((a) => ['pictures', 'across', 'shown', 'gaps', 'blocks', 'near', 'nearRepeats', 'nearMissing', 'nearEvicted', 'evictions'].map((k) => __meter.at[k] - a[k]), at0))
+      n.pos.push(await p().evaluate((a) => ['pictures', 'across', 'shown', 'gaps', 'blocks', 'near', 'nearRepeats', 'nearMissing', 'nearEvicted', 'evictions', 'acrossDrawn', 'acrossCovered', 'acrossEvicted'].map((k) => __meter.at[k] - a[k]), at0))
       must(n.pos.at(-1)[4] > 0, 'positions are not recorded')
       if (ask) {
         n.asked.push(hx('h1', `cat /tmp/${id}.ask`, { ok: false }))
-        n.queries.push(await p().evaluate((a) => ['status', 'attributes', 'statusOut', 'attributesOut', 'statusCovered', 'attributesCovered', 'statusEvicted', 'attributesEvicted'].map((k) => __meter.at[k] - a[k]), at0))
+        n.queries.push(await p().evaluate((a) => ['status', 'attributes', 'statusOut', 'attributesOut', 'statusCovered', 'attributesCovered', 'statusEvicted', 'attributesEvicted', 'statusGiven', 'attributesGiven', 'statusMade', 'attributesMade'].map((k) => __meter.at[k] - a[k]), at0))
+        const [s, a, so, ao] = n.queries.at(-1)
+        // Each lost query or answer leaves its record, so its place can be read and not guessed.
+        if (s !== 6 || a !== 5 || so !== 6 || ao !== 5) fs.writeFileSync(`${OUT}/asks-${i}.json`, JSON.stringify({ id, queries: n.queries.at(-1), log: await p().evaluate(() => __meter.at.log) }))
       }
       const near = n.pos.at(-1)[6] + n.pos.at(-1)[7] + n.pos.at(-1)[3]
       if (count(r) || wrong || near) {
