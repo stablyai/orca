@@ -62,6 +62,48 @@ function focusStep(dialog: HTMLElement): void {
 }
 
 const STEP_EASING = 'cubic-bezier(.23,1,.32,1)'
+const RESIZE_TIMING = { duration: 200, easing: STEP_EASING }
+
+function animateDialogSize(dialog: HTMLElement, content: HTMLElement) {
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  let from = dialog.offsetHeight
+  let to = from
+  let frame: Animation | undefined
+  let body: Animation | undefined
+  const cancel = () => {
+    frame?.cancel()
+    body?.cancel()
+  }
+  const observer = new ResizeObserver(() => {
+    const next = dialog.offsetHeight
+    if (next === to) {
+      return
+    }
+    // A preview can arrive mid-transition. Resume from the visible size.
+    const progress = frame?.effect?.getComputedTiming().progress ?? 1
+    from += (to - from) * progress
+    to = next
+    cancel()
+    if (motion.matches || !from || !to) {
+      return
+    }
+    const ratio = from / to
+    frame = dialog.animate({ scale: [`1 ${ratio}`, '1 1'] }, RESIZE_TIMING)
+    // Sample the inverse curve so the text stays at its natural size throughout the resize.
+    const inverse = Array.from(
+      { length: 33 },
+      (_, i) => `1 ${1 / (ratio + (1 - ratio) * (i / 32))}`
+    )
+    body = content.animate({ scale: inverse }, RESIZE_TIMING)
+  })
+  observer.observe(dialog)
+  motion.addEventListener('change', cancel)
+  return () => {
+    observer.disconnect()
+    motion.removeEventListener('change', cancel)
+    cancel()
+  }
+}
 
 function ImportView({ step, children }: { step: string; children: React.ReactNode }) {
   const view = useRef<HTMLDivElement>(null)
@@ -73,31 +115,7 @@ function ImportView({ step, children }: { step: string; children: React.ReactNod
     if (!content || !dialog) {
       return
     }
-    // Measure the unconstrained view so animating its container never changes the input.
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const border = dialog.offsetHeight - dialog.clientHeight
-    let height = dialog.offsetHeight
-    let animation: Animation | undefined
-    const observer = new ResizeObserver(() => {
-      const next = content.offsetHeight + border
-      if (height === next) {
-        return
-      }
-      const from = animation?.playState === 'running' ? dialog.offsetHeight : height
-      animation?.cancel()
-      height = next
-      if (!motion.matches) {
-        animation = dialog.animate([{ height: `${from}px` }, { height: `${height}px` }], {
-          duration: 200,
-          easing: STEP_EASING
-        })
-      }
-    })
-    observer.observe(content)
-    return () => {
-      observer.disconnect()
-      animation?.cancel()
-    }
+    return animateDialogSize(dialog, content)
   }, [])
 
   useLayoutEffect(() => {
@@ -132,7 +150,7 @@ function ImportView({ step, children }: { step: string; children: React.ReactNod
   return (
     <div
       ref={view}
-      className="grid max-h-[calc(100dvh-3rem-2px)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]"
+      className="grid max-h-[calc(100dvh-3rem-2px)] origin-top grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]"
     >
       {children}
     </div>
