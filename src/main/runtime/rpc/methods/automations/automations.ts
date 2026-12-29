@@ -29,6 +29,7 @@ import {
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
+import { resultPlaceAskers } from './result-place-askers'
 import { isAgentCommand } from '../../callers/agent-command'
 import { refuseStartInStoppedDistro } from '../workspaces/agent-start-stopped-distro'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
@@ -153,7 +154,7 @@ export const AUTOMATION_METHODS = [
       const bot = inChat && (await withCallerHome(context.runtime, caller, inChat))
       assertBotGroupRoomAutomationCaller(bot, caller, context)
       const { plugin } = context
-      const input = { ...params, bot }
+      const input = { ...params, bot, ...(await resultPlaceAskers(context, caller, bot)) }
       const automation = plugin
         ? await context.runtime.parts.commands.automations.create(
             // Provenance comes from the in-process caller only; params cannot claim it.
@@ -186,7 +187,10 @@ export const AUTOMATION_METHODS = [
       assertBotGroupRoomAutomationCaller(current.bot, caller, context)
       const automation = await context.runtime.parts.commands.automations.update(
         params.id,
-        params.updates,
+        {
+          ...params.updates,
+          ...(await resultPlaceAskers(context, caller, params.updates.bot))
+        },
         {
           expectedOwner,
           destination: params.destination,

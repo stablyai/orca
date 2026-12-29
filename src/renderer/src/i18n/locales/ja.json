@@ -1701,12 +1701,7 @@
       "signInFailedDetail": "コンソールはブラウザで開きました。続行するには、そこでサインインしてください。"
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay はチームによってオフにされています。LAN を使用してください。",
-      "viewsBanner": {
-        "title": "スレッドがまもなくモバイルに登場",
-        "body": "ワークスペースとボットは現在モバイルで利用できます。スレッドは次回のアプリ更新で追加されます。",
-        "eta": "提供予定：{{date}}"
-      }
+      "teamDisabledRelay": "Orca Relay はチームによってオフにされています。LAN を使用してください。"
     },
     "computerUse": {
       "teamDisabled": "コンピュータ操作はチームによってオフにされています。"
@@ -31124,6 +31119,7 @@
       "resultsToThreadUnsupported": "イベントのスレッド（Orca Cloud はまだ対応していません）",
       "resultsToNone": "送信しない",
       "channelPlaceholder": "#チャンネルまたは Slack のリンク",
+      "anyChannelPlaceholder": "チャンネルまたはグループの名前",
       "channelLabel": "チャンネル",
       "prompt": "何をさせますか？",
       "when": "タイミング",

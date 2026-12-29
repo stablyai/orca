@@ -2258,12 +2258,7 @@
       "signInFailedDetail": "Tarayıcınız konsolu yine de açtı. Devam etmek için orada oturum açın."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay ekibiniz tarafından kapatıldı. LAN kullanın.",
-      "viewsBanner": {
-        "title": "İleti dizileri yakında mobilde",
-        "body": "Çalışma alanları ve botlar bugün mobilde çalışıyor. İleti dizileri bir sonraki uygulama güncellemesiyle geliyor.",
-        "eta": "Tahmini: {{date}}"
-      }
+      "teamDisabledRelay": "Orca Relay ekibiniz tarafından kapatıldı. LAN kullanın."
     },
     "computerUse": {
       "teamDisabled": "Computer Use ekibiniz tarafından kapatıldı."
@@ -30986,6 +30981,7 @@
       "resultsToThreadUnsupported": "Olayın gerçekleştiği yazışma (Orca Cloud henüz desteklemiyor)",
       "resultsToNone": "Hiçbir yere",
       "channelPlaceholder": "#kanal veya Slack bağlantısı",
+      "anyChannelPlaceholder": "Kanal veya grup adı",
       "channelLabel": "Kanal",
       "prompt": "Ne yapmalı?",
       "when": "Ne zaman",

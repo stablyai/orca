@@ -14,6 +14,7 @@ import { tellNamesakesApart } from '#shared/bots/access/bot-people-found'
 import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
+import { clearLarkChatMembers } from './lark-chat-members'
 import { normalizeLarkEmoji } from './lark-emoji'
 
 const APP_ID = 'cli_test_app'
@@ -180,6 +181,30 @@ describe('Feishu / Lark local actions', () => {
         messages: [{ text: 'Please ask @Release Scout before release' }, { text: '@Scout' }]
       }
     })
+  })
+
+  it('says who is in a group results may go to, and refuses one the bot is not in', async () => {
+    clearLarkChatMembers(APP_ID)
+    const { context } = makeFakeRig({
+      authedGet: vi.fn(async () => ({
+        data: { users: [{ member_id: 'ou_nora', name: 'Nora' }], has_more: false }
+      }))
+    })
+    const find = (written: string) =>
+      larkChatActions.resultPlace!(context.runtime, TEST_BOT, written)
+    const place = await find('Ops Group')
+    expect(place).toMatchObject({
+      ref: `lark:${APP_ID}:${CHAT_ID}`,
+      label: 'Ops Group (Lark group)',
+      conversation: { source: 'lark', externalId: `${APP_ID}:${CHAT_ID}` }
+    })
+    expect(await place.hasPerson({ workspaceId: APP_ID, userId: 'ou_nora' })).toBe(true)
+    expect(await place.hasPerson({ workspaceId: APP_ID, userId: 'ou_alex' })).toBe(false)
+    // The same id in another app is another person.
+    expect(await place.hasPerson({ workspaceId: 'cli_other', userId: 'ou_nora' })).toBe(false)
+    await expect(find(`lark:${APP_ID}:oc_private`)).rejects.toThrow(
+      "isn't in the Feishu / Lark group"
+    )
   })
 
   it('enforces own-message-only on edit and delete and supports emoji add/remove', async () => {

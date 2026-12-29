@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
+import { resultPlaceLookup } from '../automations/bot-result-place'
 import { BotSchema, type Bot, type BotMember } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { registerLocalChatActions } from '../local-connectors/chat-actions'
@@ -449,6 +450,52 @@ describe('orca telegram actions via connector.act', () => {
       }
     }
     expect(sendCalls()).toHaveLength(3)
+  })
+
+  it('lets only someone who is in a group choose it for results', async () => {
+    const ref = `telegram:${SCOUT}:${GROUP}`
+    const asks = (userId: number) => [
+      {
+        kind: 'person' as const,
+        source: 'telegram' as const,
+        userId: String(userId),
+        workspaceId: null,
+        role: 'member' as const
+      }
+    ]
+    const noSlack = async () => {
+      throw new Error('looked in Slack')
+    }
+    const find = resultPlaceLookup(
+      runtime,
+      () => null,
+      () => false
+    )
+    const place = { channel: ref, ref, label: 'Launch (Telegram group)' }
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, SAM, Number(SCOUT)])
+    expect(await find(bot, undefined, 'launch', noSlack)).toEqual(place)
+    expect(await find(bot, asks(SAM), ref, noSlack)).toEqual(place)
+
+    const refusal = "Orca can't tell that whoever asks for this is in that place in Telegram"
+    await expect(find(bot, asks(UNSEEN_MEMBER), ref, noSlack)).rejects.toThrow(refusal)
+    await expect(find(bot, [{ kind: 'unknown' }], ref, noSlack)).rejects.toThrow(refusal)
+    await expect(find(bot, [...asks(SAM), { kind: 'unknown' }], ref, noSlack)).rejects.toThrow(
+      refusal
+    )
+    // The bot and its owner answer first; then Telegram gives no answer about the person.
+    const isMember = vi
+      .spyOn(host.getClient(SCOUT)!, 'getChatMember')
+      .mockImplementation(async (_chat, userId) => {
+        if (userId === SAM) {
+          throw new Error('no answer')
+        }
+        return { status: 'member', user: { id: userId, is_bot: false, first_name: 'x' } }
+      })
+    await expect(find(bot, asks(SAM), ref, noSlack)).rejects.toThrow(refusal)
+    isMember.mockRestore()
+
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, SAM])
+    await expect(find(bot, undefined, ref, noSlack)).rejects.toThrow('no longer in')
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {

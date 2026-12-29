@@ -52,7 +52,7 @@ export const isInGroup = ({ status, is_member }: TelegramChatMember): boolean =>
   ['creator', 'administrator', 'member'].includes(status) ||
   (status === 'restricted' && is_member === true)
 
-async function isGroupMember(
+export async function isGroupMember(
   client: TelegramBotApiClient,
   chatId: number,
   userId: string

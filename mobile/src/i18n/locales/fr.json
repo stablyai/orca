@@ -7423,6 +7423,7 @@
       "resultsToLinear": "Une issue Linear",
       "resultsToNone": "Nulle part",
       "channelPlaceholder": "#canal ou un lien Slack",
+      "anyChannelPlaceholder": "Nom d’un canal ou d’un groupe",
       "channelLabel": "Canal",
       "linearIssuePlaceholder": "Clé d’issue (p. ex. ENG-123) ou un lien Linear",
       "linearIssueLabel": "Issue Linear",

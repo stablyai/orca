@@ -23,12 +23,16 @@ import {
   withBotResultsPlace,
   type BotResultsToChoice
 } from '../../../../../shared/automations/bot-automation-target-edit'
+import {
+  botResultApps,
+  type BotChatAppLinks
+} from '../../../../../shared/connectors/chat-app-registry'
 import { botTargetChatTitle } from './automation-bot-runs-in-chat'
 
 type AutomationBotTargetFieldsProps = {
   attempted?: boolean
   target: AutomationBotTarget
-  bot: Pick<Bot, 'name' | 'slack' | 'linear'> | null
+  bot: (Pick<Bot, 'name' | 'linear'> & BotChatAppLinks) | null
   /** Only connected apps' events start it, so each run has a thread to answer in. */
   hasEventThread: boolean
   /** The host, or its Orca Cloud, binds an event's run to its thread. */
@@ -53,6 +57,7 @@ export function AutomationBotTargetFields({
   const t = useTranslate()
   const threadReady = threadReplies && hasEventThread && target.runsIn === 'new'
   const botName = bot?.name ?? ''
+  const channelApps = bot ? botResultApps(bot) : []
   const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name: botName })
   const choice = botResultsToChoice(target.resultsTo)
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
@@ -124,9 +129,12 @@ export function AutomationBotTargetFields({
                         "The event's thread (Orca Cloud doesn't support this yet)"
                       )}
               </SelectItem>
-              {/* A channel post goes through the bot's Slack app, so it needs one. */}
-              <SelectItem value="channel" disabled={!bot?.slack && choice !== 'channel'}>
-                {bot?.slack
+              {/* A channel post goes through a chat app the bot is in, so it needs one. */}
+              <SelectItem
+                value="channel"
+                disabled={channelApps.length === 0 && choice !== 'channel'}
+              >
+                {channelApps.length > 0
                   ? t('automations.botTarget.resultsToChannel', 'A channel')
                   : t(
                       'automations.botTarget.resultsToChannelNeedsSlack',
@@ -159,7 +167,12 @@ export function AutomationBotTargetFields({
                   value={botResultsPlace(posted)}
                   placeholder={
                     choice === 'channel'
-                      ? t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
+                      ? channelApps.some((app) => app !== 'slack')
+                        ? t(
+                            'automations.botTarget.anyChannelPlaceholder',
+                            'Name of a channel or group'
+                          )
+                        : t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
                       : t(
                           'automations.botTarget.linearIssuePlaceholder',
                           'Issue key (e.g. ENG-123) or a Linear link'

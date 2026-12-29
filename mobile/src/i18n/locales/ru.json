@@ -7529,6 +7529,7 @@
       "resultsToLinear": "В задачу Linear",
       "resultsToNone": "Никуда",
       "channelPlaceholder": "#канал или ссылка Slack",
+      "anyChannelPlaceholder": "Название канала или группы",
       "channelLabel": "Канал",
       "linearIssuePlaceholder": "Ключ задачи (например, ENG-123) или ссылка Linear",
       "channelMissing": "Введите канал для отправки результатов.",

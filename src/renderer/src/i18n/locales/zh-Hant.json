@@ -446,23 +446,7 @@
       "filter": "篩選",
       "doneThreads": "已標記完成的討論串",
       "plainTerminals": "一般終端機",
-      "closedThreads": "已關閉的討論串",
-      "intro": {
-        "title": "從任何地方開始，在討論串中追蹤",
-        "body": "輸入任務，並選擇執行位置。全新的討論串檢視會列出你在所有工作區中的聊天。",
-        "task": "修正結帳錯誤",
-        "workspace": "checkout-fix",
-        "otherTask": "顯示購物車商品數量",
-        "otherWorkspace": "cart-badge",
-        "threadsTitle": "新功能：討論串檢視",
-        "threadsBody": "所有聊天都在同一個清單中。",
-        "seeThreads": "顯示討論串",
-        "backTitle": "隨時可以切換回來",
-        "settingPath": "設定 › 實驗性 › 統一側邊欄",
-        "close": "關閉",
-        "failed": "無法儲存新的側邊欄設定。請再試一次。",
-        "laterTitle": "隨時可以試用討論串檢視"
-      }
+      "closedThreads": "已關閉的討論串"
     }
   },
   "app": {
@@ -31081,6 +31065,7 @@
       "resultsToThreadUnsupported": "事件所在的討論串（Orca Cloud 尚不支援）",
       "resultsToNone": "不傳送",
       "channelPlaceholder": "#頻道名或 Slack 連結",
+      "anyChannelPlaceholder": "頻道或群組的名稱",
       "channelLabel": "頻道",
       "prompt": "它要做什麼？",
       "when": "執行時機",
@@ -37073,7 +37058,6 @@
     "openElsewhere": "此工作區已在其他視窗中開啟。請在該視窗中建立討論串。",
     "loading": "請等設定載入完成後再試一次。",
     "host": "此主機不支援沒有專案的討論串。請在已開啟的工作區中建立討論串。",
-    "hostPending": "請等待 Orca 驗證此主機，然後再試一次。",
     "homeError": "無法建立沒有專案的討論串。",
     "noAgent": "請在設定中選擇可用的預設代理程式，再建立討論串。",
     "moved": "工作區的主機已變更，請再試一次。",
@@ -37376,10 +37360,6 @@
     "showClosedIssues": "顯示已關閉的議題",
     "showClosedPullRequests": "顯示已合併與已關閉",
     "noTypedSources": "尚無議題或 PR",
-    "hostNeedsProject": "需要專案",
-    "hostChanged": "此主機已變更。傳送前請重新選擇主機。",
-    "chooseDraftHost": "傳送前，請為此草稿選擇主機。",
-    "hostUnavailable": "此主機無法使用。請選擇其他主機。",
     "hostUpdate": {
       "updateAndSend": "更新並傳送",
       "updateAndStart": "更新並開始",

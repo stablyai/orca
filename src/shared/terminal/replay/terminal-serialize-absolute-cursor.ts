@@ -46,8 +46,7 @@ type SnapshotTerminal = SerializeCursorTerminal & {
 }
 
 type SnapshotSerializeOptions = {
-  onNormalBufferWrap?: (start: number, end: number, replacement: string, bounded: string) => void
-  onAlternateBufferWrap?: (start: number, end: number, replacement: string, bounded: string) => void
+  onNormalBufferWrap?: (start: number, end: number, replacement: string) => void
   scrollback?: number
   range?: { start: number; end: number }
   excludeAltBuffer?: boolean
