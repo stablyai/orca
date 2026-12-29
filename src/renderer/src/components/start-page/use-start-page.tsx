@@ -17,7 +17,10 @@ import {
   type ComposerAgentPick,
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseRoutableExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type {
   StartPageComposerProps,
   StartPageSourceMenuState
@@ -29,6 +32,7 @@ import { startPageTaskTitle } from './start-page-title'
 import { StartPagePlacementChip } from './StartPagePlacementChip'
 import { useMemberBranches } from './use-member-branches'
 import type { NoProjectChoice } from './use-no-project-choice'
+import type { StartPageHostUpdate } from '@/lib/workspace/creation/start-page-host-update'
 import { useStartPageContacts } from './use-start-page-contacts'
 import { useStartPageDraftReport } from './use-start-page-draft-report'
 import { type StartPagePlacementArgs, useStartPagePlacement } from './use-start-page-placement'
@@ -47,9 +51,18 @@ export type StartPageTaskSource = {
 
 type StartPageArgs = {
   modalData: ComposerModalData
-  composer: Pick<UseComposerStateResult, 'cardProps' | 'prompt' | 'snapshotSource' | 'readFilled'>
+  composer: Pick<
+    UseComposerStateResult,
+    | 'cardProps'
+    | 'prompt'
+    | 'snapshotSource'
+    | 'readFilled'
+    | 'pendingProjectGroupId'
+    | 'awaitingProjectChoice'
+  >
   taskBox: StartPageTaskSource | undefined
   noProject: NoProjectChoice
+  hostUpdate: StartPageHostUpdate | null
   agent: TuiAgent | null
   readAgentPick: () => ComposerAgentPick | undefined
   choice: AgentLaunchChoice | undefined
@@ -73,7 +86,7 @@ function keepSubmitted(
 
 function useStartPageInputs({
   modalData,
-  composer: { cardProps, prompt },
+  composer: { cardProps, prompt, pendingProjectGroupId },
   taskBox,
   noProject,
   agent,
@@ -102,7 +115,8 @@ function useStartPageInputs({
     setNameOpen(true)
   }
   const project = cardProps.projectOptions.find(({ id }) => id === cardProps.selectedProjectId)
-  const projectGroupId = project?.kind === 'project-group' ? project.projectGroupId : null
+  const projectGroupId =
+    project?.kind === 'project-group' ? project.projectGroupId : pendingProjectGroupId
   const { smartNameSelection, linkedWorkItem } = cardProps
   const contacts = useStartPageContacts({
     enabled: taskBox !== undefined && !modalData.lockProject && smartNameSelection === null,
@@ -114,9 +128,16 @@ function useStartPageInputs({
   // A project group's create cannot pass a plain terminal command, and offers no existing workspaces.
   const showsCommand = noProject.selected || contacts.picked !== null || !projectGroupId
   const terminalCommand = agent === null && showsCommand ? command.trim() : ''
+  // A contact hides Run on. Leave its saved chat host and pairing out of quick tabs.
+  const useChatHost = contacts.picked === null && noProject.active
   const placement = useStartPagePlacement({
     enabled: taskBox !== undefined,
     projectless: noProject.selected,
+    projectlessHostId: useChatHost ? noProject.threadHostId : null,
+    projectlessPairing:
+      useChatHost && noProject.threadHostId === noProject.draftHostId
+        ? noProject.projectlessPairing
+        : undefined,
     cardProps,
     startsWorkspace: asksForNewWorkspace(modalData),
     started: hasTask || terminalCommand !== '',
@@ -182,8 +203,9 @@ function useStartPageInputs({
 function usePageDraft(
   {
     modalData,
-    composer: { cardProps, snapshotSource, readFilled },
+    composer: { cardProps, snapshotSource, readFilled, awaitingProjectChoice },
     taskBox,
+    noProject,
     agent,
     readAgentPick,
     changed,
@@ -237,17 +259,22 @@ function usePageDraft(
         cardProps,
         form: snapshotSource,
         projectGroupId,
+        awaitingProjectChoice,
         resumed: {
           places: placement.places,
           command,
           projectless,
+          ...(noProject.draftHostId ? { projectlessHostId: noProject.draftHostId } : {}),
+          projectlessPairing: noProject.projectlessPairing,
           ...(contacts.picked ? { contact: contacts.picked } : {}),
           agent: readAgentPick(),
           members
         }
       }),
     repoId:
-      projectless || contacts.picked ? null : cardProps.repoId || modalData.initialRepoId || null,
+      projectless || contacts.picked || awaitingProjectChoice
+        ? null
+        : cardProps.repoId || modalData.initialRepoId || null,
     projectGroupId: projectless || contacts.picked ? null : projectGroupId,
     startsTerminal: agent === null && !contacts.picked,
     restored: modalData.resumed !== undefined,
@@ -265,6 +292,29 @@ function showsHost(cardProps: StartPageArgs['composer']['cardProps']): boolean {
   )
 }
 
+function quickOpenProps(
+  { noProject, composer: { cardProps } }: StartPageArgs,
+  hasContact: boolean,
+  open: ReturnType<typeof useStartPagePlacement>['openQuickTab']
+): StartPageComposerProps['quickOpen'] {
+  if (!noProject.offered) {
+    return undefined
+  }
+  // Quick tabs need a fresh thread folder even when a project supplies the host.
+  const host = parseRoutableExecutionHostId(
+    hasContact
+      ? noProject.defaultChatHost
+      : noProject.active
+        ? noProject.threadHostId
+        : cardProps.selectedEphemeralVmRecipeId
+          ? null
+          : cardProps.selectedRepoExecutionHostId
+  )
+  return host && host.kind !== 'ssh'
+    ? { disabled: false, onOpen: (tab) => open(tab, host.id) }
+    : undefined
+}
+
 /** What the create form needs to be the start page; inert while it is today's dialog. */
 export function useStartPage(args: StartPageArgs) {
   const t = useTranslate()
@@ -274,7 +324,8 @@ export function useStartPage(args: StartPageArgs) {
     composer: { cardProps, prompt },
     taskBox,
     agent,
-    noProject
+    noProject,
+    hostUpdate
   } = args
   const {
     box,
@@ -308,12 +359,15 @@ export function useStartPage(args: StartPageArgs) {
   }
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
+        quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
         draftScopeKey: taskBox.draftScopeKey,
         startsThread,
         threadListOnly: taskBox.threadListOnly,
         starting: placement.starting || contacts.starting,
         uploading,
         modelPill: chat.modelPill,
+        hostUpdate,
+        readWorkspaceChoices: () => JSON.stringify(args.composer.snapshotSource),
         prompt: {
           value: prompt.value,
           onChange: (text, images, submitted) => {
@@ -329,13 +383,13 @@ export function useStartPage(args: StartPageArgs) {
           worktreeId: contacts.picked ? contacts.homeKey : sourceWorktreeId,
           hostId: contacts.picked
             ? contacts.picked.hostId
-            : projectless
+            : noProject.active
               ? noProject.hostId
               : cardProps.selectedRepoExecutionHostId,
           holdsFiles: contacts.picked
             ? contacts.holdsFiles
-            : projectless
-              ? noProject.startsHere
+            : noProject.active
+              ? noProject.hostId === LOCAL_EXECUTION_HOST_ID
               : (cardProps.selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) ===
                   LOCAL_EXECUTION_HOST_ID && !cardProps.selectedEphemeralVmRecipeId,
           onUploadingChange: setUploading,
@@ -344,7 +398,11 @@ export function useStartPage(args: StartPageArgs) {
         // A project group's create has no way to pass a terminal its command.
         command: startsThread || !projectGroupId ? { value: command, onChange: setCommand } : null,
         showsName: !startsThread && nameOpen && !inTask,
-        showsHost: showsHost(cardProps),
+        showsHost: noProject.runOn
+          ? noProject.runOn.needsChoice ||
+            noProject.runOn.options.length > 1 ||
+            noProject.runOn.hostId !== LOCAL_EXECUTION_HOST_ID
+          : showsHost(cardProps),
         source:
           !projectless && !contacts.picked && cardProps.selectedProjectId
             ? {
@@ -380,10 +438,16 @@ export function useStartPage(args: StartPageArgs) {
           !projectless && cardProps.selectedProjectId
             ? (options) => (
                 <StartPagePlacementChip
+                  key={JSON.stringify([
+                    cardProps.selectedProjectId,
+                    cardProps.selectedRepoExecutionHostId,
+                    cardProps.repoId
+                  ])}
                   options={options}
                   // A project group or a disposable machine has only a new one to offer.
                   value={placement.offered ? placement.workspace : null}
                   workspaces={placement.offered ? placement.workspaces : NO_WORKSPACES}
+                  readLastUsed={placement.readLastUsed}
                   isGit={cardProps.selectedRepoIsGit}
                   projectGroup={!!projectGroupId}
                   onChange={(workspace) => {
@@ -447,7 +511,7 @@ export function useStartPage(args: StartPageArgs) {
     composerProps,
     onProjectChange: (id: string): void => {
       noProject.choose(false)
-      cardProps.onProjectChange(id)
+      cardProps.onProjectChange(id, noProject.preferredProjectHostId)
     }
   }
 }

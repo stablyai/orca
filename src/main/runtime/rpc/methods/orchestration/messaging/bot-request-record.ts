@@ -84,7 +84,9 @@ export function askedInConversation(
   const asked =
     !acting.worker &&
     sessionId &&
-    runtime.getExternalConversationSeam()?.conversationTurn(runtimeChatHost(runtime), sessionId)
+    runtime.parts.bots
+      .getExternalConversationSeam()
+      ?.conversationTurn(runtimeChatHost(runtime), sessionId)
   return asked ? { askedInConversation: sessionId } : {}
 }
 

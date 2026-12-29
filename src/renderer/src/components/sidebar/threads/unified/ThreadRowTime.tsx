@@ -12,7 +12,7 @@ export function ThreadRowTime({
   highlighted = false
 }: {
   at: number
-  layout: 'compact' | 'full' | 'corner'
+  layout: 'compact' | 'full' | 'corner' | 'title'
   /** On the row in front, as a compact agent row brightens its own. */
   highlighted?: boolean
 }): React.JSX.Element {
@@ -38,6 +38,8 @@ export function ThreadRowTime({
       className={cn(
         'pointer-events-none shrink-0 text-right leading-none',
         layout === 'compact' && 'min-w-6 text-3xs tabular-nums',
+        // As a card's title writes its own.
+        layout === 'title' && 'min-w-6 text-3xs tabular-nums text-muted-foreground/70',
         layout === 'full' && 'text-[10px] text-muted-foreground/60',
         layout === 'corner' && 'text-2xs tabular-nums text-muted-foreground',
         layout === 'compact' && (highlighted ? 'text-foreground/80' : 'text-muted-foreground/85')

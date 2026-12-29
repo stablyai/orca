@@ -88,10 +88,7 @@ export function closerAiVaultTitleFit(
 }
 
 function titleWords(text: string): string[] {
-  return text
-    .split(/\s+/u)
-    .map((word) => word.replace(TERM_EDGES, ''))
-    .filter(Boolean)
+  return text.split(SEPARATORS).filter(Boolean)
 }
 
 export function aiVaultTitleMatchesTerms(title: string, terms: readonly string[]): boolean {

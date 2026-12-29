@@ -32,7 +32,7 @@ import {
 } from '../../../../../bots/items/bot-items-input'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { Automation } from '../../../../../../shared/automations/automation-definition'
+import type { RuntimeAutomationCommands } from '../../../../integrations/automations/runtime-automation-commands'
 import {
   itemWaitFacts,
   type ItemWaitFacts
@@ -69,7 +69,7 @@ const SET = defineMethod({
   params: BotItemsSet,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
     let { comment, ask } = params
@@ -102,7 +102,7 @@ const SET = defineMethod({
       ask &&
       writer.source.kind === 'thread' &&
       writer.actor.chatId === item.chatId &&
-      context.runtime
+      context.runtime.parts.bots
         .getExternalConversationSeam()
         ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
         ? { askedInConversation: writer.sessionId }
@@ -175,7 +175,7 @@ const COMMENT = defineMethod({
   params: BotItemsComment,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
     if (params.files?.length && !isMaker && item.ownerBotId !== writer.bot.id) {
@@ -210,7 +210,7 @@ async function closeBotItem(
   to: 'done' | 'canceled'
 ) {
   const writer = writerOf(params, context)
-  const store = context.runtime.botItems.store()
+  const store = context.runtime.parts.bots.botItems.store()
   const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
   const { note, reason, force } = params
   const guard = await checkBotItemCloseGuard({ context, writer, item, to, note, reason, force })
@@ -264,14 +264,14 @@ const LINK = defineMethod({
   params: BotItemsLink,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const db = context.runtime.parts.orchestration.getOrchestrationDb()
     const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id
         ? {}
-        : startersOf(db, requested, context.runtime.bots.list())
+        : startersOf(db, requested, context.runtime.parts.bots.records.list())
     // Every worker named is checked, one already linked too, so a mixed call fails whole.
     assertBotItemAttach(item, writer.actor, requested, (id) => startedBy[id] ?? null)
     // A step of a follow-up chain the item already links is that worker again: no second link.
@@ -296,7 +296,7 @@ const LINK = defineMethod({
 
 /** Each linked automation's name and triggers, kept on the item for when it is gone. */
 function linkedAutomationFacts(
-  runtime: { showAutomation: (id: string) => Pick<Automation, 'id' | 'name' | 'on'> },
+  runtime: { parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'show'> } } },
   links: readonly BotItemLinkInput[]
 ): ItemWaitFacts[] {
   return links.flatMap((link) => {
@@ -304,7 +304,7 @@ function linkedAutomationFacts(
       return []
     }
     try {
-      return [itemWaitFacts(runtime.showAutomation(link.ref))]
+      return [itemWaitFacts(runtime.parts.commands.automations.show(link.ref))]
     } catch {
       // Already gone: the link keeps only its id, as before.
       return []
