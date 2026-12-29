@@ -49,7 +49,8 @@ export function LinearStateCell({
       const nextState: LinearIssue['state'] = {
         name: newState.name,
         type: newState.type,
-        color: newState.color
+        color: newState.color,
+        position: newState.position
       }
       const scope = getLinearSourceScope(providerSettings)
       setPending(true)

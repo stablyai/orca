@@ -123,7 +123,7 @@ async function captureOnce(
     }
     const workspaceIgnored = await isWorkspaceIgnored(target, prefix)
     const captureIndex =
-      head === undefined || topLevel === undefined || sparseCheckout || workspaceIgnored
+      topLevel === undefined || sparseCheckout || workspaceIgnored
         ? undefined
         : {
             location: locateCaptureIndex({ gitCommonDir, checkpointRef, cwd: target.cwd }),
@@ -146,7 +146,7 @@ async function captureOnce(
             ...captureIndex,
             topLevel: topLevel!,
             prefix,
-            head: head!,
+            head,
             indexFile: tempIndexPath,
             env: commitEnv
           })
@@ -162,6 +162,9 @@ async function captureOnce(
         lfsFilters,
         env: commitEnv
       })
+    } else if (previousTree === undefined) {
+      // A rejected claim can leave its index here, and no seed replaces it.
+      await rm(tempIndexPath, { force: true })
     }
     const stageFiles = (exclusions: readonly string[]) =>
       stageCheckpointFilesLfsSafe({
@@ -218,6 +221,8 @@ async function captureOnce(
     }
     const keptIndex =
       captureIndex !== undefined &&
+      // Without commits, an index is only worth keeping once a capture ran out of time.
+      (headExists || options.indexOnly || previousTree !== undefined) &&
       (await link(tempIndexPath, keptIndexPath).then(
         () => true,
         () => false
