@@ -32,6 +32,7 @@ import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-
 import { registerBackendMobileIpcHandlers } from './backend-mobile-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { registerBackendOrcaProfilesIpcHandlers } from './backend-orca-profiles-ipc-registration'
+import { installDesktopCoreUpkeep } from './desktop-core-upkeep'
 import { registerBackendStarNag } from './backend-star-nag-ipc-registration'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
 import { registerBackendTelemetryIpcHandlers } from './backend-telemetry-ipc-registration'
@@ -108,6 +109,7 @@ export async function registerBackendIpcRows(
   if (services.plugins) {
     registerBackendPluginHandlers(services.plugins, store, coreIpcHost.registrar)
   }
+  registerCleanup(installDesktopCoreUpkeep(ipcOptions))
   registerCleanup(installBackendWslReask(ipcOptions))
   registerCleanup(registerBackendAccountsIpcHandlers({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendLimitsIpcHandlers(ipcOptions))
