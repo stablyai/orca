@@ -97,7 +97,7 @@ export async function readSleptScrollback(
 /**
  * Before the pause: which panes' saved history a move could not carry.
  * A running pane is read too, and a read between two of its writes looks damaged: only
- * a pane both reads complain about counts.
+ * a pane both reads complain about counts as damaged.
  */
 export async function unreadableSleptHistory(
   deps: Pick<WslMoveDriverDeps, 'sleptScrollback'> & {
@@ -125,7 +125,10 @@ export async function unreadableSleptHistory(
   }
   await (deps.quiesce.wait ?? sleep)(HISTORY_REREAD_MS)
   const before = new Set(problems.map(({ paneKey }) => paneKey))
-  return (await read()).filter(({ paneKey }) => !paneKey || before.has(paneKey))
+  return (await read()).filter(
+    ({ paneKey, exportReason }) =>
+      exportReason !== 'history_unreadable' || !paneKey || before.has(paneKey)
+  )
 }
 
 /** For the export: the panes whose history travels as a blob, so no snapshot also paints it. */

@@ -566,6 +566,23 @@ describe('a planned move whose saved state can not all be exported', () => {
     })
   })
 
+  it('starts what the preview showed when a damaged history let a clashing project in', async () => {
+    const historyDir = makeHistoryDir()
+    const { state, run } = setup(['a', 'b', 'late'], [], undefined, historyDir)
+    saveTerminal(state, historyDir, 'b', `b::${root('b')}`, OTHER_LEAF, 'damaged')
+    const log = saveTerminal(state, historyDir, 'late', `late::${root('late')}`, OTHER_LEAF)
+    const shown = { plan: { repoIds: ['a', 'late'], refused: [{ id: 'b' }] } }
+    expect(await run()).toMatchObject(shown)
+    const previewMoving = { repoIds: ['a', 'late'], folderWorkspaceIds: [] }
+    expect(await run({}, { previewMoving })).toMatchObject(shown)
+
+    writeFileSync(log, readFileSync(log).subarray(0, -2))
+    expect(await run({}, { previewMoving })).toEqual({
+      outcome: 'refused',
+      code: 'wsl_move_scope_changed'
+    })
+  })
+
   it('checks terminal history too when only leaving vanished workspaces makes the move fit', async () => {
     const historyDir = makeHistoryDir()
     const { state, run } = setup(['a', 'b'], [], undefined, historyDir)

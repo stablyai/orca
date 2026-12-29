@@ -35,7 +35,9 @@ export async function exportWslMoveWithReadableHistory(
         ? await unreadableSleptHistory(deps, args.request, args.migrationId, added)
         : []
     if (problems.length === 0) {
-      return ready
+      // Blocked since the preview: the user is shown it staying before anything moves. Only the last
+      // round tells: an earlier one may leave out a project a damaged history then lets in.
+      return leavesOutShownMoving(args, ready.plan) ? refusal('wsl_move_scope_changed') : ready
     }
     added.forEach((id) => checked.add(id))
     const blockedBefore = byProject.size
@@ -52,6 +54,18 @@ export async function exportWslMoveWithReadableHistory(
       })
     }
   }
+}
+
+function leavesOutShownMoving(
+  { plan, request: { previewMoving } }: Parameters<typeof exportFittingWslMove>[1],
+  moving: WslMovePlan
+): boolean {
+  const leftOut = (planned: string[], kept: string[], shown: string[] = []): boolean =>
+    planned.some((id) => shown.includes(id) && !kept.includes(id))
+  return (
+    leftOut(plan.repoIds, moving.repoIds, previewMoving?.repoIds) ||
+    leftOut(plan.folderWorkspaceIds, moving.folderWorkspaceIds, previewMoving?.folderWorkspaceIds)
+  )
 }
 
 function projectKeyOf({ workspaceId }: WslMoveSleptHistoryProblem): string | null {
