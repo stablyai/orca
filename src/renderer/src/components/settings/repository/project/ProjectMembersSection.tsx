@@ -95,7 +95,7 @@ export function ProjectMembersSection({
   const repos = useAppStoreKey('repos')
   const [pendingOperations, setPendingOperations] = useState(0)
   const saving = pendingOperations > 0
-  const [errorText, setErrorText] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<{ text: string; memberId?: string } | null>(null)
 
   const members = useMemo(() => membersOf(project, repo), [project, repo])
 
@@ -142,11 +142,11 @@ export function ProjectMembersSection({
   }
 
   const persistMembers = (
-    change: (current: ProjectMember[]) => ProjectMember[]
+    change: (current: ProjectMember[]) => ProjectMember[],
+    memberId?: string
   ): Promise<boolean> => {
     const endOperation = beginOperation()
     return runKeyedSerializedOperation(pendingWrites, project.id, async () => {
-      setErrorText(null)
       const latest = useAppStore.getState().projects.find((entry) => entry.id === project.id)
       const current = membersOf(latest, repo)
       const next = change(current)
@@ -155,15 +155,21 @@ export function ProjectMembersSection({
       .then(
         (result) => {
           if (result === false) {
-            setErrorText(
-              t('settings.project.members.saveFailed', 'Could not save project members. Try again.')
-            )
+            setSaveError({
+              text: t(
+                'settings.project.members.saveFailed',
+                'Could not save project members. Try again.'
+              ),
+              memberId
+            })
             return false
           }
+          // A card's next save carries its refused text too; any other failure stays visible.
+          setSaveError((current) => (memberId && current?.memberId === memberId ? null : current))
           return true
         },
         (error) => {
-          setErrorText(errorMessage(error))
+          setSaveError({ text: errorMessage(error), memberId })
           return false
         }
       )
@@ -182,7 +188,7 @@ export function ProjectMembersSection({
   }
 
   const handleBrowseFromDisk = (): void => {
-    setErrorText(null)
+    setSaveError(null)
     void window.api.repos
       .pickFolder()
       .then(async (pickedPath) => {
@@ -213,12 +219,12 @@ export function ProjectMembersSection({
         }
       })
       .catch((error: unknown) => {
-        setErrorText(errorMessage(error))
+        setSaveError({ text: errorMessage(error) })
       })
   }
 
   const handleRefreshFolderRepositories = (): void => {
-    setErrorText(null)
+    setSaveError(null)
     const endOperation = beginOperation()
     void window.api.projectGroups
       .scanNested({ path: repo.path })
@@ -258,7 +264,7 @@ export function ProjectMembersSection({
         }
       })
       .catch((error: unknown) => {
-        setErrorText(readIpcErrorDetail(error) ?? String(error))
+        setSaveError({ text: readIpcErrorDetail(error) ?? String(error) })
       })
       .finally(endOperation)
   }
@@ -271,6 +277,7 @@ export function ProjectMembersSection({
       repoId: candidate.id,
       ...(candidate.gitRemoteIdentity ? { gitRemoteIdentity: candidate.gitRemoteIdentity } : {})
     }
+    setSaveError(null)
     void addMembers([nextMember])
   }
 
@@ -278,6 +285,7 @@ export function ProjectMembersSection({
     if (members.length <= 1) {
       return
     }
+    setSaveError(null)
     void persistMembers((current) => current.filter((member) => member.id !== memberId))
   }
 
@@ -345,19 +353,22 @@ export function ProjectMembersSection({
                 cannotRemove={isAnchor || members.length <= 1}
                 saving={saving}
                 onRemove={() => handleRemoveMember(member.id)}
-                onUpdateDefaults={(updates) =>
-                  persistMembers((current) =>
-                    current.map((entry) =>
-                      entry.id === member.id ? { ...entry, ...updates } : entry
-                    )
+                onUpdateDefaults={(updates) => {
+                  setSaveError(null)
+                  return persistMembers(
+                    (current) =>
+                      current.map((entry) =>
+                        entry.id === member.id ? { ...entry, ...updates } : entry
+                      ),
+                    member.id
                   )
-                }
+                }}
               />
             )
           })}
         </div>
 
-        {errorText ? <p className="text-xs text-destructive">{errorText}</p> : null}
+        {saveError ? <p className="text-xs text-destructive">{saveError.text}</p> : null}
       </div>
     </SearchableSetting>
   )
