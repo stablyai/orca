@@ -134,8 +134,12 @@ export function buildWslInteractiveLoginShellCommand(): string {
     '    esac',
     '    ;;',
     '  zsh)',
-    '    if [ -n "${_orca_shell_ready_root:-}" ] && [ -d "${_orca_shell_ready_root}/zsh" ]; then',
+    '    if [ -n "${_orca_shell_ready_root:-}" ] && [ -s "${_orca_shell_ready_root}/zsh/.zshenv" ]; then',
     '      export ZDOTDIR="${_orca_shell_ready_root}/zsh"',
+    // Only guest overlays need restoring after .zshrc. Keep history-only panes free of OSC 133.
+    '      if [ -n "${ORCA_CODEX_HOME:-}${ORCA_OPENCODE_CONFIG_DIR:-}${ORCA_OMP_STATUS_EXTENSION:-}" ]; then',
+    '        export ORCA_SHELL_FEATURES="overlay,markers${_orca_ready_pending:+,ready}"',
+    '      fi',
     '      _orca_ready_pending=""',
     '    fi',
     '    ;;',

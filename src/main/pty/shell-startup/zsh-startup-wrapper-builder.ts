@@ -110,7 +110,12 @@ function getOverlayRestoreBlocks(spec: ZshStartupHookSpec): (string | null)[] {
     MANAGED_DATA_ACCOUNT_POSIX_RESTORE,
     MIMOCODE_CONFIG_DIR_RESTORE,
     spec.restores.remoteCliBinDir ? REMOTE_CLI_BIN_DIR_RESTORE : null,
-    getPosixOmpShellWrapper(),
+    // A WSL login may already provide its own omp function in .zshrc.
+    spec.restores.managedWslCli
+      ? `if [[ -z "\${WSL_DISTRO_NAME:-}" ]] || (( ! $+functions[omp] )); then
+${indentBlock(getPosixOmpShellWrapper(), '  ')}
+fi`
+      : getPosixOmpShellWrapper(),
     spec.restores.codexHome ? CODEX_HOME_RESTORE : null
   ]
 }
