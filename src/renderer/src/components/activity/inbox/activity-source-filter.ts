@@ -38,7 +38,10 @@ export function activitySourceLevel(path: readonly string[], index: number): Act
       return index > 0 && activitySourceKindOf(path[index - 1]) !== 'group'
         ? 'workspace'
         : 'project'
-    default:
+    case 'repo':
+    case 'folder':
+    case 'bot':
+    case null:
       return 'project'
   }
 }

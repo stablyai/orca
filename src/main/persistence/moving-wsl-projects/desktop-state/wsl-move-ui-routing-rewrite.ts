@@ -9,7 +9,7 @@ import {
   formatActivitySourceKey,
   normalizeActivityHiddenSources,
   parseActivitySourceKey
-} from '../../../../shared/agent-status/presentation/activity-hidden-sources'
+} from '#shared/agent-status/presentation/activity-hidden-sources'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
@@ -21,7 +21,7 @@ import type {
 import type { WorkspaceCleanupDismissal } from '../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupHostIdentity } from '../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { resolveVisibleWorkspaceHostIds } from '../../../../shared/workspace-view/workspace-host-visibility'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,

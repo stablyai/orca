@@ -5,6 +5,7 @@ import {
   resolveIndexedRepoOwner
 } from '@/lib/workspace/ownership/repo-owner-index'
 import { selectFolderWorkspaceCopies } from '@/store/workspaces/catalog/folder-workspace-record-index'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   formatActivitySourceKey,
   parseActivitySourceKey
@@ -197,7 +198,7 @@ export function activitySourceKeyReader(catalog: ActivitySourceCatalog): Activit
   const own: ActivitySourceCatalog = {
     repos: catalog.repos,
     projectGroups: catalog.projectGroups,
-    folderWorkspaces: catalog.folderWorkspaces
+    folderWorkspaces: selectFolderWorkspaces(catalog)
   }
   const read = createActivitySourceKeyReader(own)
   lastReader = { catalog: own, read }

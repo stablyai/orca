@@ -2,6 +2,7 @@ import type { AppState } from '@/store/types'
 import type { Translate } from '@/i18n/use-translate'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseActivitySourceKey } from '#shared/agent-status/presentation/activity-hidden-sources'
 import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import type { Bot } from '#shared/bot-types'
@@ -105,7 +106,7 @@ export function hiddenActivitySourceRows(
     if (!tab) {
       return []
     }
-    const copies = getIndexedWorktreesById(state.worktreesByRepo, tab.worktreeId)
+    const copies = getIndexedWorktreesById(selectWorktreesByRepo(state), tab.worktreeId)
     const worktree =
       copies.find(
         (entry) =>

@@ -76,7 +76,7 @@ export const UI_STATE_DISPOSITIONS = {
   },
   activityInboxHiddenSources: moveDisposition(38, {
     rewriteDesktopCopy: true,
-    note: "A hidden group, project, folder or workspace gains the WSL host's key; sessions keep theirs."
+    note: "A moved project, folder or workspace's hidden key moves to the WSL host; a group gains one; sessions keep theirs."
   }),
   jiraQuickFilterState: notApplicableDisposition(38, 'Filters belong to the Jira host.'),
   jiraSavedFilterState: notApplicableDisposition(

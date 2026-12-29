@@ -1,4 +1,4 @@
-import { normalizeActivityHiddenSources } from '../../../../../shared/agent-status/presentation/activity-hidden-sources'
+import { normalizeActivityHiddenSources } from '#shared/agent-status/presentation/activity-hidden-sources'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { AppState } from '../../types'
 import type { ManualRepoOrderEntry } from '../../../../../shared/ui-chrome/ui-chrome-types'

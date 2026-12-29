@@ -5,7 +5,10 @@ import {
   selectExecutionHostDisplayLabel
 } from '@/runtime/hosts/display/execution-host-display-label'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseActivitySourceKey } from '#shared/agent-status/presentation/activity-hidden-sources'
 import type { Bot } from '#shared/bot-types'
 import {
@@ -93,7 +96,7 @@ export function activitySourceLabel(
         : null
     }
     case 'workspace': {
-      const copies = getIndexedWorktreesById(state.worktreesByRepo, id)
+      const copies = getIndexedWorktreesById(selectWorktreesByRepo(state), id)
       const worktree =
         copies.find((entry) => (entry.hostId ?? LOCAL_EXECUTION_HOST_ID) === hostId) ?? copies[0]
       const name = worktree

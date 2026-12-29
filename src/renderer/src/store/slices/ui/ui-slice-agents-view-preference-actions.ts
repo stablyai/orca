@@ -7,7 +7,7 @@ import {
   DEFAULT_AGENTS_READ_FILTER
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
-import { normalizeActivityHiddenSources } from '../../../../../shared/agent-status/presentation/activity-hidden-sources'
+import { normalizeActivityHiddenSources } from '#shared/agent-status/presentation/activity-hidden-sources'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
 import type { AppStoreSet } from '../../types'
 

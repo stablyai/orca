@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import {
   ACTIVITY_SOURCE_LEVELS,
   normalizeActivitySourceLevel
@@ -28,6 +29,7 @@ type MenuFilter = Pick<
 >
 
 const keepOpen = (event: Event): void => event.preventDefault()
+const getAppStoreState = (): AppState => useAppStore.getState()
 
 function ActivityInboxSourceRows({ filter }: { filter: MenuFilter }): React.JSX.Element {
   const { rows, bots, hidden, level, setShown } = filter
@@ -35,7 +37,7 @@ function ActivityInboxSourceRows({ filter }: { filter: MenuFilter }): React.JSX.
   const naming = useActivitySourceNaming(bots)
   const tree = activitySourceTree(
     rows,
-    hiddenActivitySourceRows(useAppStore.getState(), bots, hidden),
+    hiddenActivitySourceRows(getAppStoreState(), bots, hidden),
     hidden,
     level,
     naming

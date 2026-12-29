@@ -9,7 +9,7 @@ export type ActivitySourceKind = (typeof ACTIVITY_SOURCE_KINDS)[number]
 export type ActivitySourceRef = { kind: ActivitySourceKind; id: string; hostId: ExecutionHostId }
 
 const isActivitySourceKind = (value: string): value is ActivitySourceKind =>
-  (ACTIVITY_SOURCE_KINDS as readonly string[]).includes(value)
+  ACTIVITY_SOURCE_KINDS.some((kind) => kind === value)
 
 export function formatActivitySourceKey(
   kind: ActivitySourceKind,
