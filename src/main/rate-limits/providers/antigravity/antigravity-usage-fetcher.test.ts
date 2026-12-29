@@ -1,8 +1,13 @@
-import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ProcessResult } from '@orca/process-host/process-spec'
-import { setAppEnvironment, type AppEnvironment } from '#shared/app-lifecycle/app-environment'
+import {
+  getAppEnvironment,
+  hasAppEnvironment,
+  setAppEnvironment,
+  type AppEnvironment
+} from '#shared/app-lifecycle/app-environment'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { describe, expect, it } from 'vitest'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
@@ -86,84 +91,74 @@ describe('Antigravity usage proxy env', () => {
 })
 
 describe('Antigravity usage check home', () => {
-  // Data loss: a copied login loses a replaced refresh token, and a link here lets an uninstall wipe ~/.gemini.
-  it('renews the real login, and deleting Orca data keeps the real Antigravity data', async () => {
+  // Data loss: agy moves a login its keyring refuses into the home it runs in, which Orca deletes.
+  it('runs without MCP servers for a keyring login only, and keeps one agy moved to a file', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'agy-usage-home-')))
     const userData = join(root, 'orca')
+    const gemini = join(root, '.gemini')
+    const token = join(gemini, 'antigravity-cli', 'antigravity-oauth-token')
+    const previous = hasAppEnvironment() ? getAppEnvironment() : null
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getPath is read.
     setAppEnvironment({ getPath: () => userData } as unknown as AppEnvironment)
-    const makePerson = async (name: string, gateway: string | null) => {
-      const gemini = join(root, name, '.gemini')
-      await mkdir(join(gemini, 'antigravity-cli', 'mcp', 'docs'), { recursive: true })
-      await mkdir(join(gemini, 'config'))
-      await writeFile(join(gemini, 'antigravity-cli', 'antigravity-oauth-token'), 'old')
-      await writeFile(join(gemini, 'antigravity-cli', 'mcp', 'docs', 'search.json'), '{}')
-      await writeFile(join(gemini, 'config', 'mcp_config.json'), '{}')
-      if (gateway) {
-        await writeFile(join(gemini, 'config', 'config.json'), gateway)
-      }
-      return gemini
-    }
-    const check = async (name: string) => {
+    const check = async (inKeyring: boolean, whileRunning: (home: string) => Promise<void>) => {
       let args: readonly string[] = []
-      let config: string[] = []
-      let gateway: string | null = null
-      const home = join(root, name)
       const result = await fetchAntigravityRateLimits({
-        resolveEnvironment: async () => ({ HOME: home, USERPROFILE: home }),
+        resolveEnvironment: async () => ({ HOME: root, USERPROFILE: root }),
         resolveCommand: async () => join(root, 'agy'),
-        checkCredentialPresence: async () => 'present',
+        checkCredentialPresence: async ({ onLoginOnlyInKeyring }) => {
+          if (inKeyring) {
+            onLoginOnlyInKeyring?.()
+          }
+          return 'present'
+        },
         runCommand: async (spec) => {
           if (spec.args?.[0] === '--version') {
             return probeResult(VERSION_STDOUT)
           }
           args = spec.args ?? []
-          if (args[0] === '--gemini_dir') {
-            config = (await readdir(join(args[1]!, 'config'))).sort()
-            gateway = await readFile(join(args[1]!, 'config', 'config.json'), 'utf8').catch(
-              () => null
-            )
-            await writeFile(join(args[1]!, args[3]!, 'antigravity-oauth-token'), 'renewed')
-          }
+          await whileRunning(args[1]!)
           return probeResult(USAGE_STDOUT)
         }
       })
       expect(result.status).toBe('ok')
-      return { args, config, gateway }
+      return args
     }
-    const login = (gemini: string) =>
-      readFile(join(gemini, 'antigravity-cli', 'antigravity-oauth-token'), 'utf8')
 
     try {
-      const first = await makePerson('first', '{"gateway":"https://gateway.example"}')
-      const second = await makePerson('second', null)
+      await mkdir(join(gemini, 'antigravity-cli'), { recursive: true })
+      await mkdir(join(gemini, 'config'))
+      await writeFile(join(gemini, 'config', 'mcp_config.json'), '{}')
+      await writeFile(join(gemini, 'config', 'config.json'), '{"gateway":"https://gw.example"}')
 
-      const [ran] = await Promise.all([check('first'), check('first')])
-      expect(ran.args.slice(-3)).toEqual(['usage', '--output-format', 'json'])
-      // The other check may still have a temporary file here.
-      expect(ran.config).toEqual(expect.arrayContaining(['.migrated', 'config.json']))
-      expect(ran.config).not.toContain('mcp_config.json')
-      expect(ran.gateway).toBe('{"gateway":"https://gateway.example"}')
-      expect(await login(first)).toBe('renewed')
-      expect(await login(second)).toBe('old')
+      let home = ''
+      const args = await check(true, async (own) => {
+        home = own
+        expect(await readdir(join(own, 'config'))).toEqual(['config.json'])
+        await writeFile(join(own, 'antigravity-cli', 'antigravity-oauth-token'), 'moved')
+      })
+      expect(args).toEqual([
+        '--gemini_dir',
+        home,
+        '--app_data_dir',
+        'antigravity-cli',
+        'usage',
+        '--output-format',
+        'json'
+      ])
+      expect(home.startsWith(userData)).toBe(true)
+      expect(await readFile(token, 'utf8')).toBe('moved')
+      expect(await readdir(join(userData, 'agy-discovery'))).toEqual([])
 
-      expect(await check('second')).toMatchObject({ config: ['.migrated'], gateway: null })
-      expect(await login(second)).toBe('renewed')
+      await check(true, async (own) => {
+        expect(await readdir(join(own, 'antigravity-cli'))).not.toContain('antigravity-oauth-token')
+        await writeFile(join(own, 'antigravity-cli', 'antigravity-oauth-token'), 'moved later')
+      })
+      expect(await readFile(token, 'utf8')).toBe('moved')
 
-      const kept = await readdir(userData, { recursive: true })
-      const stats = await Promise.all(kept.map((entry) => lstat(join(userData, entry))))
-      expect(stats.some((entry) => entry.isSymbolicLink())).toBe(false)
-      await removeTree(userData)
-      for (const gemini of [first, second]) {
-        expect(await login(gemini)).toBe('renewed')
-        expect(await readdir(join(gemini, 'antigravity-cli', 'mcp', 'docs'))).toEqual([
-          'search.json'
-        ])
-      }
-
-      await writeFile(userData, 'blocks the folder')
-      expect((await check('first')).args).toEqual(['usage', '--output-format', 'json'])
+      expect(await check(false, async () => {})).toEqual(['usage', '--output-format', 'json'])
     } finally {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null is how an unset one is stored.
+      setAppEnvironment(previous as unknown as AppEnvironment)
       await removeTree(root)
     }
   })

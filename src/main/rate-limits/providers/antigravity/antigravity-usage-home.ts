@@ -1,33 +1,63 @@
-import { mkdir, writeFile } from 'node:fs/promises'
-import { isAbsolute, join, relative } from 'node:path'
+import { constants, copyFile, mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { syncBoundedUserFile } from '../../../antigravity/orca-home/antigravity-orca-home-config-sync'
+import {
+  agyDiscoveryFolder,
+  copyBoundedRegularFile
+} from '../../../antigravity/acp/agy-discovery-home'
+import { ANTIGRAVITY_LOGIN_FILES } from '../../../antigravity/credentials/native-credential-slot'
+import { shareAntigravityInstallationId } from '../../../antigravity/orca-home/antigravity-installation-id'
 
-/** agy starts every MCP server in its config folder, even to read usage (#92672), so the check gets a
- *  config without them. Its data folder stays the real one: agy may replace a login's refresh token
- *  on renewal, which a copy would lose. Empty when that can't be set up: agy then runs as is. */
-export async function antigravityUsageHomeArgs(userHome: string): Promise<string[]> {
-  try {
-    const personal = join(userHome, '.gemini')
-    const home = join(getAppEnvironment().getPath('userData'), 'agy-usage-home')
-    // agy joins this to --gemini_dir. Never a link: the Windows uninstaller's delete follows those.
-    const appData = relative(home, join(personal, 'antigravity-cli'))
-    if (isAbsolute(appData)) {
-      return []
-    }
-    await mkdir(join(home, 'config'), { recursive: true, mode: 0o700 })
-    // Without this marker agy imports an old MCP list from its data folder.
-    await writeFile(join(home, 'config', '.migrated'), '')
-    // config.json holds a company gateway.
-    await syncBoundedUserFile(
-      home,
-      'config',
-      'config.json',
-      join(personal, 'config', 'config.json')
-    )
-    return ['--gemini_dir', home, '--app_data_dir', appData]
-  } catch (error) {
-    console.warn('[antigravity] usage check runs without its own config folder:', error)
-    return []
+const APP_DATA = 'antigravity-cli'
+
+/** agy starts every MCP server in its config, even to read usage (#92672), so the check runs in a
+ *  home without them. Only for a login in the system keyring: one in a file would need a copy, and
+ *  agy could renew that copy and leave the person's own login refused. */
+export async function withAntigravityUsageHome<T>(
+  userHome: string,
+  run: (homeArgs: string[]) => Promise<T>
+): Promise<T> {
+  // Without a home of its own, agy uses the person's.
+  const useOwn = (error: unknown) => {
+    console.warn('[antigravity] usage check home:', error)
+    return null
   }
+  const folder = await agyDiscoveryFolder(getAppEnvironment().getPath('userData')).catch(useOwn)
+  if (!folder) {
+    return run([])
+  }
+  const personal = join(userHome, '.gemini')
+  try {
+    const args = await prepareHome(folder.path, personal).catch(useOwn)
+    return await run(args ?? [])
+  } finally {
+    await keepMovedLogin(join(folder.path, APP_DATA), join(personal, APP_DATA))
+    await folder.remove()
+  }
+}
+
+/** When the keyring refuses a renewed login, agy deletes it there and saves it to a file in the
+ *  home it runs in. Puts that file where the person's agy looks, never over one they have. */
+async function keepMovedLogin(from: string, to: string): Promise<void> {
+  for (const name of ANTIGRAVITY_LOGIN_FILES) {
+    await copyFile(join(from, name), join(to, name), constants.COPYFILE_EXCL).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT' && error.code !== 'EEXIST') {
+          console.warn('[antigravity] login agy moved during the usage check not kept:', error)
+        }
+      }
+    )
+  }
+}
+
+async function prepareHome(home: string, personal: string): Promise<string[]> {
+  await mkdir(join(home, APP_DATA), { mode: 0o700 })
+  await mkdir(join(home, 'config'), { mode: 0o700 })
+  // The company gateway and the settings; never the MCP list or a login file.
+  for (const path of [join('config', 'config.json'), join(APP_DATA, 'settings.json')]) {
+    await copyBoundedRegularFile(join(personal, path), join(home, path))
+  }
+  await shareAntigravityInstallationId(join(personal, APP_DATA), join(home, APP_DATA))
+  // The main command takes these flags with underscores.
+  return ['--gemini_dir', home, '--app_data_dir', APP_DATA]
 }

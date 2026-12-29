@@ -45,7 +45,7 @@ import {
   prepareHostAntigravityRunner,
   type HostAntigravityRunner
 } from './antigravity-usage-host-program'
-import { antigravityUsageHomeArgs } from './antigravity-usage-home'
+import { withAntigravityUsageHome } from './antigravity-usage-home'
 import { prepareWslAntigravityRunner } from './antigravity-usage-wsl-program'
 import {
   parseAntigravityUsageStdout,
@@ -215,6 +215,7 @@ async function readAntigravityUsage(
     if (!hostRunner) {
       return notFound()
     }
+    let loginOnlyInKeyring = false
     const hostBlocked = await checkHostAntigravityUsageCredentials({
       homePath: hostRunner.homePath,
       env: hostRunner.env,
@@ -229,20 +230,22 @@ async function readAntigravityUsage(
           platform: hostRunner.platform
         }
       },
+      onLoginOnlyInKeyring: () => {
+        loginOnlyInKeyring = true
+      },
       signal: options.signal,
       now
     })
     if (hostBlocked) {
       return hostBlocked
     }
-    run = async (args, timeoutMs) => {
-      // `-p /usage` stays as is: it can open a sign-in.
-      const homeArgs =
-        args === ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
-          ? await antigravityUsageHomeArgs(hostRunner.homePath)
-          : []
-      return hostRunner.run([...homeArgs, ...args], timeoutMs)
-    }
+    // `-p /usage` stays as is: it can open a sign-in.
+    run = (args, timeoutMs) =>
+      loginOnlyInKeyring && args === ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
+        ? withAntigravityUsageHome(hostRunner.homePath, (homeArgs) =>
+            hostRunner.run([...homeArgs, ...args], timeoutMs)
+          )
+        : hostRunner.run(args, timeoutMs)
     verifyVersion = hostRunner.verifyVersion
   }
   if (options.signal?.aborted) {

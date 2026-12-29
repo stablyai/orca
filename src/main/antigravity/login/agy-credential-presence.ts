@@ -28,6 +28,7 @@ import {
 } from '../credentials/native-credential-slot'
 import {
   isLinuxSecretToolMissingError,
+  probeFilePresence,
   settledLinuxFallbackPresence
 } from '../credentials/native-linux-file-fallback'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
@@ -46,6 +47,8 @@ export type AgyCredentialPresenceOptions = {
   requireConfirmedCredentials?: boolean
   /** Reports the active credential slot (and whether file storage bypassed the keyring) once readable. */
   onSlot?: (slot: AntigravityCredentialSlot, keyringBypassed: boolean) => void
+  /** The macOS keychain or Windows Credential Manager holds the login, and no token file does. */
+  onLoginOnlyInKeyring?: () => void
   signal?: AbortSignal
 }
 
@@ -196,6 +199,12 @@ export async function agyCredentialPresence(
   }
   const tokenPath = join(homePath, '.gemini', 'antigravity-cli', antigravityTokenFileForSlot(slot))
   const tokenFile = () => settledAntigravityTokenFilePresence(tokenPath, signal)
+  const reportKeyringLogin = async () => {
+    if (options.onLoginOnlyInKeyring && (await probeFilePresence(tokenPath)) === 'absent') {
+      options.onLoginOnlyInKeyring()
+    }
+    return 'present' as const
+  }
   // The same store choice agy's credential backends make, including its hour after a keyring timeout.
   if (keyringBypassed) {
     reportSlot(slot)
@@ -221,6 +230,7 @@ export async function agyCredentialPresence(
       // With the item there, a login agy left in a slot is not the only copy and mustn't come
       // back after a sign-out. Not waited for: it changes nothing about this answer.
       if (macPresence === 'present') {
+        await reportKeyringLogin()
         void strandedLoginPublished(homePath, 'present', env)
       }
       return macPresence === 'timeout' ? 'locked' : macPresence
@@ -252,7 +262,7 @@ export async function agyCredentialPresence(
       (present) => (present ? 'present' : 'absent'),
       () => 'unread' as const
     )
-    const file = found === 'present' ? 'present' : await tokenFile()
+    const file = found === 'present' ? await reportKeyringLogin() : await tokenFile()
     return file === 'present' ? 'present' : found === 'unread' ? 'locked' : 'absent'
   }
   // The read refuses a locked collection rather than unlocking it. Without gdbus Orca can't tell

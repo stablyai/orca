@@ -66,7 +66,7 @@ function ignoreMissing(error: unknown): void {
   }
 }
 
-async function copyBoundedRegularFile(source: string, destination: string): Promise<void> {
+export async function copyBoundedRegularFile(source: string, destination: string): Promise<void> {
   const opened = await openLocalRegularFile(source).catch((error: unknown) => {
     if (isDefinitiveAbsence(error)) {
       return null
