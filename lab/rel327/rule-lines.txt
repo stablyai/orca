@@ -23,3 +23,6 @@ TRAFFIC, measured, no limit. At the end of A and C, on a new connection: whole f
 CHANGED before any round was judged: run 52634531405 was cancelled in its first minutes and nothing of it is read. #89021 got a fix for a block that the server sends again after the first picture of a connect, and that is the version that
 would ship. Arm B is now #93699 + #89021 (1e3b7836349) + #91471 (997343053c9), merged as 2a826425a36, version 1.4.328-hourly.202612291800. A and C stay as they are and start first; B starts when its build is ready. All three are judged
 together, once. Nothing else changes.
+
+NOTE, while arm B runs and before anything of it is read: #89021 has one more commit, b1a730c978d, for the same fault in the phone's own stream. Arm B was built one commit earlier. No phone takes part in these rounds and the window's stream is
+the same in both, so arm B is not built again.
