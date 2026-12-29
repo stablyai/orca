@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -11,6 +11,18 @@ afterEach(() => {
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+// Only what the script runs: /usr/bin itself may hold this computer's own grok.
+function linkSystemTools(folder: string): void {
+  mkdirSync(folder)
+  for (const tool of ['grep', 'timeout']) {
+    const path = [`/usr/bin/${tool}`, `/bin/${tool}`].find((candidate) => existsSync(candidate))
+    if (!path) {
+      throw new Error(`This test needs ${tool}.`)
+    }
+    symlinkSync(path, join(folder, tool))
+  }
+}
 
 const USAGE_OK = `echo '{"status":"ok","plan":"Free","period":null,"usedPercent":1.5,"resetsAt":null}'`
 
@@ -25,15 +37,17 @@ function readUsage(auth: string, commands: string, usageCommand = USAGE_OK) {
     `#!/bin/sh
 case "$*" in
   --help) printf 'Usage: grok [PROMPT]\\n  usage of this tool\\n\\nCommands:\\n${commands}' ;;
-  'usage --json') touch "$HOME/usage-ran"
+  'usage --json') : > "$HOME/usage-ran"
     ${usageCommand} ;;
 esac
 `,
     { mode: 0o755 }
   )
+  const tools = join(home, 'tools')
+  linkSystemTools(tools)
   const { status, stdout, stderr } = spawnSync('/bin/sh', ['-c', GROK_WSL_USAGE_SCRIPT], {
     encoding: 'utf8',
-    env: { HOME: home, PATH: '/usr/bin:/bin' }
+    env: { HOME: home, PATH: tools }
   })
   return {
     reading: parseGrokWslUsage({

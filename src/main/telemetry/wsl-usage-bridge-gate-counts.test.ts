@@ -90,6 +90,14 @@ it('always sends the snapshot of an install the bridge or WSL 1 still serves', a
   ]) {
     expect(rate({ ...none, [key]: '1' }), key).toBe(1)
   }
+  for (const key of [
+    'gh_from_default_distro',
+    'glab_from_default_distro',
+    'floating_folder_in_distro'
+  ]) {
+    expect(rate({ ...none, [key]: true }), key).toBe(1)
+    expect(rate({ ...none, [key]: false }), key).toBe(0.1)
+  }
 })
 
 it('sends the distros not proven free of a retired sign-in, and those with one, apart', async () => {
@@ -120,4 +128,24 @@ it('never reads worktree links on a drive that may lead into a stopped distro', 
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   await countWindowsDriveReposWithWslWorktrees(storeOf(['D:\\app', 'G:\\app', 'Q:\\app'], [], true))
   expect(readLinks.mock.calls.map(([path]) => String(path).slice(0, 2))).toEqual(['D:'])
+})
+
+// A share path deleted under a floating folder nobody counted would leave its terminals nowhere to start.
+it('tells whether the floating folder is reached through a distro, and nothing when unsure', async () => {
+  seedWslMappedDriveAnswers([
+    { letter: 'Z', share: '\\\\wsl.localhost\\Ubuntu', at: 1, lookup: 'read' },
+    { letter: 'Y', share: null, at: 1, lookup: 'read', absent: true }
+  ])
+  const answerFor = async (floatingTerminalCwd: string): Promise<unknown> => {
+    const store = storeOf([])
+    const settings = { ...store.getSettings(), floatingTerminalCwd }
+    const snapshot = await snapshotOf({ ...store, getSettings: () => settings })
+    return 'floating_folder_in_distro' in snapshot ? snapshot.floating_folder_in_distro : 'omitted'
+  }
+  expect(await answerFor('\\\\wsl.localhost\\Ubuntu\\home\\me')).toBe(true)
+  expect(await answerFor('Z:\\home\\me')).toBe(true)
+  expect(await answerFor('C:\\notes')).toBe(false)
+  expect(await answerFor('~')).toBe(false)
+  expect(await answerFor('Q:\\notes')).toBe('omitted')
+  expect(await answerFor('Y:\\home')).toBe('omitted')
 })

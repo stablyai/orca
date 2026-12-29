@@ -1,5 +1,5 @@
 import { MAX_TAIL_CHARS } from '../output/tail/terminal-tail-limits'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import type { TerminalTailWaitState } from './terminal-wait-tail-state'
 
 // New-chunk/short-carry prompt matches bypass throttling so blocked status publishes immediately.

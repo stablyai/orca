@@ -9,10 +9,10 @@ import {
 import {
   RelayedClientRefusal,
   type RelayedClientAudience
-} from '../../../shared/remote-runtime/relay/relayed-client-audience'
+} from '#shared/remote-runtime/relay/relayed-client-audience'
 import { focusReachability } from './wsl-host-focus-reachability'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 /** A phone's call may wake a host Orca stopped idle; its status read only rarely (below).
  *  `no-boot`: this computer's CLI, which may reconnect one only while its distro runs. */

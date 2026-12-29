@@ -9,7 +9,7 @@ export type HistoryFolderMove = {
   /** The same as `from` when the folder keeps its name. */
   to: string
   /** What changes inside, before the folder gets its new name: it isn't looked at again there. */
-  edit: (folder: string) => void
+  edit: (folder: string) => void | Promise<void>
 }
 
 // Each holds startup up for a second or two, and a startup without progress for 30 s is ended.
@@ -27,7 +27,7 @@ export async function moveHistoryFolders(moves: readonly HistoryFolderMove[]): P
         continue
       }
       if (from === to || (await isThere(to))) {
-        edit(from)
+        await edit(from)
         if (from !== to) {
           // A terminal opened under the new id since: neither text may replace the other.
           console.warn('[wsl-move] Kept older history next to newer:', from)
@@ -35,7 +35,7 @@ export async function moveHistoryFolders(moves: readonly HistoryFolderMove[]): P
         continue
       }
       try {
-        edit(from)
+        await edit(from)
         await renameFileWithWindowsRetryAsync(from, to, undefined, retry)
         // A copy that an earlier start didn't finish.
         await rm(`${to}.partial`, { recursive: true, force: true }).catch(() => {})
@@ -66,7 +66,7 @@ async function copyIntoPlace(
   try {
     await rm(partial, { recursive: true, force: true })
     await cp(from, partial, { recursive: true })
-    edit(partial)
+    await edit(partial)
     await renameFileWithWindowsRetryAsync(partial, to, undefined, retry)
   } catch (error) {
     await rm(partial, { recursive: true, force: true })

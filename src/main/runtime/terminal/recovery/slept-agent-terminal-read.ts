@@ -1,4 +1,4 @@
-import type { RuntimeTerminalRead } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalRead } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord

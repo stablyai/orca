@@ -15,6 +15,7 @@ import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttributionAsync
 } from '../shell-launch/macos/tcc-login-shell'
+import { windowsAttemptEnv } from '../shell-launch/windows/shell-fallback-chain'
 import { formatLocalPtyEnvironmentDiag } from '../working-directory/validation'
 import {
   spawnShellWithFallback,
@@ -53,7 +54,12 @@ async function spawnWithRustHost(
     signal
   } = params
   signal?.throwIfAborted()
-  const launchOne = async (file: string, args: string[], spawnCwd: string): Promise<pty.IPty> => {
+  const launchOne = async (
+    file: string,
+    args: string[],
+    spawnCwd: string,
+    spawnEnv = env
+  ): Promise<pty.IPty> => {
     signal?.throwIfAborted()
     assertWslDistroAllowed(file, args)
     const spawned = await rustHost
@@ -62,7 +68,7 @@ async function spawnWithRustHost(
         cols,
         rows,
         cwd: spawnCwd,
-        env,
+        env: spawnEnv,
         ...(signal ? { signal } : {})
       })
       .catch(trackLocalPtySpawnRetirement)
@@ -81,7 +87,12 @@ async function spawnWithRustHost(
   if (!primaryError) {
     try {
       const wrapped = await wrapShellSpawnForMacosTccAttributionAsync(shellPath, shellArgs, env)
-      const proc = await launchOne(wrapped.file, wrapped.args, cwd)
+      const proc = await launchOne(
+        wrapped.file,
+        wrapped.args,
+        cwd,
+        windowsAttemptEnv(env, params.windowsFallbackAttempts?.[0])
+      )
       return {
         process: proc,
         shellPath,
@@ -97,7 +108,12 @@ async function spawnWithRustHost(
     for (const attempt of params.windowsFallbackAttempts.slice(1)) {
       signal?.throwIfAborted()
       try {
-        const proc = await launchOne(attempt.shellPath, attempt.shellArgs, attempt.effectiveCwd)
+        const proc = await launchOne(
+          attempt.shellPath,
+          attempt.shellArgs,
+          attempt.effectiveCwd,
+          windowsAttemptEnv(env, attempt)
+        )
         return {
           process: proc,
           shellPath: attempt.shellPath,

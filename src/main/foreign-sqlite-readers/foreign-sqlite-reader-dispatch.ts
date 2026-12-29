@@ -12,6 +12,7 @@ import { readCodexGoneRunRollout } from './readers/codex-gone-run-rollout'
 import { readCodexThreadGoalStatus } from './readers/codex-thread-goal-status'
 import { readCodexStateDbBackfillInWorker } from './readers/codex-state-db-backfill'
 import { readCodexStateDbIndexedThreads } from '../codex/history/index/codex-state-db'
+import { readHermesSubagents } from './readers/hermes-subagents'
 import { errorMessage } from '../../shared/errors/error-message'
 
 /** Structured-clone requests may carry unknown kinds despite the static type. */
@@ -91,6 +92,12 @@ export function handleForeignSqliteReaderRequest(
           id,
           ok: true,
           value: readBrowserHistorySqlite(request.dbPath, request.format)
+        }
+      case 'hermesSubagents':
+        return {
+          id,
+          ok: true,
+          value: readHermesSubagents(request)
         }
     }
     return unknownKind(id, kind)

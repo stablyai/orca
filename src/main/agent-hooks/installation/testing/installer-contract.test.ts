@@ -3,6 +3,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -16,6 +17,7 @@ import { runProcessSync } from '@orca/process-host'
 import { wrapPosixHookCommand } from '../commands/posix-hook-command'
 import { wrapWindowsHookCommand } from '../commands/windows-hook-command'
 import { writeHooksJson } from '../configuration/hooks-json-write'
+import type { HooksConfig } from '../configuration/hook-config-schema'
 import '../scripts/hook-post-command'
 
 // Windows file symlinks need elevation, and a junction can only link a directory.
@@ -34,6 +36,10 @@ afterEach(() => {
 })
 
 describe('writeHooksJson', () => {
+  const stopHookConfig = (command: string): HooksConfig => ({
+    hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] }
+  })
+
   itFileLinks('updates a symlink target without replacing the hook config link', () => {
     const targetPath = join(tmpDir, 'dotfiles-hooks.json')
     writeFileSync(targetPath, '{"hooks":{}}\n')
@@ -74,6 +80,47 @@ describe('writeHooksJson', () => {
     expect(readFileSync(configPath, 'utf-8')).toBe(original)
     expect(lstatSync(`${configPath}.bak`).isSymbolicLink()).toBe(true)
     expect(readFileSync(backupTarget, 'utf-8')).toBe('pristine backup target\n')
+  })
+
+  it('rejects a directory .bak without modifying settings.json', () => {
+    const original = '{"hooks":{}}\n'
+    writeFileSync(configPath, original, 'utf-8')
+    mkdirSync(`${configPath}.bak`)
+
+    let caught: unknown
+    try {
+      writeHooksJson(configPath, { hooks: { Stop: [] } })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toMatchObject({ code: 'EISDIR' })
+    expect(readFileSync(configPath, 'utf-8')).toBe(original)
+  })
+  it('refuses a stale computedFrom write without overwriting or rotating .bak', () => {
+    const original = `${JSON.stringify(stopHookConfig('before'), null, 2)}\n`
+    const newer = `${JSON.stringify({ ...stopHookConfig('before'), sentinel_race: 'kept' }, null, 2)}\n`
+    writeFileSync(configPath, original)
+    writeFileSync(`${configPath}.bak`, '{"bak":true}\n')
+
+    writeFileSync(configPath, newer)
+    expect(writeHooksJson(configPath, stopHookConfig('stale'), { computedFrom: original })).toBe(
+      false
+    )
+    expect(readFileSync(configPath, 'utf-8')).toBe(newer)
+    expect(readFileSync(`${configPath}.bak`, 'utf-8')).toBe('{"bak":true}\n')
+  })
+
+  it('refuses computedFrom null creation if another writer created the file, and leaves no temp file on success', () => {
+    const createdPath = join(tmpDir, 'created.json')
+    expect(writeHooksJson(createdPath, stopHookConfig('first'), { computedFrom: null })).toBe(true)
+    expect(readdirSync(tmpDir)).toEqual(['created.json'])
+    expect(JSON.parse(readFileSync(createdPath, 'utf-8'))).toEqual(stopHookConfig('first'))
+
+    const racedContent = '{"sentinel_race":"kept"}\n'
+    writeFileSync(createdPath, racedContent)
+    expect(writeHooksJson(createdPath, stopHookConfig('late'), { computedFrom: null })).toBe(false)
+    expect(readFileSync(createdPath, 'utf-8')).toBe(racedContent)
+    expect(readdirSync(tmpDir)).toEqual(['created.json'])
   })
 })
 

@@ -1,7 +1,6 @@
 import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, normalize, sep } from 'node:path'
-import { z } from 'zod'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type LegacyCopiedSessionMarker = {
   sourcePath: string
@@ -21,19 +20,9 @@ export function legacySessionCopyMarkerPath(managedHome: string, relativePath: s
   return join(managedHome, '.orca-session-copies', `${relativePath}.json`)
 }
 
-// Optional fields fall back to absent, so a marker an older build wrote stays readable.
-const markerSchema = lazyZodSchema(() =>
-  z.object({
-    sourcePath: z.string(),
-    sourceSize: z.number(),
-    sourceMtimeMs: z.number(),
-    targetSize: z.number(),
-    targetMtimeMs: z.number(),
-    kept: z.literal(true).optional().catch(undefined),
-    verified: z.string().optional().catch(undefined),
-    aside: z.string().optional().catch(undefined)
-  })
-)
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
 
 export function parseLegacyCopiedSessionMarker(text: string): LegacyCopiedSessionMarker | null {
   let fields: unknown
@@ -42,16 +31,38 @@ export function parseLegacyCopiedSessionMarker(text: string): LegacyCopiedSessio
   } catch {
     return null
   }
-  const parsed = markerSchema.safeParse(fields)
-  if (!parsed.success) {
+  if (!isPlainRecord(fields)) {
     return null
   }
-  const { kept, verified, aside, ...marker } = parsed.data
+  const {
+    sourcePath,
+    sourceSize,
+    sourceMtimeMs,
+    targetSize,
+    targetMtimeMs,
+    kept,
+    verified,
+    aside
+  } = fields
+  if (
+    typeof sourcePath !== 'string' ||
+    !isFiniteNumber(sourceSize) ||
+    !isFiniteNumber(sourceMtimeMs) ||
+    !isFiniteNumber(targetSize) ||
+    !isFiniteNumber(targetMtimeMs)
+  ) {
+    return null
+  }
+  // Optional fields fall back to absent, so a marker an older build wrote stays readable.
   return {
-    ...marker,
-    ...(kept ? { kept } : {}),
-    ...(verified !== undefined ? { verified } : {}),
-    ...(aside !== undefined ? { aside } : {})
+    sourcePath,
+    sourceSize,
+    sourceMtimeMs,
+    targetSize,
+    targetMtimeMs,
+    ...(kept === true ? { kept: true as const } : {}),
+    ...(typeof verified === 'string' ? { verified } : {}),
+    ...(typeof aside === 'string' ? { aside } : {})
   }
 }
 

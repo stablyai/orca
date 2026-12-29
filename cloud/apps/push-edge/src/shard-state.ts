@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 
@@ -23,6 +22,10 @@ export type QueuedAlert = {
   host: string
   registrationId: string
   notification: PushNotification
+  // Loaded from storage, which has neither its text nor its IDs, only these two in the form of saved-ids.ts.
+  general?: true
+  collapseId: string
+  dismissal?: string
   receipt?: string
   at: number
   // Breaks ties between alerts accepted in the same millisecond.
@@ -57,10 +60,6 @@ export type ShardSnapshot = {
   receipts: Receipt[]
 }
 
-export const shortHash = (value: unknown): string =>
-  createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 16)
-export const dismissalKey = (host: string, epoch: string, id: string): string =>
-  shortHash([host, epoch, id])
 // Roughly the characters each entry takes in a snapshot. Memory holds about twice that.
 const EVENT_WEIGHT = 170
 const RECEIPT_WEIGHT = 250
@@ -199,12 +198,14 @@ export class ShardState {
     return times.length
   }
 
-  isDismissed(host: string, notification: PushNotification): boolean {
-    if (notification.kind === 'dismiss' || !notification.notificationId) {
+  isDismissed({
+    dismissal,
+    notification
+  }: Pick<QueuedAlert, 'dismissal' | 'notification'>): boolean {
+    if (notification.kind === 'dismiss' || !dismissal) {
       return false
     }
-    const key = dismissalKey(host, notification.notificationEpoch, notification.notificationId)
-    return (this.dismissals.get(key)?.seq ?? -1) >= notification.notificationSeq
+    return (this.dismissals.get(dismissal)?.seq ?? -1) >= notification.notificationSeq
   }
 
   queuedFor(registrationId: string): Iterable<QueuedAlert> {

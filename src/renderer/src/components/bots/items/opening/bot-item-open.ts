@@ -18,7 +18,6 @@ import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { botItemPanel } from '../../../../../../shared/bots/items/bot-item-number-panel'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 import type { ItemChatFollow } from './bot-item-beside-chat-open'
-import type { BotItemShow } from '../list/use-bot-items'
 import { seedBotItemView } from '../use-bot-item-view'
 
 export type BotItemOpenRequest = {
@@ -91,10 +90,14 @@ export async function openBotItemNumber(
       return 'opened'
     }
   }
-  const shown = await callBotRpc<BotItemShow>(home.bot, 'bots.items.owner.show', {
-    item: String(number),
-    newest: true
-  }).catch((error: unknown) =>
+  const shown = await callBotRpc<'bots.items.owner.show', { item: object }>(
+    home.bot,
+    'bots.items.owner.show',
+    {
+      item: String(number),
+      newest: true
+    }
+  ).catch((error: unknown) =>
     error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined
   )
   if (options.signal?.aborted) {
@@ -147,17 +150,20 @@ export async function openBotItemNumber(
 }
 
 /** An item link's open: a newer click or navigation cancels it, so a late read can't pull focus
- *  back. `openPage` shows a bot's page as the link's own navigation, which doesn't cancel it. */
+ *  back. `openPage` shows a bot's page as the link's own navigation, which doesn't cancel it.
+ *  With `ignoreAutomaticSelection`, nor does a workspace Orca selects by itself. */
 export function runBotItemLinkOpen(
   key: readonly (string | number)[],
   open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>,
-  options?: { supersede?: boolean }
+  options?: { supersede?: boolean; ignoreAutomaticSelection?: boolean }
 ): Promise<void> {
   return runBotThreadOpen(
     JSON.stringify(key),
     (signal) =>
-      withBotThreadOpenNavigation(signal, (navigate) =>
-        open(signal, (bot) => navigate(() => openBotHome(bot)))
+      withBotThreadOpenNavigation(
+        signal,
+        (navigate) => open(signal, (bot) => navigate(() => openBotHome(bot))),
+        options
       ),
     options
   )

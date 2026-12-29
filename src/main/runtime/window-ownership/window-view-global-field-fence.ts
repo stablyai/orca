@@ -1,13 +1,13 @@
-import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MAX_WORKSPACE_DOC_HISTORY_ENTRIES,
   type WorkspaceDocHistoryEntry
-} from '../../../shared/workspace-session/workspace-doc-history'
+} from '#shared/workspace-session/workspace-doc-history'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   createMarkdownFileOwnershipClassifier,
   mergeCloseIntentsByEnvironment,
@@ -16,7 +16,7 @@ import {
 import type { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import { mergeProtectedEntriesSetValue } from './window-view-protected-entry-merge'
 import { mergeOwnedRecord, type WorkspaceOwnerLookup } from './window-view-record-fence'
-import { SECONDARY_PRESERVED_GLOBAL_FIELDS } from '../../../shared/window-ownership/secondary-window-global-fields'
+import { SECONDARY_PRESERVED_GLOBAL_FIELDS } from '#shared/window-ownership/secondary-window-global-fields'
 
 const MAX_BROWSER_URL_HISTORY_ENTRIES = 200
 

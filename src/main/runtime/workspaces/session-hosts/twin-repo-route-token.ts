@@ -2,10 +2,10 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled

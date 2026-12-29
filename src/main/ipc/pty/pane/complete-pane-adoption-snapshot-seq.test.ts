@@ -11,7 +11,7 @@ const GRID = { cols: 80, rows: 24 }
 
 function createRuntime(): OrcaRuntimeService {
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -64,7 +64,7 @@ describe('continued attach snapshotSeq during live output', () => {
         worktreeId: WORKTREE_ID
       })
 
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(offset + 30)
+      expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(offset + 30)
       expect(adopted?.result.snapshotSeq).toBe(offset + daemonSnapshotSeq)
       expect(adopted?.result.snapshotKittyKeyboardFlags).toBe(1)
     } finally {

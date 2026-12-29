@@ -1,7 +1,7 @@
 import {
   BrowserScreencastOpcode,
   decodeBrowserScreencastControlMessage
-} from '../../../../shared/browser/screencast/browser-screencast-protocol'
+} from '#shared/browser/screencast/browser-screencast-protocol'
 import {
   clampInteger,
   hasScreencastViewportSize,
@@ -28,6 +28,7 @@ export function attachScreencastBinaryControl(args: {
   if (!registerBinaryMessageHandler) {
     return false
   }
+  let confirmedBudget = subscriber.budget
   let viewportUpdateSeq = 0
   let viewportUpdateFailed = false
   let viewportUpdatePending = false
@@ -71,7 +72,8 @@ export function attachScreencastBinaryControl(args: {
         viewportWidth: message.viewportWidth,
         viewportHeight: message.viewportHeight,
         deviceScaleFactor: message.deviceScaleFactor,
-        mobile: message.mobile
+        mobile: message.mobile,
+        fitMobileViewport: subscriber.viewport.fitMobileViewport
       })
       const hasViewportSize = hasScreencastViewportSize(nextViewport)
       const isCurrentOwner = active.viewportOwnerSubscriptionId === subscriptionId
@@ -96,7 +98,7 @@ export function attachScreencastBinaryControl(args: {
       if (hasViewportSize) {
         subscriber.viewport = nextViewport
       }
-      let budgetChanged = false
+      const previousBudget = subscriber.budget
       if (message.maxWidth !== undefined || message.maxHeight !== undefined) {
         const nextMaxWidth = clampInteger(message.maxWidth, 320, 3840, subscriber.budget.maxWidth)
         const nextMaxHeight = clampInteger(
@@ -114,7 +116,6 @@ export function attachScreencastBinaryControl(args: {
             maxWidth: nextMaxWidth,
             maxHeight: nextMaxHeight
           }
-          budgetChanged = true
         }
       }
       if (hasViewportSize) {
@@ -180,8 +181,18 @@ export function attachScreencastBinaryControl(args: {
           )
         }
       }
-      if (budgetChanged) {
-        void applyScreencastLaneFrameBudget(active, subscriber.lane).catch(() => {})
+      const requestedBudget = subscriber.budget
+      if (requestedBudget !== previousBudget) {
+        void applyScreencastLaneFrameBudget(active, subscriber.lane).then(
+          () => {
+            confirmedBudget = requestedBudget
+          },
+          () => {
+            if (subscriber.budget === requestedBudget) {
+              subscriber.budget = confirmedBudget
+            }
+          }
+        )
       }
     })
     return true

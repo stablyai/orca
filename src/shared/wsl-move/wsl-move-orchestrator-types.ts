@@ -121,6 +121,9 @@ export type WslMoveOrchestratorRecord = {
   state: WslMoveOrchestratorState
   /** Failed automatic attempts since the last success or user Retry. */
   attempts: number
+  /** Failures that paused nothing since the last finished move, whatever states lay between. */
+  /** `hostSetup`: every one of them was a host that could not be set up. */
+  failing?: { tries: number; since: number; last: number; hostSetup?: true }
   /** The build that counted `attempts`; a new build may try again. */
   appVersion: string
   updatedAt: number

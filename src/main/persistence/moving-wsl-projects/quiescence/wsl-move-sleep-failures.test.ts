@@ -211,6 +211,35 @@ describe('a saved worktree Sleep cannot find', () => {
   })
 })
 
+describe('a project whose saved ids Orca no longer lists', () => {
+  it('skips the folder around a bare store only while Git lists that store as bare', async () => {
+    const path = join(root, 'around')
+    mkdirSync(path)
+    git(path, 'clone', '-q', '--bare', repoPath, '.bare')
+    writeFileSync(join(path, '.git'), 'gitdir: ./.bare\n')
+    const repo = { path }
+    await expect(sleep([notFound(path)], { repo })).resolves.toEqual(PAUSED)
+    await expect(sleep([notFound(path)], { repo, hasLiveTerminal: () => true })).resolves.toEqual(
+      refused(path)
+    )
+    git(join(path, '.bare'), 'config', 'core.bare', 'false')
+    await expect(sleep([notFound(path)], { repo })).resolves.toEqual(refused(path))
+  })
+
+  it('skips a former Git worktree of a folder project, never the folder or its workspaces', async () => {
+    const repo = { kind: 'folder' as const }
+    const path = join(root, 'former')
+    await expect(sleep([notFound(path)], { repo })).resolves.toEqual(PAUSED)
+    await expect(sleep([notFound(path)], { repo, hasLiveTerminal: () => true })).resolves.toEqual(
+      refused(path)
+    )
+    await expect(
+      sleep([notFound(path)], { repo, refreshTerminals: async () => false })
+    ).resolves.toEqual(refused(path))
+    await expect(sleep([notFound(repoPath)], { repo })).resolves.toEqual(refused(repoPath))
+  })
+})
+
 describe('a saved worktree on another share or in another distro', () => {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
   const repo = { path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' }

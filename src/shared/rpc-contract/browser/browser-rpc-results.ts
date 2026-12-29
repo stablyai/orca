@@ -1,4 +1,13 @@
 import type {
+  BrowserCaptureSelectionScreenshotResult,
+  BrowserExtractHoverResult,
+  BrowserGrabResult,
+  BrowserNavigateGrabResult,
+  BrowserSetGrabModeResult
+} from '../../browser/element-grab/browser-grab-types'
+import type { BrowserPagePromptResult } from '../../browser/prompts/browser-page-prompt'
+import type { BrowserFileChooserAnswerResult } from '../../browser/runtime/runtime-browser-screencast-contracts'
+import type {
   AgentBrowserConsoleOutput,
   AgentBrowserDragOutput,
   AgentBrowserNetworkOutput
@@ -25,6 +34,7 @@ import type {
   BrowserDetectProfilesResult,
   BrowserDragResult,
   BrowserFillResult,
+  BrowserFindInPageResult,
   BrowserFocusResult,
   BrowserGeolocationResult,
   BrowserGotoResult,
@@ -87,12 +97,22 @@ export type BrowserRpcResults = {
   'browser.eval': { result: unknown }
   'browser.extensionList': BrowserExtensionSummaryListResult
   'browser.extensionReload': BrowserExtensionReloadResult
+  'browser.fileChooserAnswer': { result: BrowserFileChooserAnswerResult }
   'browser.fill': BrowserFillResult
+  'browser.findInPage': BrowserFindInPageResult
   'browser.focus': BrowserFocusResult
   'browser.forward': BrowserBackResult
   'browser.fullScreenshot': BrowserScreenshotResult
   'browser.geolocation': BrowserGeolocationResult
   'browser.goto': BrowserGotoResult
+  'browser.grab.await': BrowserGrabResult
+  'browser.grab.cancel': { cancelled: boolean }
+  'browser.grab.captureSelection': BrowserCaptureSelectionScreenshotResult
+  'browser.grab.extractHover': BrowserExtractHoverResult
+  'browser.grab.navigate': BrowserNavigateGrabResult
+  'browser.grab.pickedPresent': boolean | null
+  'browser.grab.setMode': BrowserSetGrabModeResult
+  'browser.grab.viewportBridge': { applied: boolean }
   'browser.hover': BrowserHoverResult
   'browser.identity.get': BrowserIdentityModeStatus
   'browser.identity.set': BrowserIdentityModeSetResult
@@ -102,6 +122,7 @@ export type BrowserRpcResults = {
   'browser.keypress': BrowserKeypressResult
   'browser.network': BrowserNetworkLogResult | AgentBrowserNetworkOutput
   'browser.openUrl': { browserPageId: string }
+  'browser.pagePromptAnswer': { result: BrowserPagePromptResult }
   'browser.pdf': BrowserPdfResult
   'browser.profileClearCookies': BrowserProfileClearDefaultCookiesResult
   'browser.profileClearDefaultCookies': BrowserProfileClearDefaultCookiesResult

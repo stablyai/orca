@@ -1,6 +1,8 @@
 import type { SkillInstallResult } from '../../../../../shared/skills/installation/skill-install-contract'
 import type { SkillRemoveOperation } from '../../../../../shared/skills/sharing/skill-sharing-contract'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
+import { uncheckedNote } from './skill-managed-install-labels'
 
 function managedRemovalNotice(removed: number, preserved: number): string {
   if (preserved === 0) {
@@ -17,6 +19,26 @@ function managedRemovalNotice(removed: number, preserved: number): string {
       defaultValue_one: '{{removed}} removed · {{count}} modified skill preserved.'
     }
   )
+}
+
+export function managedRemovalKeptForHost(
+  kept: Extract<SkillRemoveOperation, { status: 'kept-for-host' }>,
+  t: Translate = translate
+): string {
+  if (kept.unreadableRecord) {
+    return t(
+      'auto.components.skills.managedRemoval.recordUnreadable',
+      'Orca can’t read this install record: {{path}}. Close the program that is using it, or repair its permissions. If that doesn’t help, delete this file. Orca then no longer lists the skill it belongs to, but keeps that skill’s files.',
+      { path: kept.unreadableRecord }
+    )
+  }
+  return kept.reason === 'host-owns'
+    ? t(
+        'auto.components.skills.managedRemoval.hostOwns',
+        'The {{distro}} host manages this skill now. Remove it there.',
+        { distro: kept.distro }
+      )
+    : (uncheckedNote({ distro: kept.distro, stopped: kept.reason === 'stopped' }, t) ?? '')
 }
 
 export function summarizeManagedSkillRemoval(

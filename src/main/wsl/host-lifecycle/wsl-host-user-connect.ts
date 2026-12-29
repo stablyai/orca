@@ -83,6 +83,7 @@ async function connectWslHost(
         ...(signal ? { signal } : {}),
         ...(noBoot ? { noBoot } : {}),
         ...(background ? { background } : {}),
+        ...(noBoot || background ? {} : { endOnStop: true }),
         ...more
       })
     }
@@ -116,7 +117,7 @@ async function connectWslHost(
   }
   // The stop closed the bridge even when it refused: reconnect, so the host is never left off.
   if (!refused) {
-    await port.connector.connect(distro)
+    await port.connector.connect(distro, { endOnStop: true })
     return
   }
   await port.connector.connect(distro).catch(() => {})

@@ -13,8 +13,11 @@ export function withWslMoveLeftOnSource(
   if (result.outcome !== 'moved' && result.outcome !== 'waiting-for-host') {
     return result
   }
-  const { refused } = prepared.plan
-  const left = refused.length > 0 ? { refused } : {}
+  const { refused, heldByHost } = prepared.plan
+  const left = {
+    ...(refused.length > 0 ? { refused } : {}),
+    ...(heldByHost.length > 0 ? { heldByHost } : {})
+  }
   const { droppedForDrives } = prepared
   return result.outcome === 'moved' && droppedForDrives
     ? { ...result, droppedForMappedDrives: droppedForDrives, ...left }

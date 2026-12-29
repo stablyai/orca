@@ -66,6 +66,7 @@ export type TaskPageGroups = {
   detailPage: ReturnType<typeof useTaskPageDetailRouting>['detailPage']
   linearDetail: ReturnType<typeof useTaskPageDetailRouting>['linearDetail']
   linearAttachments: ReturnType<typeof useTaskPageLinearViewState>['linearAttachments']
+  linearTeamChoice: ReturnType<typeof useTaskPageLinearViewState>['linearTeamChoice']
   linearIssueList: ReturnType<typeof useTaskPageLinearViewState>['linearIssueList']
   linearFilterState: ReturnType<typeof useTaskPageLinearViewState>['linearFilterState']
   linearProjectList: ReturnType<typeof useTaskPageLinearViewState>['linearProjectList']

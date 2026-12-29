@@ -111,9 +111,8 @@ export async function setWorktreeLineageForRuntime(
 /** Projects a local write onto this host's rows only; a same-id twin on a server keeps its own. */
 export function projectLocalWorktreeLineageUpdate(
   state: Pick<AppState, 'repos' | 'worktreesByRepo'>,
-  hostId: ExecutionHostId,
   worktreeId: string,
-  lineage: WorktreeLineage | null
+  { hostId, lineage, workspaceLineage }: WorktreeLineageUpdateResult
 ): Record<string, Worktree[]> {
   const { worktreesByRepo } = state
   let nextByRepo = worktreesByRepo
@@ -141,7 +140,8 @@ export function projectLocalWorktreeLineageUpdate(
         return {
           ...worktree,
           parentWorktreeId: lineage?.parentWorktreeId ?? null,
-          lineage
+          lineage,
+          workspaceLineage
         }
       }
       if (hadChild || isParent) {
@@ -175,7 +175,7 @@ export function applyWorktreeLineageUpdate(
     // Why the result's host: focus can name the twin of a row another host just answered for.
     const worktreesByRepo =
       result.target.kind === 'local'
-        ? projectLocalWorktreeLineageUpdate(s, result.hostId, worktreeId, result.lineage)
+        ? projectLocalWorktreeLineageUpdate(s, worktreeId, result)
         : result.updatedRemoteWorktree
           ? mergeRemoteWorktreeLineage(s, result.updatedRemoteWorktree, result.hostId)
           : s.worktreesByRepo

@@ -6,7 +6,7 @@ import {
   type Bot,
   type BotTeamsLink
 } from '#shared/bot-types'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 
 // Which disconnect took each bot's company off, so a state asked for before it never brings it back.
 let disconnects = 0
@@ -23,10 +23,11 @@ const stillConnected = (
 
 type TeamsRecordChange =
   /** `asked`: teamsDisconnects when the state was asked for. */
-  { seen: readonly ConnectorBotTeamsCompany[]; asked: number } | { remove: string }
+  { seen: readonly ConnectorBotTeamsCompany[]; asked: number; domain?: string } | { remove: string }
 
 // A company the answer leaves out stays, with its people: only Disconnect takes one off.
-function withSeen(bot: Bot, seen: readonly ConnectorBotTeamsCompany[]) {
+// `domain`: of the one company a sign-in saw.
+function withSeen(bot: Bot, seen: readonly ConnectorBotTeamsCompany[], domain?: string) {
   const next = new Map(botTeamsCompanies(bot).map((link) => [link.companyId, link]))
   let changed = false
   for (const { companyId, state, since } of seen) {
@@ -36,8 +37,10 @@ function withSeen(bot: Bot, seen: readonly ConnectorBotTeamsCompany[]) {
     const stale = saved
       ? since < saved.since || (since === saved.since && state === saved.state)
       : next.size >= BOT_MAX_CONNECTOR_WORKSPACES
-    if (!stale) {
-      next.set(companyId, link)
+    const kept = stale ? saved : link
+    const named = kept && domain !== undefined ? { ...kept, domain } : kept
+    if (named && (!stale || named.domain !== saved?.domain)) {
+      next.set(companyId, named)
       changed = true
     }
   }
@@ -46,20 +49,20 @@ function withSeen(bot: Bot, seen: readonly ConnectorBotTeamsCompany[]) {
 
 /** False when it could not be saved, or the account changed since it was asked for. */
 export async function recordTeams(
-  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   botId: string,
   change: TeamsRecordChange,
   accountChanged: () => boolean
 ): Promise<boolean> {
   let current = true
   try {
-    await runtime.bots.update(botId, (bot) => {
+    await runtime.parts.bots.records.update(botId, (bot) => {
       if (accountChanged()) {
         current = false
         return null
       }
       if ('seen' in change) {
-        return withSeen(bot, stillConnected(botId, change.seen, change.asked))
+        return withSeen(bot, stillConnected(botId, change.seen, change.asked), change.domain)
       }
       disconnectedAt.set(`${botId}:${change.remove}`, ++disconnects)
       // Written even with no such row (an older Orca drops them): its people go with this write.
@@ -76,15 +79,20 @@ export async function recordTeams(
 
 /** `seen` as it was saved: without a company there was no room for, or an older state landing late. */
 export function savedOf(
-  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   botId: string,
   seen: readonly ConnectorBotTeamsCompany[]
 ): ConnectorBotTeamsCompany[] {
-  const links = runtime.bots.list().find((bot) => bot.id === botId)?.teamsCompanies ?? []
+  const links =
+    runtime.parts.bots.records.list().find((bot) => bot.id === botId)?.teamsCompanies ?? []
   return seen.flatMap((company) => {
-    const { companyId, state, since } = company
+    const { companyId, state, since, needsOwner } = company
     const link = links.find((entry) => entry.companyId === companyId)
     const same = link?.state === state && link.since === since
-    return !link ? [] : same ? company : { companyId, state: link.state, since: link.since }
+    return !link
+      ? []
+      : same
+        ? company
+        : { companyId, state: link.state, since: link.since, needsOwner }
   })
 }
