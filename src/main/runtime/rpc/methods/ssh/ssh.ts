@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import {
   connectRegisteredSshTarget,
   getRegisteredSshState,
@@ -31,6 +32,7 @@ import {
   SshTargetAdd,
   SshTargetUpdate
 } from '../../../../../shared/rpc-contract/ssh/ssh-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Keep generation optional so older server rows still key by target id.
 function toSshTargetSummary(
@@ -42,10 +44,19 @@ function toSshTargetSummary(
   return {
     id,
     label,
-    ...(generation === undefined ? {} : { generation }),
+    ...(generation === undefined
+      ? {}
+      : ({ generation } satisfies AddedReplyField<SshTargetSummary, 'generation'>)),
     connected: state?.status === 'connected',
-    ...(state?.status === undefined ? {} : { connectionStatus: state.status }),
-    ...(remotePlatform === undefined ? {} : { remotePlatform }),
+    ...(state?.status === undefined
+      ? {}
+      : ({ connectionStatus: state.status } satisfies AddedReplyField<
+          SshTargetSummary,
+          'connectionStatus'
+        >)),
+    ...(remotePlatform === undefined
+      ? {}
+      : ({ remotePlatform } satisfies AddedReplyField<SshTargetSummary, 'remotePlatform'>)),
     ...(isManagedOrcadSshTarget(target) ? { managedServer: true as const } : {})
   }
 }
@@ -154,7 +165,9 @@ export const SSH_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: () => ({ targets: listRegisteredSshTargets().map(toSshEditableTarget) })
+    handler: (): RpcResultByMethod['ssh.listEditableTargets'] => ({
+      targets: listRegisteredSshTargets().map(toSshEditableTarget)
+    })
   }),
   defineMethod({
     name: 'ssh.addTarget',
@@ -162,7 +175,7 @@ export const SSH_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: SshTargetAdd,
-    handler: (params) => {
+    handler: (params): RpcResultByMethod['ssh.addTarget'] => {
       const result = getRegisteredSshTargetMutations().add({
         ...withExplicitRemoteCliControl(params.target),
         source: 'manual'
@@ -208,7 +221,7 @@ export const SSH_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: SshBrowseDir,
-    handler: (params) => {
+    handler: (params): Promise<RpcResultByMethod['ssh.browseDir']> => {
       const manager = getSshConnectionManager()
       if (!manager) {
         throw new SshTargetManagementUnservedError()

@@ -11,7 +11,6 @@ import {
   CommandEmpty,
   CommandItem
 } from '@/components/ui/command'
-import { Collapse } from '@/components/ui/collapse'
 import {
   FilePathCursorTooltip,
   splitTrailingSegment
@@ -283,18 +282,18 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         }}
         className="!h-9 !py-2"
       />
-      <CommandList className="h-[min(360px,50vh)]">
+      <CommandList>
         <div className="p-2">
-          <Collapse open={Boolean(!isSymbolMode && recentError)}>
+          {!isSymbolMode && recentError ? (
             <div role="status" className="wrap-anywhere px-3 py-2 text-xs text-muted-foreground">
               {recentError}
             </div>
-          </Collapse>
-          <Collapse open={Boolean(openError)}>
+          ) : null}
+          {openError ? (
             <div role="alert" className="wrap-anywhere px-3 py-2 text-xs text-destructive">
               {openError}
             </div>
-          </Collapse>
+          ) : null}
           {isSymbolMode ? (
             <QuickOpenWorkspaceSymbolsList
               query={symbolQuery}
@@ -362,14 +361,14 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
               )
             })
           )}
-          <Collapse open={Boolean(!isSymbolMode && truncated && !loading && !loadError)}>
+          {!isSymbolMode && truncated && !loading && !loadError ? (
             <div className="px-3 py-2 text-center text-xs text-muted-foreground">
               {t(
                 'quickOpen.moreMatchesAvailable',
                 'More matches may be available. Refine your search to narrow the results.'
               )}
             </div>
-          </Collapse>
+          ) : null}
         </div>
       </CommandList>
       <div className="flex items-center justify-end border-t border-border/60 px-3.5 py-2.5 text-[11px] text-muted-foreground/82">

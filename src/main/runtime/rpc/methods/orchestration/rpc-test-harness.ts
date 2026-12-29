@@ -41,7 +41,7 @@ export function createOrchestrationRpcHarness() {
       handle === 'term_coord' ? coordinatorPaneKey : null
     )
     vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
-      runtime.getTerminalPaneKey(handle)
+      runtime.parts.records.getTerminalPaneKey(handle)
     )
     vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
       handle.startsWith('term_') ? `runtime_test:${handle}:1` : null

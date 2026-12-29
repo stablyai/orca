@@ -203,15 +203,21 @@ async function createHarness(
   // Drive the real runtimeBotConversations wiring (including botEffectiveLaunchOptions).
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeBotConversations reads only bots, botWork, requireStore, and home session lookup for bot-chat.
   const runtimeStub = {
-    bots: {
-      enabled: () => true,
-      list: () => [bot],
-      setHome: async () => bot
-    },
     botWork: { pullRequests: async () => [] },
-    requireStore: () => ({ getSettings: () => ({}) }),
-    ensureStructuredAgentSessionHost: async () => {},
-    getOrchestrationDb: () => db
+    parts: {
+      bots: {
+        records: {
+          enabled: () => true,
+          list: () => [bot],
+          setHome: async () => bot
+        }
+      },
+      host: {
+        requireStore: () => ({ getSettings: () => ({}) })
+      },
+      orchestration: { getOrchestrationDb: () => db },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
   const bots = runtimeBotConversations(runtimeStub)
   const host: ExternalConversationHost = {
