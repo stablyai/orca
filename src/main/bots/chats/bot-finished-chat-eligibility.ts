@@ -1,4 +1,5 @@
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isOrcaSessionId,
@@ -21,6 +22,7 @@ import {
   closeStructuredAgentSessionChild,
   isHeldInChatTab
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
@@ -123,16 +125,21 @@ type OrphanCandidateRecord = Pick<
   | 'lastTurn'
 >
 
-function readRuntimeStore(runtime: Partial<Pick<OrcaRuntimeService, 'requireStore'>>) {
+function readRuntimeStore(host: Pick<RuntimeHostPart, 'requireStore'>) {
   try {
-    return runtime.requireStore?.()
+    return host.requireStore()
   } catch {
     return undefined
   }
 }
 
 function isDeletedBotOrphanChat(
-  runtime: Partial<Pick<OrcaRuntimeService, 'requireStore' | 'lookAround'>>,
+  runtime: {
+    parts: {
+      bots: Partial<Pick<RuntimeBotsPart, 'lookAround'>>
+      host: Pick<RuntimeHostPart, 'requireStore'>
+    }
+  },
   liveBotWorkspaceIds: ReadonlySet<string>,
   record: OrphanCandidateRecord,
   botsRoot?: string | null
@@ -149,7 +156,7 @@ function isDeletedBotOrphanChat(
   ) {
     return false
   }
-  const store = readRuntimeStore(runtime)
+  const store = readRuntimeStore(runtime.parts.host)
   if (
     !store ||
     store.getFolderWorkspace(parsed.folderWorkspaceId) !== undefined ||
@@ -161,7 +168,9 @@ function isDeletedBotOrphanChat(
   }
   return (
     isLocalBotHomeDirectory(record.launchDirectory, botsRoot) ||
-    Boolean(runtime.lookAround && isBotBackgroundRun(runtime.lookAround, record))
+    Boolean(
+      runtime.parts.bots.lookAround && isBotBackgroundRun(runtime.parts.bots.lookAround, record)
+    )
   )
 }
 
@@ -202,7 +211,11 @@ export function createDeletedBotOrphanSweeper(
         (host.deps.now?.() ?? Date.now()) - guards.lastActivityAt(liveRecord) >= quietMs &&
         isDeletedBotOrphanChat(
           runtime,
-          new Set(runtime.bots.list().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))),
+          new Set(
+            runtime.parts.bots.records
+              .list()
+              .map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))
+          ),
           liveRecord,
           botsRoot
         ) &&

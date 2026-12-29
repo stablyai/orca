@@ -516,7 +516,7 @@ describe('bot return revalidation perf contract', () => {
       }
     )
     rpcHandler = (_, _method, params, options) =>
-      callRuntimeRpc(botTarget(bot), 'bots.items.owner.list', params, {
+      callRuntimeRpc<unknown>(botTarget(bot), 'bots.items.owner.list', params, {
         ...options,
         skipCompatibilityCheck: true
       })

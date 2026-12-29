@@ -1,6 +1,10 @@
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useEffect, useMemo, useState } from 'react'
 import { useNewChatOptionSnapshot } from '@/components/native-chat/session/options/structured/use-new-chat-option-snapshot'
 import { sayStartPageSessionOption as say } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
+import { agentUnavailableLabel } from '@/components/agent/agent-model-start-detail'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -10,7 +14,6 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { StructuredAgentCreateSupportReply } from '#shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -44,10 +47,14 @@ function useHostLaunchSeed(
       return
     }
     let current = true
-    callStructuredAgentSession<StructuredAgentCreateSupportReply & { seedOptions?: unknown }>(
+    // `key` is only set with a selector and an agent, which their types cannot say.
+    callStructuredAgentSession<RpcResultByMethod['agentSession.createSupport']>(
       target,
       'agentSession.createSupport',
-      { worktree: selector, agent }
+      {
+        worktree: selector,
+        agent
+      } satisfies RpcSendParamsExcept<'agentSession.createSupport', 'worktree' | 'agent'>
     ).then(
       ({ supported, seedOptions }) => {
         if (current) {
@@ -82,6 +89,7 @@ export function useStartPageChat({
   repoPath: string | undefined
 }): { takesImages: boolean; modelPill: { model: string; options: string } | undefined } {
   useUiLanguageRevision(!!scope)
+  const t = useTranslate()
   const chatAgent = scope && choice?.route === 'structured-native-chat' ? agent : null
   const picks = useMemo(() => {
     if (!chatAgent) {
@@ -100,7 +108,7 @@ export function useStartPageChat({
     worktreeId ? toRuntimeWorktreeSelector(worktreeId) : repoPath && `path:${repoPath}`,
     chatAgent
   )
-  const { snapshot } = useNewChatOptionSnapshot({
+  const { snapshot, unavailable } = useNewChatOptionSnapshot({
     scope,
     agent: chatAgent,
     picks,
@@ -111,19 +119,24 @@ export function useStartPageChat({
   const hostAgent = useHostStructuredAgent(target ?? LOCAL, chatAgent ?? '')
   const model = snapshot.find(({ category }) => category === 'model')
   const agentLabel = chatAgent ? structuredAgentLabel(chatAgent) : ''
+  const status = agentUnavailableLabel(unavailable, t)
   return {
     takesImages: chatAgent !== null && structuredAgentAcceptsImages(hostAgent, chatAgent),
     modelPill:
-      !chatAgent || !model
+      !chatAgent || (!model && !status)
         ? undefined
-        : host.unknown && picks?.model === undefined
-          ? { model: agentLabel, options: '' }
-          : {
-              model: nativeChatModelPillLabel(model, say, agentLabel),
-              options: nativeChatOptionValuesLabel(
-                sortNativeChatSessionOptions(snapshot).filter(({ id }) => id !== 'interactionMode'),
-                say
-              )
-            }
+        : status || !model
+          ? { model: [agentLabel, status].filter(Boolean).join(' · '), options: '' }
+          : host.unknown && picks?.model === undefined
+            ? { model: agentLabel, options: '' }
+            : {
+                model: nativeChatModelPillLabel(model, say, agentLabel),
+                options: nativeChatOptionValuesLabel(
+                  sortNativeChatSessionOptions(snapshot).filter(
+                    ({ id }) => id !== 'interactionMode'
+                  ),
+                  say
+                )
+              }
   }
 }

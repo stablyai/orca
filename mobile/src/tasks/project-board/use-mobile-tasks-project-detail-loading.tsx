@@ -1,77 +1,52 @@
 import { translate } from '../../i18n/mobile-i18n'
 import type { ItemDetailMetadataEffectsModel as ItemDetailLoadingModel } from '../item-detail/use-mobile-tasks-item-detail-metadata-effects'
 import { useEffect, useLayoutEffect } from 'react'
-import { editableProjectFields, projectFieldDraftValue } from './mobile-tasks-project-fields'
+import type { ProjectBoard } from './use-project-board'
+import type { ProjectRowEditorState } from './use-project-row-editor-state'
 import { projectRowType, splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import { githubProjectRowDetailRead } from './mobile-task-project-board-operations'
 
 export function useMobileTasksProjectDetailLoading<
   Model extends Pick<
     ItemDetailLoadingModel,
-    | 'activeGitHubProjectHost'
     | 'client'
-    | 'githubProjectTable'
     | 'projectRowDetailRefreshSeq'
     | 'projectRowItem'
     | 'setExpandedPrFilePath'
     | 'setPrFileCommentDrafts'
     | 'resetPrFiles'
-    | 'setProjectBodyDraft'
-    | 'setProjectEditingCommentDraft'
-    | 'setProjectEditingCommentId'
-    | 'setProjectFieldDrafts'
-    | 'setProjectReviewersDraft'
     | 'setProjectRowDetail'
     | 'setProjectRowDetailError'
     | 'setProjectRowDetailLoading'
-    | 'setProjectTitleDraft'
     | 'tasksSupported'
   >
->(model: Model) {
+>(
+  model: Model,
+  board: Pick<ProjectBoard, 'activeGitHubProjectHost' | 'githubProjectTable'>,
+  resetProjectRowDrafts: ProjectRowEditorState['resetProjectRowDrafts']
+) {
+  const { activeGitHubProjectHost, githubProjectTable } = board
   const {
-    activeGitHubProjectHost,
     client,
-    githubProjectTable,
     projectRowDetailRefreshSeq,
     projectRowItem,
     setExpandedPrFilePath,
     setPrFileCommentDrafts,
     resetPrFiles,
-    setProjectBodyDraft,
-    setProjectEditingCommentDraft,
-    setProjectEditingCommentId,
-    setProjectFieldDrafts,
-    setProjectReviewersDraft,
     setProjectRowDetail,
     setProjectRowDetailError,
     setProjectRowDetailLoading,
-    setProjectTitleDraft,
     tasksSupported
   } = model
   useLayoutEffect(() => {
     resetPrFiles()
   }, [projectRowItem, client, projectRowDetailRefreshSeq, resetPrFiles])
   // Keyed on row id: field edits, merges and reconnects hand over a new object for the same row.
-  // The comment box is not reset: it is kept per row in its draft row.
   const projectRowId = projectRowItem?.id ?? null
   useEffect(() => {
-    setProjectTitleDraft(projectRowItem?.content.title ?? '')
-    setProjectBodyDraft(projectRowItem?.content.body ?? '')
-    setProjectEditingCommentId(null)
-    setProjectEditingCommentDraft('')
-    setProjectReviewersDraft('')
+    resetProjectRowDrafts(projectRowItem, githubProjectTable)
     setExpandedPrFilePath(null)
     setPrFileCommentDrafts({})
-    setProjectFieldDrafts(
-      projectRowItem
-        ? Object.fromEntries(
-            editableProjectFields(githubProjectTable).map((field) => [
-              field.id,
-              projectFieldDraftValue(projectRowItem, field)
-            ])
-          )
-        : {}
-    )
   }, [projectRowId])
 
   useEffect(() => {

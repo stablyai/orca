@@ -10,10 +10,11 @@ import {
   isProductTypeScriptPath,
   readTrackedSourcesMatching
 } from '../ratchet-baseline/ratchet-baseline.mjs'
-import { isDue, readCompatTags } from './compat-tags.mjs'
+import { countHostsBefore, isDue, isRefused, readCompatTags } from './compat-tags.mjs'
 
 const PROTOCOL = 'src/shared/remote-runtime/protocol/protocol-version.ts'
 const PHONE_PROTOCOL = 'mobile/src/transport/connection/protocol-version.ts'
+const HOSTS_BEFORE = 'src/shared/older-versions/hosts-before.ts'
 const SHIPPED = /Protocol (\d+) shipped in (v\d+\.\d+\.\d+)/g
 // An RPC method may share its name with a capability, so files that list methods are left out.
 const CAPABILITY_SOURCES = ['src/shared', ':!src/shared/rpc-contract', ':!*.test.ts']
@@ -78,9 +79,7 @@ async function main(root, [requested]) {
     throw new Error(`Give a stable release such as v1.4.200, not ${release}.`)
   }
   if (git(root, ['tag', '--list', release]).trim() !== release) {
-    throw new Error(
-      `No tag ${release} here. Fetch it: git fetch --depth 1 origin tag ${release} --no-tags`
-    )
+    throw new Error(`No tag ${release} here. Fetch it: git fetch origin tag ${release} --no-tags`)
   }
   console.log(
     `The oldest host accepted today is ${oldest.release} (protocol ${oldest.protocol}).${requested ? ` If it were ${requested}:` : ''}`
@@ -94,6 +93,20 @@ async function main(root, [requested]) {
   if (everywhere.length > 0) {
     console.log(
       `Code for hosts without them can go, except where advertised-runtime-capabilities.ts can still withhold one.\nKeep publishing them: older clients look for them.\n  ${everywhere.join('\n  ')}`
+    )
+  }
+
+  const { HOSTS_BEFORE: hostsBefore } = await loadConstants(root, HOSTS_BEFORE)
+  const branches = countHostsBefore(
+    hostsBefore,
+    readTrackedSourcesMatching(root, ['src', 'mobile'], ['HOSTS_BEFORE.'], isProductTypeScriptPath)
+  )
+  console.log(
+    `\nFallbacks for hosts without an RPC method. Delete a due release from ${HOSTS_BEFORE}; the type checker lists its branches.`
+  )
+  for (const [before, count] of branches) {
+    console.log(
+      `  ${isRefused(before, release) ? 'due ' : '    '}${count} ${count === 1 ? 'branch waits' : 'branches wait'} for ${before}`
     )
   }
 

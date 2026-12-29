@@ -26,7 +26,7 @@ export async function askRemoteRunHome(args: {
   /** A restart-recovered asker, re-proved before a wait takes its answer. */
   callerCurrent?: () => boolean
 }): Promise<OrchestrationAskResult> {
-  const db = args.runtime.getOrchestrationDb()
+  const db = args.runtime.parts.orchestration.getOrchestrationDb()
   const timeoutMs = clampOrchestrationAskTimeoutMs(args.params.timeoutMs)
   assertWorkerCanReport({
     dispatchId: args.dispatchId,

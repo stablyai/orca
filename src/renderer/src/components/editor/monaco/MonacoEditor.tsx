@@ -191,6 +191,7 @@ export default function MonacoEditor({
     onContentChange
   })
   const annotations = useMonacoMarkdownAnnotations({
+    viewStateKey,
     mountedEditor,
     editorContainerRef,
     relativePath,
