@@ -32,6 +32,11 @@ const enum Constants {
   MERGE_RETRY_LIMIT = 32
 }
 
+// Orca: Devanagari to Sinhala.
+const STARTS_WITH_INDIC = /^[\u0900-\u0DFF]/;
+// Orca: tests "previous cell\nnext cell" for a mark, or a letter after a virama. Tamil pulli and Malayalam virama + ZWJ join nothing.
+const CONTINUES_INDIC_SYLLABLE = /\n\p{M}|(?:[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0C4D\u0CCD\u0DCA]\u200D?|\u0D4D)\n\p{L}/u;
+
 export class WebglRenderer extends Disposable implements IRenderer {
   private _renderLayers: IRenderLayer[];
   private _cursorBlinkStateManager: CursorBlinkStateManager;
@@ -538,6 +543,11 @@ export class WebglRenderer extends Disposable implements IRenderer {
           // Similarly, if the cursor is in the ligature, don't join it.
           isValidJoinRange &&= !isCursorRow || cursorX < range[0] || cursorX >= range[1];
           if (!isValidJoinRange) {
+            // Orca: retry an Indic word by syllable, so only the one under the cursor or a selection edge stays unjoined.
+            if (this._unshiftIndicSyllables(line, range, joinedRanges)) {
+              x--;
+              continue;
+            }
             skipJoinedCheckUntilX = range[1];
           } else {
             isJoined = true;
@@ -681,6 +691,25 @@ export class WebglRenderer extends Disposable implements IRenderer {
     this._updateTextBlinkState();
   }
 
+  // Orca: false when the range is not Indic or holds no smaller syllable that spans cells.
+  private _unshiftIndicSyllables(line: IBufferLine, range: [number, number], joinedRanges: [number, number][]): boolean {
+    if (!STARTS_WITH_INDIC.test(line.getString(range[0]))) {
+      return false;
+    }
+    const syllables: [number, number][] = [];
+    let start = range[0];
+    for (let x = start + 1; x <= range[1]; x++) {
+      if (x === range[1] || !CONTINUES_INDIC_SYLLABLE.test(`${line.getString(x - 1)}\n${line.getString(x)}`)) {
+        if (x - start > 1 && x - start < range[1] - range[0]) {
+          syllables.push([start, x]);
+        }
+        start = x;
+      }
+    }
+    joinedRanges.unshift(...syllables);
+    return syllables.length > 0;
+  }
+
   private _nullModelCell(x: number, y: number, cellIndex: number, bg: number, fg: number, ext: number): void {
     this._glyphRenderer.value!.updateCell(x, y, NULL_CELL_CODE, bg, fg, ext, NULL_CELL_CHAR, 0, 0);
     this._model.cells[cellIndex] = NULL_CELL_CODE;
@@ -801,6 +830,8 @@ export class JoinedCellData extends AttributeData implements ICellData {
     super();
     this.fg = firstCell.fg;
     this.bg = firstCell.bg;
+    // Orca: keep the underline style, underline color and link.
+    this.extended = firstCell.extended;
     this.combinedData = chars;
     this._width = width;
   }
