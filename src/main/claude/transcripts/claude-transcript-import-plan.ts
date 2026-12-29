@@ -221,12 +221,12 @@ export function createClaudeTranscriptImportPlan(input: {
         const internalTurnStart = delivered || prompt.internalTurnStart
         const decoded = delivered ? null : prompt.decoded
         const ignored = !delivered && prompt.ignored
-        const { hasWork } = prompt
+        const { hasWork, continuesTurn, imageOnlyPrompt } = prompt
         if (ignored) {
           return
         }
         uuids.push(uuid)
-        if (!decoded) {
+        if (!decoded && !imageOnlyPrompt) {
           if (mainChain) {
             if (internalTurnStart) {
               // A provider-owned cycle separates turns; its rows cannot complete the user turn.
@@ -258,7 +258,7 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         // Folded input stays in the ongoing turn; a physical opener also settles its predecessor.
-        if (queued) {
+        if (continuesTurn) {
           if (mainChain) {
             tracker.onRow(row, sourceObservedAt, false, frame)
           }
@@ -269,11 +269,11 @@ export function createClaudeTranscriptImportPlan(input: {
         const identity: AgentJournalItemIdentity = {
           provider: 'claude',
           sessionId: input.providerSessionId,
-          uuid: sourceUuid ?? decoded.id
+          uuid: sourceUuid ?? uuid
         }
         const existing = saved(agentJournalItemKey(identity)) ?? localPrompt(identity.uuid)
-        const scope = existing ? promptScope(existing, queued) : undefined
-        if (!queued && mainChain) {
+        const scope = existing ? promptScope(existing, continuesTurn) : undefined
+        if (!continuesTurn && mainChain) {
           tracker.setInTurn(
             !!running &&
               !!existing &&
@@ -287,14 +287,16 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         const into = historicalScope ?? translator.currentTurnScope()
-        append(identity, legacyItemBody(decoded, LEGACY_IMPORT_BLOCK_LIMITS), {
-          turnScope: queued
-            ? into.kind === 'turn'
-              ? into
-              : { kind: 'unknown' }
-            : AGENT_JOURNAL_THREAD_SCOPE
-        })
-        if (envelope && decoded.role === 'user') {
+        if (decoded) {
+          append(identity, legacyItemBody(decoded, LEGACY_IMPORT_BLOCK_LIMITS), {
+            turnScope: continuesTurn
+              ? into.kind === 'turn'
+                ? into
+                : { kind: 'unknown' }
+              : AGENT_JOURNAL_THREAD_SCOPE
+          })
+        }
+        if (!continuesTurn && envelope && (imageOnlyPrompt || decoded?.role === 'user')) {
           translator.handle({
             type: 'message',
             sessionId: input.sessionId,

@@ -664,7 +664,7 @@
     },
     "revealCurrent": {
       "label": "Mostrar atual",
-      "projectsHidden": "Mostrar Projetos para exibir este espaço de trabalho",
+      "projectsHidden": "Mostrar {{section}} para exibir este espaço de trabalho",
       "noWorkspace": "Nada está aberto",
       "fullPageView": "Esta página não tem linha na barra lateral",
       "archived": "Espaços de trabalho arquivados não aparecem na barra lateral",
@@ -1014,7 +1014,23 @@
       "filter": "Filtro",
       "doneThreads": "Threads marcadas como concluídas",
       "plainTerminals": "Terminais simples",
-      "closedThreads": "Threads fechadas"
+      "closedThreads": "Threads fechadas",
+      "intro": {
+        "title": "Comece em qualquer lugar, acompanhe em Threads",
+        "body": "Digite uma tarefa e escolha onde executá-la. A nova visualização de Threads lista os chats de todos os seus espaços de trabalho.",
+        "task": "Corrigir o bug do checkout",
+        "workspace": "checkout-fix",
+        "otherTask": "Mostrar a quantidade do carrinho",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "Novo: visualização de Threads",
+        "threadsBody": "Todos os seus chats em uma só lista.",
+        "seeThreads": "Mostrar threads",
+        "backTitle": "Volte quando quiser",
+        "settingPath": "Configurações › Experimental › Barra lateral unificada",
+        "close": "Fechar",
+        "failed": "Não foi possível salvar a nova barra lateral. Tente novamente.",
+        "laterTitle": "Experimente Threads quando quiser"
+      }
     }
   },
   "tray": {
@@ -1746,6 +1762,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Este espaço de trabalho está em um servidor pareado. Use as abas do navegador desse servidor.",
+      "pairedServerWorkspaceCreate": "Este espaço de trabalho é executado em um servidor pareado. Use as abas do navegador desse servidor ou passe --on-this-device para abrir a página na rede deste computador.",
+      "wslHostNotRunning": "O host WSL deste espaço de trabalho não está em execução. Abra o espaço de trabalho no Orca para iniciá-lo.",
+      "notOnThisDevice": "Este espaço de trabalho não pode abrir uma aba neste dispositivo. Omita --on-this-device para usar a configuração de navegador dele.",
+      "noWorkspaceForWslFolder": "O Orca não lista nenhum espaço de trabalho que contenha {{folder}}. Passe --worktree para indicar um.",
       "floatingWorkspaceDisabled": "O espaço de trabalho flutuante está desativado neste computador."
     },
     "managedProfile": {
@@ -2674,8 +2694,8 @@
       "open": "Configurações da barra lateral",
       "intro": {
         "title": "Deixe a barra lateral do seu jeito",
-        "body": "Mostre apenas as seções que você usa: Projetos, Bots ou a nova visualização de Threads.",
-        "bodyWithoutThreads": "Mostre apenas as seções que você usa: Projetos ou Bots.",
+        "body": "Mostre apenas as seções que você usa. Experimente a nova visualização de Threads.",
+        "bodyWithoutThreads": "Mostre apenas as seções que você usa.",
         "notNow": "Agora não",
         "preview": "Experimentar",
         "previewTitle": "Escolha suas seções",
@@ -3928,7 +3948,12 @@
       "signInFailedDetail": "O navegador abriu o console mesmo assim. Entre lá para continuar."
     },
     "mobile": {
-      "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN."
+      "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN.",
+      "viewsBanner": {
+        "title": "Threads chega em breve ao app móvel",
+        "body": "Espaços de Trabalho e Bots já funcionam no app móvel. Threads chega na próxima atualização.",
+        "eta": "Previsão: {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "O Uso do Computador foi desativado pela sua equipe."
@@ -4698,6 +4723,16 @@
           "workspaces": "espaços de trabalho",
           "projects": "projetos",
           "archive": "arquivar"
+        }
+      },
+      "newAgentLoader": {
+        "title": "Novo indicador de agente",
+        "description": "Mostra pontos em movimento em vez de um anel giratório enquanto um agente trabalha.",
+        "kw": {
+          "loader": "indicador",
+          "spinner": "spinner",
+          "animation": "animação",
+          "working": "trabalhando"
         }
       }
     },
@@ -13863,7 +13898,6 @@
             "panel": {
               "content": {
                 "755be805f6": "Nenhum comentário",
-                "751f7c6e5c": "Mostrando os primeiros 100 comentários por origem",
                 "94557d68e2": "Comentários",
                 "3fff651d32": "Adicionar um comentário de PR",
                 "ea9fd5ed6a": "Iniciar conversa...",
@@ -13878,7 +13912,6 @@
                 "d3923d18fe": "Ir para o comentário",
                 "1abb17aac9": "Mais",
                 "74c6885b8a": "Mais ações de comentário",
-                "cbcc4ab3db": "Mostrando as primeiras 100 verificações",
                 "0dca6bfab5": "Abrir detalhes da verificação",
                 "991f50c7e4": "Nenhuma verificação configurada",
                 "checksUnresolvedStripHint": "Estas verificações terminaram sem um veredito de aprovação ou falha.",
@@ -20825,38 +20858,10 @@
             "unreachable": "Este terminal ainda está em execução no host com uma versão mais antiga do Orca. Reconectando…"
           },
           "linkOpenHints": {
-            "fileMac": "⌘+clique para abrir, ou ⇧⌘+clique para abrir no app padrão",
-            "fileMacActions": "Clique para ações, ⌘+clique para abrir, ou ⇧⌘+clique para abrir no app padrão",
-            "fileOther": "Ctrl+clique para abrir, ou Shift+Ctrl+clique para abrir no app padrão",
-            "fileOtherActions": "Clique para ações, Ctrl+clique para abrir, ou Shift+Ctrl+clique para abrir no app padrão",
-            "handleMac": "⌘+clique para alternar de terminal",
-            "handleMacActions": "Clique para ações ou ⌘+clique para alternar de terminal",
-            "handleOther": "Ctrl+clique para alternar de terminal",
-            "handleOtherActions": "Clique para ações ou Ctrl+clique para alternar de terminal",
-            "orcaFileMac": "⌘+clique para abrir no Orca",
-            "orcaFileMacActions": "Clique para ações ou ⌘+clique para abrir no Orca",
-            "orcaFileOther": "Ctrl+clique para abrir no Orca",
-            "orcaFileOtherActions": "Clique para ações ou Ctrl+clique para abrir no Orca",
-            "urlInvertOrcaMac": "⌘+clique para abrir, ou ⇧⌘+clique para abrir no Orca",
-            "urlInvertOrcaMacActions": "Clique para ações, ⌘+clique para abrir, ou ⇧⌘+clique para abrir no Orca",
-            "urlInvertOrcaOther": "Ctrl+clique para abrir, ou Shift+Ctrl+clique para abrir no Orca",
-            "urlInvertOrcaOtherActions": "Clique para ações, Ctrl+clique para abrir, ou Shift+Ctrl+clique para abrir no Orca",
             "urlOrcaOnlyMac": "⇧⌘+clique para abrir no Orca",
             "urlOrcaOnlyOther": "Shift+Ctrl+clique para abrir no Orca",
-            "urlSystemMac": "⌘+clique para abrir, ou ⇧⌘+clique para o navegador do sistema",
-            "urlSystemMacActions": "Clique para ações, ⌘+clique para abrir, ou ⇧⌘+clique para o navegador do sistema",
             "urlSystemOnlyMac": "⇧⌘+clique para o navegador do sistema",
-            "urlSystemOnlyOther": "Shift+Ctrl+clique para o navegador do sistema",
-            "urlSystemOther": "Ctrl+clique para abrir, ou Shift+Ctrl+clique para o navegador do sistema",
-            "urlSystemOtherActions": "Clique para ações, Ctrl+clique para abrir, ou Shift+Ctrl+clique para o navegador do sistema",
-            "worktreeFinderMac": "⌘+clique para alternar de espaço de trabalho, ou ⇧⌘+clique para abrir no Finder",
-            "worktreeFinderMacActions": "Clique para ações, ⌘+clique para alternar de espaço de trabalho, ou ⇧⌘+clique para abrir no Finder",
-            "worktreeFolderOther": "Ctrl+clique para alternar de espaço de trabalho, ou Shift+Ctrl+clique para abrir pasta",
-            "worktreeFolderOtherActions": "Clique para ações, Ctrl+clique para alternar de espaço de trabalho, ou Shift+Ctrl+clique para abrir pasta",
-            "worktreeMac": "⌘+clique para alternar de espaço de trabalho",
-            "worktreeMacActions": "Clique para ações ou ⌘+clique para alternar de espaço de trabalho",
-            "worktreeOther": "Ctrl+clique para alternar de espaço de trabalho",
-            "worktreeOtherActions": "Clique para ações ou Ctrl+clique para alternar de espaço de trabalho"
+            "urlSystemOnlyOther": "Shift+Ctrl+clique para o navegador do sistema"
           },
           "pasteErrors": {
             "imagePasteFailed": "Falha ao colar imagem: {{detail}}",
@@ -22253,7 +22258,6 @@
         "9b11cd233f": "MR !{{value0}} fechado",
         "60c13320c4": "Comentário inline adicionado",
         "ffdd9a78e1": "As refs de diff do MR não estão disponíveis para comentários inline.",
-        "00d0d25825": "Arquivo, linha e comentário são obrigatórios.",
         "ceaf7c30c7": "O ID do revisor não está disponível para este usuário do GitLab.",
         "f7cb495a12": "{{value0}} tentado novamente",
         "98718490e4": "O título do MR é obrigatório.",
@@ -26071,7 +26075,9 @@
         "toggleBaselineUnknown": "O valor atual é desconhecido; use a ação Alternar.",
         "afterStartOnly": "Esta opção só está disponível após o início da sessão.",
         "valueRequired": "Esta opção exige um valor.",
-        "toggleValueKnown": "Esta opção tem um valor conhecido; escolha Ativado ou Desativado."
+        "toggleValueKnown": "Esta opção tem um valor conhecido; escolha Ativado ou Desativado.",
+        "unsentTerminalText": "O terminal tem texto não enviado que seria apagado. Envie-o ou apague-o e depois altere o esforço.",
+        "unreadableTerminalInput": "Alterar o esforço aqui pode apagar texto não enviado no terminal. Altere-o no terminal."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Descreva o objetivo após /goal.",
@@ -28543,6 +28549,18 @@
           "body": "Use a aba na borda da barra para ativar ou desativar a ocultação automática. Depois do tour, aponte para a borda esquerda da janela para mostrar a barra oculta.",
           "action": "Concluído"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "Escolha a visualização da barra lateral",
+          "threads": "Lista simples de agentes",
+          "workspaces": "Agentes agrupados por worktree do git",
+          "example": "Exemplo",
+          "exampleRedirectTask": "Corrigir o loop de redirecionamento",
+          "exampleTestsTask": "Adicionar testes de login",
+          "exampleThemeTask": "Atualizar as cores do tema",
+          "done": "Concluir"
+        }
       }
     },
     "orchestrationCrew": {
@@ -29091,7 +29109,6 @@
     "pathInstructions": "Escolha pastas do repositório ou digite qualquer caminho relativo a ele.",
     "retryLoad": "Tentar carregar predefinições novamente",
     "fullCheckout": "Checkout completo",
-    "checkoutPreset": "Predefinição de checkout",
     "search": "Buscar uma predefinição…",
     "noMatches": "Nenhuma predefinição correspondente.",
     "allFiles": "Todos os arquivos do repositório",
@@ -29618,6 +29635,7 @@
       "createdBranchSkipped": "A configuração não foi executada: a branch deste espaço de trabalho tem comandos de configuração no orca.yaml diferentes daqueles que você aprovou.",
       "runFailed": "Não foi possível iniciar a configuração.",
       "changedAgain": "A configuração não foi executada: o orca.yaml deste espaço de trabalho mudou de novo desde que você o revisou.",
+      "checkFailed": "A configuração não foi executada: o Orca não conseguiu verificar a configuração de {{repo}}.",
       "hostUnsupported": "Aprovado. Atualize o Orca no host do espaço de trabalho para executar a configuração em um espaço de trabalho existente.",
       "reviewAction": "Revisar configuração",
       "branchDiffersTitle": "A branch deste espaço de trabalho tem comandos de configuração diferentes",
@@ -31110,7 +31128,8 @@
       "title": "Antes que estes projetos possam ser movidos",
       "inProjects": "Em {{names}}",
       "skipOne": "Pular {{name}}",
-      "skipMany": "Pular {{n}} projetos"
+      "skipMany": "Pular {{n}} projetos",
+      "usableUntilRestart": "Você pode usar estes projetos até o Orca ser reiniciado. Quando este trabalho terminar, escolha Mover novamente."
     },
     "repair": {
       "action": "Reparar",
@@ -31245,7 +31264,16 @@
       "windowNotSaved": "Nada foi movido, porque uma janela do Orca não conseguiu salvar a tempo o texto não salvo. Tente novamente.",
       "windowNotPaused": "Nada foi movido, porque o Orca não conseguiu pausar a janela “{{window}}”. Tente novamente. Se isso continuar acontecendo, feche essa janela primeiro.",
       "distroReplaced": "{{distro}} foi substituída, restaurada ou importada novamente desde a última vez que o Orca a usou, então nada foi movido. Para continuar com ela como está agora, escolha Mover para o host em Configurações, no host {{distro}}.",
-      "distroUnverified": "O Orca não conseguiu verificar com o Windows se {{distro}} ainda é a mesma distro, então nada foi movido. Tente novamente."
+      "distroUnverified": "O Orca não conseguiu verificar com o Windows se {{distro}} ainda é a mesma distro, então nada foi movido. Tente novamente.",
+      "tooLargeRunHistory": "O histórico de execução das automações desses projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_one": "O estado salvo deste projeto é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_other": "O estado salvo destes {{count}} projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_many": "O estado salvo destes {{count}} projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeMostlyRunHistory": "A maior parte é o histórico de execução de automações.",
+      "tooLargeRunHistoryStep": "Mova menos projetos por vez ou exclua as automações que você não precisa mais: o histórico de execução delas vai junto.",
+      "tooLargeDetailsStep": "A maior parte são detalhes do espaço de trabalho, como notas e comentários de revisão. Mova menos projetos por vez ou exclua primeiro os espaços de trabalho que você não precisa mais.",
+      "tooLargeTabsStep": "Mova menos projetos por vez ou feche primeiro as abas não usadas e limpe o histórico antigo do terminal.",
+      "tooLargeStep": "Mova menos projetos por vez."
     },
     "step": {
       "preparing": "Preparando",
@@ -31281,6 +31309,9 @@
       "processRunning": "Pare o programa (por exemplo, um servidor de desenvolvimento ou editor) e verifique novamente.",
       "agentNotResumable": "Saia do agente no terminal dele e verifique novamente.",
       "unverifiable": "Aguarde um momento e verifique novamente. Nada é interrompido para que a movimentação aconteça.",
+      "closeTerminal": "Feche este terminal e verifique novamente.",
+      "closeTerminals": "Feche estes terminais e verifique novamente.",
+      "endTerminalsNoTab": "Abra o Gerenciador de Recursos na barra de status, encerre os terminais destes projetos que não têm aba e verifique novamente.",
       "wait": "Aguarde até que termine e verifique novamente.",
       "scrollbackTooLarge": "Limpe a saída desses terminais e verifique novamente."
     },
@@ -37706,6 +37737,14 @@
     "stopUnconfirmed": "Não foi possível confirmar se o agente parou. Tente “Excluir thread” novamente.",
     "closeError": "Não foi possível fechar a thread.",
     "deleteError": "Não foi possível excluir a thread.",
+    "deleteMenu": "Excluir thread",
+    "deleteCountMenu": "Excluir {{count}} threads",
+    "deleteCount": "Excluir {{count}} threads",
+    "deleteCountTitle": "Excluir {{count}} threads?",
+    "deleteWorkspace": "Todas as abas serão fechadas, as tarefas em execução serão interrompidas e as mensagens não enviadas serão descartadas. As sessões salvas serão mantidas.",
+    "filesKept": "Os arquivos criados aqui são mantidos.",
+    "showFiles": "Mostrar arquivos",
+    "filesStayOnHost": "Os arquivos em {{hosts}} são mantidos.",
     "doneError": "Não foi possível salvar o status da thread.",
     "closed": "Fechada",
     "open": "Aberta",
@@ -37724,6 +37763,7 @@
     "openElsewhere": "Este espaço de trabalho está aberto em outra janela. Inicie a thread nela.",
     "loading": "Aguarde o carregamento das configurações e tente novamente.",
     "host": "Threads sem projeto não estão disponíveis neste host. Comece em um espaço de trabalho aberto.",
+    "hostPending": "Aguarde o Orca verificar este host e tente novamente.",
     "homeError": "Não foi possível iniciar uma thread sem projeto.",
     "noAgent": "Para iniciar uma thread, escolha um agente padrão disponível nas Configurações.",
     "moved": "O host do espaço de trabalho mudou. Tente novamente.",
@@ -37736,6 +37776,29 @@
     "status": "Indicador de status",
     "limited": "Limitado",
     "unconfirmed": "Não confirmado",
+    "snooze": {
+      "until": "Adiar até",
+      "time": "Horário",
+      "pickLater": "Escolha um horário posterior",
+      "untilTime": "Adiar até {{time}}",
+      "action": "Adiar thread",
+      "menu": "Adiar",
+      "pick": "Escolher horário…",
+      "forHours_one": "{{count}} hora",
+      "forHours_other": "{{count}} horas",
+      "forHours_many": "{{count}} horas",
+      "tomorrow": "Amanhã",
+      "nextWeek": "Próxima semana",
+      "now": "agora",
+      "inMinutes": "em {{minutes}} min",
+      "inHours": "em {{hours}} h",
+      "inDays": "em {{days}} d",
+      "wake": "Reativar thread",
+      "woke": "Reativada",
+      "section": "Adiadas",
+      "wokeFrom": "Reativada após adiamento",
+      "quarterHour": "15 minutos"
+    },
     "newChat": "Novo chat",
     "options": "Opções de threads",
     "optionsActiveFilters_one": "Opções de threads ({{count}} filtro ativo)",
@@ -38016,6 +38079,10 @@
     "showClosedIssues": "Mostrar issues fechadas",
     "showClosedPullRequests": "Mostrar mesclados e fechados",
     "noTypedSources": "Nenhuma issue ou pull request ainda",
+    "hostNeedsProject": "Precisa de um projeto",
+    "hostChanged": "Este host mudou. Escolha um host novamente antes de enviar.",
+    "chooseDraftHost": "Escolha um host para este rascunho antes de enviar.",
+    "hostUnavailable": "Este host não está disponível. Escolha outro host.",
     "hostUpdate": {
       "updateAndSend": "Atualizar e enviar",
       "updateAndStart": "Atualizar e iniciar",
@@ -38065,6 +38132,9 @@
     "unsaved": "Salve este arquivo antes de movê-lo para outra janela.",
     "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
     "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
-    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host."
+    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host.",
+    "menuItem": "Mover para Espaço de Trabalho…",
+    "title": "Mover Aba para Espaço de Trabalho",
+    "description": "Escolha um espaço de trabalho do mesmo host."
   }
 }

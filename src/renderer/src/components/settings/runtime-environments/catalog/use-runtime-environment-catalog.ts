@@ -20,6 +20,7 @@ import {
   type PublicKnownRuntimeEnvironment
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { evaluateHostDetails, type RuntimeHostDetails } from './runtime-environment-host-details'
 
 type RuntimeEnvironmentCatalog = {
@@ -152,7 +153,10 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
                     runtimeStatus: null,
                     remoteControl: remoteControl ?? null,
                     compatibility: null,
-                    error: readIpcErrorDetail(error) ?? String(error)
+                    // A user's disconnect is no failed probe.
+                    error: hasRuntimeRpcErrorCode(error, 'runtime_manually_disconnected')
+                      ? null
+                      : (readIpcErrorDetail(error) ?? String(error))
                   }
                 }))
               }
