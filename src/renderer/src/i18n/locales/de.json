@@ -7054,6 +7054,7 @@
             "ownerUnaskedDaemon": "Ein älterer Terminaldienst führt dieses Terminal möglicherweise noch aus, daher hat Orca keine zweite Kopie gestartet. Orca beenden und erneut öffnen, um zu versuchen, die Verbindung wiederherzustellen.",
             "retryStillHeld": "Weiterhin belegt. Orca beenden und erneut öffnen.",
             "retryRunningElsewhere": "Diese Agenten-Sitzung läuft bereits in einem anderen Tab.",
+            "hostStoppedIdle": "Dieser Host wurde im Leerlauf gestoppt. Öffne seinen Arbeitsbereich oder starte ein Terminal, um ihn wieder zu starten.",
             "openNewTerminal": "Neues Terminal öffnen",
             "a7e2fd2699": "ein Issue erstellen",
             "5c8ce20be6": "Falls das Problem weiterhin besteht, bitte",
@@ -29891,7 +29892,8 @@
       "tooLargeRunHistoryStep": "Weniger Projekte auf einmal verschieben oder nicht mehr benötigte Automatisierungen löschen: Ihr Ausführungsverlauf wird mitgelöscht.",
       "tooLargeDetailsStep": "Das meiste davon sind Arbeitsbereichsdetails wie Notizen und Review-Kommentare. Weniger Projekte auf einmal verschieben oder zuerst nicht mehr benötigte Arbeitsbereiche löschen.",
       "tooLargeTabsStep": "Weniger Projekte auf einmal verschieben oder zuerst nicht verwendete Tabs schließen und alten Terminalverlauf löschen.",
-      "tooLargeStep": "Weniger Projekte auf einmal verschieben."
+      "tooLargeStep": "Weniger Projekte auf einmal verschieben.",
+      "notMainWindow": "Verschiebungen zu einem WSL-Host beginnen im Hauptfenster von Orca. Wenn dieses Projekt in einem eigenen Fenster geöffnet ist, verschiebe es zuerst wieder dorthin."
     },
     "step": {
       "preparing": "Vorbereiten",
@@ -30098,7 +30100,13 @@
       "cannotMoveWhy": "Orca öffnet WSL-Projekte nicht mehr von Windows aus, und dieses Projekt kann in seinem jetzigen Zustand nicht auf den Host {{distro}} verschoben werden. Sieh dir an, warum und was du tun kannst, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
       "triesFailed": "Die letzten Versuche, Projekte auf den Host {{distro}} zu verschieben, sind fehlgeschlagen.",
       "moveToDrive": "Auf dein Windows-Laufwerk verschieben…",
-      "workspaceMoveInSettings": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Um diesen Arbeitsbereich weiterzuverwenden, verschiebe ihn in den Projekteinstellungen unter „Projektlaufzeitumgebung“ auf dein Windows-Laufwerk. Du kannst den Ordner auch in einem WSL-Terminal öffnen oder aus Orca entfernen (seine Dateien bleiben in WSL)."
+      "workspaceMoveInSettings": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Um diesen Arbeitsbereich weiterzuverwenden, verschiebe ihn in den Projekteinstellungen unter „Projektlaufzeitumgebung“ auf dein Windows-Laufwerk. Du kannst den Ordner auch in einem WSL-Terminal öffnen oder aus Orca entfernen (seine Dateien bleiben in WSL).",
+      "mainWindowWhy": "Orca öffnet WSL-Projekte nicht mehr über Windows, und Verschiebungen zum {{distro}}-Host beginnen im Hauptfenster. Wähle zuerst „{{action}}“. Deine Dateien bleiben, wo sie sind.",
+      "notInstalledWhy": "WSL listet {{distro}} nicht mehr als installiert auf, daher kann Orca keine Projekte darin öffnen. Wenn du es erneut unter demselben Namen installierst, wähle „Erneut prüfen“. Andernfalls kannst du dies aus Orca entfernen.",
+      "driveProjectRefusalPaired": "Dieser Arbeitsbereich befindet sich in {{distro}} auf einem anderen Computer, wo Orca ihn nicht mehr über Windows öffnet. Entferne ihn dort aus Orca (seine Dateien bleiben in {{distro}}) oder öffne ihn über ein WSL-Terminal.",
+      "driveRefusalPaired": "Windows-Laufwerkprojekte, die über {{distro}} auf einem anderen Computer geöffnet wurden, sind offline. Öffne sie auf diesem Computer unter ihrem Windows-Laufwerkpfad oder entferne sie aus Orca.",
+      "refusalPaired": "Projekte in {{distro}}, die über Windows auf einem anderen Computer geöffnet wurden, sind offline. Verschiebe sie auf diesem Computer zum {{distro}}-Host oder entferne sie aus Orca. Wenn {{distro}} WSL 1 verwendet, konvertiere es dort zuerst: {{command}}",
+      "removeNotInstalled": "Dies entfernt nur {{name}} aus Orca. Seine Dateien lagen in {{distro}}, das WSL nicht mehr als installiert auflistet."
     },
     "typingLock": {
       "title": "Projektverschiebung wird abgeschlossen…",
