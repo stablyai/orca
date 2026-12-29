@@ -2,13 +2,11 @@ import {
   DESKTOP_PRESENCE_REPORT_INTERVAL_MS,
   NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
 } from '../../shared/app-lifecycle/presence/desktop-client-presence'
-import { getRuntimeEnvironmentStatusSnapshots } from '../runtime/environments/connections/runtime-environment-request-connections'
-import {
-  listReadySharedControlSockets,
-  type ReadySharedControlSocket
-} from '../runtime/environments/connections/runtime-environment-shared-control-answers'
+import type { ReadySharedControlSocket } from '../runtime/environments/connections/runtime-environment-shared-control-answers'
 import { getSystemPowerState } from '../power/system-power-lifecycle'
-import { RECOVERY_WINDOW_MS, SAMPLE_INTERVAL_MS } from './desktop-away-state'
+const SAMPLE_INTERVAL_MS = 5_000
+// Wayland reports zero idle for five seconds. Leave two sampling intervals after that.
+export const RECOVERY_WINDOW_MS = 3 * SAMPLE_INTERVAL_MS
 
 const REPORT_TIMEOUT_MS = 10_000
 
@@ -87,17 +85,10 @@ export function createDesktopPresenceReporter(
   }
 }
 
-export function listCapableSharedControlSockets(capability: string): ReadySharedControlSocket[] {
-  const ready = listReadySharedControlSockets()
-  if (ready.length === 0) {
-    return ready
-  }
-  const capable = new Set(
-    getRuntimeEnvironmentStatusSnapshots()
-      .filter((snapshot) => snapshot.status?.capabilities?.includes(capability))
-      .map((snapshot) => snapshot.environmentId)
-  )
-  return ready.filter((target) => capable.has(target.environmentId))
+export function startDesktopPresenceSampling(sample: () => void): () => void {
+  const timer = setInterval(sample, SAMPLE_INTERVAL_MS)
+  timer.unref?.()
+  return () => clearInterval(timer)
 }
 
 export function startDesktopPresenceReporter(
@@ -111,18 +102,17 @@ export function startDesktopPresenceReporter(
   }
 ): () => void {
   const reporter = createDesktopPresenceReporter(deps)
-  const timer = setInterval(() => {
+  const stopSampling = startDesktopPresenceSampling(() => {
     reporter.tick()
     deps.onSample()
-  }, SAMPLE_INTERVAL_MS)
-  timer.unref?.()
+  })
   const unsubscribe = deps.subscribePowerEvents({
     tick: reporter.tick,
     away: () => reporter.setForcedAway(true),
     back: () => reporter.setForcedAway(false)
   })
   return () => {
-    clearInterval(timer)
+    stopSampling()
     unsubscribe()
   }
 }

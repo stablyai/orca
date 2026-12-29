@@ -7,11 +7,11 @@ import {
 } from '#shared/backend/backend-control-lane'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { BackendSupervisor } from '../../backend-desktop/backend-supervisor'
+import { readDesktopAwayState } from '../../notifications/desktop-away-state'
 import {
-  readDesktopAwayState,
   RECOVERY_WINDOW_MS,
-  SAMPLE_INTERVAL_MS
-} from '../../notifications/desktop-away-state'
+  startDesktopPresenceSampling
+} from '../../notifications/desktop-presence-reporter'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { createBackendBackgroundRunHold } from '../../power/backend-background-run-hold'
 import { holdDesktopForBackgroundRun } from '../../power/desktop-background-run-hold'
@@ -32,6 +32,7 @@ export function forwardSystemPowerSignalsToBackend(
   isQuitting: () => boolean
 ): () => void {
   let connected = false
+  let stopSampling: (() => void) | undefined
   let lockedAt: number | undefined
   let last: unknown[] | undefined
   const notify = (channel: string, args: unknown[] = []): void => {
@@ -93,9 +94,12 @@ export function forwardSystemPowerSignalsToBackend(
     connected = state.connected
     last = undefined
     if (!connected) {
+      stopSampling?.()
+      stopSampling = undefined
       backgroundRunAwake.disconnect()
       return
     }
+    stopSampling ??= startDesktopPresenceSampling(sample)
     if (getSystemPowerState() === 'suspended') {
       notify(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL)
     }
@@ -108,8 +112,6 @@ export function forwardSystemPowerSignalsToBackend(
   )
   const stopConnection = backend.onConnectionStateChanged(connectionChanged)
   connectionChanged(backend.getConnectionState())
-  const timer = setInterval(sample, SAMPLE_INTERVAL_MS)
-  timer.unref()
   powerMonitor.on('lock-screen', lock)
   powerMonitor.on('unlock-screen', unlock)
   const focus = (): void => {
@@ -120,7 +122,7 @@ export function forwardSystemPowerSignalsToBackend(
   }
   app.on('browser-window-focus', focus)
   return () => {
-    clearInterval(timer)
+    stopSampling?.()
     app.off('browser-window-focus', focus)
     powerMonitor.off('lock-screen', lock)
     powerMonitor.off('unlock-screen', unlock)

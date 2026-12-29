@@ -5,10 +5,8 @@ import {
   BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL
 } from '#shared/backend/backend-control-lane'
 import { setPRRefreshDesktopState } from '../github/pull-requests/refresh/pr-refresh-ease'
-import {
-  listCapableSharedControlSockets,
-  startDesktopPresenceReporter
-} from '../notifications/desktop-presence-reporter'
+import { listCapableSharedControlSockets } from '../notifications/capable-shared-control-sockets'
+import { startDesktopPresenceReporter } from '../notifications/desktop-presence-reporter'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
 import { publishSystemResume, publishSystemSuspend } from '../power/system-power-lifecycle'
 import { recordWakeSignal } from '../power/wake-signal-clock'

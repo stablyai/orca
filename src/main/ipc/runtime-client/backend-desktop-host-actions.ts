@@ -167,10 +167,6 @@ export async function handleDesktopHostAction(
   if (signal?.aborted) {
     return null
   }
-  if (parsed.op === 'backgroundRunAwake') {
-    backgroundRunAwake.update(parsed.sequence, parsed.held)
-    return null
-  }
   if (parsed.op === 'uninstall') {
     const { uninstallDesktop } = await import('../orca-uninstall-desktop')
     signal?.throwIfAborted()
@@ -313,14 +309,15 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'speechLocale') {
     return (await import('../../i18n/main-i18n')).getMainSystemLocale()
   }
-  return handleDesktopProfileAction(parsed)
+  return handleDesktopStateAction(parsed)
 }
 
-function handleDesktopProfileAction(
+function handleDesktopStateAction(
   parsed: Extract<
     BackendRuntimeCoreIpcHostParams,
     {
       op:
+        | 'backgroundRunAwake'
         | 'teamRules'
         | 'settingsSnapshot'
         | 'bunAotRuntime'
@@ -331,6 +328,10 @@ function handleDesktopProfileAction(
     }
   >
 ): unknown {
+  if (parsed.op === 'backgroundRunAwake') {
+    backgroundRunAwake.update(parsed.sequence, parsed.held)
+    return null
+  }
   if (parsed.op === 'teamRules') {
     applyBackendTeamRules(parsed)
     return null
