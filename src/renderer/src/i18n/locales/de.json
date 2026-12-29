@@ -28917,7 +28917,6 @@
       "notSignedIn": "Das Kontingent von {{agent}} ist erschöpft. Deine anderen Konten müssen erneut angemeldet werden, bevor Orca wechseln kann.",
       "couldNotCheck": "Die anderen {{agent}}-Konten konnten nicht geprüft werden. Dieser Chat bleibt daher beim aktuellen Konto.",
       "historyCannotMove": "Das Kontingent von {{agent}} ist erschöpft, aber dieser Chat kann nicht auf einem anderen Konto fortgesetzt werden. Starte einen neuen Chat, um eines zu nutzen.",
-      "onwardMoved": "{{from}} ist abgemeldet. Zu {{to}} gewechselt.",
       "onwardStopped": "{{from}} ist abgemeldet, und kein anderes {{agent}}-Konto ist bereit. Melde dich bei {{from}} an, um fortzufahren.",
       "staysOnProfile": "Dieser Chat bleibt bei {{from}}. Neue Chats verwenden {{to}}."
     },

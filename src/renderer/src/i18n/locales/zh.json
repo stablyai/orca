@@ -28651,7 +28651,6 @@
       "notSignedIn": "{{agent}} 用量已用尽。请先重新登录你的其他账户，Orca 才能切换",
       "couldNotCheck": "无法检查其他 {{agent}} 账户，因此此对话继续使用当前账户",
       "historyCannotMove": "{{agent}} 用量已用尽，但此对话无法切换到其他账户继续。请新建对话以使用其他账户",
-      "onwardMoved": "{{from}} 已退出登录，已切换至 {{to}}",
       "onwardStopped": "{{from}} 已退出登录，且没有其他可用的 {{agent}} 账户。请登录 {{from}} 以继续",
       "staysOnProfile": "此对话继续使用 {{from}}。新对话将使用 {{to}}。"
     },
