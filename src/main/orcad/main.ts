@@ -103,7 +103,7 @@ function loadServeModules() {
     import('./native-runtime/orcad-native-preflight'),
     import('./serve-startup/orcad-command-startup'),
     import('../memory/idle-malloc-trim'),
-    import('../startup/process-failure/stdio-write-error-sink')
+    import('../crash-reporting/stdio-write-error-sink')
   ])
 }
 

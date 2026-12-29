@@ -1,5 +1,5 @@
 import process from 'node:process'
-import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import { recordDurableCrashBreadcrumb } from './breadcrumbs/durable-crash-breadcrumb'
 
 /** Console output is diagnostic only; a dead terminal or full log volume must not fault the host. */
 export function installStdioWriteErrorSink(): void {
