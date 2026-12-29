@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { hasOpenDialog } from '@/lib/overlay-interaction/visible-overlay'
+import { getFrontOpenDialog } from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import {
@@ -45,7 +45,7 @@ export function useCloseTabChordClosesWindow(): void {
           platform,
           useAppStore.getState().keybindings
         ) ||
-        hasOpenDialog()
+        getFrontOpenDialog() !== undefined
       ) {
         return
       }
