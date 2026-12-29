@@ -56,11 +56,13 @@ export function recordYieldedTerminalQueries(
   )
   stream.yieldedQueryScan = mapsToSeq ? state : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   const at = Date.now()
+  const isBehindImage =
+    meta.seq - (meta.rawLength ?? data.length) < (stream.recoveryImage?.seq ?? 0)
   for (const query of queries) {
     const seq = mapsToSeq ? query.endSeq : meta.seq
     if (isStatelessRendererReplyCsiQuery(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at })
-    } else if (stream.buffering && !isMode2031Change(query.data)) {
+    } else if ((stream.buffering || isBehindImage) && !isMode2031Change(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at, stateful: true })
     }
   }
@@ -107,6 +109,20 @@ function markYieldedQueriesDiscarded(
   for (const query of stream.yieldedQueries) {
     if (query.seq <= throughSeq) {
       query.discarded = true
+    }
+  }
+}
+
+/** Queries in late output that the last image already shows. The viewer's screen is still that image, so it can answer stateful ones too. */
+export function oweQueriesBehindImage(
+  stream: TerminalMultiplexStream,
+  startSeq: number,
+  throughSeq: number
+): void {
+  for (const query of stream.yieldedQueries) {
+    if (query.seq > startSeq && query.seq <= throughSeq) {
+      query.discarded = true
+      delete query.stateful
     }
   }
 }

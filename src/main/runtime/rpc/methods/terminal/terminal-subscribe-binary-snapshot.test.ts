@@ -92,8 +92,9 @@ async function publishToPhone({
     pendingOutput,
     pendingOutputBytes: pendingOutput.reduce((total, chunk) => total + chunk.bytes, 0),
     pendingOutputOverflowed: false,
-    pendingQuerySequences: pendingQuery ? [pendingQuery] : [],
-    pendingQueryOverflowed: false,
+    pendingQuerySequences: pendingQuery && lateFrom === undefined ? [pendingQuery] : [],
+    // Too many queries while the snapshot was taken must not silence the late ones.
+    pendingQueryOverflowed: lateFrom !== undefined,
     lateRendererReadyPromise: null,
     abortRendererMountWait: () => {},
     outputBatcher: {
@@ -171,6 +172,7 @@ async function publishToPhone({
     } else {
       const data = (beforeCut + afterCut).slice(lateFrom)
       const seq = beforeCut.length + afterCut.length
+      state.pendingQuerySequences.push(...(pendingQuery ? [pendingQuery] : []))
       const numbering = runtime.parts.output.outputSequences.numberingOf(args.ptyId)
       pushLiveOutput(state, numbering, { data, bytes: 0, meta: { seq, rawLength: data.length } })
     }
@@ -227,8 +229,12 @@ describe('phone terminal snapshot cut inside an escape', () => {
   ])(
     'draws output once when the snapshot was ahead of it, and it adds %s',
     async (_what, beforeCut, afterCut) => {
-      const { phone } = await writePhone(await publishToPhone({ beforeCut, afterCut, lateFrom: 5 }))
+      const pendingQuery = queryAt('\x1b[6n', 5)
+      const { phone, cursorReplies } = await writePhone(
+        await publishToPhone({ beforeCut, afterCut, lateFrom: 5, pendingQuery })
+      )
       await expectPhoneMatchesDesktop(phone, beforeCut + afterCut)
+      expect(cursorReplies).toBe(1)
     }
   )
 

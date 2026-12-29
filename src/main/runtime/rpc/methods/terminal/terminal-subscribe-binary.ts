@@ -163,6 +163,9 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
       return
     }
     if (state.buffering || state.firstImage) {
+      if (state.pendingQuerySequences.length === 0) {
+        pendingQueryChars = 0
+      }
       const rawLength = meta?.rawLength
       if (
         typeof meta?.seq === 'number' &&
