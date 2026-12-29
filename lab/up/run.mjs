@@ -599,7 +599,7 @@ async function seam(spec) {
     const T = await make(o, 's')
     const stop = join(o.x, 'seam.stop'),
       last = join(o.x, 'seam.last')
-    if (how === 'chat') {
+    if (how.startsWith('chat')) {
       // A chat keeps the terminal service from being handed over, so the pairing stays crossed.
       await o.rpc(
         'agent.launch',
@@ -625,7 +625,7 @@ async function seam(spec) {
       const base = i * 1e6
       fs.rmSync(stop, { force: true })
       fs.rmSync(last, { force: true })
-      await send(o, T, cmd(node, gen, 'seam', o.x, base))
+      await send(o, T, cmd(node, gen, 'seam', o.x, base, how === 'chat50' ? '50' : '10'))
       await sleep(2500)
       const q = await o.quit()
       if (!i || how === 'swap') {

@@ -1,7 +1,7 @@
 {
-  "note": "the counted rounds on the Macs; the first start failed before any round",
+  "note": "as before, in blocks of 50 lines as in the trial that repeated one",
   "jobs": [
-    { "os": "macos-15", "rounds": "1 2 3 4 5", "kinds": "control upgrade reverse" },
-    { "os": "macos-15-intel", "rounds": "1 2 3 4 5", "kinds": "control upgrade reverse" }
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:old:90:chat50" },
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:old:90:chat50" }
   ]
 }

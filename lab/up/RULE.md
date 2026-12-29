@@ -31,3 +31,5 @@ changes in control. If a terminal's kept rows don't reach back to the switch, th
 Counted rounds are 1 to 5 on ubuntu-24.04, windows-2025, macos-15 (arm64) and macos-15-intel.
 Under load the service was still handed over (52439915111), so its crossed pairings are not used either; a chat keeps it in place.
 The Fisher rule above is applied to this run, 60 times for each pairing.
+The trial's repeat was one block of 50 lines, written every 50 ms; the runs above write 10 lines every 10 ms. Service old and new
+with app 1.4.326 are therefore also run 90 times each with blocks of 50, under the same Fisher rule.

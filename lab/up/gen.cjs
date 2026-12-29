@@ -34,7 +34,11 @@ if (kind === 'paced' || kind === 'heavy' || kind === 'seam') {
     n = Number(lines)
   }
   // paced: 20 lines a second; heavy: 1000, so 5,000 kept rows cover the last five seconds.
-  const [per, every] = { paced: [2, 100], heavy: [50, 50], seam: [10, 10] }[kind]
+  const [per, every] = {
+    paced: [2, 100],
+    heavy: [50, 50],
+    seam: mark === '50' ? [50, 50] : [10, 10]
+  }[kind]
   const t = setInterval(() => {
     if (stop()) {
       clearInterval(t)
