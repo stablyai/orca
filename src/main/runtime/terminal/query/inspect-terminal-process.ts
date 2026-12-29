@@ -49,7 +49,8 @@ export async function readTerminalCodexAccount(
   const ptyId = records.resolveLiveLeafForHandle(handle)?.ptyId
   const record = ptyId ? await readCodexPaneAccount(ptyId) : undefined
   // Sleep, wake or a restart may have put another process behind this handle.
-  return record &&
+  // An unmarked record is a guess, which must not end the window's question.
+  return record?.fromLaunchEnv &&
     inspectedProcess !== null &&
     records.getTerminalProcessIncarnation(handle) === inspectedProcess
     ? {

@@ -218,7 +218,7 @@ export function recordCodexPaneAccountForSpawn(args: {
     forgetCodexPaneAccount(args.ptyId)
     return
   }
-  recordCodexPaneAccount(args.ptyId, args.account)
+  recordCodexPaneAccount(args.ptyId, { ...args.account, fromLaunchEnv: true })
 }
 
 export function selectedCodexAccountId(
