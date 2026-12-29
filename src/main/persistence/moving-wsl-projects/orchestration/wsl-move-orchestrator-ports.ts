@@ -34,8 +34,10 @@ export type WslMoveHostReadiness =
   | 'ready'
   | 'not-running'
   | 'unverifiable'
-  // Left alone (removed, declined, kept disconnected): nothing went wrong.
+  // Left alone (removed, declined): nothing went wrong.
   | 'failed'
+  // Left alone, as the user disconnected it or turned Connect on launch off.
+  | 'kept-disconnected'
   // `setupError`: adding or connecting it was tried and may work later; the error's own text.
   | { failed: WslHostFailureReason; setupError?: string }
 
@@ -58,6 +60,8 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'notice-shown' }
   | { kind: 'notice-seen' }
   | { kind: 'host-unverified' }
+  | { kind: 'distro-stopped' }
+  | { kind: 'host-kept-disconnected' }
   | { kind: 'host-failed'; reason: WslHostFailureReason }
   | { kind: 'backoff-over-a-day' }
 
