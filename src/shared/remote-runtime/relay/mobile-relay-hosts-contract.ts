@@ -83,4 +83,6 @@ export type MobileRelayHostWorktreesResult = {
   relayRuntimeId?: string
   /** The server's rows no longer fit one reply; the desktop stops reading them until its epoch changes. */
   tooLarge?: true
+  /** A retained list can still be displayed after a row notification outlives its refresh. */
+  unconfirmedForSearch?: true
 }

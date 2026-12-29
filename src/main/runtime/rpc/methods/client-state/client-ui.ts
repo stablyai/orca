@@ -1,7 +1,13 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { BOT_WORK_DEFAULTS_REFUSAL } from '#shared/bots/settings/bot-work-choices'
+import { workspaceFilterSnapshot } from '#shared/workspace-view/workspace-view-ui-fields'
 import { ownersRequestOnly } from '../bots/access/owner-turn'
+import {
+  workspaceMatchesStillPresent,
+  workspaceSearchNeedsServers
+} from './workspace-search-condition'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
@@ -298,7 +304,43 @@ export const CLIENT_UI_METHODS = [
           ? { hideWorkspacesFromOtherDevices: params.hideWorkspacesFromOtherDevices }
           : {}
       // Why: the wire schema keeps workspaceHostScope a plain string for older clients; drop unknown scopes.
-      const { workspaceHostScope, ...uiUpdates } = omitPairingLocalUiFields(params)
+      const { workspaceHostScope, ifWorkspaceSearch, ...uiUpdates } =
+        omitPairingLocalUiFields(params)
+      if (ifWorkspaceSearch) {
+        const { projects, worktrees } = ifWorkspaceSearch
+        const paired = context.runtime.parts.sidebar.pairedServerRows
+        const remote = workspaceSearchNeedsServers(ifWorkspaceSearch)
+        const relay =
+          remote && !paired ? await context.mobileRelayHosts?.workspaceSearchServers?.() : undefined
+        // Window-based listings have no live sidebar facts. Refresh the owner's
+        // activity before checking the snapshot; it is recorded before pagination.
+        if (
+          !context.runtime.parts.sidebar.sidebarFacts &&
+          worktrees.some((row) => row.active !== undefined)
+        ) {
+          await context.runtime.parts.overview.getWorktreePs(1)
+        }
+        const servers = remote ? (paired?.workspaceSearchServers() ?? relay?.() ?? []) : []
+        // No await between comparing the caller's snapshot and the synchronous UI write.
+        const current = context.runtime.parts.host.requireStore().getUI?.()
+        if (
+          params.trustedOrcaHooks !== undefined ||
+          !current ||
+          !isDeepStrictEqual(
+            workspaceFilterSnapshot(
+              uiForCaller(current, context),
+              ifWorkspaceSearch.filters.workspaceStatuses !== undefined
+            ),
+            ifWorkspaceSearch.filters
+          ) ||
+          (!projects.length && !worktrees.length) ||
+          !workspaceMatchesStillPresent(context, ifWorkspaceSearch, servers)
+        ) {
+          throw new InvalidArgumentError(
+            'The workspace search changed. Check your filters and retry.'
+          )
+        }
+      }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys match PersistedUIState (ui-state-schema-parity-checks.ts); wider wire values such as host-id lists are not narrowed here.
       const updates = {
         ...uiUpdates,

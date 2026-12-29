@@ -1,5 +1,6 @@
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { HostScopedRepoKey } from '#shared/repository/repo-host-identity'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import {
   composeWorktreeHostIdentity,
@@ -9,6 +10,8 @@ import {
 export type ResolvedWorktreeSnapshot = {
   worktrees: ResolvedWorktree[]
   platformByRepoId: ReadonlyMap<string, NodeJS.Platform>
+  /** Repos whose scan reached a verdict; others may list last-known rows. */
+  scannedRepoKeys: ReadonlySet<HostScopedRepoKey>
 }
 
 type IndexedWorktrees = ResolvedWorktree | ResolvedWorktree[]

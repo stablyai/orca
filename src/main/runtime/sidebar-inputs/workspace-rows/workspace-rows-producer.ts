@@ -144,6 +144,25 @@ export class WorkspaceRowsProducer {
     return joined ? { revision: joined.revision, rows: joined.rows } : null
   }
 
+  /** Rows from current scans, and the repos whose own scan reached a verdict. */
+  confirmedRows(): {
+    rows: WorkspaceRowsSnapshot['rows']
+    scannedRepoKeys: ResolvedWorktreeScanJoin['scannedRepoKeys']
+  } | null {
+    const joined = this.join()
+    const scans = this.scans.current
+    if (!joined || !scans || !this.scans.isCurrent) {
+      return null
+    }
+    const scannedRepoKeys = new Set(joined.scannedRepoKeys)
+    for (const [key, scan] of scans) {
+      if (scan.confirmedForSearch) {
+        scannedRepoKeys.add(key)
+      }
+    }
+    return { rows: joined.rows, scannedRepoKeys }
+  }
+
   /** Every resolved workspace (before visibility) from the cached scan; null before the first. */
   resolvedWorktrees(): readonly ResolvedWorktree[] | null {
     return this.join()?.all ?? null

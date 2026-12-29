@@ -1322,7 +1322,8 @@
       "evenWhenAsleep": "Even when {{desktop}} sleeps"
     },
     "viewSettings": {
-      "desktopRejected": "The desktop did not take that change."
+      "desktopRejected": "The desktop did not take that change.",
+      "filterChangeUnconfirmed": "Couldn’t confirm the filter change. Check your filters before trying again."
     },
     "worktreeActions": {
       "removeHostFailed": "Could not remove host. Please try again."
@@ -1509,6 +1510,12 @@
       "pairingRefused": "Pairing was refused",
       "pairAgain": "Pair again from Orca on your computer.",
       "clearFilters": "Clear filters",
+      "updateForSearch": "Update Orca on your computer to show these matches.",
+      "hiddenMatches_one": "{{count}} match hidden by filters",
+      "hiddenMatches_other": "{{count}} matches hidden by filters",
+      "show": "Show",
+      "showMatches": "Show hidden matches?",
+      "clearToShow": "This clears the filters hiding these matches on your phone and computer.",
       "noFilterMatches": "No workspaces match filters",
       "empty": "No workspaces",
       "tapPlusToStart": "Tap + to start one",

@@ -6,8 +6,9 @@ import {
 } from '../../../../src/shared/execution-host/execution-host'
 import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import type { Query, QueryClient } from '@tanstack/react-query'
-import { defineHostQuery } from '../../query/host-query'
+import { hashKey, useQueryClient, type Query, type QueryClient } from '@tanstack/react-query'
+import { defineHostQuery, useHostQuery, type HostQuery } from '../../query/host-query'
+import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -40,6 +41,29 @@ import {
 // The host-wide lists: one per paired host, read on the desktop itself.
 export const HOST_LIST_TARGET: HostQueryTarget = { exec: 'local' }
 export const NO_HOST_LIST_INPUT = {}
+
+// A background refresh keeps the current answer usable. Data from an earlier launch
+// must first be confirmed, even if the host returns the same value and timestamp.
+export function useHostCatalogQuery<TData>(
+  query: HostQuery<typeof NO_HOST_LIST_INPUT, TData>,
+  host: { hostId: string; client: RpcClient | null },
+  options: { enabled: boolean; subscribed: boolean; refetchInterval: number }
+) {
+  const key = hostQueryKey(host.hostId, query.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
+  const restored = holdsRestoredHostQueryData(useQueryClient(), hashKey(key))
+  const { data, dataUpdatedAt, isSuccess } = useHostQuery(
+    query,
+    host,
+    HOST_LIST_TARGET,
+    NO_HOST_LIST_INPUT,
+    {
+      ...options,
+      staleTime: restored ? 0 : undefined,
+      notifyOnChangeProps: restored ? 'all' : undefined
+    }
+  )
+  return { data, dataUpdatedAt, confirmed: isSuccess && !restored } as const
+}
 
 // A visible list polls rows the host sends no notice for: all of them on older hosts (host-worktree-catalog).
 export const HOST_LIST_POLL_MS = 3000
@@ -174,14 +198,22 @@ export function hostServerWorkspacesInput(hostCapabilities: readonly string[] | 
   }
 }
 
+function browsingOnly(data: ServerWorkspaces): ServerWorkspaces {
+  if (!data.hosts.length || data.unconfirmedHostIds?.length === data.hosts.length) {
+    return data
+  }
+  return { ...data, unconfirmedHostIds: data.hosts.map((host) => host.hostId) }
+}
+
 // Workspaces on the servers this desktop relays to; a server whose read fails keeps its rows.
 export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, ServerWorkspaces>({
   family: 'relayHosts.workspaces',
-  fetch: async (client, _target, input, previous) => {
+  fetch: async (client, _target, input, stored) => {
     // Yield a microtask so relayHostsFeed processes relayHostsChanged before readAll() reads its snapshot.
     await Promise.resolve()
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
+    const previous = !fetched && stored ? browsingOnly(stored) : stored
     const held = previous ?? NO_SERVER_WORKSPACES
     if (fetched) {
       return applyServerWorkspaces(held, fetched)
@@ -198,13 +230,15 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
   },
   persist: {
     version: 1,
-    dataSchema: z.object({
-      hosts: z.array(
-        z.custom<MobileRelayHost>((host) => storedRelayHostSchema.safeParse(host).success)
-      ),
-      worktrees: z.array(storedWorktreeRow),
-      hiddenHostIds: z.array(z.string()).optional()
-    }),
+    dataSchema: z
+      .object({
+        hosts: z.array(
+          z.custom<MobileRelayHost>((host) => storedRelayHostSchema.safeParse(host).success)
+        ),
+        worktrees: z.array(storedWorktreeRow),
+        hiddenHostIds: z.array(z.string()).optional()
+      })
+      .transform(browsingOnly),
     strip: (data) => ({
       hosts: data.hosts,
       worktrees: data.worktrees.map(withoutAgentState),

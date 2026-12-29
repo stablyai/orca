@@ -180,9 +180,9 @@ export function sidebarInputsFeedDomains(
       prepare: preparePaired,
       read: () =>
         Object.fromEntries(
-          pairedSnapshot().servers.map(({ hostId, freshness, host }) => [
+          pairedSnapshot().servers.map(({ hostId, freshness, host, catalogStale }) => [
             hostId,
-            { freshness, host }
+            { freshness, host, ...(catalogStale && { catalogStale }) }
           ])
         ),
       watch: (changed) => {

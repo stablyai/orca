@@ -14,7 +14,8 @@ import {
   isHostCatalogFenceCurrent,
   isHostCatalogIdentityCurrent,
   isPublishedRepoCatalogCurrent,
-  withHostCatalogIdentity
+  markProjectCatalogPending,
+  withRepoCatalogIdentity
 } from '../host-catalog/host-catalog-fence'
 import type { RepoSlice } from './repo-state'
 import {
@@ -49,6 +50,7 @@ export function createRuntimeRepoCatalogActions(
       const target = { kind: 'environment' as const, environmentId }
       const targetHostId = getRuntimeTargetHostId(target)
       const fence = claimHostCatalogFence(get, 'repos', target)
+      markProjectCatalogPending(set, get, fence, 'projectRepoCatalogByHost')
       const settleCatalog = startRuntimeRepoCatalogFetch(get, environmentId)
       let finalizedHostRepos: Repo[] = []
       let pendingIcons: PendingIcons | undefined
@@ -97,14 +99,9 @@ export function createRuntimeRepoCatalogActions(
             repos: finalizedHostRepos,
             projects: mergedProjectCompatibility.projects
           })
-          const repoCatalogByHost = withHostCatalogIdentity(
-            s.repoCatalogByHost,
-            catalog.hostId,
-            fence
-          )
           return {
             repos: finalizedRepos,
-            ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
+            ...withRepoCatalogIdentity(s, catalog.hostId, fence),
             ...(visibilityDefaults === undefined
               ? {}
               : {

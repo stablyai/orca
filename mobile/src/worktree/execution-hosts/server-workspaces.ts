@@ -25,11 +25,17 @@ export type ServerWorkspaces = {
   /** Servers this phone paired with directly when this was read: a restored reply hides them until
    *  the relay list is read again, so they never flash under the desktop on launch. */
   hiddenHostIds?: readonly string[]
+  /** These rows remain browsable while their server cannot confirm them for Show. */
+  unconfirmedHostIds?: readonly string[]
   /** Servers a shown value leaves out because their rows list under this phone's own pairing. */
   unlistedHostIds?: readonly string[]
   /** A directly paired copy still makes its installation ambiguous for lineage. */
   lineageHosts?: readonly MobileRelayHost[]
 }
+
+// A batch owns its search status. The same row objects can be used in
+// both a confirmed and an offline reply, even with reads in flight.
+const unconfirmedReads = new WeakMap<FetchedServerWorkspaces['rows'], ReadonlySet<string>>()
 
 export const NO_SERVER_WORKSPACES: ServerWorkspaces = { hosts: [], worktrees: [] }
 
@@ -63,11 +69,9 @@ function serverRowSchema(hostId: ExecutionHostId) {
 }
 
 // A desktop without server-row deltas gets only the host id: its params are strict.
-function serverCatalogRequest(
-  hostId: ExecutionHostId,
-  owner: ServerRowSnapshots
-): WorktreeCatalogRequest {
-  return async (client, snapshot) => {
+function createServerReader(hostId: ExecutionHostId, owner: ServerRowSnapshots) {
+  const status = { unconfirmedForSearch: false }
+  const request: WorktreeCatalogRequest = async (client, snapshot) => {
     const retry = owner.deltas && owner.takeRetry(client, hostId)
     const reply = owner.deltas
       ? relayHostWorktreeSnapshotRead.interpret(
@@ -79,13 +83,18 @@ function serverCatalogRequest(
         )
       : relayHostWorktreesRead.interpret(await relayHostWorktreesRead.request(client, { hostId }))
     if (reply.accepted) {
+      status.unconfirmedForSearch = reply.value.unconfirmedForSearch === true
       owner.noteTooLarge(client, hostId, 'tooLarge' in reply.value && reply.value.tooLarge === true)
     }
     return reply.accepted
       ? { accepted: true, value: reply.value, runtimeId: reply.value.relayRuntimeId }
       : { accepted: false, code: 'request_failed' }
   }
+  const snapshots = new WorktreeCatalogSnapshotClient(request)
+  return { read: snapshots.read.bind(snapshots), status }
 }
+
+type ServerReader = ReturnType<typeof createServerReader>
 
 // Servers each connection's desktop last answered too large for one reply; Home and the host screen share it.
 const tooLargeByConnection = new WeakMap<RpcClient, Set<ExecutionHostId>>()
@@ -93,10 +102,7 @@ const tooLargeByConnection = new WeakMap<RpcClient, Set<ExecutionHostId>>()
 /** Per-server catalog snapshots; row deltas only when the desktop advertises them. */
 export class ServerRowSnapshots {
   // Per client, so a slow read on a replaced client can never take a snapshot back from the new one.
-  private readonly byClient = new WeakMap<
-    RpcClient,
-    Map<ExecutionHostId, WorktreeCatalogSnapshotClient>
-  >()
+  private readonly byClient = new WeakMap<RpcClient, Map<ExecutionHostId, ServerReader>>()
   // Per connection (a query's fail-fast view keys as its base client): servers whose next read retries.
   private readonly retryRequested = new WeakSet<RpcClient>()
   private readonly retrying = new WeakMap<RpcClient, Set<ExecutionHostId>>()
@@ -146,13 +152,24 @@ export class ServerRowSnapshots {
       this.retrying.set(readViewBase(client), new Set(hosts.map((host) => host.hostId)))
     }
     const byHost = this.hostsOf(client)
-    return Promise.all(
+    const unconfirmed = new Set<string>()
+    const batch = await Promise.all(
       hosts.map(async (host) => {
         const rows = await this.readHost(client, byHost, host.hostId)
+        if (
+          this.isTooLarge(client, host.hostId) ||
+          byHost.get(host.hostId)?.status.unconfirmedForSearch
+        ) {
+          unconfirmed.add(host.hostId)
+        }
         // Unlike a failed read, a server too large for one reply has no rows to keep showing.
         return rows?.worktrees ?? (this.isTooLarge(client, host.hostId) ? [] : null)
       })
     )
+    if (unconfirmed.size) {
+      unconfirmedReads.set(batch, unconfirmed)
+    }
+    return batch
   }
 
   /** Drops snapshots for servers no longer listed by this client. */
@@ -181,7 +198,7 @@ export class ServerRowSnapshots {
     return this.readHost(client, this.hostsOf(client), hostId)
   }
 
-  private hostsOf(client: RpcClient): Map<ExecutionHostId, WorktreeCatalogSnapshotClient> {
+  private hostsOf(client: RpcClient): Map<ExecutionHostId, ServerReader> {
     let byHost = this.byClient.get(client)
     if (!byHost) {
       byHost = new Map()
@@ -192,12 +209,12 @@ export class ServerRowSnapshots {
 
   private async readHost(
     client: RpcClient,
-    byHost: Map<ExecutionHostId, WorktreeCatalogSnapshotClient>,
+    byHost: Map<ExecutionHostId, ServerReader>,
     hostId: ExecutionHostId
   ): Promise<WorktreeCatalogRows | null> {
     let snapshots = byHost.get(hostId)
     if (!snapshots) {
-      snapshots = new WorktreeCatalogSnapshotClient(serverCatalogRequest(hostId, this))
+      snapshots = createServerReader(hostId, this)
       byHost.set(hostId, snapshots)
     }
     try {
@@ -287,13 +304,23 @@ export function applyServerWorkspaces(
     fetched.hiddenHostIds.join('\n') === (previous.hiddenHostIds ?? []).join('\n')
       ? previous.hiddenHostIds
       : fetched.hiddenHostIds
+  const unconfirmed = unconfirmedReads.get(fetched.rows)
+  const unconfirmedHostIds = fetched.hosts
+    .filter((host, index) => !fetched.rows[index] || unconfirmed?.has(host.hostId))
+    .map((host) => host.hostId)
   const unchanged =
+    unconfirmedHostIds.join('\n') === (previous.unconfirmedHostIds ?? []).join('\n') &&
     hosts === previous.hosts &&
     hiddenHostIds === previous.hiddenHostIds &&
     areWorktreeListsEqual(worktrees, previous.worktrees)
   return unchanged
     ? previous
-    : { hosts, worktrees, ...(hiddenHostIds?.length ? { hiddenHostIds } : {}) }
+    : {
+        hosts,
+        worktrees,
+        ...(hiddenHostIds?.length ? { hiddenHostIds } : {}),
+        ...(unconfirmedHostIds.length ? { unconfirmedHostIds } : {})
+      }
 }
 
 // Per reply: the same reply and listing give the same rows, so a list does not rebuild every poll.
@@ -323,6 +350,7 @@ export function listedServerWorkspaces(
     unlistedIds.length === 0
       ? workspaces
       : {
+          unconfirmedHostIds: workspaces.unconfirmedHostIds,
           hosts: workspaces.hosts.filter((host) => isShown(host.hostId)),
           worktrees: workspaces.worktrees.filter((row) => !row.hostId || isShown(row.hostId)),
           unlistedHostIds: unlistedIds,

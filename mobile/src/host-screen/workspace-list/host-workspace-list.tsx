@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Platform, RefreshControl, SectionList, View } from 'react-native'
+import { MOBILE_WORKSPACE_SEARCH_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
 import type { MobileBotGroupEditor } from '../../bots/use-mobile-bot-group-editor'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
@@ -78,7 +79,7 @@ export function HostWorkspaceList({
     settings,
     state
   } = controller
-  const { sections, repoById } = sectionsResult
+  const { sections, repoById, filteredMatches } = sectionsResult
   const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
   const bots = useMobileBotsListParts(controller, botGroupEditor)
   const { pending } = settings.pendingViewChanges
@@ -322,6 +323,23 @@ export function HostWorkspaceList({
         catalogError={state.catalogError}
         search={state.search}
         activeFilterCount={controller.activeFilterCount}
+        filteredMatches={
+          filteredMatches && !isReadOnly && !offline
+            ? {
+                scope: JSON.stringify([
+                  hostId,
+                  state.search,
+                  state.view.filters,
+                  state.view.sharesOtherClientFilter
+                ]),
+                result: filteredMatches,
+                canShow: controller.hostCapabilities.includes(
+                  MOBILE_WORKSPACE_SEARCH_RUNTIME_CAPABILITY
+                ),
+                onShow: settings.clearSearchFilters
+              }
+            : null
+        }
         pausedBotMatches={sectionsResult.pausedBotMatches}
         onShowPausedBots={sectionsResult.showPausedBots}
         bottomInset={hasRows ? 0 : Math.max(bottomBarHeight, insets.bottom)}

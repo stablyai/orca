@@ -12,7 +12,9 @@ import { arrayElementsUnchanged } from '../../lib/catalog-reconciliation/catalog
 import {
   claimHostCatalogFence,
   isHostCatalogFenceCurrent,
-  loadRuntimeHostCatalogs
+  loadRuntimeHostCatalogs,
+  markProjectCatalogPending,
+  withHostCatalogIdentity
 } from '../host-catalog/host-catalog-fence'
 import {
   fetchProjectGroupCatalogForTarget,
@@ -41,8 +43,14 @@ export function createProjectGroupCatalogActions(
         const host = projectGroupHookTrustHost(key)
         return host && catalogOwnsHost(catalog.hostId, host) && !validHookOwners.has(key)
       })
+      const projectGroupCatalogByHost =
+        fence.target.kind === 'environment'
+          ? withHostCatalogIdentity(s.projectGroupCatalogByHost ?? {}, catalog.hostId, fence)
+          : s.projectGroupCatalogByHost
       if (arrayElementsUnchanged(projectGroups, s.projectGroups) && retiredKeys.length === 0) {
-        return s
+        return projectGroupCatalogByHost === s.projectGroupCatalogByHost
+          ? s
+          : { projectGroupCatalogByHost }
       }
       const trustedOrcaHooks = { ...s.trustedOrcaHooks }
       for (const key of retiredKeys) {
@@ -50,10 +58,16 @@ export function createProjectGroupCatalogActions(
       }
       return {
         projectGroups,
+        projectGroupCatalogByHost,
         trustedOrcaHooks,
         folderWorkspacePathStatuses: {}
       }
     })
+  }
+
+  const readCatalog = async (fence: HostCatalogFence) => {
+    markProjectCatalogPending(set, get, fence, 'projectGroupCatalogByHost')
+    applyCatalog(await fetchProjectGroupCatalogForTarget(fence.target), fence)
   }
 
   return {
@@ -61,7 +75,7 @@ export function createProjectGroupCatalogActions(
       try {
         const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
         const fence = claimHostCatalogFence(get, 'project-groups', target)
-        applyCatalog(await fetchProjectGroupCatalogForTarget(target), fence)
+        await readCatalog(fence)
       } catch (err) {
         if (options.throwOnError) {
           throw err
@@ -75,7 +89,7 @@ export function createProjectGroupCatalogActions(
       try {
         const target = { kind: 'local' as const }
         const fence = claimHostCatalogFence(get, 'project-groups', target)
-        applyCatalog(await fetchProjectGroupCatalogForTarget(target), fence)
+        await readCatalog(fence)
       } catch (err) {
         console.error('Failed to fetch local project groups for all-host load:', err)
       }
@@ -84,7 +98,7 @@ export function createProjectGroupCatalogActions(
       }
       await loadRuntimeHostCatalogs(get, 'project-groups', async (target, fence) => {
         try {
-          applyCatalog(await fetchProjectGroupCatalogForTarget(target), fence)
+          await readCatalog(fence)
         } catch (err) {
           console.warn(
             `Skipped project groups for runtime environment ${target.environmentId}:`,

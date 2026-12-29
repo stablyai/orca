@@ -1,6 +1,8 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
-import { CircleAlert, FolderTree, KeyRound, WifiOff } from 'lucide-react-native'
+import { CircleAlert, FolderTree, KeyRound, SlidersHorizontal, WifiOff } from 'lucide-react-native'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
@@ -13,11 +15,123 @@ import {
   selectHostWorkspaceListState,
   type HostWorkspaceListStateInput
 } from './host-workspace-list-state'
+import type {
+  filteredWorkspaceMatches,
+  SearchFilterChange
+} from '../../host-screen/workspace-list/filtered-workspace-matches'
+
+type FilteredMatches = {
+  scope: string
+  result: NonNullable<ReturnType<typeof filteredWorkspaceMatches>>
+  canShow: boolean
+  onShow: (change: SearchFilterChange, isCurrent: () => boolean) => void
+}
+
+function FilteredSearchState({
+  matches,
+  onClearSearch,
+  bottomInset
+}: {
+  matches: FilteredMatches
+  onClearSearch: () => void
+  bottomInset: number
+}) {
+  const t = useMobileTranslation()
+  const { result, onShow, canShow } = matches
+  const clearSearch = {
+    label: t('common.noMatch.clearSearch', 'Clear search'),
+    onPress: onClearSearch
+  }
+  const { count } = result
+  const [pending, setPending] = useState<SearchFilterChange | null>(null)
+  // A delayed press from a dismissed sheet must not confirm this or a later request.
+  const active = useRef<SearchFilterChange | null>(null)
+  // ConfirmModal dismisses immediately. Keep validating until the settings read returns.
+  const latest = useRef<typeof result | null>(result)
+  useLayoutEffect(() => {
+    latest.current = result
+    return () => {
+      latest.current = null
+    }
+  }, [result])
+  useLayoutEffect(() => {
+    if (!pending) {
+      return
+    }
+    if (!result.isCurrent(pending)) {
+      setPending(null)
+      return
+    }
+    active.current = pending
+    return () => {
+      active.current = null
+    }
+  }, [pending, result])
+  return (
+    <>
+      <MobileStateView
+        icon={SlidersHorizontal}
+        title={
+          count === 1
+            ? t(
+                'worktree.hostWorkspaceListStates.hiddenMatches_one',
+                '{{count}} match hidden by filters',
+                { count }
+              )
+            : t(
+                'worktree.hostWorkspaceListStates.hiddenMatches_other',
+                '{{count}} matches hidden by filters',
+                { count }
+              )
+        }
+        message={
+          canShow
+            ? null
+            : t(
+                'worktree.hostWorkspaceListStates.updateForSearch',
+                'Update Orca on your computer to show these matches.'
+              )
+        }
+        action={
+          canShow
+            ? {
+                label: t('worktree.hostWorkspaceListStates.show', 'Show'),
+                onPress: () => setPending(result.prepare())
+              }
+            : clearSearch
+        }
+        secondaryAction={canShow ? clearSearch : null}
+        bottomInset={bottomInset}
+      />
+      <ConfirmModal
+        visible={pending !== null}
+        title={t('worktree.hostWorkspaceListStates.showMatches', 'Show hidden matches?')}
+        message={t(
+          'worktree.hostWorkspaceListStates.clearToShow',
+          'This clears the filters hiding these matches on your phone and computer.'
+        )}
+        confirmLabel={t('worktree.hostWorkspaceListStates.clearFilters', 'Clear filters')}
+        onConfirm={() => {
+          if (canShow && pending && active.current === pending) {
+            onShow(pending, () => latest.current?.isCurrent(pending) === true)
+          }
+        }}
+        onCancel={() => {
+          if (active.current === pending) {
+            active.current = null
+            setPending(null)
+          }
+        }}
+      />
+    </>
+  )
+}
 
 export function HostWorkspaceListStates(
   props: HostWorkspaceListStateInput & {
     search: string
     activeFilterCount: number
+    filteredMatches?: FilteredMatches | null
     bottomInset: number
     /** A search's paused bots the Bot options hide, when nothing else matched. */
     pausedBotMatches?: number
@@ -105,6 +219,16 @@ export function HostWorkspaceListStates(
     )
   }
   if (state === 'empty') {
+    if (props.filteredMatches) {
+      return (
+        <FilteredSearchState
+          key={JSON.stringify([props.filteredMatches.scope, props.filteredMatches.canShow])}
+          matches={props.filteredMatches}
+          onClearSearch={props.onClearSearch}
+          bottomInset={bottomInset}
+        />
+      )
+    }
     const paused = props.pausedBotMatches ?? 0
     return props.search ? (
       paused > 0 && props.onShowPausedBots ? (

@@ -5,7 +5,7 @@ import {
   ProjectSectionCatalogSchema,
   type ServedProjectSections
 } from '../../../../src/shared/sidebar-list/catalog/project-section-catalog-schema'
-import { defineHostQuery, useHostQuery } from '../../query/host-query'
+import { defineHostQuery } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   hostProjectGroupsRead,
@@ -13,7 +13,7 @@ import {
   readServedProjectSections
 } from '../../worktree/project-sections/project-sections-operations'
 import { readHostMethodReply } from '../sidebar-feed/host-sidebar-feed-operations'
-import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from './host-list-queries'
+import { NO_HOST_LIST_INPUT, useHostCatalogQuery } from './host-list-queries'
 import type { HostScreenState } from '../use-host-screen-state'
 
 export type HostProjectSections = {
@@ -29,7 +29,11 @@ export const hostProjectSectionsQuery = defineHostQuery({
     _target,
     _input: typeof NO_HOST_LIST_INPUT
   ): Promise<HostProjectSections> => {
-    const reply = await projectSectionsRead.request(client).catch(() => null)
+    // The desktop can serve this page to a shell that predates search.
+    // Request freshness with the catalog, independently of the socket's capabilities.
+    const reply = await projectSectionsRead
+      .request(client, { workspaceSearch: true })
+      .catch(() => null)
     const sections = readServedProjectSections(reply)
     if (sections.kind !== 'answered') {
       throw new Error('project sections unavailable')
@@ -61,18 +65,23 @@ export const hostProjectSectionsQuery = defineHostQuery({
 export function useHostProjectSections(args: {
   client: RpcClient | null
   hostId: string | undefined
-  state: Pick<HostScreenState, 'setServedProjectSections' | 'setHostProjectGroups'>
+  state: Pick<
+    HostScreenState,
+    | 'servedProjectSections'
+    | 'setServedProjectSections'
+    | 'hostProjectGroups'
+    | 'setHostProjectGroups'
+  >
+  repoCatalogReady: boolean
   subscribed: boolean
   // The sidebar feed supplies the catalog with the rows.
   feedCarriesCatalog: boolean
-}): void {
+}): boolean {
   const { client, hostId, state, subscribed, feedCarriesCatalog } = args
   const { setServedProjectSections, setHostProjectGroups } = state
-  const { data, dataUpdatedAt } = useHostQuery(
+  const { data, dataUpdatedAt, confirmed } = useHostCatalogQuery(
     hostProjectSectionsQuery,
     { hostId: hostId ?? '', client },
-    HOST_LIST_TARGET,
-    NO_HOST_LIST_INPUT,
     { enabled: !!hostId && !feedCarriesCatalog, subscribed, refetchInterval: 60_000 }
   )
   useEffect(() => {
@@ -84,4 +93,16 @@ export function useHostProjectSections(args: {
       setHostProjectGroups(data.groups)
     }
   }, [data, dataUpdatedAt, setServedProjectSections, setHostProjectGroups])
+  if (!hostId || !subscribed) {
+    return false
+  }
+  // Wait for the list to install this answer. Only an explicit null uses repo.list for visibility.
+  return (
+    feedCarriesCatalog ||
+    (confirmed &&
+      data !== undefined &&
+      data.sections === state.servedProjectSections &&
+      (!data.groups || data.groups === state.hostProjectGroups) &&
+      (data.sections !== null || args.repoCatalogReady))
+  )
 }

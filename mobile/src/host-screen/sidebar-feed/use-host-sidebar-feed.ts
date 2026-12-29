@@ -24,7 +24,11 @@ type HostSidebarFeedRead = {
 
 export type HostSidebarFeed =
   | { kind: 'loading' }
-  | { kind: 'ready'; domains: SidebarFeedDomains }
+  | {
+      kind: 'ready'
+      domains: SidebarFeedDomains
+      position: Pick<SidebarFeedSnapshot['installed'], 'generation' | 'revision'>
+    }
   | { kind: 'reopen' }
 
 type HostSidebarFeedControls = {
@@ -52,7 +56,14 @@ function readHostSidebarFeed({ snapshot, unavailable }: HostSidebarFeedRead): Ho
     return { kind: 'loading' }
   }
   return isReadableSidebarFeed(snapshot)
-    ? { kind: 'ready', domains: snapshot.domains }
+    ? {
+        kind: 'ready',
+        domains: snapshot.domains,
+        position: {
+          generation: snapshot.installed.generation,
+          revision: snapshot.installed.revision
+        }
+      }
     : { kind: 'reopen' }
 }
 

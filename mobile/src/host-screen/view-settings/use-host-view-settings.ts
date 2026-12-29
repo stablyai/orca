@@ -6,6 +6,8 @@ import {
   applyDesktopViewSettings,
   buildWorkspaceViewSettingsUpdate,
   createLegacyLineageTracker,
+  INITIAL_MOBILE_VIEW,
+  rowFiltersForView,
   type MobileViewPatch,
   type MobileViewState,
   type WorkspaceViewSettings
@@ -19,6 +21,12 @@ import {
   hostViewSettingsRead,
   hostViewSettingsWrite
 } from '../host-screen-operations'
+import {
+  WORKSPACE_FILTER_UI_FIELDS,
+  workspaceFilterSnapshot,
+  workspaceSearchRowFlags
+} from '../../../../src/shared/workspace-view/workspace-view-ui-fields'
+import type { SearchFilterChange } from '../workspace-list/filtered-workspace-matches'
 import { hostListSettingsRead } from './host-list-settings-operations'
 import type {
   ProjectOrderBy,
@@ -47,11 +55,167 @@ import type {
 
 const NOTHING_PENDING: PendingViewStatus = { pending: [], stale: false }
 
-export function useHostViewSettings(args: {
+type HostViewSettingsArgs = {
   client: RpcClient | null
   connState: ConnectionState
   state: HostScreenState
-}) {
+}
+
+function useClearSearchFilters(
+  { client, connState, state }: HostViewSettingsArgs,
+  {
+    localEditsRef,
+    pending,
+    applyViewState,
+    refused,
+    syncViewSettingsFromDesktop
+  }: {
+    localEditsRef: { current: number }
+    pending: PendingViewStatus['pending']
+    applyViewState: (view: MobileViewState) => void
+    refused: () => void
+    syncViewSettingsFromDesktop: () => Promise<void>
+  }
+) {
+  const { clientRef, viewRef, setActionError } = state
+  const inFlight = useRef<RpcClient | null>(null)
+  return useCallback(
+    async (
+      { filters, projects, worktrees, headingAt, headingRows }: SearchFilterChange,
+      isCurrent: () => boolean
+    ) => {
+      if (!client || connState !== 'connected' || inFlight.current === client) {
+        return
+      }
+      const edit = localEditsRef.current
+      const current = () => clientRef.current === client && localEditsRef.current === edit
+      const filtersChanged = () =>
+        Object.keys(changedWorkspaceRowFilters(state.view.filters, viewRef.current.filters))
+          .length > 0
+      if (!current() || client.getState() !== 'connected' || filtersChanged()) {
+        return
+      }
+      // A pending layout edit can settle during either request. Only patch the filters.
+      const revealedView = () => ({
+        ...viewRef.current,
+        filters: { ...viewRef.current.filters, ...filters }
+      })
+      const unconfirmed = () => {
+        setActionError(
+          translate(
+            'hostScreen.viewSettings.filterChangeUnconfirmed',
+            'Couldn’t confirm the filter change. Check your filters before trying again.'
+          )
+        )
+        void syncViewSettingsFromDesktop()
+      }
+      if (
+        pending.some(
+          (change) =>
+            change.kind === 'view' &&
+            WORKSPACE_FILTER_UI_FIELDS.some((key) => key in change.payload)
+        )
+      ) {
+        unconfirmed()
+        return
+      }
+      inFlight.current = client
+      try {
+        const read = hostViewSettingsRead.interpret(await hostViewSettingsRead.request(client))
+        if (!current() || !isCurrent() || client.getState() !== 'connected') {
+          return
+        }
+        if (!read.accepted) {
+          refused()
+          return
+        }
+        const checkStatuses = !!headingAt && viewRef.current.groupBy === 'workspace-status'
+        const expected = workspaceFilterSnapshot(read.value, checkStatuses)
+        const desktop = applyDesktopViewSettings(INITIAL_MOBILE_VIEW, expected)
+        if (
+          filtersChanged() ||
+          (checkStatuses &&
+            (desktop.workspaceStatuses.length !== viewRef.current.workspaceStatuses.length ||
+              desktop.workspaceStatuses.some(({ id, label }, index) => {
+                const shown = viewRef.current.workspaceStatuses[index]
+                return shown?.id !== id || shown.label !== label
+              }))) ||
+          (expected.groupBy !== undefined && desktop.groupBy !== viewRef.current.groupBy) ||
+          Object.keys(
+            changedWorkspaceRowFilters(
+              rowFiltersForView(viewRef.current),
+              rowFiltersForView(desktop)
+            )
+          ).length > 0
+        ) {
+          void syncViewSettingsFromDesktop()
+          return
+        }
+        // Confirmation applies to this snapshot only. Never replay a clear on reconnect.
+        const payload = buildWorkspaceViewSettingsUpdate({ filters }, revealedView())
+        const reply = await hostViewSettingsWrite.request(client, {
+          ...payload,
+          ifWorkspaceSearch: {
+            filters: expected,
+            projects,
+            ...(headingAt && { headingAt }),
+            worktrees: [
+              ...worktrees.map(({ key, row, relay, active, pinned }) => ({
+                key,
+                repoId: row.repoId,
+                displayName: row.displayName,
+                branch: row.branch,
+                instanceId: row.worktreeInstanceId,
+                active,
+                pinned,
+                ...(relay
+                  ? { relay: { repo: row.repo, flags: workspaceSearchRowFlags(row, expected) } }
+                  : {})
+              })),
+              ...(headingRows ?? [])
+            ]
+          }
+        })
+        if (!current()) {
+          return
+        }
+        if (!reply.ok) {
+          refused()
+          return
+        }
+        if (filtersChanged() || client.getState() !== 'connected') {
+          void syncViewSettingsFromDesktop()
+          return
+        }
+        localEditsRef.current += 1
+        applyViewState(revealedView())
+      } catch {
+        if (current()) {
+          unconfirmed()
+        }
+      } finally {
+        if (inFlight.current === client) {
+          inFlight.current = null
+        }
+      }
+    },
+    [
+      client,
+      clientRef,
+      connState,
+      state.view.filters,
+      viewRef,
+      pending,
+      localEditsRef,
+      applyViewState,
+      refused,
+      setActionError,
+      syncViewSettingsFromDesktop
+    ]
+  )
+}
+
+export function useHostViewSettings(args: HostViewSettingsArgs) {
   const { client, connState, state } = args
   const { clientRef, setActionError, setShowPinnedInGroups, setView, viewRef, rememberView } = state
 
@@ -204,6 +368,14 @@ export function useHostViewSettings(args: {
     })
   }, [persistViewSettings])
 
+  const clearSearchFilters = useClearSearchFilters(args, {
+    localEditsRef,
+    pending: pendingViewChanges?.status.pending ?? NOTHING_PENDING.pending,
+    applyViewState,
+    refused,
+    syncViewSettingsFromDesktop
+  })
+
   const handleGroupChange = useCallback(
     (value: MobileViewState['groupBy']) => {
       persistViewSettings({ groupBy: value })
@@ -310,6 +482,7 @@ export function useHostViewSettings(args: {
 
   return {
     clearFilters,
+    clearSearchFilters,
     pendingViewChanges: pendingViewChanges?.status ?? NOTHING_PENDING,
     setCardLayout,
     setProjectOrderBy,

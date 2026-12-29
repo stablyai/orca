@@ -3,6 +3,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../src/shared/quick-open/quick-open-path-search'
+import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
@@ -18,7 +19,10 @@ export function narrowFeedSections(
   sections: readonly Section[],
   query: string,
   hostHeaderKeys: ReadonlySet<string>,
-  extraRowMatch?: (worktree: Worktree) => boolean
+  extraRowMatch?: (worktree: Worktree) => boolean,
+  workspaceLabel?: (row: Worktree) => string | undefined,
+  ignoreGroupNames = false,
+  inherited?: Set<string>
 ): Section[] {
   const searchQuery = toComposedSearchQuery(query)
   const result: Section[] = []
@@ -52,7 +56,27 @@ export function narrowFeedSections(
     }
     groups.forEach((f) => !f.matchedByTitle && (f.section.count = f.itemCount += groupDelta))
   }
-  const filterData = (section: Section, keepAll: boolean): Section['data'] => {
+  const matchesTitle = (title: string) =>
+    includesComposedSearchText(title.toLowerCase(), searchQuery)
+  // All computers can share one header. A checkout's corrected title applies only to its own roots.
+  const commonTitle = (section: Section, items: Section['data']): string | null => {
+    if (!workspaceLabel || !section.repo) {
+      return section.title
+    }
+    let title: string | undefined
+    for (const { row, view } of items) {
+      if (view.lineageDepth) {
+        continue
+      }
+      const label = workspaceLabel(row) ?? section.title
+      if (title !== undefined && title !== label) {
+        return null
+      }
+      title = label
+    }
+    return title ?? section.title
+  }
+  const filterData = (section: Section, keepAll: boolean, mixed = false): Section['data'] => {
     if (keepAll) {
       return section.data
     }
@@ -65,7 +89,10 @@ export function narrowFeedSections(
       if (depth > matchedGroupDepth) {
         return true
       }
-      if (extraRowMatch?.(item.row)) {
+      if (
+        extraRowMatch?.(item.row) ||
+        (mixed && depth === 0 && matchesTitle(workspaceLabel?.(item.row) ?? section.title))
+      ) {
         matchedGroupDepth = depth
         return true
       }
@@ -83,7 +110,7 @@ export function narrowFeedSections(
   for (const section of sections) {
     if (hostHeaderKeys.has(section.key)) {
       groups.length = 0
-      const matchedByTitle = includesComposedSearchText(section.title.toLowerCase(), searchQuery)
+      const matchedByTitle = matchesTitle(section.title)
       const data = filterData(section, matchedByTitle)
       const matchedIds = new Set(data.map((item) => rowIdentity(item.row)))
       host = {
@@ -102,8 +129,10 @@ export function narrowFeedSections(
     while (groups.length > 0 && (groups.at(-1)?.depth ?? -1) >= depth) {
       groups.pop()
     }
+    const title = commonTitle(section, section.data)
     const matchedByTitle =
-      inMatchedAncestor() || includesComposedSearchText(section.title.toLowerCase(), searchQuery)
+      inMatchedAncestor() ||
+      (!(section.isProjectGroup && ignoreGroupNames) && title !== null && matchesTitle(title))
     if (section.isProjectGroup) {
       const data = filterData(section, matchedByTitle)
       const folderCount = data.filter(
@@ -125,12 +154,24 @@ export function narrowFeedSections(
       groups.push(frame)
       continue
     }
-    const data = filterData(section, matchedByTitle)
+    const data = filterData(section, matchedByTitle, title === null)
     // Only matching rows: a creation has no name to match yet.
     if (matchedByTitle || data.length > 0) {
       emitAncestors()
       recordMatch(data, 1)
-      result.push(matchedByTitle ? section : narrowed(section, false, data, data.length))
+      const visible = matchedByTitle ? section : narrowed(section, false, data, data.length)
+      const label = title ?? commonTitle(section, data) ?? section.title
+      result.push(label === section.title ? visible : { ...visible, title: label })
+    }
+  }
+  if (inherited) {
+    // Children shown only for context cannot justify a filter change on another computer.
+    for (const { data } of result) {
+      for (const { row, view } of data) {
+        if (view.lineageDepth && !matchesRow(row, searchQuery) && !extraRowMatch?.(row)) {
+          inherited.add(getWorktreeRowIdentity(row))
+        }
+      }
     }
   }
   return result

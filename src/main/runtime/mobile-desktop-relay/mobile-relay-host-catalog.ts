@@ -4,12 +4,16 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type {
   MobileRelayHostsListResult,
+  MobileRelayServerWorktreeRow,
   MobileRelayHostWorktreesResult
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import {
   finalizeRelayedWorktreesResult,
+  relayRowStamper,
   type MobileRelayRecipeEnvironmentLookup
 } from './mobile-relay-row-stamping'
+import { getPairedDeviceIdsByEnvironment } from '#shared/workspace-view/workspace-creator-visibility'
+import { getWorkspaceSessionTabActivityIds } from '#shared/workspace-session/workspace-session-tab-activity'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
@@ -26,6 +30,7 @@ import type {
 } from './mobile-desktop-relay-hosts'
 import {
   describeRelayHost,
+  describeRelayHostListing,
   describeRelayHosts,
   relayHostFence,
   toMobileRelayHost,
@@ -51,6 +56,47 @@ import type { MobileRelayAsleepRuntimesLookup } from './asleep-recipe-worktree-r
 export type { MobileRelayAsleepRuntimesLookup, MobileRelayRecipeEnvironmentLookup }
 
 export type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-rows-reads'
+
+export type WorkspaceSearchServer = {
+  hostId: ExecutionHostId
+  catalog: PairedServerCatalog | null
+  rows: readonly MobileRelayServerWorktreeRow[] | null
+  /** Null rows from a connected server whose next read can list new ones; never set while offline. */
+  rowsPending?: true
+}
+
+// The relay can publish the fetch time together with the rows or keep it in
+// the corresponding exact/coarse slot. Only a fetch after the change qualifies.
+type SearchRows = NonNullable<WorkspaceSearchServer['rows']>
+
+function confirmedSearchRows(
+  publication: SearchRows | { rows: SearchRows; sentAt: number } | null,
+  slots: ServerWorktreeRows & {
+    sentAt?: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
+  },
+  host: DescribedRelayHost,
+  fence: string,
+  changed: number | null | undefined,
+  newest = true
+): SearchRows | null {
+  if (!publication || (changed == null && host.rowChanges === true)) {
+    return null
+  }
+  const sent =
+    'rows' in publication
+      ? publication.sentAt
+      : Math.max(
+          slots.sentAt?.(host.environmentId, fence) ?? -1,
+          newest ? (slots.sentAt?.(host.environmentId, fence, 'coarse') ?? -1) : -1
+        )
+  if (
+    (changed != null && sent <= changed) ||
+    slots.searchRowsCurrent?.(host.environmentId, fence, sent) === false
+  ) {
+    return null
+  }
+  return 'rows' in publication ? publication.rows : publication
+}
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
 export type PairedWorkspaceContext = {
@@ -228,11 +274,68 @@ export class MobileRelayHostCatalog {
     this.rowsAnnouncer?.release(connectionId)
   }
 
+  /** Resolve pairings once, then read the current publication synchronously with the UI write. */
+  async workspaceSearchServers() {
+    const listing = await this.options.hosts.list()
+    const hosts = describeRelayHostListing(listing)
+    const devices = getPairedDeviceIdsByEnvironment(
+      listing.environments,
+      listing.statusByEnvironmentId
+    )
+    return (): WorkspaceSearchServer[] =>
+      hosts.flatMap<WorkspaceSearchServer>((host) => {
+        const { hostId, environmentId } = host
+        const fence = relayHostFence(host.identity)
+        if (host.health !== 'available') {
+          this.options.serverRows.invalidateSearchRows?.(environmentId)
+          // An offline copy still supplies inherited groups to later hosts.
+          // It contributes no searchable rows, including empty headings.
+          const catalog = this.serverCatalogs?.retained(environmentId, fence)
+          return catalog ? [{ hostId, catalog, rows: null }] : []
+        }
+        const { serverRows } = this.options
+        const tooLarge = serverRows.tooLarge?.(environmentId, listing) === true
+        const rows = tooLarge
+          ? null
+          : confirmedSearchRows(
+              newerServerRows(serverRows, environmentId, fence),
+              serverRows,
+              host,
+              fence,
+              this.rowsAnnouncer?.quietSince(host)
+            )
+        return [
+          {
+            hostId,
+            rows:
+              rows?.map(
+                relayRowStamper(
+                  environmentId,
+                  devices,
+                  new Set(
+                    [
+                      ...getWorkspaceSessionTabActivityIds(this.options.getWorkspaceSession(hostId))
+                    ].map(worktreeIdentityKey)
+                  ),
+                  undefined
+                )
+              ) ?? null,
+            catalog: this.serverCatalogs?.confirmed(environmentId, fence) ?? null,
+            // The phone lists no rows for a server too large for one reply, so none can arrive.
+            ...(!rows && !tooLarge && { rowsPending: true as const })
+          }
+        ]
+      })
+  }
+
   /** Paired servers' project catalogs for windowless/startup mobileRelay.projectSections reads. */
-  projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]> {
+  projectCatalogs(
+    onCatalogsChanged?: () => void,
+    unconfirmedHosts?: Set<string>
+  ): Promise<PairedServerCatalog[]> {
     const { hosts, hostLabelOverrides, now } = this.options
     this.serverCatalogs ??= new MobileRelayServerProjectCatalogs(hosts, hostLabelOverrides, now)
-    return this.serverCatalogs.read(onCatalogsChanged)
+    return this.serverCatalogs.read(onCatalogsChanged, unconfirmedHosts)
   }
 
   /** Pause windowless paired-server catalog watches while a live desktop window owns project sections. */
@@ -263,6 +366,15 @@ export class MobileRelayHostCatalog {
     )
   }
 
+  private invalidateUnavailableRows(
+    host: DescribedRelayHost | undefined,
+    environmentId: string
+  ): void {
+    if (host?.health !== 'available') {
+      this.options.serverRows.invalidateSearchRows?.(environmentId)
+    }
+  }
+
   /** `by` is the phone connection reading, so the server stays watched for it. */
   async worktrees(
     hostId: string,
@@ -277,6 +389,7 @@ export class MobileRelayHostCatalog {
     const initialListing = await this.options.hosts.list()
     await this.options.serverRows.sync(initialListing)
     const host = describeRelayHost(initialListing, parsed.environmentId)
+    this.invalidateUnavailableRows(host, parsed.environmentId)
     if (!host) {
       return { worktrees: null }
     }
@@ -284,6 +397,7 @@ export class MobileRelayHostCatalog {
     let postListing = initialListing
     if (host.health === 'available') {
       this.rowsAnnouncer?.hold(host, by, !snapshotPoll)
+      this.rowsAnnouncer?.refreshStarted(host.environmentId)
     }
     // Why: a server that announces row changes also answers coarse row deltas (both shipped before it), so
     // its snapshot polls skip the full list. Beside a phone reading exact rows, or while exact rows are
@@ -318,6 +432,7 @@ export class MobileRelayHostCatalog {
     }
     const postHost =
       postListing === initialListing ? host : describeRelayHost(postListing, host.environmentId)
+    this.invalidateUnavailableRows(postHost, host.environmentId)
     const tooLarge = this.options.serverRows.tooLarge?.(host.environmentId, postListing) === true
     const cached = tooLarge ? null : heldRows()
     const statusEntry = statusByEnvironmentId.get(host.environmentId)
@@ -328,7 +443,20 @@ export class MobileRelayHostCatalog {
       (statusEntry?.status != null || statusEntry?.snapshot?.verification === 'blocked')
         ? statusEntry.checkedAt
         : null
-    return finalizeRelayedWorktreesResult(this.options, {
+    // A close, disconnect, change or newer read during the metadata wait undoes the confirmation.
+    const confirmed = (): boolean =>
+      postHost?.health === 'available' &&
+      newerServerRows(this.options.serverRows, host.environmentId, fence) === cached &&
+      confirmedSearchRows(
+        cached,
+        this.options.serverRows,
+        postHost,
+        fence,
+        this.rowsAnnouncer?.quietSince(postHost),
+        snapshotPoll
+      ) !== null
+    const confirmedBefore = confirmed()
+    const result = await finalizeRelayedWorktreesResult(this.options, {
       environment: current,
       hostId: host.hostId,
       rowsAnnouncer: this.rowsAnnouncer,
@@ -341,5 +469,8 @@ export class MobileRelayHostCatalog {
       coarseActivity: snapshotPoll,
       statusByEnvironmentId
     })
+    return !(confirmedBefore && confirmed()) && result.worktrees !== null
+      ? { ...result, unconfirmedForSearch: true }
+      : result
   }
 }

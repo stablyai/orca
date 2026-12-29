@@ -1,6 +1,6 @@
 import { refreshRelayedWslHosts } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import { followableRelayedWslHostIds } from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import type { AppState } from '../types'
+import type { AppState, AppStoreSet } from '../types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
@@ -111,6 +111,45 @@ export function withHostCatalogIdentity(
   const identity = current && structuralValuesEqualIgnoringUndefined(current, next) ? current : next
   publishedFences.set(identity, fence)
   return identity === current ? catalogs : { ...catalogs, [hostId]: identity }
+}
+
+// Revoke only the pending catalog's authority to clear shared filters.
+// Browsing and icon loading continue to use the last published catalog.
+export function markProjectCatalogPending(
+  set: AppStoreSet,
+  get: CatalogFenceStore,
+  fence: HostCatalogFence,
+  field: 'projectRepoCatalogByHost' | 'projectGroupCatalogByHost'
+): void {
+  if (fence.target.kind !== 'environment') {
+    return
+  }
+  const id = getRuntimeTargetHostId(fence.target)
+  set((s) => {
+    if (!s[field]?.[id] || !isHostCatalogFenceCurrent(get, fence)) {
+      return s
+    }
+    const next = { ...s[field] }
+    delete next[id]
+    return { [field]: next }
+  })
+}
+
+export function withRepoCatalogIdentity(
+  state: Pick<AppState, 'repoCatalogByHost' | 'projectRepoCatalogByHost'>,
+  hostId: ExecutionHostId,
+  fence: HostCatalogFence
+) {
+  const repoCatalogByHost = withHostCatalogIdentity(state.repoCatalogByHost, hostId, fence)
+  return {
+    repoCatalogByHost,
+    ...(fence.target.kind === 'environment' && {
+      projectRepoCatalogByHost: {
+        ...state.projectRepoCatalogByHost,
+        [hostId]: repoCatalogByHost[hostId]
+      }
+    })
+  }
 }
 
 async function listRuntimeEnvironmentsForAllHostLoad(): Promise<{ id: string }[] | null> {

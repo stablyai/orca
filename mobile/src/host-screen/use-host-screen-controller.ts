@@ -156,7 +156,7 @@ export function useHostScreenController({
   }, [listElsewhere, hidden, syncViewSettingsFromDesktop])
   // Opening a desktop's screen reads its too-large servers once more.
   useRetryTooLargeServers(catalog.subscribed ? client : null, hostId, hostCapabilities)
-  useHostRepoMetadata({
+  const repoCatalog = useHostRepoMetadata({
     client,
     hostId,
     state,
@@ -164,7 +164,8 @@ export function useHostScreenController({
     refreshGeneration: catalog.refreshGeneration
   })
   const feed = sidebarFeed?.feed ?? null
-  useHostProjectSections({
+  const projectCatalogReady = useHostProjectSections({
+    repoCatalogReady: repoCatalog.ready,
     client,
     hostId,
     state,
@@ -223,6 +224,8 @@ export function useHostScreenController({
     connected: connState === 'connected',
     hostId,
     feed,
+    projectCatalogReady,
+    repoCatalog,
     displayWorktrees,
     hostContextOf,
     hostPlatform,

@@ -34,6 +34,14 @@ export type MobileProjectSectionCatalog = {
   projectOrderBy: ProjectOrderBy
   /** Every host's project groups, which the phone nests projects and folder workspaces under; older desktops omit it. */
   projectGroups?: ProjectGroup[]
+  /** Last closed window's catalog, retained until the paired servers answer. */
+  retainedWindowSnapshot?: boolean
+  /** Paired servers whose cached project rows are available only for browsing. */
+  unconfirmedHosts?: string[]
+  /** A live window may still display the previous names while a server's group list is unavailable. */
+  unconfirmedGroupHosts?: string[]
+  /** Pairings whose retained repo registrations may still point to an old group. */
+  unconfirmedMembershipHosts?: string[]
 }
 
 /** Null until a desktop window has published its sidebar catalog. */

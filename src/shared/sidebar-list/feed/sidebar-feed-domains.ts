@@ -41,7 +41,7 @@ export type SidebarFeedDomains = {
   creations: ReadonlyMap<string, WorkspaceCreation>
   pairedServerHosts: ReadonlyMap<
     string,
-    { freshness: 'live' | 'unverifiable'; host: PairedServerHostFacts | null }
+    { freshness: 'live' | 'unverifiable'; host: PairedServerHostFacts | null; catalogStale?: true }
   >
   pairedServerRows: ReadonlyMap<string, PairedServerWorkspaceRow>
   /** Icon ids by `hostId|repoId` (repoIconFeedKey) for this host's repos; a paired server's have none. */
@@ -95,7 +95,8 @@ const entityParsers = {
   pairedServerHosts: entityParser(
     PairedServerRowsSnapshotSchema.shape.servers.element.pick({
       freshness: true,
-      host: true
+      host: true,
+      catalogStale: true
     })
   ),
   pairedServerRows: entityParser(

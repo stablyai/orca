@@ -19,7 +19,8 @@ import {
 import {
   claimHostCatalogFence,
   isHostCatalogFenceCurrent,
-  withHostCatalogIdentity
+  markProjectCatalogPending,
+  withRepoCatalogIdentity
 } from '../host-catalog/host-catalog-fence'
 import {
   fetchRepoCatalogForTarget,
@@ -99,6 +100,7 @@ export function createRepoCatalogActions(
       // Why: overlapping repos:changed fetches can resolve out of order; a stale one must not overwrite a newer result and resurrect deleted projects (#7020).
       set((s) => ({ reposFetchGeneration: s.reposFetchGeneration + 1 }))
       const fence = claimHostCatalogFence(get, 'repos', target)
+      markProjectCatalogPending(set, get, fence, 'projectRepoCatalogByHost')
       try {
         const catalog = await fetchRepoCatalogForTarget(
           target,
@@ -137,14 +139,9 @@ export function createRepoCatalogActions(
           finalizedHostRepos = prunedRepos.filter(
             (repo) => getRepoExecutionHostId(repo) === result.hostId
           )
-          const repoCatalogByHost = withHostCatalogIdentity(
-            s.repoCatalogByHost,
-            catalog.hostId,
-            fence
-          )
           return {
             repos: prunedRepos,
-            ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
+            ...withRepoCatalogIdentity(s, catalog.hostId, fence),
             pendingSshRepoReadoptions: reconciliation.pendingReadoptions,
             ...reconcileFetchedCatalogWorktreeState(
               s,

@@ -66,6 +66,13 @@ export class SidebarInputsFeed {
     return true
   }
 
+  isCurrent({
+    generation,
+    revision
+  }: Pick<SidebarInputsChangedEvent, 'generation' | 'revision'>): boolean {
+    return this.generation === generation && this.session?.isCurrent(revision) === true
+  }
+
   release(subscriberId: string): void {
     if (this.subscribers.delete(subscriberId) && this.subscribers.size === 0 && this.session) {
       this.lastRevision = this.session.dispose()
@@ -107,6 +114,12 @@ class FeedSession {
     this.detaches = domains.map((domain) =>
       domain.watch((change) => this.invalidate(domain.name, change?.urgent === true))
     )
+  }
+
+  isCurrent(revision: number): boolean {
+    // A producer may already have invalidated the current revision while
+    // we are still coalescing changes or preparing the next publication.
+    return !this.disposed && this.revision === revision && this.dirty.size === 0
   }
 
   /** Returns the last revision, which the next session continues from. */

@@ -70,6 +70,7 @@ export type CachedServerCatalog = {
   catalog: PairedServerCatalog | null
   attemptedAt: number
   succeeded: boolean
+  searchState?: 'confirmed' | 'stale'
   dirtyVersion: number
   /** Watch handle that was already ready when this fetch started; null keeps TTL active. */
   coveredByWatch: ReadyWatchHandle | null
@@ -102,8 +103,12 @@ export class PairedServerCatalogCache {
     return this.dirtyVersions.get(environmentId) ?? 0
   }
 
-  bumpDirty(environmentId: string): void {
-    this.dirtyVersions.set(environmentId, this.dirtyVersionOf(environmentId) + 1)
+  /** True only on the first invalidation of a catalog used to offer Show. */
+  bumpDirty(environmentId: string): boolean {
+    const previous = this.dirtyVersionOf(environmentId)
+    this.dirtyVersions.set(environmentId, previous + 1)
+    const cached = this.entries.get(environmentId)
+    return cached?.searchState === 'confirmed' && cached.dirtyVersion === previous
   }
 
   needsFetch(
@@ -160,7 +165,13 @@ export class PairedServerCatalogCache {
       coveredByWatch: fetched !== null ? startedWatch : null,
       seq: fetched !== null ? seq : (sameFence?.seq ?? 0)
     })
-    return changed
+    // A phone may have the same rows but a different answer about whether Show can use them.
+    return (
+      changed ||
+      (!!previous &&
+        (sameFence?.succeeded !== (fetched !== null) ||
+          (sameFence?.searchState === 'stale' && fetched !== null)))
+    )
   }
 
   collect(
@@ -170,7 +181,10 @@ export class PairedServerCatalogCache {
     return described.flatMap((host) => {
       const fence = relayHostFence(host.identity)
       const cached = this.get(host.environmentId, fence)
-      return fences.get(host.environmentId) === fence && cached?.catalog ? [cached.catalog] : []
+      if (fences.get(host.environmentId) !== fence || !cached?.catalog) {
+        return []
+      }
+      return [cached.catalog]
     })
   }
 

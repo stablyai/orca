@@ -20,7 +20,8 @@ import {
   claimHostCatalogFence,
   isHostCatalogFenceCurrent,
   loadRuntimeHostCatalogs,
-  withHostCatalogIdentity,
+  markProjectCatalogPending,
+  withRepoCatalogIdentity,
   type HostCatalogFence
 } from '../host-catalog/host-catalog-fence'
 import {
@@ -93,14 +94,9 @@ export function createAllHostRepoCatalogActions(
           hostRepos = finalizedRepos.filter(
             (repo) => getRepoExecutionHostId(repo) === result.hostId
           )
-          const repoCatalogByHost = withHostCatalogIdentity(
-            s.repoCatalogByHost,
-            catalog.hostId,
-            fence
-          )
           return {
             repos: finalizedRepos,
-            ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
+            ...withRepoCatalogIdentity(s, catalog.hostId, fence),
             pendingSshRepoReadoptions: reconciliation.pendingReadoptions,
             ...reconcileFetchedCatalogWorktreeState(
               s,
@@ -202,6 +198,7 @@ export function createAllHostRepoCatalogActions(
         get,
         'repos',
         async (target, fence) => {
+          markProjectCatalogPending(set, get, fence, 'projectRepoCatalogByHost')
           const settleCatalog = startRuntimeRepoCatalogFetch(get, target.environmentId)
           try {
             const [catalogResult, visibilitySnapshot] = await Promise.all([

@@ -40,6 +40,7 @@ export function pairedServerRowsSnapshot(
       return {
         hostId,
         freshness: entry.inContact && entry.confirmed ? 'live' : 'unverifiable',
+        ...((entry.catalogStale || !entry.catalog) && { catalogStale: true as const }),
         host: shown.get(entry.environmentId) ?? null,
         rows: (entry.fetched?.rows ?? entry.priorRows ?? []).flatMap(
           (row) => normalizePairedServerRow(hostId, row) ?? []
