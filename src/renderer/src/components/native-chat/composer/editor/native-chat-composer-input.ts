@@ -1,3 +1,4 @@
+import { isNativeChatPromptTarget } from '@/lib/text-input/focus/editable-target'
 import type { LinkedPromptSource } from '@/lib/workspace/creation/linked-prompt-source'
 import type { AttachmentPoint } from './native-chat-prompt-text-position'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
@@ -99,6 +100,13 @@ export type NativeChatPromptEditorProps = Omit<
   onUnlinkSource?: () => void
   onChange: (input: NativeChatComposerInput) => void
   onSelect: (input: NativeChatComposerInput) => void
+}
+
+// Portal buttons own their keys except Escape, which still cancels a reply.
+export function isPromptKey({ target, key }: React.KeyboardEvent): boolean {
+  return (
+    isNativeChatPromptTarget(target) && (!(target instanceof HTMLButtonElement) || key === 'Escape')
+  )
 }
 
 export function insertNativeChatPastedText(

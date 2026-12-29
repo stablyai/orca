@@ -43,6 +43,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'main_window_launch_failed',
   'open_performance_summary',
   'daemon_adopted',
+  'mac_daemon_start',
   'daemon_async_io_health',
   'daemon_audit_eligibility',
   'daemon_pty_cwd_denied',

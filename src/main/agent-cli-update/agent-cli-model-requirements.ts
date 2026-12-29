@@ -51,6 +51,8 @@ export type PublishedModel = z.infer<typeof modelSchema> & { version: number[] }
 export type AgentCliModelRequirementList = {
   models: PublishedModel[]
   newestFirst: PublishedModel[]
+  /** The highest version any listed model needs. */
+  needs: Record<'claude' | 'codex', string>
   signature: string
   /** Always `toISOString()`'s form, so text order is time order; empty without such a date. */
   updatedAt: string
@@ -73,8 +75,13 @@ function parseList(value: unknown): AgentCliModelRequirementList {
   if (models.length === 0) {
     throw new Error('model list has no usable row')
   }
+  const highest = (agent: string) =>
+    models
+      .map((row) => (row.agent === agent && row.runsFrom) || '0.0.0')
+      .reduce((a, b) => (compareAppVersions(a, b) < 0 ? b : a))
   return {
     models,
+    needs: { claude: highest('claude'), codex: highest('codex') },
     newestFirst: models.toSorted((a, b) => compareVersions(b.version, a.version)),
     signature: JSON.stringify(models, (key, value) => (key === 'version' ? undefined : value)),
     updatedAt
@@ -101,6 +108,11 @@ async function fetchList(): Promise<AgentCliModelRequirementList> {
 
 const readPublishedList = createAgentCliCachedLookup('model list', fetchList)
 
+let reading: Promise<unknown> = Promise.resolve()
+
+/** The list once a background read under way has ended; starts none. */
+export const settledModelRequirements = () => reading.then(knownModelRequirements)
+
 /** The list as last read, without asking for it. */
 export const knownModelRequirements = (): AgentCliModelRequirementList =>
   readPublishedList.last() ?? BUNDLED_LIST
@@ -115,7 +127,7 @@ export function refreshModelRequirementsInBackground(): void {
     return
   }
   asked = now
-  void readPublishedList({ onDemandTtlMs: BACKGROUND_TTL_MS })
+  reading = readPublishedList({ onDemandTtlMs: BACKGROUND_TTL_MS })
 }
 
 /** The published list, else the one this build shipped with. */

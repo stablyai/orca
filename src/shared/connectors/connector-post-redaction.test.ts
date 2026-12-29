@@ -28,6 +28,10 @@ describe('redactPostText', () => {
 
   it.each([
     [['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_'), '[GitHub token removed]'],
+    [['glpat', 'a1B2c3D4e5F6g7H8i9J0'].join('-'), GONE],
+    [['glpat', 'AbCdEfGhIjKlMnOpQrSt'].join('-'), GONE],
+    [['glpat', 'a1B2c3D4e5F6g7H8i9J-'].join('-'), GONE],
+    [['glpat', 'a1B2c3D4e5F6g7H8i9J_'].join('-'), GONE],
     [['xoxb', '123456789012', 'aBcDeFgHiJkLmNoP'].join('-'), '[Slack token removed]'],
     [['xoxe', '1', '123456789012', 'aBcDeFgHiJkLmNoP'].join('-'), '[Slack token removed]'],
     [['xoxe.xoxb', '1', '123456789012', 'aBcDeFgHiJkLmNoP'].join('-'), '[Slack token removed]'],
@@ -89,6 +93,8 @@ describe('redactPostText', () => {
     'A JWT starts with eyJ and reads eyJhbGciOi.payload.sig.',
     'See www.long-subdomain-name.example-company-site.co.uk/eyJ',
     'risk-assessment-for-the-new-deployment-pipeline-2',
+    'glpat-your-example-token-here',
+    'glpat-dev-123',
     `The file starts with ${['-----BEGIN', 'PRIVATE KEY-----'].join(' ')} and the rest follows.`
   ])('leaves %j as written', (text) => {
     expect(redactPostText(text)).toBe(text)

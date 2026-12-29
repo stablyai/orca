@@ -174,7 +174,7 @@ export function installMainWindowAgentStatusListeners(
       if (!providerSessionOnly && worktreeId) {
         const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)
         if (
-          state.core.runtime?.windowOwnership.hasNonMainOwners() &&
+          state.core.runtime?.parts.window.windowOwnership.hasNonMainOwners() &&
           ownerOfTab(ws, tabId) !== MAIN_WINDOW_KEY
         ) {
           windowTitleStatus.notifyWindowTitleAgentStatusEvent(

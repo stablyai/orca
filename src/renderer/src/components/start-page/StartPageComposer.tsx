@@ -1,5 +1,5 @@
-import { useId, useMemo } from 'react'
-import { flushSync } from 'react-dom'
+import { createRef, useId, useMemo, useState } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { ArrowUp, LoaderCircle } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,6 +21,7 @@ import {
 } from '../new-workspace/composer/composer-property-row-classes'
 import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPicker'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import type {
   NativeChatComposerDraft,
@@ -36,6 +37,7 @@ import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import { ContactPicture, useStartPageContactChoices } from './start-page-contact-choices'
 import { StartPageNotices } from './StartPageNotices'
+import { MovableElementSlot, useMovableElement } from './MovableElementSlot'
 import { StartPageAddButton } from './StartPageAddButton'
 import { useStartPageSourceMenu } from './use-start-page-source-menu'
 import './start-page.css'
@@ -203,7 +205,10 @@ export function StartPageComposer({
       void create()
     }
   })
-  const agentPicker = (
+  const [stepEffortRef] = useState(() => createRef<StepEffort>())
+  const pickerElement = useMovableElement()
+  const agentPicker = <MovableElementSlot element={pickerElement} />
+  const agentPickerContent = createPortal(
     <div
       // As a block the picker's inline button would hang on a text baseline.
       className="flex min-w-0 items-center text-chat-foreground-faint [&>div]:flex [&>div]:min-w-0"
@@ -211,15 +216,17 @@ export function StartPageComposer({
     >
       <ComposerAgentPicker
         {...props}
-        onCreate={submit}
         onPicked={focusOpenStartPage}
         inline="chip"
+        disabled={uploading}
         modelPill={modelPill}
+        stepEffortRef={stepEffortRef}
         onQuickAgentChange={pickAgent}
         contacts={contactChoices}
         contact={picture}
       />
-    </div>
+    </div>,
+    pickerElement
   )
   const canFindSources =
     source !== null && smartNameSelection === null && !props.selectedRepoRequiresConnection
@@ -263,7 +270,8 @@ export function StartPageComposer({
       <h1
         className={cn(
           'pb-7 text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
-          // A one-line menu would cut the headline in half.
+          // A one-line menu or the dictation pill would cut the headline in half.
+          '[[data-dictation-open]_&]:opacity-0',
           source?.menu && 'opacity-0'
         )}
       >
@@ -277,6 +285,7 @@ export function StartPageComposer({
         onKeyDownCapture={sources.onKeyDownCapture}
         className="@container rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs"
       >
+        {agentPickerContent}
         {showsName ? (
           <div
             ref={nameRow}
@@ -314,6 +323,7 @@ export function StartPageComposer({
             holdsFiles: task.holdsFiles,
             handle: task.box,
             agentPicker,
+            stepEffortRef,
             attach: sources.attach,
             findsSources: canFindSources,
             linkedSource: source?.inTask ?? null,
