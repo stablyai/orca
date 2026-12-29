@@ -13,7 +13,12 @@ export class ChatMoveWriter {
 
   constructor(source: { path: string; sessionId: string; installationId: string }) {
     this.fd = openSync(source.path, 'wx', 0o600)
-    this.line({ version: 1, sessionId: source.sessionId, installationId: source.installationId })
+    try {
+      this.line({ version: 1, sessionId: source.sessionId, installationId: source.installationId })
+    } catch (error) {
+      this.close()
+      throw error
+    }
   }
 
   write(step: JournalForkPreparationResult): JournalForkPreparationResult {
