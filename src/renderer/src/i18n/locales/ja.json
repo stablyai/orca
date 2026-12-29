@@ -24528,9 +24528,9 @@
         "hostOff": "{{host}} ではまだ Agent を切り替えられません",
         "serverOff": "このサーバーではまだ Agent を切り替えられません",
         "hostUnreachable": "{{host}} に接続できないため、現在は Agent を切り替えられません",
-        "clearUnconfirmed": "保留中のエージェント切り替えがクリアされたことを Orca が確認できませんでした。チャットを確認してください。",
-        "clearFailed": "保留中のエージェント切り替えをクリアできませんでした。",
-        "saveFailed": "エージェントの切り替えを保存できませんでした。もう一度お試しください。"
+        "clearUnconfirmed": "保留中の Agent 切り替えがクリアされたことを Orca が確認できませんでした。チャットを確認してください。",
+        "clearFailed": "保留中の Agent 切り替えをクリアできませんでした。",
+        "saveFailed": "Agent の切り替えを保存できませんでした。もう一度お試しください。"
       },
       "attachment": {
         "preview": "添付ファイルをプレビュー"
