@@ -96,6 +96,38 @@ it('matches $ before CRLF after a non-CR escape and still accepts every CR escap
   }
 })
 
+it('resumes multiline detection after repeated comment openers in a long # comment', () => {
+  const query = `(?x)# ${'(?#'.repeat(20_000)}[^[a]\nq\\nq]`
+  expect(buildRgArgs(query, '.', { useRegex: true })).toContain('--multiline')
+})
+
+it.each(['\n', '\r\n'])('ignores brackets in extended-mode comments before %j', async (eol) => {
+  writeFileSync(join(root, 'comment.txt'), `q${eol}q]`)
+  expect(await matchesByFile('(?x)# [^[a]\nq\\nq]', 'comment.txt')).toEqual([
+    ['comment.txt', [[1, 1, 1]]]
+  ])
+})
+
+it('treats # literally after leaving an extended-mode group', async () => {
+  writeFileSync(join(root, 'scope.txt'), 'q#\r\nq]')
+  expect(await matchesByFile('(?x:# [^[a]\nq)#\\nq]', 'scope.txt')).toEqual([
+    ['scope.txt', [[1, 1, 2]]]
+  ])
+})
+
+it.each(['\n', '\r\n'])('uses PCRE2 class boundaries before %j with a lookahead', async (eol) => {
+  writeFileSync(join(root, 'lookahead.txt'), `[${eol}q]`)
+  expect(await matchesByFile('(?=\\[)[[a]\\nq]', 'lookahead.txt')).toEqual([
+    ['lookahead.txt', [[1, 1, 1]]]
+  ])
+})
+
+it('keeps a nested class intact in the default engine', async () => {
+  // Rewriting \n inside the class would add ? as a literal member.
+  writeFileSync(join(root, 'nested.txt'), 'a?q\r\nabq\r\n')
+  expect(await matchesByFile('a[[b]\\n]q', 'nested.txt')).toEqual([['nested.txt', [[2, 1, 3]]]])
+})
+
 it('matches across line breaks and places each match on its own line', async () => {
   // rg reports adjacent matching lines as one record, with offsets from the first of them.
   writeFileSync(join(root, 'unix.txt'), 'a = 1;\nb = 2;\na = 1;\nb = 2;\n')
