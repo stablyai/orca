@@ -201,7 +201,8 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
   ].filter((entry): entry is string => entry !== null)
   return `${[
     `# ${name}`,
-    oneLine(seed.purpose),
+    // New bot's identity box takes several lines, so its lists and paragraphs stay as typed.
+    seed.purpose.trim().replace(/\r\n?/g, '\n'),
     ...(how.length ? [`## How I work\n\n${how.join('\n')}`] : []),
     `## Never\n\n${READ_ONLY_START}`
   ].join('\n\n')}\n`
@@ -212,7 +213,8 @@ const PROPOSAL_SOUL = new RegExp(
   `^# .+${NL}${NL}.+${NL}${NL}(?:## How I work${NL}${NL}(?:- (?:Watches|Does|Reports|Automations to set up once my owner agrees): .+${NL}|- Started from the .+ template\\.${NL})+${NL})?## Never${NL}${NL}${escapeRegex(READ_ONLY_START)}$`
 )
 
-/** SOUL.md still in the shape proposalSoul wrote: no section or line added, moved or dropped since. */
+/** SOUL.md still in the shape proposalSoul wrote: no section or line added, moved or dropped since.
+ *  A purpose of several lines never counts: a line added to it later would look the same. */
 export function isProposalSoul(soul: string): boolean {
   return PROPOSAL_SOUL.test(soul.trim())
 }
