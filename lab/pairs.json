@@ -1,29 +1,28 @@
 {
- "name": "drop",
- "forced": false,
+ "appRun": 52463740992,
+ "serverRun": 52463740957,
  "modes": [
   "node-ab",
   "bun-ab",
   "bun-daemon-ab"
  ],
  "parts": [
-  5,
-  6,
-  7,
-  8
+  1,
+  2
  ],
- "atOnce": 7,
- "floods": 120,
- "appRun": 52423472756,
- "serverRun": 52423472751,
+ "atOnce": 6,
+ "size": "trial",
+ "name": "drop",
+ "forced": false,
+ "floods": 60,
  "arms": {
   "old": {
    "app": "main",
    "server": "main"
   },
   "new": {
-   "app": "main",
-   "server": "fix"
+   "app": "both",
+   "server": "both"
   }
  },
  "orders": [
