@@ -66,9 +66,13 @@ export function opensHere({ workspaceKey, hostId }: WindowWorkspaceRef): boolean
   return ownerWindowKeyOfWorkspace(workspaceKey, hostId) === currentWindowKey()
 }
 
-export function isWorkspaceShown({ workspaceKey }: WindowWorkspaceRef): boolean {
-  const { activeWorktreeId, activeView } = useAppStore.getState()
-  return activeWorktreeId === workspaceKey && activeView === 'terminal'
+export function isWorkspaceShown({ workspaceKey, hostId }: WindowWorkspaceRef): boolean {
+  const { activeWorktreeId, activeWorkspaceExecutionHostId, activeView } = useAppStore.getState()
+  return (
+    activeWorktreeId === workspaceKey &&
+    (activeWorkspaceExecutionHostId ?? hostId) === hostId &&
+    activeView === 'terminal'
+  )
 }
 
 export function stopHolding(): void {

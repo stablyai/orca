@@ -12,6 +12,7 @@ import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/work
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { isTabUnplacedByServerFrames } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
+import { chatPaneAddressTabId } from '#shared/agent-session/view/chat-pane-address'
 import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
 import type { TabWorkspaceSpot } from '#shared/window-ownership/window-ownership-contracts'
 import { WHOLE_TAB_KINDS } from '#shared/workspace-layout/commands/workspace-layout-whole-tab-move'
@@ -121,7 +122,7 @@ export async function moveTabToWorkspace(
   }
   if (inOtherWindow && tab.contentType !== 'editor') {
     noteTabSentToOtherWindow(
-      tab.contentType === 'terminal' ? tab.entityId : tab.id,
+      tab.contentType === 'agent-session' ? chatPaneAddressTabId(tab.entityId) : tab.entityId,
       spot.workspaceKey
     )
   }
