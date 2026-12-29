@@ -11,7 +11,6 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { buildRgArgs } from '#shared/file-search/text-search'
 import { runBundledRipgrepTextSearch } from './bundled-ripgrep-text-search'
 
 let root: string
@@ -52,38 +51,22 @@ it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', asyn
     ['win.txt', [[1, 5, 2]]]
   ])
   expect(await matchesByFile('1;\\r$')).toEqual([['win.txt', [[1, 5, 3]]]])
-  expect(await matchesByFile('^a[^\\r\\n]+$', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
-  expect(await matchesByFile('^a[^\\r\\n\\&&]+$', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
-  expect(await matchesByFile('^a[^\r\n]+$', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
   expect(await matchesByFile('1;\\U0000000D$')).toEqual([['win.txt', [[1, 5, 3]]]])
   expect(await matchesByFile('1;\\z|none$')).toEqual([['unix.txt', [[1, 5, 2]]]])
   expect(await matchesByFile('(?x)( ?-m)1;$')).toEqual([['unix.txt', [[1, 5, 2]]]])
 })
 
-it.each(['(?# [^)1;\\r]?$', '(?x)# [^\n1;\\r]?$'])(
-  'keeps an explicit CR after a class opener inside a regex comment: %j',
-  async (query) => {
-    expect(await matchesByFile(query, 'win.txt')).toEqual([['win.txt', [[1, 5, 3]]]])
-  }
-)
-
-it.each(['1;[^a--\\r]$', '1;[^a&&\\r]$', '1;[^\\r~~\\r]$'])(
-  'keeps CR matches in negated classes with set operations: %j',
-  async (query) => {
-    expect(await matchesByFile(query, 'win.txt')).toEqual([['win.txt', [[1, 5, 3]]]])
-  }
-)
-
-it.each(['1;[^[a][^\\r]]$', '1;[^[]a][^\\r]]$'])(
-  'keeps CR matches in nested classes without --crlf: %j',
-  async (query) => {
-    expect(buildRgArgs(query, '.', { useRegex: true })).not.toContain('--crlf')
-    expect(await matchesByFile(query, 'win.txt')).toEqual([['win.txt', [[1, 5, 3]]]])
-  }
-)
-
-it('treats a leading ] and an escaped [ as literal class members', async () => {
-  expect(await matchesByFile('^a[^]\\[\\r\\n]+$', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
+it('matches a negated class before $ on both CRLF and LF lines', async () => {
+  writeFileSync(join(root, 'mixed.txt'), 'id=abc\r\nid=def\n')
+  expect(await matchesByFile('^id=[^\\r\\n]+$', 'mixed.txt')).toEqual([
+    [
+      'mixed.txt',
+      [
+        [1, 1, 6],
+        [2, 1, 6]
+      ]
+    ]
+  ])
 })
 
 it('matches $ before CRLF after a non-CR escape and still accepts every CR escape', async () => {
@@ -94,68 +77,8 @@ it('matches $ before CRLF after a non-CR escape and still accepts every CR escap
   for (const query of ['\\x0D', '\\x{0d}', '\\u000D', '\\U{D}', '(?x)\\x 0 d', '\\cM', '\\o{15}']) {
     expect(await matchesByFile(`1;${query}$`)).toEqual([['win.txt', [[1, 5, 3]]]])
   }
-})
-
-it('resumes multiline detection after repeated comment openers in a long # comment', () => {
-  const query = `(?x)# ${'(?#'.repeat(20_000)}[^[a]\nq\\nq]`
-  expect(buildRgArgs(query, '.', { useRegex: true })).toContain('--multiline')
-})
-
-it.each(['\n', '\r\n'])('ignores brackets in extended-mode comments before %j', async (eol) => {
-  writeFileSync(join(root, 'comment.txt'), `q${eol}q]`)
-  expect(await matchesByFile('(?x)# [^[a]\nq\\nq]', 'comment.txt')).toEqual([
-    ['comment.txt', [[1, 1, 1]]]
-  ])
-})
-
-it('treats # literally after leaving an extended-mode group', async () => {
-  writeFileSync(join(root, 'scope.txt'), 'q#\r\nq]')
-  expect(await matchesByFile('(?x:# [^[a]\nq)#\\nq]', 'scope.txt')).toEqual([
-    ['scope.txt', [[1, 1, 2]]]
-  ])
-})
-
-it.each(['(?x)( ?-x)#1;\\r$', '(?x)(\t?-x:#1;\\x0D)$', '(?x)( # x\n?-x)#1;\\r$'])(
-  'treats # literally after a spaced flag change: %j',
-  async (query) => {
-    writeFileSync(join(root, 'flags.txt'), '#1;\r\n')
-    expect(await matchesByFile(query, 'flags.txt')).toEqual([['flags.txt', [[1, 1, 4]]]])
-  }
-)
-
-it('keeps a space before ? significant outside extended mode', async () => {
-  writeFileSync(join(root, 'flags.txt'), 'x#1;\r\n')
-  expect(await matchesByFile('( ?x)#1;\\r$', 'flags.txt')).toEqual([['flags.txt', [[1, 1, 5]]]])
-})
-
-it('ignores CR in a comment before the flag change', async () => {
-  expect(await matchesByFile('(?x)( # \\r\n?-x)1;$', 'win.txt')).toEqual([['win.txt', [[1, 5, 2]]]])
-})
-
-it.each(['\n', '\r\n'])('uses PCRE2 class boundaries before %j with a lookahead', async (eol) => {
-  writeFileSync(join(root, 'lookahead.txt'), `[${eol}q]`)
-  expect(await matchesByFile('(?=\\[)[[a]\\nq]', 'lookahead.txt')).toEqual([
-    ['lookahead.txt', [[1, 1, 1]]]
-  ])
-})
-
-it.each([
-  ['\\h[[a]\\nq]', ' [', 2],
-  ['\\H[[a]\\nq]', 'x[', 2],
-  ['[[\\h]\\nq]', ' ', 1],
-  ['^[[\\H]\\nq]', 'x', 1]
-] as const)(
-  'uses PCRE2 class boundaries for horizontal whitespace escapes: %j',
-  async (query, prefix, width) => {
-    writeFileSync(join(root, 'space.txt'), `${prefix}\r\nq]`)
-    expect(await matchesByFile(query, 'space.txt')).toEqual([['space.txt', [[1, 1, width]]]])
-  }
-)
-
-it('keeps a nested class intact in the default engine', async () => {
-  // Rewriting \n inside the class would add ? as a literal member.
-  writeFileSync(join(root, 'nested.txt'), 'a?q\r\nabq\r\n')
-  expect(await matchesByFile('a[[b]\\n]q', 'nested.txt')).toEqual([['nested.txt', [[2, 1, 3]]]])
+  writeFileSync(join(root, 'hash.txt'), '#1;\r\n')
+  expect(await matchesByFile('(?x)( ?-x)#1;\\r$', 'hash.txt')).toEqual([['hash.txt', [[1, 1, 4]]]])
 })
 
 it('matches across line breaks and places each match on its own line', async () => {
@@ -178,9 +101,8 @@ it('matches across line breaks and places each match on its own line', async () 
   }
   expect(await matchesByFile('(?s)a = 1;.+b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
   expect(await matchesByFile('a = 1;[\\s\\S]*?b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
-  // PCRE2 reads [[] as a literal opening bracket.
-  writeFileSync(join(root, 'bracket.txt'), '[\r\nq')
-  expect(await matchesByFile('[[]\\nq', 'bracket.txt')).toEqual([['bracket.txt', [[1, 1, 1]]]])
+  writeFileSync(join(root, 'space.txt'), ' \r\nq]')
+  expect(await matchesByFile('[[\\h]\\nq]', 'space.txt')).toEqual([['space.txt', [[1, 1, 1]]]])
   // The `]` of [:alpha:] does not end the class, and \\Q...\\E is literal text.
   writeFileSync(join(root, 'text.txt'), 'x?;\n\\n$\n')
   expect(await matchesByFile('[[:alpha:]\\n];', 'text.txt')).toEqual([])

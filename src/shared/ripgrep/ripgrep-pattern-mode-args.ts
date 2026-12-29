@@ -4,6 +4,19 @@
 const CRLF_INCOMPATIBLE_REGEX =
   /\r|\(\s*\?[\w\s]*-[\w\s]*m|(?<!\\)(?:\\\\)*\\(?:[rz]|c\s*m|0*15(?!\d)|o\s*\{[\s0]*15\s*\}|(?:[xu]\s*\{|N\s*\{\s*U\+)[\s0]*d\s*\}|(?:x\s*0|u(?:\s*0){3}|u(?:\s*0){7})\s*d)/i
 
+// Comments, (?x), \Q, set operations and nested brackets can change what a class holds.
+const UNCERTAIN_CLASS_SYNTAX = /\(\s*\?(?:#|[\w^\s-]*x)|\\Q|--|&&|~~/
+const ESCAPE_OR_SIMPLE_CLASS = /\\[^]|\[(?!\^?\])(\^?)(?:\\[^]|[^\\[\]])+\]/g
+
+/** A negated class that names CR never matches one, so it cannot conflict with --crlf. */
+function withoutSimpleNegatedClasses(query: string): string {
+  const uncertain =
+    UNCERTAIN_CLASS_SYNTAX.test(query) || query.replace(ESCAPE_OR_SIMPLE_CLASS, '').includes('[')
+  return uncertain
+    ? query
+    : query.replace(ESCAPE_OR_SIMPLE_CLASS, (token, negated) => (negated ? '[^]' : token))
+}
+
 /** The rg flags and pattern for a query; a query that names a line break also matches CRLF ones. */
 export function ripgrepPatternArgs(
   query: string,
@@ -13,11 +26,12 @@ export function ripgrepPatternArgs(
     return { modeArgs: ['--fixed-strings'], pattern: query }
   }
   const portable = withPortableCodePoints(query)
-  const { multiline, crlfCheck } = analyzeRegex(portable)
+  const multiline = multilineRegex(portable)
   if (multiline !== null) {
     return { modeArgs: ['--engine', 'auto', '--multiline'], pattern: multiline }
   }
-  const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(crlfCheck)
+  const crlf =
+    query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(withoutSimpleNegatedClasses(query))
   // Why: auto picks PCRE2 only when the default engine rejects the regex (look-around, backrefs).
   return { modeArgs: ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])], pattern: portable }
 }
@@ -35,16 +49,16 @@ function withPortableCodePoints(query: string): string {
 
 // Every spelling of LF that rg's engines accept, once \u and \U are spelled \x.
 const LINE_FEED_ESCAPE = /\\(?:n|c[jJ]|012|o\{0*12\}|x0[aA]|x\{0*[aA]\}|N\{U\+0*[aA]\})/y
-const INLINE_FLAGS = /\((?:\p{White_Space}|#[^\n]*\n)*\?\^?[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]/uy
+// (?s) only exists to let . match a line break.
+const DOT_MATCHES_LINE_BREAK = /\(\?[a-zA-Z]*s[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]/y
 const ANY_CHARACTER_CLASS = /\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
 // Backtracking over a whole file can time out, and a greedy class returns the whole file as one record.
-const PCRE2_BACKTRACKING = /\\[1-9gk]|\(\?(?:<?[=!]|P[=>]|[>(&R]|[+-]?\d)/y
-const GREEDY_ANY_CHARACTER_CLASS = new RegExp(
-  String.raw`${ANY_CHARACTER_CLASS.source}\)*(?:[*+]|\{\d+,\})(?!\?)`,
+const TOO_COSTLY_ACROSS_LINES = new RegExp(
+  String.raw`\\[1-9gk]|\(\?(?:<?[=!]|P[=>]|[>(&R]|[+-]?\d)|${ANY_CHARACTER_CLASS.source}\)*(?:[*+]|\{\d+,\})(?!\?)`,
   'y'
 )
 
-// Brackets in PCRE2 quotes are inert. A POSIX class has its own closing bracket.
+// PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
 const QUOTED_TEXT = /\\Q[^]*?(?:\\E|$)/y
 const POSIX_CLASS = /\[:\^?\w+:\]/y
 
@@ -53,70 +67,29 @@ function matchAt(pattern: RegExp, text: string, index: number): string | undefin
   return pattern.exec(text)?.[0]
 }
 
-function analyzeRegex(
-  query: string,
-  allowNesting = true
-): { multiline: string | null; crlfCheck: string } {
-  // Bound failed (?#...) lookups so a run of unmatched openers never rescans the same suffix.
-  const lastParen = query.lastIndexOf(')')
-  const extendedScopes: boolean[] = []
-  let extended = false
-  let needsPCRE2 = false
-  let hasNestedClass = false
+/** `query` rewritten for rg --multiline, or null when it names no line break to match. */
+function multilineRegex(query: string): string | null {
   let pattern = ''
-  let crlfCheck = ''
-  let copyFrom = 0
   let namesLineBreak = false
   let hasAnyCharacterClass = false
   let tooCostlyAcrossLines = false
-  let classDepth = 0
-  let firstMember = 0
+  let classStart = -1
   let negatedClass = false
-  let canMaskClass = false
   let previousToken = ''
   for (let index = 0; index < query.length; index += 1) {
     const ch = query[index]
-    if (classDepth === 0) {
-      const inline = index < lastParen && query.startsWith('(?#', index)
-      if (inline || (extended && ch === '#')) {
-        needsPCRE2 ||= inline
-        const end = query.indexOf(inline ? ')' : '\n', index)
-        const next = end === -1 ? query.length : end + 1
-        pattern += query.slice(index, next)
-        crlfCheck += query.slice(copyFrom, index)
-        copyFrom = next
-        index = next - 1
-        continue
-      }
-    }
     const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
-    // Only extended mode skips whitespace and comments between ( and ? in a flag group.
-    const flags: string | undefined =
-      ch === '(' && classDepth === 0 && (extended || query[index + 1] === '?')
-        ? matchAt(INLINE_FLAGS, query, index)
-        : undefined
     const token =
       lineFeed ??
-      flags ??
-      matchAt(classDepth === 0 ? QUOTED_TEXT : POSIX_CLASS, query, index) ??
+      matchAt(classStart === -1 ? QUOTED_TEXT : POSIX_CLASS, query, index) ??
       (ch === '\\' ? query.slice(index, index + 2) : ch)
     const isLineBreak = lineFeed !== undefined
     const tokenStart = index
     index += token.length - 1
-    // Horizontal whitespace escapes require PCRE2 even inside a character class.
-    needsPCRE2 ||= token === '\\h' || token === '\\H'
-    if (classDepth > 0) {
+    if (classStart !== -1) {
       namesLineBreak ||= isLineBreak && !negatedClass
-      // Set operations can remove CR from the excluded set.
-      if (token === previousToken && '-&~'.includes(token)) {
-        canMaskClass = false
-      }
-      if (token === ']' && index > firstMember) {
-        classDepth -= 1
-        if (canMaskClass) {
-          crlfCheck += `${query.slice(copyFrom, firstMember)}]`
-          copyFrom = index + 1
-        }
+      if (token === ']' && index > classStart) {
+        classStart = -1
       }
       pattern += token
     } else if (isLineBreak) {
@@ -124,58 +97,22 @@ function analyzeRegex(
       // An explicit \r\n already names the CR.
       pattern += previousToken === '\\r' ? '\\n' : '(?:\\r?\\n)'
     } else {
-      // (?x) changes the current scope, while (?x:...) restores the previous mode at its close.
-      if (token === '(' || flags?.endsWith(':')) {
-        extendedScopes.push(extended)
-      } else if (token === ')') {
-        extended = extendedScopes.pop() ?? false
-      }
-      if (flags) {
-        // A skipped comment can itself contain ?, flag letters or a CR escape.
-        const marker = flags.lastIndexOf('?')
-        if (marker > 1) {
-          crlfCheck += query.slice(copyFrom, tokenStart + 1)
-          copyFrom = tokenStart + marker
-        }
-        const [on, off = '']: string[] = flags.slice(marker).split('-')
-        extended = on.includes('x') || (extended && !on.includes('^') && !off.includes('x'))
-        namesLineBreak ||= on.includes('s')
-      }
-      namesLineBreak ||= token === '\\R'
+      // \R already matches CRLF, and only PCRE2 has it.
+      namesLineBreak ||=
+        token === '\\R' ||
+        (token === '(' && matchAt(DOT_MATCHES_LINE_BREAK, query, index) !== undefined)
       hasAnyCharacterClass ||=
         token === '[' && matchAt(ANY_CHARACTER_CLASS, query, index) !== undefined
-      const backtracks = matchAt(PCRE2_BACKTRACKING, query, tokenStart) !== undefined
-      needsPCRE2 ||= backtracks || token === '\\R' || token.startsWith('\\Q')
-      tooCostlyAcrossLines ||=
-        backtracks ||
-        (token === '[' && matchAt(GREEDY_ANY_CHARACTER_CLASS, query, index) !== undefined)
+      tooCostlyAcrossLines ||= matchAt(TOO_COSTLY_ACROSS_LINES, query, tokenStart) !== undefined
+      if (token === '[') {
+        negatedClass = query[index + 1] === '^'
+        // A `]` that comes first is a member, not the end.
+        classStart = index + (negatedClass ? 2 : 1)
+      }
       // --crlf cannot be combined with a pattern that names CR.
       pattern += token === '$' ? '(?:\\r?$)' : token
     }
-    if (token === '[' && (classDepth === 0 || allowNesting)) {
-      const negated = query[index + 1] === '^'
-      if (classDepth === 0) {
-        negatedClass = negated
-      } else {
-        hasNestedClass = true
-      }
-      // A nested class can invert the exclusion. Keep the entire outer class in the CRLF check.
-      canMaskClass = classDepth === 0 && negated
-      classDepth += 1
-      // A leading ] is a literal at any depth.
-      firstMember = index + (negated ? 2 : 1)
-    }
     previousToken = token
   }
-  // If nested brackets don't balance, rg falls back to PCRE2, where [ inside a class is literal.
-  if (classDepth > 0 && allowNesting) {
-    return analyzeRegex(query, false)
-  }
-  let multiline = namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines) ? pattern : null
-  // PCRE2 also treats [ as literal in balanced classes. Only the multiline rewrite needs its
-  // boundaries. Keep the conservative nested-class check when deciding whether to add --crlf.
-  if (hasNestedClass && needsPCRE2) {
-    multiline = analyzeRegex(query, false).multiline
-  }
-  return { multiline, crlfCheck: crlfCheck + query.slice(copyFrom) }
+  return namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines) ? pattern : null
 }
