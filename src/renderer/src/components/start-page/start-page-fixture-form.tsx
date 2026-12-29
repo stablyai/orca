@@ -172,6 +172,7 @@ export function StartPage({
               options={options}
               value={place}
               workspaces={workspaces}
+              readLastUsed={() => workspaces[1] ?? null}
               isGit
               onChange={setPlace}
               onName={noop}
