@@ -1,5 +1,7 @@
 import { isShellProcess } from '../../../../../shared/agent-status/process/shell-process-detection'
 import {
+  isAgentForegroundProcess,
+  isAgentForegroundWrapperProcess,
   recognizeAgentProcess,
   recognizeAgentProcessFromCommandLine
 } from '../../../../../shared/agent-status/process/agent-process-recognition'
@@ -11,6 +13,8 @@ import {
   isClientOnlyUnverifiableInspection,
   type TerminalProcessInspection
 } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+
+export type ExpectedAgentInvocation = { agent: 'codex' }
 
 export type ExpectedCommandInvocation = {
   program: string
@@ -231,13 +235,13 @@ export function commandLineMatchesExpectedInvocation(
 
 export function inspectionShowsSameRunningCommand(
   inspection: TerminalProcessInspection | null,
-  expected: ExpectedCommandInvocation | null
+  expected: ExpectedCommandInvocation | ExpectedAgentInvocation | null
 ): boolean {
   if (
     !inspection ||
     isClientOnlyUnverifiableInspection(inspection) ||
     !expected ||
-    isShellProcess(expected.program)
+    ('program' in expected && isShellProcess(expected.program))
   ) {
     return false
   }
@@ -252,16 +256,20 @@ export function inspectionShowsSameRunningCommand(
     inspection.runningWork === 'running' ||
     inspection.childProcessEvidence === 'children' ||
     (inspection.childProcessEvidence === undefined && inspection.hasChildProcesses)
-  if (
-    !running ||
-    !inspection.foregroundProcess ||
-    isShellProcess(inspection.foregroundProcess) ||
-    !programNamesMatch(inspection.foregroundProcess, expected.program)
-  ) {
+  const { foregroundProcess, foregroundCommandLines: commandLines } = inspection
+  if (!running || !foregroundProcess || isShellProcess(foregroundProcess)) {
     return false
   }
-  const commandLines = inspection.foregroundCommandLines
-  if (!commandLines || commandLines.length === 0) {
+  if ('agent' in expected) {
+    return (
+      isAgentForegroundProcess(foregroundProcess, expected.agent) ||
+      (isAgentForegroundWrapperProcess(foregroundProcess) &&
+        !!commandLines?.some(
+          (line) => recognizeAgentProcessFromCommandLine(line)?.agent === expected.agent
+        ))
+    )
+  }
+  if (!programNamesMatch(foregroundProcess, expected.program) || !commandLines?.length) {
     return false
   }
   return commandLines.some((line) => commandLineMatchesExpectedInvocation(line, expected))

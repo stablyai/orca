@@ -13,6 +13,7 @@ import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  type ExpectedAgentInvocation,
   inspectionShowsSameRunningCommand,
   parseExpectedCommandInvocation
 } from './host-command-invocation-match'
@@ -43,7 +44,7 @@ function hostCommandKey(
 
 async function isCommandTabStillRunning(
   worktreeId: string,
-  command: string,
+  start: TerminalStart,
   entry: { tabId: string; createdAt: number }
 ): Promise<boolean> {
   const store = useAppStore.getState()
@@ -57,7 +58,7 @@ async function isCommandTabStillRunning(
   ) {
     return true
   }
-  const expected = parseExpectedCommandInvocation(command)
+  const expected = typeof start === 'string' ? parseExpectedCommandInvocation(start) : start
   if (!expected) {
     return false
   }
@@ -77,7 +78,7 @@ async function isCommandTabStillRunning(
 }
 
 // A folder without a Git repo runs a bare command literally, bypassing the host's agent settings.
-type TerminalStart = string | { agent: 'codex' }
+type TerminalStart = string | ExpectedAgentInvocation
 
 export type NativeChatHostCommandTerminal = {
   opening: boolean
@@ -120,7 +121,7 @@ export function useNativeChatHostCommandTerminal(input: {
         inFlightCommandKeys.add(key)
         const existing = openCommandTabs.get(key)
         if (existing) {
-          if (await isCommandTabStillRunning(worktreeId, command, existing)) {
+          if (await isCommandTabStillRunning(worktreeId, start, existing)) {
             const store = useAppStore.getState()
             if (store.tabsByWorktree[worktreeId]?.some((t) => t.id === existing.tabId)) {
               store.setActiveTab(existing.tabId)
