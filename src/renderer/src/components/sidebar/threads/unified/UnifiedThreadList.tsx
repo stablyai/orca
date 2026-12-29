@@ -49,6 +49,9 @@ import { finishCustomSnooze } from '../snooze/custom-snooze-request'
 import { CustomSnoozeDialogHost } from '../snooze/CustomSnoozeDialog'
 import { useAdvanceAfterSnooze } from '../snooze/use-advance-after-snooze'
 import { ThreadListMotion } from './ThreadListMotion'
+import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/wsl-bridge-offline'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
 import { ThreadListMoreLine, ThreadListWorkspaceRow } from './UnifiedThreadListLines'
@@ -171,7 +174,8 @@ function Threads({
   const [snoozedScroller, setSnoozedScroller] = useState<HTMLDivElement | null>(null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
   const list = useListedThreads(view.threadGroupBy, view.projectName)
-  const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace } = list
+  const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace, offlinePlaces } =
+    list
   const { rows, build, folded, frontKey, toggleMore } = useThreadListRows(list, view)
   const { listed, sections } = useMemo(() => {
     const { listed, snoozed, done } = splitSectionRows(rows)
@@ -251,6 +255,19 @@ function Threads({
     doneScroller,
     visible && (view.reviews || byReview) ? rows : null
   )
+  /** Offline, with no project heading above that says so. */
+  const marksOffline = (worktree: Worktree, repo: Repo | null | undefined, apart = false) => {
+    const place = offlinePlaces?.of(worktree, repo)
+    return place === 'row' || (place === 'heading' && (apart || !byProject))
+  }
+  const headingOffline = ({ repo, projectGroup }: ThreadListHeader): boolean => {
+    if (!offlinePlaces) {
+      return false
+    }
+    return repo
+      ? offlinePlaces.heading(selectWslBridgeOfflineHeaderRepo(repos, repo, undefined))
+      : !!projectGroup && offlinePlaces.heading({ ...projectGroup, path: projectGroup.parentPath })
+  }
   const renderLine = (row: Exclude<ThreadListRow, ThreadListHeader>): React.ReactNode => {
     switch (row.kind) {
       case 'gap':
@@ -275,6 +292,7 @@ function Threads({
             namesHomeHosts={namesHomeHosts}
             selected={marksCurrent && row.worktree === currentWorkspace}
             revealed={row.key === revealedKey}
+            offline={marksOffline(row.worktree, repoOf(row.worktree))}
             ungrouped={!byProject}
           />
         )
@@ -288,6 +306,11 @@ function Threads({
             actions={rowActions}
             selected={row.key === frontKey && marksCurrent}
             revealed={row.key === revealedKey}
+            offline={marksOffline(
+              row.thread.worktree,
+              row.thread.repo,
+              row.archived || row.snoozed
+            )}
             view={view}
           />
         )
@@ -298,6 +321,7 @@ function Threads({
       <UnifiedThreadGroupHeader
         key={row.key}
         row={row}
+        offline={headingOffline(row)}
         projectGroups={projectGroups}
         projectActions={projectActions}
         groupDialogs={groupDialogs}

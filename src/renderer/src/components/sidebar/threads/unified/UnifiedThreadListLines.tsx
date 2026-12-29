@@ -14,6 +14,7 @@ import { CardHostBadge } from '../../workspace-card/host/CardHostBadge'
 import { TabFace, type TabFaceParts } from './TabFace'
 import { ThreadRowFrame } from './ThreadRowFrame'
 import { WorkspaceRowHoverCard } from './WorkspaceRowHoverCard'
+import { ThreadOfflineMark } from './ThreadWslMarks'
 import type { ThreadListRow } from './unified-thread-rows'
 import { useCardTabActions } from './use-card-tab-actions'
 import { useIsUnnamedThread, useThreadHomeTabs } from './use-thread-home-tabs'
@@ -60,6 +61,7 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
   namesHomeHosts,
   selected,
   revealed,
+  offline,
   ungrouped
 }: {
   worktree: Worktree
@@ -67,6 +69,7 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
   namesHomeHosts: boolean
   selected: boolean
   revealed: boolean
+  offline: boolean
   ungrouped: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -108,6 +111,7 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
               {title}
             </span>
             {mark}
+            {offline ? <ThreadOfflineMark worktree={worktree} repo={repo} /> : null}
             {host ? <CardHostBadge card={{ worktree, repo: undefined }} label={host} /> : null}
           </div>
         </ThreadRowFrame>
