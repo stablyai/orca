@@ -23,7 +23,10 @@ import { readAgentSessionContinuationSourceTitle } from '../../shared/agent-sess
 import { ownRetainedString } from '../../shared/text/own-retained-string'
 import type { StructuredAgentSessionConversationNaming } from './agent-session-wire/host/structured-agent-session-host-types'
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
-import { keepsAutomaticGeneration } from './conversation-naming/structured-chat-automatic-generation'
+import {
+  canGenerateChatName,
+  keepsAutomaticGeneration
+} from './conversation-naming/structured-chat-automatic-generation'
 import { createStructuredChatProviderNamer } from './conversation-naming/structured-chat-provider-name'
 import { sleep } from '#shared/timers/sleep'
 
@@ -80,7 +83,7 @@ function canAutoRefine(deps: StructuredChatNamingDeps, record: AgentSessionRecor
     !deps.isWorkerChat?.(record) &&
     !deps.isBotHomeChat?.(record) &&
     (Boolean(record.providerContextBoundary) || !deps.workerTaskTitle(record)) &&
-    keepsAutomaticGeneration(deps.getSettings(), record)
+    canGenerateChatName(deps.getSettings(), record)
   )
 }
 
