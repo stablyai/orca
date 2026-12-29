@@ -20,6 +20,7 @@ import {
   pollTelegramPairing,
   startTelegramPairing
 } from '../../../../../telegram/telegram-setup-service'
+import { commitTelegramLink } from '../../../../../telegram/telegram-link-record'
 import type { RpcContext } from '../../../core'
 import { BOT_TELEGRAM_METHODS } from './bots-telegram'
 
@@ -241,6 +242,32 @@ describe('bots.telegram.* RPCs', () => {
     await refused.catch(() => undefined)
     expect(before?.botId).toBe('bot-other')
     expect(host.getCredential('777001')).toMatchObject({ botId: 'bot-other', botToken: TOKEN })
+  })
+
+  it('ends on the credential there was when two overlapping reconnects both can’t be saved', async () => {
+    const input = { botId: 'bot-other', token: TOKEN, botUsername: 'scout_a8f29c10fe_bot' }
+    const updateBot = async () => {}
+    await finishTelegramConnect({ host, updateBot, input, apiBaseUrl: fake.baseUrl })
+    const original = host.getCredential('777001')!
+    const saving = Promise.withResolvers<void>()
+    const denied = Promise.withResolvers<never>()
+    const reconnect = (botId: string) =>
+      commitTelegramLink(
+        host,
+        () => {
+          saving.resolve()
+          return denied.promise
+        },
+        { ...original, botId },
+        undefined
+      )
+    const first = reconnect('bot-first')
+    await saving.promise
+    const both = Promise.allSettled([first, reconnect('bot-second')])
+    denied.reject(new Error('denied'))
+    expect((await both).map(({ status }) => status)).toEqual(['rejected', 'rejected'])
+    expect(host.getCredential('777001')).toEqual(original)
+    expect((await credStore.listBots()).map(({ botId }) => botId)).toEqual(['bot-other'])
   })
 
   it('keeps the burned pairing token in memory on transient getMe failure and purges orphan credentials on start', async () => {
