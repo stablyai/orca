@@ -217,6 +217,8 @@ const COPY: Record<
     ),
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  mailSenderNotConfirmed: () =>
+    translate('automations.runFailures.mailSenderNotConfirmed', EN.mailSenderNotConfirmed),
   sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),
   precheckDidNotExit: (params) =>
     withParam(params, 'seconds', (seconds) =>

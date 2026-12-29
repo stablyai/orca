@@ -44,6 +44,7 @@ export function createDaemonPtySubprocessHandle(args: {
   reportsChildExitStatus: boolean
   requestedCwd?: string
   sessionId: string
+  isAgent: boolean
   startupAgentRecognition: RecognizedAgentProcess | null
   /** Output buffered before this handle subscribed; replayed ahead of live events. */
   startupEvents?: ConptyStartupEvents
@@ -257,7 +258,8 @@ export function createDaemonPtySubprocessHandle(args: {
         physical.kill()
       }
     },
-    terminateOwnedTree: () => terminatePtyJob(proc),
+    terminateOwnedTree: () =>
+      terminatePtyJob(proc, args.isAgent || foreground.cachedAgent() !== null),
     forceKill: (idleGuard) => {
       if (!dead) {
         return physical.forceKill(idleGuard)

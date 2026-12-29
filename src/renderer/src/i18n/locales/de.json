@@ -4693,7 +4693,8 @@
       "composerCreateHandoff": {
         "reopen": "Erneut öffnen",
         "preparationTimedOut": "Zeitüberschreitung bei der Vorbereitung des Worktrees.",
-        "needsInput": "Der Worktree wurde nicht erstellt, da weitere Angaben erforderlich sind."
+        "needsInput": "Der Worktree wurde nicht erstellt, da weitere Angaben erforderlich sind.",
+        "needsSetupChoice": "Für {{project}} wurde kein Arbeitsbereich erstellt. Wähle das Projekt erneut aus und entscheide, ob seine Einrichtung ausgeführt werden soll."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Dateien werden ausgecheckt… {{percent}}%",
@@ -31070,6 +31071,7 @@
       "botFolderMissing": "Der Ordner des Bots ist nicht mehr verfügbar.",
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diese Ausführung übersprungen.",
       "earlierRunQueued": "Eine frühere geplante Ausführung wartete noch auf ihren Start. Deshalb hat Orca die aktuelle Ausführung übersprungen.",
+      "mailSenderNotConfirmed": "Eine neue E-Mail passte zu dieser Regel, aber Orca konnte den Absender anhand der Prüfungen von Gmail nicht bestätigen. Sie wurde deshalb übersprungen.",
       "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorabprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
@@ -31128,6 +31130,7 @@
       "resultsToThreadUnsupported": "Den Thread des Ereignisses (Orca Cloud unterstützt das noch nicht)",
       "resultsToNone": "Nirgendwohin",
       "channelPlaceholder": "#kanal oder ein Slack-Link",
+      "anyChannelPlaceholder": "Name eines Kanals oder einer Gruppe",
       "channelLabel": "Kanal",
       "prompt": "Was soll getan werden?",
       "when": "Wann",

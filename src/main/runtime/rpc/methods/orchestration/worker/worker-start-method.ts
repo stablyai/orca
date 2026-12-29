@@ -23,6 +23,7 @@ import { assertWorkerStartTaskSpecWithinPromptBudget } from './start/admission/w
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as SESSION_CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots/items/worker-origin'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
@@ -87,6 +88,10 @@ export async function startWorker(
     startParams.on || startParams.terminal
       ? undefined
       : snapshotCoordinatorChatPermission(orchestrationCaller)
+  const startedFor = await startedWorkIsFor(
+    runtime,
+    sessionCallerOf(orchestrationCaller)?.sessionId
+  )
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
@@ -132,6 +137,7 @@ export async function startWorker(
       orchestrationMutation,
       callerSession: orchestrationCaller,
       callerScope: ctx.callerScope,
+      startedFor,
       handoffMessageId
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
@@ -148,6 +154,7 @@ export async function startWorker(
     coordinator,
     callerSession: orchestrationCaller,
     callerScope: ctx.callerScope,
+    startedFor,
     existingTask,
     orchestrationMutation,
     mode: attached.modeFor(mode),

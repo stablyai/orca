@@ -45,8 +45,9 @@ export function mobileWebAppBundleMaxAssets(
 // fetched only for the active language, never before the first route. Code keeps its own fence.
 // 4.5 MiB covers the 10 translated locale chunks: ~4.11 MiB as of 2026-12-11, ~3.73 MiB once each was
 // scoped to the keys the page's own modules name (mobile-web-locale-catalog-scope.mjs).
+// +0.25 MiB for the words of the app's own screens (Home, Settings), at 4,807,360 bytes (2026-12-28).
 export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS = 10
-export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4.5 * 1024 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4.75 * 1024 * 1024
 // A budget, not a frame limit: the host sends a catalog as plain JSON in one reply (gzipped when the phone
 // reads compressed frames) under the 4 MiB REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES. This keeps the first-paint
 // read short and the page's gzipped stored copy under DEVICE_STORE_MAX_VALUE_LENGTH.
@@ -146,28 +147,40 @@ export function mobileWebAppBundleBudgetBytes(manifest) {
 // Re-measure table with measure-mobile-web-app-chunk-sweep.mjs when routes change; it is envelope’s only input, and pins must fail rather than permit arbitrary ceiling bumps.
 export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./_layout.tsx', 4],
-  ['./h/[hostId]/[...page].tsx', 6],
-  ['./h/[hostId]/accounts.tsx', 8],
-  ['./h/[hostId]/agent-history/[worktreeId].tsx', 11],
-  ['./h/[hostId]/automations.tsx', 14],
-  ['./h/[hostId]/edit.tsx', 16],
-  ['./h/[hostId]/files/[worktreeId].tsx', 26],
-  ['./h/[hostId]/files/preview/[worktreeId].tsx', 37],
-  ['./h/[hostId]/fleet.tsx', 44],
-  ['./h/[hostId]/group/[groupId].tsx', 56],
-  ['./h/[hostId]/history/[worktreeId].tsx', 56],
-  ['./h/[hostId]/index.tsx', 70],
-  ['./h/[hostId]/items/[worktreeId].tsx', 70],
-  ['./h/[hostId]/mcp.tsx', 75],
-  ['./h/[hostId]/new-workspace.tsx', 80],
-  ['./h/[hostId]/pr/[worktreeId].tsx', 81],
-  ['./h/[hostId]/review/[worktreeId].tsx', 92],
-  ['./h/[hostId]/session/[worktreeId].tsx', 88],
-  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 97],
-  ['./h/[hostId]/shared/[environmentId]/index.tsx', 100],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 103],
-  ['./h/[hostId]/tasks.tsx', 111],
-  ['./h/_layout.tsx', 113]
+  ['./about.tsx', 6],
+  ['./appearance-settings.tsx', 8],
+  ['./browser-settings.tsx', 10],
+  ['./h/[hostId]/[...page].tsx', 12],
+  ['./h/[hostId]/accounts.tsx', 14],
+  ['./h/[hostId]/agent-history/[worktreeId].tsx', 19],
+  ['./h/[hostId]/automations.tsx', 22],
+  ['./h/[hostId]/edit.tsx', 23],
+  ['./h/[hostId]/files/[worktreeId].tsx', 32],
+  ['./h/[hostId]/files/preview/[worktreeId].tsx', 42],
+  ['./h/[hostId]/fleet.tsx', 47],
+  ['./h/[hostId]/group/[groupId].tsx', 59],
+  ['./h/[hostId]/history/[worktreeId].tsx', 60],
+  ['./h/[hostId]/index.tsx', 73],
+  ['./h/[hostId]/items/[worktreeId].tsx', 73],
+  ['./h/[hostId]/mcp.tsx', 76],
+  ['./h/[hostId]/new-workspace.tsx', 84],
+  ['./h/[hostId]/pr/[worktreeId].tsx', 85],
+  ['./h/[hostId]/review/[worktreeId].tsx', 96],
+  ['./h/[hostId]/session/[worktreeId].tsx', 90],
+  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 99],
+  ['./h/[hostId]/shared/[environmentId]/index.tsx', 103],
+  ['./h/[hostId]/source-control/[worktreeId].tsx', 105],
+  ['./h/[hostId]/tasks.tsx', 116],
+  ['./h/_layout.tsx', 117],
+  ['./host-settings.tsx', 118],
+  ['./index.tsx', 126],
+  ['./native-chat-settings.tsx', 127],
+  ['./notifications.tsx', 129],
+  ['./settings.tsx', 131],
+  ['./terminal-font-settings.tsx', 135],
+  ['./terminal-keys.tsx', 137],
+  ['./terminal-settings.tsx', 139],
+  ['./voice-settings.tsx', 140]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)
