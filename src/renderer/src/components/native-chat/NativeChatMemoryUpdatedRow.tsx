@@ -1,5 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { Brain } from 'lucide-react'
+import { botMemberReason } from '@/lib/bots/bot-member-limit'
+import { useCardBot } from '@/lib/bot-catalog'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import {
   BOT_MEMORY_UPDATED_COPY as COPY,
@@ -51,6 +53,7 @@ export function NativeChatMemoryUpdatedRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const summary = botMemoryUpdatedSummary(note, t)
+  const canOpen = botMemberReason(useCardBot(note.botId).bot) === null
   return (
     <NativeChatEventRow
       icon={<Brain aria-hidden className="size-3.5" />}
@@ -65,13 +68,15 @@ export function NativeChatMemoryUpdatedRow({
           {note.otherChanges > 0 ? (
             <p>{t('components.native-chat.memoryUpdated.indexChanged', COPY.indexChanged)}</p>
           ) : null}
-          <button
-            type="button"
-            onClick={() => openBotSettings(note.botId, 'memory')}
-            className="rounded-md text-xs text-chat-foreground-faint underline underline-offset-2 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t('components.native-chat.memoryUpdated.openMemory', COPY.openMemory)}
-          </button>
+          {canOpen ? (
+            <button
+              type="button"
+              onClick={() => openBotSettings(note.botId, 'memory')}
+              className="rounded-md text-xs text-chat-foreground-faint underline underline-offset-2 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {t('components.native-chat.memoryUpdated.openMemory', COPY.openMemory)}
+            </button>
+          ) : null}
         </div>
       }
     >
