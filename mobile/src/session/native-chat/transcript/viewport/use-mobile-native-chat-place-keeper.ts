@@ -200,12 +200,14 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
         notePlace(s)
         return false
       }
-      // Layout can beat the scroll event. Exclude any clamp caused by a shorter scroll range.
+      // Layout can beat the scroll event. Count a clamp only if we landed at the new limit.
       const min = minScrollTop(s)
-      const readerDelta = s.scrollTop - Math.max(min, noted.current.top)
+      const top = s.scrollTop
+      const clamped = noted.current.top < min && Math.abs(top - min) < 1
+      const readerDelta = clamped ? 0 : top - noted.current.top
       const moved = Math.abs(readerDelta) >= 0.5
       // Let a pending scroll back to the tail resume following, even if the reply grew.
-      if (moved && s.scrollTop >= -1) {
+      if (moved && top >= -1) {
         notePlace(s)
         return false
       }
@@ -224,7 +226,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       // Scrolling moves the line by -readerDelta. Correct just the layout shift.
       const shift = drift + readerDelta
       if (Math.abs(shift) >= 0.5) {
-        write(s, s.scrollTop + shift)
+        write(s, top + shift)
       }
       if (regrouped || moved) {
         notePlace(s)
