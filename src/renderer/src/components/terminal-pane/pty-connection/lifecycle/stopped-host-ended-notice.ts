@@ -2,12 +2,17 @@ import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
 import type { DeferredSessionReattachConnectSession } from '../reattach/deferred-session-reattach-connect-session'
+import {
+  installPaneAgentCompletion,
+  type PaneAgentCompletionSession
+} from '../agent-identity/pane-agent-completion'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 /** A real shutdown ends this window well before; one the user cancelled is never announced. */
 const HOST_SHUTDOWN_GRACE_MS = 30_000
 
 type StoppedHostPaneSession = DeferredSessionReattachConnectSession &
+  PaneAgentCompletionSession &
   Pick<ConnectPanePtySession, 'handledExitPtyId' | 'waitTeardowns'>
 
 /**
@@ -46,6 +51,8 @@ export function noticeEndedShellUnlessHostStops(
       stopWatching()
       clearTimeout(timer)
       deps.clearPaneProcessExit?.(pane.id, ptyId)
+      // The exit ended it for good, and the next terminal's agents need one.
+      installPaneAgentCompletion(session)
       // This pane alone: nobody here asked, so the tab's other panes and open dialogs stay as they are.
       startDeferredSessionReattach(session, startedPtyId, { afterMainStart: true })
     }
