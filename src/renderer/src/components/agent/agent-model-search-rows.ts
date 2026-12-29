@@ -11,13 +11,15 @@ import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-
 import { searchAgentPickerModelsForgivingly } from '#shared/agent-launch/picker/agent-launch-picker-forgiving-search'
 import { agentMenuRowTooOld } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { filterAgentPickerEntries } from '#shared/agent-launch/picker/agent-launch-picker-search'
-import { agentPickerModelRowKey } from '#shared/agent-launch/picker/agent-launch-picker-top-models'
+import { agentPickerModelRowKey } from '#shared/agent-launch/picker/agent-launch-picker-groups'
 
 /** What a search lists: models, agents it names that have none to list, and other choices. */
 export function agentModelSearchSections({
   entries,
   query,
   currentKey,
+  currentEffort,
+  edited,
   choices,
   blankTerminal,
   agentRow,
@@ -28,11 +30,14 @@ export function agentModelSearchSections({
   entries: AgentPickerEntry[]
   query: string
   currentKey: string | undefined
+  currentEffort: string | undefined
+  /** The row whose level was changed since, so it names the new one. */
+  edited: string | undefined
   choices: readonly AgentPickerChoice[]
   blankTerminal: AgentPickerChoice | undefined
   agentRow: (entry: AgentPickerEntry) => Row
   choiceRow: (choice: AgentPickerChoice, detail?: string) => Row
-  pick: (entry: AgentPickerEntry, patch?: AgentDedicatedChoices, close?: boolean) => void
+  pick: (entry: AgentPickerEntry, patch?: AgentDedicatedChoices) => void
   t: Translate
 }): Section[] {
   const setups = searchAgentPickerModelsForgivingly(entries, query)
@@ -53,17 +58,23 @@ export function agentModelSearchSections({
   const models = setups.map((setup): Row => {
     const { name, provider } = pickerModelName(setup.entry, setup.model)
     const source = (shownNames.get(shownName(setup)) ?? 0) > 1 ? setup.model.id : provider
-    const level = setup.model.efforts.find(
-      (effort) => effort.value === setup.choices.options?.effort
-    )?.label
+    const key = setupRowKey(setup)
+    const named = setup.choices.options?.effort
+    const effort = named && key === edited ? currentEffort : named
+    const level = setup.model.efforts.find(({ value }) => value === effort)?.label
     return {
       ...agentRow(setup.entry),
-      key: setupRowKey(setup),
+      key,
       label: name,
-      detail: rowDetail(level, source, setup.entry.label),
-      current: !level && agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey,
+      // The agent before the provider, which gives way first: two agents can list one model.
+      detail: rowDetail(level, setup.entry.label, source),
+      // A row that names a level is the pick only while that level is.
+      current:
+        agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey &&
+        (!level || effort === currentEffort),
+      legacy: setup.model.isLegacy,
       setup: { entry: setup.entry, patch: setup.choices },
-      onSelect: (close) => pick(setup.entry, setup.choices, close)
+      onSelect: () => pick(setup.entry, setup.choices)
     }
   })
   const others = [
@@ -77,20 +88,24 @@ export function agentModelSearchSections({
       .map((choice) => choiceRow(choice, choice.searchDetail)),
     ...(blankTerminal && choiceMatches(blankTerminal, query) ? [choiceRow(blankTerminal)] : [])
   ]
-  const ready = agents.filter((found) => !agentStartBlocked(found))
-  const agentSection: Section = {
-    key: 'found-agents',
+  const agentSection = (key: string, found: typeof agents): Section => ({
+    key,
     title: t('agentPicker.agents', 'Agents'),
-    rows: [...ready, ...agents.filter(agentStartBlocked)].map(agentRow)
-  }
-  const modelSection: Section = {
-    key: 'found-models',
-    title: agents.length ? t('agentPicker.models', 'Models') : undefined,
-    rows: models
-  }
-  const rest: Section = { key: 'found-others', rows: others }
-  // Enter takes the first row, so an agent that can't answer yet waits below everything else.
-  return (
-    ready.length ? [agentSection, modelSection, rest] : [modelSection, rest, agentSection]
-  ).filter((section) => section.rows.length > 0)
+    rows: found.map(agentRow)
+  })
+  const sections: Section[] = [
+    agentSection(
+      'ready-agents',
+      agents.filter((found) => !agentStartBlocked(found))
+    ),
+    {
+      key: 'found-models',
+      title: agents.length ? t('agentPicker.models', 'Models') : undefined,
+      rows: models
+    },
+    { key: 'found-others', rows: others },
+    // Enter takes the first row, so an agent that can't answer yet waits below everything else.
+    agentSection('blocked-agents', agents.filter(agentStartBlocked))
+  ]
+  return sections.filter((section) => section.rows.length > 0)
 }
