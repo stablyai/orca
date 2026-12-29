@@ -1,5 +1,5 @@
 /** The user's confirmed move of a C:\ project's worktrees out of its distro. */
-import { app } from 'electron'
+import { flushWslMoveProfile } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores'
 import { windowsDrivePathToLinux } from '#shared/file-access/wsl-paths'
 import type {
   DistroWorktreeMoveRequest,
@@ -27,22 +27,23 @@ import {
   type WslDriveProjectDeps
 } from '../../wsl/filesystem/wsl-drive-project-windows-git'
 import { runAsWslBridgeMove } from '../../wsl/host-lifecycle/wsl-bridge-offline'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
+import type { WslMovePorts } from './wsl-move-windows'
 import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
-import { restartToFinishMove } from './restart-to-finish-move'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
-import { wslMoveMainPorts } from './wsl-move-main-ports'
 
 export function registerDistroWorktreeMoveHandler(
   store: Store,
   runtime: OrcaRuntimeService,
   ipc: IpcHandleRegistrar,
+  ports: WslMovePorts,
   /** Throws where the move isn't offered. */
   projectDeps: () => WslDriveProjectDeps
 ): void {
+  const { userDataPath } = ports
   ipc.handle('wslDriveProject:worktreeMoveNotices', (_event, projectId: unknown) =>
     isText(projectId)
-      ? listDistroWorktreeMoveNotices(app.getPath('userData'), {
+      ? listDistroWorktreeMoveNotices(userDataPath, {
           profileId: getOrcaProfileListState().activeProfileId,
           projectId
         })
@@ -50,7 +51,7 @@ export function registerDistroWorktreeMoveHandler(
   )
   ipc.handle('wslDriveProject:dismissWorktreeMoveNotice', (_event, migrationId: unknown) => {
     if (isText(migrationId)) {
-      dismissDistroWorktreeMoveNotice(app.getPath('userData'), migrationId)
+      dismissDistroWorktreeMoveNotice(userDataPath, migrationId)
     }
   })
   ipc.handle(
@@ -60,19 +61,13 @@ export function registerDistroWorktreeMoveHandler(
       const plan = distroWorktreeMovePlanDeps(store, driveDeps)
       const request = parseRequest(args)
       const { activeProfileId } = getOrcaProfileListState()
-      const pauseDeps = createWslMoveDriverDeps(
-        store,
-        runtime,
-        'user',
-        'pause-only',
-        wslMoveMainPorts()
-      )
+      const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only', ports)
       let restarting = false
       let distro: string | null = null
       return runAsWslBridgeMove(() =>
         startDistroWorktreeMove(
           {
-            userDataPath: app.getPath('userData'),
+            userDataPath,
             profileId: activeProfileId,
             plan,
             previewProject: (projectId) => previewWslDriveProjectWindowsGit(driveDeps, projectId),
@@ -89,7 +84,7 @@ export function registerDistroWorktreeMoveHandler(
               )
             },
             readProfileState: async () => {
-              await store.flushPendingOrThrowAsync()
+              await flushWslMoveProfile(store)
               return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath())
                 .state
             },
@@ -106,7 +101,7 @@ export function registerDistroWorktreeMoveHandler(
       ).finally(async () => {
         if (restarting) {
           // Out here, so the quit gets none of the move's access to offline folders.
-          restartToFinishMove(event, 'distro-worktree-move')
+          ports.restart(event, 'distro-worktree-move')
         } else if (distro !== null) {
           pauseDeps.resumePausedWorkspaces(await wslMoveResumeWhen(distro))
         }

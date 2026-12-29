@@ -1,5 +1,6 @@
 import { noteWslMoveAutoMoveLive } from '../wsl/host-lifecycle/wsl-move-auto-move-policy'
-import type { WslMoveWindows } from '../ipc/wsl/wsl-move-windows'
+import { registerLazyWslDriveProjectHandlers } from '../ipc/wsl/lazy-wsl-drive-project-handlers'
+import type { WslMovePorts, WslMoveWindows } from '../ipc/wsl/wsl-move-windows'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { WSL_MOVE_CALLS } from '#shared/backend/backend-wsl-ipc-channels'
@@ -26,6 +27,7 @@ export function registerBackendWslMoves(
     services: { rpc },
     userDataPath,
     callHost,
+    notifyHost,
     hostSend
   }: RegisterBackendIpcRowsOptions,
   directory: ReturnType<typeof installBackendWindowRelays>['moveWindows']
@@ -53,63 +55,67 @@ export function registerBackendWslMoves(
         throw new Error('window_not_saved')
       }
     })
-    registerWslMoveWiring(
-      store,
-      runtime,
-      { list: () => rpc.getDeviceRegistry(), settled: () => rpc.pairedDevicesSettled() },
-      {
-        registrar: {
-          handle: (key, handler) => handlers.set(key, handler),
-          removeHandler: (key) => handlers.delete(key)
-        },
-        userDataPath,
-        appVersion: () => getAppEnvironment().getVersion(),
-        ensureStartup: () => {
-          ensureWslMoveStartupRegistered(userDataPath, store, browser)
-          return browser
-        },
-        connectHost: connectWslMoveHost,
-        windows: {
-          replies: registrar,
-          mainWindow,
-          isMainWindow: (id) => mainWindow()?.webContents.id === id,
-          windowByKey: (key) => windowByKey(key) ?? undefined,
-          fullAppWindows: () =>
-            directory.all().map(({ row }) => ({ window: windowByKey(row.windowKey)! })),
-          sendToMainWindow: send,
-          sendToAllFullWindows: (channel, ...args) => {
-            if (channel === 'ui:projectMovePause') {
-              for (const { window } of directory.all()) {
-                window.webContents.send(channel, ...args)
-              }
-            } else {
-              send(channel, ...args)
+    const ports: WslMovePorts = {
+      restart: (_event, reason) =>
+        void notifyHost({ op: 'restartToFinishMove', reason, confirmed: true }),
+      registrar: {
+        handle: (key, handler) => handlers.set(key, handler),
+        removeHandler: (key) => handlers.delete(key)
+      },
+      userDataPath,
+      appVersion: () => getAppEnvironment().getVersion(),
+      ensureStartup: () => {
+        ensureWslMoveStartupRegistered(userDataPath, store, browser)
+        return browser
+      },
+      connectHost: connectWslMoveHost,
+      windows: {
+        replies: registrar,
+        mainWindow,
+        isMainWindow: (id) => mainWindow()?.webContents.id === id,
+        windowByKey: (key) => windowByKey(key) ?? undefined,
+        fullAppWindows: () =>
+          directory.all().map(({ row }) => ({ window: windowByKey(row.windowKey)! })),
+        sendToMainWindow: send,
+        sendToAllFullWindows: (channel, ...args) => {
+          if (channel === 'ui:projectMovePause') {
+            for (const { window } of directory.all()) {
+              window.webContents.send(channel, ...args)
             }
-          },
-          presence: async () => {
-            const state = await callHost({ op: 'wslMovePresence' }).catch(() => null)
-            return state === 'away' || state === 'active' || state === 'resumed'
-              ? state
-              : 'idle-unreadable'
-          },
-          reloadableWindow: (contents) => {
-            const win = wslMoveReloadableWindow(contents, registrar)
-            return {
-              ...win,
-              reload: () => {
-                void callHost({ op: 'reloadForMove', senderId: contents.id })
-                  .then(() => {
-                    if (!contents.isDestroyed()) {
-                      windowSenders.emit(contents.id, 'did-finish-load')
-                    }
-                  })
-                  .catch((error) => console.warn('[wsl-move] Reload failed:', error))
-              }
+          } else {
+            send(channel, ...args)
+          }
+        },
+        presence: async () => {
+          const state = await callHost({ op: 'wslMovePresence' }).catch(() => null)
+          return state === 'away' || state === 'active' || state === 'resumed'
+            ? state
+            : 'idle-unreadable'
+        },
+        reloadableWindow: (contents) => {
+          const win = wslMoveReloadableWindow(contents, registrar)
+          return {
+            ...win,
+            reload: () => {
+              void callHost({ op: 'reloadForMove', senderId: contents.id })
+                .then(() => {
+                  if (!contents.isDestroyed()) {
+                    windowSenders.emit(contents.id, 'did-finish-load')
+                  }
+                })
+                .catch((error) => console.warn('[wsl-move] Reload failed:', error))
             }
           }
         }
       }
+    }
+    registerWslMoveWiring(
+      store,
+      runtime,
+      { list: () => rpc.getDeviceRegistry(), settled: () => rpc.pairedDevicesSettled() },
+      ports
     )
+    registerLazyWslDriveProjectHandlers(store, runtime, ports)
   }
   const ready = directory.loaded.then(install)
   void ready

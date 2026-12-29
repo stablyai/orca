@@ -9,10 +9,11 @@ let recoveryRestartRequested = false
 /** The next startup finishes a journaled move before the profile loads. */
 export function restartToFinishMove(
   event: Pick<IpcMainInvokeEvent, 'sender'> | undefined,
-  reason: Parameters<typeof relaunchAppIfPossible>[0]
+  reason: Parameters<typeof relaunchAppIfPossible>[0],
+  confirmed = event !== undefined
 ): void {
   // A replacement core can rediscover the same journal after the user cancelled the restart.
-  if (!event) {
+  if (!confirmed) {
     if (recoveryRestartRequested) {
       return
     }
