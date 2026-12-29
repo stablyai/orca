@@ -1,9 +1,16 @@
+import { translate } from '@/i18n/i18n'
 import {
+  publishStructuredAgentSessionSends,
   type DelayedChatSend,
   findStructuredAgentSessionPendingSend
 } from '../structured-agent-session-pending-sends'
 import { stopStructuredAgentSessionPendingSend } from './structured-agent-session-send-runtime'
-import { noteUnissuedTimer, type ChatTimerRecord, type TimerStore } from './delayed-chat-storage'
+import {
+  noteUnissuedTimer,
+  wasUnissuedTimer,
+  type ChatTimerRecord,
+  type TimerStore
+} from './delayed-chat-storage'
 
 // A failed IndexedDB write must not revive the revision the person stopped or cancelled.
 // Keep only IDs and intent in the synchronous journal, never the draft.
@@ -27,6 +34,34 @@ export function timerWithdrawal(record: ChatTimerRecord): Intent | undefined {
     // A window without local storage can still stop its own timers.
   }
   return local
+}
+
+export function unsavedWithdrawal(record: ChatTimerRecord) {
+  return fallback.get(keyFor(record))
+}
+
+export function storageError(sessionId: string, record?: ChatTimerRecord) {
+  // A volatile withdrawal has a persistent, actionable warning on its own row.
+  if (record && unsavedWithdrawal(record)) {
+    return
+  }
+  publishStructuredAgentSessionSends(sessionId, {
+    notice: translate(
+      'chatTimer.storage',
+      'Couldn’t save the timer. Check the message before trying again.'
+    )
+  })
+}
+
+export async function ownsTimerClaim(store: TimerStore, claim: ChatTimerRecord) {
+  const saved = await store.read(claim.id)
+  return (
+    saved?.state === 'sending' &&
+    saved.revision === claim.revision &&
+    saved.claimId === claim.claimId &&
+    store.isCurrent?.() !== false &&
+    !timerWithdrawal(claim)
+  )
 }
 
 export function withdrawTimer(record: ChatTimerRecord, intent: Intent) {
@@ -100,5 +135,52 @@ export function withdrawOnHide(row: DelayedChatSend, sessionId: string, record: 
     stopStructuredAgentSessionPendingSend(sessionId, messageId)
   ) {
     noteUnissuedTimer(record)
+  }
+}
+
+export async function recoverTimer(
+  saved: ChatTimerRecord,
+  store: TimerStore,
+  current: DelayedChatSend | undefined,
+  onError: () => void
+): Promise<ChatTimerRecord | null> {
+  const withdrawal = timerWithdrawal(saved)
+  if (current && current.revision > saved.revision) {
+    return null
+  }
+  if (withdrawal === 'cancel') {
+    try {
+      if ((await removeWithdrawn(saved, store)) && current?.revision === saved.revision) {
+        current.detach()
+      }
+      return null
+    } catch {
+      onError()
+      if (!unsavedWithdrawal(saved)) {
+        if (current?.revision === saved.revision) {
+          current.detach()
+        }
+        return null
+      }
+      return { ...saved, state: 'held' }
+    }
+  }
+  const withdrawn = wasUnissuedTimer(saved) || withdrawal === 'hold'
+  if (current?.revision === saved.revision && !withdrawn) {
+    return null
+  }
+  if (!withdrawn && (saved.state !== 'armed' || saved.dueAt > Date.now())) {
+    return saved
+  }
+  const held = { ...saved, revision: saved.revision + 1, state: 'held' as const }
+  try {
+    if (!(await store.replace(saved, held))) {
+      return null
+    }
+    clearWithdrawal(saved)
+    return held
+  } catch {
+    onError()
+    return { ...saved, state: 'held' }
   }
 }

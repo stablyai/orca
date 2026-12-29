@@ -66,6 +66,7 @@ export type DelayedChatSend = {
   steer: boolean
   state: 'armed' | 'held' | 'sending' | 'unknown'
   attachmentCount: number
+  unsaved?: { intent: 'hold' | 'cancel'; retry: () => Promise<boolean> }
   cancel: () => Promise<boolean>
   /** Only a pause taken by this editor may resume when its signal aborts. */
   pause: (editor?: AbortSignal) => Promise<boolean>

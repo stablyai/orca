@@ -48,6 +48,8 @@ export type StructuredAgentSessionSendInput = {
   /** When the person armed the timer, for remote pairing checks across the delay. */
   scheduledAt?: number
   delayDeadline?: number
+  /** A delayed message can be dismissed from another window while waiting behind a send. */
+  admitAfterWait?: () => Promise<boolean>
   delayed?: DelayedChatTarget
   /** Asks the host to hold it as a card while the agent works; decided once, at the send. */
   delivery?: 'queue-if-active'

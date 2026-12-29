@@ -1,3 +1,4 @@
+import { structuredAgentSessionSendBody } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { AgentSessionSelectionSchema } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import * as z from 'zod'
 import {
@@ -12,6 +13,7 @@ import {
   MAX_BLOCKS,
   MAX_PROMPT_BYTES,
   MAX_SKILL_REFS,
+  SendBody,
   SendSkillRef
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
@@ -67,11 +69,22 @@ export const timerRecord = lazyZodSchema(() =>
 )
 
 export type ChatTimerRecord = z.infer<typeof timerRecord>
+
+export function validMessage(row: ChatTimerRecord) {
+  return SendBody.safeParse(structuredAgentSessionSendBody(row.text, row.attachments, row.skills))
+    .success
+}
+
+export function validDelay(ms: number) {
+  return Number.isSafeInteger(ms) && ms >= 1000 && ms <= MAX_CHAT_DELAY_SECONDS * 1000
+}
+
 export type TimerStore = {
   isCurrent?: () => boolean
   scope?: string
   subscribe?: (changed: () => void) => () => void
   load: () => Promise<ChatTimerRecord[]>
+  read: (id: string) => Promise<ChatTimerRecord | undefined>
   replace: (before: ChatTimerRecord | null, next: ChatTimerRecord | null) => Promise<boolean>
 }
 
@@ -141,6 +154,11 @@ export function chatTimerStore(
       shared?.addEventListener('message', notify)
       return () => shared?.removeEventListener('message', notify)
     },
+    async read(id) {
+      const storage = (await openDatabase()).transaction(STORE).objectStore(STORE)
+      const result = timerRecord.safeParse(await settledRequest(storage.get([scope, id])))
+      return result.success && result.data.id === id ? result.data : undefined
+    },
     async load() {
       const storage = (await openDatabase()).transaction(STORE).objectStore(STORE)
       const rows: unknown[] = await settledRequest(
@@ -164,7 +182,11 @@ export function chatTimerStore(
       let changed = false
       // Only one window can claim this revision, even when both saw the deadline.
       check.onsuccess = () => {
-        if (before ? check.result?.revision !== before.revision : check.result !== undefined) {
+        if (
+          before
+            ? check.result?.revision !== before.revision || check.result?.claimId !== before.claimId
+            : check.result !== undefined
+        ) {
           return
         }
         if (next) {

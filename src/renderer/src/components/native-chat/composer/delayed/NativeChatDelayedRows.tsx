@@ -1,6 +1,8 @@
+import { useState } from 'react'
+import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
 import { NativeChatTimerEditor } from './NativeChatTimerEditor'
-import { ArrowUp, Clock3, X } from 'lucide-react'
+import { ArrowUp, Clock3, TriangleAlert, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,10 +24,29 @@ export function NativeChatDelayedRows({
   focusComposer: () => void
 }) {
   const t = useTranslate()
-  const now = useNow(1_000)
+  const now = useNow(
+    1_000,
+    rows.some((row) => row.state === 'armed')
+  )
+  const warning = rows.some((row) => row.unsaved)
   return (
-    <div className="scrollbar-sleek mb-1 max-h-24 overflow-y-auto border-b pb-1">
+    <div
+      className={cn(
+        'scrollbar-sleek mb-1 overflow-y-auto border-b pb-1',
+        warning ? 'max-h-32' : 'max-h-24'
+      )}
+    >
       {rows.map((row) => {
+        if (row.unsaved) {
+          return (
+            <UnsavedTimer
+              key={row.id}
+              text={row.text}
+              recovery={row.unsaved}
+              focusComposer={focusComposer}
+            />
+          )
+        }
         const mode = row.steer ? t('chatTimer.steer', 'Steer') : t('chatTimer.queue', 'Queue')
         return (
           <div
@@ -92,6 +113,58 @@ export function NativeChatDelayedRows({
           </div>
         )
       })}
+    </div>
+  )
+}
+
+function UnsavedTimer({
+  text,
+  recovery,
+  focusComposer
+}: {
+  text: string
+  recovery: NonNullable<DelayedChatSend['unsaved']>
+  focusComposer: () => void
+}) {
+  const t = useTranslate()
+  const [pending, setPending] = useState(false)
+  const pause = recovery.intent === 'hold'
+  async function retry() {
+    if (pending) {
+      return
+    }
+    setPending(true)
+    const saved = await recovery.retry()
+    setPending(false)
+    if (saved) {
+      focusComposer()
+    }
+  }
+  return (
+    <div className="px-1.5 py-1 text-xs">
+      <div className="flex items-center gap-1.5">
+        <TriangleAlert className="size-3.5 shrink-0 text-chat-warning" aria-hidden />
+        <div className="min-w-0 flex-1 truncate text-muted-foreground">
+          {text.trim() || t('chatTimer.attachment', 'Attachment')}
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={pending}
+          onClick={() => void retry()}
+        >
+          {t('chatTimer.retry', 'Retry')}
+        </Button>
+      </div>
+      <p role="alert" className="text-foreground">
+        {pause
+          ? t('chatTimer.stopUnsaved', 'Pause not saved. Restarting Orca may send this message.')
+          : t(
+              'chatTimer.cancelUnsaved',
+              'Cancellation not saved. Restarting Orca may send this message.'
+            )}
+      </p>
     </div>
   )
 }

@@ -1,5 +1,8 @@
 {
   "chatTimer": {
+    "stopUnsaved": "Pause not saved. Restarting Orca may send this message.",
+    "cancelUnsaved": "Cancellation not saved. Restarting Orca may send this message.",
+    "retry": "Retry",
     "steer": "Steer",
     "queue": "Queue",
     "sending": "Sending…",

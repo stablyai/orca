@@ -4,18 +4,17 @@ import {
   withdrawOnHide,
   clearWithdrawal,
   insertTimer,
+  ownsTimerClaim,
+  unsavedWithdrawal,
+  storageError,
+  recoverTimer,
   removeWithdrawn,
   timerWithdrawal,
   withdrawTimer
 } from './delayed-chat-withdrawal'
 import { emitNativeChatMessageSent } from '../../telemetry/native-chat-telemetry'
-import { translate } from '@/i18n/i18n'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
-import {
-  structuredAgentSessionSendBody,
-  type DelayedChatTarget
-} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
-import { SendBody } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import type { DelayedChatTarget } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   type DelayedChatSend,
   chatSendTimers,
@@ -28,8 +27,8 @@ import { installStructuredAgentSessionSendTeardown } from './structured-agent-se
 import {
   timerRecord,
   noteUnissuedTimer,
-  wasUnissuedTimer,
-  MAX_CHAT_DELAY_SECONDS,
+  validMessage,
+  validDelay,
   type TimerStore,
   type ChatTimerRecord
 } from './delayed-chat-storage'
@@ -38,20 +37,6 @@ type Input = Parameters<typeof sendStructuredAgentSessionMessage>[0] & {
   delayed: DelayedChatTarget
 }
 type Address = Pick<Input, 'sessionId' | 'target'>
-
-function storageError(sessionId: string) {
-  publishStructuredAgentSessionSends(sessionId, {
-    notice: translate(
-      'chatTimer.storage',
-      'Couldn’t save the timer. Check the message before trying again.'
-    )
-  })
-}
-
-function validMessage(row: ChatTimerRecord) {
-  return SendBody.safeParse(structuredAgentSessionSendBody(row.text, row.attachments, row.skills))
-    .success
-}
 
 function reviewClaim(
   address: Address,
@@ -111,6 +96,7 @@ async function dispatchClaim(
     delayed,
     onCreated: (messageId) => pendingDispatch.set(sending, messageId),
     delayDeadline: deadline,
+    admitAfterWait: () => ownsTimerClaim(store, claim),
     scheduledAt: claim.scheduledAt,
     attachments: claim.attachments,
     options: claim.options,
@@ -165,7 +151,7 @@ function timerActions(
       await reload()
       return null
     } catch {
-      storageError(sessionId)
+      storageError(sessionId, record)
       return record
     }
   }
@@ -189,7 +175,7 @@ function timerActions(
         const recover = state === 'sending' ? saved : { ...saved, state: 'held' as const }
         showTimer(address, recover, store)
       }
-      storageError(sessionId)
+      storageError(sessionId, saved)
     }
     return false
   }
@@ -253,7 +239,7 @@ function timerActions(
         noteUnissuedTimer(claim)
       }
     }
-    return state === 'armed'
+    return state === 'armed' || (!editor && unsavedWithdrawal(record) === 'hold')
       ? change(update({ state: 'held' }), editor)
       : state === 'held' && current()
   }
@@ -273,7 +259,13 @@ function timerActions(
       dueAt: deadline,
       ...(delayMs === undefined ? {} : { scheduledAt: now })
     })
-    if (!validMessage(next) || writing || cancellation || timerWithdrawal(record) === 'cancel') {
+    if (
+      !validMessage(next) ||
+      writing ||
+      cancellation ||
+      timerWithdrawal(record) === 'cancel' ||
+      owner().unsaved
+    ) {
       return false
     }
     stopped = false
@@ -289,7 +281,7 @@ function timerActions(
       await pause()
       return
     }
-    if (writing || !current()) {
+    if (writing || !current() || owner().unsaved) {
       return
     }
     const withdrawal = timerWithdrawal(record)
@@ -371,7 +363,9 @@ function showTimer(
     }
   }
 
+  const intent = unsavedWithdrawal(record)
   const row: DelayedChatSend = {
+    unsaved: intent ? { intent, retry: intent === 'cancel' ? cancel : () => pause() } : undefined,
     id,
     text,
     dueAt,
@@ -410,10 +404,6 @@ function showTimer(
     )
   }
   return row
-}
-
-function validDelay(ms: number) {
-  return Number.isSafeInteger(ms) && ms >= 1000 && ms <= MAX_CHAT_DELAY_SECONDS * 1000
 }
 
 export async function scheduleChatSend(
@@ -455,8 +445,23 @@ export async function scheduleChatSend(
       targetSelection,
       skills
     })
-    if (!validMessage(record) || !(await insertTimer(store, record, signal))) {
+    if (!validMessage(record)) {
       return null
+    }
+    try {
+      if (!(await insertTimer(store, record, signal))) {
+        return null
+      }
+      // Stop can run after the insert's abort listener is released but before this continuation.
+      if (signal.aborted || store.isCurrent?.() === false) {
+        await removeWithdrawn(record, store)
+        return null
+      }
+    } catch (error) {
+      if (signal.aborted && unsavedWithdrawal(record) && store.isCurrent?.() !== false) {
+        showTimer({ sessionId, target }, { ...record, state: 'held' }, store)
+      }
+      throw error
     }
     return showTimer({ sessionId, target }, record, store)
   } finally {
@@ -488,33 +493,19 @@ export async function restoreChatTimers(
         return
       }
       const current = chatSendTimers(sessionId).find((t) => t.id === saved.id)
-      const withdrawal = timerWithdrawal(saved)
-      if (withdrawal === 'cancel') {
-        if (current?.revision === saved.revision) {
-          current.detach()
-        }
-        await removeWithdrawn(saved, store).catch(() => storageError(sessionId))
+      if (!validMessage(saved)) {
         continue
       }
-      const withdrawn = wasUnissuedTimer(saved) || withdrawal === 'hold'
-      if ((current && current.revision >= saved.revision && !withdrawn) || !validMessage(saved)) {
+      const record = await recoverTimer(saved, store, current, () => storageError(sessionId, saved))
+      if (!active()) {
+        return
+      }
+      if (!record) {
         continue
       }
-      let record = saved
-      if (withdrawn || (saved.state === 'armed' && saved.dueAt <= Date.now())) {
-        record = { ...saved, revision: saved.revision + 1, state: 'held' }
-        try {
-          if (!(await store.replace(saved, record)) || !active()) {
-            continue
-          }
-          clearWithdrawal(saved)
-        } catch {
-          storageError(sessionId)
-          if (!active()) {
-            return
-          }
-          record = { ...saved, state: 'held' }
-        }
+      const latest = chatSendTimers(sessionId).find((t) => t.id === saved.id)
+      if (latest !== current && (!latest || latest.revision >= record.revision)) {
+        continue
       }
       showTimer({ sessionId, target }, record, store)
     }
