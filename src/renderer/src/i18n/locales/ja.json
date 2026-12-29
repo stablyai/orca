@@ -30574,7 +30574,8 @@
       "title": "これらのプロジェクトを移動する前に",
       "inProjects": "{{names}} 内",
       "skipOne": "{{name}}をスキップ",
-      "skipMany": "{{n}}件のプロジェクトをスキップ"
+      "skipMany": "{{n}}件のプロジェクトをスキップ",
+      "usableUntilRestart": "これらのプロジェクトは Orca を再起動するまで使用できます。この作業が終わったら、もう一度「移動」を選択してください。"
     },
     "repair": {
       "action": "修復",

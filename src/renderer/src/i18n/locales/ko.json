@@ -30599,7 +30599,8 @@
       "title": "이 프로젝트를 이동하기 전에",
       "inProjects": "{{names}}에서",
       "skipOne": "{{name}} 건너뛰기",
-      "skipMany": "프로젝트 {{n}}개 건너뛰기"
+      "skipMany": "프로젝트 {{n}}개 건너뛰기",
+      "usableUntilRestart": "Orca를 다시 시작할 때까지 이 프로젝트를 사용할 수 있습니다. 이 작업이 끝나면 이동을 다시 선택하세요."
     },
     "repair": {
       "action": "복구",
