@@ -80,7 +80,7 @@ export function MobileBotItemActivity({
   /** The last ask for those pages failed. */
   earlierFailed?: boolean
   onLoadEarlier?: () => void
-  /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
+  /** Release tail-follow before the reader expands earlier activity or a long comment. */
   onExpandEarlier?: () => void
 }) {
   const colors = useMobileColors()
@@ -224,6 +224,7 @@ export function MobileBotItemActivity({
         item={item}
         // A reply already sent for this question answers it, before the host's read says so.
         entry={effective}
+        onExpand={onExpandEarlier}
         attachments={attachments}
         botAvatar={botAvatar}
         ref={(node) => {

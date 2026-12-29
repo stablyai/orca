@@ -60,7 +60,7 @@ import { MobileBotItemPageHeader } from './MobileBotItemPageHeader'
 import { MobileBotItemPageMissing } from './MobileBotItemPageMissing'
 import { MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
-import { MobileBotItemDescription } from './MobileBotItemDescription'
+import { MobileBotItemClampedText } from './MobileBotItemClampedText'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
 import { botItemCommentDraftKey, useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
@@ -266,7 +266,9 @@ export function MobileBotItemPage({
                 <Text style={styles.title} onLayout={titleScroll.onTitleLayout}>
                   {item.title}
                 </Text>
-                {item.description ? <MobileBotItemDescription text={item.description} /> : null}
+                {item.description ? (
+                  <MobileBotItemClampedText kind="description" text={item.description} />
+                ) : null}
               </View>
               {closed && item.closeNote ? (
                 <View style={styles.note}>
