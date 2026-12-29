@@ -235,21 +235,21 @@ export class Orca {
               '--disable-dev-shm-usage',
               '--password-store=basic'
             ],
-      timeout: 120000,
+      timeout: 400000,
       env,
       cwd: home
     })
     for (const s of ['stdout', 'stderr']) {
       this.app.process()[s]?.on('data', (d) => (this.log += d))
     }
-    this.page = await this.app.firstWindow({ timeout: 120000 })
-    this.page.setDefaultTimeout(15000)
+    this.page = await this.app.firstWindow({ timeout: 400000 })
+    this.page.setDefaultTimeout(MAC ? 60000 : 15000)
     this.main = await this.app.evaluate(() => process.pid)
     this.version = await this.app.evaluate(({ app }) => app.getVersion())
     await until(
       'runtime answers',
       async () => this.meta().pid === this.main && this.rpc('status.get'),
-      90000
+      300000
     )
     await this.rpc('repo.add', { path: this.proj, kind: 'folder' }).catch(() => {})
     this.wt = await until(

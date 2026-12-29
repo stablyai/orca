@@ -1,40 +1,6 @@
 {
-  "note": "the switch of the counted rounds alone, equally cold, with the published update 1.4.324 -> 1.4.326 as a second control",
+  "note": "the Intel Mac once more, lighter",
   "jobs": [
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "101 102 103 104 105 106 107",
-      "kinds": "q-control q-upgrade q-reverse q-newnew q-prev"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "201 202 203 204 205 206 207",
-      "kinds": "q-control q-upgrade q-reverse q-newnew q-prev"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "301 302 303 304 305 306 307",
-      "kinds": "q-control q-upgrade q-reverse q-newnew q-prev"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "401 402 403 404 405 406 407",
-      "kinds": "q-control q-upgrade q-reverse q-newnew q-prev"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "501 502 503 504 505 506 507",
-      "kinds": "q-control q-upgrade q-reverse q-newnew q-prev"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "601 602 603 604 605 606 607",
-      "kinds": "q-control q-upgrade q-reverse q-newnew q-prev"
-    },
-    {
-      "os": "macos-15",
-      "rounds": "701 702 703 704 705 706 707 708",
-      "kinds": "q-control q-upgrade q-prev"
-    }
+    { "os": "macos-15-intel", "rounds": "11 12 13 14 15", "kinds": "control upgrade reverse" }
   ]
 }

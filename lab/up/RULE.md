@@ -51,3 +51,7 @@ prev, the published 1.4.324 -> 1.4.326. Decision, on repeated or missing lines, 
 - upgrade above prev with p < 0.05 on Linux (42 each) or on the arm64 Mac (8 each, joined with later equal runs): NEW is worse, BLOCKING.
 - otherwise, if prev is itself above control or repeats in at least a quarter of its sessions: an existing fault of any update.
 - otherwise: undecided, and more sessions are needed. Any missing line in upgrade or reverse but not in prev or control is BLOCKING.
+
+Intel Mac: in rounds 1 to 5 the hosted machine needed over 120 s to start the app beside the terminal that prints without pause, in
+control most often (3 of 5). A runner fault: no verdict from them. Run once more as rounds 11 to 15 without that terminal, with
+longer limits and bursts of 300,000 lines. The rest of the rule is unchanged.
