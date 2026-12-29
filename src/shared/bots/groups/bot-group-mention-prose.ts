@@ -7,12 +7,11 @@ import { mentionStarts } from './bot-group-mention-starts'
 // A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
 const QUOTED_STRINGS = /\u201c|"[^"\n]*"/gu
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
-// Three or more backticks that open a line or list item, with no other backtick on that line, run to
-// the next run at least as long; all others pair as plain ```. The cap keeps failed searches linear.
-// `~~~` fences only from the start of a line or list item, up to a `~~~` later on that line or a
-// line led by as many tildes.
+// A fence opens on a line of its own or in a list. Keep the single-line ~~~ ... ~~~ shorthand.
 const UNADDRESSED_PROSE =
-  /(?=```)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<ticks>`{3,20})(?![^\n]*`)[\s\S]*?(?<!`)\k<ticks>(?:`+(?!\S))?|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c|"[^"\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
+  /(?=```|~~~)(?<=(?<prefix>^ {0,3}(?:(?:[-*+]|\d+[.)])[ \t]+)*))(?:~{3,}(?!~)[^\r\n]*?~~~|(?<fence>`{3,}(?!`)(?![^\r\n]*`)|~{3,}))|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c|"[^"\n]*"/gmu
+// A closing line may carry an explicit address, as in "``` @Alice please check".
+const FENCE_END = /^([ \t]*)(`{3,}|~{3,})(?=[ \t]*$|[ \t]+@)/gm
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
@@ -58,6 +57,18 @@ export function maskGroupMentionData(text: string, reply: boolean): string {
   )
 }
 
+function fenceEnd(source: string, from: number, marker: string, prefix: string): number {
+  // A list can indent its closing line beyond the three spaces allowed at top level.
+  const topLevel = prefix.trim() === ''
+  FENCE_END.lastIndex = from
+  for (let end = FENCE_END.exec(source); end; end = FENCE_END.exec(source)) {
+    if (end[2].startsWith(marker) && (!topLevel || !INDENTED_CODE.test(end[1]))) {
+      return FENCE_END.lastIndex
+    }
+  }
+  return source.length
+}
+
 function maskProse(source: string, pattern: RegExp): string {
   // Repeated unmatched opening quotes must not scan the rest of a draft on every match.
   const lastClose = source.lastIndexOf('\u201d')
@@ -66,7 +77,14 @@ function maskProse(source: string, pattern: RegExp): string {
   pattern.lastIndex = 0
   for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
     const start = match.index
-    if (match[0] === '\u201c') {
+    if (match.groups?.fence) {
+      pattern.lastIndex = fenceEnd(
+        source,
+        pattern.lastIndex,
+        match.groups.fence,
+        match.groups.prefix
+      )
+    } else if (match[0] === '\u201c') {
       if (start > lastClose) {
         continue
       }

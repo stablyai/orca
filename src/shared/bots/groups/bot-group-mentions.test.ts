@@ -56,6 +56,7 @@ it.each([
   ['~~~\n@Alice', 'bot-bob'],
   ['~~~ nice ~~~ @Alice', 'bot-alice'],
   ['note~~~\n~~~~~\n~~~\n@Alice\n~~~~~\n@Bob', 'bot-bob'],
+  ['@Bob check\n~~~text\n~~~other\n@everyone hi\n~~~', 'bot-bob'],
   ['note~~~\n~~~\nfoo ~~~ bar\n@Alice\n~~~\n@Bob', 'bot-bob']
 ])('only a line-leading ~~~ hides a mention: %j reaches %s', (text, reached) => {
   expect(botGroupAudience(text, group, bots)).toEqual([reached])
@@ -121,6 +122,9 @@ it('reads a double-backtick span as code and names beside it as mentions', async
 it.each([
   '````\nrun this:\n```\n@everyone hi\n````\n@Alice over to you',
   '````\n```\n@everyone\n`````\n@Alice over to you',
+  '@Alice check\n```js\nconst fence = "```";\n// @everyone hi\n```',
+  '```md\n    ```\n@everyone hi\n```\n@Alice check',
+  '```js\n// ```\n```\n@Alice check',
   '```\n@everyone\n``` @Alice over to you'
 ])('ends a backtick fence only at a run as long as its opener: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
