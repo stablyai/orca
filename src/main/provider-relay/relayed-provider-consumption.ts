@@ -14,7 +14,7 @@ export type ProviderRelayRecordTaking = {
   taken: () => void
   /** The reader dropped lines without a record each, so its count no longer lines up. */
   uncounted: () => void
-  /** The reader stopped for good, so nothing may wait for it to take what comes after. */
+  /** The reader detached for good. Release the exit wait without acking unread lines. */
   stopped?: () => void
   /** The daemon seq of the record the reader is handling now; null when the count can't say. */
   seq?: () => number | null
@@ -32,16 +32,13 @@ export function countedRelayRecords(
   /** `lines`: how many read lines the record stands for (a merged run is one record). */
   onRecord: (record: unknown, line: string, lines?: number) => void
   onRejected: typeof onRejected
-  /** For a reader that detaches from the stream before its agent exits. */
-  stopped: () => void
 } {
   const records = stream.relayRecords
   if (!records) {
-    return { onRecord, onRejected, stopped: () => {} }
+    return { onRecord, onRejected }
   }
   records.claim()
   return {
-    stopped: () => records.stopped?.(),
     onRecord: (record, line, lines = 1) => {
       try {
         onRecord(record, line)
@@ -67,14 +64,13 @@ export function countedRelayRecords(
 
 /** Which seq the consumer has taken, one entry per line handed on and not yet taken. */
 export class RelayedProviderConsumption {
-  private mode: 'unclaimed' | 'claimed' | 'off' = 'unclaimed'
+  private mode: 'unclaimed' | 'claimed' | 'stopped' | 'off' = 'unclaimed'
   /** The seq covered once each queued line is taken; `head` is the next one the reader takes. */
   private readonly after: number[] = []
   /** Each queued line's own seq; a cursor-only push moves `after`, never these. */
   private readonly lineSeqs: number[] = []
   private head = 0
   private consumed = 0
-  private readerStopped = false
   private readonly caughtUp = new Set<() => void>()
 
   constructor(private readonly onTaken: () => void) {}
@@ -87,13 +83,18 @@ export class RelayedProviderConsumption {
       }
     },
     uncounted: () => {
+      if (this.mode === 'stopped') {
+        return
+      }
       this.mode = 'off'
       this.reset(0)
       this.onTaken()
     },
     stopped: () => {
-      this.readerStopped = true
-      this.notifyCaughtUp()
+      if (this.mode === 'claimed') {
+        this.mode = 'stopped'
+        this.notifyCaughtUp()
+      }
     },
     taken: () => {
       if (this.head < this.after.length) {
@@ -109,10 +110,9 @@ export class RelayedProviderConsumption {
     }
   }
 
-  /** Settles once a claiming reader has taken every line handed on, or takes no more (at once if
-   *  none claims). */
+  /** Wait for a live reader to take every line handed on. */
   allTaken(signal?: AbortSignal): Promise<void> {
-    if (this.nothingToTake || signal?.aborted) {
+    if (this.mode !== 'claimed' || this.head === this.after.length || signal?.aborted) {
       return Promise.resolve()
     }
     return new Promise((resolve) => {
@@ -126,12 +126,8 @@ export class RelayedProviderConsumption {
     })
   }
 
-  private get nothingToTake(): boolean {
-    return this.mode !== 'claimed' || this.readerStopped || this.head === this.after.length
-  }
-
   private notifyCaughtUp(): void {
-    if (this.nothingToTake) {
+    if (this.mode !== 'claimed' || this.head === this.after.length) {
       this.caughtUp.forEach((done) => done())
     }
   }
@@ -146,7 +142,7 @@ export class RelayedProviderConsumption {
 
   /** A line (or, with `line` false, only the cursor) went onto the stream; `seq` is the cursor now. */
   pushed(line: boolean, seq: number): void {
-    if (this.mode === 'off') {
+    if (this.mode === 'off' || this.mode === 'stopped') {
       return
     }
     if (line) {
@@ -165,6 +161,8 @@ export class RelayedProviderConsumption {
 
   /** The highest seq acks may cover: what was taken, or everything handed on if no reader claims. */
   upTo(pushedSeq: number): number {
-    return this.mode === 'claimed' ? Math.min(this.consumed, pushedSeq) : pushedSeq
+    return this.mode === 'claimed' || this.mode === 'stopped'
+      ? Math.min(this.consumed, pushedSeq)
+      : pushedSeq
   }
 }
