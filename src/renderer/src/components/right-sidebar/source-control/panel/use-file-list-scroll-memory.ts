@@ -46,6 +46,8 @@ export function useFileListScrollMemory({
     moveTo(scroller, target)
     if (settled || scroller.scrollTop >= target - 1) {
       pendingScrollTop.current = null
+      // The list may have shrunk; rows that come back later must not move it.
+      scrollTopByList.set(listKey, scroller.scrollTop)
     }
   })
 
