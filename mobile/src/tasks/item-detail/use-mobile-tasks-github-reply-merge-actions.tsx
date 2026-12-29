@@ -82,7 +82,6 @@ export function useMobileTasksGithubReplyMergeActions<
         return
       }
       setError('')
-      const send = beginCommentSend(item)
       const isCurrent = claimPublication(item)
       const slot: CommentDraftSlot = `reply:${key}`
       const clearDraft = () =>
@@ -94,6 +93,12 @@ export function useMobileTasksGithubReplyMergeActions<
         typeof comment.id === 'number'
           ? { path: comment.path, line: comment.line, commentId: comment.id }
           : null
+      const send = beginCommentSend(
+        item,
+        reviewAnchor
+          ? { kind: 'review-thread', threadId: comment.threadId }
+          : { kind: 'conversation' }
+      )
       // Without a review anchor the reply posts as an issue comment that mentions the author.
       const postedBody = reviewAnchor ? body : `@${commentAuthor(comment)} ${body}`
       try {
@@ -170,7 +175,19 @@ export function useMobileTasksGithubReplyMergeActions<
         finish()
       }
     },
-    [claimPublication, client, itemReplyDrafts, tryBeginMutation]
+    [
+      beginCommentSend,
+      claimPublication,
+      client,
+      holdUnconfirmedCommentSend,
+      itemReplyDrafts,
+      noteCommentNotSent,
+      refreshIfReopened,
+      setDetailPayload,
+      setError,
+      setItemReplyDrafts,
+      tryBeginMutation
+    ]
   )
 
   const mergeHostedReview = useCallback(

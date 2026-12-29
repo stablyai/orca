@@ -2,14 +2,21 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { translate } from '../../i18n/mobile-i18n'
 import { taskItemIdentity } from './github-task-identity'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
-import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
+import type { DetailComment, DetailPayload } from '../mobile-tasks-provider-detail-types'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 
 // Which draft a send came from: the item's comment box, or a reply box keyed by comment id.
 export type CommentDraftSlot = 'comment' | `reply:${string}`
 
-type CommentSend = { item: string; priorIds: ReadonlySet<string>; startedAt: number }
+type ReplyDestination = { kind: 'conversation' } | { kind: 'review-thread'; threadId?: string }
+
+type CommentSend = {
+  item: string
+  priorIds: ReadonlySet<string>
+  startedAt: number
+  destination?: ReplyDestination
+}
 
 // A long thread's refresh can show older comments the send never saw; allow for the phone's clock running ahead.
 const SEND_CLOCK_SKEW_MS = 5 * 60_000
@@ -28,6 +35,20 @@ function itemIdentity(item: ActionableTaskItem | null): string | null {
 
 export function sameCommentText(a: string, b: string): boolean {
   return a.replace(/\r\n/g, '\n').trim() === b.replace(/\r\n/g, '\n').trim()
+}
+
+function matchesReplyDestination(
+  comment: DetailComment,
+  destination: ReplyDestination | undefined
+): boolean {
+  if (!destination) {
+    return true
+  }
+  if (destination.kind === 'conversation') {
+    return !comment.threadId && !comment.path
+  }
+  // Older or partial reads may omit the thread. Keep the draft until the host can identify it.
+  return Boolean(destination.threadId && comment.threadId === destination.threadId)
 }
 
 // A lost reply or a connection handover cannot prove the host did not post; only a refusal can.
@@ -63,6 +84,7 @@ export function useMobileTaskCommentSendOutcome(model: {
     const landed = detailPayload.comments.some(
       (comment) =>
         comment.viewerDidAuthor === true &&
+        matchesReplyDestination(comment, unconfirmed.send.destination) &&
         !unconfirmed.send.priorIds.has(String(comment.id)) &&
         Date.parse(comment.createdAt ?? '') >= unconfirmed.send.startedAt - SEND_CLOCK_SKEW_MS &&
         sameCommentText(comment.body, unconfirmed.postedBody)
@@ -73,14 +95,18 @@ export function useMobileTaskCommentSendOutcome(model: {
     }
   }, [detailPayload, openItem, outcome])
 
-  const beginCommentSend = useCallback((item: ActionableTaskItem): CommentSend => {
-    setOutcome(null)
-    return {
-      item: itemIdentity(item) ?? '',
-      priorIds: new Set(threadRef.current?.comments.map((comment) => String(comment.id))),
-      startedAt: Date.now()
-    }
-  }, [])
+  const beginCommentSend = useCallback(
+    (item: ActionableTaskItem, destination?: ReplyDestination): CommentSend => {
+      setOutcome(null)
+      return {
+        item: itemIdentity(item) ?? '',
+        priorIds: new Set(threadRef.current?.comments.map((comment) => String(comment.id))),
+        startedAt: Date.now(),
+        destination
+      }
+    },
+    []
+  )
 
   // The reconnect reload may come from gh's read cache; ask for a fresh thread so a posted comment shows.
   const holdUnconfirmedCommentSend = useCallback(
