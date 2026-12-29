@@ -44,8 +44,9 @@ export async function membersInTurn(
   const wrote = turn.askedBy.some((asker) => asker.kind === 'unknown')
     ? turn.askers
     : [...turn.askedBy, ...(turn.carried ?? [])]
+  // Someone whose share ended or is paused may change it no more than a Member.
   const isMember = (accountId: string) =>
-    runtime.parts.bots.records.shareRoles.accessOf({ botId, accountId }) === 'member'
+    runtime.parts.bots.records.shareRoles.accessOf({ botId, accountId }) !== 'full'
   const people = new Map(
     wrote.flatMap((asker) => {
       const teammate = teammateOf(asker)
