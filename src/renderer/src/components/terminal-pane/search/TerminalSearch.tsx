@@ -243,8 +243,9 @@ export default function TerminalSearch({
             <span
               id={statusId}
               role="status"
+              title={error ?? matchStatus ?? undefined}
               className={cn(
-                'min-w-0 flex-1 text-xs tabular-nums [overflow-wrap:anywhere] @[19rem]:px-1',
+                'min-w-0 flex-1 truncate text-xs tabular-nums @[19rem]:w-20 @[19rem]:flex-none @[19rem]:px-1 @[19rem]:text-right',
                 error ? 'text-destructive' : 'text-muted-foreground'
               )}
             >
