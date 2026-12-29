@@ -1,10 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import type { editor as monacoEditor } from 'monaco-editor'
-import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
-import { useDiffModelContentUpdate } from '../editor/diff/monaco-view/diff-kept-model-content-sync'
 import {
   useDiffCommentDraftZone,
   type UseDiffCommentDraftZoneArgs
@@ -51,7 +48,6 @@ function createFakeEditor(lines: string[], scope?: string): monacoEditor.ICodeEd
   const editor = {
     getDomNode: () => node,
     getModel: () => ({ getLinesContent: () => lines }),
-    onDidChangeModelContent: () => ({ dispose: () => {} }),
     changeViewZones: (callback: (zones: typeof accessor) => void) => callback(accessor),
     getBottomForLineNumber: () => 0,
     getLayoutInfo: () => ({ height: 0 }),
@@ -160,42 +156,4 @@ it('recovers a queued failure after a collapsed submit succeeds and releases par
   expect(lastDraftCard().context.initialBody).toBe('retry me')
   lastDraftCard().context.onCancel()
   expect(hasActiveDiffCommentDraft('collapsed')).toBe(false)
-})
-
-it.each([
-  { note: { lineNumber: 3 }, saved: { lineNumber: 5 } },
-  { note: { startLine: 2, lineNumber: 3 }, saved: { startLine: 4, lineNumber: 5 } }
-])('saves an open note on the lines an outside change moved it to: $note', async (row) => {
-  stubCanvasMeasureText()
-  const model = monaco.editor.createModel('one\ntwo\nthree\nfour', 'plaintext')
-  const editor = monaco.editor.create(document.createElement('div'), {
-    model,
-    overviewRulerLanes: 0
-  })
-  const onCreateComment = vi.fn(async () => true)
-  try {
-    const { result, rerender, unmount } = renderHook(
-      ({ text }) => {
-        useDiffModelContentUpdate(editor, 'same-model', text)
-        return useDiffCommentDraftZone({ editor, monacoModelIdentity: 'same', onCreateComment })
-      },
-      { initialProps: { text: model.getValue() } }
-    )
-    act(() => result.current.onAddCommentClickRef.current({ ...row.note, top: 0 }))
-    const opened = lastDraftCard()
-    rerender({ text: 'new\nnew\none\ntwo\nthree\nfour' })
-
-    expect(lastDraftCard().draft).toEqual(row.saved)
-    act(() => editor.trigger('test', 'undo', null))
-    expect(lastDraftCard().draft).toEqual(row.note)
-    act(() => editor.trigger('test', 'redo', null))
-    expect(lastDraftCard().draft).toEqual(row.saved)
-    await act(() => opened.context.onSubmit('note'))
-    expect(onCreateComment).toHaveBeenCalledExactlyOnceWith({ ...row.saved, body: 'note' })
-    unmount()
-  } finally {
-    editor.dispose()
-    model.dispose()
-    vi.restoreAllMocks()
-  }
 })

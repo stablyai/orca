@@ -8,6 +8,7 @@ import {
   getStoredTextDiffContent,
   getStoredTextDiffResult
 } from '../../diff/large-files/large-diff-section-content'
+import { hasOpenDiffCommentDraft } from '../../../diff-comments/diff-comment-view-zone-entry'
 import { removeDiffSectionMeasuredHeight } from '../../diff/sections/diff-section-height-cache'
 import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
@@ -238,10 +239,14 @@ export function useCombinedDiffSectionLoader({
         })
         return
       }
+      const editor = modifiedEditorsRef.current.get(index)
       // A new editor would drop the keyboard while someone types in this one.
+      // An open note still needs one: the swap is what moves the note with its line.
       const keepsEditor =
         wasShowingContent &&
-        canEditorTakeReload(modifiedEditorsRef.current.get(index)?.getModel(), current, reloaded)
+        editor !== undefined &&
+        !hasOpenDiffCommentDraft(editor) &&
+        canEditorTakeReload(editor.getModel(), current, reloaded)
       const rebuildsEditor = wasShowingContent && !keepsEditor
       if (rebuildsEditor) {
         setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, index))

@@ -2,7 +2,6 @@ import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { COMBINED_DIFF_VIEWPORT_SELECTOR } from '../editor/combined-diff/scroll-viewport/combined-diff-viewport'
-import { remapDiffCommentDraft } from './diff-comment-draft-remap'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { wasNoteBoxLeftInUse } from './note-edit-focus'
 
@@ -25,7 +24,6 @@ export type DraftZoneEntry = {
   marginDomNode: HTMLElement
   delegate: DraftZoneDelegate
   root: Root
-  renderCard?: () => void
   draft: { lineNumber: number; startLine?: number }
   // The model lines `draft` was placed on; a refresh maps the draft through the edit from these.
   baseLines: string[]
@@ -207,6 +205,13 @@ export type OpenDiffCommentDraft = (
   restore?: CarriedDiffCommentDraft
 ) => boolean
 
+const editorsWithOpenDraft = new WeakSet<monacoEditor.ICodeEditor>()
+
+/** Whether this editor shows an unsent note, including one whose save is still in flight. */
+export function hasOpenDiffCommentDraft(editor: monacoEditor.ICodeEditor): boolean {
+  return editorsWithOpenDraft.has(editor)
+}
+
 export function createDiffCommentDraftZoneEntry(
   editor: monacoEditor.ICodeEditor,
   accessor: monacoEditor.IViewZoneChangeAccessor,
@@ -225,6 +230,7 @@ export function createDiffCommentDraftZoneEntry(
   const root = createRoot(dom)
   const delegate = createDraftZoneDelegate(dom, marginDom, draft.lineNumber, restore)
   const zoneId = accessor.addZone(delegate)
+  editorsWithOpenDraft.add(editor)
   return {
     editor,
     zoneId,
@@ -244,19 +250,6 @@ export function createDiffCommentDraftZoneEntry(
   }
 }
 
-/** Moves an open note with its text after an outside update, in the same card so typing goes on. */
-export function reanchorDiffCommentDraft(entry: DraftZoneEntry): void {
-  const lines = entry.editor.getModel()?.getLinesContent()
-  if (!lines) {
-    return
-  }
-  entry.draft = remapDiffCommentDraft(entry.draft, entry.baseLines, lines)
-  entry.baseLines = lines
-  entry.delegate.afterLineNumber = entry.draft.lineNumber
-  entry.editor.changeViewZones((accessor) => accessor.layoutZone(entry.zoneId))
-  entry.renderCard?.()
-}
-
 export function snapshotDiffCommentDraft(entry: DraftZoneEntry): CarriedDiffCommentDraft {
   const textarea = entry.domNode.querySelector('textarea')
   return {
@@ -270,6 +263,7 @@ export function snapshotDiffCommentDraft(entry: DraftZoneEntry): CarriedDiffComm
 }
 
 export function teardownDiffCommentDraftZone(entry: DraftZoneEntry, focusEditor: boolean): void {
+  editorsWithOpenDraft.delete(entry.editor)
   if (entry.editor.getModel()) {
     entry.editor.changeViewZones((accessor) => accessor.removeZone(entry.zoneId))
   }

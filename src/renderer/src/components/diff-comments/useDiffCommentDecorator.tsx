@@ -29,7 +29,6 @@ import {
   type ZoneEntry
 } from './diff-comment-view-zone-entry'
 import type { DiffCommentLineRange, DiffCommentLineTarget } from './diff-comment-line-range'
-import { onOutsideOrHistoryChange } from '../editor/model-lifetime/buffer-text/monaco-programmatic-sync'
 import { useDiffCommentDraftZone } from './diff-comment-draft-zone'
 
 type DecoratorArgs = {
@@ -431,20 +430,6 @@ export function useDiffCommentDecorator({
     viewTabId,
     worktreeId
   ])
-
-  // Monaco moves a zone with its text until the next layout; a diff's saved note stays at its stored line.
-  useEffect(() => {
-    if (!editor || monacoModelIdentity === undefined) {
-      return
-    }
-    const contentChange = onOutsideOrHistoryChange(editor, () => {
-      const zones = [...zonesRef.current.values()]
-      if (zones.length > 0) {
-        editor.changeViewZones((accessor) => zones.forEach((z) => accessor.layoutZone(z.zoneId)))
-      }
-    })
-    return () => contentChange.dispose()
-  }, [editor, monacoModelIdentity])
 
   // Resolve scroll requests here after layout or in onDomNodeTop before layout, sharing pendingScrollRef.
   useEffect(() => {

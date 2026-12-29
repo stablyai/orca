@@ -1,5 +1,3 @@
-import type { editor, IDisposable } from 'monaco-editor'
-
 const programmaticContentSyncDepthByModelKey = new Map<string, number>()
 
 export function beginProgrammaticContentSync(modelKey: string): void {
@@ -36,24 +34,6 @@ export function withProgrammaticContentSync(
 
 export function isProgrammaticContentSyncInFlight(modelKey: string): boolean {
   return (programmaticContentSyncDepthByModelKey.get(modelKey) ?? 0) > 0
-}
-
-/** Calls `listener` after outside text, Undo or Redo changes the editor's model, but not after typing. */
-export function onOutsideOrHistoryChange(
-  editorInstance: editor.ICodeEditor,
-  listener: () => void
-): IDisposable {
-  return editorInstance.onDidChangeModelContent((event) => {
-    const model = editorInstance.getModel()
-    if (
-      model &&
-      (event.isUndoing ||
-        event.isRedoing ||
-        isProgrammaticContentSyncInFlight(model.uri.toString()))
-    ) {
-      listener()
-    }
-  })
 }
 
 export function shouldIgnoreMonacoContentChange(args: {

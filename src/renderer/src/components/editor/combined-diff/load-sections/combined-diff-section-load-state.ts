@@ -108,7 +108,7 @@ function modelShowsSection(model: editor.ITextModel, section: DiffSection): bool
 
 /** Whether a reload changed only the text of an editable file, which its open editor can take. */
 export function canEditorTakeReload(
-  model: editor.ITextModel | null | undefined,
+  model: editor.ITextModel | null,
   section: DiffSection,
   next: ReloadedDiffSectionContent
 ): boolean {
