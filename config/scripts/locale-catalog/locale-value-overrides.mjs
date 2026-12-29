@@ -90,7 +90,7 @@ export const LOCALE_VALUE_OVERRIDES = {
     'Refreshing…': '새로고침 중…',
     Issue: '이슈',
     'Privacy & Telemetry': '개인정보 및 텔레메트리',
-    Experimental: '실험적',
+    Experimental: '실험 기능',
     Advanced: '고급',
     'Computer Use': '컴퓨터 사용',
     Shortcuts: '단축키',
@@ -380,7 +380,7 @@ export const LOCALE_VALUE_OVERRIDES = {
     'Add Linear access to browse and link issues.': '添加 Linear 访问以浏览和链接议题',
     'No issues match this Linear context.': '没有议题与此 Linear 上下文匹配',
     'Fix checks prompt is empty. Update Source Control AI settings.':
-      '检查提示为空。请更新源代码管理 AI 设置',
+      '检查提示为空。请更新源代码控制 AI 设置',
     Question: '疑问',
     ...ZH_VALUE_OVERRIDES
   },

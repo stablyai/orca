@@ -18,6 +18,7 @@ export const ConnectorEventTriggerSchema = z.object({
   id: Id,
   automationId: Id,
   botId: Id,
+  // Teams: sent only to a cloud listing `triggers.teams`; an older one drops it as unreadable.
   source: z.enum(CONNECTOR_PLACE_SOURCES),
   event: z.string().min(1).max(64),
   // Places as refs (slack:T1:C1, github:<installation>:<repoId>, linear:<org>:team:<teamId>, or a whole
@@ -33,7 +34,10 @@ export const ConnectorEventTriggerSchema = z.object({
   project: z.array(Id).max(CONNECTOR_LIMITS.maxTriggerPlaces).optional(),
   // github.workflow_finished only: the one GitHub Actions run, by its id, in the repo `in` names.
   // Sent only to a cloud listing `triggers.workflows`.
-  run: z.string().regex(/^\d{1,20}$/).optional(),
+  run: z
+    .string()
+    .regex(/^\d{1,20}$/)
+    .optional(),
   // One PR or issue, as a ref, or as written before refs: "owner/name#482", "ENG-123".
   subject: FilterText.optional(),
   // Only these people's events, by their id in the source; absent means anyone. Sent only to a
@@ -130,7 +134,10 @@ export const SourceTriggerEventSchema = z.object({
       number: z.number().int().positive(),
       headRef: z.string().min(1).max(256),
       headSha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
-      headRepoId: z.string().regex(/^\d{1,32}$/).optional()
+      headRepoId: z
+        .string()
+        .regex(/^\d{1,32}$/)
+        .optional()
     })
     .optional(),
   // The thread, PR or issue; later events on it fold into its unfinished run.

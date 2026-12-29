@@ -123,7 +123,7 @@ async function runApprovedWorktreeSetup(
         : WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY
     ).catch(() => false)
     return supported
-      ? callRuntimeRpc<RunApprovedWorktreeSetupResult>(target, 'worktree.runApprovedSetup', {
+      ? callRuntimeRpc(target, 'worktree.runApprovedSetup', {
           worktree: toRuntimeWorktreeSelector(args.worktreeId),
           approvedSetupHash: args.approvedSetupHash
         })

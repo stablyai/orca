@@ -1,9 +1,9 @@
 import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
-import { BOT_TEMPLATES } from '../../../../../shared/bots/bot-templates'
-import { templateProposal, type BotProposal } from '../../../../../shared/bots/bot-proposal'
-import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
+import { BOT_TEMPLATES } from '../../../../../shared/bots/create/bot-templates'
+import { templateProposal, type BotProposal } from '../../../../../shared/bots/create/bot-proposal'
+import type { BotShareReview } from '../../../../../shared/bots/sharing/bot-share-received'
 import { NewBotDialog } from './NewBotDialog'
 import { refreshAvatarCapability } from '../avatars/avatar-generation-capability-store'
 import {

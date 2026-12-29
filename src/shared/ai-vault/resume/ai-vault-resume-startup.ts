@@ -58,6 +58,8 @@ export type AiVaultResumeStartup = {
   envToDelete?: string[]
   launchConfig?: SleepingAgentLaunchConfig
   providerSession?: AgentProviderSessionMetadata
+  /** What `command` asks a new conversation; a paired host starts it from this instead. */
+  prompt?: string
 }
 
 export type AiVaultResumeLaunchSettings = Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> &
@@ -171,6 +173,7 @@ export function buildAiVaultLocalResumeStartup(
         ...(dshHome ? { DSH_HOME: dshHome } : {})
       },
       resumeInLaunchCwd: true,
+      keepForkArg: true,
       ...(session.agent === 'omp' && resumeFilePath ? { ompResumeFilePath: resumeFilePath } : {})
     })
     if (startupPlan) {

@@ -1,15 +1,19 @@
 // In-memory bounded ring buffer of recent seen group/topic messages (Telegram has no history API).
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { formatConnectorFileLines } from '../../shared/connectors/connector-file-line'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { localConnectorContextItem } from '../local-connectors/admission'
-import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
+import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import type { TelegramMessage } from './telegram-api-types'
-import { TELEGRAM_MAX_INBOUND_FILE_BYTES } from './telegram-bot-api'
 import { telegramTextWithLinks } from './telegram-linked-text'
-import { listTelegramAttachments, type TelegramAttachmentEntry } from './telegram-media'
+import {
+  hasTelegramAttachments,
+  listTelegramAttachments,
+  telegramFileLines,
+  type TelegramAttachmentEntry
+} from './telegram-media'
+import { forwardedLabel } from './telegram-quoted-message'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
@@ -23,6 +27,7 @@ export type TelegramRecentMessage = {
   chainRootId?: number
   senderId: string
   senderName: string
+  fromBot?: boolean
   text: string
   attachments?: readonly TelegramAttachmentEntry[]
   migrated?: true
@@ -47,15 +52,18 @@ export class TelegramRecentContext {
     telegramBotId: string,
     topicId: number | undefined,
     msg: TelegramMessage,
-    sender: { id: string; name: string },
+    sender: { id: string; name: string; fromBot?: boolean },
     chainRootId?: number
   ): void {
+    const text = telegramTextWithLinks(msg)
+    const label = text || hasTelegramAttachments(msg) ? forwardedLabel(msg) : ''
     this.push(telegramBotId, msg.chat.id, topicId, {
       messageId: msg.message_id,
       chainRootId,
       senderId: sender.id,
       senderName: sender.name,
-      text: telegramTextWithLinks(msg),
+      fromBot: sender.fromBot,
+      text: label + text,
       attachments: listTelegramAttachments(msg),
       timestampSec: msg.date
     })
@@ -155,29 +163,21 @@ export class TelegramRecentContext {
         )
     const unquoted = newer.filter((m) => m.messageId !== quotedId)
     const items: ConnectorContextItem[] = unquoted.map((m) => {
-      const mayAsk = canIncludeLocalGroupAttachments(
+      const { noAccess } = quotedAuthorAccess(
         bot,
         'telegram',
         telegramBotId,
         ownerUserId,
         chatStr,
-        m.senderId
+        { id: m.senderId, fromBot: m.fromBot ?? false }
       )
+      const mayAsk = !noAccess
       const files = m.attachments?.length
-        ? formatConnectorFileLines(
-            m.attachments.map(({ id, kind, name, mimeType: type, sizeBytes = 0 }) => ({
-              id,
-              kind,
-              name,
-              type,
-              ...(sizeBytes > TELEGRAM_MAX_INBOUND_FILE_BYTES && {
-                unavailable: 'over the 20 MB download limit'
-              })
-            })),
+        ? telegramFileLines(
+            m.attachments,
             !m.migrated && mayAsk
               ? formatTelegramMessageRef(telegramBotId, chatId, m.messageId, topicId)
-              : null,
-            'telegram'
+              : null
           )
         : ''
       return localConnectorContextItem(

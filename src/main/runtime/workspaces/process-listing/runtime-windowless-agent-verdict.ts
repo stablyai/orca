@@ -1,18 +1,18 @@
-import type { ActivityMarks } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
-import { isAgentStatusFresh } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import { agentVerdictDisplayMark } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import type { ActivityMarks } from '#shared/agent-status/activity-marks/activity-mark-patch'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
+import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type {
   AgentListStatus,
   AgentListVerdict
-} from '../../../../shared/agent-status/presentation/agent-list-status'
-import { resolveDecayedAgentRowState } from '../../../../shared/agent-status/presentation/agent-row-decay-state'
-import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
+} from '#shared/agent-status/presentation/agent-list-status'
+import { resolveDecayedAgentRowState } from '#shared/agent-status/presentation/agent-row-decay-state'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import {
   isWindowlessAgentCleared,
   isWindowlessAgentUnread
-} from '../../../../shared/agent-status/presentation/agent-turn-unread'
-import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
-import type { RuntimeWorktreeAgentRow } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/agent-status/presentation/agent-turn-unread'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
 import {
   connectionEvidenceHostId,
@@ -39,12 +39,7 @@ function windowlessAttentionTurn(s: TurnSource) {
     state: s.state,
     stateStartedAt: s.stateStartedAt,
     ...(s.restoredUnconfirmed ? { restoredUnconfirmed: true as const } : {}),
-    ...(s.attentionTurnAt !== undefined
-      ? {
-          sessionBoundary: true as const,
-          ...(s.attentionTurnAt > 0 ? { stateHistory: [{ startedAt: s.attentionTurnAt }] } : {})
-        }
-      : {})
+    ...(s.attentionTurnAt !== undefined ? { attentionTurnAt: s.attentionTurnAt } : {})
   }
 }
 
@@ -109,7 +104,9 @@ export function windowlessAgentListVerdict(
   const sortAt =
     source.attentionTurnAt && source.attentionTurnAt > 0 ? source.attentionTurnAt : baseTimeAt
   const childOf =
-    row.parentPaneKey && hasListedWindowlessParent(row.paneKey, row.parentPaneKey, args)
+    row.parentPaneKey &&
+    !row.restoredParent &&
+    hasListedWindowlessParent(row.paneKey, row.parentPaneKey, args)
       ? row.parentPaneKey
       : undefined
   return {

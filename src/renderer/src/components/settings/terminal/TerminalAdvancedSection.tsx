@@ -1,8 +1,12 @@
 import { TerminalLimitSetting } from './session-management/TerminalLimitSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../../shared/terminal/input/terminal-word-separator'
+import {
+  TERMINAL_DEFAULT_WORD_SEPARATOR,
+  formatTerminalWordSeparatorForEditing,
+  parseTerminalWordSeparatorDraft
+} from '../../../../../shared/terminal/input/terminal-word-separator'
 import {
   DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX,
   DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN,
@@ -24,11 +28,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useResetUndo } from '@/lib/notifications/reset-undo'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { useSaveNumberBeforeWindowClose } from '../form-controls/use-save-number-before-window-close'
 
 type TerminalAdvancedSectionProps = {
   hostScope?: SettingsHostScope
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   scrollbackMode: 'preset' | 'custom'
   setScrollbackMode: (mode: 'preset' | 'custom') => void
   searchQuery: string
@@ -42,7 +47,8 @@ function formatScrollbackRowsLabel(rows: number): string {
 }
 
 function toWordSeparatorSetting(draft: string): string | undefined {
-  return draft && draft !== TERMINAL_DEFAULT_WORD_SEPARATOR ? draft : undefined
+  const parsed = parseTerminalWordSeparatorDraft(draft)
+  return parsed && parsed !== TERMINAL_DEFAULT_WORD_SEPARATOR ? parsed : undefined
 }
 
 export function TerminalAdvancedSection({
@@ -64,7 +70,9 @@ export function TerminalAdvancedSection({
   if (scrollbackRows !== prevScrollbackRows) {
     // Adopt external settings changes without replacing drafts during active edits.
     setPrevScrollbackRows(scrollbackRows)
-    setScrollbackRowsDraft(String(scrollbackRows))
+    if (scrollbackMode !== 'custom' || scrollbackRowsDraft === String(prevScrollbackRows)) {
+      setScrollbackRowsDraft(String(scrollbackRows))
+    }
   }
   const isPreset = SCROLLBACK_PRESETS_ROWS.includes(
     scrollbackRows as (typeof SCROLLBACK_PRESETS_ROWS)[number]
@@ -73,15 +81,17 @@ export function TerminalAdvancedSection({
   const scrollbackToggleValue =
     scrollbackMode === 'custom' ? 'custom' : isPreset ? `${scrollbackRows}` : 'custom'
   const wordSeparator = settings.terminalWordSeparator
-  const [wordSeparatorDraft, setWordSeparatorDraft] = useState(
-    wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR
+  const [wordSeparatorDraft, setWordSeparatorDraft] = useState(() =>
+    formatTerminalWordSeparatorForEditing(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
   )
   const [prevWordSeparator, setPrevWordSeparator] = useState(wordSeparator)
   if (wordSeparator !== prevWordSeparator) {
     setPrevWordSeparator(wordSeparator)
     // Why: an emptied field stays empty while editing instead of snapping back to the default.
     if (wordSeparator !== toWordSeparatorSetting(wordSeparatorDraft)) {
-      setWordSeparatorDraft(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
+      setWordSeparatorDraft(
+        formatTerminalWordSeparatorForEditing(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
+      )
     }
   }
   const commitWordSeparatorDraft = (draft: string): void => {
@@ -97,7 +107,7 @@ export function TerminalAdvancedSection({
     atDefault: wordSeparatorDraft === TERMINAL_DEFAULT_WORD_SEPARATOR
   })
   const powerShellImplementation = settings.terminalWindowsPowerShellImplementation ?? 'auto'
-  const commitScrollbackRowsDraft = (): void => {
+  const commitScrollbackRowsDraft = (): void | Promise<void> => {
     const trimmed = scrollbackRowsDraft.trim()
     const value = Number(trimmed)
     if (trimmed === '' || !Number.isFinite(value)) {
@@ -106,9 +116,17 @@ export function TerminalAdvancedSection({
     }
 
     const next = normalizeDesktopTerminalScrollbackRows(value)
-    updateSettings({ terminalScrollbackRows: next })
     setScrollbackRowsDraft(String(next))
+    return updateSettings({ terminalScrollbackRows: next })
   }
+  useSaveNumberBeforeWindowClose({
+    // A preset hides the field but keeps its draft, which must not replace the preset.
+    draft: scrollbackMode === 'custom' ? scrollbackRowsDraft : '',
+    value: scrollbackRows,
+    min: DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN,
+    max: DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX,
+    commit: commitScrollbackRowsDraft
+  })
 
   return (
     <SettingsGroup
@@ -185,10 +203,14 @@ export function TerminalAdvancedSection({
                     step={100}
                     value={scrollbackRowsDraft}
                     onChange={(e) => setScrollbackRowsDraft(e.target.value)}
-                    onBlur={commitScrollbackRowsDraft}
+                    onBlur={() => void commitScrollbackRowsDraft()}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
-                        commitScrollbackRowsDraft()
+                        void commitScrollbackRowsDraft()
+                      }
+                      if (e.key === 'Escape' && scrollbackRowsDraft !== String(scrollbackRows)) {
+                        e.preventDefault()
+                        setScrollbackRowsDraft(String(scrollbackRows))
                       }
                     }}
                     className="number-input-clean w-24 tabular-nums"
@@ -288,6 +310,7 @@ export function TerminalAdvancedSection({
         >
           <SettingsRow
             alignTop
+            setting="terminalWindowsPowerShellImplementation"
             label={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
             description={
               pwshAvailable ? (

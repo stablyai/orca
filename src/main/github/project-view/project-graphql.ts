@@ -3,8 +3,8 @@ import { extractExecError } from '../../git/command-runner/process-capture/exec-
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { graphqlQueryIsMutation } from '../../git/command-runner/hosted-cli/gh-idempotency'
 import { repositoryRateLimitGuard, noteRepositoryRateLimitSpend } from '../api/rate-limit'
-import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   classifyProjectError,
   driftError,
@@ -13,7 +13,7 @@ import {
 } from './project-error-classification'
 import { type ProjectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 
-export type GraphqlVars = Record<string, string | number | boolean>
+export type GraphqlVars = Record<string, string | number | boolean | readonly string[]>
 
 export async function runGraphql<T>(
   query: string,

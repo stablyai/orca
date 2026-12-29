@@ -37,6 +37,7 @@ export const transitionPopover = defineFixture({
   render: () => (
     <JiraIssueTransitionControl
       issue={issue}
+      issueScope={null}
       transitions={[]}
       loading={false}
       error={JIRA_SCOPE_ERROR}
@@ -59,6 +60,7 @@ export const commentsPanel = defineFixture({
       imageTarget={{ kind: 'local' }}
       titleDraft={issue.title}
       setTitleDraft={() => {}}
+      titleSaving={false}
       labelsDraft=""
       setLabelsDraft={() => {}}
       handleSaveTitle={() => {}}
@@ -69,6 +71,7 @@ export const commentsPanel = defineFixture({
       commentsLoading={false}
       retryComments={() => {}}
       onUse={() => {}}
+      hasReachableBot={false}
       actionItems={[]}
     />
   ),
@@ -88,10 +91,12 @@ export const boardMoveDialog = defineFixture({
         error: JIRA_SCOPE_ERROR,
         loading: false
       }}
+      issueScope={null}
       pending={false}
       onClose={() => {}}
+      onBack={() => {}}
       onChoose={() => {}}
-      onSubmit={async () => {}}
+      onSubmit={async () => false}
       onRetry={() => {}}
     />
   ),

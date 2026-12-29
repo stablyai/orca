@@ -23,7 +23,7 @@ import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosu
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../host-scope/settings-host-scope'
+} from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -284,6 +284,7 @@ export function ChatNamingSetting({
                       ? (remoteNaming.remoteSnapshot?.disabledTuiAgents ?? [])
                       : undefined
                   }
+                  modelDiscoveryCatalog={isRemoteHost ? 'host' : 'this-device'}
                   onTextModelChoiceChange={(_id, modelChoice, agentArgs, modelEdits) =>
                     updateDraft({ ...value, modelChoice, agentArgs, modelEdits })
                   }

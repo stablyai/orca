@@ -5,6 +5,8 @@ import { verifyCrx3, type VerifiedCrx } from '../installation/browser-extension-
 
 const MAX_CRX_BYTES = 256 * 1024 * 1024
 const DEFAULT_CRX_STALL_TIMEOUT_MS = 30_000
+const ICON_STALL_TIMEOUT_MS = 15_000
+const ICON_DOWNLOAD_TIMEOUT_MS = 60_000
 const MAX_ICON_BYTES = 1024 * 1024
 const MAX_REDIRECTS = 20
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
@@ -197,13 +199,20 @@ export async function fetchWebStoreIconDataUrl(
     throw new Error('Invalid icon url')
   }
   const controller = new AbortController()
+  const timeout = (): void => controller.abort(new Error('Icon download timed out'))
+  const deadline = setTimeout(timeout, ICON_DOWNLOAD_TIMEOUT_MS)
+  const stallTimer = setTimeout(timeout, ICON_STALL_TIMEOUT_MS)
+  const onProgress = (): void => {
+    stallTimer.refresh()
+  }
   try {
     const response = await fetchWebStoreResource(
       iconUrl,
       fetcher,
       controller.signal,
       isAllowedWebStoreIconUrl,
-      'Icon could not be loaded'
+      'Icon could not be loaded',
+      onProgress
     )
     const mime = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
     if (
@@ -213,9 +222,14 @@ export async function fetchWebStoreIconDataUrl(
     ) {
       throw new Error('Icon could not be loaded')
     }
-    const bytes = await readCappedBody(response, MAX_ICON_BYTES)
+    const bytes = await readCappedBody(response, MAX_ICON_BYTES, {
+      signal: controller.signal,
+      onProgress
+    })
     return `data:${mime};base64,${bytes.toString('base64')}`
   } finally {
+    clearTimeout(deadline)
+    clearTimeout(stallTimer)
     controller.abort()
   }
 }

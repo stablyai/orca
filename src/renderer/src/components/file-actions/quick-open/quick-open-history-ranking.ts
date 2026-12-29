@@ -1,9 +1,13 @@
 import {
   getPreparedQuickOpenFiles,
   NON_ASCII,
+  prepareQuickOpenFiles,
+  quickOpenInitialsMatcher,
+  quickOpenTextMatcher,
   rankQuickOpenFiles,
+  QUICK_OPEN_EXACT_PATH_SCORE,
   QUICK_OPEN_RESULT_LIMIT
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 type ListedPaths = {
   exact: ReadonlySet<string>
@@ -60,7 +64,9 @@ export function rankQuickOpenFilesWithHistory(
   query: string,
   files: readonly string[],
   history: readonly string[],
-  hostFoldsUnicodeSpellings: () => boolean
+  hostFoldsUnicodeSpellings: () => boolean,
+  /** The host's best matches, for a listing that stopped at its cap. */
+  hostMatches: readonly string[] = []
 ): { path: string; score: number }[] {
   const eligibleHistory = listedHistoryPaths(files, history, hostFoldsUnicodeSpellings)
   const recent = rankQuickOpenFiles(
@@ -70,11 +76,30 @@ export function rankQuickOpenFilesWithHistory(
   )
   const recency = new Map(eligibleHistory.map((path, index) => [path, index]))
   recent.sort((a, b) => (recency.get(a.path) ?? 0) - (recency.get(b.path) ?? 0))
-  const recentPaths = new Set(recent.map((item) => item.path))
-  return [
-    ...recent,
-    ...rankQuickOpenFiles(query, getPreparedQuickOpenFiles(files)).filter(
-      (item) => !recentPaths.has(item.path)
-    )
-  ].slice(0, QUICK_OPEN_RESULT_LIMIT)
+  let ranked = rankQuickOpenFiles(query, getPreparedQuickOpenFiles(files))
+  if (hostMatches.length > 0) {
+    // Rank two short lists: a merged copy of the capped listing would be prepared again per query.
+    const shortlist = new Set([...ranked.map((item) => item.path), ...hostMatches])
+    ranked = rankQuickOpenFiles(query, prepareQuickOpenFiles([...shortlist]))
+  }
+  if (ranked.length === 0) {
+    return ranked
+  }
+  // Scattered letters in a long recent path must not outrank a file that really has the typed name.
+  const containsQuery = quickOpenTextMatcher(query)
+  const isInitials = quickOpenInitialsMatcher(query)
+  const leading = containsQuery(ranked[0].path, true)
+    ? recent.filter((item) => containsQuery(item.path) || isInitials(item.path))
+    : recent
+  const first = ranked[0]
+  // An explicit path names one file; a bare filename still lets recent visits win.
+  const promoted =
+    /[\\/]/.test(query) && first.score === QUICK_OPEN_EXACT_PATH_SCORE
+      ? [first, ...leading.filter((item) => item.path !== first.path)]
+      : leading
+  const promotedPaths = new Set(promoted.map((item) => item.path))
+  return [...promoted, ...ranked.filter((item) => !promotedPaths.has(item.path))].slice(
+    0,
+    QUICK_OPEN_RESULT_LIMIT
+  )
 }

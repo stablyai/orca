@@ -17,7 +17,8 @@ const SPACED_PATH_WORD_REGEX = / ((?:[^\s()[\]{}'",;<>|`]|\([^()\s]*\)[\\/])+)/y
 const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
 // Common file systems cap a name at 255, so a longer word is no folder and is not worth walking.
 const MAX_PATH_NAME_LENGTH = 255
-const FILENAME_PATTERN = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+)?(?::\d+)?[.,;:!?]*$/u
+const FILENAME_PATTERN =
+  /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+(?:-\d+(?::\d+)?|:\d+(?:-\d+(?::\d+)?)?)?)?[.,;:!?]*$/u
 
 // Tested on the two characters before a word: line start, a column gap, or a `label: `.
 const PRINTED_PATH_START_PATTERN = /^(?:\s*|[^]?[^\S ]|:\s)$/
@@ -156,29 +157,74 @@ export function growSpacedPathStartRanges(
 }
 
 // Why: a quote opens only at a token start (not after a path separator) or after a Python string prefix (`b'`, `rb"`), so prose apostrophes (`don't`) and `other/'my dir/a.txt'` never do.
-const QUOTED_TEXT_REGEX =
+const STRAIGHT_QUOTED_TEXT_REGEX =
   /(?<![\p{L}\p{N}\p{M}_/\\])(?:[bBrRuUfF]{1,2})?(?:"([^"\r\n]*)"|'([^'\r\n]*)')/gu
+const CURLY_DOUBLE_QUOTED_TEXT_REGEX = /\u201C([^\u201C\u201D\r\n]*)\u201D/g
+// Curly quotes name their opening side, so only `’` needs a check: before a letter it is an apostrophe.
+const CURLY_SINGLE_QUOTED_TEXT_REGEX = /\u2018([^\u2018\r\n]*?)\u2019(?![\p{L}\p{N}])/gu
+
+// Node frames wrap an absolute path in parentheses, so punctuation in a folder such as R&D is literal.
+const NODE_STACK_FRAME_REGEX =
+  /^\s*at [^(\r\n]+ \(((?:\/(?!\/)|[A-Za-z]:[\\/])[^:\r\n]+:\d+:\d+)\)(?=\s*$)/g
 
 // Why: plain quoted paths already read as links, unlike shell-quoted names from ls (`"it's.md"`, `'a!b.md'`); globs and markup (`"src/*.ts"`, `"</div>"`) would only cost a file check.
 const QUOTED_WORD_WITHOUT_GUESS_REGEX = /^(?:[\p{L}\p{N}\p{M}._/+@%$-]+|(?=\S*[*?<>])\S+)$/u
 
+function isQuotedPathGuess(text: string): boolean {
+  return !(
+    text.includes('://') ||
+    QUOTED_WORD_WITHOUT_GUESS_REGEX.test(text) ||
+    (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
+  )
+}
+
+// GNU ls joins an apostrophe as `'it'\''s & co.md'`; a trailing `$'` continues the name past what this reads.
+const SHELL_ESCAPED_QUOTED_REGEX =
+  /(?<![\p{L}\p{N}\p{M}_/\\])'([^'\r\n]*'(?:\\''[^'\r\n]*')+)(\$')?/gu
+
+function detectShellEscapedQuotedRanges(lineText: string): DetectedTerminalFileLinkRange[] {
+  if (!lineText.includes("\\'")) {
+    return []
+  }
+  return [...lineText.matchAll(SHELL_ESCAPED_QUOTED_REGEX)].flatMap((match) => {
+    const quoted = match[1].slice(0, -1)
+    const text = quoted.split("'\\''").join("'")
+    // The name itself may end in an apostrophe, which the filename pattern does not expect.
+    if (match[2] || !isQuotedPathGuess(text.replace(/(?<!')'+$/, ''))) {
+      return []
+    }
+    const startIndex = match.index + 1
+    return [{ text, startIndex, endIndex: startIndex + quoted.length }]
+  })
+}
+
 /** Quoted path text (`'my dir/a.txt'`, `"it's.md"`): the quotes mark where the path starts, which growth alone cannot see. */
 export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminalFileLinkRange[] {
   const ranges: DetectedTerminalFileLinkRange[] = []
-  if (!lineText.includes('"') && !lineText.includes("'")) {
-    return ranges
+  const patterns: RegExp[] = []
+  if (lineText.includes('"') || lineText.includes("'")) {
+    ranges.push(...detectShellEscapedQuotedRanges(lineText))
+    patterns.push(STRAIGHT_QUOTED_TEXT_REGEX)
   }
-  for (const match of lineText.matchAll(QUOTED_TEXT_REGEX)) {
-    const text = match[1] ?? match[2]
-    if (
-      text.includes('://') ||
-      QUOTED_WORD_WITHOUT_GUESS_REGEX.test(text) ||
-      (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
-    ) {
-      continue
+  if (lineText.includes('\u201C')) {
+    patterns.push(CURLY_DOUBLE_QUOTED_TEXT_REGEX)
+  }
+  if (lineText.includes('\u2018')) {
+    patterns.push(CURLY_SINGLE_QUOTED_TEXT_REGEX)
+  }
+  if (lineText.includes('at ')) {
+    patterns.push(NODE_STACK_FRAME_REGEX)
+  }
+  // Separate passes, so quoted prose (`“Can't open 'my dir/a.txt'”`, `“Can’t open ‘my dir/a.txt’”`) never hides a quoted path inside it.
+  for (const pattern of patterns) {
+    for (const match of lineText.matchAll(pattern)) {
+      const text = match[1] ?? match[2]
+      if (pattern !== NODE_STACK_FRAME_REGEX && !isQuotedPathGuess(text)) {
+        continue
+      }
+      const endIndex = (match.index ?? 0) + match[0].length - 1
+      ranges.push({ text, startIndex: endIndex - text.length, endIndex })
     }
-    const endIndex = (match.index ?? 0) + match[0].length - 1
-    ranges.push({ text, startIndex: endIndex - text.length, endIndex })
   }
   return ranges
 }
@@ -187,7 +233,7 @@ type QuotedPathReading = Pick<DetectedTerminalFileLinkRange, 'startIndex' | 'end
 
 /** Local quoted path guesses whose span no existing reading already covers. */
 export function quotedPathLinks(
-  lineText: string,
+  ranges: readonly DetectedTerminalFileLinkRange[],
   remoteRanges: readonly [number, number][],
   readings: {
     claimingLinks: readonly QuotedPathReading[]
@@ -204,7 +250,7 @@ export function quotedPathLinks(
       ...readings.guesses
     ].map((link) => `${link.startIndex}:${link.endIndex}`)
   )
-  return detectQuotedSpacedPathRanges(lineText).flatMap((range) =>
+  return ranges.flatMap((range) =>
     read.has(`${range.startIndex}:${range.endIndex}`) ||
     terminalFileLinkRangesOverlap(range, remoteRanges)
       ? []

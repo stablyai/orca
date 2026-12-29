@@ -1,14 +1,14 @@
 // @protected-copy
 import React, { useState } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotConnectorDetails, BotConnectorRowFrame } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import {
   startGoogleSetupInChat,
   stopGoogleSetup,
@@ -17,7 +17,7 @@ import {
 import { googleSetupRunActive } from '../../../../../shared/google/google-setup-run'
 import { botTarget } from '@/lib/bot-hosts'
 import { googleServiceLabel } from './google-copy'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useGoogleHost } from './google-connect-client'
 import { setBotGoogle } from './set-bot-google'
 import { Button } from '@/components/ui/button'
@@ -54,7 +54,27 @@ export function BotGoogleCard({
   const signIn = useGoogleSignIn(botTarget(bot))
   const setupRun = useGoogleSetupRun(bot)
   const [choosing, setChoosing] = useState(false)
-  if (view.status !== 'ready' || bot.google !== true) {
+  const viewer = bot.shareViewer
+  if (bot.google !== true) {
+    return null
+  }
+  if (view.status === 'loading') {
+    return (
+      <BotConnectorRowFrame
+        icon={null}
+        logo={<BotAppBrandLogo app={{ id: 'google', Icon: GoogleIcon }} />}
+        name={title ?? 'Google'}
+        description={'\u00A0'}
+        status={null}
+        checking
+        defaultOpen={defaultOpen}
+        actions={{}}
+      >
+        {null}
+      </BotConnectorRowFrame>
+    )
+  }
+  if (view.status !== 'ready') {
     return null
   }
   // The accounts on this computer the bot may use; a signed-out one stays chosen.
@@ -220,11 +240,18 @@ export function BotGoogleCard({
           },
           {
             label: t('bots.google.bot.who', 'Who can use it'),
-            value: t(
-              'bots.google.bot.whoNote',
-              'Anyone who can ask {{name}} can have it read and send your email, calendar and files.',
-              { name: bot.name }
-            )
+            value:
+              viewer?.role === 'member' && viewer.ownerName
+                ? t(
+                    'bots.google.bot.whoNoteOwner',
+                    'Anyone who can ask {{name}} can have it read and send {{owner}}’s email, calendar and files.',
+                    { name: bot.name, owner: viewer.ownerName }
+                  )
+                : t(
+                    'bots.google.bot.whoNote',
+                    'Anyone who can ask {{name}} can have it read and send your email, calendar and files.',
+                    { name: bot.name }
+                  )
           }
         ]}
       />

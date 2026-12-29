@@ -67,15 +67,17 @@ async function reconcileRequestedWorkerTerminalReleasesOnce(
   runtime: WorkerTerminalReleaseRuntime
 ): Promise<WorkerTerminalReleaseReconciliationResult> {
   // Startup reconciles for everyone; a profile without a database has nothing to release.
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   if (!db) {
     return emptyResult()
   }
-  const backlog = db.listWorkerTerminalReleaseBacklog()
+  const backlog = db.terminalListing.listWorkerTerminalReleaseBacklog()
   const result = { ...emptyResult(), attempted: backlog.length }
   for (const resource of backlog) {
     try {
-      const attachment = db.getRemoteDispatchAttachment(resource.owner_dispatch_id)
+      const attachment = db.remoteAttachments.getRemoteDispatchAttachment(
+        resource.owner_dispatch_id
+      )
       const receipt = attachment
         ? await releaseRemoteAttachment({
             runtime,

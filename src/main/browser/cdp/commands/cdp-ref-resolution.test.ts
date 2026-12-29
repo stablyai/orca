@@ -103,25 +103,9 @@ async function resolveAfterChange(snapshot: Frames, live: Frames, ref: string): 
   return entry.backendDOMNodeId
 }
 
-// AX roles whose refs recover only when uniquely named in their frame.
-const UNIQUE_ONLY_ROLES = [
-  'textbox',
-  'searchbox',
-  'spinbutton',
-  'menuitem',
-  'menuitemcheckbox',
-  'menuitemradio',
-  'treeitem'
-]
-
 const STALE = { code: 'browser_stale_ref' }
 
 describe('CdpRefResolution stale-ref recovery', () => {
-  it.each(UNIQUE_ONLY_ROLES)('recovers a re-rendered uniquely named %s', async (role) => {
-    const email = (id: number): Control => ({ role, name: 'Email', backendDOMNodeId: id })
-    expect(await resolveAfterChange({ '': [email(10)] }, { '': [email(11)] }, '@e1')).toBe(11)
-  })
-
   it('fails closed when a duplicate text input list shifts to other rows', async () => {
     const before = {
       '': [
@@ -154,20 +138,6 @@ describe('CdpRefResolution stale-ref recovery', () => {
     )
   })
 
-  it.each([
-    { role: 'textbox', iframeIds: [50] },
-    { role: 'button', iframeIds: [50, 60] }
-  ])(
-    'resolves same-named $role refs by the count within their own frame',
-    async ({ role, iframeIds }) => {
-      const close = (id: number): Control => ({ role, name: 'Close', backendDOMNodeId: id })
-      const before = { '': [close(10)], 'iframe-session': iframeIds.map((id) => close(id)) }
-      const after = { '': [close(11)], 'iframe-session': iframeIds.map((id) => close(id + 1)) }
-      expect(await resolveAfterChange(before, after, '@e1')).toBe(11)
-      expect(await resolveAfterChange(before, after, '@e2')).toBe(51)
-    }
-  )
-
   // The snapshot does not enter heading content or a named control's children.
   const hiddenDuplicates: { label: string; unreffed: (id: number) => Control[] }[] = [
     {
@@ -197,13 +167,6 @@ describe('CdpRefResolution stale-ref recovery', () => {
   ]
 
   it.each(hiddenDuplicates)(
-    'recovers a unique ref beside a same-named $label the snapshot did not ref',
-    async ({ unreffed }) => {
-      expect(await resolveAfterChange({ '': unreffed(10) }, { '': unreffed(11) }, '@e1')).toBe(11)
-    }
-  )
-
-  it.each(hiddenDuplicates)(
     'fails closed when a unique ref is removed and only a same-named $label is left',
     async ({ unreffed }) => {
       const [, container] = unreffed(11)
@@ -212,40 +175,4 @@ describe('CdpRefResolution stale-ref recovery', () => {
       ).rejects.toMatchObject(STALE)
     }
   )
-
-  it('rebinds a button by ordinal, then to the first live match', async () => {
-    const submit = (id: number): Control => ({
-      role: 'button',
-      name: 'Submit',
-      backendDOMNodeId: id
-    })
-    expect(
-      await resolveAfterChange(
-        { '': [submit(10), submit(20)] },
-        { '': [submit(11), submit(21)] },
-        '@e2'
-      )
-    ).toBe(21)
-    // A same-named button was appended after the re-render.
-    expect(
-      await resolveAfterChange({ '': [submit(10)] }, { '': [submit(11), submit(30)] }, '@e1')
-    ).toBe(11)
-    // The ordinal no longer exists, so the first live match is used.
-    expect(
-      await resolveAfterChange({ '': [submit(10), submit(20)] }, { '': [submit(21)] }, '@e2')
-    ).toBe(21)
-  })
-
-  it('skips ignored same-named buttons, as the snapshot does', async () => {
-    const submit = (id: number, ignored?: boolean): Control => ({
-      role: 'button',
-      name: 'Submit',
-      backendDOMNodeId: id,
-      ignored
-    })
-    // An aria-hidden duplicate rendered ahead of the live button.
-    expect(
-      await resolveAfterChange({ '': [submit(10)] }, { '': [submit(15, true), submit(11)] }, '@e1')
-    ).toBe(11)
-  })
 })

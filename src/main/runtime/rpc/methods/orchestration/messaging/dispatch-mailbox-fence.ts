@@ -2,6 +2,7 @@ import type { DispatchContextRow } from '../../../../orchestration/db/orchestrat
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
+import { dispatchReadsMail } from '../../../../orchestration/db/dispatch-mailbox-selection'
 import { finishedWorkerDispatch } from './finished-worker-mail'
 
 export const DISPATCH_FENCED_MESSAGE =
@@ -26,15 +27,17 @@ export function asDispatchFence(error: unknown): unknown {
     : error
 }
 
-// Handle lookup wins over pane metadata; reject stale processes whose Dispatch moved to another pane.
-export function callerHoldsDispatchPane(
-  dispatch: { assignee_pane_key: string | null },
+// Handle lookup wins over pane metadata; reject stale processes whose Dispatch moved to another pane,
+// and a worker that worker-stop fenced.
+export function callerHoldsDispatch(
+  dispatch: Pick<DispatchContextRow, 'assignee_pane_key' | 'status' | 'capability_revoked_at'>,
   paneKey: string | undefined
 ): boolean {
   return (
-    paneKey === undefined ||
-    dispatch.assignee_pane_key === null ||
-    isEquivalentPaneKey(dispatch.assignee_pane_key, paneKey)
+    dispatchReadsMail(dispatch) &&
+    (paneKey === undefined ||
+      dispatch.assignee_pane_key === null ||
+      isEquivalentPaneKey(dispatch.assignee_pane_key, paneKey))
   )
 }
 
@@ -44,8 +47,8 @@ export function findCheckedDispatch(
   caller: { handle: string; paneKey: string | undefined; named: string | undefined }
 ): DispatchContextRow | undefined {
   return caller.named === undefined
-    ? db.getActiveDispatchForIdentity(caller.handle, caller.paneKey)
-    : db
+    ? db.dispatchLookup.getActiveDispatchForIdentity(caller.handle, caller.paneKey)
+    : db.dispatchLookup
         .getActiveDispatchMailboxOwners(caller.handle, caller.paneKey)
         .find((dispatch) => dispatch.id === caller.named)
 }
@@ -56,16 +59,16 @@ export function findCompletedDispatchMailbox(
   caller: Parameters<typeof finishedWorkerDispatch>[1],
   dispatchId: string
 ): { runId: string; dispatchId: string } | undefined {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (dispatch) {
     const routing = { run: undefined, dispatchId, dispatch }
     return finishedWorkerDispatch(db, caller, routing, undefined)?.status === 'completed'
       ? { runId: dispatch.run_id, dispatchId }
       : undefined
   }
-  const attachment = db.getRemoteDispatchAttachment(dispatchId)
+  const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   return attachment?.state === 'succeeded' &&
-    db.isRemoteAttachmentProcessCurrent({
+    db.remoteAuthority.isRemoteAttachmentProcessCurrent({
       dispatchId,
       paneKey: caller.paneKey,
       processIncarnation: caller.processIncarnation() ?? null

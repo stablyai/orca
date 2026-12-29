@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto'
 import type {
   BrowserCertificateFailure,
   BrowserCertificateProceedResult
-} from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   isEligibleLocalCertificateHost,
   toSecureCertificateEndpoint
-} from '../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import {
   certificateChallengeIdentityMatches,
   CERTIFICATE_CHALLENGE_TTL_MS,
@@ -21,7 +21,7 @@ import {
   SUPPORTED_CERTIFICATE_ERROR,
   SUPPORTED_CERTIFICATE_ERROR_CODE
 } from './browser-certificate-identity'
-import { normalizeCertificateError } from '../../../shared/browser/certificate-trust/browser-certificate-errors'
+import { normalizeCertificateError } from '#shared/browser/certificate-trust/browser-certificate-errors'
 import { BrowserSessionCertificateDecisions } from './browser-session-certificate-decisions'
 import {
   installBrowserSessionRequestGate,

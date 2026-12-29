@@ -1,33 +1,22 @@
 import { noteRequestWrite } from '../../request-write-scope'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import {
-  parseCodexResetCreditAttemptLedger,
-  type CodexResetCreditAttemptLedger
-} from '../../../../shared/agent-accounts/codex/codex-reset-credit-attempt-ledger'
-import {
-  markNonLayoutSessionWrite,
-  type PrimaryStateWriteOperationsRuntime
-} from './primary-state-write-runtime'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
 import type {
-  EnqueueWriteOptions,
-  PrimaryStateWriteOperationsContext
+  PrimaryStateWriteOperationsContext,
+  PrimaryStateWriteOperationsRuntime
 } from './primary-state-write-context'
 import { writeToDiskSync } from './primary-state-write-sync'
 import { writePrimaryStateToDiskAsync } from './primary-state-write-worker'
 import type {
-  BatchableDurableMutationOptions,
-  BatchableDurableProfileStateMutation,
   DurableMutationOptions,
   DurableProfileStateMutation,
-  NonBatchableDurableMutationOptions
+  RunDurableMutationFn
 } from '../store-runtime-state'
 import {
   enqueueBatchableDurableMutation,
   executeWriteBehindMutation,
   scheduleWriteBehindTimer,
-  shouldRetryFailedWriteBehind,
-  trackAdmission
+  shouldRetryFailedWriteBehind
 } from './primary-state-write-behind'
 import { notifyWorkspaceSessionOperationEnded } from '../workspace-sessions/workspace-session-write-listeners'
 import {
@@ -38,71 +27,61 @@ import {
   executeSingleDurableMutation,
   type DurableMutationBatchRunner
 } from './durable-mutation-single'
+import { ProfileWriteQueue } from './profile-write-queue'
 
 export { MAX_DURABLE_MUTATION_BATCH_APPLY_MS, MAX_DURABLE_MUTATION_BATCH_SIZE }
 
-const primaryStateWriteOperationsContext = Symbol('PrimaryStateWriteOperations')
+export type EnqueueWriteOptions = {
+  fullCheckpoint?: boolean
+  skipIfClean?: boolean
+  signal?: AbortSignal
+}
+
 export class PrimaryStateWriteOperations {
-  readonly [primaryStateWriteOperationsContext]: PrimaryStateWriteOperationsContext
+  private readonly context: PrimaryStateWriteOperationsContext
 
   constructor(
     runtime: PrimaryStateWriteOperationsRuntime,
     serialization: StateSerializationSecretHandlingOperations
   ) {
-    this[primaryStateWriteOperationsContext] = { runtime, serialization }
+    const queue = new ProfileWriteQueue(runtime.pendingWork)
+    this.context = { runtime, serialization, queue }
   }
 
   flushOrThrow(): void {
-    const context = this[primaryStateWriteOperationsContext]
-    const { runtime } = context
-    if (runtime.quitFlushStarted || runtime.profileMaintenancePending) {
+    const { runtime } = this.context
+    if (runtime.admission.isFinalizing) {
       throw new Error('Cannot synchronously flush after final persistence has started')
     }
     if (runtime.profileStateAuthority?.asynchronous) {
       throw new Error('Live profile persistence requires an awaited flush')
     }
-    if (runtime.writeTimer) {
-      clearTimeout(runtime.writeTimer)
-      runtime.writeTimer = null
-    }
-    runtime.writeTimerKind = null
-    runtime.firstPendingSaveAt = null
-    runtime.writeGeneration++
-    markNonLayoutSessionWrite(runtime)
-    writeToDiskSync(context)
+    runtime.saveTimer.settle()
+    runtime.changes.recordEditTo()
+    writeToDiskSync(this.context)
   }
 
   /** Wait for any queued save-first/write-behind memory admissions to settle before flushing. */
-  waitForAdmittedMutations = (): Promise<void> =>
-    this[primaryStateWriteOperationsContext].admissionTail ?? Promise.resolve()
+  waitForAdmittedMutations(): Promise<void> {
+    return this.context.queue.admissions ?? Promise.resolve()
+  }
 
   flushActiveViewPreferenceOrThrow(): void {
-    if (this[primaryStateWriteOperationsContext].runtime.profileMaintenancePending) {
+    const { admission, activeViewPreference } = this.context.runtime
+    if (admission.maintenancePending) {
       throw new Error('Cannot flush active-view persistence during profile maintenance')
     }
-    this[primaryStateWriteOperationsContext].runtime.activeViewPreference.flushOrThrow()
+    activeViewPreference.flushOrThrow()
   }
 
   /** Use persist:false for expected refusal; thrown mutations freeze saving to protect partial state. */
-  runDurableMutation<T>(
-    mutate: () => BatchableDurableProfileStateMutation<T>,
-    options: BatchableDurableMutationOptions
-  ): Promise<T>
-  runDurableMutation<T>(
-    mutate: () => DurableProfileStateMutation<T>,
-    options?: NonBatchableDurableMutationOptions
-  ): Promise<T>
-  runDurableMutation<T>(
-    mutate: () => BatchableDurableProfileStateMutation<T>,
-    options?: DurableMutationOptions
-  ): Promise<T>
-  runDurableMutation<T>(
+  readonly runDurableMutation: RunDurableMutationFn = <T>(
     mutate: () => DurableProfileStateMutation<T>,
     options?: DurableMutationOptions
-  ): Promise<T> {
-    const context = this[primaryStateWriteOperationsContext]
-    const { runtime } = context
-    if (runtime.writesFrozen || runtime.quitFlushStarted || runtime.profileMaintenancePending) {
+  ): Promise<T> => {
+    const { context } = this
+    const { queue } = context
+    if (context.runtime.admission.isClosed) {
       return Promise.reject(new Error('Cannot mutate finalized profile persistence'))
     }
     if (options && 'writeBehind' in options && options.writeBehind) {
@@ -111,7 +90,7 @@ export class PrimaryStateWriteOperations {
         mutate,
         runAdmittedCallback: (callback) =>
           this.runAdmittedMutationCallback('mutate', callback, (result) => result),
-        scheduleFlush: () => scheduleWriteBehindFlush(this)
+        scheduleFlush: () => this.scheduleWriteBehind()
       })
     }
     const keepOnWriteFailure = options?.keepOnWriteFailure === true
@@ -121,26 +100,15 @@ export class PrimaryStateWriteOperations {
       writeAsync: () => writePrimaryStateToDiskAsync(context)
     }
     if (!options?.batchable && !keepOnWriteFailure) {
-      const previousAdmission = context.admissionTail
-      const write = enqueuePrimaryStateOperation(
-        this,
+      const write = queue.enqueue(
         () => executeSingleDurableMutation(context, mutate, runner),
-        previousAdmission
+        queue.admissions
       )
-
-      trackAdmission(context, write)
-
+      queue.trackAdmission(write)
       noteRequestWrite(write)
       return write
     }
-    return enqueueBatchableDurableMutation({
-      context,
-      mutate,
-      keepOnWriteFailure,
-      runner,
-      enqueueOp: (operation, waitBefore) =>
-        enqueuePrimaryStateOperation(this, operation, waitBefore)
-    })
+    return enqueueBatchableDurableMutation({ context, mutate, keepOnWriteFailure, runner })
   }
 
   private runAdmittedMutationCallback<T>(
@@ -154,15 +122,13 @@ export class PrimaryStateWriteOperations {
       'writtenHostIds' | 'writtenWorkspaces'
     > = () => ({})
   ): T {
-    const { runtime } = this[primaryStateWriteOperationsContext]
-    // Finalization drains admitted mutations; the disk wait must not admit new snapshots.
-    runtime.durableMutationPhase = phase
+    const { runtime } = this.context
     let result: T | undefined
     try {
-      result = callback()
+      // Finalization drains admitted mutations; the disk wait must not admit new snapshots.
+      result = runtime.admission.duringMutation(phase, callback)
       return result
     } finally {
-      runtime.durableMutationPhase = null
       // Durable writers may edit sessions without scheduling a save; a rollback republishes.
       const written = result === undefined ? {} : writtenOf(result)
       notifyWorkspaceSessionOperationEnded(
@@ -173,132 +139,58 @@ export class PrimaryStateWriteOperations {
     }
   }
 
-  getCodexResetCreditAttemptLedger(): CodexResetCreditAttemptLedger {
-    return parseCodexResetCreditAttemptLedger(
-      this[primaryStateWriteOperationsContext].runtime.state.codexResetCreditAttemptLedger
-    )
-  }
-
-  replaceCodexResetCreditAttemptLedgerAndFlush(
-    ledger: CodexResetCreditAttemptLedger
-  ): Promise<void> {
-    const { runtime } = this[primaryStateWriteOperationsContext]
-    const next = parseCodexResetCreditAttemptLedger(ledger)
-    return this.runDurableMutation(() => {
-      const previous = runtime.state.codexResetCreditAttemptLedger
-      runtime.state.codexResetCreditAttemptLedger = next
-      runtime.dirtyProfileStateDomains?.add('codexResetCreditAttemptLedger')
-      return {
-        value: undefined,
-        rollback: () => {
-          if (runtime.state.codexResetCreditAttemptLedger === next) {
-            runtime.state.codexResetCreditAttemptLedger = previous
-          }
-        }
+  /** The save a timer asked for: skipped when nothing is unsaved, retried when it fails. */
+  flushScheduled(): void {
+    void this.enqueueWrite({ skipIfClean: true }).catch((error) => {
+      if (shouldRetryFailedWriteBehind(this.context, error)) {
+        this.scheduleWriteBehind(true)
       }
     })
   }
-}
 
-export function flushScheduledWrite(owner: PrimaryStateWriteOperations): void {
-  const context = owner[primaryStateWriteOperationsContext]
-  void enqueueWrite(owner, { skipIfClean: true }).catch((error) => {
-    if (shouldRetryFailedWriteBehind(context, error)) {
-      scheduleWriteBehindFlush(owner, true)
-    }
-  })
-}
-
-export function scheduleWriteBehindFlush(owner: PrimaryStateWriteOperations, retry = false): void {
-  const context = owner[primaryStateWriteOperationsContext]
-  scheduleWriteBehindTimer(context, () => flushScheduledWrite(owner), retry)
-}
-
-export function enqueueWrite(
-  owner: PrimaryStateWriteOperations,
-  options: EnqueueWriteOptions = {}
-): Promise<void> {
-  const context = owner[primaryStateWriteOperationsContext]
-  const { runtime } = context
-  const batchable =
-    runtime.profileStateAuthority?.asynchronous && !options.fullCheckpoint && !options.signal
-  const queued = context.queuedSnapshot
-  if (batchable && queued) {
-    queued.capture.skipIfClean &&= options.skipIfClean === true
-    // Explicit flushes must still save every domain for getter edits outside tracked domains.
-    queued.capture.allDomains ||= !queued.capture.skipIfClean
-    queued.capture.pendingSnapshotFileWork = runtime.pendingSnapshotFileWork
-    return queued.completion
+  scheduleWriteBehind(retry = false): void {
+    scheduleWriteBehindTimer(this.context, () => this.flushScheduled(), retry)
   }
-  const capture = {
-    skipIfClean: options.skipIfClean === true,
-    allDomains: options.fullCheckpoint === true,
-    pendingSnapshotFileWork: runtime.pendingSnapshotFileWork
-  }
-  const completion = enqueuePrimaryStateOperation(owner, async () => {
-    // Once batching starts, later flushes need fresh captures even without generation changes.
-    if (context.queuedSnapshot?.capture === capture) {
-      context.queuedSnapshot = undefined
-    }
-    if (batchable) {
-      await capture.pendingSnapshotFileWork
-    }
+
+  enqueueWrite(options: EnqueueWriteOptions = {}): Promise<void> {
+    const { context } = this
+    const { runtime, queue } = context
+    const { changes } = runtime
     const { signal } = options
-    if (signal?.aborted) {
-      throw new Error('Persistence flush aborted')
-    }
-    if (
-      capture.skipIfClean &&
-      runtime.dirtyProfileStateDomains?.size === 0 &&
-      !runtime.automationRunsChanges.hasPendingPatch() &&
-      runtime.lastDurableWriteGeneration >= runtime.writeGeneration
-    ) {
-      return
-    }
-    // Earlier writes may clear dirty domains before this full checkpoint runs.
-    if (capture.allDomains) {
-      runtime.dirtyProfileStateDomains = null
-    }
-    await writePrimaryStateToDiskAsync(context, { wholeSessions: options.fullCheckpoint === true })
-    context.writeRetryDelayMs = 0
-  })
-  if (batchable) {
-    context.queuedSnapshot = { completion, capture }
-  }
-  // Caller cancellation must not discard an admitted write or its acknowledgement/order.
-  return waitForPromiseWithSignal(completion, options.signal)
-}
-
-export function enqueuePrimaryStateOperation<T>(
-  owner: PrimaryStateWriteOperations,
-  operation: () => Promise<T>,
-  waitBefore?: Promise<void>
-): Promise<T> {
-  const context = owner[primaryStateWriteOperationsContext]
-  const { runtime } = context
-  // Independent operations separate adjacent snapshot and mutation batches.
-  context.queuedSnapshot = undefined
-  context.queuedMutationBatch = undefined
-  const previousWrite = Promise.all([
-    waitBefore ?? Promise.resolve(),
-    runtime.pendingWrite,
-    runtime.pendingSnapshotFileWork ?? Promise.resolve()
-  ]).then(() => {})
-  const write = previousWrite.then(operation).finally(() => {
-    if (context.queuedSnapshot?.completion === write) {
-      context.queuedSnapshot = undefined
-    }
-  })
-  const trackedWrite = write
-    .then(() => {})
-    .catch((err) => {
-      console.error('[persistence] Failed to write state:', err)
-    })
-    .finally(() => {
-      if (runtime.pendingWrite === trackedWrite) {
-        runtime.pendingWrite = null
+    const wholeSessions = options.fullCheckpoint === true
+    const joinable =
+      runtime.profileStateAuthority?.asynchronous === true && !options.fullCheckpoint && !signal
+    const completion = queue.enqueueSnapshot(
+      { joinable, skipIfClean: options.skipIfClean === true, allDomains: wholeSessions },
+      async (capture) => {
+        if (joinable) {
+          await capture.pendingSnapshotFileWork
+        }
+        if (signal?.aborted) {
+          throw new Error('Persistence flush aborted')
+        }
+        if (
+          capture.skipIfClean &&
+          changes.dirtyDomains?.size === 0 &&
+          !runtime.automationRunsChanges.hasPendingPatch() &&
+          changes.isDurable
+        ) {
+          return
+        }
+        // Earlier writes may clear dirty domains before this full checkpoint runs.
+        if (capture.allDomains) {
+          changes.markEverything()
+        }
+        await writePrimaryStateToDiskAsync(context, { wholeSessions })
+        queue.forgetFailures()
       }
-    })
-  runtime.pendingWrite = trackedWrite
-  return write
+    )
+    // Caller cancellation must not discard an admitted write or its acknowledgement/order.
+    return waitForPromiseWithSignal(completion, signal)
+  }
+
+  /** Runs after every write queued so far; no later write can join one queued before it. */
+  enqueueOperation<T>(operation: () => Promise<T>): Promise<T> {
+    return this.context.queue.enqueue(operation)
+  }
 }

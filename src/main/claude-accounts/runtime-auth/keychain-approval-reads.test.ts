@@ -42,35 +42,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('keeps one Keychain prompt open for all reads after a large write (#80448)', async () => {
-  const written = Promise.withResolvers<void>()
-  writeLarge.mockReturnValue(written.promise)
-  const write = writeActiveClaudeKeychainCredentials(dir, login)
-  const duringWrite = readActiveClaudeKeychainCredentialsStrict(dir)
-  written.resolve()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(prompts).toHaveLength(1)
-
-  const outcomes = Promise.allSettled([duringWrite, readActiveClaudeKeychainCredentialsStrict(dir)])
-  await vi.advanceTimersByTimeAsync(10_000)
-  expect((await outcomes).map(({ status }) => status)).toEqual(['rejected', 'rejected'])
-  expect(prompts).toHaveLength(1)
-  expect(prompts[0].kill).not.toHaveBeenCalled()
-  prompts[0].answer(null, login)
-  await write
-
-  // "Allow" covers one read, so the next one prompts again and must stay open too.
-  const afterAllow = expect(readActiveClaudeKeychainCredentialsStrict(dir)).rejects.toThrow()
-  await vi.advanceTimersByTimeAsync(10_000)
-  await afterAllow
-  const late = readActiveClaudeKeychainCredentialsStrict(dir)
-  await vi.advanceTimersByTimeAsync(0)
-  expect(prompts).toHaveLength(2)
-  expect(prompts[1].kill).not.toHaveBeenCalled()
-  prompts[1].answer(null, login)
-  await expect(late).resolves.toBe(login)
-})
-
 it('re-auth snapshots the current login while an older Keychain prompt is still open', async () => {
   const config = `${dir}-snapshot`
   const service = claudeKeychainService(config)

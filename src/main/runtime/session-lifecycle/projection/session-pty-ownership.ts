@@ -1,6 +1,6 @@
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { PtyPane } from '../../terminal/surface/pty-pane-query'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { SSH_PANE_RECOVERY_GRACE_MS } from '../../terminal/recovery/ssh-pane-recovery-window'
@@ -80,10 +80,10 @@ export class SessionPtyOwnership {
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab
   ): boolean {
-    const boundPtyIds = [
-      tab.ptyId,
-      ...Object.values(tab.parentLayout?.ptyIdsByLeafId ?? {})
-    ].filter((ptyId): ptyId is string => isServeOrSshOwnedPtyId(ptyId))
+    // Scope to this leaf so a split sibling's live or persisted binding cannot retain a closed pane.
+    const boundPtyIds = [tab.ptyId, tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId]].filter(
+      (ptyId): ptyId is string => isServeOrSshOwnedPtyId(ptyId)
+    )
     const boundSshPtyIds = boundPtyIds.filter((ptyId) => isSshOwnedPtyId(ptyId))
     if (boundPtyIds.length === 0) {
       return this.expiredLeases.hasPane(worktreeId, tab)

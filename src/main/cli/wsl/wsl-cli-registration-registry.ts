@@ -4,9 +4,9 @@ import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import {
   getKeyedSerializedQueueTail,
   runKeyedSerializedOperation
-} from '../../../shared/concurrency/keyed-serialized-operations'
+} from '#shared/concurrency/keyed-serialized-operations'
 import { normalizeWslDistroKey } from './wsl-cli-registration-operation'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const REGISTRY_FILE_NAME = 'wsl-cli-registrations.json'
 const REGISTRY_SCHEMA_VERSION = 2
@@ -213,7 +213,10 @@ export async function getWslCliRegistrationCandidates(
     if (!inspectable.has(key)) {
       return false
     }
-    const inspectedAt = state.inspectionTimes[key]
+    // A distro may be called "constructor".
+    const inspectedAt = Object.hasOwn(state.inspectionTimes, key)
+      ? state.inspectionTimes[key]
+      : undefined
     return (
       inspectedAt === undefined || inspectedAt > now || now - inspectedAt >= negativeInspectionTtlMs
     )

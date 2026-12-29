@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
+import type { WindowItemRemap } from '../../../shared/window-ownership/window-claim-workspace-migration'
 import type {
   PrunedRestoreClaimsResult,
   RestoredWindowClaimRecord
@@ -9,7 +9,6 @@ import {
   type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowOwnershipView,
-  type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type {
@@ -20,6 +19,12 @@ import type {
   WindowMoveDestinationsResult,
   WindowOwnershipListResult
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { LayoutTab } from '#shared/workspace-layout/workspace-layout-model'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '#shared/worktree/host-qualified-identity'
 import { WindowGroupOwnership } from './window-group-service'
 import {
   INITIAL_ROWS_WAIT_TIMEOUT_MS,
@@ -65,7 +70,10 @@ import { WorkspaceTransferLocks } from './workspace-transfer-locks'
 import type { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import { executeWindowClaim } from './window-ownership-transfer'
 import { executeWindowClaimBatch } from './window-ownership-transfer-batch'
-import { runMigrateLocalWorktreeIds } from './window-ownership-workspace-migration'
+import {
+  runMigrateLocalWorktreeIds,
+  runRemapWindowItems
+} from './window-ownership-workspace-migration'
 import {
   createNoopWindowOwnershipPorts,
   mergeWindowOwnershipPorts
@@ -95,6 +103,8 @@ export class WindowOwnershipService {
   private claimsReadyPromise: Promise<void> = Promise.resolve()
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
+  private restoreSettlingRequested = false
+  private rowsArrivedForRestore = true
 
   constructor(
     ports: Partial<WindowOwnershipPorts> = {},
@@ -131,12 +141,22 @@ export class WindowOwnershipService {
   setBotHomeTabGuard = (guard: WindowOwnershipPorts['catalog']['isBotHomeTab']): void => {
     this.ports = { ...this.ports, catalog: { ...this.ports.catalog, isBotHomeTab: guard } }
   }
+  isBotHomeTab = (ws: WorkspaceIdentity, tab: LayoutTab): boolean => {
+    const hostId = getExecutionHostIdFromWorktreeHostIdentity(ws) ?? LOCAL_EXECUTION_HOST_ID
+    const key = getWorktreeIdFromHostIdentity(ws)
+    return this.ports.catalog.isBotHomeTab?.(hostId, key, tab) === true
+  }
+  isArchivedWorkspace = (ws: WorkspaceIdentity): boolean => {
+    const hostId = getExecutionHostIdFromWorktreeHostIdentity(ws) ?? LOCAL_EXECUTION_HOST_ID
+    const row = this.ports.catalog.findWorkspaceRow(hostId, getWorktreeIdFromHostIdentity(ws))
+    return row.exists && row.isArchived
+  }
   setOnHasClaimsChanged = (listener: ((hasClaims: boolean) => void) | null): void => {
     this.state.setOnHasClaimsChanged(listener)
   }
   hasSecondaryClaims = (): boolean => this.state.hasSecondaryClaims()
   hasNonMainOwners = (): boolean => this.state.hasNonMainOwners()
-  ownerOf = (ws: WorkspaceIdentity): string => this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
+  ownerOf = (ws: WorkspaceIdentity): string => this.groups.ownerOfTab(ws, null)
   shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
   waitForOwnershipSettled = (): Promise<void> => this.mutationQueue
@@ -144,8 +164,7 @@ export class WindowOwnershipService {
   listWindows = (): WindowOwnershipListResult => buildWindowOwnershipList(this.state, this.ports)
   listMoveDestinations = (item: unknown): WindowMoveDestinationsResult =>
     computeWindowMoveDestinations(this.state, this.ports, item)
-  describeClaimTitle = (claim: WindowClaim): string | null =>
-    describeOwnedClaimsTitle(this.ports, [claim])
+  describeClaimTitle = (claim: WindowClaim): string | null => this.describeClaimsTitle([claim])
   describeClaimsTitle = (claims: readonly WindowClaim[]): string | null =>
     describeOwnedClaimsTitle(this.ports, claims)
   describeWindowTitle = (windowKey: string): string =>
@@ -159,8 +178,7 @@ export class WindowOwnershipService {
     runFocusWindowOrReopenMain(this.ports, windowKey, (deadKey, expectedRendererId) =>
       this.handleWindowRendererGone(deadKey, expectedRendererId)
     )
-  activeWorkspaceOf = (windowKey: string): WindowWorkspaceRef | null =>
-    windowViewOf(this.state, this.ports, windowKey).activeWorkspace
+  activeWorkspaceOf = (windowKey: string) => this.getWindowView(windowKey).activeWorkspace
   getWindowView = (windowKey: string): WindowOwnershipView =>
     windowViewOf(this.state, this.ports, windowKey)
   updateWindowView = (windowKey: string, patch: Partial<WindowOwnershipView>): void => {
@@ -184,12 +202,16 @@ export class WindowOwnershipService {
     this.claimsReadyPromise = new Promise<void>((resolve) => {
       resolveClaimsReady = resolve
     })
+    this.rowsArrivedForRestore = true
     const run = runBeginRestore(
       this.state,
       this.ports,
       loadRecordsPromise,
       resolveClaimsReady,
-      (task) => this.enqueueMutation(task)
+      (task) => this.enqueueMutation(task),
+      (arrived) => {
+        this.rowsArrivedForRestore = arrived
+      }
     )
     this.readyPromise = run.then(resolveClaimsReady, resolveClaimsReady)
     return run
@@ -201,6 +223,18 @@ export class WindowOwnershipService {
   finishRestore = async (registeredWindowKeys?: ReadonlySet<string>): Promise<void> => {
     await this.readyPromise
     await this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
+  }
+
+  settleOwners = (): void => {
+    this.restoreSettlingRequested = true
+    if (this.state.frozenForQuit) {
+      return
+    }
+    if (this.state.hasMembershipClaims() && !this.rowsArrivedForRestore) {
+      console.info('[window-ownership] initial rows pending after restore; skipping adoption')
+      return
+    }
+    this.ports.ptys.onOwnersSettled?.()
   }
 
   claim = (item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> =>
@@ -267,6 +301,8 @@ export class WindowOwnershipService {
 
   migrateLocalWorktreeIds = (ids: readonly (readonly [string, string])[] | undefined): boolean =>
     runMigrateLocalWorktreeIds(this.state, this.ports, ids)
+  remapItems = (remap: WindowItemRemap): boolean =>
+    runRemapWindowItems(this.state, this.ports, remap)
 
   dropAllBotClaims = (): Promise<void> =>
     this.state.hasBotClaims()
@@ -280,11 +316,8 @@ export class WindowOwnershipService {
 
   reconcileNewProjectWorkspacesIfDirty = (): boolean =>
     this.reconciler.reconcileNewProjectWorkspacesIfDirty()
-  reconcileCreatedWorktree = (
-    hostId: ExecutionHostId,
-    workspaceKey: string,
-    instanceId?: string
-  ): Promise<void> => this.reconciler.reconcileCreatedWorktree(hostId, workspaceKey, instanceId)
+  reconcileCreatedWorktree: WindowMembershipReconciler['reconcileCreatedWorktree'] = (...args) =>
+    this.reconciler.reconcileCreatedWorktree(...args)
   scheduleMembershipReconcile = (): void => this.reconciler.schedule()
   reconcileMembershipNow = (): Promise<void> => this.reconciler.reconcileNow()
   freezeForQuit = (): void => {
@@ -298,6 +331,9 @@ export class WindowOwnershipService {
     this.state.frozenForQuit = false
     for (const windowKey of listDeadClaimedWindowKeys(this.state, this.ports)) {
       void this.handleWindowUnregistered(windowKey)
+    }
+    if (this.restoreSettlingRequested) {
+      this.settleOwners()
     }
     this.onQuitAborted?.()
   }

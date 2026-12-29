@@ -1,4 +1,4 @@
-import type { ComputerAwakeStatus } from '../../shared/app-lifecycle/computer-awake-mode'
+import type { ComputerAwakeStatus } from '#shared/app-lifecycle/computer-awake-mode'
 
 type AwakeModeSource = {
   getStatus: () => ComputerAwakeStatus

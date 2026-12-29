@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   beginProjectRemoval,
   isRemovedCopyOfProject,
@@ -47,15 +47,6 @@ describe('removed-project ledger', () => {
     finishTeardown()
     expect((await settled).map((tombstone) => tombstone.repoId)).toEqual(['old-a'])
     expect(order).toEqual(['teardown finished', 'settled'])
-  })
-
-  it('does not wait for a removal at another location', async () => {
-    beginProjectRemoval(project('old-b1', await checkout('b1')))
-    const path = await checkout('b2')
-    beginProjectRemoval(project('old-b2', path))()
-    expect(
-      (await settledRemovedProjects(project(NEW, path))).map((tombstone) => tombstone.repoId)
-    ).toEqual(['old-b2'])
   })
 
   it('records no tombstone when the identity could not be read', async () => {

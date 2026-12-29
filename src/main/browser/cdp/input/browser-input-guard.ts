@@ -3,7 +3,7 @@ import type { WebContents, WebFrameMain } from 'electron'
 import {
   BROWSER_INPUT_GUARD,
   BROWSER_INPUT_GUARD_ACK
-} from '../../../../shared/browser/element-grab/browser-input-guard'
+} from '#shared/browser/element-grab/browser-input-guard'
 
 type BrowserInputOwner = Pick<WebContents, 'id'>
 

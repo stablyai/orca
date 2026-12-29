@@ -5,6 +5,7 @@ import {
   pluginSyntaxRevisionKey,
   recordPluginSyntaxFailure
 } from '@/store/plugins/syntax/plugin-syntax-failures'
+import { resolveGrammarForFile } from '../editor/navigation/language-grammar-registry'
 import { createPluginSyntaxEngine, type PluginSyntaxEngine } from './plugin-syntax-engine'
 import { PluginSyntaxSlotPool, type PluginSyntaxLease } from './plugin-syntax-slot-pool'
 
@@ -33,7 +34,9 @@ function slotPool(): PluginSyntaxSlotPool<PluginSyntaxEngine> {
 export function acquirePluginSyntaxLanguage(
   syntax: PluginSyntaxMetadata
 ): PluginSyntaxLease<PluginSyntaxEngine> | null {
-  const lease = slotPool().acquire(pluginSyntaxRevisionKey(syntax))
+  const claimedFiles = [...syntax.filenames, ...syntax.extensions.map((ext) => `file${ext}`)]
+  const navigable = claimedFiles.some((file) => resolveGrammarForFile(file) !== null)
+  const lease = slotPool().acquire(pluginSyntaxRevisionKey(syntax), navigable)
   if (!lease) {
     console.warn(`[plugins] ${syntax.id} shows plain text: every syntax slot is in use`)
   }
