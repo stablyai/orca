@@ -22,15 +22,17 @@ jobs:
       - if: failure()
         run: tail -60 ~/.lima/h/*.log || true
   win:
-    runs-on: windows-2022
+    strategy: { fail-fast: false, matrix: { image: [windows-2022, windows-2025] } }
+    runs-on: ${{ matrix.image }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: "lab\n.github/actions", persist-credentials: false }
-      - uses: ./.github/actions/setup-wsl-test-runtime
+      - shell: pwsh
+        run: '& lab/two/wsl2.ps1'
       - shell: pwsh
         run: |
           ssh-keygen -q -t ed25519 -N '' -f key; ssh-keygen -y -P '' -f key
           & lab/two/host-win.ps1 "$PWD/key.pub"
-          ssh -i key -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL tester@127.0.0.1 'uname -a; id; git --version; python3 --version; ls ~; nproc'
+          ssh -i key -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL tester@127.0.0.1 'uname -a; id; git --version; python3 --version; ls ~; nproc; curl -sSfL https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz | tar -xJ -C /tmp && /tmp/node-v24.22.3-linux-x64/bin/node -v'
           if ($LASTEXITCODE -ne 0) { throw 'no SSH' }
