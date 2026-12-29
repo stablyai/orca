@@ -180,7 +180,9 @@ export function createOpenFileMutations(
           return s
         }
         const buffer = editorBufferOf(s, file)
-        const needsPreviewClear = dirty && (file.isPreview || hasPreviewPlacement(s, fileId))
+        const needsPreviewClear = dirty && file.isPreview
+        // A split can preview a file whose shared record is permanent.
+        previewKept = dirty && (file.isPreview === true || hasPreviewPlacement(s, fileId))
         // Clear disk-equal drafts from clean tabs or shared models can restore stale text; keep differing Markdown whitespace as real unsaved edits.
         const draft = s.editorDrafts[fileId]
         const dropDraft =
@@ -196,7 +198,6 @@ export function createOpenFileMutations(
         ) {
           return s
         }
-        previewKept = needsPreviewClear === true
         return {
           ...writeEditorBuffer(
             s,
