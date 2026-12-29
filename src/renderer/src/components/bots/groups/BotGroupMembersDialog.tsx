@@ -72,8 +72,8 @@ export function BotGroupMembersDialog({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  // Bind the draft to the revision it opened on. Refreshing the list must not rebase a stale edit.
-  const [group] = useState(initialGroup)
+  // Only this dialog's own successful write can advance its revision, never a list refresh.
+  const [group, setGroup] = useState(initialGroup)
   const allListedBots = useBots()
   const listedBots = availableBots ?? allListedBots
   // A room on this computer can also hold bots on paired computers; a paired server's room holds
@@ -211,7 +211,8 @@ export function BotGroupMembersDialog({
         : await createBotGroup(host, roster)
       await refreshBotGroups()
       if (instructions.changed && saved.instructions !== instructions.note) {
-        // Older hosts can accept the roster and ignore fields they don't know.
+        // An older host can commit the roster and ignore the notes. Retry from that revision.
+        setGroup(saved)
         setError(
           t(
             'bots.groups.instructionsUnsupported',

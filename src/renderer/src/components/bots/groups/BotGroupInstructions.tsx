@@ -42,7 +42,7 @@ export function BotGroupInstructions({
             <p id={hint} className="text-xs text-muted-foreground">
               {t(
                 'bots.groups.instructionsHint',
-                'Each bot gets these notes on every turn in this group, including bots on other computers. Leave blank to stop sharing.'
+                'Bots on this and other computers get these notes with group messages. Commands such as /compact skip them. Clear the field to stop sharing.'
               )}
             </p>
             <Textarea

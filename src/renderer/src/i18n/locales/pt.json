@@ -34340,7 +34340,7 @@
       "you": "Você",
       "namePlaceholder": "Dê um nome ao grupo",
       "instructions": "Instruções do grupo",
-      "instructionsHint": "Cada bot recebe estas instruções a cada turno neste grupo, inclusive em outros computadores. Deixe em branco para parar de compartilhar.",
+      "instructionsHint": "Os bots deste e de outros computadores recebem estas notas junto com as mensagens do grupo, exceto em comandos como /compact. Limpe o campo para parar de compartilhar.",
       "instructionsUnsupported": "As instruções não foram salvas. Atualize o Orca no computador que hospeda o grupo.",
       "useSuggestion": "Usar “{{name}}”",
       "picked": "Escolhidos: {{count}}",

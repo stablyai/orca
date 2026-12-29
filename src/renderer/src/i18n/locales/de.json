@@ -34104,7 +34104,7 @@
       "you": "Du",
       "namePlaceholder": "Gib deiner Gruppe einen Namen",
       "instructions": "Gruppenanweisungen",
-      "instructionsHint": "Jeder Bot erhält diese Hinweise bei jedem Zug in der Gruppe, auch auf anderen Computern. Lass das Feld leer, um sie nicht mehr zu teilen.",
+      "instructionsHint": "Bots auf diesem und anderen Computern erhalten diese Hinweise mit Gruppennachrichten. Befehle wie /compact sind ausgenommen. Leere das Feld, um die Freigabe zu beenden.",
       "instructionsUnsupported": "Die Gruppenanweisungen wurden nicht gespeichert. Aktualisiere Orca auf dem Computer, der die Gruppe hostet.",
       "useSuggestion": "„{{name}}“ verwenden",
       "picked": "{{count}} ausgewählt",

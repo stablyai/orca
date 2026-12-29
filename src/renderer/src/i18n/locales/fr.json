@@ -34500,7 +34500,7 @@
       "you": "Vous",
       "namePlaceholder": "Nommez votre groupe",
       "instructions": "Consignes du groupe",
-      "instructionsHint": "Chaque bot reçoit ces consignes à chaque tour dans ce groupe, y compris sur les autres ordinateurs. Videz le champ pour ne plus les partager.",
+      "instructionsHint": "Les bots de cet ordinateur et des autres reçoivent ces consignes avec les messages du groupe, sauf pour les commandes comme /compact. Videz le champ pour arrêter le partage.",
       "instructionsUnsupported": "Les consignes n’ont pas été enregistrées. Mettez à jour Orca sur l’ordinateur qui héberge ce groupe.",
       "useSuggestion": "Utiliser « {{name}} »",
       "picked": "Sélection : {{count}}",

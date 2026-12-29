@@ -33182,7 +33182,7 @@
       "you": "Siz",
       "namePlaceholder": "Grubunuza ad verin",
       "instructions": "Grup talimatları",
-      "instructionsHint": "Diğer bilgisayarlardaki botlar da dahil olmak üzere gruptaki her bot, sırası geldiğinde bu notları alır. Paylaşmayı durdurmak için alanı boş bırakın.",
+      "instructionsHint": "Bu bilgisayardaki ve diğer bilgisayarlardaki botlar bu notları grup mesajlarıyla birlikte alır. /compact gibi komutlar buna dahil değildir. Paylaşımı durdurmak için alanı temizleyin.",
       "instructionsUnsupported": "Grup talimatları kaydedilemedi. Grubu barındıran bilgisayarda Orca’yı güncelleyin.",
       "useSuggestion": "“{{name}}” adını kullan",
       "picked": "{{count}} seçildi",

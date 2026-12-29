@@ -34976,7 +34976,7 @@
       "you": "Tú",
       "namePlaceholder": "Ponle nombre a tu grupo",
       "instructions": "Instrucciones del grupo",
-      "instructionsHint": "Cada bot recibe estas notas en cada turno del grupo, también en otros equipos. Deja el campo vacío para dejar de compartirlas.",
+      "instructionsHint": "Los bots de este y otros equipos reciben estas notas con los mensajes del grupo, salvo en comandos como /compact. Vacía el campo para dejar de compartirlas.",
       "instructionsUnsupported": "No se guardaron las instrucciones del grupo. Actualiza Orca en el equipo que aloja el grupo.",
       "useSuggestion": "Usar «{{name}}»",
       "picked": "Selección: {{count}}",
