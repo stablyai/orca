@@ -217,7 +217,10 @@ export class RawWorkspaceBackup {
     let info: Awaited<ReturnType<typeof lstat>>
     try {
       info = await lstat(hostPath, { bigint: true })
-    } catch {
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
       return 'missing'
     }
     if (
