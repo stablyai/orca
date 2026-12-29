@@ -21,10 +21,11 @@ export async function prepareBackendBrowserBridge(settings: NativeSettingsProjec
       sockets: {
         ...hosted.deps,
         async listCandidates() {
+          const candidates = await hosted.deps.listCandidates()
           if (!areBackendTeamCapabilitiesKnown() || isTeamBrowserUseBlocked()) {
             return []
           }
-          return hosted.deps.listCandidates()
+          return candidates
         }
       },
       isRouted: routed,

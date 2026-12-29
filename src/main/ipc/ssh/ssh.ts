@@ -59,7 +59,7 @@ export async function registerSshHandlers(
   const result = await started
   if (runtime) {
     const { installLocalDesktopBrowserBridge } =
-      await import('../browser/desktop-browser-bridge-wiring')
+      await import('../browser/local-desktop-browser-bridge')
     installLocalDesktopBrowserBridge({
       userDataPath: getAppEnvironment().getPath('userData'),
       runtime,
