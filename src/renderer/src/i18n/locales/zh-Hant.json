@@ -27211,6 +27211,7 @@
       "inherit": "瀏覽器設定（{{scope}}）",
       "deletedOption": "已刪除的設定檔",
       "deleted": "為此專案選擇的設定檔已被刪除，因此新分頁會改依照瀏覽器設定。",
+      "loadFailed": "無法從此專案的主機載入瀏覽器設定檔。",
       "saveFailed": "無法儲存瀏覽器設定檔。此專案主機上的 Orca 可能需要更新。"
     },
     "managed-runtime": {
@@ -28745,6 +28746,11 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}，{{folder}}，{{count}} 個相符項目，已收合",
       "fileOptionExpanded_one": "{{name}}，{{count}} 個相符項目，已展開",
       "fileOptionExpandedWithFolder_one": "{{name}}，{{folder}}，{{count}} 個相符項目，已展開"
+    },
+    "permanentDelete": {
+      "directory": "這會永久刪除此目錄及其內容。此操作無法復原。",
+      "file": "這會永久刪除此檔案。此操作無法復原。",
+      "items": "這會永久刪除所選項目及其中所有目錄的內容。此操作無法復原。"
     }
   },
   "sparsePreset": {
