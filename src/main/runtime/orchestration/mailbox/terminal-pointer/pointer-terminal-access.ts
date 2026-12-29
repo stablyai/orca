@@ -2,6 +2,7 @@ import {
   getWindowsInputRecordPasteBurstMs,
   resolveAgentPromptSubmitDelayForAgent
 } from '#shared/agent-launch/startup/agent-prompt-injection'
+import { readAgentSubmitInput } from '../../../terminal/input/agent-submit-input'
 import type { TerminalDeliveryRecheck } from '../../../terminal/wait/terminal-delivery-recheck'
 import { reportHeldMailNotice } from '../../workers/turn-stops/held-mail-notice-report'
 import type { AgentMailDeps } from '../agent-mail-contract'
@@ -19,6 +20,7 @@ export function pointerTerminalAccess(
   return {
     writePty: (ptyId, data) =>
       writeOrchestrationPointerWithSettlement({ ptyId, data, controller: ptyHost.ptyController }),
+    readSubmitInput: (ptyId) => readAgentSubmitInput(deps, ptyId),
     getRunningTurnStart: (ptyId) => agents.getRunningAgentTurnStart(ptyId),
     onTerminalInput: (listener) => records.terminalRunFacts.onInput(listener),
     getWindowsPointerEnterDelayMs: (ptyId, pointer) => windowsEnterDelayMs(deps, ptyId, pointer),

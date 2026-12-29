@@ -1,3 +1,4 @@
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { terminalExitError } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
@@ -38,19 +39,19 @@ type PlacedWorkerReadiness = {
 
 /** Hands the brief over once the placed worker can take it: now when ready within the caller's
  *  budget, else from the background wait, returning the receipt that says so. */
-export async function handOverWhenReady(
+export async function handOverWhenReady<Receipt>(
   args: PlacedWorkerReadiness & {
     launchedAt: number
     receipt: Pick<
       Parameters<typeof continueWorkerStartInBackground>[0],
       'runId' | 'taskId' | 'launch' | 'mode' | 'warning'
     >
-    handOver: (deliveryDeadline?: number) => Promise<unknown>
+    handOver: (deliveryDeadline?: number) => Promise<Receipt>
     bindTerminal: () => void
     onHandedOver: (outcome: unknown) => void
     fail: (error: unknown, failedStage?: string) => Promise<unknown>
   }
-): Promise<unknown> {
+): Promise<Receipt | WorkerStartReceipt> {
   const { setupStage } = args
   const setupEnd = watchLaunchSetupEnd(args)
   // A structured worker's one Setup wait: the background wait takes it over if the budget ends first.
@@ -143,7 +144,7 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
     return null
   }
   const ptyId = workerPanePtyId(args.runtime, terminalHandle, args.readiness)
-  return ptyId ? watchSetupEnd(args.runtime, ptyId) : null
+  return ptyId ? watchSetupEnd(args.runtime.parts.output, ptyId) : null
 }
 
 /** Waits, within the caller's budget, for the placed worker to take its brief. Null: it can now. Else
@@ -246,7 +247,7 @@ export async function wakeReusedSleptAgent(
     return null
   }
   const processIncarnation = runtime.parts.resume.sleptAgents.paneForHandle(placed.terminalHandle)
-    ? runtime.getTerminalProcessIncarnation(placed.terminalHandle)
+    ? runtime.parts.records.getTerminalProcessIncarnation(placed.terminalHandle)
     : null
   const wake = runtime.parts.resume.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
   if (!wake) {
@@ -273,7 +274,11 @@ async function settleReadinessWait(
   }
   throw terminalExitError(
     wait.blockedReason
-      ? await agentStartupBlockedMessage(runtime, setupStage.terminalHandle, wait.blockedReason)
+      ? await agentStartupBlockedMessage(
+          runtime.parts.queries,
+          setupStage.terminalHandle,
+          wait.blockedReason
+        )
       : unobserved
         ? `Orca lost sight of Setup (${wait.reason}), so it never sent the brief; Setup may still be running.`
         : structuredSession

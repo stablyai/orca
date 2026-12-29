@@ -1,6 +1,7 @@
 // A bot page's Chats tab: search (with a person filter on a shared bot) on top, then every chat as one folded row, its workers behind a chevron.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, Search, X } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -22,7 +23,6 @@ import {
   createBotChatSearchHook,
   type BotChatSearchAsk
 } from '../../../../../shared/bots/chats/use-bot-chat-search'
-import type { BotChatSearchResult } from '../../../../../shared/bots/chats/bot-chat-search'
 import { openBotSession } from './bot-session-open'
 import { BotChatRows } from '../chat-tree/BotChatRows'
 import { BotChatTreeGroup } from '../chat-tree/BotChatTreeGroup'
@@ -43,11 +43,11 @@ import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-settin
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
 import { botPersonPickName, useBotPeoplePick } from '../access/BotPersonPickItems'
+import { useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import {
   botChatPickParam,
   botPersonPick,
-  sameBotPersonPick,
-  type BotChatPersonPick
+  sameBotPersonPick
 } from '../../../../../shared/bots/chats/bot-chat-people'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
@@ -101,7 +101,7 @@ export function BotChatsTab({
   const connecting = useBotHostDown(bot.hostId) === 'connecting'
   // The people the filter offers as this viewer sees them, the viewer first; null when unshared.
   const entries = useBotPeoplePick(bot)
-  const [picked, setPick] = useState<BotChatPersonPick | null>(null)
+  const [picked, setPick] = useBotPersonFilter(`chats:${botRefKey(bot)}`)
   // The viewer's own chats until another pick; a person no longer shared with falls back to it.
   const pick = botPersonPick(entries, picked)
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
@@ -166,7 +166,7 @@ export function BotChatsTab({
   const person = botChatPickParam(botPersonPick(entries, picked))
   const ask = useCallback<BotChatSearchAsk>(
     (text) =>
-      callBotRpc<BotChatSearchResult>({ hostId }, 'bots.chats.search', {
+      callBotRpc({ hostId }, 'bots.chats.search', {
         botId,
         query: text,
         ...(person === undefined ? {} : { person })
@@ -204,11 +204,11 @@ export function BotChatsTab({
         className="@container flex min-h-0 min-w-0 flex-1 flex-col pt-2.5 outline-none"
       >
         {/* Outside the fieldset, so its settings open offline too and say what's unavailable. */}
-        {offline ? (
+        <Collapse open={offline} className="shrink-0">
           <div className="px-2 pb-2">
             <OfflineHeader bot={bot} />
           </div>
-        ) : null}
+        </Collapse>
         <div className="shrink-0 px-2.5 pb-2">
           <div ref={searchField} className="relative min-w-0">
             <span className="pointer-events-none absolute top-1/2 left-2.5 flex size-3.5 -translate-y-1/2 text-muted-foreground">

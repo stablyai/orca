@@ -116,7 +116,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
     )
   let busy = !isAgentPaneIdlePhase(mover.phaseOf(paneKey))
   let dispatch = mover.paneRestartDispatchId?.(paneKey)
-  if (dispatch === undefined && runtime.getExistingOrchestrationDb()) {
+  if (dispatch === undefined && runtime.parts.orchestration.getExistingOrchestrationDb()) {
     dispatch = mover.paneRestartDispatchId?.(paneKey)
   }
   const worker = mover.capturePaneRestartWorker?.(candidate)

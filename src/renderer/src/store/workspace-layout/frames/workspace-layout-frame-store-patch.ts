@@ -70,6 +70,8 @@ export type LayoutFrameStoreState = Pick<
   | 'terminalLayoutsByTabId'
   | 'openFiles'
   | 'browserPagesByWorkspace'
+  | 'browserAnnotationsByPageId'
+  | 'browserAnnotationMarkerIdsByPageId'
   | 'remoteBrowserPageHandlesByPageId'
 > &
   RuntimeEnvironmentCatalogState &
@@ -91,7 +93,7 @@ export function buildLayoutFrameStorePatch(
   held: HeldDrawnTabs = NO_HELD_TABS,
   /** Set when frames bring a text only with the file's tab. */
   arrivingFileIds: ReadonlySet<string> | false = false,
-  /** Its workspace is gone from the frames, or another window shows the file with its unsaved text. */
+  /** Its workspace is gone from the frames or marked missing by main, or another window shows the file with its unsaved text. */
   leftThisWindow: (file: OpenFile) => boolean = ({ worktreeId }) =>
     frameSlices.groupsByWorktree[worktreeId] === undefined
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {

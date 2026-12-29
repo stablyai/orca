@@ -2,14 +2,14 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
-import { restrictWindowsDirectoryAsync } from '../../shared/secure-storage/secure-path-windows-acl'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { restrictWindowsDirectoryAsync } from '#shared/secure-storage/secure-path-windows-acl'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { ProviderRelaySpawnSpec } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
   resolveProviderChildEnv,
   type ProviderProcessLaunch
 } from '../provider-process/provider-process-launch'
-import { processEnvWithoutAgentSession } from '../../shared/agent-launch/startup/parent-agent-session-env'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { resolveProviderExecPath } from '../provider-process/provider-exec-path'
 import { inspectMacProcessCodeIdentity } from '../daemon/executable-host/macos/daemon-mac-code-identity'
 import type { ProviderRelayLaunch } from './provider-relay-launch'

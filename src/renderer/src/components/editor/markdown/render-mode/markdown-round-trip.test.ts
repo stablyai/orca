@@ -121,6 +121,26 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it.each([
+    ['one two three', 'one two', 'two three', '**one *two*** *three*'],
+    // Inside a word or beside punctuation the markers would pair up differently.
+    ['onetwothree', 'onetwo', 'twothree', '**one*two***<em>three</em>'],
+    ['one two, three', 'one two', 'two, three', '**one *two***<em>, three</em>']
+  ])('saves bold and italic that partly overlap in %j', (content, bold, italic, saved) => {
+    const editor = createTestEditor(content)
+    try {
+      const end = 1 + content.length
+      editor.commands.setTextSelection({ from: 1, to: 1 + bold.length })
+      editor.commands.toggleBold()
+      editor.commands.setTextSelection({ from: end - italic.length, to: end })
+      editor.commands.toggleItalic()
+      expect(editor.getMarkdown().trimEnd()).toBe(saved)
+    } finally {
+      editor.destroy()
+    }
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   it('keeps typed backticks inside code next to a linked code span', () => {
     const saved = markdownAfterTextReplace(
       'Use [`key`](https://example.org)`value`.',
@@ -139,6 +159,27 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(section('  - one\n  - two'))).toBe(section('- one\n- two'))
   })
 
+  it('keeps a literal title and its escaped example through body and title edits', () => {
+    const section = (title: string, body: string) =>
+      `<details>\n<summary>${title}</summary>\n\n${body}\n\n</details>`
+    const initial = section('__init__.py [truncated] &lt;div&gt;', 'Body')
+    expect(markdownAfterTextReplace(initial, 'Body', 'Edited')).toBe(
+      section('__init__.py [truncated] &lt;div&gt;', 'Edited')
+    )
+    expect(markdownAfterTextReplace(section('a\nb', 'Body'), 'a', 'a\\')).toBe(
+      section('a&bsol;\nb', 'Body')
+    )
+    const edited = markdownAfterTextReplace(
+      section('Log', 'Body'),
+      'Log',
+      'error_log.txt [x] <div>'
+    )
+    expect(edited).toBe(section('error_log.txt &lsqb;x&rsqb; &lt;div&gt;', 'Body'))
+    expect(markdownAfterTextReplace(edited, '<div>', '<span>')).toBe(
+      section('error_log.txt &lsqb;x&rsqb; &lt;span&gt;', 'Body')
+    )
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
@@ -155,6 +196,19 @@ describe('rich markdown round trip', () => {
     expect(markdownAfterTextReplace(section('Body'), 'Body', 'Text')).toBe(section('Text'))
   })
 
+  it('keeps an inline closing tag inside the code span when editing a collapsible section', () => {
+    const source = '<details>\n<summary>Demo</summary>\n\nUse `</details>` here.\n\n</details>'
+    expect(markdownAfterTextReplace(source, 'here', 'there')).toBe(
+      '<details>\n<summary>Demo</summary>\n\nUse `</details>` there.\n\n</details>'
+    )
+  })
+
+  it('keeps every closing tag when a nested title has a lone backtick', () => {
+    const source =
+      '<details><summary>Outer</summary>\n\n<details><summary>Use `</summary><p>Body</p></details> and ` outside\n\n</details>'
+    expect(roundTripMarkdown(source)).toBe(source)
+  })
+
   it('keeps tags in quoted and list code inside a collapsible section', () => {
     for (const code of [
       '> ~~~html\n> <p>one<br>two</p>\n> ~~~',
@@ -169,11 +223,41 @@ describe('rich markdown round trip', () => {
     expect(markdownAfterTextReplace(source, 'Body', 'Text')).toContain('<div align="center">')
   })
 
+  it('keeps paragraph and break tags in indented code inside a collapsible section', () => {
+    for (const code of [
+      '    <p>hello</p>',
+      '    const a = 1\n    <p>hello</p>',
+      '    const a = 1\n    line1<br>line2',
+      '\t<p>tabbed</p>'
+    ]) {
+      const source = `<details>\n<summary>Title</summary>\n\n${code}\n\n</details>`
+      expect(roundTripMarkdown(source)).toBe(source)
+      expect(getMarkdownRichModeUnsupportedReason(source)).toBeNull()
+    }
+  })
+
   it('keeps inline formatting and HTML after a fenced block in a tight list', () => {
     const source = '- Run\n  ```js\n  call()\n  ```\n  Check **bold** and List<T>.'
     expect(roundTripMarkdown(source)).toBe(
       '- Run\n  ```js\n  call()\n  ```\n\n  Check **bold** and List<T>.'
     )
+  })
+
+  it.each([
+    [
+      '- Open\n\n    <img src="a.png" width="9">\n\n    Then **pick**.\n\n- Save',
+      '- Open\n    <img src="a.png" width="9">\n\n    Then **pick**.\n- Save'
+    ],
+    ['- [ ] Open\n\t<br>\n- [ ] Save', '- [ ] Open\n    <br>\n- [ ] Save'],
+    [
+      '10. Open\n    <!-- a -->\n    Then.\n11. Save',
+      '10. Open\n    <!-- a -->\n\n    Then.\n11. Save'
+    ],
+    ['1. one\n\n2. two\n<br>\n    text', '1. one\n2. two\n   <br>\n\n    text'],
+    ['- a\n  - b\n\n  <br>\n- c', '- a\n  - b\n  \n  <br>\n- c'],
+    ['- a\n\nb\n\n    <br>', '- a\n\nb\n\n    <br>']
+  ])('keeps an HTML line inside its list step in %j', (source, expected) => {
+    expect(roundTripMarkdown(source)).toBe(expected)
   })
 
   it.each([
@@ -328,7 +412,7 @@ describe('rich markdown ordered list start numbers', () => {
     [' 9. Run tests\n10. Publish\n11. Verify', '9. Run tests\n10. Publish\n11. Verify'],
     [
       '1. Release\n\n    9. Run tests\n   10. Publish\n   11. Verify\n2. Done',
-      '1. Release\n   9. Run tests\n   10. Publish\n   11. Verify\n2. Done'
+      '1. Release\n   \n   9. Run tests\n   10. Publish\n   11. Verify\n2. Done'
     ],
     ['  1. a\n1. b\n2. c', '1. a\n2. b\n3. c'],
     [' 1. a\n2. b\n 3. c', '1. a\n2. b\n3. c']

@@ -19,6 +19,7 @@ import {
   findBotGroupRoom,
   type BotGroupMessage
 } from '../../../../../shared/bots/groups/bot-group'
+import { requestNativeChatMessageReveal } from '../../native-chat/composer/reply/native-chat-reply-context'
 import { NativeChatComposer } from '../../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom, useBotGroupRoomNotices } from './use-bot-group-composer-room'
@@ -92,7 +93,7 @@ export function BotGroupChat({
 
   const { notices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
-  const { data, apply, loadEarlier } = useBotGroupTranscript(
+  const { data, apply, loadEarlier, loadEarlierUntil, stopLoading } = useBotGroupTranscript(
     place?.group,
     threadId,
     isVisible,
@@ -104,8 +105,8 @@ export function BotGroupChat({
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
   const messages = useMemo(
-    () => botGroupRoomTimeline(loaded, data?.replies),
-    [loaded, data?.replies]
+    () => botGroupRoomTimeline(loaded, data?.replies, data?.hasEarlier),
+    [loaded, data?.replies, data?.hasEarlier]
   )
   const unaskedOwnerIds = useMemo(() => unaskedOwnerPostIds(loaded), [loaded])
   const readers = useBotGroupReaders(group, bots, messages)
@@ -146,9 +147,20 @@ export function BotGroupChat({
     [messages]
   )
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
+  const recallSource = useMemo(() => {
+    // An automation's post is served as its owner's, but its words were never typed here.
+    const typed = messages.filter((message) => message.memorySource === undefined)
+    return {
+      messages: typed.flatMap(({ id }) => ownerRows.get(id) ?? []),
+      withoutImageMarkers: true
+    }
+  }, [messages, ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
+  const revealRow = useRef<((messageId: string) => boolean) | null>(null)
   const follow = useBotTranscriptFollow({
     rows,
+    revealRow,
+    onReaderScroll: stopLoading,
     itemCount: messages.reduce(
       (count, message) =>
         count +
@@ -180,20 +192,29 @@ export function BotGroupChat({
     sessionHistory: 'workspace'
   })
   const { onLinkClick } = surface
+  const { scrollRef } = follow
+  const openQuestion = useCallback(
+    (messageId: string, focus: boolean) =>
+      loadEarlierUntil(() =>
+        requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false, focus })
+      ),
+    [loadEarlierUntil, scrollRef]
+  )
   const roomLinks = useMemo<BotGroupRoomLinks>(
-    () => ({ onLinkClick, request: surface.requestLinkActions, rootRef: surface.rootRef }),
-    [onLinkClick, surface.requestLinkActions, surface.rootRef]
+    () => ({
+      onLinkClick,
+      request: surface.requestLinkActions,
+      rootRef: surface.rootRef,
+      openQuestion
+    }),
+    [onLinkClick, surface.requestLinkActions, surface.rootRef, openQuestion]
   )
   const stop = useCallback(
     (botId?: string) => {
       if (!group) {
         return
       }
-      void callBotRpc<{ results: { ok: boolean; refusal?: { message: string } }[] }>(
-        group,
-        'bots.groups.stop',
-        { groupId: group.id, botId, threadId }
-      )
+      void callBotRpc(group, 'bots.groups.stop', { groupId: group.id, botId, threadId })
         .then(({ results }) => {
           for (const result of results) {
             if (!result.ok) {
@@ -342,6 +363,7 @@ export function BotGroupChat({
                       sessions={sessions}
                       onStop={stop}
                       onReply={reply}
+                      revealRef={revealRow}
                       scrollMessageToTop={scrollMessageToTop}
                       unaskedOwnerIds={unaskedOwnerIds}
                     />
@@ -395,6 +417,7 @@ export function BotGroupChat({
             room={room}
             isWorking={working}
             canSend={Boolean(group)}
+            recallSource={recallSource}
             onStop={stopAll}
             notices={notices}
           />

@@ -1,0 +1,150 @@
+import { Suspense, useEffect } from 'react'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { useAppStore } from '@/store'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { sidebarSectionVisibility } from '../sidebar-section-visibility'
+import { appStoreActions } from '@/store/actions'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
+import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
+import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
+import { finishLauncherIntro, showIntroSaveError, useLauncherIntro } from './launcher-intro'
+
+const UnifiedSidebarIntroCard = lazy(() =>
+  import('./UnifiedSidebarIntroCard').then((module) => ({
+    default: module.UnifiedSidebarIntroCard
+  }))
+)
+
+const UnifiedSidebarOutroCard = lazy(() =>
+  import('./UnifiedSidebarOutroCard').then((module) => ({
+    default: module.UnifiedSidebarOutroCard
+  }))
+)
+
+type IntroPatch = Parameters<typeof appStoreActions.updateSettings>[0]
+
+/** One-time Unified sidebar offer; mounted once in the main window. The launcher introduces itself from there. */
+export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
+  const settings = useAppStoreKey('settings')
+  const saving = useLauncherIntro((state) => state.saving)
+  const sectionsPreviewed = useLauncherIntro((state) => state.deferred)
+  const preview = sidebarPreviewActive(settings?.sidebarSectionsIntro)
+  useEffect(() => {
+    if (preview) {
+      useLauncherIntro.setState({ deferred: true })
+    }
+  }, [preview])
+  const outro = useLauncherIntro((state) => state.outro)
+  const launcherShown = useAppStoreFields(['activeView', 'startPages'], selectStartPageShown)
+  useEffect(() => {
+    if (!launcherShown) {
+      finishLauncherIntro()
+    }
+  }, [launcherShown])
+  const blocked = useAppStoreFields(
+    [
+      'activeView',
+      'activeContextualTourId',
+      'activeModal',
+      'appRailIntroStage',
+      'worktreeCardsIntroChoice',
+      'worktreeCardsMinimalDisplayIntroOpen'
+    ],
+    (s) =>
+      s.activeView !== 'terminal' ||
+      s.activeContextualTourId !== null ||
+      s.activeModal !== 'none' ||
+      s.appRailIntroStage !== null ||
+      s.worktreeCardsIntroChoice !== null ||
+      s.worktreeCardsMinimalDisplayIntroOpen
+  )
+  if (outro && !blocked) {
+    return (
+      <Suspense fallback={null}>
+        <UnifiedSidebarOutroCard />
+      </Suspense>
+    )
+  }
+  if (blocked || sectionsPreviewed || !offersUnifiedSidebar(settings)) {
+    return null
+  }
+
+  return (
+    <Suspense fallback={null}>
+      <UnifiedSidebarIntroCard
+        saving={saving}
+        onDismiss={() => void answer(false)}
+        onPreview={() => void answer(true)}
+      />
+    </Suspense>
+  )
+}
+
+async function answer(accept: boolean): Promise<void> {
+  const current = useAppStore.getState()
+  if (
+    !current.settings ||
+    !offersUnifiedSidebar(current.settings) ||
+    useLauncherIntro.getState().saving
+  ) {
+    return
+  }
+  const patch: IntroPatch = { unifiedSidebarIntro: 'dismissed' }
+  if (current.settings.sidebarSectionsIntro === 'ready') {
+    patch.sidebarSectionsIntro = 'dismissed'
+  }
+  if (accept) {
+    patch.experimentalUnifiedSidebar = true
+    const sections = sidebarSectionVisibility(
+      { ...current.settings, experimentalUnifiedSidebar: true },
+      selectBotsEnabled(current)
+    )
+    if (!sections.projects) {
+      patch.unifiedSidebarView = {
+        ...current.settings.unifiedSidebarView,
+        showProjectsSection: true
+      }
+    }
+  }
+  useLauncherIntro.setState({ saving: true })
+  try {
+    await appStoreActions.updateSettingsOrThrow(patch)
+    // A concurrent settings write can supersede publication of this one.
+    if (useAppStore.getState().settings?.unifiedSidebarIntro !== 'dismissed') {
+      await appStoreActions.fetchSettings()
+    }
+    const state = useAppStore.getState()
+    if (state.settings?.unifiedSidebarIntro !== 'dismissed') {
+      showIntroSaveError()
+      return
+    }
+    if (!accept) {
+      useLauncherIntro.setState({ outro: true })
+      return
+    }
+    if (
+      !state.settings.experimentalUnifiedSidebar ||
+      state.activeModal !== 'none' ||
+      state.activeView !== 'terminal' ||
+      state.activeContextualTourId !== null
+    ) {
+      return
+    }
+    appStoreActions.setSidebarBody('workspaces')
+    appStoreActions.setSidebarOpen(true)
+    if (state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)) {
+      appStoreActions.toggleCollapsedGroup(PROJECTS_SECTION_GROUP_KEY)
+    }
+    openWorkspaceCreationComposerWithTourHandoff()
+    if (selectStartPageShown(useAppStore.getState())) {
+      useLauncherIntro.setState({ open: true })
+    }
+  } catch {
+    showIntroSaveError()
+  } finally {
+    useLauncherIntro.setState({ saving: false })
+  }
+}

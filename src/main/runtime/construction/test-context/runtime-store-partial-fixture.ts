@@ -1,6 +1,6 @@
 import type { RuntimeStore } from '../runtime-store-contract'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { withInMemorySessions, type SessionStoreFake } from './in-memory-session-store-fixture'
 import { unstubbed } from './store-fake-members'
 

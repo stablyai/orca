@@ -4,9 +4,9 @@ import type {
   EnrichedDetectedPort,
   SshConnectionState,
   SshManagedServerStatus
-} from '../../../shared/remote-runtime/ssh/ssh-types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { isOwnedSshTargetId } from '../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { isOwnedSshTargetId } from '#shared/execution-host/execution-host'
 import {
   enrichSshDetectedPorts,
   enrichSshForwardEntries,
@@ -36,7 +36,7 @@ export function broadcastSshState(targetId: string, state: SshConnectionState): 
   const target = getSshTargetRegistryStore()?.getTarget(targetId)
   // Internal targets must not leak transport state into clients' persisted reconnect hints.
   if (isOwnedSshTargetId(targetId) || (target && isRuntimeOwnedSshTarget(target))) {
-    currentRuntime?.invalidateSshWorktreeScanCache?.(targetId)
+    currentRuntime?.parts.catalog.invalidateSshWorktreeScanCache(targetId)
     return
   }
   const enrichedState = withSshRemotePlatform(targetId, state)

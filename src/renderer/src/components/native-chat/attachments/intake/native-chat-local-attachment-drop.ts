@@ -1,3 +1,4 @@
+import { wslBridgeOfflineRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { WindowsPathAccess } from '#shared/file-access/windows-path-access'
 import {
   readBrowserAttachmentFile,
@@ -48,11 +49,6 @@ import {
   type NativeChatUploadNoticeHandler
 } from './native-chat-session-attachment-drop'
 import {
-  AttachmentReadTimeout,
-  isWslDocument,
-  readBeforeDeadline
-} from './native-chat-wsl-attachment-read'
-import {
   recordRemoteUploadOutcome,
   remoteUploadRefusalCategory
 } from '@/diagnostics/telemetry/remote-outcome-telemetry'
@@ -66,6 +62,7 @@ type ReadableAttachment = NativeChatReservedAttachment & {
 }
 
 type FileRefusal = Exclude<IntakeRefusalInput, { kind: 'old-host' }>
+type NamedRefusalKind = Exclude<FileRefusal['kind'], 'wsl-offline'>
 
 type LocalAttachmentEntryOutcome =
   | { kind: 'readable'; entry: ReadableAttachment }
@@ -79,9 +76,20 @@ type LocalAttachmentEntryOutcome =
 
 function refusedEntry(
   entry: NativeChatReservedAttachment,
-  kind: FileRefusal['kind']
+  kind: NamedRefusalKind
 ): LocalAttachmentEntryOutcome {
   return { kind: 'refused', entry, refusal: { kind, name: basename(entry.path) } }
+}
+
+function wslOfflineEntry(
+  entry: NativeChatReservedAttachment,
+  distro: string
+): LocalAttachmentEntryOutcome {
+  return {
+    kind: 'refused',
+    entry,
+    refusal: { kind: 'wsl-offline', name: basename(entry.path), distro }
+  }
 }
 
 type LocalIntake = {
@@ -115,7 +123,7 @@ function uploadFiles(
   return attachNativeChatSessionAttachmentPaths({ ...args, pending, owner: args.owner, setNotice })
 }
 
-function readRefusalKind(error: unknown): FileRefusal['kind'] {
+function readRefusalKind(error: unknown): NamedRefusalKind {
   if (error instanceof AttachmentReadTimeout) {
     return 'timed-out'
   }
@@ -185,6 +193,8 @@ async function checkPendingAttachments(
           outcomes[index] = { kind: 'readable', entry: { ...entry, path: result.path } }
         } else if (result.reason === 'failed') {
           outcomes[index] = { kind: 'failed', name: basename(entry.path), entry }
+        } else if (result.reason === 'wsl-offline') {
+          outcomes[index] = wslOfflineEntry(entry, result.distro)
         } else {
           outcomes[index] = refusedEntry(entry, result.reason)
         }
@@ -223,7 +233,10 @@ async function checkPendingAttachments(
         }
         outcomes[index] = { kind: 'readable', entry }
       } catch (err) {
-        outcomes[index] = refusedEntry(entry, readRefusalKind(err))
+        const offlineDistro = wslBridgeOfflineRefusalDistro(err)
+        outcomes[index] = offlineDistro
+          ? wslOfflineEntry(entry, offlineDistro)
+          : refusedEntry(entry, readRefusalKind(err))
       }
     }
   }

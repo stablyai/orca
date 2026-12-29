@@ -1,10 +1,10 @@
 // LocalChatActions adapter for Feishu / Lark: places, capabilities, find, and verb dispatch.
-import { botLarkApps, type Bot } from '../../shared/bot-types'
+import { botLarkApps, type Bot } from '#shared/bot-types'
 import type {
   BotConnectorWorkspace,
   LocalChatConnectorState
-} from '../../shared/bots/connectors/bot-connectors-view'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+} from '#shared/bots/connectors/bot-connectors-view'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import type { LocalChatActionRuntime, LocalChatActions } from '../local-connectors/chat-actions'
 import { localLinksState } from '../local-connectors/local-links-state'
 import { larkProblem } from './lark-app-runtime-states'
@@ -104,7 +104,7 @@ export const larkChatActions: LocalChatActions = {
         result: { matches: found.matches.map(({ ref: r, label }) => ({ ref: r, label })), note }
       }
     }
-    const target = await resolveLarkTarget(host, context.bot, ref, args.workspace)
+    const target = await resolveLarkTarget(host, context.bot, ref, { workspaceRef: args.workspace })
     const abortedAfterTarget = abortedLarkAction(context.signal)
     if (abortedAfterTarget) {
       return abortedAfterTarget

@@ -1,4 +1,4 @@
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { scrubAntigravityAcpEnvironment } from '../acp/antigravity-acp-environment-sanitizer'
 
 // agy's own sign-in selectors: ADC mode, a saved account, or an LLM gateway with its own key. Any

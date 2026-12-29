@@ -99,6 +99,7 @@ function sessionEventDeps(
     onStructuredUserClosedProviderForMail: (closed) => chatWorkerEvents.closedByUser(closed),
     notifyCrewChanges: (change) => orchestration.crewChanges.notify(change),
     onStructuredSessionStatusForMail: (summary) => structuredSessionMail.onStatus(summary),
+    onSessionTabsChanged: () => events.worktreeRowsChanges?.changed(),
     onStructuredSessionTabHidden: (sessionId) => structuredSessionMail.onTabHidden(sessionId),
     structuredChatMessageOwed: (sessionId, from) => structuredSessionMail.owed(sessionId, from),
     redriveRestoredStructuredMail: () => mail.redriveRestoredStructuredMail(),
@@ -113,6 +114,6 @@ function sessionEventDeps(
     // Gives installed bots' older background chats their rows once the chat host is up.
     backfillBotBackgroundChats: () => backfillInstalledBotBackgroundChats(() => bots.wiredBots()),
     dispatchMobileNotification: (event, retry) => events.mobileNotifications.dispatch(event, retry),
-    reconcileStructuredPromptAttention: (state) => events.promptSettlements.settle(state)
+    settleStructuredPrompts: (state) => events.promptSettlements.settle(state)
   } satisfies Partial<ChatHostBootstrap>
 }

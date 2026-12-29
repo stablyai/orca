@@ -133,7 +133,9 @@ export function useCsvTableEditor({
       let source = typed
       if (mutation) {
         const next =
-          typed === document.source ? document : parseCsvTextDocument(typed, document.delimiter)
+          typed === document.source
+            ? document
+            : parseCsvTextDocument(typed, document.delimiter, document.filePath)
         source = mutateCsvTextDocument(next, mutation)
       }
       if (source !== document.source) {
@@ -249,7 +251,7 @@ export function useCsvTableEditor({
           }
           setError(null)
         },
-        keyDown: (event) =>
+        keyDown: (event, scrollToTop) =>
           csvGridKeyDown(event, {
             selection,
             columns,
@@ -260,6 +262,7 @@ export function useCsvTableEditor({
             edit,
             clear,
             select,
+            scrollToTop,
             cancel: () => {
               setSelected(null)
               setCellEditing(null)

@@ -9,6 +9,8 @@ import type { TilePreview } from './native-chat-image-original'
 import { nativeChatImageLabel } from './native-chat-image-label'
 import {
   resolveNativeChatTileGeometry,
+  resolveThumbnailImageClassName,
+  useContainCoverImage,
   useNativeChatImageThumbnail
 } from './native-chat-image-thumbnail'
 import { useOtherImageVersion } from './transcript-image-saved-copy'
@@ -42,6 +44,7 @@ export function NativeChatImageTile({
   stagedScope,
   onOpen,
   unavailable,
+  viewed,
   preview,
   onRemoteImageLoaded,
   swapVersion,
@@ -55,6 +58,7 @@ export function NativeChatImageTile({
   onOpen: () => void
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
+  viewed?: boolean
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
   swapVersion?: (block: ImageRef) => void
@@ -87,6 +91,7 @@ export function NativeChatImageTile({
             stagedScope={stagedScope}
             onOpen={onOpen}
             unavailable={unavailable}
+            viewed={viewed}
             preview={preview}
             className={className}
             imageClassName={imageClassName}
@@ -102,6 +107,7 @@ export function NativeChatImageTile({
       stagedScope={stagedScope}
       onOpen={onOpen}
       unavailable={unavailable}
+      viewed={viewed}
       preview={preview}
       swapVersion={swapVersion}
       className={className}
@@ -130,6 +136,7 @@ function NativeChatImageTileContent({
   stagedScope,
   onOpen,
   unavailable,
+  viewed,
   preview,
   swapVersion,
   className = 'size-20',
@@ -141,6 +148,7 @@ function NativeChatImageTileContent({
   onOpen: () => void
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
+  viewed?: boolean
   preview?: TilePreview
   swapVersion?: (block: ImageRef) => void
   className?: string
@@ -182,8 +190,7 @@ function NativeChatImageTileContent({
       : runtimeContext
   const read = useTranscriptImageSrc(block, effectiveContext, active)
   const { source, cacheKey } = read
-  const failed =
-    !useOtherImageVersion(block, effectiveContext, active, read.failed, swapVersion) && read.failed
+  const swapping = useOtherImageVersion(block, effectiveContext, active, read.failed, swapVersion)
   const thumbnailGeometry = resolveNativeChatTileGeometry(
     className,
     imageClassName,
@@ -197,6 +204,8 @@ function NativeChatImageTileContent({
   )
   // A retained thumbnail validates only its own original, never the replacement still being checked.
   const displaySrc = thumbnail.previousSrc ?? read.displaySrc
+  const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
+  const failed = rejected || (read.failed && !swapping)
   const originalSrc = thumbnail.previousSrc ? undefined : read.originalSrc
   const renderedSrc =
     thumbnail.src && fallbackToOriginalSrc === displaySrc ? displaySrc : thumbnail.src
@@ -215,6 +224,14 @@ function NativeChatImageTileContent({
         : label
 
   const isCoverTile = /\bobject-cover\b/.test(imageClassName)
+  const coverFit = useContainCoverImage(
+    renderedSrc,
+    thumbnail.contain,
+    isCoverTile,
+    thumbnailGeometry.targetWidth,
+    thumbnailGeometry.targetHeight
+  )
+  const resolvedImageClassName = resolveThumbnailImageClassName(imageClassName, coverFit.contain)
   useEffect(() => {
     const element = paneVisible ? ref.current : null
     if (!element) {
@@ -246,13 +263,30 @@ function NativeChatImageTileContent({
   const showPreview = source && active && renderedSrc && displaySrc !== thumbnailErrorSrc
   const { register, key } = preview ?? {}
   // A failed read may just be cache pressure. The viewer gets its own attempt when selected.
-  const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
   const verdict = rejected ? null : showPreview ? displaySrc : undefined
-  const fallback = useUnavailableFallback(unavailable, {
-    hasSource: Boolean(source),
-    hasPreview: Boolean(showPreview),
-    failed: failed || rejected
-  })
+  const fallback = useUnavailableFallback(
+    viewed ? (
+      <div
+        className="flex min-w-0 items-center gap-1.5 text-xs text-chat-foreground-faint"
+        title={block.path}
+      >
+        <ImageOff className="size-3.5 shrink-0" />
+        <span className="truncate">
+          {t('components.native-chat.transcript.viewedFile', 'Viewed {{name}}', { name: label })}
+        </span>
+        <span className="shrink-0">
+          · {t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')}
+        </span>
+      </div>
+    ) : (
+      unavailable
+    ),
+    {
+      hasSource: Boolean(source),
+      hasPreview: Boolean(showPreview),
+      failed
+    }
+  )
   useLayoutEffect(() => {
     if (register && key && verdict !== undefined) {
       return register(key, verdict)
@@ -262,7 +296,7 @@ function NativeChatImageTileContent({
 
   if (fallback) {
     return (
-      <div ref={ref} className="min-w-0 max-w-full">
+      <div ref={ref} className={cn('min-w-0 max-w-full', viewed && 'basis-full')}>
         {fallback}
       </div>
     )
@@ -323,6 +357,10 @@ function NativeChatImageTileContent({
           alt={label}
           decoding="async"
           {...imageExport.imageProps}
+          onLoad={(event) => {
+            imageExport.imageProps.onLoad(event)
+            coverFit.onLoad(event)
+          }}
           onError={() => {
             if (displaySrc && renderedSrc !== displaySrc) {
               setFallbackToOriginalSrc(displaySrc)
@@ -331,13 +369,18 @@ function NativeChatImageTileContent({
             }
           }}
           className={cn(
-            imageClassName,
+            resolvedImageClassName,
             'transition-opacity duration-200',
             (uploadProgress !== undefined || uploadFailed) && 'opacity-55'
           )}
         />
         {imageExport.dragSource}
       </button>
+      {viewed ? (
+        <div className="mt-1 truncate text-xs text-chat-foreground-faint" title={label}>
+          {label}
+        </div>
+      ) : null}
       {uploadOverlay}
     </div>
   )

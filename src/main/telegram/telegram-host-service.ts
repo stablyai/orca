@@ -95,6 +95,7 @@ export class TelegramHostService {
       claimOwner: (id, from, text) => this.claimOwner(id, from, text),
       onUnaskedMessage: (heard) => this.startMessageRuns(heard),
       hasChat: (externalId) => this.hasChat(externalId),
+      answeredByTyping: (routed) => this.bridge.answeredByTyping(routed),
       now: deps.now
     })
     this.poller = new TelegramPollerManager({

@@ -7,8 +7,8 @@ import {
   type RuntimeEnvironmentSubscriptionHandlerDependencies,
   assertSubscriptionPairingCurrent
 } from './runtime-environment-subscription-setup'
-import type { RemoteRuntimeTransportSubscription } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import type { DocumentDeliveryEndpoint } from '../../../../shared/backend/document-delivery-endpoint'
+import type { RemoteRuntimeTransportSubscription } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import type { DocumentDeliveryEndpoint } from '#shared/backend/document-delivery-endpoint'
 import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
 import { subscribeRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import { registerDocumentClientEventsStream } from './shared-runtime-client-events'
@@ -16,7 +16,7 @@ import { scopeSharedHostWindowResponse } from '../shared-host-folder-scope'
 import {
   parseRelayedWslHostEnvironmentId,
   relayedWslExecutionHost
-} from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+} from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 
 /** Opens one runtime subscription owned by `document`; it retires with that document. */
 export async function subscribeRuntimeEnvironmentForDocument(

@@ -3,18 +3,15 @@ import {
   parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import {
-  parseWorkspaceKey,
-  workspaceKeyOfRow
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { parseWorkspaceKey, workspaceKeyOfRow } from '#shared/workspace/identity/workspace-scope'
 import {
   getWorktreePathBasenameFromId,
   rewriteWorktreeIdPath,
   splitWorktreeId
-} from '../../../../shared/worktree/id'
+} from '#shared/worktree/id'
 import { canonicalWorktreePath } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'

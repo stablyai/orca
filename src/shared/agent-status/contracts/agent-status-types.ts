@@ -46,10 +46,19 @@ export type AgentStatusOrchestrationContext = {
   displayName?: string
   parentTerminalHandle?: string
   parentPaneKey?: string
+  /** Sidebar nesting only. A past assignment does not route notifications to a coordinator. */
+  restoredParentPaneKey?: string
   coordinatorHandle?: string
   orchestrationRunId?: string
   /** Durable orchestration categories combined with the current push-fed status observation. */
   attention?: OrchestrationFleetAttention
+}
+
+/** A past assignment kept only to nest its row; the chat no longer reports to a coordinator. */
+export function isRestoredLineage(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'restoredParentPaneKey'>
+): boolean {
+  return orchestration.restoredParentPaneKey !== undefined
 }
 
 /** True while a worker's Dispatch has not been runtime-confirmed settled (omitted status fails closed). */
@@ -84,6 +93,23 @@ export type AgentStatusEntry = {
   stateObservedAt?: number
   /** Host-stamped lead turn opening; older hosts/writers without turn clocks fall back to stateStartedAt. */
   turnStartedAt?: number
+  /** When a person last sent a message, which may join a running turn. Zero means no personal sends. */
+  personSentAt?: number
+  /** Paired clients receive only the digest of an unstamped interaction key. */
+  promptInteractionDigest?: string
+  /** A tool update can omit the working turn's prompt without starting another turn. */
+  workingPromptDigest?: string
+  /** The host can see a submission while the client still owns the displayed terminal state. */
+  mirroredSubmission?: {
+    sentAt?: number
+    promptId?: string
+    promptAt?: number
+    promptInteractionId?: string
+  }
+  /** Outstanding structured chat questions and approvals, including async questions. */
+  pendingPromptIds?: readonly string[]
+  /** The interrupted turn's key or the host's fault timestamp, even while a question is pending. */
+  turnFaultId?: string | number
   /** The host's turn-end stamp; see `AgentStatusIpcPayload.turnEndedAt`. */
   turnEndedAt?: number
   /** How the host identified that end; see `TurnEndDisposition`. */
@@ -115,6 +141,7 @@ export type AgentStatusEntry = {
   toolInput?: string
   /** Keep full AskUserQuestion JSON for cards, not toolInput previews; clear when the agent moves on. */
   interactivePrompt?: string
+  interactivePromptObservation?: AgentStatusRowFacets['observation']
   /** Most recent assistant message preview, when the hook carried one. */
   lastAssistantMessage?: string
   /** Dashboard may show tool output, but native-chat streaming must not present tool stdout as assistant prose. */
