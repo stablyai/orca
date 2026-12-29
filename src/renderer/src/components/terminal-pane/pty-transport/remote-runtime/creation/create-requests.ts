@@ -98,7 +98,7 @@ export function ensureAgentSessionRequest(
   sourcePaneOptions: Awaited<ReturnType<typeof restoreSourcePaneOptions>>
 ) {
   return {
-    kind: 'explicit',
+    kind: 'explicit' as const,
     ...terminalOptions,
     ...answers.originOptions,
     ...sourcePaneOptions,
@@ -113,7 +113,7 @@ export function ensureAgentSessionRequest(
       ? { launchPreferences: mounted.agentLaunchPreferences }
       : {}),
     placement: { tabId: mounted.tabId, leafId: mounted.leafId },
-    presentation: 'background',
+    presentation: 'background' as const,
     ...answers.spawnIntentParams
   }
 }

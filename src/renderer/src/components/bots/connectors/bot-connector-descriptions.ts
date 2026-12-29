@@ -19,6 +19,11 @@ export function connectorDescription(id: BotConnectorId): string {
         'bots.connectors.slack',
         'Chat with the bot from Slack channels and direct messages.'
       )
+    case 'teams':
+      return translate(
+        'bots.connectors.teams',
+        'Chat with the assistant from Microsoft Teams channels, threads, and direct messages.'
+      )
     case 'discord':
       return translate(
         'bots.connectors.discord',

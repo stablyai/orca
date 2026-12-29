@@ -4,7 +4,10 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { getSidebarSectionsEntry } from './appearance-sidebar-search'
-import { SIDEBAR_SECTIONS_ID } from '../../sidebar/sidebar-section-visibility'
+import {
+  isSidebarSectionOffered,
+  SIDEBAR_SECTIONS_ID
+} from '../../sidebar/sidebar-section-visibility'
 import { useSidebarSectionControls } from '../../sidebar/sidebar-section-controls'
 
 export function SidebarSectionsSetting({
@@ -26,21 +29,23 @@ export function SidebarSectionsSetting({
         control={null}
       />
       <SettingsGroupNestedRows>
-        {Object.entries(controls).map(([id, { icon: Icon, label, badge, ...control }]) => (
-          <SettingsSwitchRow
-            key={id}
-            {...control}
-            label={
-              <span className="flex min-w-0 items-center gap-2.5">
-                <Icon className="size-4 shrink-0 text-muted-foreground" />
-                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  {label}
-                  {badge ? <Badge variant="warning">{badge}</Badge> : null}
+        {Object.entries(controls)
+          .filter(([id]) => isSidebarSectionOffered(settings, id))
+          .map(([id, { icon: Icon, label, badge, ...control }]) => (
+            <SettingsSwitchRow
+              key={id}
+              {...control}
+              label={
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Icon className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    {label}
+                    {badge ? <Badge variant="warning">{badge}</Badge> : null}
+                  </span>
                 </span>
-              </span>
-            }
-          />
-        ))}
+              }
+            />
+          ))}
       </SettingsGroupNestedRows>
     </SearchableSetting>
   )

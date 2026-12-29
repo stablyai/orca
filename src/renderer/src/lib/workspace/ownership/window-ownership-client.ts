@@ -299,6 +299,15 @@ export function isWorkspaceOwnedByThisWindow(
   return ownerWindowKeyOfWorkspace(workspaceKey, executionHostId, snapshot) === thisKey
 }
 
+/** Whether selecting the workspace shows it here, rather than raising the window that owns it. */
+export const opensInThisWindow = (
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): boolean =>
+  isWorkspaceOwnedByThisWindow(workspaceKey, executionHostId, snapshot) ||
+  isCurrentTabWindowWorkspace(workspaceKey, executionHostId, snapshot)
+
 /** Route selection to the workspace's owning window when this window does not own it; returns true if routed elsewhere. */
 export function routeWorkspaceSelectionToOwner(
   workspaceKey: string,
