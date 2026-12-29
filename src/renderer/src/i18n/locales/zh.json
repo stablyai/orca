@@ -23111,14 +23111,12 @@
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
         "title": "上下文",
         "estimated": "根据上一次响应的估算值",
-        "deferredNote": "按需加载，不计入已用总量",
+        "onDemand": "按需加载，不计入用量",
         "percentLabel": "上下文已用 {{percent}}%",
         "categories": {
           "systemPrompt": "系统提示词",
           "systemTools": "系统工具",
-          "deferredSystemTools": "系统工具（按需加载）",
           "mcpTools": "MCP 工具",
-          "deferredMcpTools": "MCP 工具（按需加载）",
           "mcpInstructions": "MCP 指令",
           "customAgents": "自定义智能体",
           "memoryFiles": "记忆文件",
@@ -30482,7 +30480,6 @@
     "contactGroup": "Bot 群组",
     "contactBot": "Bot",
     "reasoning": "推理",
-    "openInTerminal": "在终端中打开",
     "commandNotRunnable": "无法运行命令",
     "otherAgents": "其他智能体",
     "terminalIgnoresModel": "{{agent}} 在终端中使用自己的模型。你的选择仅适用于聊天。",
@@ -36805,8 +36802,7 @@
     "orcaFail": "Orca 更新失败",
     "prep": "正在准备…",
     "ready": "Orca 已就绪",
-    "readyTitle": "Orca v{{v}} 已就绪",
-    "restart": "重启"
+    "readyTitle": "Orca v{{v}} 已就绪"
   },
   "window": {
     "workspaceHeader": {
@@ -37318,6 +37314,8 @@
     "noMatchesHelp": "请尝试减少关键词，或粘贴链接。",
     "showClosedIssues": "显示已关闭的议题",
     "showClosedPullRequests": "显示已合并和已关闭",
-    "noTypedSources": "暂无议题或拉取请求"
+    "noTypedSources": "暂无议题或拉取请求",
+    "alwaysStartNew": "始终从新工作区开始？",
+    "alwaysStartLast": "始终从上次工作区开始？"
   }
 }
