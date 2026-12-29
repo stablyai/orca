@@ -5,14 +5,16 @@ import path from 'node:path'
 
 import {
   BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES,
+  BROWSER_CLIENT_FILE_CHANNEL_FILENAME_MAX_LENGTH,
   BROWSER_CLIENT_FILE_CHANNEL_PROTOCOL_VERSION,
   BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES,
   BrowserClientFileChannelWriteResult
-} from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
+} from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
+import { normalizeBrowserDownloadFilename } from '#shared/browser/downloads/browser-download-filename'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserDownloadFinishedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { BrowserClientFileChannelTransport } from './browser-client-file-channel-transport'
 import {
   BrowserClientDownloadCommitUnconfirmed,
@@ -64,6 +66,16 @@ const nodeRelayFilesystem: RelayFilesystem = {
 }
 
 type DownloadChunk = { contentBase64: string; offset: number; final: boolean }
+
+function fileChannelFilename(filename: string): string {
+  const maxLength = BROWSER_CLIENT_FILE_CHANNEL_FILENAME_MAX_LENGTH
+  if (filename.length <= maxLength) {
+    return filename
+  }
+  // An extension can supply a huge relative path. Bound main-thread work at the basename end.
+  const tail = sliceTailAtCodeUnitLimit(filename, 4096)
+  return normalizeBrowserDownloadFilename(tail, 'win32', { maxLength, countsBytes: false })
+}
 
 /** Streams a finished staged download to its host; resolves where the host saved it. */
 export async function sendStagedDownload(
@@ -151,7 +163,7 @@ export class BrowserClientDownloadRelay {
         ...fileChannelAuthority(page),
         transferId,
         canCheckConfirmation: true,
-        filename: sliceAtCodeUnitLimit(input.filename || 'download', 255),
+        filename: fileChannelFilename(input.filename || 'download'),
         documentUrl: (input.documentUrl ?? '').slice(0, 8192),
         ...(input.agentDownload ? { agentDownload: true } : {})
       })
@@ -175,7 +187,7 @@ export class BrowserClientDownloadRelay {
         get confirming() {
           return transfer.confirming
         },
-        complete: (filename) => this.complete(page, transfer, filename),
+        complete: (filename) => this.complete(page, transfer, fileChannelFilename(filename)),
         abort: () => this.abort(page, transfer)
       }
     }
