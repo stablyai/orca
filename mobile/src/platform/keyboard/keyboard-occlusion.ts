@@ -21,17 +21,20 @@ function keyboardWindowOverlap({ screenX, screenY, width, height }: KeyboardMetr
 
 // Use iOS will-events to animate with the keyboard, Android did-events where will-events do not exist. Share one subscription for height and visibility.
 export function useSoftKeyboard(): SoftKeyboardState {
-  const [keyboard, setKeyboard] = useState<SoftKeyboardState>(CLOSED)
+  const [keyboard, setKeyboard] = useState(currentSoftKeyboardState)
 
-  useEffect(
-    () =>
-      // Keep visibility independent of height: a reported zero-height keyboard must still suppress terminal refits.
-      subscribeSoftKeyboard(
-        (height) => setKeyboard({ height: Math.max(0, height), visible: true }),
-        () => setKeyboard(CLOSED)
-      ),
-    []
-  )
+  useEffect(() => {
+    // Keep visibility independent of height: a reported zero-height keyboard must still suppress terminal refits.
+    const unsubscribe = subscribeSoftKeyboard(
+      (height) => setKeyboard({ height: Math.max(0, height), visible: true }),
+      () => setKeyboard(CLOSED)
+    )
+    // A frame can arrive between render and subscription.
+    if (hostOs() === 'android') {
+      setKeyboard(currentSoftKeyboardState())
+    }
+    return unsubscribe
+  }, [])
 
   return keyboard
 }
@@ -139,6 +142,12 @@ export function subscribeSoftKeyboard(
   return () => {
     subscribers.delete(subscriber)
   }
+}
+
+function currentSoftKeyboardState(): SoftKeyboardState {
+  return hostOs() === 'android' && Keyboard.isVisible()
+    ? { height: Math.max(0, currentSoftKeyboardHeight()), visible: true }
+    : CLOSED
 }
 
 // Seed late subscribers from metrics until we have observed a frame or a hide.
