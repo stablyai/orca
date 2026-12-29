@@ -151,11 +151,8 @@ async function runRecovery(
   const hosts = await dependencies.loadHosts().catch(() => [])
   const existing = hosts.find(({ id }) => id === journal!.metadata.host.id)
   if (existing?.relay?.relayHostId === journal.metadata.relay.relayHostId && bundle) {
-    // Refused when a newer pairing has replaced it, which one that waits for this is to look at.
-    return dependencies.clearJournal(journalId).then(
-      () => 'recovered',
-      () => 'none'
-    )
+    await dependencies.clearJournal(journal.metadata.journalId)
+    return 'recovered'
   }
 
   const credentials = recoveryCredentials(journal, bundle, dependencies.now())
