@@ -203,7 +203,7 @@ export type ConversationTabCommentCardProps = {
   isReplying: boolean
   onToggleReply: (commentId: number) => void
   onReply: (comment: PRComment, replyBody: string) => Promise<boolean>
-  onCancelReply: () => void
+  onCancelReply: (commentId: number) => void
 }
 
 export const ConversationTabCommentCard = React.memo(function ConversationTabCommentCard({
@@ -229,7 +229,7 @@ export const ConversationTabCommentCard = React.memo(function ConversationTabCom
           return
         }
         if (next === null) {
-          onCancelReply()
+          onCancelReply(comment.id)
         }
       }
     },
