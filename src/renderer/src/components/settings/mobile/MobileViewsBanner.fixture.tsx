@@ -1,5 +1,5 @@
 import { defineFixture } from '@/component-fixtures/component-fixture'
-import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { MobileSettingsPane } from './MobileSettingsPane'
 import { MobileViewsBanner } from './MobileViewsBanner'
 

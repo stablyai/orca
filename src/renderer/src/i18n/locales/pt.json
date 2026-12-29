@@ -3928,7 +3928,12 @@
       "signInFailedDetail": "O navegador abriu o console mesmo assim. Entre lá para continuar."
     },
     "mobile": {
-      "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN."
+      "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN.",
+      "viewsBanner": {
+        "title": "O app móvel só oferece as visualizações Espaços de Trabalho e Bots",
+        "body": "Threads chega ao app móvel na próxima atualização.",
+        "eta": "Previsão: {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "O Uso do Computador foi desativado pela sua equipe."
