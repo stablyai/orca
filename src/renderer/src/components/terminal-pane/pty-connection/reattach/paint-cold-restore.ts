@@ -15,6 +15,7 @@ import {
 import { groundEndedPaneOutput, scrollEndedPaneOutputAway } from './kept-pane-output'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
 import { readColdRestoreDestinationRows } from './reattach-grid-fit'
+import { dropRepeatedOldRows } from './repeated-old-rows'
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import type { ReattachPayloadSession } from './reattach-payload-session'
 
@@ -54,6 +55,8 @@ export async function paintColdRestore(
       session.suppressStructuralReplayPtyResize = false
     }
   }
+  const oldRowsEnd = session.wokenFromSleep ? session.pane.terminal.registerMarker() : undefined
+  session.wokenFromSleep = false
   // Guard raw replay queries from auto-replying into the fresh shell (replay-guard.ts).
   session.writeReplayData(`${RESET_GRAPHIC_RENDITION}${coldRestore.scrollback}`)
   const preparedResume = applyColdRestoreResume(session, ctx, result)
@@ -69,6 +72,11 @@ export async function paintColdRestore(
   ackPaintedColdRestore(session, ctx.ptyId)
   if (preparedResume && !ctx.coldRestoreStartup) {
     session.schedulePendingStartupCommandDelivery()
+  }
+  if (oldRowsEnd) {
+    await waitForTerminalReplayWritesParsed(session.pane.terminal)
+    dropRepeatedOldRows(session.pane.terminal, oldRowsEnd)
+    oldRowsEnd.dispose()
   }
   return true
 }
