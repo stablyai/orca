@@ -252,6 +252,7 @@ export async function installOnJournal(
         id: 'host-turn-attention',
         routeWorkerPrompt: (event) => onTurnAttention(event, installed.readStatusSummary),
         includePrompts: true,
+        includeRaisedTogether: true,
         emit: (event) => onTurnAttention(event, installed.readStatusSummary)
       })
     }
