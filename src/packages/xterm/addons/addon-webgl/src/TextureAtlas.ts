@@ -740,12 +740,14 @@ export class TextureAtlas implements ITextureAtlas {
     if (isIndic) {
       const metrics = this._tmpCtx.measureText(chars);
       advance = metrics.width;
-      chWidth = advance / this._config.deviceCellWidth;
+      // Letters start on whole pixels, so lines must reach the next one to have no gaps.
+      chWidth = Math.ceil(advance) / this._config.deviceCellWidth;
       // Read back only the cells the text covers.
       const cells = Math.ceil(Math.max(advance, metrics.actualBoundingBoxRight) / this._config.deviceCellWidth);
       allowedWidth = Math.min(allowedWidth, cells * this._config.deviceCellWidth + TMP_CANVAS_GLYPH_PADDING * 2);
       rasterWidth = Math.min(rasterWidth, allowedWidth + TMP_CANVAS_GLYPH_PADDING * 2);
     }
+    const lineEnd = padding + (advance === undefined ? this._config.deviceCharWidth * chWidth : Math.ceil(advance));
 
     // RTL text starts at its right edge, so letters wider than a cell would push the start of a
     // joined run out of its cells. Canvas squeezes the whole run to this width, keeping letters joined.
@@ -921,7 +923,7 @@ export class TextureAtlas implements ITextureAtlas {
       this._tmpCtx.strokeStyle = this._tmpCtx.fillStyle;
       this._tmpCtx.beginPath();
       this._tmpCtx.moveTo(padding, padding + yOffset);
-      this._tmpCtx.lineTo(padding + (advance ?? this._config.deviceCharWidth * chWidth), padding + yOffset);
+      this._tmpCtx.lineTo(lineEnd, padding + yOffset);
       this._tmpCtx.stroke();
     }
 
@@ -957,7 +959,7 @@ export class TextureAtlas implements ITextureAtlas {
       this._tmpCtx.strokeStyle = this._tmpCtx.fillStyle;
       this._tmpCtx.beginPath();
       this._tmpCtx.moveTo(padding, padding + Math.floor(this._config.deviceCharHeight / 2) - yOffset);
-      this._tmpCtx.lineTo(padding + (advance ?? this._config.deviceCharWidth * chWidth), padding + Math.floor(this._config.deviceCharHeight / 2) - yOffset);
+      this._tmpCtx.lineTo(lineEnd, padding + Math.floor(this._config.deviceCharHeight / 2) - yOffset);
       this._tmpCtx.stroke();
     }
 

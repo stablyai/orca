@@ -615,12 +615,14 @@ export class WebglRenderer extends Disposable implements IRenderer {
         }
 
         // Orca: an Indic phrase is placed cell by cell and then fitted to its cells as a whole. Other
-        // text, two spaces, a new background, blinking or concealed text and the cursor end it.
+        // text, two spaces, a new background (also from a selection or search match), blinking or
+        // concealed text and the cursor end it.
         firstCharCode = chars.charCodeAt(0);
         isIndic = firstCharCode >= 0x0900 && firstCharCode < 0x0E00;
         if (isIndic || inPhrase && cell.getWidth() > 0) {
-          // The painted background is the foreground color when inverse.
-          const color = cell.isInverse() ? (cell.fg & PHRASE_COLOR_MASK) | PHRASE_INVERSE : cell.bg & PHRASE_COLOR_MASK;
+          // The resolved colors include highlights. The painted background is the foreground color when inverse.
+          const { fg: paintedFg, bg: paintedBg } = this._cellColorResolver.result;
+          const color = paintedFg & FgFlags.INVERSE ? (paintedFg & PHRASE_COLOR_MASK) | PHRASE_INVERSE : paintedBg & PHRASE_COLOR_MASK;
           const bg = showCursor && isCursorRow && x === cursorX ? NaN :
             color | (cell.isBlink() ? PHRASE_BLINK : 0) | (cell.isInvisible() ? PHRASE_CONCEALED : 0);
           if (inPhrase && (bg !== phraseBg || isPhraseSpace && chars === ' ' || !isIndic && !PHRASE_PUNCTUATION.test(chars))) {
