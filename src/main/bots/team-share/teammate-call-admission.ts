@@ -34,6 +34,8 @@ import {
 } from '../../runtime/rpc/dispatch/bot-share-call-admission'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { namesHome } from './bot-share-folder'
+import { actingShareScopeOf } from './teammate-view-caller'
+import { isWorkOf, workPersonOfSession } from './work-person'
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
 import { withTeammateForwards } from './teammate-emulator-forwards'
@@ -210,6 +212,20 @@ function chatsNamed(params: unknown): string[] {
   ].filter((id) => id !== undefined)
 }
 
+/** On a Member's own chats only: an Admin does these to anybody's. */
+const MEMBERS_OWN_CHAT: ReadonlySet<string> = new Set([
+  'agentSession.rename',
+  'agentSession.delete',
+  'agentSession.rewind'
+])
+
+/** A Member rewinds the talk, never the files it changed. */
+const restoresFiles = (params: unknown): boolean =>
+  typeof params === 'object' &&
+  params !== null &&
+  'restoreFiles' in params &&
+  params.restoreFiles === true
+
 /** A Member's call, past its mark, runs held to the agent's own chats and Home, where a full
  *  teammate's runs as the owner's: by the method's `share` rule, else by the chat and workspace it
  *  names, and one that names neither is refused. */
@@ -243,6 +259,14 @@ async function holdMemberCall(
     const refusal = await refuseBotShareCall(context.runtime, scope, chat, params)
     if (refusal) {
       return { refusal }
+    }
+  }
+  if (MEMBERS_OWN_CHAT.has(method.name)) {
+    const caller = actingShareScopeOf(scope)
+    const own = (sessionId: string) =>
+      caller !== null && isWorkOf(workPersonOfSession(context.runtime, sessionId), caller)
+    if (restoresFiles(params) || !chats.every(own)) {
+      return { refusal: 'member_refused' }
     }
   }
   return named === 'none' && chats.length === 0 ? { refusal: 'method_not_found' } : { params }
