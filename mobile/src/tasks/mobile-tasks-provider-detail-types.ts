@@ -149,6 +149,7 @@ export type LinearState = {
   name: string
   type: string
   color?: string
+  position?: number
 }
 
 export type LinearTeam = {

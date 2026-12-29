@@ -27,6 +27,7 @@ export type LinearIssueNode = {
     name?: string | null
     type?: string | null
     color?: string | null
+    position?: number | null
   } | null
   team?: {
     id?: string | null
@@ -88,6 +89,7 @@ const LINEAR_ISSUE_SUMMARY_FIELDS = `
     name
     type
     color
+    position
   }
   team {
     id
