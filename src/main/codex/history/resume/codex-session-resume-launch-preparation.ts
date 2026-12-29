@@ -132,6 +132,9 @@ async function probeWindowsCodexThreadWriter(
   }
 }
 
+// A stalled private disk must leave filesystem workers free for unrelated terminals and hooks.
+let accountFileCheck = Promise.resolve()
+
 export function createCodexSessionResumeLaunchPreparation(deps: {
   getRuntimeHome: () => Pick<
     CodexRuntimeHomeService,
@@ -212,8 +215,15 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         return path
       }
       const candidate = join(home, location.tail)
-      const account = await lstatIfPresent(candidate).catch(() => null)
-      return account?.isFile() && sameFile(account, system) ? candidate : path
+      const repair = accountFileCheck.then(async () => {
+        const account = await lstatIfPresent(candidate).catch(() => null)
+        return account?.isFile() && sameFile(account, system) ? candidate : path
+      })
+      accountFileCheck = repair.then(
+        () => undefined,
+        () => undefined
+      )
+      return repair
     }
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
     const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
