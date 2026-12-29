@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { hash } from 'node:crypto'
 import { on } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
@@ -10,6 +9,7 @@ import { Worker } from 'node:worker_threads'
 import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
 import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
 import { isVendoredSource } from '../repository-layout/vendored-source.mjs'
+import { listWorkingTreeFiles } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { cutSpans } from '../ratchet-baseline/strip-comments.mjs'
 import { openTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 import { ANY_NAME } from './module-export-facts.mjs'
@@ -62,17 +62,9 @@ function sourceReader(root) {
 /** Untracked files count too: an import may sit in a file that is not staged yet. */
 function listSourceFiles(root, sources) {
   const pathspecs = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts'].map((ext) => `*.${ext}`)
-  return execFileSync(
-    'git',
-    ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate', '--'].concat(
-      pathspecs,
-      'package.json',
-      '**/package.json'
-    ),
-    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  return listWorkingTreeFiles(root, [...pathspecs, 'package.json', '**/package.json']).filter(
+    (file) => sources.has(file)
   )
-    .split('\0')
-    .filter((file) => file && sources.has(file))
 }
 
 // Keep the parser's grouped imports and comment pairs until the check needs them.
