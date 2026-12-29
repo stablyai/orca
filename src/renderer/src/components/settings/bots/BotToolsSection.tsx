@@ -57,6 +57,7 @@ function OwnToolRow(props: {
   const other = !checking && problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
   const otherText = botToolProblemText(other, t)
   const editButtonRef = useRef<HTMLButtonElement>(null)
+  const detailRef = useRef<HTMLParagraphElement>(null)
   const restoreFocus = useRef(false)
   const hasCheckAgain = Boolean(other)
   // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
@@ -73,7 +74,8 @@ function OwnToolRow(props: {
       restoreFocus.current = false
       const active = document.activeElement
       if (!active || active === document.body) {
-        editButtonRef.current?.focus({ preventScroll: true })
+        const target = editButtonRef.current ?? detailRef.current
+        target?.focus({ preventScroll: true })
       }
     }
   }, [hasCheckAgain])
@@ -131,7 +133,11 @@ function OwnToolRow(props: {
       defaultOpen={signIn.started}
     >
       <div className="flex items-center gap-2 pt-4">
-        <p className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-muted-foreground">
+        <p
+          ref={detailRef}
+          tabIndex={-1}
+          className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-muted-foreground"
+        >
           {tool.detail}
         </p>
         {other ? (
