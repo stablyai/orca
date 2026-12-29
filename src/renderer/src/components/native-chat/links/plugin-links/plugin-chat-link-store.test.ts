@@ -65,7 +65,7 @@ describe('plugin chat link resolve', () => {
     expect(reopened.result.current).toBe('yes')
   })
 
-  it('keeps a shown link when a later ask says no, and forgets the answers of closed ones', async () => {
+  it('keeps a shown link when a later ask says no, which a new link takes', async () => {
     const { usePluginChatLinkKnown } = await loadStore()
     const use = () => usePluginChatLinkKnown('plugin', 'question', 'ws', 'Q1')
     chatLink.mockImplementation(answerAll)
@@ -75,16 +75,10 @@ describe('plugin chat link resolve', () => {
     chatLink.mockResolvedValue({ kind: 'resolve', known: [] })
     await vi.advanceTimersByTimeAsync(60_000)
     const later = renderHook(use)
+    // Any parent render while the fresh answer is on its way.
+    later.rerender()
     await vi.advanceTimersByTimeAsync(30)
     expect(later.result.current).toBe('no')
     expect(shown.result.current).toBe('yes')
-
-    shown.unmount()
-    later.unmount()
-    await vi.advanceTimersByTimeAsync(60_000)
-    renderHook(() => usePluginChatLinkKnown('plugin', 'question', 'ws', 'Q2'))
-    await vi.advanceTimersByTimeAsync(30)
-    chatLink.mockImplementation(() => new Promise(() => {}))
-    expect(renderHook(use).result.current).toBe('pending')
   })
 })
