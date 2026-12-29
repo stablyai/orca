@@ -10617,7 +10617,7 @@ var require_nacl_fast = __commonJS({
   }
 });
 
-// ../../../../../../../tmp/tmp.ForcC22Umq/phone.ts
+// ../../../../../../../tmp/tmp.GtLNV5ABq3/phone.ts
 var import_headless = __toESM(require_xterm_headless());
 
 // src/shared/execution-host/execution-host.ts
@@ -20934,7 +20934,7 @@ function isTerminalStreamOpcode(value) {
   return value === 1 /* Output */ || value === 2 /* SnapshotStart */ || value === 3 /* SnapshotChunk */ || value === 4 /* SnapshotEnd */ || value === 5 /* Resized */ || value === 6 /* Error */ || value === 7 /* Input */ || value === 8 /* Resize */ || value === 9 /* Subscribe */ || value === 10 /* Unsubscribe */ || value === 11 /* SnapshotRequest */ || value === 12 /* Metadata */ || value === 13 /* Ack */ || value === 14 /* ClaimViewport */ || value === 15 /* OutputSpan */ || value === 16 /* SetOutputPaused */ || value === 17 /* WriteUnavailable */ || value === 18 /* InputAck */ || value === 19 /* PausedOutputDropped */ || value === 20 /* SetOutputCadence */;
 }
 
-// ../../../../../../../tmp/tmp.ForcC22Umq/phone.ts
+// ../../../../../../../tmp/tmp.GtLNV5ABq3/phone.ts
 var now = () => Math.round(performance.now());
 var decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 var pairing;
@@ -20959,7 +20959,7 @@ var still = false;
 var page = [];
 var pageBusy = false;
 var c = {};
-var reset = () => Object.assign(c, { on: true, snapshots: 0, scrollbacks: 0, resized: 0, resumed: 0, data: 0, units: 0, pause: 0, last: 0, near: 0, nearRepeats: 0, nearMissing: 0, textRepeats: 0, textMissing: 0, textChanged: 0, log: [], bad: [], ended: 0 });
+var reset = () => Object.assign(c, { on: true, snapshots: 0, scrollbacks: 0, resized: 0, resumed: 0, data: 0, units: 0, pause: 0, last: 0, near: 0, nearRepeats: 0, nearMissing: 0, textRepeats: 0, textMissing: 0, textChanged: 0, log: [], bad: [], ended: 0, firstBehind: 0, recoveries: 0, blocksWithPosition: 0, blocksWithout: 0, faultsAfter: [] });
 reset();
 var note = (...a) => {
   c.log.push([now(), ...a]);
@@ -20991,6 +20991,7 @@ var text = (d) => {
     if (!/^\d+$/.test(t)) {
       if (prev !== null && prev !== 1e6) {
         c.textChanged++;
+        c.faultsAfter.push(pic.kind);
         c.bad.push(["text changed", prev, t.slice(0, 80)]);
       }
       prev = null;
@@ -20998,24 +20999,43 @@ var text = (d) => {
     }
     if (prev !== null && +t !== prev + 1 && !(prev === 1e6)) {
       c[+t <= prev ? "textRepeats" : "textMissing"]++;
+      c.faultsAfter.push(pic.kind);
       c.bad.push(["text", prev, +t]);
     }
     prev = +t;
   }
 };
+var jointAfter = "none";
 var joint = () => {
   const b = term.buffer.active, end = b.baseY + b.cursorY, r = [];
   for (let i = Math.max(0, end - 300); i < end; i++) r.push(b.getLine(i).translateToString(true));
   c.near++;
+  const after = jointAfter;
   const n = (i) => /^\d+$/.test(r[i] ?? "") ? +r[i] : null;
   for (let i = 1; i < r.length; i++) {
     if (n(i - 1) === null || n(i) === null || n(i) === n(i - 1) + 1 || n(i) === 1) continue;
     c[n(i) <= n(i - 1) ? "nearRepeats" : "nearMissing"]++;
-    c.bad.push(["joint", r.slice(Math.max(0, i - 2), i + 3)]);
+    c.bad.push(["joint", r.slice(Math.max(0, i - 2), i + 3), after]);
+    c.faultsAfter.push(after);
     return;
   }
 };
 var joints = 0;
+var pic = { kind: "none", seq: null };
+var blocks = 0;
+var place = (seq, length) => {
+  if (!(seq > 1e6)) {
+    c.blocksWithout++;
+    return;
+  }
+  c.blocksWithPosition++;
+  const from = seq - length;
+  if (pic.kind === "first" && typeof pic.seq === "number" && from < pic.seq) {
+    c.firstBehind++;
+    note("behind the first picture", from, seq, pic.seq);
+  }
+  if (blocks++ < 6) note("block", from, seq);
+};
 function pump() {
   if (still || pageBusy || !page.length) return;
   const w = page.shift();
@@ -21023,7 +21043,10 @@ function pump() {
   const t = term;
   t.write(w.data, () => {
     pageBusy = false;
-    if (t === term && w.joint) joint();
+    if (t === term && w.joint) {
+      jointAfter = w.after ?? "none";
+      joint();
+    }
     w.settle?.();
     pump();
   });
@@ -21040,12 +21063,12 @@ var init = (cols, rows, data) => {
 };
 var web = {
   writeWithParseAck: (data, settle2) => {
-    page.push({ data, settle: settle2, joint: joints > 0 });
+    page.push({ data, settle: settle2, joint: joints > 0, after: pic.kind });
     if (joints > 0) joints--;
     pump();
   },
   write: (data) => {
-    page.push({ data, settle: null, joint: joints > 0 });
+    page.push({ data, settle: null, joint: joints > 0, after: pic.kind });
     if (joints > 0) joints--;
     pump();
   }
@@ -21080,6 +21103,8 @@ function event(d) {
     streamId = d.streamId;
     note("subscribed", d.streamId, Boolean(d.outputAck), Boolean(d.resumed));
     if (resume.subscribed(d)) {
+      pic = { kind: "resumed", seq: null };
+      blocks = 0;
       c.resumed++;
       initialized = true;
       snapStream = d.streamId;
@@ -21090,6 +21115,8 @@ function event(d) {
   if (d.type === "scrollback") {
     if (d.streamId === snapStream && initialized) return;
     c.scrollbacks++;
+    pic = { kind: "first", seq: d.seq ?? null };
+    blocks = 0;
     note("scrollback", d.seq ?? null, d.serialized?.length);
     init(d.cols ?? size.cols, d.rows ?? size.rows, d.serialized ?? "");
     initialized = true;
@@ -21097,6 +21124,7 @@ function event(d) {
     resume.snapshotApplied(d.streamId);
   } else if (d.type === "data") {
     const t = now();
+    place(d.outputSeq ?? 0, d.chunk.length);
     if (c.last && c.data > 1) c.pause = Math.max(c.pause, t - c.last);
     c.last = t;
     c.data++;
@@ -21108,6 +21136,9 @@ function event(d) {
   } else if (d.type === "resized") {
     note("resized", d.reason ?? null, d.cols, d.rows, d.serialized?.length ?? null);
     if (typeof d.serialized === "string") {
+      pic = { kind: /output-credit-overflow/.test(d.reason ?? "") ? "recovery" : "other", seq: null };
+      blocks = 0;
+      if (pic.kind === "recovery") c.recoveries++;
       if (/overflow/.test(d.reason ?? "")) c.snapshots++;
       else c.resized++;
       resume.invalidate();
@@ -21144,7 +21175,7 @@ var ops = {
           return;
         }
         const id = f.streamId;
-        if (f.opcode === 1 /* Output */) event({ type: "data", streamId: id, chunk: decoder.decode(f.payload) });
+        if (f.opcode === 1 /* Output */) event({ type: "data", streamId: id, chunk: decoder.decode(f.payload), outputSeq: f.seq });
         else if (f.opcode === 2 /* SnapshotStart */) snaps.set(id, { meta: decodeTerminalStreamJson(f.payload), chunks: [] });
         else if (f.opcode === 3 /* SnapshotChunk */) snaps.get(id)?.chunks.push(decodeTerminalStreamText(f.payload));
         else if (f.opcode === 4 /* SnapshotEnd */) {

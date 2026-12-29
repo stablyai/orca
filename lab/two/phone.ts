@@ -21,10 +21,10 @@ const marks = new Map<string, number>()
 let ack: Any, resume: Any, subId = '', gone = false, initialized = false, snapStream: unknown, streamId: unknown
 // While `still` is set the page parses nothing, as a phone whose page is busy.
 let still = false
-let page: { data: string; settle: (() => void) | null; joint: boolean }[] = []
+let page: { data: string; settle: (() => void) | null; joint: boolean; after?: string }[] = []
 let pageBusy = false
 const c: Any = {}
-const reset = () => Object.assign(c, { on: true, snapshots: 0, scrollbacks: 0, resized: 0, resumed: 0, data: 0, units: 0, pause: 0, last: 0, near: 0, nearRepeats: 0, nearMissing: 0, textRepeats: 0, textMissing: 0, textChanged: 0, log: [], bad: [], ended: 0 })
+const reset = () => Object.assign(c, { on: true, snapshots: 0, scrollbacks: 0, resized: 0, resumed: 0, data: 0, units: 0, pause: 0, last: 0, near: 0, nearRepeats: 0, nearMissing: 0, textRepeats: 0, textMissing: 0, textChanged: 0, log: [], bad: [], ended: 0, firstBehind: 0, recoveries: 0, blocksWithPosition: 0, blocksWithout: 0, faultsAfter: [] })
 reset()
 const note = (...a: unknown[]) => { c.log.push([now(), ...a]); if (c.log.length > 4000) c.log.splice(0, 1000) }
 const rowsOf = () => { const b = term.buffer.active, r: string[] = []; for (let i = 0; i < b.length; i++) r.push(b.getLine(i)!.translateToString(true)); return r }
@@ -37,28 +37,39 @@ const text = (d: string) => {
   for (const raw of l) {
     const t = raw.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\r/g, '')
     if (!whole) { whole = true; prev = null; continue }
-    if (!/^\d+$/.test(t)) { if (prev !== null && prev !== 1000000) { c.textChanged++; c.bad.push(['text changed', prev, t.slice(0, 80)]) } prev = null; continue }
-    if (prev !== null && +t !== prev + 1 && !(prev === 1000000)) { c[+t <= prev ? 'textRepeats' : 'textMissing']++; c.bad.push(['text', prev, +t]) }
+    if (!/^\d+$/.test(t)) { if (prev !== null && prev !== 1000000) { c.textChanged++; c.faultsAfter.push(pic.kind); c.bad.push(['text changed', prev, t.slice(0, 80)]) } prev = null; continue }
+    if (prev !== null && +t !== prev + 1 && !(prev === 1000000)) { c[+t <= prev ? 'textRepeats' : 'textMissing']++; c.faultsAfter.push(pic.kind); c.bad.push(['text', prev, +t]) }
     prev = +t
   }
 }
+let jointAfter = 'none'
 const joint = () => {
   const b = term.buffer.active, end = b.baseY + b.cursorY, r: string[] = []
   for (let i = Math.max(0, end - 300); i < end; i++) r.push(b.getLine(i)!.translateToString(true))
-  c.near++
+  c.near++; const after = jointAfter
   const n = (i: number) => (/^\d+$/.test(r[i] ?? '') ? +r[i] : null)
   for (let i = 1; i < r.length; i++) {
     if (n(i - 1) === null || n(i) === null || n(i) === n(i - 1)! + 1 || n(i) === 1) continue
-    c[n(i)! <= n(i - 1)! ? 'nearRepeats' : 'nearMissing']++; c.bad.push(['joint', r.slice(Math.max(0, i - 2), i + 3)]); return
+    c[n(i)! <= n(i - 1)! ? 'nearRepeats' : 'nearMissing']++; c.bad.push(['joint', r.slice(Math.max(0, i - 2), i + 3), after]); c.faultsAfter.push(after); return
   }
 }
 let joints = 0
+// The last picture, with its position if the server gives one (a recovery picture has none), and the end of the last block.
+let pic: Any = { kind: 'none', seq: null }, blocks = 0
+const place = (seq: number, length: number) => {
+  // Text without a position, such as a repeated query, carries the stream's own small counter.
+  if (!(seq > 1e6)) { c.blocksWithout++; return }
+  c.blocksWithPosition++
+  const from = seq - length
+  if (pic.kind === 'first' && typeof pic.seq === 'number' && from < pic.seq) { c.firstBehind++; note('behind the first picture', from, seq, pic.seq) }
+  if (blocks++ < 6) note('block', from, seq)
+}
 function pump() {
   if (still || pageBusy || !page.length) return
   const w = page.shift()!
   pageBusy = true
   const t = term
-  t.write(w.data, () => { pageBusy = false; if (t === term && w.joint) joint(); w.settle?.(); pump() })
+  t.write(w.data, () => { pageBusy = false; if (t === term && w.joint) { jointAfter = w.after ?? 'none'; joint() } w.settle?.(); pump() })
 }
 const init = (cols: number, rows: number, data: string) => {
   // The page starts over with the picture; what it had not parsed is settled and thrown away.
@@ -68,8 +79,8 @@ const init = (cols: number, rows: number, data: string) => {
   page.push({ data, settle: null, joint: false }); joints = 3; cut(); pump()
 }
 const web = {
-  writeWithParseAck: (data: string, settle: () => void) => { page.push({ data, settle, joint: joints > 0 }); if (joints > 0) joints--; pump() },
-  write: (data: string) => { page.push({ data, settle: null, joint: joints > 0 }); if (joints > 0) joints--; pump() }
+  writeWithParseAck: (data: string, settle: () => void) => { page.push({ data, settle, joint: joints > 0, after: pic.kind }); if (joints > 0) joints--; pump() },
+  write: (data: string) => { page.push({ data, settle: null, joint: joints > 0, after: pic.kind }); if (joints > 0) joints--; pump() }
 }
 function request(method: string, params: unknown, ms = 15000): Promise<Any> {
   const id = `p${++nextId}`
@@ -85,16 +96,16 @@ function event(d: Any) {
   if (d.type === 'subscribed') {
     acceptTerminalLayoutSeq(marks, handle, d); ack.start(d); streamId = d.streamId
     note('subscribed', d.streamId, Boolean(d.outputAck), Boolean(d.resumed))
-    if (resume.subscribed(d)) { c.resumed++; initialized = true; snapStream = d.streamId }
+    if (resume.subscribed(d)) { pic = { kind: 'resumed', seq: null }; blocks = 0; c.resumed++; initialized = true; snapStream = d.streamId }
     return
   }
   if (!acceptTerminalLayoutSeq(marks, handle, d)) return
   if (d.type === 'scrollback') {
     if (d.streamId === snapStream && initialized) return
-    c.scrollbacks++; note('scrollback', d.seq ?? null, d.serialized?.length)
+    c.scrollbacks++; pic = { kind: 'first', seq: d.seq ?? null }; blocks = 0; note('scrollback', d.seq ?? null, d.serialized?.length)
     init(d.cols ?? size.cols, d.rows ?? size.rows, d.serialized ?? ''); initialized = true; snapStream = d.streamId; resume.snapshotApplied(d.streamId)
   } else if (d.type === 'data') {
-    const t = now()
+    const t = now(); place(d.outputSeq ?? 0, d.chunk.length)
     if (c.last && c.data > 1) c.pause = Math.max(c.pause, t - c.last)
     c.last = t; c.data++; c.units += d.chunk.length
     text(d.chunk); resume.output(d, true)
@@ -102,7 +113,7 @@ function event(d: Any) {
     settle ? web.writeWithParseAck(d.chunk, settle) : web.write(d.chunk)
   } else if (d.type === 'resized') {
     note('resized', d.reason ?? null, d.cols, d.rows, d.serialized?.length ?? null)
-    if (typeof d.serialized === 'string') { if (/overflow/.test(d.reason ?? '')) c.snapshots++; else c.resized++; resume.invalidate(); init(d.cols, d.rows, d.serialized) }
+    if (typeof d.serialized === 'string') { pic = { kind: /output-credit-overflow/.test(d.reason ?? '') ? 'recovery' : 'other', seq: null }; blocks = 0; if (pic.kind === 'recovery') c.recoveries++; if (/overflow/.test(d.reason ?? '')) c.snapshots++; else c.resized++; resume.invalidate(); init(d.cols, d.rows, d.serialized) }
     else term.resize(d.cols, d.rows)
   }
 }
@@ -119,7 +130,7 @@ const ops: Record<string, (...a: any[]) => any> = {
         const f = decodeTerminalStreamFrame(b as never)
         if (!f) { note('unreadable'); c.textChanged++; return }
         const id = f.streamId
-        if (f.opcode === Op.Output) event({ type: 'data', streamId: id, chunk: decoder.decode(f.payload) })
+        if (f.opcode === Op.Output) event({ type: 'data', streamId: id, chunk: decoder.decode(f.payload), outputSeq: f.seq })
         else if (f.opcode === Op.SnapshotStart) snaps.set(id, { meta: decodeTerminalStreamJson(f.payload) as Any, chunks: [] })
         else if (f.opcode === Op.SnapshotChunk) snaps.get(id)?.chunks.push(decodeTerminalStreamText(f.payload))
         else if (f.opcode === Op.SnapshotEnd) { const s = snaps.get(id); if (s) { snaps.delete(id); event({ ...s.meta, type: s.meta.kind === 'resized' ? 'resized' : 'scrollback', streamId: id, serialized: s.chunks.join('') }) } }

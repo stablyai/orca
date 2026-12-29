@@ -29,3 +29,13 @@ AFTER THE TRIAL (run 52635972203, older builds, not counted), before any round w
   1. The phone has its own stream on the server, with the same fault, which 1e3b7836349 did not touch. #89021 now fixes both: b1a730c978d9dac6a1348c16ffc74b1c0dbfa9b3. "both" is this commit with #91471, merged as e4840eaff190f0b47dc7307a5cd76a0ce6fafec1. The builds are made again.
   2. "First connect, quiet" used a flood at full speed. There pictures are normal also for the viewer that stayed, on main too, so "disturbed" said nothing. It uses the 0.35 MB/s flood now, as the reconnect rounds do. No limit moved.
   Known and not covered: a phone that falls so far behind that it gets a recovery picture can still get output again that this picture shows. The rounds here do not force that.
+
+SECOND CHANGE, before any counted round. Asked in review: a query that a program sends in output which the picture already shows must still be answered. Two holes were found and closed: on the phone's stream after too many queries during the first picture,
+  and on the window's stream for queries whose answer depends on the screen, such as the cursor position. #89021 is now f35ce69bc12dc93fc603ccc13fc7068823c8a7e0, with #91471 merged as 21705260e0832b25d474dd4d157736ed5f64d18b. The builds are made once more; nothing of the builds before was run.
+THE PHONE'S KNOWN CASE, told apart by positions, not by the look of a line. The phone keeps for every block of output its start and end in the stream, and for every picture its kind and, if the server gives it, its position.
+  first-picture repeat: a block that starts before the end of the last first picture (kind "scrollback"). It fails the build of both, also if no line is seen twice.
+  recovery-picture repeat (known, on main too, named in the PR text): all three hold: the round has at least one recovery picture (reason "output-credit-overflow"), which carries no position; no block of the round starts before the first picture's end;
+  and every repeat was seen while such a recovery picture was the last picture. It does not fail by itself, but both may not have more rounds with it than main, else it fails.
+  Every other repeat, and any missing or changed line, fails as before. A repeat that is found only in the rows at the end, with no joint or text that says after which picture it came, counts as an ordinary failure.
+  VOID if a phone round has no block with a position.
+From the start of the counted run nothing changes any more: no code in the two PRs, no driver, no rule, no judge.

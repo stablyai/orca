@@ -5,6 +5,7 @@ W = dict(leave=2, steady=1, fresh=1, quiet=1) if trial else dict(leave=20, stead
 KIND = {'away and back': 'leave', 'away and back, steady': 'steady', 'first connect, while it runs': 'fresh', 'first connect, quiet': 'quiet'}
 LINE = ('repeats', 'missing', 'changed')
 EXTRA = ('nearRepeats', 'nearMissing', 'nearEvicted', 'nearBehind', 'textRepeats', 'textMissing', 'textChanged')
+recovery = collections.Counter()
 bad, void, slow, total, joints = [], [], collections.Counter(), collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
 files = sorted(glob.glob(root + '/**/results.json', recursive=True))
 for f in files:
@@ -28,7 +29,15 @@ for f in files:
             wrong = {x: v['lines'][x] for x in LINE if v['lines'][x]} | {x: v[x] for x in EXTRA if v.get(x)}
             if v['lines']['rows'] < 1000: wrong['few rows'] = v['lines']['rows']
             if r.get(k + 'NotShown'): wrong['end not shown'] = 1
-            if wrong: t['wrong'] += 1; say(f'{where}: {k} {wrong}'); print('   ', arm, name, where, k, wrong, v['lines']['first'][:1])
+            known = False
+            if k == 'phone':
+                if not v['blocksWithPosition']: void.append(f'{name}: {where}: no positions on the phone')
+                t['behind the first picture'] += v['firstBehind']; t['recovery pictures'] += v['recoveries']
+                if v['firstBehind']: say(f"{where}: phone got {v['firstBehind']} blocks that start before its first picture's end")
+                # rule: only repeats, each right after a recovery picture, and no block behind the first picture
+                known = bool(wrong) and set(wrong) <= {'repeats', 'nearRepeats', 'textRepeats'} and v['recoveries'] > 0 and not v['firstBehind'] and bool(v['faultsAfter']) and set(v['faultsAfter']) == {'recovery'}
+            if known: recovery[arm] += 1; t['known recovery repeat'] += 1; print('   ', arm, name, where, k, 'KNOWN', wrong)
+            elif wrong: t['wrong'] += 1; say(f'{where}: {k} {wrong}'); print('   ', arm, name, where, k, wrong, v['lines']['first'][:1])
             if k != r['victim'] and not r.get('cutsBoth'):
                 if v['pictures'] or v['gaps'] or v['lost']: t['disturbed'] += 1; say(f"{where}: {k} disturbed, {v['pictures']} pictures, {v['gaps']} gaps")
                 if not v['pause'] > 0: void.append(f'{name}: {where}: no pause measured for {k}')
@@ -41,6 +50,8 @@ for f in files:
                     for e in old: j[e[1]] += 1
                     if arm == 'both' and old: say(f'{where}: {k} got {old[0]} after the picture at {S}')
                 else: joints[arm, kind]['no picture seen'] += 1
+print('known recovery-picture repeats on the phone', dict(recovery))
+if recovery['both'] > recovery['main']: bad.append(f'more recovery-picture repeats on the phone than main: {dict(recovery)}')
 if slow['both'] > slow['main']: bad.append(f'pauses over 1 s: {dict(slow)}')
 for k, t in sorted(total.items()): print(*k, dict(t))
 for k, t in sorted(joints.items()): print('after the picture of a connect', *k, dict(t))
