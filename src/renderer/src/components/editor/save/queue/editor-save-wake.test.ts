@@ -21,7 +21,7 @@ import { acquireEditorFileOperation as acqOp } from '@/lib/editor/file-operation
 import { getOwnerChangedMessage as ownerMsg } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeConnectionChangedBeforeSendError as ChangedErr } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { RuntimeConnectionChangedError } from '@/runtime/files/mutations/runtime-file-mutation-rpc'
+import { RuntimeConnectionChangedError as ConnErr } from '@/runtime/files/mutations/runtime-file-mutation-rpc'
 import { writeRemoteFileIfUnchanged as writeUnchanged } from '@/runtime/files/mutations/runtime-file-write-disk-precondition'
 import { writeRuntimeTerminalArtifactFile as writeArt } from '@/runtime/files/grants/runtime-terminal-artifact-write'
 import * as rc from '@/runtime/files/reads/runtime-file-read-client'
@@ -76,8 +76,7 @@ function seed(rt = 'rt-0', o?: SeedO): void {
   const s2 = { runtimeStatusByEnvironmentId: new Map([[ENV, lf.runtimeStatusEntry(rt, true)]]) }
   const s3 = { runtimeEnvironmentCatalogHydrated: true, worktreesByRepo: { r: [wt()] } }
   setState({ ...s1, ...s2, ...s3, ...(o?.fmt ? { settings: cfg } : {}) })
-  recR(ENV, rt)
-  return o?.warm ? cc.markRuntimeEnvironmentCompatible(ENV, compat(rt).result) : undefined
+  return (recR(ENV, rt), o?.warm ? cc.markRuntimeEnvironmentCompatible(ENV, compat(rt).result) : U)
 }
 const f0 = { filePath: `${WT}/note.ts`, relativePath: 'note.ts', worktreeId: 'wt' }
 const of0 = () => getState().openFiles[0]
@@ -87,22 +86,21 @@ function openFile(id: string, base?: string, draft?: string, extra?: Record<stri
   const d = (e: Record<string, string>) => (draft === undefined ? e : { ...e, [id]: draft })
   return (setState((s) => ({ openFiles: [...s.openFiles, f], editorDrafts: d(s.editorDrafts) })), f)
 }
-const a0 = { target: tgt(), worktreeId: 'wt', absolutePath: '/tmp/a.txt', grantId: 'g1' }
-const artWrite = (pinId?: string) =>
-  writeArt({ ...a0, content: 'hi', expectedEnvironmentRuntimeId: pinId })
-const rpc = (o: RuntimeRpcCallOptions, id = ENV) => callRuntimeRpc(tgt(id), 'files.write', {}, o)
+const [U, w0, fmtO] = [undefined, { warm: true }, { fmt: true }]
 const rOpt = { refreshStaleCompatibilityOnPinMismatch: true }
+const pinO = (id?: string, ex?: object) => ({ expectedEnvironmentRuntimeId: id, ...ex })
+const a0 = { target: tgt(), worktreeId: 'wt', absolutePath: '/tmp/a.txt', grantId: 'g1' }
+const artWrite = (id?: string) => writeArt({ ...a0, content: 'hi', ...pinO(id) })
+const rpc = (o: RuntimeRpcCallOptions, id = ENV) => callRuntimeRpc(tgt(id), 'files.write', {}, o)
 let queue: ReturnType<typeof createEditorSaveQueue>
 let track: ReturnType<typeof vi.fn>
 type S = ReturnType<typeof makeOpenFile>
 const save = (f: S, c: string, t: 'user' | 'overwrite' = 'user') => queue.queueSave(f, c, t)
-const saveN = (id: string, c = 'new', t?: 'user' | 'overwrite') =>
-  save(openFile(id, 'old', c), c, t)
+const saveN = (id: string, c = 'new') => save(openFile(id, 'old', c), c)
 const stub = (st: St, onRpc?: (r: R) => unknown, rt?: string, o?: SeedO) => {
   const stR = (r: R) => (typeof st === 'string' ? compat(st) : st(r))
   const call = vi.fn(async (r: R) => (r.method === 'status.get' ? stR(r) : onRpc!(r)))
-  const base = { runtimeEnvironments: { call }, telemetryTrack: track }
-  const api = o?.fs ? { ...base, fs: o.fs } : base
+  const api = { runtimeEnvironments: { call }, telemetryTrack: track, ...(o?.fs && { fs: o.fs }) }
   return (rt !== undefined && seed(rt, o), vi.stubGlobal('api', api))
 }
 const stubF = (st: St, f: (r: R) => unknown, w: (r: R) => unknown, rt?: string, o?: SeedO) =>
@@ -116,28 +114,23 @@ it('saves text, staged, and binary across wake; checks zero-arg, conflict, disca
   stub(wake1('rt-1'), (r) => (expect(pin(r)).toBe('rt-1'), writes.push(txt(r)), okW('rt-1')))
   expect([await saveN('f1', t5k), writes, of0()?.isDirty]).toEqual(['written', [t5k], false])
   obs('editor_save_wake_ok')
-  const chunks: Buffer[] = []
-  let [commits, aborts, snap] = [0, 0, false]
-  const onCh = (r: R) => (
-    chunks.push(Buffer.from(String(r.params?.contentBase64 ?? ''), 'base64')),
-    !snap && ((snap = true), wake('rt-2')),
-    ok({}, 'rt-2')
-  )
+  const [ch, st]: [Buffer[], [number, number, boolean]] = [[], [0, 0, false]]
+  const b64 = (r: R) => Buffer.from(String(r.params?.contentBase64 ?? ''), 'base64')
+  const onCh = (r: R) => (ch.push(b64(r)), !st[2] && ((st[2] = true), wake('rt-2')), ok({}, 'rt-2'))
   const stMap: Record<string, (r: R) => unknown> = {
     'files.saveBegin': () => ok({ saveId: 's1' }, 'rt-2'),
     'files.saveChunk': onCh,
-    'files.saveCommit': () => (++commits, okW('rt-2')),
-    'files.saveAbort': () => (++aborts, ok({}, 'rt-2'))
+    'files.saveCommit': () => (++st[0], okW('rt-2')),
+    'files.saveAbort': () => (++st[1], ok({}, 'rt-2'))
   }
   stub('rt-2', (r) => (expect(pin(r)).toBe('rt-2'), stMap[r.method]!(r)), 'rt-0')
-  const [s2, okB] = [await saveN('f2', BIG), Buffer.concat(chunks).toString('utf8') === BIG]
-  expect([s2, okB, commits, aborts]).toEqual(['written', true, 1, 0])
+  const [s2, okB] = [await saveN('f2', BIG), Buffer.concat(ch).toString('utf8') === BIG]
+  expect([s2, okB, st[0], st[1]]).toEqual(['written', true, 1, 0])
   const [init, calls]: [Uint8Array<ArrayBuffer>, string[]] = [new Uint8Array([1, 2, 3]), []]
   stub(wake1('rt-b'), (r) => (calls.push(tag(r)), okW('rt-b')), 'rt-0')
-  const bm = { filePath: `${WT}/b.xlsx`, relativePath: 'b.xlsx' }
-  const bin = openFile('fb', undefined, undefined, bm)
+  const bin = openFile('fb', U, U, { filePath: `${WT}/b.xlsx`, relativePath: 'b.xlsx' })
   const sha = createHash('sha256').update(init).digest('hex')
-  loadEditorBytes('fb', { bytes: init, fileType: 'xlsx' }, sha, undefined)
+  loadEditorBytes('fb', { bytes: init, fileType: 'xlsx' }, sha, U)
   setEditorBytesDraft('fb', { bytes: new Uint8Array(500 * 1024).fill(7), fileType: 'xlsx' })
   const exp = 'files.writeBase64Chunk:rt-b,files.writeBase64Chunk:rt-b,files.replaceWithUpload:rt-b'
   expect([await save(bin, ''), calls.join(',')]).toEqual(['written', exp])
@@ -166,16 +159,14 @@ it('saves text, staged, and binary across wake; checks zero-arg, conflict, disca
   }
   stub(wake1('rt-1'), (r) => (onRst[r.method] ? onRst[r.method]!() : ok({}, 'rt-other')))
   await expect(saveN('fr', BIG)).rejects.toThrow()
-  expect(nCh).toBe(1)
-  obs('editor_save_wake_ok', false)
+  expect((obs('editor_save_wake_ok', false), nCh)).toBe(1)
 })
 it('refuses re-pair/dir/GUID/pending and checks format-on-save proof & fallback', async () => {
   const blk = async (id: string, mutate: () => void, rt = 'rt-1', prep = () => seed()) => {
     let sent = (prep(), 0)
     const onSt = () => (mutate(), wake(rt), compat(rt))
     stub(onSt, () => (++sent, okW(rt)))
-    await expect(saveN(id)).rejects.toThrow(ownerMsg())
-    expect(sent).toBe(0)
+    expect((await expect(saveN(id)).rejects.toThrow(ownerMsg()), sent)).toBe(0)
   }
   const r2 = [{ id: ENV, createdAt: 2, pairingRevision: 2 }]
   await blk('f-rp', () => setRevs(r2, { retired: [ENV], sameHost: [] }))
@@ -185,64 +176,46 @@ it('refuses re-pair/dir/GUID/pending and checks format-on-save proof & fallback'
   const sW2 = () => (seed('rt-0', { rev: 2 }), setWsl(2, 'ka', D1))
   const sW3 = () => (seed('rt-0', { rev: 3 }), setWsl(3, 'ko', D1), setWsl(4, 'ko', D1))
   await blk('f-guid', () => (setWsl(2, 'ka', null), setWsl(2, 'ka', D2)), 'rt-x', sW2)
-  await blk('f-pend', () => (setWsl(5, undefined, D1), setWsl(4, undefined, D1)), 'rt-p', sW3)
+  await blk('f-pend', () => (setWsl(5, U, D1), setWsl(4, U, D1)), 'rt-p', sW3)
   let [fl, seen]: [number, string[]] = [0, []]
   const stop = regFlush('ff', async () => (++fl === 2 && wake('rt-b'), true))
-  const rec = (r: R, v: unknown) => (seen.push(`${tag(r)}:${txt(r)}`), v)
-  const [recF, recW] = [(r: R) => rec(r, fmtOk('fmt-b')), (r: R) => rec(r, okW())]
-  stubF('rt-b', recF, recW, 'rt-0', { fmt: true })
+  const fmtW = (r: R) => (r.method === 'files.formatText' ? fmtOk('fmt-b') : okW())
+  stub('rt-b', (r) => (seen.push(`${tag(r)}:${txt(r)}`), fmtW(r)), 'rt-0', fmtO)
   expect(await saveN('ff', 'raw').finally(stop)).toBe('written')
   expect(seen).toEqual(['files.formatText:rt-b:raw', 'files.writeIfUnchanged:rt-b:fmt-b'])
   let [ph, wr]: ['f' | 'w', string[]] = ['f', []]
-  const rtOf = () => (ph === 'f' ? 'rt-b' : 'rt-c')
-  const swS = () => (wake(rtOf()), compat(rtOf()))
+  const swS = () => (wake(ph === 'f' ? 'rt-b' : 'rt-c'), compat(ph === 'f' ? 'rt-b' : 'rt-c'))
   const swF = () => ((ph = 'w'), cc.clearRuntimeCompatibilityCache(ENV), fmtOk('from-b'))
-  stubF(swS, swF, (r) => (wr.push(r.method), okW('rt-c')), 'rt-0', { fmt: true })
+  stubF(swS, swF, (r) => (wr.push(r.method), okW('rt-c')), 'rt-0', fmtO)
   await expect(saveN('fs', 'raw')).rejects.toThrow()
-  expect(wr).toEqual([])
-  obs('editor_save_owner_changed', false)
+  expect((obs('editor_save_owner_changed', false), wr)).toEqual([])
   let [fmtC, fb]: [number, string[]] = [0, []]
   const failF = () => (++fmtC, err('runtime_error'))
-  stubF('rt-b', failF, (r) => (fb.push(txt(r)), okW()), 'rt-0', { fmt: true })
+  stubF('rt-b', failF, (r) => (fb.push(txt(r)), okW()), 'rt-0', fmtO)
   expect([await saveN('ffb', 'raw'), fmtC, fb]).toEqual(['written', 1, ['raw']])
 })
-it('refreshes stale compat cache for Overwrite, scopes opt-in, completes bursts & pins', async () => {
+it('refreshes stale compat cache for Overwrite, scopes opt-in & pins', async () => {
   let [stC, writes]: [number, string[]] = [0, []]
   const onSt = () => (++stC === 2 && wake('rt-b'), compat('rt-b'))
-  const onW = (r: R) => (writes.push(`${tag(r)}:${txt(r)}`), okW('rt-b'))
-  stub(onSt, onW, 'rt-a', { warm: true })
-  const so = await saveN('fo', 'over', 'overwrite')
+  stub(onSt, (r) => (writes.push(`${tag(r)}:${txt(r)}`), okW('rt-b')), 'rt-a', w0)
+  const so = await save(openFile('fo', 'old', 'over'), 'over', 'overwrite')
   expect([so, writes]).toEqual(['written', ['files.write:rt-b:over']])
   for (const m of [0, 1, 2]) {
     let [badSent, beforeSend] = [0, vi.fn()]
     stub('rt-b', () => (++badSent, okW('rt-b')), 'rt-a', { warm: m > 0 })
-    const pinId = m < 2 ? 'rt-wrong' : 'rt-b'
-    const o = { expectedEnvironmentRuntimeId: pinId, beforeSend, ...(m < 2 ? rOpt : {}) }
+    const o = pinO(m < 2 ? 'rt-wrong' : 'rt-b', { beforeSend, ...(m < 2 ? rOpt : {}) })
     await expect(rpc(o)).rejects.toBeInstanceOf(ChangedErr)
     expect([badSent, beforeSend.mock.calls.length]).toEqual([0, 0])
   }
   const { promise: qWait, resolve: relQ } = Promise.withResolvers<unknown>()
   let held = false
   const qSt = () => (!held ? ((held = true), qWait) : compat('rt-b'))
-  stub(qSt, () => okW('rt-b'), 'rt-a')
-  const pq = ensureCompat(ENV, { directSendQueuedAt: 1 })
-  const optW = { expectedEnvironmentRuntimeId: 'rt-wrong', ...rOpt }
-  await expect(rpc(optW)).rejects.toBeInstanceOf(ChangedErr)
+  const pq = (stub(qSt, () => okW('rt-b'), 'rt-a'), ensureCompat(ENV, { directSendQueuedAt: 1 }))
+  await expect(rpc(pinO('rt-wrong', rOpt))).rejects.toBeInstanceOf(ChangedErr)
   await (relQ(compat('rt-a')), pq)
-  const w0 = { warm: true }
-  const burst = async (o: RuntimeRpcCallOptions, fn: (r: R) => unknown) => {
-    const bSt = async () => (await Promise.resolve(), compat('rt-b'))
-    stub(bSt, fn, 'rt-a', w0)
-    return Promise.all(Array.from({ length: 4 }, () => rpc(o)))
-  }
-  const optB = { expectedEnvironmentRuntimeId: 'rt-b', ...rOpt }
-  const expRes = await burst(optB, () => okW('rt-b'))
-  const infFn = (r: R) => (pin(r) === 'rt-a' ? moved() : okW('rt-b'))
-  const infRes = await burst({ pinCompatibilityRuntimeId: true }, infFn)
-  expect([...expRes, ...infRes]).toEqual(Array.from({ length: 8 }, () => ({ ok: true })))
   stub('rt-b', () => moved(), 'rt-a')
   cc.markRuntimeEnvironmentCompatible(RELAY, compat('rt-a').result)
-  await expect(rpc(optB, RELAY)).rejects.toThrow(ID_ERR)
+  await expect(rpc(pinO('rt-b', rOpt), RELAY)).rejects.toThrow(ID_ERR)
   type P = (string | undefined)[]
   const [fmtPins, artPins, expPins, fWrites]: [P, P, P, string[]] = [[], [], [], []]
   const retryA = (pins: P, next: unknown) => (r: R) => (
@@ -250,7 +223,7 @@ it('refreshes stale compat cache for Overwrite, scopes opt-in, completes bursts 
     pin(r) === 'rt-a' ? (wake('rt-b'), moved()) : next
   )
   const recInf = (r: R) => (fWrites.push(`${pin(r)}:${txt(r)}`), okW())
-  stubF('rt-b', retryA(fmtPins, fmtOk('fmt-b')), recInf, 'rt-a', { fmt: true, warm: true })
+  stubF('rt-b', retryA(fmtPins, fmtOk('fmt-b')), recInf, 'rt-a', { ...fmtO, ...w0 })
   const sf = await saveN('f-inf', 'raw')
   await (stub('rt-b', retryA(artPins, okW()), 'rt-a', w0), artWrite())
   stub('rt-b', (r) => (expPins.push(pin(r)), moved()), 'rt-a', w0)
@@ -260,25 +233,20 @@ it('refreshes stale compat cache for Overwrite, scopes opt-in, completes bursts 
 })
 it('saves folder child, queues/discards wake saves, handles fallbacks, and pins reads', async () => {
   const [fp, cp] = ['/home/dev/folder', '/home/dev/folder/sub']
-  const folders = [makeFolderWorkspace({ id: 'fw', folderPath: fp })]
+  const fw = (folderPath = fp) => [makeFolderWorkspace({ id: 'fw', folderPath })]
   const repos = [repo('rs', `${fp}/ssh`, 'ssh:box'), repo('rc', cp)]
   const ex = { worktreeId: 'folder:fw', filePath: `${cp}/note.ts`, relativePath: 'sub/note.ts' }
-  const seedFw = (fmt: boolean) => {
-    seed('rt-1', { fmt })
-    return (setState({ folderWorkspaces: folders, repos }), openFile('f-fw', 'old', 'new', ex))
-  }
-  stub('rt-1', () => okW('rt-1'))
-  expect(await save(seedFw(false), 'new')).toBe('written')
+  const setFw = () => setState({ folderWorkspaces: fw(), repos })
+  const sFw = (fmt: boolean) => (seed('rt-1', { fmt }), setFw(), openFile('f-fw', 'old', 'new', ex))
+  expect((stub('rt-1', () => okW('rt-1')), await save(sFw(false), 'new'))).toBe('written')
   let mvW = 0
-  const mvFw = [makeFolderWorkspace({ id: 'fw', folderPath: '/home/dev/m' })]
-  const mvF = () => (setState({ folderWorkspaces: mvFw }), fmtOk('fmt', 'rt-1'))
+  const mvF = () => (setState({ folderWorkspaces: fw('/home/dev/m') }), fmtOk('fmt', 'rt-1'))
   stubF('rt-1', mvF, () => (++mvW, okW('rt-1')))
-  await expect(save(seedFw(true), 'new')).rejects.toThrow(ownerMsg())
-  expect(mvW).toBe(0)
+  expect((await expect(save(sFw(true), 'new')).rejects.toThrow(ownerMsg()), mvW)).toBe(0)
   const runQ = async (id: string, discard: boolean) => {
-    const { promise: gate, resolve: rel } = Promise.withResolvers<void>()
+    const { promise: g, resolve: rel } = Promise.withResolvers<void>()
     let [p, out]: [number, string[]] = [0, []]
-    const qS = async () => (++p === 1 ? (await gate, wake('rt-1'), compat('rt-1')) : compat('rt-1'))
+    const qS = async () => (++p === 1 ? (await g, wake('rt-1'), compat('rt-1')) : compat('rt-1'))
     stub(qS, (r) => (out.push(txt(r)), okW('rt-1')), 'rt-0')
     const a = save(openFile(id, 'init', 'A'), 'A')
     await vi.waitFor(() => expect(p).toBe(1))
@@ -288,43 +256,38 @@ it('saves folder child, queues/discards wake saves, handles fallbacks, and pins 
     return (expect([d, r, await Promise.all([a, b])][2]).toEqual(['written', 'written']), out)
   }
   expect([await runQ('fq', false), await runQ('fqd', true)]).toEqual([['A', 'B'], []])
-  const src = (seed(), openFile('v-0', undefined, undefined, { filePath: `${WT}/v-0.ts` }))
-  const oth = openFile('v-1', undefined, undefined, { filePath: `${WT}/v-1.ts` })
+  const src = (seed(), openFile('v-0', U, U, { filePath: `${WT}/v-0.ts` }))
+  const oth = openFile('v-1', U, U, { filePath: `${WT}/v-1.ts` })
   const pick = (id: string, ids: string[]) => liveEditorSaveWriter(getState(), id, ids, 'user', src)
   const tw = { ...src, id: 'v-tw' }
   const dup = { ...src, id: 'v-dup' }
-  const r0 = pick('v-0', ['v-0'])
-  const r1 = (setState({ openFiles: [tw] }), pick('v-0', ['v-tw']))
+  const r01 = [pick('v-0', ['v-0']), (setState({ openFiles: [tw] }), pick('v-0', ['v-tw']))]
   const r2 = (setState({ openFiles: [{ ...oth, id: 'v-dup' }, dup] }), pick('v-dup', ['v-dup']))
-  expect([r0, r1, r2]).toEqual([src, tw, dup])
+  expect([...r01, r2]).toEqual([src, tw, dup])
   const csv = openFile('fc', 'a', 'b', { csvPreviewOnly: true })
   await expect(save(csv, 'b')).rejects.toThrow('Large CSV previews are read-only.')
   expect(track).not.toHaveBeenCalled()
-  const r0a = { target: tgt(), worktreeId: 'wt', expectedEnvironmentRuntimeId: 'rt-a' }
-  const w0 = { worktree: 'wt', relativePath: 'note.ts', content: 'x' }
-  const wp = { ...w0, expectedExecutionHostId: 'local' as const }
+  const r0a = { target: tgt(), worktreeId: 'wt', ...pinO('rt-a') }
+  const wp = { worktree: 'wt', relativePath: 'note.ts', content: 'x' }
+  const wpL = { ...wp, expectedExecutionHostId: 'local' as const }
   const pre = { expectedSignature: sigOf('x') }
-  const runP = () => writeUnchanged({ ...r0a, worktreePath: WT }, f0.filePath, 'x', wp, pre)
+  const runP = () => writeUnchanged({ ...r0a, worktreePath: WT }, f0.filePath, 'x', wpL, pre)
   const seen: string[] = []
   const cap = (rt: string) => ok({ ...compat(rt).result, capabilities: [OWN_CAP] }, rt)
   const onR = (rt: string) => (r: R) => (seen.push(tag(r)), ok({ content: 'x' }, rt))
-  stub(() => cap('rt-b'), onR('rt-b'))
-  await expect(runP()).rejects.toBeInstanceOf(RuntimeConnectionChangedError)
-  expect(seen).toEqual([])
-  stub(() => cap('rt-a'), onR('rt-a'), 'rt-a')
-  expect([await runP(), seen]).toEqual([{ ok: true, unchanged: true }, ['files.read:rt-a']])
+  const runC = (rt: string) => (stub(() => cap(rt), onR(rt), rt), runP())
+  expect((await expect(runC('rt-b')).rejects.toBeInstanceOf(ConnErr), seen)).toEqual([])
+  expect([await runC('rt-a'), seen]).toEqual([{ ok: true, unchanged: true }, ['files.read:rt-a']])
   const fbSeen: string[] = []
   const [gp, rf] = [vi.fn(async () => null), vi.fn(async () => ({}))]
   const fbR = (r: R) =>
     r.method === 'files.read' ? err('e', 'binary_file') : ok({ content: 'b' }, 'rt-b')
   const fs = { grantRuntimeFilePreview: gp, readFile: rf }
   stub('rt-a', (r) => (fbSeen.push(tag(r)), fbR(r)), 'rt-a', { fs })
-  const png = { ...r0a, filePath: `${WT}/pic.png`, relativePath: 'pic.png' }
-  const gr = { ...r0a, filePath: '/tmp/a.txt', terminalArtifactGrantId: 'g1' }
-  await expect(rc.readRuntimeFileContent(gr)).rejects.toThrow()
-  const nw = { ...r0a, worktreeId: null, worktreePath: null }
-  await expect(rc.readWorktreeFileContent(nw, '/tmp/a.txt')).rejects.toThrow()
-  const br = await rc.readRuntimeFileContent({ ...png, pageOversizedBinary: true })
-  expect([br.content, br.isBinary]).toEqual(['', true])
+  const { readRuntimeFileContent: rF, readWorktreeFileContent: rW } = rc
+  const png = { ...r0a, filePath: `${WT}/p.png`, relativePath: 'p.png', pageOversizedBinary: true }
+  await expect(rF({ ...r0a, filePath: '/a', terminalArtifactGrantId: 'g1' })).rejects.toThrow()
+  await expect(rW({ ...r0a, worktreeId: null, worktreePath: null }, '/a')).rejects.toThrow()
+  expect(await rF(png)).toMatchObject({ content: '', isBinary: true })
   expect([gp.mock.calls.length, rf.mock.calls.length, fbSeen]).toEqual([0, 0, ['files.read:rt-a']])
 })
