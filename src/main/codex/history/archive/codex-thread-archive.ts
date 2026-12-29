@@ -1,8 +1,9 @@
 import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { sleep } from '#shared/timers/sleep'
+import { readOwnedHostCodexManagedHome } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import { listHostCodexRolloutHomes } from '../cleanup/codex-host-rollout-homes'
+import { listHostCodexRolloutHomeSources } from '../cleanup/codex-host-rollout-homes'
 import { findCodexArchivedRollout } from '../rollouts/codex-store-rollout'
 import { runCodexThreadCommand } from './codex-thread-command'
 
@@ -92,8 +93,8 @@ export async function reindexRestoredCodexThread(
   threadId: string,
   codexHome: string
 ): Promise<boolean> {
-  const { homes } = await listHostCodexRolloutHomes({})
-  for (const other of uniqueHomes([codexHome, getSystemCodexHomePath(), ...homes]).slice(1)) {
+  const homes = [codexHome, getSystemCodexHomePath(), ...(await listOrcaCodexHomes())]
+  for (const other of uniqueHomes(homes).slice(1)) {
     if (await runCodexThreadCommand('archive', threadId, other)) {
       return (
         (await runCodexThreadCommand('unarchive', threadId, codexHome)) ||
@@ -102,6 +103,21 @@ export async function reindexRestoredCodexThread(
     }
   }
   return false
+}
+
+async function listOrcaCodexHomes(): Promise<string[]> {
+  const { homes, accounts } = await listHostCodexRolloutHomeSources({})
+  const accountHomes = await Promise.all(
+    accounts.map(({ accountsRoot, accountId }) =>
+      readOwnedHostCodexManagedHome({
+        candidatePath: join(accountsRoot, accountId, 'home'),
+        managedAccountsRoot: accountsRoot,
+        systemCodexHomePath: getSystemCodexHomePath(),
+        expectedAccountId: accountId
+      })
+    )
+  )
+  return [...homes, ...accountHomes.filter((home) => home !== null)]
 }
 
 function uniqueHomes(homes: readonly string[]): string[] {
