@@ -22,3 +22,11 @@ export function allowedAccountUrl(value: string, consoleOrigin?: string): string
     (url.protocol === 'https:' && url.origin === consoleOrigin)
   return allowed ? url.href : null
 }
+
+export function allowedSignInPage(value: string): string | null {
+  if (!URL.canParse(value)) {
+    return null
+  }
+  const url = new URL(value)
+  return url.protocol === 'https:' && !url.username && !url.password ? url.href : null
+}

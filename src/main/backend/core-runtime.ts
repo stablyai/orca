@@ -4,7 +4,7 @@ import type { PluginStartupState } from '../startup/plugin-startup/plugin-startu
 import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mobile-relay-status'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import type { RelayNetwork } from '../orcad/orcad-relay'
-import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
+import type { DesktopAccountBrowsers } from '../orcad/orcad-orca-account'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { createDesktopPairing } from './backend-desktop-pairing'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
@@ -53,7 +53,7 @@ export type BackendCoreHost = {
   installMobileListeners?(rpc: OrcaRuntimeRpcServer): void
   publishRelayStatus?: MobileRelayStatusPublisher
   relayNetwork?: () => RelayNetwork | undefined
-  openBrowser?: OpenAccountBrowser
+  browsers?: DesktopAccountBrowsers
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string

@@ -1,3 +1,4 @@
+import type { DesktopAccountBrowsers } from '../orcad/orcad-orca-account'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { BackendServiceCleanup } from './service-composition'
@@ -91,5 +92,13 @@ export function createBackendHostCalls(
   ): Promise<void> => {
     await callHost(params, undefined, dispatch).catch(() => {})
   }
-  return { callHost, notifyHost }
+  const browsers: DesktopAccountBrowsers = {
+    async openAccount(url, consoleOrigin) {
+      await callHost({ op: 'openExternal', url, consoleOrigin })
+    },
+    async openSignIn(url) {
+      await callHost({ op: 'openSignInPage', url })
+    }
+  }
+  return { callHost, notifyHost, browsers }
 }
