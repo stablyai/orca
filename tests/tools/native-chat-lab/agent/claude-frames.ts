@@ -60,8 +60,10 @@ export function createClaudeFrames(sessionId: string) {
     })
   const nextToolId = (): string => `toolu_${randomUUID().replaceAll('-', '')}`
 
-  const lane = (parent: string | null): WireLane => {
+  /** `ownModel`: a sub-agent keeps the model it started with. */
+  const lane = (parent: string | null, ownModel?: string): WireLane => {
     const stream = (kind: 'text' | 'thinking'): StreamedText => {
+      const model = ownModel ?? context.model
       const id = `msg_${randomUUID()}`
       const event = (body: JsonObject): void =>
         send({ type: 'stream_event', parent_tool_use_id: parent, event: body })
@@ -72,7 +74,7 @@ export function createClaudeFrames(sessionId: string) {
           id,
           type: 'message',
           role: 'assistant',
-          model: context.model,
+          model,
           content: [],
           usage: usage()
         }
@@ -95,7 +97,7 @@ export function createClaudeFrames(sessionId: string) {
                 ? { type: 'text', text: said }
                 : { type: 'thinking', thinking: said, signature: 'lab' }
             ],
-            { id }
+            { id, model }
           )
           event({ type: 'content_block_stop', index: 0 })
           event({ type: 'message_delta', delta: { stop_reason: null }, usage: usage() })
@@ -108,7 +110,9 @@ export function createClaudeFrames(sessionId: string) {
       thought: () => stream('thinking'),
       tool: (call) => {
         const id = nextToolId()
-        assistant(parent, [{ type: 'tool_use', id, ...claudeToolUse(call) }])
+        assistant(parent, [{ type: 'tool_use', id, ...claudeToolUse(call) }], {
+          model: ownModel ?? context.model
+        })
         return {
           id,
           // Claude Code reports a command's output only when it ends.

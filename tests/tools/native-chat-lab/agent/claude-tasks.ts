@@ -20,6 +20,7 @@ export function createClaudeTasks(
       const toolId = nextToolId()
       const taskId = `a${randomUUID().replaceAll('-', '').slice(0, 16)}`
       const startedAt = Date.now()
+      const { model } = context
       let toolUses = 0
       let used = 0
       assistant(null, [
@@ -70,7 +71,7 @@ export function createClaudeTasks(
       })
       return {
         id: taskId,
-        lane: lane(toolId),
+        lane: lane(toolId, model),
         progress: (activity, total) => {
           used = total
           toolUses += 1
@@ -99,7 +100,7 @@ export function createClaudeTasks(
           toolResult(null, toolId, [{ type: 'text', text: summary }], end !== 'completed', {
             agentId: taskId,
             status: end,
-            resolvedModel: context.model,
+            resolvedModel: model,
             totalTokens: used,
             totalToolUseCount: toolUses,
             content: [{ type: 'text', text: summary }]

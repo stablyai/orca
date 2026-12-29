@@ -135,7 +135,10 @@ async function openChat(agent: LabAgentId, scenarioId: string): Promise<void> {
       `No scenario is called "${scenarioId}". Try one of: ${LAB_SCENARIOS.map(({ id }) => id).join(', ')}`
     )
   }
-  project ??= openDemoProject()
+  project ??= openDemoProject().catch((error: unknown) => {
+    project = null
+    throw error
+  })
   const worktreeId = await project
   const before = (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).map(
     (tab) => tab.id
