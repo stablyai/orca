@@ -209,6 +209,7 @@ export function NativeChatComposerField({
       event.keyCode !== 229 &&
       !imeEnterGesture.isComposing() &&
       autocomplete.mode === 'none' &&
+      textareaRef.current?.value === '' &&
       stepEffort.current?.(event.key === 'ArrowUp' ? 1 : -1)
     ) {
       event.preventDefault()
