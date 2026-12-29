@@ -215,7 +215,7 @@ export function configureSharedCloudServices(
   runtime.setSkillCloudService(
     new SkillCloudService(userDataPath, () => runtime.parts.host.publishingServerName())
   )
-  runtime.setBotShareClient(
+  runtime.parts.bots.setBotShareClient(
     async () =>
       (await import('../bots/sharing/bot-share-client')).BotShareClient.forProfile(userDataPath),
     {

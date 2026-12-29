@@ -24,6 +24,7 @@ import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { readAgentMenuTerminalPending } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import {
+  startsMemberSideChat,
   botChatDefaults,
   botOfHome
 } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
@@ -89,6 +90,14 @@ export function useTabAgentMenuLaunch({
       }
       const { agent } = row
       const custom = row.kind === 'cli' ? row.custom : undefined
+      if (
+        !custom &&
+        prompt === undefined &&
+        !draft?.prompt &&
+        startsMemberSideChat(worktreeId, agent)
+      ) {
+        return true
+      }
       const label = custom?.name ?? getCatalogEntry(agent)?.label ?? agent
       const chosen =
         draft &&

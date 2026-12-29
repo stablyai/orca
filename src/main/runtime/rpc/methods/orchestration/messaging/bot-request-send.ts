@@ -163,7 +163,9 @@ async function admitBotRequestMail(
     check(landsInOtherChat)
   }
   // Kept by uid: an item's number reads as a different item on a paired computer.
-  const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
+  const item = params.item
+    ? await resolveItem(runtime.parts.bots.botItems.store(), params.item)
+    : null
   const record: BotRequestRecord = {
     ...(groupScope
       ? {
