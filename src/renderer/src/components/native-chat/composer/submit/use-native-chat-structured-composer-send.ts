@@ -18,7 +18,8 @@ import {
   promptHasInteractionModeSkill,
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
-import { useCallback, useRef, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import type { ImeDeferredSubmission } from '../editor/use-deferred-ime-clear'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
@@ -58,7 +59,7 @@ export type UseNativeChatStructuredComposerSendArgs = {
   imageAttachments: readonly NativeChatComposerImageAttachment[]
   structuredTransport?: NativeChatStructuredComposerTransport
   isComposing: () => boolean
-  composingSubmissionRef?: RefObject<string | null>
+  composingSubmissionRef?: RefObject<ImeDeferredSubmission | null>
   /** The picker's reading of the text: a command, the chat's or the agent's, never carries a reply. */
   classifySend: NativeChatPickerState['classifySend']
   clearSkillOrigin: () => void
@@ -86,6 +87,10 @@ export function useNativeChatStructuredComposerSend({
   setCaret
 }: UseNativeChatStructuredComposerSendArgs): NativeChatStructuredComposerSend {
   const pendingModeScopeRef = useRef<string | null>(null)
+  const shownScopeRef = useRef(draftScopeKey)
+  useLayoutEffect(() => {
+    shownScopeRef.current = draftScopeKey
+  }, [draftScopeKey])
   return useCallback<NativeChatStructuredComposerSend>(
     async (text, attachments = imageAttachments, intent): Promise<boolean> => {
       // Picked commands must also wait for pending attachments to acquire paths.
@@ -228,9 +233,10 @@ export function useNativeChatStructuredComposerSend({
         }
         updateNativeChatComposerDraft(draftScopeKey, { images: left.images }, 'immediate')
         // A live composition owns the field, which drops the sent text once it settles.
-        const composing = isComposing()
+        // Only for the shown draft: a send that finishes after a switch must not touch that record.
+        const composing = shownScopeRef.current === draftScopeKey && isComposing()
         if (composing && composingSubmissionRef) {
-          composingSubmissionRef.current = submitted.text
+          composingSubmissionRef.current = { scopeKey: draftScopeKey, text: submitted.text }
         }
         setDraft(composing ? '' : left.text)
         setCaret(composing ? 0 : left.text.length)

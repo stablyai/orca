@@ -168,7 +168,7 @@ export function NativeChatComposerField({
   const editorDraftRef = useRef<string | null>(null)
 
   const settleImeValue = (element: NativeChatComposerInput): void => {
-    if (deferredImeClear.settle(element)) {
+    if (deferredImeClear.settle(element, draftScopeKey)) {
       editorDraftRef.current = element.value
     }
     onImeSettled(element)
