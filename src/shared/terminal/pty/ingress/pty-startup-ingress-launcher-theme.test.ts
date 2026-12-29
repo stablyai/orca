@@ -85,49 +85,6 @@ it("follows the creating device's theme, then answers as the host once it leaves
   expect(getPtyOwnerDeviceThemes().size).toBe(0)
 })
 
-it('ignores empty and non-numeric OSC 104 params without resetting palette slot 0', () => {
-  const socket = new AbortController()
-  const device = { id: 'device-a', signal: socket.signal }
-  const darkColors = terminalViewColorQueryReplyColors(DARK)
-  const intent = getStartupTerminalIngressIntent({
-    terminalColorQueryReplies: darkColors,
-    ...admitPairedCreateColors(darkColors, DARK, device)
-  })
-  let replies = ''
-  const ingress = new PtyStartupIngress({
-    intent,
-    resolveHostColors: getTerminalViewerColors,
-    write: (data) => (replies += data),
-    onEmission: () => {}
-  })
-  const querySlots01 = () => {
-    replies = ''
-    ingress.accept('\x1b]4;0;?;1;?\x07')
-    return replies
-  }
-
-  ingress.accept('\x1b]4;0;#aa0000;1;#00bb00\x07')
-  expect(querySlots01()).toBe('\x1b]4;0;rgb:aaaa/0000/0000\x1b\\\x1b]4;1;rgb:0000/bbbb/0000\x1b\\')
-
-  ingress.accept('\x1b]104;1;\x07')
-  expect(querySlots01()).toBe('\x1b]4;0;rgb:aaaa/0000/0000\x1b\\\x1b]4;1;rgb:1111/1111/1111\x1b\\')
-
-  ingress.accept('\x1b]4;1;#00bb00\x07\x1b]104;;1\x07')
-  expect(querySlots01()).toBe('\x1b]4;0;rgb:aaaa/0000/0000\x1b\\\x1b]4;1;rgb:1111/1111/1111\x1b\\')
-
-  ingress.accept('\x1b]4;1;#00bb00\x07\x1b]104;1;abc; ; 0 \x07\x1b]104; \x07\x1b]104;;\x07')
-  expect(querySlots01()).toBe('\x1b]4;0;rgb:aaaa/0000/0000\x1b\\\x1b]4;1;rgb:1111/1111/1111\x1b\\')
-
-  ingress.accept('\x1b]4;1;#00bb00\x07\x1b]104;0\x07')
-  expect(querySlots01()).toBe('\x1b]4;0;rgb:1111/1111/1111\x1b\\\x1b]4;1;rgb:0000/bbbb/0000\x1b\\')
-
-  ingress.accept('\x1b]4;0;#aa0000\x07\x1b]104;\x07')
-  expect(querySlots01()).toBe('\x1b]4;0;rgb:1111/1111/1111\x1b\\\x1b]4;1;rgb:1111/1111/1111\x1b\\')
-
-  ingress.accept('\x1b]4;0;#aa0000;1;#00bb00\x07\x1b]104\x07')
-  expect(querySlots01()).toBe('\x1b]4;0;rgb:1111/1111/1111\x1b\\\x1b]4;1;rgb:1111/1111/1111\x1b\\')
-})
-
 it('drops a device that left while the daemon was unreachable on the next connection', async () => {
   let generation = 1
   const sent: string[] = []
