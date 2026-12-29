@@ -82,7 +82,7 @@ async function main(root, [requested]) {
     throw new Error(`No tag ${release} here. Fetch it: git fetch origin tag ${release} --no-tags`)
   }
   console.log(
-    `The oldest host the desktop app, Orca Web and the CLI accept today is ${oldest.release} (protocol ${oldest.protocol}). Phones check only the protocol, so look at mobile code separately.${requested ? ` If it were ${requested}:` : ''}`
+    `The oldest host the desktop app, Orca Web and the CLI accept today is ${oldest.release} (protocol ${oldest.protocol}). Phones have their own limit: mobile/src/transport/web-bundle/mobile-web-bundle-compat.ts.${requested ? ` If it were ${requested}:` : ''}`
   )
 
   const all = [...constants.RUNTIME_CAPABILITIES]
