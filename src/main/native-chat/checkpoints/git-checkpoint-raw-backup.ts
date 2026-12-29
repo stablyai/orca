@@ -15,6 +15,7 @@ import {
   snapshotDirectoryTree,
   snapshotPolicyFilesForPath
 } from './git-checkpoint-file-identity'
+import { writeBackupFileList } from './git-checkpoint-backup-file-list'
 import {
   rollbackBackupEntries,
   type BackupEntry,
@@ -321,6 +322,10 @@ export class RawWorkspaceBackup {
     assertFolderHolds?: () => Promise<void>
   ): Promise<{ failed: number; errors: unknown[] }> {
     return rollbackBackupEntries([...this.entries.values()], assertFolderHolds)
+  }
+
+  writeFileList(showPath: (hostPath: string) => string): Promise<void> {
+    return writeBackupFileList(this.backupDir, [...this.entries.values()], showPath)
   }
 
   async cleanup(): Promise<void> {
