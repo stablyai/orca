@@ -355,10 +355,12 @@ export function WorktreeCardDetachedHeadBadge({
 }
 
 export function WorktreeCardDeleteQuickAction({
+  thread,
   onPointerDown,
   onClick,
   closesTab = false
 }: {
+  thread: boolean
   onPointerDown: React.PointerEventHandler<HTMLButtonElement>
   onClick: React.MouseEventHandler<HTMLButtonElement>
   /** On a card that is one tab, it closes that tab. */
@@ -367,7 +369,9 @@ export function WorktreeCardDeleteQuickAction({
   const t = useTranslate()
   const label = closesTab
     ? t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')
-    : t('auto.components.sidebar.WorktreeCard.6f09f58541', 'Delete workspace')
+    : thread
+      ? t('threads.deleteMenu', 'Delete Thread')
+      : t('auto.components.sidebar.WorktreeCard.6f09f58541', 'Delete workspace')
   const Icon = closesTab ? X : Trash2
   return (
     <Tooltip>
