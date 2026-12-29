@@ -28486,6 +28486,11 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已折叠",
       "fileOptionExpanded_one": "{{name}}，{{count}} 处匹配，已展开",
       "fileOptionExpandedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已展开"
+    },
+    "permanentDelete": {
+      "directory": "这会永久删除该目录及其内容，此操作无法撤销",
+      "file": "这会永久删除该文件，此操作无法撤销",
+      "items": "这会永久删除所选的各项及任何目录内容，此操作无法撤销"
     }
   },
   "sparsePreset": {
