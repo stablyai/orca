@@ -27,7 +27,7 @@ import { slackCall, slackRemove } from './bot-slack-operations'
 import { slackErrorMessage, slackOwnerNote, slackRowFace } from './mobile-slack-copy'
 import {
   BOT_SLACK_REMOVE_TIMEOUT_MS,
-  slackPostsAsComputer,
+  slackShowsPostAs,
   slackTeamState
 } from '../../../../src/shared/connector-bot-slack-contract'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -74,6 +74,7 @@ export function MobileBotSlackPage(props: {
   const face = slackRowFace(slack.view, teamId, props.hostName, t)
   const team = slack.view.status === 'ready' ? slackTeamState(slack.view.slack, teamId) : null
   const installed = team?.state === 'installed' ? team : null
+  const postAs = installed?.postAs ?? 'person'
   const removable = teamId !== undefined && (scopedRemove || (team !== null && 'teamId' in team))
   const place = face.workspace ?? teamId ?? BOT_CONNECTOR_NAMES.slack
   const people = useConnectorPeople({
@@ -87,7 +88,7 @@ export function MobileBotSlackPage(props: {
           bot={bot}
           account={installed.needsOwner ? undefined : installed.poster}
         />
-        {slackPostsAsComputer(installed) ? (
+        {slackShowsPostAs(installed) ? (
           <ListRow
             leading={
               <MobileFaceSlot>
@@ -98,11 +99,11 @@ export function MobileBotSlackPage(props: {
             subtitle={
               !canPostAs
                 ? t('bots.slack.postAs.changeOn', 'Change it on {{host}}', { host: props.hostName })
-                : installed.postAsPending === 'person'
+                : installed.postAsPending && installed.postAsPending !== postAs
                   ? t('bots.slack.setup.waiting', 'Waiting for Slack…')
                   : undefined
             }
-            value={slackPosterNames(installed, props.hostName, t).computer}
+            value={slackPosterNames(installed, props.hostName, t)[postAs]}
             navigates={canPostAs}
             onPress={canPostAs ? () => setPostAsOpen(true) : undefined}
           />
@@ -130,12 +131,12 @@ export function MobileBotSlackPage(props: {
   if (people.overlay) {
     return people.overlay
   }
-  if (postAsOpen && canPostAs && installed && slackPostsAsComputer(installed)) {
+  if (postAsOpen && canPostAs && installed && slackShowsPostAs(installed)) {
     return (
       <MobileSlackPostAsPage
         client={props.client}
         botId={bot.id}
-        installed={{ ...installed, postAs: 'computer' }}
+        installed={{ ...installed, postAs }}
         hostName={props.hostName}
         online={props.online}
         banner={props.banner}

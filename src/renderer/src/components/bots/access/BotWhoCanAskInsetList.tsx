@@ -56,6 +56,7 @@ export function BotWhoCanAskInsetList({
         />
       ) : null}
       <AskRows aligned={ownerRows !== undefined}>
+        {ownerRows ? ownerRows(list.owner) : <WhoCanAskOwnerRow owner={list.owner} />}
         {requests.map((request) => {
           const { id, avatarUrl } = request.requester
           const person = accessRequestPerson(request)
@@ -84,7 +85,6 @@ export function BotWhoCanAskInsetList({
             </div>
           )
         })}
-        {ownerRows ? ownerRows(list.owner) : <WhoCanAskOwnerRow owner={list.owner} />}
         {listed.map((member) => {
           const isDeletedRole = member.kind === 'role' && roleInfo(member)?.deleted === true
           const tag =

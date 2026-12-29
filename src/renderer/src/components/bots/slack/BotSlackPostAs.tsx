@@ -1,6 +1,6 @@
-// "Your replies post as … <Computer> ⌄", for a bot set to its computer's name: who a message typed there
-// posts as in its Slack threads. The picker shows each choice as the Slack post it makes. Going back waits
-// on whoever set the bot's Slack up approving it in Slack, and the row stays until then.
+// "Your replies post as … <Computer> ⌄", for a bot on its computer's name or waiting to switch to it: who
+// a message typed there posts as in its Slack threads. The picker shows each choice as the Slack post it
+// makes. A change waits on whoever set the bot's Slack up approving it in Slack.
 import React, { useState } from 'react'
 import { Check, ChevronDown, Laptop, Reply } from 'lucide-react'
 import { toast } from 'sonner'
@@ -41,9 +41,10 @@ export function BotSlackPostAs({ bot, slack }: { bot: Bot; slack: Installed }): 
   const hostAccount = useBotHostOrcaAccount(bot.hostId)
   const [open, setOpen] = useState(false)
   // Picked here, before it is sent for approval.
-  const [asked, setAsked] = useState(false)
+  const [asked, setAsked] = useState<SlackPostAs | null>(null)
   const [busy, setBusy] = useState(false)
-  const waiting = asked || slack.postAsPending === 'person'
+  const current = slack.postAs ?? 'person'
+  const waiting = [asked, slack.postAsPending].find((choice) => choice && choice !== current)
   const calls = botSlackCalls(bot.hostId)
   const teamId = slack.teamId
 
@@ -77,8 +78,8 @@ export function BotSlackPostAs({ bot, slack }: { bot: Bot; slack: Installed }): 
     toast.error(botSlackErrorMessage(result, hostLabel))
   }
 
-  const requestApproval = async (): Promise<string | null> => {
-    const result = await calls.setPostAs({ botId: bot.id, teamId, postAs: 'person' })
+  const requestApproval = async (postAs: SlackPostAs): Promise<string | null> => {
+    const result = await calls.setPostAs({ botId: bot.id, teamId, postAs })
     if (!result.ok) {
       failed(result)
       return null
@@ -88,15 +89,15 @@ export function BotSlackPostAs({ bot, slack }: { bot: Bot; slack: Installed }): 
 
   const pick = async (choice: SlackPostAs): Promise<void> => {
     setOpen(false)
-    if (choice === 'person') {
-      setAsked(true)
-    } else {
+    if (choice === current) {
       await cancel()
+    } else {
+      setAsked(choice)
     }
   }
 
   const cancel = async (): Promise<void> => {
-    setAsked(false)
+    setAsked(null)
     if (slack.postAsPending) {
       const result = await calls.setPostAs({ botId: bot.id, teamId, cancel: true })
       if (!result.ok) {
@@ -121,7 +122,7 @@ export function BotSlackPostAs({ bot, slack }: { bot: Bot; slack: Installed }): 
           </span>
           {/* Only the room the caption leaves: a long name is cut before the caption wraps. */}
           <span className="flex min-w-20 flex-1 justify-end">
-            <PickerName caption={caption} name={computer.name} />
+            <PickerName caption={caption} name={posters[current].name} />
           </span>
         </div>
         <PopoverContent align="end" className="w-72">
@@ -134,7 +135,7 @@ export function BotSlackPostAs({ bot, slack }: { bot: Bot; slack: Installed }): 
               <SlackPostPreview
                 key={choice}
                 poster={posters[choice]}
-                checked={choice === (waiting ? 'person' : 'computer')}
+                checked={choice === (waiting ?? current)}
                 onPick={() => void pick(choice)}
               />
             ))}
@@ -148,16 +149,16 @@ export function BotSlackPostAs({ bot, slack }: { bot: Bot; slack: Installed }): 
               ? t(
                   'bots.slack.postAs.waitingOn',
                   'Switching to {{name}} needs {{installer}} to approve in Slack.',
-                  { name: person.name, installer: slack.installerName }
+                  { name: posters[waiting].name, installer: slack.installerName }
                 )
               : t('bots.slack.postAs.waiting', 'Switching to {{name}} needs approval in Slack.', {
-                  name: person.name
+                  name: posters[waiting].name
                 })}
           </p>
           <ConnectorPageBrowserPicker
-            key={teamId}
+            key={`${teamId}:${waiting}`}
             bot={bot}
-            getUrl={requestApproval}
+            getUrl={() => requestApproval(waiting)}
             service="Slack"
             label={t('bots.slack.postAs.approve', 'Approve in Slack')}
             choices={connectorBrowserChoices('cloud', { hostId: bot.hostId })}

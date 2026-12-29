@@ -2,7 +2,7 @@
 import React from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
-  slackPostsAsComputer,
+  slackShowsPostAs,
   type ConnectorBotSlackState
 } from '../../../../../shared/connector-bot-slack-contract'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
@@ -25,7 +25,7 @@ export function BotSlackSection({
       ownerRows={(owner) => (
         <>
           <SlackOwnerRow bot={bot} slack={slack} owner={owner} />
-          {slackPostsAsComputer(slack) ? <BotSlackPostAs bot={bot} slack={slack} /> : null}
+          {slackShowsPostAs(slack) ? <BotSlackPostAs bot={bot} slack={slack} /> : null}
         </>
       )}
     />

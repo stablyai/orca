@@ -130,6 +130,21 @@ it('shows who replies post as only until a bot is back from the computer name', 
   expect(screen.queryByText('Your replies post as')).toBeNull()
 })
 
+// Its approval link still works in Slack, so the owner needs the way to cancel it.
+it('shows a switch to the computer name that still waits, with Cancel', async () => {
+  const waiting = { ...inSlack, poster: { name: 'Maya Chen' }, postAsPending: 'computer' as const }
+  stubSlack(waiting)
+  const setPostAs = vi.fn(async () => ({ ok: true, value: null }))
+  Reflect.set(Reflect.get(window.api, 'botSlack'), 'setPostAs', setPostAs)
+  render(<BotSlackSection bot={scout} slack={waiting} />, { wrapper: ConfirmationDialogProvider })
+  expect(screen.getByRole('button', { name: 'Your replies post as Maya Chen' })).toBeTruthy()
+  expect(
+    screen.getByText('Switching to Studio Mac needs Ben Park to approve in Slack.')
+  ).toBeTruthy()
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
+  expect(setPostAs).toHaveBeenCalledWith({ botId: scout.id, teamId: 'T1', cancel: true })
+})
+
 it('ends a new Slack setup without asking who replies post as', async () => {
   stubSlack({ ...inSlack, needsOwner: true })
   render(<BotSlackSetupDialog bot={scout} teamId="T1" open onOpenChange={() => {}} />, {

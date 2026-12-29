@@ -97,6 +97,10 @@ export const computerWaitingPage = page(
   { ...scout, id: 'bot-computer-waiting' },
   { ...computer, postAsPending: 'person' }
 )
+export const personWaitingPage = page(
+  { ...scout, id: 'bot-person-waiting' },
+  { ...linked, postAsPending: 'computer' }
+)
 export const teammateLinkedPage = page({ ...shared, id: 'bot-shared-linked' }, linked)
 export const teammateComputerPage = page({ ...shared, id: 'bot-shared-computer' }, computer)
 
