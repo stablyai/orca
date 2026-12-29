@@ -9,7 +9,7 @@ import {
   closeUnmountedTerminalSplitPane,
   collectTerminalTabLeafIds
 } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-unmounted-split-close'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { dismissAgent } from '../../threads/unified/use-row-archive'
 
 /** Closes the chat, tab or split pane behind an agent row; a row with nothing behind it is only dismissed. */
