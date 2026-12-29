@@ -46,6 +46,30 @@ export function omitRivalKeybindingOverrides(
   return omitKeybindingActionOverrides(savedOverrides, actionIds)
 }
 
+export function createKeybindingReadResolver(
+  platform: NodeJS.Platform,
+  defaultOverrides: KeybindingOverrides,
+  inactiveFloatingActionIds: readonly KeybindingActionId[],
+  storedInactiveActionIds: readonly KeybindingActionId[]
+): {
+  ignoredActionIds: readonly KeybindingActionId[]
+  resolveForRead: (saved: KeybindingOverrides) => KeybindingOverrides
+} {
+  const ignoredActionIds = [...inactiveFloatingActionIds, ...storedInactiveActionIds]
+  function resolveForRead(saved: KeybindingOverrides): KeybindingOverrides {
+    const resolved = resolveKeybindingOverrides(platform, saved, defaultOverrides, ignoredActionIds)
+    // Settings keeps explicit hidden and switched-off bindings without displacing defaults.
+    for (const actionId of storedInactiveActionIds) {
+      const bindings = saved[actionId]
+      if (bindings && !inactiveFloatingActionIds.includes(actionId)) {
+        resolved[actionId] = bindings
+      }
+    }
+    return resolved
+  }
+  return { ignoredActionIds, resolveForRead }
+}
+
 /** Ignored actions are inert: their overrides leave the resolved map and their defaults never conflict. */
 export function resolveKeybindingOverrides(
   platform: NodeJS.Platform,

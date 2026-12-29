@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 
 const callRuntimeResult = vi.hoisted(() => vi.fn())
 
@@ -12,7 +13,8 @@ vi.mock('../../runtime/client/web-runtime-session', async (importOriginal) => ({
   requireActiveEnvironmentOrNull: () => ({ id: 'host', createdAt: 1 })
 }))
 
-import { SETTINGS_STORAGE_KEY } from '../web-storage'
+import { createWebKeybindingsApi } from '../keybindings/web-keybindings-api'
+import { KEYBINDINGS_STORAGE_KEY, SETTINGS_STORAGE_KEY } from '../web-storage'
 import { createWebSettingsApi } from './web-settings-api'
 
 const browserOwned = {
@@ -42,6 +44,32 @@ beforeEach(() => {
   localStorage.clear()
   callRuntimeResult.mockReset()
   callRuntimeResult.mockResolvedValue({ settings: hostReply })
+})
+
+it('restores search when a browser hides the last active owner of a saved chord', async () => {
+  const keybindings = createWebKeybindingsApi()
+  const { settings } = createWebSettingsApi()
+  localStorage.setItem(
+    KEYBINDINGS_STORAGE_KEY,
+    JSON.stringify({
+      version: 1,
+      keybindings: {
+        'tab.newAgent.kimi': ['Mod+K'],
+        'dashboard.toggle': ['Mod+K'],
+        'floatingTerminal.toggle': ['Mod+K']
+      }
+    })
+  )
+  const saved = { 'tab.newAgent.kimi': ['Mod+K'], 'dashboard.toggle': ['Mod+K'] }
+  expect((await keybindings.get()).overrides).toEqual({ ...saved, 'worktree.palette': [] })
+  const published: KeybindingOverrides[] = []
+  onTestFinished(keybindings.onChanged(({ overrides }) => published.push(overrides)))
+
+  await settings.set?.({ disabledTuiAgents: ['kimi'] })
+  expect(published.at(-1)).toEqual(saved)
+
+  await settings.set?.({ disabledTuiAgents: [] })
+  expect(published.at(-1)).toEqual({ ...saved, 'worktree.palette': [] })
 })
 
 it('keeps the browser’s own settings when a host answers a settings change', async () => {
