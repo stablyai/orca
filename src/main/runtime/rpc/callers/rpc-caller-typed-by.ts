@@ -17,8 +17,10 @@ export function typedByOf(context: {
   clientKind?: RpcContext['clientKind']
   deviceSelf?: Pick<DeviceSelfRpcContext, 'orcaAccount'> | undefined
   runtime: {
-    parts: { host: Pick<RuntimeHostPart, 'pairedDeviceAccount'> }
-    getConnectorCloud?: () => Pick<ConnectorCloud, 'signedInAccount'> | null
+    parts: {
+      host: Pick<RuntimeHostPart, 'pairedDeviceAccount'>
+      bots: { getConnectorCloud?: () => Pick<ConnectorCloud, 'signedInAccount'> | null }
+    }
   }
 }): AgentJournalTypedBy | undefined {
   const { caller } = context
@@ -41,7 +43,7 @@ export function typedByOf(context: {
   const claim = context.runtime.parts.host.pairedDeviceAccount(deviceId, connectionClaim)
   // Null when signed out, and in `orca serve`: nothing to compare with, so no message is another's.
   const hostAccountId = claim
-    ? (context.runtime.getConnectorCloud?.()?.signedInAccount() ?? null)
+    ? (context.runtime.parts.bots.getConnectorCloud?.()?.signedInAccount() ?? null)
     : null
   const own =
     claim && hostAccountId ? { own: claim.id === hostAccountId } : viewer ? { own: true } : {}

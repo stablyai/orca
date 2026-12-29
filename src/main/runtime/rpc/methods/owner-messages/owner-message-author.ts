@@ -35,7 +35,7 @@ export async function authorOf(
     throw new InvalidArgumentError(AGENTS_ONLY)
   }
   return {
-    worktreeId: context.runtime.getTerminalWorktreeIdForPaneKey(paneKey),
+    worktreeId: context.runtime.parts.records.getTerminalWorktreeIdForPaneKey(paneKey),
     paneKey,
     orcaSessionId: null
   }

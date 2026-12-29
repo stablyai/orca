@@ -88,6 +88,7 @@ export function buildBotSettingsSections({
             (connector) =>
               connector.available &&
               connector.id !== 'discord' &&
+              connector.id !== 'teams' &&
               connector.id !== 'telegram' &&
               connector.id !== 'lark'
           ).map((connector) => connector.label),

@@ -730,7 +730,7 @@ const ORCA_CLI_BOTS_REFERENCE_MARKDOWN = [
   "",
   "## Leaving a thread (`--leave-thread`)",
   "",
-  "When the person asking you in a Slack, Discord, Feishu/Lark, or Telegram group thread directly wants you to leave it (stop following, stop listening, go quiet here, in any words or language):",
+  "When the person asking you in a chat app's group thread directly wants you to leave it (stop following, stop listening, go quiet here, in any words or language):",
   "",
   "1. First answer or handle anything else in their message.",
   "2. Run `ORCA bot reply --leave-thread`. Orca stops waking you in this thread until someone `@`-mentions you there (or replies directly to you on Telegram). It affects only you and only this thread, and Orca posts the confirmation itself.",

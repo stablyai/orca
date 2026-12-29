@@ -1,4 +1,4 @@
-// Guards PR #88807: the running turn is read from the database on the main thread, so every worker start
+// Guards PRs #88807 and #90307: the chat and its running turn are read from the database on the main thread, so every worker start
 // and every question would pay for it long after the owner was told.
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BotWorkIntro } from '#shared/bots/settings/bot-work-intro'
@@ -9,11 +9,11 @@ import { prepareBotWorkIntroTip } from './work-intro'
 
 afterEach(() => vi.restoreAllMocks())
 
-async function turnReads(botWorkIntro: BotWorkIntro): Promise<number> {
+async function chatAndTurnReads(botWorkIntro: BotWorkIntro): Promise<[number, number]> {
   const runtime = new OrcaRuntimeService(null)
   const bot = makeTestBot({ id: 'bot-1' })
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([bot])
-  vi.spyOn(runtime.bots, 'workChoices').mockReturnValue({
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([bot])
+  vi.spyOn(runtime.parts.bots.records, 'workChoices').mockReturnValue({
     codeWork: 'workers',
     questions: 'needs-you'
   })
@@ -30,14 +30,15 @@ async function turnReads(botWorkIntro: BotWorkIntro): Promise<number> {
     })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a writer with only the fields the tip reads.
   const writer = { bot, sessionId: 'chat-1', actor: { chatId: 'chat-1' } } as BotItemWriter
-  await prepareBotWorkIntroTip(runtime, writer, 'codeWork')
-  await prepareBotWorkIntroTip(runtime, writer, 'questions')
-  return reads.mock.calls.length
+  const findWriter = vi.fn(() => writer)
+  await prepareBotWorkIntroTip(runtime, findWriter, 'codeWork')
+  await prepareBotWorkIntroTip(runtime, findWriter, 'questions')
+  return [findWriter.mock.calls.length, reads.mock.calls.length]
 }
 
-it('reads the running turn only for a sentence still owed', async () => {
-  expect(await turnReads([])).toBe(2)
-  expect(await turnReads(['codeWork'])).toBe(1)
-  expect(await turnReads(['codeWork', 'questions'])).toBe(0)
-  expect(await turnReads('card')).toBe(0)
+it('looks up the chat and its running turn only for a sentence still owed', async () => {
+  expect(await chatAndTurnReads([])).toEqual([2, 2])
+  expect(await chatAndTurnReads(['codeWork'])).toEqual([1, 1])
+  expect(await chatAndTurnReads(['codeWork', 'questions'])).toEqual([0, 0])
+  expect(await chatAndTurnReads('card')).toEqual([0, 0])
 })
