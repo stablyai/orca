@@ -71,7 +71,7 @@ export function PluginTaskSourceView({
   visible?: boolean
   groups: Pick<TaskPageGroups, 'listOptions' | 'repoScope' | 'sourceState'>
   onEvict?: () => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const { pluginTaskSources, taskSourceHandlerRegistry } = groups.listOptions
   const { selectedRepos } = groups.repoScope
@@ -169,6 +169,10 @@ export function PluginTaskSourceView({
       element.removeEventListener(readyEvent, postContext)
     }
   }, [declarative, entryMatchesSource, frameKey, taskContextPayload, visible])
+
+  if (staleWhileHidden) {
+    return null
+  }
 
   if (!source) {
     return (
