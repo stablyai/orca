@@ -184,9 +184,13 @@ export function endPairedServerAsks(
  *  reaches the server by the next pull. */
 export function pairedServerPullParams(
   runtime: {
-    bots: {
-      enabled(): boolean
-      list(): readonly Pick<Bot, 'id' | 'name' | 'paused' | 'sharedSpecialty'>[]
+    parts: {
+      bots: {
+        records: {
+          enabled(): boolean
+          list(): readonly Pick<Bot, 'id' | 'name' | 'paused' | 'sharedSpecialty'>[]
+        }
+      }
     }
   },
   db: OrchestrationDb,
@@ -196,8 +200,9 @@ export function pairedServerPullParams(
     return {}
   }
   const askable =
-    getPairedServerAccess(db, asks.serverKey)?.state === 'allowed' && runtime.bots.enabled()
-      ? runtime.bots.list().filter((bot) => !bot.paused)
+    getPairedServerAccess(db, asks.serverKey)?.state === 'allowed' &&
+    runtime.parts.bots.records.enabled()
+      ? runtime.parts.bots.records.list().filter((bot) => !bot.paused)
       : []
   const bots = askable.slice(0, PAIRED_CLIENT_BOTS_MAX).map(({ id, name, sharedSpecialty }) => ({
     id,

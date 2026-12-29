@@ -8,6 +8,7 @@ import {
   HostedReviewDetectProvider,
   HostedReviewForBranch
 } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const HOSTED_REVIEW_METHODS = [
   defineMethod({
@@ -24,7 +25,7 @@ export const HOSTED_REVIEW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewForBranch,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['hostedReview.forBranch']> => {
       if (params.taskFolderWorktreeId) {
         return readTaskFolderReview(
           runtime.parts.host.requireStore(),
@@ -62,7 +63,10 @@ export const HOSTED_REVIEW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewCreationEligibility,
-    handler: async (params, { runtime }) => {
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['hostedReview.getCreationEligibility']> => {
       const fallbackGitHubPR =
         params.linkedGitHubPR == null ? (params.fallbackGitHubPR ?? null) : null
       return runtime.getHostedReviewCreationEligibility({
@@ -92,7 +96,7 @@ export const HOSTED_REVIEW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewCreate,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['hostedReview.create']> => {
       // Refuse an unknown host-issued provider token here; schema rejection would be unreadable to the client.
       if (!supportsHostedReviewCreation(params.provider)) {
         return UNSUPPORTED_HOSTED_REVIEW_PROVIDER
@@ -116,7 +120,10 @@ export const HOSTED_REVIEW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewCreate,
-    handler: async (params, { runtime }) => {
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['hostedReview.createStacked']> => {
       if (!supportsHostedReviewCreation(params.provider)) {
         return UNSUPPORTED_HOSTED_REVIEW_PROVIDER
       }
