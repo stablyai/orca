@@ -1,10 +1,11 @@
-// `orca question …` and `orca note …`: what an agent writes for its owner. The host verifies the calling agent;
-// a hand-typed agent's call is traced from this process's id.
 import type { OwnerMessage, OwnerMessageKind } from '#shared/owner-messages/owner-message'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
+
+const caller = (client: { isRemote: boolean }): { callerProcessId?: number } =>
+  client.isRemote ? {} : { callerProcessId: process.pid }
 
 function handlersFor(kind: OwnerMessageKind): Record<string, CommandHandler> {
   return {
@@ -15,14 +16,14 @@ function handlersFor(kind: OwnerMessageKind): Record<string, CommandHandler> {
         kind,
         title,
         ...(body === undefined ? {} : { body }),
-        callerProcessId: process.pid
+        ...caller(client)
       })
       printResult(response, json, ({ message }) => message.id)
     },
     [`${kind} list`]: async ({ client, json }) => {
       const response = await client.call<{ messages: OwnerMessage[] }>('ownerMessages.list', {
         kind,
-        callerProcessId: process.pid
+        ...caller(client)
       })
       printResult(response, json, ({ messages }) =>
         messages.length === 0
@@ -34,7 +35,7 @@ function handlersFor(kind: OwnerMessageKind): Record<string, CommandHandler> {
       const response = await client.call<{ id: string }>('ownerMessages.remove', {
         kind,
         id: getRequiredStringFlag(flags, 'id'),
-        callerProcessId: process.pid
+        ...caller(client)
       })
       printResult(response, json, ({ id }) => `${id} removed`)
     }
