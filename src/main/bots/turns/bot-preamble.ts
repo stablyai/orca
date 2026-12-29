@@ -40,6 +40,8 @@ import {
   type BotHomeFilesystem,
   localBotHomeFilesystem
 } from '../workspaces/bot-home'
+import { BOT_HOME_SYSTEM_FILE } from '#shared/bots/bot-trusted-app'
+import { formatPresetWorkerTemplatesIndex, readBotPresetReceipt } from '../bot-preset-receipt'
 import { botBackgroundCompletionStartsTurn } from '../runs/bot-background-completion-wakeup'
 import { teamSharingOn } from '../team-share/team-sharing-switch'
 import { windowsSandboxCliEscalationRule } from '../../../shared/cli/windows-sandbox-cli-escalation'
@@ -196,14 +198,20 @@ export function buildBotPreamble(
     memory: string | null
     /** Connected chat apps for this bot; rendered outside the shared rules cache. */
     chatApps?: readonly ChatAppSource[]
+    system?: string | null
+    workerTemplates?: string | null
   },
   block = botRulesBlock(input.agent, null, input.chatApps)
 ): string {
   const soul = input.soul?.trim() ?? ''
+  const system = input.system?.trim() ?? ''
+  const workerTemplates = input.workerTemplates?.trim() ?? ''
   return [
     `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
     block,
+    ...(system ? [`## SYSTEM.md\n\n${system}`] : []),
     `## SOUL.md\n\n${soul || '(empty)'}`,
+    ...(workerTemplates ? [`## Worker templates\n\n${workerTemplates}`] : []),
     botNameLine(input.name),
     `## MEMORY.md\n\n${quotedBotMemory(input.memory)}`
   ].join('\n\n')
@@ -282,17 +290,30 @@ export function botRulesBlock(
   )
 }
 
-export type BotHomeFiles = { soul: string | null; memory: string | null }
+export type BotHomeFiles = {
+  soul: string | null
+  memory: string | null
+  system?: string | null
+  workerTemplates?: string | null
+}
 
 export async function readBotHomeFiles(
   fs: Pick<BotHomeFilesystem, 'readText'>,
   folder: string
 ): Promise<BotHomeFiles> {
-  const [soul, memory] = await Promise.all([
+  const [soul, memory, system, presetReceipt] = await Promise.all([
     fs.readText(join(folder, 'SOUL.md')),
-    fs.readText(join(folder, 'MEMORY.md'))
+    fs.readText(join(folder, 'MEMORY.md')),
+    fs.readText(join(folder, BOT_HOME_SYSTEM_FILE)),
+    readBotPresetReceipt(fs, folder)
   ])
-  return { soul, memory }
+  const workerTemplates = presetReceipt ? formatPresetWorkerTemplatesIndex(presetReceipt) : null
+  return {
+    soul,
+    memory,
+    ...(system !== null ? { system } : {}),
+    ...(workerTemplates ? { workerTemplates } : {})
+  }
 }
 
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */

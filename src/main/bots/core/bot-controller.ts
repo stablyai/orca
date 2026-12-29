@@ -55,6 +55,7 @@ import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-h
 import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
+import { botTrustedAppOps } from '../bot-trusted-app-ensure'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
@@ -198,6 +199,9 @@ export class BotController {
       return bot
     })
   }
+
+  /** Trusted local app idempotent ensure and preset receipt reads, serialized on this controller. */
+  readonly trustedApp = botTrustedAppOps(() => this.deps, this.serialize.bind(this))
 
   readonly offers = botOfferCreation({
     queue: (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),

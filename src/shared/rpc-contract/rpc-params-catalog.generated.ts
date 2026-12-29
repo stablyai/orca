@@ -349,6 +349,14 @@ import {
   BotToolsList,
   BotToolsSetHostMcpServers
 } from './bots-tools-params'
+import {
+  BotTrustedAppEnsureBotParams,
+  BotTrustedAppInspectBindingParams,
+  BotTrustedAppListBindingsParams,
+  BotTrustedAppRegisterParams,
+  BotTrustedAppRevokeParams,
+  BotTrustedAppRotateTokenParams
+} from './bots-trusted-app-params'
 import { BotWorkForget, BotWorkList } from './bots-work-params'
 import {
   AudioMuted,
@@ -1748,6 +1756,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.tools.signIn.wait': BotToolSignInWait,
   'bots.tools.signInStatus': BotToolTarget,
   'bots.tools.update': BotToolUpdate,
+  'bots.trustedApps.ensureBot': BotTrustedAppEnsureBotParams,
+  'bots.trustedApps.inspectBinding': BotTrustedAppInspectBindingParams,
+  'bots.trustedApps.list': null,
+  'bots.trustedApps.listBindings': BotTrustedAppListBindingsParams,
+  'bots.trustedApps.register': BotTrustedAppRegisterParams,
+  'bots.trustedApps.revoke': BotTrustedAppRevokeParams,
+  'bots.trustedApps.rotateToken': BotTrustedAppRotateTokenParams,
   'bots.upNext.seen': BotUpNextSeen,
   'bots.upNext.unseen': null,
   'bots.update': BotUpdate,

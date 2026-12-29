@@ -13,6 +13,7 @@ import type { BotChatTreeWorkerCache } from '../../bots/chat-tree/bot-chat-tree-
 import type { PairedBotRosterCache } from '../../bots/hosts/paired-bot-rosters'
 import type { runtimeBotItems } from '../../bots/items/runtime-bot-items'
 import type { BotLookAroundStore } from '../../bots/look-around/bot-look-around-store'
+import type { TrustedBotAppStore } from '../../bots/bot-trusted-app-store'
 import type { BotWorkRecord } from '../../bots/work/bot-work-record'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { IMessageHost } from '../../imessage/imessage-host'
@@ -43,6 +44,8 @@ export type RuntimeBots = {
   readonly botSessions: BotSessionHooks
   /** Each bot's looks and Up next, on this host. */
   readonly lookAround: BotLookAroundStore
+  /** Per-profile trusted local apps authorized to ensure per-project bots unattended. */
+  readonly trustedApps: TrustedBotAppStore
   /** The paired servers' rosters as last read, for an `@` pick and a send that misses here. */
   readonly pairedBotRosters: PairedBotRosterCache
   /** Which worker each bot conversation's code work went to. */

@@ -22,6 +22,7 @@ import {
   lookAroundFileIo,
   lookAroundStoreFile
 } from '../../bots/look-around/bot-look-around-store'
+import { TrustedBotAppStore, trustedBotAppsFile } from '../../bots/bot-trusted-app-store'
 import { watchBotSettingsChangeSources } from '../../bots/settings/bot-settings-change-sources'
 import type { BotShareDownloadPolicy } from '../../bots/sharing/bot-share-receive'
 import type { BotShareService } from '../../bots/sharing/bot-share-service'
@@ -79,6 +80,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   readonly records: BotController
   readonly unsettledBotSessions = new UnsettledBotSessions()
   readonly lookAround: BotLookAroundStore
+  readonly trustedApps: TrustedBotAppStore
   readonly pairedBotRosters: RuntimeBots['pairedBotRosters']
   readonly botWork: RuntimeBots['botWork']
   readonly botItems: RuntimeBots['botItems']
@@ -132,6 +134,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
         this.notifyBotsChanged({ kinds: ['lookAround', 'chats'] })
       }
     )
+    this.trustedApps = new TrustedBotAppStore(() => trustedBotAppsFile(getProfileUserDataPath()))
     this.pairedBotRosters = pairedBotRosterCache(orchestration)
     this.work = new BotWorkStores(deps, this.records, botSessions, this.notifyBotsChanged)
     this.botWork = this.work.botWork
