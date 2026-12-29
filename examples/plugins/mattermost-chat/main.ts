@@ -65,7 +65,7 @@ export default function activate(orca: OrcaWorkerApi) {
           })
           return result.kind === 'done' && !isWhole ? { kind: 'never', why: 'too-long' } : result
         },
-        history: (from, limit, signal) =>
+        history: ({ limit, ...from }, signal) =>
           answer(chat, async () => ({ messages: await reader.before(from, limit, signal) })),
         busy: (at, on, signal) =>
           answer(chat, () =>
