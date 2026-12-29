@@ -563,6 +563,33 @@ it('publishes folders after a failed group refresh without borrowing the cached 
   })
 })
 
+it('does not restore a deleted folder when its older list finishes waiting for groups', async () => {
+  const host = 'runtime:env-remote'
+  const removed = { ...local, executionHostId: host } as const
+  useAppStore.setState({ folderWorkspaces: [local, removed] })
+  const groups = deferred<{ groups: ProjectGroup[] }>()
+  callRuntimeRpcMock.mockImplementation((_target, method) => {
+    if (method === 'projectGroup.list') {
+      return groups.promise
+    }
+    if (method === 'folderWorkspace.delete') {
+      return { deleted: true }
+    }
+    return { folderWorkspaces: [removed, makeFolderWorkspace({ id: 'other' })] }
+  })
+  const { fetchFolderWorkspaces, deleteFolderWorkspace } = useAppStore.getState()
+  const refresh = fetchFolderWorkspaces({ ...SERVER, withGroups: true })
+  await flushMicrotasks()
+  expect(await deleteFolderWorkspace('same', { executionHostId: host })).toBe(true)
+  expect(useAppStore.getState().folderWorkspaces).toEqual([local])
+  groups.resolve({ groups: [makeGroup()] })
+  await refresh
+  expect(useAppStore.getState().folderWorkspaces).toMatchObject([
+    local,
+    { id: 'other', executionHostId: host }
+  ])
+})
+
 it.each([local, ssh])(
   'keeps a new $executionHostId folder through an older list only',
   async (created) => {

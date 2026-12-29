@@ -132,8 +132,8 @@ function mergeFetchedFolderWorkspacesForHost({
   removedFolderWorkspaces: readonly FolderWorkspace[]
 } {
   const resolveHostId = createFolderWorkspaceHostResolver(projectGroups)
-  // An older list cannot prove a folder created during the list or group read was deleted.
-  const original =
+  // Match surviving instances so an older list cannot undo a concurrent creation or deletion.
+  const missing =
     atStart === previous
       ? undefined
       : new Map(
@@ -151,6 +151,10 @@ function mergeFetchedFolderWorkspacesForHost({
   for (const workspace of previous) {
     const existingHostId = resolveHostId(workspace)
     const identity = getFolderWorkspaceHostIdentity(workspace, resolveHostId)
+    const createdDuringRead = missing && missing.get(identity) !== workspace.createdAt
+    if (!createdDuringRead) {
+      missing?.delete(identity)
+    }
     const index = fetchedIndices.get(identity)
     if (
       index !== undefined &&
@@ -164,19 +168,20 @@ function mergeFetchedFolderWorkspacesForHost({
         'workspaceStatus'
       ])
     }
-    if (
-      !catalogOwnsHost(hostId, existingHostId) ||
-      index !== undefined ||
-      (original && original.get(identity) !== workspace.createdAt)
-    ) {
+    if (!catalogOwnsHost(hostId, existingHostId) || index !== undefined || createdDuringRead) {
       preserved.push(workspace)
     } else {
       removedFolderWorkspaces.push(workspace)
     }
   }
+  const rows = merged ?? fetched
   const incoming = preserveLocalSharedUnread(
     hostId,
-    merged ?? fetched,
+    missing?.size
+      ? rows.filter(
+          (row) => missing.get(getFolderWorkspaceHostIdentity(row, resolveHostId)) !== row.createdAt
+        )
+      : rows,
     preserved,
     (w) => resolveHostId(w) === hostId
   )
