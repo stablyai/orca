@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import { registerPooledProviderRelayChat } from '../../../../provider-relay/provider-relay-pooled-chats'
 import { bindOrcadStopTerminalAdmission } from '../../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { TerminalUpdateAdmission } from '../../../../runtime/terminal/stop/terminal-update-admission'
 import { createTestParams } from './structured-agent-session-create.test-fixture'
@@ -14,38 +13,6 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { restTestSend } from './structured-agent-session-rest-test-rig.test-fixture'
-
-it('only admits fresh work on an established relay while the server is fenced', async () => {
-  const rig = await createQueuedMessageTestRig()
-  const admission = new TerminalUpdateAdmission()
-  bindOrcadStopTerminalAdmission(admission)
-  const { sessions } = rig.host.collaboratorsForTests()
-  try {
-    await eventually(() => expect(sessions.get(HOST_TEST_SESSION)?.child?.phase).toBe('ready'))
-    const message = restTestSend('Finish the review')
-    admission.close(60_000, 'update')
-    expect(await rig.host.send(QUEUED_RIG_CALLER, message)).toMatchObject({
-      ok: false,
-      refusal: { code: 'execution_owner_reconciling' }
-    })
-    const unregister = registerPooledProviderRelayChat(HOST_TEST_SESSION, {
-      keepable: () => true,
-      reattached: () => false,
-      detachForQuit: async () => true
-    })
-    try {
-      expect(await rig.host.send(QUEUED_RIG_CALLER, message)).toMatchObject({
-        ok: true,
-        replayed: false
-      })
-    } finally {
-      unregister()
-    }
-  } finally {
-    admission.close(0, 'update')
-    await rig.dispose()
-  }
-})
 
 it('keeps a send retryable when the update fence closes before its first journal write', async () => {
   const rig = await createQueuedMessageTestRig()

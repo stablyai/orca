@@ -30,6 +30,7 @@ export function useGitLabDetailsEditing(
     bodyDraft,
     claimDetailsOwner,
     details,
+    editingDetails,
     labelDraft,
     labelOptions,
     labelOptionsLoading,
@@ -58,7 +59,7 @@ export function useGitLabDetailsEditing(
     setLabelOptionsLoading(true)
     const ownsResult = claimDetailsOwner()
     try {
-      // Opened by the user's Edit click, so it may start the repo's stopped WSL distro (E9).
+      // Opened by the user's Edit click, so it may start the repo's stopped WSL distro.
       const labels = await gitLabApiFor(repoSelector).listLabels({
         ...repoSelector,
         wakeWslDistro: true
@@ -67,9 +68,7 @@ export function useGitLabDetailsEditing(
         setLabelOptions(normalizeGitLabLabels(labels))
       }
     } catch {
-      if (ownsResult()) {
-        setLabelOptions([])
-      }
+      // Options stay unset so the next click asks again.
     } finally {
       if (mountedRef.current) {
         setLabelOptionsLoading(false)
@@ -163,6 +162,7 @@ export function useGitLabDetailsEditing(
       const res = await gitLabApiFor(repoSelector).updateMR({
         ...repoSelector,
         iid: item.number,
+        projectRef: item.projectRef,
         updates
       })
       if (res.ok) {
@@ -229,10 +229,23 @@ export function useGitLabDetailsEditing(
     titleDraft
   ])
 
+  const hasUnsavedChanges = (): boolean => {
+    const editStart = editStartRef.current
+    return (
+      editingDetails &&
+      editStart !== null &&
+      (titleDraft.trim() !== editStart.title ||
+        bodyDraft !== editStart.body ||
+        formatGitLabLabelDraft(parseGitLabLabelDraft(labelDraft)) !==
+          formatGitLabLabelDraft(editStart.labels))
+    )
+  }
+
   return {
     handleCancelDetailsEdit,
     handleSaveDetails,
     handleStartDetailsEdit,
+    hasUnsavedChanges,
     loadGitLabLabelOptions
   }
 }

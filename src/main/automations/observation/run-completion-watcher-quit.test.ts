@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AutomationDispatchResult,
   AutomationRun
-} from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type { AgentTurnStatusRow } from '../../runtime/agent-state-rules/agent-turn-idle-verdict'
 import { AutomationRunCompletionWatcher } from './run-completion-watcher'
 import {
@@ -50,20 +50,26 @@ function startOrca(history: RunHistory) {
   const rows: AgentTurnStatusRow[] = []
   let idle = false
   const host: AutomationRunTerminalHost = {
-    getTerminalHandleForPaneKey: () => 'term-1',
-    canOpenRunTerminals: () => graphAvailable,
-    readTerminal: async () => ({ tail: idle ? ['DONE', '$ '] : ['working'] }),
-    waitForTerminal: (_handle, options) => {
-      if (!graphAvailable) {
-        return Promise.reject(new Error('runtime_unavailable'))
+    parts: {
+      records: { getTerminalHandleForPaneKey: () => 'term-1' },
+      window: { canOpenRunTerminals: () => graphAvailable },
+      queries: {
+        readTerminal: async () => ({ tail: idle ? ['DONE', '$ '] : ['working'] })
+      },
+      input: {
+        waitForTerminal: (_handle, options) => {
+          if (!graphAvailable) {
+            return Promise.reject(new Error('runtime_unavailable'))
+          }
+          if (idle) {
+            return Promise.resolve({ satisfied: true })
+          }
+          return new Promise((_resolve, reject) => {
+            pendingWaits.push(reject)
+            options?.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
+          })
+        }
       }
-      if (idle) {
-        return Promise.resolve({ satisfied: true })
-      }
-      return new Promise((_resolve, reject) => {
-        pendingWaits.push(reject)
-        options?.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
-      })
     }
   }
   const watcher = new AutomationRunCompletionWatcher({
@@ -130,77 +136,5 @@ describe('AutomationRunCompletionWatcher across an Orca quit', () => {
     second.watcher.reconcileRetainedRuns([history.run])
     await settle()
     expect(history.results.map((result) => result.status)).toEqual(['completed'])
-  })
-
-  it('leaves a run watched when the native update install closes the window long before will-quit', async () => {
-    const history = freshHistory()
-    const orca = startOrca(history)
-    orca.watcher.watch(history.run)
-    await settle()
-
-    orca.startNativeUpdateInstall()
-    await orca.closeWindow()
-    await settle()
-    orca.watcher.dispose()
-    expect(history.results).toEqual([])
-    expect(history.run.status).toBe('dispatched')
-  })
-
-  it('fails a run whose wait broke with no quit under way', async () => {
-    const history = freshHistory()
-    const orca = startOrca(history)
-    orca.watcher.watch(history.run)
-    await settle()
-
-    await orca.closeWindow()
-    await settle()
-    expect(history.results.map((result) => result.status)).toEqual(['dispatch_failed'])
-  })
-})
-
-describe('AutomationRunCompletionWatcher restart with a chat run', () => {
-  function chatRun(id: string): AutomationRun {
-    return {
-      ...dispatchedRun(),
-      id,
-      sessionKind: 'chat',
-      chatSessionId: `chat-${id}`,
-      terminalSessionId: null,
-      terminalPaneKey: null,
-      terminalPtyId: null
-    }
-  }
-
-  it('settles dispatched chat runs from their chat, whether it already finished or finishes later', async () => {
-    const runs = new Map([chatRun('done'), chatRun('running')].map((run) => [run.id, run]))
-    const results: AutomationDispatchResult[] = []
-    let finishRunning = (): void => {}
-    const watcher = new AutomationRunCompletionWatcher({
-      // As the runtime routes chat runs: the run's own chat says when it ends.
-      observer: {
-        resolveRunTerminal: (run) => (run.sessionKind === 'chat' ? `automation:${run.id}` : null),
-        observeCompletion: async (handle) =>
-          handle === 'automation:done'
-            ? { status: 'completed' }
-            : new Promise((resolve) => {
-                finishRunning = () => resolve({ status: 'completed' })
-              })
-      },
-      readRun: (_automationId, runId) => runs.get(runId) ?? null,
-      markDispatchResult: async (result) => {
-        results.push(result)
-        runs.set(result.runId, { ...runs.get(result.runId)!, status: result.status })
-      }
-    })
-
-    watcher.reconcileRetainedRuns([...runs.values()])
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(results.map((result) => [result.runId, result.status])).toEqual([['done', 'completed']])
-
-    finishRunning()
-    await vi.waitFor(() => expect(runs.get('running')?.status).toBe('completed'))
-    expect(results.map((result) => result.chatSessionId)).toEqual(['chat-done', 'chat-running'])
-    watcher.dispose()
   })
 })

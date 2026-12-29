@@ -1,4 +1,3 @@
-import { getBrowserHostLeaseRegistry } from '../runtime/browser-host/leases/browser-host-lease-registry-instance'
 import { getBrowserHostRequestRegistry } from '../runtime/browser-host/leases/browser-host-request-registry'
 import { canPlacePairedPage } from '../runtime/browser/client-pages/browser-client-page-opening'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -22,11 +21,11 @@ export function registerGoogleCardRenderer(): () => void {
  *  both draws the card and could open Google's sign-in page for this host. */
 export function noWindowAnswersGoogleCards(runtime: OrcaRuntimeService): boolean {
   return (
-    runtime.servesWithoutWindow() &&
+    runtime.parts.host.servesWithoutWindow() &&
     !(
       cardRenderers > 0 &&
       canPlacePairedPage({
-        getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(runtime),
+        getBrowserHostLeaseRegistry: () => runtime.parts.browser.hostLeases,
         getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(runtime)
       })
     )

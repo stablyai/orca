@@ -38,29 +38,28 @@ export async function stopListedDedicatedProviderRelay(chatKey: string): Promise
   } catch {
     closeFailed = true
   }
-  if (!closeFailed) {
-    // Require explicit affirmative tree-close proof; older daemons returning `{}` fail closed.
-    if (
-      typeof closeResult !== 'object' ||
+  // Require explicit affirmative tree-close proof; older daemons returning `{}` fail closed.
+  if (
+    !closeFailed &&
+    (typeof closeResult !== 'object' ||
       closeResult === null ||
       !('closed' in closeResult) ||
-      closeResult.closed !== true
-    ) {
-      return false
-    }
+      closeResult.closed !== true)
+  ) {
+    return false
   }
   const remaining = await relay.channel.list(undefined, [relay.info.relayId]).catch(() => null)
   if (!remaining) {
     if (!closeFailed) {
       return false
     }
-    // Stale snapshot against a restarted/unreachable daemon: drop stale row and re-ask the run gate.
-    forgetKeptProviderRelay(chatKey, relay)
+    // Restarted or unreachable daemon: the row stays until the gate proves the end, so a retry finds it.
     const verdict = await providerRelayRunGate(chatKey, 'gone', { requireTreeCloseProof: true })
     if (verdict !== 'gone') {
       return false
     }
     forgetKeptSharedToolChat(chatKey)
+    forgetKeptProviderRelay(chatKey, relay)
     forgetProviderRelayRunVerdict(chatKey)
     return true
   }

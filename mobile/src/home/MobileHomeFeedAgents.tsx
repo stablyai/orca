@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react-native'
-import { memo, type ReactNode } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { agentRowWorkspaceKey } from '../agents/agent-list-model'
 import { rowWorks, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
@@ -14,20 +15,35 @@ import { MobileHomeFeedAskRow } from './MobileHomeFeedAskRow'
 import { feedAskRows, feedAskText, type FeedAskRow } from './feed-ask-rows'
 import type { HomeBotRow } from './bots/home-bot-row-views'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import { FEED_ASKS_SHOWN, type FeedAsk } from './use-feed-asks'
+import { type ListOrderHold, useHeldListOrder } from './tabs/use-list-order-hold'
 import { useOpenFeedAsk } from './use-open-feed-ask'
 
 // Enough to see what's running without pushing Computers off the first screen; Sessions has the rest.
 export const FEED_WORKING_SHOWN = 3
 const noToggle = () => {}
+const agentRowKey = (row: AgentListRow) => row.key
+const feedAskRowKey = (line: FeedAskRow) => line.key
+
+// A new row must appear at its live rank even if the preceding row is below the cutoff.
+function mergeFeedOrder(previous: string[], live: readonly string[]): string[] {
+  const current = new Set(live)
+  const known = new Set(previous)
+  if (known.size !== previous.length || current.size !== live.length) {
+    return [...live]
+  }
+  const kept = previous.filter((key) => current.has(key))
+  let index = 0
+  return live.map((key) => (known.has(key) ? kept[index++]! : key))
+}
 
 /**
  * Feed's agents: one row per thing waiting on you, each saying what (a chat's ask, an item's question,
  * someone asking to use a bot), then what's working and where. With nothing waiting, Working leads;
- * with nothing at all, one muted line says so.
+ * with nothing at all, one muted line says so, once a computer has answered.
  */
 export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   rows: readonly AgentListRow[]
@@ -44,6 +60,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   handlers: AgentListRowHandlers
   /** Chats are still being read: only the placeholder shows until they land. */
   pending: boolean
+  /** A computer in reach has listed its agents. Without one, an empty Feed can't say nothing waits. */
+  known: boolean
   placeholder: ReactNode
   /** No section sits above it. */
   first: boolean
@@ -53,14 +71,23 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   onSeeAllAsks: () => void
   /** Home's bots, to group each bot's asks on one line. */
   bots: readonly HomeBotRow[]
+  holdOrder: ListOrderHold
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const { asks } = props
-  const working = props.rows.filter((row) => rowWorks(row, props.now))
+  const { asks, holdOrder } = props
+  const working = useMemo(
+    () => props.rows.filter((row) => rowWorks(row, props.now)),
+    [props.rows, props.now]
+  )
+  const heldWorking = useHeldListOrder(working, agentRowKey, holdOrder, { merge: mergeFeedOrder })
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   // Named only when what's working really spans computers.
-  const nameDesktop = new Set(working.map((agent) => agent.hostId)).size > 1
+  const nameDesktop = new Set(heldWorking.map((agent) => agent.hostId)).size > 1
+  const shownWorking = heldWorking.slice(0, FEED_WORKING_SHOWN)
+  const shownWorkspaces = shownWorking.map(agentRowWorkspaceKey)
+  const sharesWorkspace = (key: string) =>
+    shownWorkspaces.indexOf(key) !== shownWorkspaces.lastIndexOf(key)
   const row = (agent: AgentListRow) => (
     <MobileAgentListRow
       key={agent.key}
@@ -73,7 +100,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
       staleStateEmpty
       visibilityKey={agent.key}
       simple
-      feedPlace
+      feedLead={sharesWorkspace(agentRowWorkspaceKey(agent)) ? 'chat' : 'workspace'}
     />
   )
   const { openAsk, openBotLine } = useOpenFeedAsk(props.handlers.onOpen)
@@ -115,17 +142,20 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
         age={age}
         agent={botChat}
         handlers={props.handlers}
-        // Several asks: the bot's Items list, where all of them are; one: straight to it.
-        onPress={() => openBotLine(line)}
+        onPress={() => (line.first.kind === 'item' ? openAsk(line.first) : openBotLine(line))}
       />
     )
   }
-  const lines = feedAskRows(asks, props.bots, props.unfetchedItemsByBot)
-  const shownLines = lines.slice(0, FEED_ASKS_SHOWN)
+  const lines = useMemo(
+    () => feedAskRows(asks, props.bots, props.unfetchedItemsByBot),
+    [asks, props.bots, props.unfetchedItemsByBot]
+  )
+  const heldLines = useHeldListOrder(lines, feedAskRowKey, holdOrder, { merge: mergeFeedOrder })
+  const shownLines = heldLines.slice(0, FEED_ASKS_SHOWN)
   const totalAsks = asks.length + (props.unfetchedAsks ?? 0)
-  const moreAsks = lines.length - shownLines.length + (props.unfetchedBots ?? 0)
+  const moreAsks = heldLines.length - shownLines.length + (props.unfetchedBots ?? 0)
   const showNeedsYou = shownLines.length > 0 || (totalAsks > 0 && !props.asksLoading)
-  const moreWorking = working.length - FEED_WORKING_SHOWN
+  const moreWorking = heldWorking.length - FEED_WORKING_SHOWN
   if (props.pending) {
     return <>{props.placeholder}</>
   }
@@ -155,7 +185,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             />
           ) : null}
         </>
-      ) : working.length === 0 && !props.asksLoading ? (
+      ) : props.known && working.length === 0 && !props.asksLoading ? (
         <Text style={styles.calm}>{t('home.feed.nothingNeedsYou', 'Nothing needs you')}</Text>
       ) : null}
       {working.length > 0 ? (
@@ -165,10 +195,10 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             title={t('agents.sections.working', 'Working')}
             first={props.first && !showNeedsYou}
           />
-          {working.slice(0, FEED_WORKING_SHOWN).map((agent) => row(agent))}
+          {shownWorking.map((agent) => row(agent))}
           {moreWorking > 0 ? (
             <MoreRow
-              label={t('home.feed.moreInSessions', '{{count}} more in Sessions', {
+              label={t('home.feed.moreInSessions', '{{count}} more in Threads', {
                 count: moreWorking
               })}
               onPress={props.onSeeAll}

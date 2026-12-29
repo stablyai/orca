@@ -57,7 +57,7 @@ const OPENCODE_CONFIG_DIR_RESTORE = `[[ -n "\${ORCA_OPENCODE_CONFIG_DIR:-}" ]] &
 const MIMOCODE_CONFIG_DIR_RESTORE = `[[ -n "\${ORCA_MIMOCODE_CONFIG_DIR:-}" ]] && export MIMOCODE_CONFIG_DIR="\${ORCA_MIMOCODE_CONFIG_DIR}"`
 const REMOTE_CLI_BIN_DIR_RESTORE = `[[ -n "\${ORCA_REMOTE_CLI_BIN_DIR:-}" ]] && case ":$PATH:" in *:"\${ORCA_REMOTE_CLI_BIN_DIR}":*) ;; *) export PATH="\${ORCA_REMOTE_CLI_BIN_DIR}:$PATH" ;; esac`
 const CODEX_HOME_RESTORE = `# Restore the runtime CODEX_HOME after user rc files.
-[[ -n "\${ORCA_CODEX_HOME:-}" ]] && export CODEX_HOME="\${ORCA_CODEX_HOME}"`
+[[ -n "\${ORCA_CODEX_HOME:-}" ]] && ! __orca_has_feature user-codex-home && export CODEX_HOME="\${ORCA_CODEX_HOME}"`
 
 const ZSH_OSC133_FUNCTION_BLOCK = `__orca_osc133_precmd() {
   local exit_code=$?
@@ -102,9 +102,14 @@ function featureGuard(name: string, body: (string | null)[]): string | null {
   return `  if __orca_has_feature ${name}; then\n${indentBlock(joinBlocks(blocks).replace(/\n$/, ''), '    ')}\n  fi`
 }
 
+/** Assigning a variable the user made readonly aborts the whole hook, before the ready mark.
+ * `|| :` keeps a failed step from firing the user's ZERR trap. */
+function onItsOwn(block: string | null): string | null {
+  return block && `{\n${indentBlock(block, '  ')}\n} always { TRY_BLOCK_ERROR=0 } || :`
+}
+
 function getOverlayRestoreBlocks(spec: ZshStartupHookSpec): (string | null)[] {
-  return [
-    spec.overlayRestoreComment,
+  const restores = [
     spec.restores.agentTeamsPath ? AGENT_TEAMS_PATH_RESTORE_BLOCK : null,
     OPENCODE_CONFIG_DIR_RESTORE,
     MANAGED_DATA_ACCOUNT_POSIX_RESTORE,
@@ -113,6 +118,7 @@ function getOverlayRestoreBlocks(spec: ZshStartupHookSpec): (string | null)[] {
     getPosixOmpShellWrapper(),
     spec.restores.codexHome ? CODEX_HOME_RESTORE : null
   ]
+  return [spec.overlayRestoreComment, ...restores.map(onItsOwn)]
 }
 
 function buildDeferredInit(spec: ZshStartupHookSpec): string {
@@ -159,9 +165,28 @@ ${joinBlocks([
     /\n$/,
     ''
   ),
-  `  if [[ -n "\${_orca_histfile:-}" ]]; then
-    HISTFILE="$_orca_histfile"
-  fi`,
+  onItsOwn(`  if [[ -n "\${_orca_histfile:-}" && "\${HISTFILE:-}" != "$_orca_histfile" ]]; then
+    # Before this hook, zsh loaded the file that the startup files named (macOS /etc/zshrc).
+    # fc -p assigns both sizes: an unset one would become 0, and restoring a readonly HISTSIZE would abort this hook.
+    if (( $+HISTSIZE && $+SAVEHIST )) && [[ -o share_history && -r "$_orca_histfile" && "\${(t)HISTSIZE}" != *readonly* ]]; then
+      # Only fc -p records where share_history's next import starts, or it would list this file again.
+      local _orca_startup_histfile="\${HISTFILE:-}" _orca_histsize="$HISTSIZE"
+      HISTFILE=""
+      builtin fc -p "$_orca_histfile" 1 "$SAVEHIST"
+      # A list holds at least one entry: fc -p leaves this file's last, older than the rest and evicted below.
+      local _orca_first_event="\${(k)history}"
+      HISTSIZE="$_orca_histsize"
+      [[ ! -r "$_orca_startup_histfile" ]] || builtin fc -R "$_orca_startup_histfile"
+      builtin fc -R
+      if (( \${+history[\${_orca_first_event:-0}]} )); then
+        HISTSIZE=$(( \${#history} - 1 ))
+        HISTSIZE="$_orca_histsize"
+      fi
+    else
+      HISTFILE="$_orca_histfile"
+      [[ ! -r "$HISTFILE" ]] || builtin fc -R
+    fi
+  fi`),
   ZSH_MACOS_HOME_END_BLOCK,
   lineInitRegistration,
   ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION

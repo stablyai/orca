@@ -48,8 +48,8 @@ import {
   transitionHiddenRendererPtyDeliveryState,
   transitionSpawnHiddenRendererPtyDeliveryState
 } from './hidden-transition'
-import { requestSerializedBuffer } from '../ipc/serialize-buffer'
-import { createPtyWriteInput } from '../ipc/write-input'
+import { requestSerializedBuffer } from './serialize-requests'
+import { createPtyWriteInput } from './write-input'
 import { shutdownProviderAndDetectExit } from '../provider/shutdown-detect'
 import {
   handleWindowSlotDestroyed,
@@ -131,9 +131,6 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     movePtyToWindow: (ptyId, targetWindow, options) =>
       session.movePtyToWindow(ptyId, targetWindow, options),
     clearHolder: (ptyId) => session.ptyWindowHolders.clearHolder(ptyId),
-    setDefaultWindow: (window) => {
-      session.setDefaultWindow(window)
-    },
     dispose: () => session.ptyWindowHolders.dispose()
   })
 
@@ -142,7 +139,7 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     session.pendingDataDropWarnedPtys.delete(id)
   })
   if (session.runtime) {
-    session.runtime.onRemoteTerminalViewPresenceChanged = (id) =>
+    session.runtime.parts.views.onRemoteTerminalViewPresenceChanged = (id) =>
       session.syncPtyBackgroundedDelivery(id, 'remote-view')
   }
 

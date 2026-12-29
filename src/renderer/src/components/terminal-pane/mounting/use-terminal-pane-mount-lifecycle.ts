@@ -183,9 +183,7 @@ function mountTerminalPane(
     terminalHomePath: preparation.terminalHomePath,
     wslDistro: preparation.wslDistro,
     linkDeps: preparation.linkDeps,
-    fileOpenLinkHint: preparation.fileOpenLinkHint,
     getPaneLinkCwd: preparation.getPaneLinkCwd,
-    getUrlOpenLinkHint: preparation.getUrlOpenLinkHint,
     getHttpLinkSourceOwnerForPane: preparation.getHttpLinkSourceOwnerForPane,
     getHttpLinkActionDestinations: preparation.getHttpLinkActionDestinations,
     getLinkActionContext: preparation.getLinkActionContext,
@@ -197,7 +195,7 @@ function mountTerminalPane(
     applyAppearance: preparation.applyAppearance,
     requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
     onShowSessionRestoredBanner: deps.onShowSessionRestoredBanner,
-    releaseWebviewDragPassthrough: releaseWebviewDragPassthrough,
+    releaseWebviewDragPassthrough,
     shouldPersistLayout: () => shouldPersistLayout && !deps.suppressLayoutPersistRef?.current,
     osc7UncHost: preparation.osc7UncHost
   }

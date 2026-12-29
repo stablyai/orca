@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { botHostTarget } from '@/lib/bot-hosts'
@@ -6,14 +8,15 @@ import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isBotsEnabled } from '../../../../../shared/bots-switch'
+import type { BotsGlobalSettings } from '#shared/bots-global-settings'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
-type SettingsAnswer = { settings: Partial<GlobalSettings>; botsBlockedByTeam?: boolean }
+type SettingsAnswer = RpcResultByMethod['settings.get']
 
 /**
  * A bot host's own "Enable bots", which every device and phone paired to it follows; null until
- * read, and `unreadable` once the host failed to answer. Turning it changes that host's setting.
+ * read, and `unreadable` once the host failed to answer. `change` writes that host's bot settings.
  */
 export function useServerBotsEnabled(
   hostId: ExecutionHostId,
@@ -22,7 +25,9 @@ export function useServerBotsEnabled(
   enabled: boolean | null
   unreadable: boolean
   blocked: boolean
-  set: (enabled: boolean) => Promise<void>
+  /** That host's settings as last read; null until then. */
+  settings: HostSettingsReply | null
+  change: (updates: BotsGlobalSettings) => Promise<void>
 } {
   const t = useTranslate()
   // A null answer means the host failed to answer before any read succeeded.
@@ -30,23 +35,26 @@ export function useServerBotsEnabled(
     hostId: ExecutionHostId
     answer: SettingsAnswer | null
   } | null>(null)
+  // Only the newest read counts. A save's answer counts unless a newer one is shown, as the read
+  // after it may fail.
+  const latestRequest = useRef(0)
+  const shownRequest = useRef(0)
   const answer = read?.hostId === hostId ? read.answer : null
   const unreadable = read?.hostId === hostId && read.answer === null
   const blocked = answer?.botsBlockedByTeam === true
   useEffect(() => {
     let current = true
-    let requestId = 0
     const refresh = (): void => {
-      const id = requestId + 1
-      requestId = id
-      void callRuntimeRpc<SettingsAnswer>(botHostTarget(hostId), 'settings.get').then(
+      const id = ++latestRequest.current
+      void callRuntimeRpc(botHostTarget(hostId), 'settings.get').then(
         (latest) => {
-          if (current && id === requestId) {
+          if (current && id === latestRequest.current) {
+            shownRequest.current = id
             setRead({ hostId, answer: latest })
           }
         },
         () => {
-          if (current && id === requestId) {
+          if (current && id === latestRequest.current) {
             setRead((prev) =>
               prev?.hostId === hostId && prev.answer ? prev : { hostId, answer: null }
             )
@@ -65,24 +73,25 @@ export function useServerBotsEnabled(
     enabled: answer ? !blocked && isBotsEnabled(answer.settings) : null,
     unreadable,
     blocked,
-    set: async (enabled) => {
+    settings: answer?.settings ?? null,
+    change: async (updates) => {
       if (blocked) {
         return
       }
+      const id = ++latestRequest.current
       try {
-        const updated = await callRuntimeRpc<SettingsAnswer>(
-          botHostTarget(hostId),
-          'settings.update',
-          { botsEnabled: enabled }
-        )
-        setRead({ hostId, answer: updated })
+        const updated = await callRuntimeRpc(botHostTarget(hostId), 'settings.update', updates)
+        if (id > shownRequest.current) {
+          shownRequest.current = id
+          setRead({ hostId, answer: updated })
+        }
         await refreshBotHost(hostId)
       } catch (error) {
         toast.error(
           t('settings.bots.serverEnableFailed', 'Couldn’t change bots on {{host}}.', {
             host: hostName
           }),
-          { description: error instanceof Error ? error.message : String(error) }
+          { description: errorMessage(error) }
         )
       }
     }

@@ -1,28 +1,41 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createNonSecureContextUuid } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   closeMobileNativeChatEditInputs,
+  mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs,
-  useMobileNativeChatDraftInputs
+  useMobileNativeChatDraftInputs,
+  type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
 import {
   beginMobileNativeChatOfflineEdit,
   finishMobileNativeChatOfflineEdit,
+  removeMobileNativeChatOfflineSends,
   type MobileNativeChatOfflineSend
 } from './mobile-native-chat-offline-sends'
 import type { MobileQueuedMessageInlineEditor } from '../../input/queued-messages/mobile-queued-message-edit-draft'
 
-type Edit = { scope: string; key: string; messageId: string; text: string; origin: string | null }
+type Edit = {
+  scope: string
+  // Follows the message when its chat moves to another tab.
+  destination: MobileNativeChatDraftDestination
+  key: string
+  messageId: string
+  text: string
+  origin: string | null
+}
 
 const leadingToken = (text: string): string => text.split(/\s/, 1)[0]
 
 type EditInputs = ReturnType<typeof readMobileNativeChatDraftInputs>
 
-const canSave = (text: string, draft: EditInputs): boolean =>
-  (draft.pending ?? 0) === 0 &&
-  draft.files.every(({ path }) => path !== null) &&
-  Boolean(text.trim() || draft.images.length || draft.files.length)
+const canSave = (draft: EditInputs): boolean =>
+  (draft.pending ?? 0) === 0 && draft.files.every(({ path }) => path !== null)
+
+const isEmpty = (text: string, draft: EditInputs): boolean =>
+  !text.trim() && draft.images.length + draft.files.length === 0
 
 /** The card's new body, or undefined while it can't be saved yet. `leaving` keeps what is
  *  finished (an upload still going is dropped) so the edit, not the original, is what sends. */
@@ -34,7 +47,7 @@ function editBody(
   const kept = leaving
     ? { ...draft, pending: 0, files: draft.files.filter(({ path }) => path !== null) }
     : draft
-  if (!canSave(edit.text, kept)) {
+  if (!canSave(kept) || isEmpty(edit.text, kept)) {
     return undefined
   }
   const { images, files, skills } = kept
@@ -44,9 +57,10 @@ function editBody(
 
 function closeOfflineEdit(
   edit: Edit,
+  outcome: 'cancel' | 'leave' | 'save',
   body?: Parameters<typeof finishMobileNativeChatOfflineEdit>[2]
 ): boolean {
-  const saved = finishMobileNativeChatOfflineEdit(edit.scope, edit.key, body)
+  const saved = finishMobileNativeChatOfflineEdit(edit.destination.scope, edit.key, body, outcome)
   closeMobileNativeChatEditInputs(edit.key)
   return saved
 }
@@ -71,16 +85,18 @@ export function useMobileOfflineQueuedEdit(
       liveScope.current = null
       const current = active.current
       active.current = null
-      // Leaving keeps the edit, so the unedited original can't send in its place; an emptied one keeps the original.
+      // Leaving keeps a non-empty edit; an emptied one pauses the original.
       if (current) {
-        closeOfflineEdit(current, editBody(current, true))
+        closeOfflineEdit(current, 'leave', editBody(current, true))
       }
     }
   }, [scope])
   useEffect(() => {
     if (edit && !queued && active.current?.key === edit.key) {
-      closeOfflineEdit(active.current)
+      const current = active.current
       active.current = null
+      // Message left this tab (gone or reopened elsewhere); keep or pause on leave.
+      closeOfflineEdit(current, 'leave', editBody(current, true))
     }
   }, [edit, queued])
 
@@ -93,7 +109,14 @@ export function useMobileOfflineQueuedEdit(
     if (!send) {
       return false
     }
-    const next = { scope, key, messageId: id, text: send.text, origin: send.skillOrigin }
+    const next = {
+      scope,
+      destination: mobileNativeChatDraftDestination(scope),
+      key,
+      messageId: id,
+      text: send.text,
+      origin: send.skillOrigin
+    }
     active.current = next
     updateMobileNativeChatDraftInputs(key, () => ({
       images: send.images,
@@ -121,7 +144,7 @@ export function useMobileOfflineQueuedEdit(
   const cancel = () => {
     if (active.current?.key === edit.key) {
       active.current = null
-      closeOfflineEdit(edit)
+      closeOfflineEdit(edit, 'cancel')
       setEdit(null)
     }
   }
@@ -137,7 +160,7 @@ export function useMobileOfflineQueuedEdit(
       imagesCapable: true,
       text: edit.text,
       saving: false,
-      canSave: canSave(edit.text, inputs),
+      canSave: canSave(inputs),
       change,
       cancel,
       insertDictation: (insert) => {
@@ -150,13 +173,21 @@ export function useMobileOfflineQueuedEdit(
       },
       save: async () => {
         const current = active.current
+        const draft = readMobileNativeChatDraftInputs(edit.key)
+        if (current?.key === edit.key && canSave(draft) && isEmpty(current.text, draft)) {
+          active.current = null
+          setEdit(null)
+          removeMobileNativeChatOfflineSends(current.destination.scope, [current.messageId])
+          closeMobileNativeChatEditInputs(current.key)
+          return true
+        }
         const body = current?.key === edit.key ? editBody(current) : undefined
         if (!current || !body) {
           return false
         }
         active.current = null
         setEdit(null)
-        return closeOfflineEdit(current, body)
+        return closeOfflineEdit(current, 'save', body)
       },
       pickSkill: (token) => {
         if (active.current?.key === edit.key) {
@@ -165,12 +196,23 @@ export function useMobileOfflineQueuedEdit(
         }
       },
       removeImage: (id) => {
-        if (active.current?.key === edit.key) {
-          updateMobileNativeChatDraftInputs(edit.key, (current) => ({
-            ...current,
-            images: current.images.filter((image) => image.id !== id)
-          }))
+        const current = active.current
+        if (current?.key !== edit.key) {
+          return
         }
+        const images = readMobileNativeChatDraftInputs(edit.key).images
+        const kept = images.filter((image) => image.id !== id)
+        if (kept.length === images.length) {
+          return
+        }
+        change(
+          queuedEditTextForKeptImages(
+            current.text,
+            images.map(({ id }) => id),
+            kept.map(({ id }) => id)
+          )
+        )
+        updateMobileNativeChatDraftInputs(edit.key, (inputs) => ({ ...inputs, images: kept }))
       }
     }
   }

@@ -1,9 +1,9 @@
-import { registerWorktreeListingChanged } from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
+import { registerWorktreeListingChanged } from '../../../workspaces/catalog/worktree-catalog-observation-hygiene'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   setWorktreeCatalogRouteResolver,
   type WorktreeCatalogRoute

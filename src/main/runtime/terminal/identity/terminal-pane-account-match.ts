@@ -5,11 +5,16 @@ import {
   recordTerminalPaneAccount,
   type TerminalPaneAccountProvider,
   type TerminalPaneAccountRecord
-} from './terminal-pane-account-registry'
+} from '../../../pty/pane/terminal-pane-account-registry'
 
 export type PersistedPaneAccountMatch =
   | { matched: true; accountId: string | null }
-  | { matched: false; hasRecord: boolean }
+  | {
+      matched: false
+      hasRecord: boolean
+      /** Only the conversation changed (/clear, /new); the recorded terminal is still the one running. */
+      sameTerminal?: { accountId: string | null }
+    }
 
 /** Validates persisted pane identity against current provider, pane, incarnation, token, and session. */
 export function matchTerminalPaneAccount(
@@ -37,10 +42,12 @@ export function matchTerminalPaneAccount(
     !isEquivalentPaneKey(record.paneKey, expected.paneKey) ||
     !expected.incarnationId ||
     record.incarnationId !== expected.incarnationId ||
-    tokenMismatch ||
-    sessionMismatch
+    tokenMismatch
   ) {
     return { matched: false, hasRecord: true }
+  }
+  if (sessionMismatch) {
+    return { matched: false, hasRecord: true, sameTerminal: { accountId: record.accountId } }
   }
   return { matched: true, accountId: record.accountId }
 }

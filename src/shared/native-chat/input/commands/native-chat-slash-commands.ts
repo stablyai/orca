@@ -21,6 +21,8 @@ export type SlashCommandSuggestion = {
   reply?: NativeChatCommandReply
   /** The desktop chat runs it itself: it hides an agent command of the same name, never a skill. */
   orcaOwned?: true
+  /** A pick completes this command in the composer instead of dispatching it bare. */
+  insertOnPick?: true
   /** Sent bare, it opens a TUI screen the chat cannot show, so a terminal-backed chat switches to Terminal. */
   opensInTerminal?: true
 }
@@ -242,28 +244,6 @@ export function sessionReportedSkills(
 /** Slash drafts are TUI controls; suppress optimistic user bubbles for them. */
 export function isSlashCommandDraft(draft: string): boolean {
   return draft.trimStart().startsWith('/')
-}
-
-/** Case-insensitive prefix matching; empty query opens the full command list. */
-export function filterSlashCommands(
-  commands: readonly SlashCommandSuggestion[],
-  query: string
-): SlashCommandSuggestion[] {
-  const normalized = query.toLowerCase()
-  if (normalized === '') {
-    return [...commands]
-  }
-  return commands.filter((command) => command.name.toLowerCase().startsWith(normalized))
-}
-
-/** Tab completion keeps a trailing argument space. */
-export function applySlashSuggestion(command: SlashCommandSuggestion): string {
-  return `/${command.name} `
-}
-
-/** Enter dispatch omits the trailing completion space. */
-export function slashCommandDispatchText(command: SlashCommandSuggestion): string {
-  return `/${command.name}`
 }
 
 export type NativeChatSendClassification = 'chat' | 'command' | 'unknown-token'

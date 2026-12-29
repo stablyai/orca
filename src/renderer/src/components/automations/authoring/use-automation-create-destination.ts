@@ -144,10 +144,12 @@ export function useAutomationCreateDestination(
         return {
           ok: false,
           notice: {
+            // Language packs written before {{host}} still use {host}.
             message: translate(
               'auto.components.automations.createDestination.stale',
-              '{host} changed while this form was open. Choose it again before saving.'
-            ).replace('{host}', revalidated.entry.label),
+              '{{host}} changed while this form was open. Choose it again before saving.',
+              { host: revalidated.entry.label }
+            ).replace('{host}', () => revalidated.entry.label),
             recovery: 'retry',
             severity: 'owner'
           }
@@ -163,7 +165,7 @@ export function useAutomationCreateDestination(
             translate(
               'auto.components.automations.createDestination.projectMismatch',
               'That project is not on {host}. Choose a project on that host, or another host.'
-            ).replace('{host}', revalidated.entry.label)
+            ).replace('{host}', () => revalidated.entry.label)
           )
         }
       }

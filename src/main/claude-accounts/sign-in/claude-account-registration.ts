@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './claude-account-folder'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { isClaudeFolderLoginForAccount } from '../selection/observed-claude-managed-login'
 import { claudeGlobalConfigCandidates } from '../../claude/configuration/claude-folder-trust-file'
 import type {
@@ -30,11 +31,10 @@ import {
   normalizeClaudeAccountSelectionTarget,
   type ClaudeAccountSelectionTarget
 } from '../selection/runtime-selection'
+import { signInError } from '../../telemetry/account-sign-in-telemetry'
 
 export const CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE =
   'Claude has not finished signing in to this account yet. Finish the sign-in in the terminal, then try again.'
-const CLAUDE_LOGIN_WITHOUT_ACCOUNT_MESSAGE =
-  'Claude login completed, but Orca could not resolve the account email.'
 
 type StagedClaudeReauth = {
   staging: ClaudeAccountFolder
@@ -76,7 +76,7 @@ export class ClaudeAccountRegistration {
         linuxPath: target.runtime === 'wsl' ? folder.configDir : null,
         wslDistro: resolvedWslDistro
       })
-      return await this.finish(signIn, CLAUDE_LOGIN_WITHOUT_ACCOUNT_MESSAGE)
+      return await this.finish(signIn, () => new HostCopyError('claudeLoginWithoutEmail'))
     } catch (error) {
       // Preserve the sign-in error if cleanup also fails.
       await this.cancel(signIn).catch((cleanupError: unknown) =>
@@ -117,15 +117,15 @@ export class ClaudeAccountRegistration {
 
   async finish(
     signIn: Omit<ClaudeAccountSignIn, 'configDir'>,
-    notSignedInMessage = CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE
+    notSignedInError = () => new Error(CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE)
   ): Promise<ClaudeRateLimitAccountsState> {
     const { store, rateLimits, runtimeAuth, selection } = this.deps
-    const saved = selection.findAccount(signIn.accountId)
+    let saved = selection.findAccount(signIn.accountId)
     const target = saved ? getClaudeSelectionTargetForAccount(saved) : signInTarget(signIn)
     const staged = this.stagedReauths.get(signIn.accountId)
     // A saved account never signs in directly to its real folder; missing staging means no active login.
     if (saved && !staged) {
-      throw new Error(notSignedInMessage)
+      throw notSignedInError()
     }
     // Merge onboarding into the state file created by a new-account login.
     const realFolder = staged
@@ -150,8 +150,10 @@ export class ClaudeAccountRegistration {
         legacySize: legacyStat?.isFile() ? legacyStat.size : null,
         primarySize: primaryStat?.isFile() ? primaryStat.size : null
       })
-      throw new Error(notSignedInMessage)
+      throw notSignedInError()
     }
+    // A start may have learned the account's user while the login was read.
+    saved &&= selection.findAccount(signIn.accountId) ?? saved
     const accounts = store.getSettings().claudeManagedAccounts
     const scope = {
       managedAuthRuntime: target.runtime ?? 'host',
@@ -172,18 +174,22 @@ export class ClaudeAccountRegistration {
           )
         })
         invalidateClaudeLoginRenewalChecks()
-        if (duplicate) {
-          throw new Error(
-            `You signed in as ${describeLogin(login)}, which another Claude account already uses. Sign in again as ${describeLogin(saved)}.`
-          )
+        if (describeLogin(login) === describeLogin(saved)) {
+          throw notSignedInError()
         }
-        throw new Error(
-          `You signed in as ${describeLogin(login)}, not ${describeLogin(saved)}. Sign in again as ${describeLogin(saved)}, or add it as a new account.`
+        throw Object.assign(
+          new HostCopyError(duplicate ? 'claudeLoginAlreadyUsed' : 'claudeLoginMismatch', {
+            login: describeLogin(login),
+            account: describeLogin(saved)
+          }),
+          { signInOutcome: 'refused' }
         )
       }
     } else if (findDuplicate()) {
       await runtimeAuth.removeAccountFolder(signIn.accountId, target)
-      throw new Error('This Claude account is already added.')
+      throw Object.assign(new HostCopyError('claudeAccountAlreadyAdded'), {
+        signInOutcome: 'refused'
+      })
     }
     if (staged) {
       const realStateFile = await claudeStateFileAsync(staged.real.readPath)
@@ -218,6 +224,7 @@ export class ClaudeAccountRegistration {
           email: login.email,
           organizationUuid: login.organizationUuid,
           organizationName: login.organizationName,
+          claudeUser: login.claudeUser,
           managedAuthPath: realFolder.readPath,
           ...scope,
           wslLinuxAuthPath: target.runtime === 'wsl' ? realFolder.configDir : null,
@@ -268,7 +275,7 @@ export class ClaudeAccountRegistration {
 function signInTarget(request: ClaudeAccountSelectionTarget): ClaudeAccountSelectionTarget {
   const target = normalizeClaudeAccountSelectionTarget(request)
   if (target.runtime === 'wsl' && !target.wslDistro) {
-    throw new Error('Choose a WSL distro before signing in.')
+    throw signInError('Choose a WSL distro before signing in.', 'refused')
   }
   return target.runtime === 'wsl'
     ? { runtime: 'wsl', wslDistro: target.wslDistro }

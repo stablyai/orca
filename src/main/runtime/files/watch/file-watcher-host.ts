@@ -1,24 +1,24 @@
-import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
 import {
   forgetRuntimeWatcherProcessRoot,
   subscribeViaRuntimeWatcherProcess
-} from '../../../ipc/filesystem/watcher-process/parcel-watcher-process'
-import type { WatcherProcessEvent } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-protocol'
-import type { WatcherProcessSubscription } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
+} from '../../../filesystem/watcher-process/parcel-watcher-process'
+import type { WatcherProcessEvent } from '../../../filesystem/watcher-process/parcel-watcher-process-protocol'
+import type { WatcherProcessSubscription } from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import {
   isWatcherProcessFailure,
   type WatcherProcessFailure
-} from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
-import { buildParcelWatcherIgnoreOptions } from '../../../ipc/filesystem/watchers/filesystem-watcher-ignore'
-import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
+import { buildParcelWatcherIgnoreOptions } from '../../../filesystem/watcher-process/filesystem-watcher-ignore'
+import { WATCHER_IGNORE_DIRS } from '#shared/file-watch/watcher-ignore-dirs'
 import { createRuntimeRootOwnershipReleaser } from './runtime-root-watch-ownership'
 import { closeRuntimeRootWatch } from './runtime-root-watch-teardown'
 import { retryAfterWatchLimit } from './runtime-root-watch-limit-retry'
 import {
   RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS,
   RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS
-} from '../../../../shared/file-watch/runtime-file-watch-limits'
-import { PromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
+} from '#shared/file-watch/runtime-file-watch-limits'
+import { PromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 
 const RUNTIME_FILE_WATCH_IGNORE_OPTIONS = buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS)
 const RUNTIME_FILE_WATCH_EVENT_LIMIT = 200
