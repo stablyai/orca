@@ -78,9 +78,8 @@ export async function saveOwnEditors(
   { worktreeId, worktreePath, runtimeEnvironmentId, hostId, gitHostId }: StageEditorScope,
   savedPaths: readonly string[]
 ): Promise<void> {
-  const state = useAppStore.getState()
   for (const [saveSections, diff] of shownCombinedDiffSaves) {
-    const owner = resolveEditorModelOwner(diff, state)
+    const owner = resolveEditorModelOwner(diff, useAppStore.getState())
     if (
       diff.worktreeId === worktreeId &&
       owner.environmentId === runtimeEnvironmentId &&
@@ -89,6 +88,8 @@ export async function saveOwnEditors(
       await saveSections(new Set(savedPaths))
     }
   }
+  // Read after the saves above: a tab can turn dirty while they run.
+  const state = useAppStore.getState()
   // A deleted or renamed-away file keeps its draft in the tab, so the deletion is what gets staged.
   const dirtyFiles = state.openFiles.filter(
     (file) =>

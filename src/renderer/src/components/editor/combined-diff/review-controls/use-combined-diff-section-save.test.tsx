@@ -16,9 +16,9 @@ import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { saveEditorsBeforeStage } from '../../../right-sidebar/source-control/commit/git-path-mutation-editor-hold'
 import {
-  saveEditorsInOtherWindows,
-  installStageSavesForOtherWindows
-} from '../../../right-sidebar/source-control/commit/save-editors-in-other-windows'
+  installStageSavesForOtherWindows,
+  saveEditorsInOtherWindows
+} from '@/components/right-sidebar/source-control/commit/save-editors-in-other-windows'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
