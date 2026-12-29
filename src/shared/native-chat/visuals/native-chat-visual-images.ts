@@ -1,4 +1,5 @@
 // Local images a visual names by path: where the page names them, and the page with them filled in.
+import { botItemReferenceNumber } from '../../bots/items/bot-item-references'
 
 /** Apart from the 512 KiB page: per image, per page, and distinct images per page. */
 export const NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES = 8 * 1024 * 1024
@@ -303,7 +304,7 @@ function decodeHtmlEntities(value: string): string {
   )
 }
 
-/** Literal http(s) anchor hrefs in the raw pre-inlining HTML; isolated visuals may open only these. */
+/** Isolated visuals may open only web and item links present before image inlining. */
 export function extractNativeChatVisualStaticLinks(html: string): ReadonlySet<string> {
   const links = new Set<string>()
   let at = html.indexOf('<')
@@ -328,9 +329,13 @@ export function extractNativeChatVisualStaticLinks(html: string): ReadonlySet<st
         if (match[1].toLowerCase() !== 'href') {
           continue
         }
-        const raw = decodeHtmlEntities((match[2] ?? match[3] ?? match[4] ?? '').trim())
+        const raw = decodeHtmlEntities(match[2] ?? match[3] ?? match[4] ?? '')
+        if (botItemReferenceNumber(raw) !== null) {
+          links.add(raw)
+          continue
+        }
         try {
-          const parsed = new URL(raw)
+          const parsed = new URL(raw.trim())
           if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
             links.add(parsed.href)
           }

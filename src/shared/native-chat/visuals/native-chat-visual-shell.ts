@@ -1,5 +1,6 @@
 /** Shared Electron-free sandbox document. Parse CSP before visual markup so later HTML cannot loosen it. */
 
+import { BOT_ITEM_TARGET, botItemReferenceNumber } from '../../bots/items/bot-item-references'
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
 import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
 import { NATIVE_CHAT_VISUAL_STORAGE_SCRIPT } from './native-chat-visual-storage'
@@ -69,6 +70,7 @@ function bootstrapScript(channel: string): string {
     channel,
     size: NATIVE_CHAT_VISUAL_SIZE_TYPE,
     link: NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE,
+    itemTarget: BOT_ITEM_TARGET.source,
     theme: NATIVE_CHAT_VISUAL_THEME_TYPE,
     ping: NATIVE_CHAT_VISUAL_PING_TYPE,
     pong: NATIVE_CHAT_VISUAL_PONG_TYPE,
@@ -87,6 +89,7 @@ if (cs) { cs.removeAttribute('nonce'); try { cs.nonce = '' } catch (_) {} }
 var cspMeta = document.querySelector('meta[http-equiv="Content-Security-Policy"]')
 if (cspMeta && cspMeta.parentNode) cspMeta.parentNode.removeChild(cspMeta)
 var C = ${constants}
+var itemTarget = new RegExp(C.itemTarget)
 var host = window.parent
 function send(message) {
   message.channel = C.channel
@@ -114,6 +117,7 @@ document.addEventListener('click', function (event) {
   if (href.charAt(0) === '#') return
   event.preventDefault()
   if (!event.isTrusted) return
+  if (itemTarget.test(href)) return send({ type: C.link, url: href })
   var url
   try { url = new URL(href, document.baseURI) } catch (_) { return }
   if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href })
@@ -247,6 +251,7 @@ ${args.html}`
 type NativeChatVisualFrameMessage =
   | { kind: 'size'; height: number }
   | { kind: 'open-link'; url: string }
+  | { kind: 'open-item'; url: string; number: number }
   /** Forwarded input; the host checks whether the transcript actually moved. */
   | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
   | { kind: 'reader-scroll'; input: 'touch' }
@@ -286,6 +291,10 @@ export function readNativeChatVisualFrameMessage(
     const url = 'url' in data ? data.url : undefined
     if (typeof url !== 'string' || url.length > MAX_LINK_LENGTH) {
       return null
+    }
+    const number = botItemReferenceNumber(url)
+    if (number !== null) {
+      return { kind: 'open-item', url, number }
     }
     try {
       const parsed = new URL(url)
