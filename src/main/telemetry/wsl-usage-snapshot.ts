@@ -31,6 +31,7 @@ import type { WslUsageMoveState } from './wsl-usage-move-state'
 import type { UnprovenLegacyAuthDistros } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-free-distros'
 import type { LegacyWslAuthDrainOutcome } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 import type { WslMoveAutoMoveState } from './wsl-move-auto-move-state'
+import type { WslBridgeHoldDetails } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import type { WslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
   bucketWslUsageCount,
@@ -84,6 +85,7 @@ export type WslUsageSnapshotInput = {
   bridgeOfflineState?: WslBridgeOfflineState
   bridgeStaysOnReason?: WslBridgeStaysOnReason | null
   bridgeHoldReasons?: WslBridgeHoldReason[]
+  bridgeHoldDetails?: WslBridgeHoldDetails
   servedByOrcaServe?: boolean
   ghFromDefaultDistro?: boolean
   glabFromDefaultDistro?: boolean
@@ -222,6 +224,12 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     ...(input.bridgeStaysOnReason ? { wsl_bridge_stays_on_reason: input.bridgeStaysOnReason } : {}),
     ...(input.bridgeHoldReasons?.length
       ? { wsl_bridge_hold_reasons: input.bridgeHoldReasons }
+      : {}),
+    ...(input.bridgeHoldDetails?.unverifiable?.length
+      ? { wsl_bridge_hold_unverifiable_reasons: input.bridgeHoldDetails.unverifiable }
+      : {}),
+    ...(input.bridgeHoldDetails?.conflictWith?.length
+      ? { wsl_bridge_hold_path_conflict_with: input.bridgeHoldDetails.conflictWith }
       : {}),
     ...(input.servedByOrcaServe === undefined
       ? {}
