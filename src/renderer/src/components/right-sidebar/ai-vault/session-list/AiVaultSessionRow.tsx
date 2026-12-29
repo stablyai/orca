@@ -148,6 +148,8 @@ export function VaultSessionRow({
         return
       }
       const providerTitle = session.title.trim()
+      // The drop rebuilds the prompt from the file path; a second copy could exceed the payload cap.
+      const { prompt: _prompt, ...realHomeStartup } = realHomeResumeStartup
       writeAiVaultSessionDragData(event.dataTransfer, {
         agent: session.agent,
         sessionId: session.sessionId,
@@ -169,7 +171,7 @@ export function VaultSessionRow({
         ...(resumeStartup.env ? { env: resumeStartup.env } : {}),
         ...(resumeStartup.envToDelete ? { envToDelete: resumeStartup.envToDelete } : {}),
         ...(resumeStartup.launchConfig ? { launchConfig: resumeStartup.launchConfig } : {}),
-        ...(session.structuredSession ? {} : { realHomeStartup: realHomeResumeStartup })
+        ...(session.structuredSession ? {} : { realHomeStartup })
       })
       window.dispatchEvent(new Event(AI_VAULT_SESSION_DRAG_START_EVENT))
     },

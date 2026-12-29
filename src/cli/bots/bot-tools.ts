@@ -22,7 +22,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-interrupts'
-import { callBots, findBot } from './bot'
+import { callBots, findBot } from './bot-client'
 import { assertHostCapability, driveHostSignInAs } from '../accounts/host-sign-in-driver'
 
 /** Without `authorizationUrl` when the host opened the browser itself. */

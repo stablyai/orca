@@ -4,6 +4,8 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from '
 import { Button } from '@/components/ui/button'
 import { getDiffCommentLineMetaLabel } from './diff-comment-line-meta-label'
 import { useTranslate } from '@/i18n/use-translate'
+import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useActiveEditorTransientDraft } from './active-diff-comment-drafts'
@@ -26,7 +28,7 @@ type Props = {
   body: string
   sentAt?: number
   author?: string
-  createdAtLabel?: string
+  postedAt?: string
   url?: string
   onDelete?: () => void
   // Monaco zones do not auto-measure; notify the decorator when wrapping/growth needs a new heightInPx.
@@ -52,7 +54,7 @@ export function DiffCommentCard({
   body,
   sentAt,
   author,
-  createdAtLabel,
+  postedAt,
   url,
   onDelete,
   onContentResize,
@@ -186,10 +188,15 @@ export function DiffCommentCard({
   const canSubmit = edited && !submitting && trimmedDraft.length > 0 && trimmedDraft !== body
   const lineLabel =
     label === undefined ? getDiffCommentLineMetaLabel({ lineNumber, startLine }, t) : label
+  const postedAgo = useNowSnapshot(
+    60_000,
+    () => (postedAt === undefined ? null : formatUiRelativeTimeFromDate(postedAt)),
+    postedAt !== undefined
+  )
   const metaText = [
     author || t('auto.components.diff.comments.DiffCommentCard.noteAuthorFallback', 'Note'),
     lineLabel,
-    createdAtLabel ||
+    postedAgo ||
       (sentAt ? t('auto.components.diff.comments.DiffCommentCard.sentMeta', 'sent') : null)
   ]
     .filter(Boolean)

@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { reviewAccessRequest } from '@/lib/bot-access-requests'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { BotSessionActivityRow } from '../../../../../shared/bots/work/bot-activity-model'
@@ -183,9 +184,11 @@ const NeedItem = memo(function NeedItem({
         <NeedRow
           kind="access"
           title={t('bots.needs.access', '{{person}} asked for access', {
-            person: request.requester.name || request.requester.handle
+            person: accessRequestPerson(request)
           })}
-          detail={`${CONNECTOR_SOURCE_NAMES[request.source]} · ${request.workspaceName}`}
+          detail={[CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
+            .filter(Boolean)
+            .join(' · ')}
           action={{
             label: t('bots.accessRequest.review', 'Review'),
             onOpen: () => reviewAccessRequest(request)
