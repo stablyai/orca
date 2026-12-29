@@ -36,6 +36,10 @@ export function workspaceHasAttention(state: AppState, id: string): boolean {
   )
 }
 
+/** Attention, or a failure: what a finished worker's line must not fold away. */
+export const workspaceKeepsLine: typeof workspaceHasAttention = (state, id) =>
+  workspaceHasAttention(state, id) || selectWorktreeActivityStatus(state, id) === 'failed'
+
 type Seen = {
   projection: AgentStatusProjection
   cursor: number
@@ -112,10 +116,9 @@ function changedBetween(before: Seen, after: Seen): Set<string> | null {
 
 /** A store selector for the watched workspaces showing attention, in watched order, the same array while
  *  the answer holds. One per list: a new watched list reads only the ids it adds. */
-export function createWatchedAttentionReader(): (
-  state: AppState,
-  watchedIds: readonly string[]
-) => readonly string[] {
+export function createWatchedAttentionReader(
+  hasAttention = workspaceHasAttention
+): (state: AppState, watchedIds: readonly string[]) => readonly string[] {
   let seen: Seen | null = null
   let watchedList: readonly string[] = NO_IDS
   let watched = new Set<string>()
@@ -141,7 +144,7 @@ export function createWatchedAttentionReader(): (
     }
     let moved = false
     const read = (id: string): void => {
-      if (workspaceHasAttention(state, id) !== attention.has(id)) {
+      if (hasAttention(state, id) !== attention.has(id)) {
         moved = true
         if (attention.has(id)) {
           attention.delete(id)

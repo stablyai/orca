@@ -97,8 +97,10 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     /** The viewer's own live lines; one whose chat is not listed moves under Home Chat. */
     lineLive?: BotLineLive
     workspaceTasks?: BotChatTreeRead['workspaceTasks']
-    /** The line and every workspace nested under it: one not finished keeps the line. */
+    /** The line and every workspace nested under it; one pinned, kept, live or not finished keeps it. */
     branchOf: (line: T) => readonly (Pick<Worktree, 'id' | 'hostId'> & { isPinned?: boolean })[]
+    /** Workspaces whose status needs or tells something, a failure too. */
+    keptIds: readonly string[]
   } & ({ activeLineId: string | null } | { activeLine: T | undefined })
 ): BotSidebarTree<T> {
   const lineLive = input.lineLive ?? EMPTY_LINE_LIVE
@@ -132,16 +134,23 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   const taskOf = botWorkerTasks(input.workspaceTasks, input.botHostId ?? LOCAL_EXECUTION_HOST_ID)
   // An older host doesn't say who finished: the last few that don't run stay, as they always did.
   const tasks = Object.values(input.workspaceTasks ?? {})
-  const olderHost = tasks.every((task) => task.finished === undefined)
+  const olderHost =
+    !input.workspaceTasks ||
+    (tasks.length > 0 && tasks.every((task) => task.finished === undefined))
   const isFinished = (line: T): boolean =>
     !isActiveLine(line) &&
     input
       .branchOf(line)
-      .every((row) => !row.isPinned && !liveIds.has(row.id) && (olderHost || taskOf(row)?.finished))
+      .every(
+        (row) =>
+          !row.isPinned &&
+          !input.keptIds.includes(row.id) &&
+          !liveIds.has(row.id) &&
+          (olderHost || taskOf(row)?.finished)
+      )
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
-    const steps = input.stepsOf(chat.chatId)
     const finished = workspaces.filter(isFinished)
     const shownAt = (step: number) =>
       shownRowCount(
@@ -149,6 +158,8 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
         (olderHost ? CHAT_TREE_CAPS.finishedShown : 0) + step * CHAT_TREE_CAPS.step,
         olderHost || step > 0 ? 2 : 1
       )
+    const asked = input.stepsOf(chat.chatId)
+    const steps = shownAt(asked) > shownAt(0) ? asked : 0
     const folded = new Set(finished.slice(shownAt(steps)))
     return {
       chat,

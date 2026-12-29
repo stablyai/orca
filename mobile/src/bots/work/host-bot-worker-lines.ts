@@ -153,6 +153,8 @@ export function hostBotWorkerCounts(
   )
 }
 
+const PLAIN_FINISHES: ReadonlySet<string> = new Set(['inactive', 'done', 'interrupted'])
+
 /** One worker's workspace by its id, and its lines: its own first, then its children's. */
 export type HostBotWorkerBranch = {
   id: string
@@ -162,6 +164,8 @@ export type HostBotWorkerBranch = {
   lines: WorkspaceListItem[]
   /** Its lines' workspaces, `local` meaning the bot's own host, as its chat tree names them. */
   workspaces: { id: string; hostId?: ExecutionHostId; isPinned: boolean }[]
+  /** Those whose status is no plain finish, or whose `local` is not the bot's, so a twin's id could match. */
+  keptIds: string[]
 }
 
 /** A bot's worker lines under its row, each worker followed by its own children. */
@@ -273,7 +277,13 @@ export function hostBotWorkerLines(args: {
             id: row.worktreeId,
             isPinned: row.isPinned,
             ...(hostOf(row) === hostOf(args.homeRow) ? {} : { hostId: hostOf(row) })
-          }))
+          })),
+          keptIds: lines.flatMap(({ row }) =>
+            PLAIN_FINISHES.has(getWorktreeDotStatus(row)) &&
+            (hostOf(row) !== LOCAL_EXECUTION_HOST_ID || hostOf(args.homeRow) === hostOf(row))
+              ? []
+              : row.worktreeId
+          )
         }
       })
   }

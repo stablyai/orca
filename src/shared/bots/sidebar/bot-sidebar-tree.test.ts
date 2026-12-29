@@ -64,6 +64,7 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
       foldOf: (chatId) => folds[chatId],
       stepsOf: () => 0,
       branchOf: ({ id }) => [{ id }],
+      keptIds: [],
       activeLineId: 'worker'
     })
   }
@@ -105,21 +106,34 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
 })
 
 describe('buildBotSidebarTree folding finished workers', () => {
-  const ids = ['finished', 'crashed', 'failed', 'untitled', 'waiting', 'parent', 'unknown']
+  const ids = [
+    'finished',
+    'crashed',
+    'failed',
+    'untitled',
+    'beside',
+    'waiting',
+    'parent',
+    'unknown'
+  ]
   const outcome = (settled: boolean, failed = false) => ({ settled, failed })
   const outcomes = {
     finished: outcome(true),
     crashed: outcome(false),
     failed: outcome(true, true),
     untitled: outcome(true),
+    beside: outcome(true),
     waiting: outcome(false),
     parent: outcome(true),
-    nested: outcome(false)
+    nested: outcome(true)
   }
   const workspaceTasks = botWorkspaceTasks(
     [
       ...Object.entries(outcomes).map(([id, state]) => ({ id, at: 1, title: id, ...state })),
-      { id: 'untitled', at: 2, ...outcome(true, true) }
+      { id: 'untitled', at: 2, ...outcome(true, true) },
+      // Ran beside the one that succeeded, and failed after that one started.
+      { id: 'beside', startedAt: 0, at: 3, title: 'beside', ...outcome(true, true) },
+      { id: 'finished', at: 0.5, title: 'first try', ...outcome(true, true) }
     ].map((dispatch) => ({
       chatId: 'home',
       dispatch: { ...dispatch, chatId: 'home', worktreeId: dispatch.id }
@@ -134,6 +148,8 @@ describe('buildBotSidebarTree folding finished workers', () => {
       workspaceChats: {},
       workspaceTasks: hostTasks,
       branchOf: ({ id }) => (id === 'parent' ? [{ id }, { id: 'nested' }] : [{ id }]),
+      // Resumed by hand after its report, so only its own status says it waits.
+      keptIds: ['nested'],
       foldOf: () => 'open',
       stepsOf: () => steps,
       activeLineId: null
@@ -143,7 +159,7 @@ describe('buildBotSidebarTree folding finished workers', () => {
 
   it('folds a single finished worker, never a crashed, failed, waiting or unknown one', () => {
     expect(linesAt(0)).toEqual({
-      lines: ['crashed', 'failed', 'parent', 'unknown', 'untitled', 'waiting'],
+      lines: ['beside', 'crashed', 'failed', 'parent', 'unknown', 'untitled', 'waiting'],
       paging: { count: 1, olderHost: false }
     })
     expect(linesAt(1)).toEqual({ lines: ids.toSorted(), paging: null })
@@ -152,8 +168,12 @@ describe('buildBotSidebarTree folding finished workers', () => {
   it('keeps the live ones and two more for an older host that does not say who finished', () => {
     const older = Object.fromEntries(ids.map((id) => [id, { title: id }]))
     expect(linesAt(0, older)).toEqual({
-      lines: ['crashed', 'finished', 'waiting'],
+      lines: ['crashed', 'finished', 'parent', 'waiting'],
       paging: { count: 4, olderHost: true }
     })
+  })
+
+  it('folds nothing while a current host knows no worker', () => {
+    expect(linesAt(0, {})).toEqual({ lines: ids.toSorted(), paging: null })
   })
 })

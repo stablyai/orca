@@ -1,10 +1,11 @@
 import { useBotHostDown } from '@/lib/bot-host-views'
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
 import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
@@ -25,6 +26,10 @@ import { useBotChatPress } from '../../chat-tree/BotChatRowControls'
 import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import { useBotChatAsks } from '../../chats/use-bot-chat-asks'
+import {
+  createWatchedAttentionReader,
+  workspaceKeepsLine
+} from '../../needs-you/bot-sidebar-attention'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotChatTree } from '../../chat-tree/use-bot-chat-tree'
@@ -107,6 +112,23 @@ export function BotSidebarChats({
     useShallow((s) => foldKeys.map((key) => s.botChatFolds[key]))
   )
   const { hostId } = bot
+  const branchOf = useCallback(
+    (line: Worktree) => [
+      line,
+      ...botLineLanes(
+        line,
+        (row) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(row)) ?? [],
+        getWorktreeHostIdentity
+      )
+    ],
+    [lineageChildrenByParentIdentity]
+  )
+  const branchIds = useMemo(
+    () => (folds.includes('open') ? workspaces.flatMap(branchOf).map(({ id }) => id) : []),
+    [folds, workspaces, branchOf]
+  )
+  const [readKept] = useState(() => createWatchedAttentionReader(workspaceKeepsLine))
+  const keptIds = useAppStore((s) => readKept(s, branchIds))
   const view = useMemo(() => {
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
     return buildBotSidebarTree({
@@ -121,14 +143,8 @@ export function BotSidebarChats({
       activeLine,
       lineLive,
       workspaceTasks,
-      branchOf: (line) => [
-        line,
-        ...botLineLanes(
-          line,
-          (row) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(row)) ?? [],
-          getWorktreeHostIdentity
-        )
-      ]
+      branchOf,
+      keptIds
     })
   }, [
     chats,
@@ -142,7 +158,8 @@ export function BotSidebarChats({
     activeLine,
     lineLive,
     workspaceTasks,
-    lineageChildrenByParentIdentity
+    branchOf,
+    keptIds
   ])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))

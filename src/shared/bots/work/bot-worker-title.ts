@@ -21,7 +21,9 @@ export function botWorkspaceTasks(
   type Titled = BotChatTreePlaced['dispatch'] & { title: string }
   const newest = new Map<string, Titled>()
   const firstOfWorker = new Map<string, Titled>()
-  const open = new Set<string>()
+  // A failure counts until a later start succeeds, so one beside a success still shows; an open one always.
+  const unfinishedUntil = new Map<string, number>()
+  const succeededFrom = new Map<string, number>()
   for (const { dispatch } of placed) {
     const { worktreeId, title } = dispatch
     if (!worktreeId) {
@@ -29,10 +31,10 @@ export function botWorkspaceTasks(
     }
     const host = botDispatchHost(dispatch)
     const key = botWorkspaceHostKey(host, worktreeId)
-    // An untitled failure can't be the newest below, so it counts here.
-    if (!dispatch.settled || (dispatch.failed && !title)) {
-      open.add(key)
-    }
+    const { settled, failed, at } = dispatch
+    const times = settled && !failed ? succeededFrom : unfinishedUntil
+    const time = !settled ? Infinity : failed ? at : startOf(dispatch)
+    times.set(key, Math.max(time, times.get(key) ?? 0))
     if (!title) {
       continue
     }
@@ -59,7 +61,7 @@ export function botWorkspaceTasks(
         {
           title: clipActivityTitle(title),
           ...(latest.title === title ? {} : { latest: clipActivityTitle(latest.title) }),
-          finished: !open.has(key) && !latest.failed
+          finished: (unfinishedUntil.get(key) ?? 0) <= (succeededFrom.get(key) ?? 0)
         }
       ]
     })
