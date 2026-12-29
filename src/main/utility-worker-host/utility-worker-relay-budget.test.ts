@@ -25,11 +25,13 @@ const electronMock = await vi.hoisted(async () => {
     }
   }
   class FakeUtilityChild extends EventEmitter {
-    posted: UtilityWorkerHostRequest[] = []
+    readers: FakePort[] = []
     killed = false
     stderr = new EventEmitter()
-    postMessage(message: UtilityWorkerHostRequest): void {
-      this.posted.push(message)
+    postMessage(message: UtilityWorkerHostRequest, ports: FakePort[]): void {
+      if (message.type === 'spawn') {
+        this.readers.push(ports[0]!)
+      }
     }
     kill(): boolean {
       this.killed = true
@@ -37,12 +39,10 @@ const electronMock = await vi.hoisted(async () => {
     }
   }
   const children: FakeUtilityChild[] = []
-  const portPairs: { port1: FakePort; port2: FakePort }[] = []
   return {
     FakePort,
     FakeUtilityChild,
     children,
-    portPairs,
     appEmitter: new EventEmitter()
   }
 })
@@ -62,14 +62,12 @@ vi.mock('electron', () => ({
     constructor() {
       this.port1.peer = this.port2
       this.port2.peer = this.port1
-      electronMock.portPairs.push({ port1: this.port1, port2: this.port2 })
     }
   }
 }))
 
 afterEach(() => {
   electronMock.children.length = 0
-  electronMock.portPairs.length = 0
   electronMock.appEmitter.removeAllListeners()
 })
 
@@ -190,4 +188,72 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
       vi.useRealTimers()
     }
   })
+})
+
+it('opens the next journal read in a fresh host while an older reader finishes', async () => {
+  const { UtilityWorkerHost } = await import('./utility-worker-host')
+  const { JournalSqlReaderPool } =
+    await import('../native-chat/agent-session-journal/journal-sql-reader-pool')
+  const { setJournalSqlReaderSpawner } =
+    await import('../native-chat/agent-session-journal/sql-reader/journal-sql-reader-spawn')
+  const host = new UtilityWorkerHost(
+    'Orca chat reader',
+    () => 'host.js',
+    () => {
+      throw new Error('unexpected in-process fallback')
+    }
+  )
+  const spawn = () => host.spawn({ filename: 'reader.js', name: 'orca-journal-sql-reader' })
+  setJournalSqlReaderSpawner(spawn)
+  const pool = new JournalSqlReaderPool('a.db', 'a.db', 'reader.js')
+  vi.useFakeTimers()
+  try {
+    const sibling = spawn()
+    const original = electronMock.children[0]!
+    original.emit('message', { type: 'ready' })
+    const active = original.readers[0]!
+    active.postMessage({ type: 'loaded' })
+    const first = pool.importState('a')
+    original.readers[1]!.postMessage({
+      type: 'error',
+      error: { name: 'Error', code: 'ERR_WORKER_INIT_FAILED', message: 'EINVAL' }
+    })
+    await expect(first).rejects.toMatchObject({ code: 'ERR_WORKER_INIT_FAILED' })
+
+    // Only a fresh process can start another thread.
+    const retry = pool.importState('b').catch((error: unknown) => error)
+    const fresh = electronMock.children[1]
+    fresh?.emit('message', { type: 'ready' })
+    const reader = fresh?.readers[0]
+    reader?.on(
+      'message',
+      ({ data }: { data: { type: 'terminate' } | { type: 'post'; message: { id: number } } }) => {
+        if (data.type === 'terminate') {
+          reader.postMessage({ type: 'exit', code: 0 })
+        } else {
+          reader.postMessage({
+            type: 'json-message',
+            more: false,
+            json: JSON.stringify({
+              type: 'import-state',
+              id: data.message.id,
+              state: { state: 'ready', epoch: 'b' }
+            })
+          })
+        }
+      }
+    )
+    reader?.postMessage({ type: 'json-message', more: false, json: '{"type":"ready"}' })
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(await retry).toEqual({ state: 'ready', epoch: 'b' })
+    expect(original.killed).toBe(false)
+    active.postMessage({ type: 'exit', code: 0 })
+    await expect(sibling.terminate()).resolves.toBe(0)
+    expect(original.killed).toBe(true)
+    await pool.close()
+    await vi.runAllTimersAsync()
+    expect(fresh?.killed).toBe(true)
+  } finally {
+    vi.useRealTimers()
+  }
 })

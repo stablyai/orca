@@ -225,6 +225,10 @@ export class UtilityWorkerHost {
   ): void {
     host.workers.delete(worker.id)
     if (error?.code && RESOURCE_START_FAILURES.has(error.code)) {
+      // Stop sending new threads to a host that failed to initialize one. Let siblings drain.
+      if (error.code === 'ERR_WORKER_INIT_FAILED' && this.host === host) {
+        this.host = undefined
+      }
       this.workerOutOfMemory(host, worker, error.code)
       worker.fail(error, 1)
     } else {
@@ -272,6 +276,10 @@ export class UtilityWorkerHost {
   }
 
   private scheduleIdleExit(host: Host): void {
+    if (host !== this.host && !host.retired && !host.lossCounted && host.workers.size === 0) {
+      this.retireAndStop(host)
+      return
+    }
     scheduleHostIdleExit(host, () => this.retireAndStop(host))
   }
 
