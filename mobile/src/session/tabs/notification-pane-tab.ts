@@ -15,11 +15,17 @@ export function notificationPaneTab(tabs: readonly MobileSessionTab[], paneKey: 
   if (!pane) {
     return undefined
   }
-  return tabs.find((tab) =>
+  const exact = tabs.find((tab) =>
     tab.type === 'terminal'
       ? (tab.parentTabId ?? tab.id) === pane.tabId && tab.leafId === pane.leafId
       : tab.type === 'agent-session' && tab.id === pane.tabId
   )
+  if (exact) {
+    return exact
+  }
+  // Moving a pane changes its parent tab. Only follow a unique leaf in this workspace.
+  const moved = tabs.filter((tab) => tab.type === 'terminal' && tab.leafId === pane.leafId)
+  return moved.length === 1 ? moved[0] : undefined
 }
 
 /** The stored tab to paint before the host's snapshot: the named pane's, else the strip's active one.
