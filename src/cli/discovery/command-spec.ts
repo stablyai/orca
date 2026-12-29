@@ -16,6 +16,8 @@ export type CommandSpec = {
   allowedFlags: string[]
   // Flag repeatability varies by command, even for the same flag name.
   repeatableFlags?: string[]
+  // Keep missing values visible to the command's validator even if the option is repeated.
+  preserveMissingValueFlags?: string[]
   // Per-command overrides of CLI_BOOLEAN_FLAGS, which stays the default: switches here, and flags
   // that take a value here though they are switches elsewhere (sheets --tab <name>).
   booleanFlags?: string[]

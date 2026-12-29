@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { getScheduleFlag } from '../automations/automation-handler-flags'
 import { COMMAND_SPECS } from '../specs'
 import {
   normalizeCommandPositionals,
@@ -9,6 +10,25 @@ import {
 import { getRepeatedStringFlag } from './flags'
 
 describe('parseArgs', () => {
+  it('does not let a later schedule hide a missing value when enabling an automation', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const schedule = (...args: string[]) => {
+      const argv = ['automations', 'edit', '2f9e1c', ...args, '--enabled']
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(argv, paths, COMMAND_SPECS)
+      )
+      return getScheduleFlag(parsed.flags, { allowEventOnly: true })
+    }
+
+    expect(() => schedule('--trigger=', '--trigger', 'daily')).toThrow(
+      'Missing value for --trigger'
+    )
+    expect(() => schedule('--schedule', '', '--schedule', 'daily')).toThrow(
+      'Missing value for --schedule'
+    )
+  })
+
   it('resolves help before a help switch can become the title of a new Google Sheet', () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const parse = (args: string[]) =>

@@ -131,6 +131,12 @@ export function parseArgs(
   const flags = new Map<string, string | boolean>()
   for (const [name, value] of flagEntries) {
     if (typeof value === 'string') {
+      if (commandSpec?.preserveMissingValueFlags?.includes(name)) {
+        const previous = flags.get(name)
+        if (previous === true || previous === '') {
+          continue
+        }
+      }
       setFlagValue(flags, name, value, repeatable)
     } else if (value) {
       // Why: a later bare switch must not hide `--secure=false` from the does-not-take-a-value check.
