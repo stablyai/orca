@@ -40,7 +40,7 @@ export function activityEntryOrigin(entry: ActivityInboxEntry): KnownBotSourceOr
     case 'agent':
       return threadOrigin(entry.thread, entry.bot)
     case 'message': {
-      if (entry.thread) {
+      if (entry.thread && entry.message.worktreeId) {
         return threadOrigin(entry.thread, entry.bot)
       }
       const origin = ownerMessageOrigin(entry.message, entry.workspaceHostId)
