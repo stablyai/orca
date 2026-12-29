@@ -34,7 +34,6 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
-import { readUnreadProcessAskers } from '../owner-messages/answered-askers-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -113,8 +112,7 @@ const IN_PLACE: {
   },
   ownerMessageArchiveSources: () => {
     throw new Error('ownerMessageArchiveSources must run on the reader worker thread')
-  },
-  unreadProcessAskers: readUnreadProcessAskers
+  }
 }
 
 /** The file a connection reads; empty for an in-memory database. */

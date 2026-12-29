@@ -38,7 +38,6 @@ import {
   readOwnerMessageArchivePage,
   readOwnerMessageArchiveSources
 } from '../owner-messages/owner-message-archive-reads'
-import { readUnreadProcessAskers } from '../owner-messages/answered-askers-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -166,8 +165,6 @@ function runRead(
       return readOwnerMessageArchiveBody(connection, request.args)
     case 'ownerMessageArchiveSources':
       return readOwnerMessageArchiveSources(connection)
-    case 'unreadProcessAskers':
-      return readUnreadProcessAskers(connection)
   }
 }
 

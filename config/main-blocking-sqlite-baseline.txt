@@ -162,7 +162,7 @@
 2 src/main/runtime/orchestration/db/orchestration-connection.ts # moved from orchestration-db.ts
 6 src/main/runtime/orchestration/db/orchestration-state-probe.ts
 2 src/main/runtime/orchestration/db/owner-messages/owner-answer-reveal.ts # owner answer shown to its asker: one indexed lookup per answer mail a check or chat card shows
-10 src/main/runtime/orchestration/db/owner-messages/owner-answer-withdrawal.ts # owner answer and its withdrawal: indexed writes per owner click, launch end or Run handover; never on a timer
+12 src/main/runtime/orchestration/db/owner-messages/owner-answer-withdrawal.ts # owner answer and its withdrawal: indexed writes per owner click, launch end or Run handover; never on a timer
 20 src/main/runtime/orchestration/db/owner-messages/owner-message-store.ts # base 8: one indexed read or write of open rows per agent command or owner clear, and one capped read of open rows per Activity read; +12: an agent's own list, reword, removal, one row by id, and the archive DELETE (500-row statements run back to back) with its read of the answers it keeps, each by index, per agent command, owner click or the daily retention pass of database maintenance; every archive read runs on the orchestration reader thread
 4 src/main/runtime/orchestration/db/owner-messages/owner-question-answers.ts # owner answer and its withdrawal: indexed writes per owner click, launch end or Run handover; never on a timer
 8 src/main/runtime/orchestration/db/owner-messages/owner-question-columns.ts # one-shot schema upgrade when the database opens

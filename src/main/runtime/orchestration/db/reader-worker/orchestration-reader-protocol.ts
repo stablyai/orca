@@ -36,7 +36,6 @@ import type {
   readOwnerMessageArchivePage,
   readOwnerMessageArchiveSources
 } from '../owner-messages/owner-message-archive-reads'
-import type { readUnreadProcessAskers } from '../owner-messages/answered-askers-read'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -137,10 +136,6 @@ export type OrchestrationReads = {
   ownerMessageArchiveSources: {
     args: Record<string, never>
     value: ReturnType<typeof readOwnerMessageArchiveSources>
-  }
-  unreadProcessAskers: {
-    args: Record<string, never>
-    value: ReturnType<typeof readUnreadProcessAskers>
   }
 }
 
