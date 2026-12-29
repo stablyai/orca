@@ -1,7 +1,7 @@
 import type {
   CheckStatus,
   ProviderCheckSummary
-} from '../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 import {
   deriveBitbucketBuildStatus,
   summarizeBitbucketBuildStatuses,
@@ -30,7 +30,7 @@ import {
 import { resolveBitbucketAuthConfig, storedAuthConfig } from './resolve-auth'
 
 const REQUEST_TIMEOUT_MS = 5000
-// Bounds polling cost for commits with very many statuses.
+// Bounds polling cost for PRs with many statuses.
 const MAX_BUILD_STATUS_PAGES = 5
 const ALL_PULL_REQUEST_STATES = ['OPEN', 'MERGED', 'DECLINED', 'SUPERSEDED'] as const
 
@@ -123,15 +123,16 @@ function allStateFilter(): string {
 
 async function getBuildStatus(
   repo: BitbucketRepoRef,
-  headSha: string | undefined
+  prNumber: number | undefined
 ): Promise<{
   status: CheckStatus
   checksSummary?: ProviderCheckSummary
 }> {
-  if (!headSha) {
+  if (typeof prNumber !== 'number') {
     return { status: 'neutral' }
   }
-  const path = `/repositories/${encodedRepoPath(repo)}/commit/${encodeURIComponent(headSha)}/statuses`
+  // Other branches can have unrelated builds on the same commit.
+  const path = `/repositories/${encodedRepoPath(repo)}/pullrequests/${encodeURIComponent(String(prNumber))}/statuses`
   const statuses: RawBitbucketBuildStatus[] = []
   let searchParams: Record<string, string> = { pagelen: '100' }
   for (let page = 0; page < MAX_BUILD_STATUS_PAGES; page++) {
@@ -164,8 +165,7 @@ async function normalizePullRequest(
   repo: BitbucketRepoRef,
   raw: RawBitbucketPullRequest
 ): Promise<BitbucketPullRequestInfo | null> {
-  const headSha = raw.source?.commit?.hash?.trim()
-  const { status, checksSummary } = await getBuildStatus(repo, headSha)
+  const { status, checksSummary } = await getBuildStatus(repo, raw.id)
   return mapBitbucketPullRequest(raw, status, checksSummary)
 }
 

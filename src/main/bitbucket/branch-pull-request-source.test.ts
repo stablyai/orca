@@ -28,6 +28,9 @@ function servePulls(...pulls: ReturnType<typeof review>[]): void {
   setMainHttpClient({
     fetch: async (input: string | URL) => {
       const url = new URL(input)
+      if (url.pathname.endsWith('/statuses')) {
+        return Response.json({ values: [] })
+      }
       const query = url.searchParams.get('q') ?? ''
       const clauses = [...query.matchAll(/source\.repository\.full_name (=|~) "([^"]+)"/g)]
       const openOnly = query.split(' AND ').includes('state = "OPEN"')
@@ -59,6 +62,35 @@ beforeEach(() => {
 afterEach(() => {
   setMainHttpClient(null)
   vi.unstubAllEnvs()
+})
+
+it('excludes a failed staging deployment on the same commit from the fix PR', async () => {
+  const pull = review(3, 'team/repo')
+  const fix = { key: 'tests', refname: 'fix', state: 'SUCCESSFUL' }
+  const staging = { key: 'deploy', refname: 'staging', state: 'FAILED' }
+  setMainHttpClient({
+    fetch: async (input) => {
+      const { pathname } = new URL(input)
+      if (pathname.endsWith('/pullrequests')) {
+        const source = { ...pull.source, commit: { hash: 'abc123' } }
+        return Response.json({ values: [{ ...pull, source }] })
+      }
+      if (pathname.endsWith('/commit/abc123/statuses')) {
+        return Response.json({ values: [fix, staging] })
+      }
+      if (pathname.endsWith('/pullrequests/3/statuses')) {
+        return Response.json({ values: [fix] })
+      }
+      return new Response(null, { status: 404 })
+    },
+    proxySession: () => null
+  })
+
+  await expect(lookup()).resolves.toMatchObject({
+    headSha: 'abc123',
+    status: 'success',
+    checksSummary: { state: 'success', total: 1, passed: 1, failed: 0 }
+  })
 })
 
 it.each(['stranger/repo', null])(
