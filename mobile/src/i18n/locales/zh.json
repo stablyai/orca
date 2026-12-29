@@ -6660,7 +6660,8 @@
       "loadLinearContextFailed": "加载 Linear 上下文失败",
       "loadMoreGitHubTasksFailed": "加载更多 GitHub 任务失败",
       "loadTasksFailed": "加载任务失败",
-      "updateIssueSourceFailed": "更新议题源失败"
+      "updateIssueSourceFailed": "更新议题源失败",
+      "selectLinearTeam": "请先选择一个 Linear 团队。"
     },
     "projectBoard": {
       "addProjectFailed": "添加项目失败。",
