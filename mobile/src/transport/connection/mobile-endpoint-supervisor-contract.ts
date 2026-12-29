@@ -34,5 +34,6 @@ export type MobileEndpointSupervisorDependencies = {
   randomBytes: (length: number) => Uint8Array
   setTimer: ScheduleTimer
   clearTimer: typeof clearTimeout
+  getGraceMs?: () => number
   onLog?: ConnectionLogSink
 }

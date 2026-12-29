@@ -29,6 +29,7 @@ import {
   editorFileKey,
   editorTabFile
 } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { shownFileExecutionHostId } from '#shared/workspace-layout/editor-tabs/workspace-layout-tab-host'
 import { serverTabIdOf } from '../../../shared/workspace-layout/published-layout/server-layout-ids'
 import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import { peekBrowserClientHostId } from '../../browser/client-hosts/lifecycle/browser-client-host-id'
@@ -135,6 +136,7 @@ export function buildRemoteWorkspaceTabOverview(
         continue
       }
       const file = tab.editorView?.file ?? editorTabFile(published, tab.entityId)
+      const fileHostId = file && shownFileExecutionHostId(file, workspaceKey, hostId)
       const browserTab =
         tab.kind === 'browser'
           ? published.browserTabs.find((entry) => entry.id === tab.entityId)
@@ -170,6 +172,7 @@ export function buildRemoteWorkspaceTabOverview(
         ),
         ...(file?.relativePath ? { secondaryText: file.relativePath } : {}),
         ...(file?.filePath ? { filePath: file.filePath } : {}),
+        ...(fileHostId ? { fileHostId } : {}),
         ...(browserTab ? { pageId: browserTab.pageIds?.[0] ?? tab.entityId } : {}),
         ...(tab.agentSessionAgent ? { agentSessionAgent: tab.agentSessionAgent } : {}),
         ...(isDirty !== undefined ? { isDirty } : {}),

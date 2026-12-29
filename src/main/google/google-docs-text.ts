@@ -1,7 +1,7 @@
 // A Google Doc's structure as text: headings, lists and tables kept as Markdown, open suggestions
 // marked inline, and the doc's exact text with its positions, so edits name text instead of indexes.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { escapeRegex } from '#shared/text/regex-escaping'
 import {
   ParagraphElementSchema,
@@ -116,6 +116,7 @@ export function flatTabs(doc: GoogleDocument): Tab[] {
 }
 
 const NUMBERED = /DECIMAL|ALPHA|ROMAN/
+const HEADING = /^HEADING_(\d)$/
 
 /** The doc as Markdown-like text, and how many open suggestions it has. */
 export function renderDocument(doc: GoogleDocument): { text: string; suggestions: number } {
@@ -166,7 +167,7 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         }
         const text = paragraphText(element)
         const style = element.paragraph.paragraphStyle?.namedStyleType ?? ''
-        const heading = /^HEADING_(\d)$/.exec(style)?.[1]
+        const heading = HEADING.exec(style)?.[1]
         const bullet = element.paragraph.bullet
         if (bullet) {
           const level = bullet.nestingLevel ?? 0
@@ -216,6 +217,16 @@ export type DocText = {
   inCell: boolean
 }
 
+function canJoinCellParagraph(paragraph: NonNullable<Element['paragraph']>): boolean {
+  const style = paragraph.paragraphStyle?.namedStyleType ?? ''
+  if (paragraph.bullet || style === 'TITLE' || HEADING.test(style)) {
+    return false
+  }
+  return !paragraph.elements?.some(
+    ({ textRun }) => textRun?.suggestedInsertionIds?.length || textRun?.suggestedDeletionIds?.length
+  )
+}
+
 function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean): DocText[] {
   const texts: DocText[] = []
   for (const tab of flatTabs(doc)) {
@@ -232,8 +243,11 @@ function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean):
         continue
       }
       const collect = (content: Element[], inCell: boolean) => {
+        const canJoin = (element: Element | undefined): boolean =>
+          joinBodyParagraphs &&
+          Boolean(element?.paragraph && (!inCell || canJoinCellParagraph(element.paragraph)))
         let found: DocText | undefined
-        for (const element of content) {
+        for (const [index, element] of content.entries()) {
           for (const row of element.table?.tableRows ?? []) {
             for (const cell of row.tableCells ?? []) {
               collect(cell.content ?? [], true)
@@ -243,6 +257,7 @@ function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean):
             found = undefined
             continue
           }
+          const joinsNext = canJoin(element) && canJoin(content[index + 1])
           let lastRun = ''
           for (const part of element.paragraph.elements ?? []) {
             // An image, footnote or other non-text element breaks an exact text match.
@@ -264,13 +279,14 @@ function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean):
               }
               texts.push(found)
             }
-            found.text += content
+            // `docs read` joins a cell's paragraphs with a space.
+            found.text += inCell && joinsNext ? content.replace(/\n$/, ' ') : content
             for (let i = 0; i < content.length; i++) {
               found.at.push((part.startIndex ?? 0) + i)
             }
             lastRun = content
           }
-          if (!joinBodyParagraphs || inCell || !lastRun.endsWith('\n')) {
+          if (!joinsNext || !lastRun.endsWith('\n')) {
             found = undefined
           }
         }
@@ -286,7 +302,7 @@ export function documentTexts(doc: GoogleDocument): DocText[] {
   return collectDocumentTexts(doc, false)
 }
 
-/** Body text runs for comment anchoring, keeping consecutive paragraphs outside tables contiguous. */
+/** Body text runs for comment anchoring, joining paragraphs as `docs read` displays them. */
 export function bodyCommentTexts(doc: GoogleDocument): DocText[] {
   return collectDocumentTexts(doc, true)
 }
@@ -334,16 +350,38 @@ export function findQuote(texts: DocText[], quote: string): ReturnType<typeof fi
   // `docs read` shows any longer gap as one blank line; the lookbehind counts each gap once.
   const acrossGaps = literal.replace(/\n{2,}/g, '(?<!\\n)\\n{2,}')
   const outsideCells = [new RegExp(`(?=(${acrossGaps}))`, 'g')]
-  const acrossBreaks = quoteAcrossBreaks(normalized)
-  const inCells = [new RegExp(`(?=(${literal}))`, 'g'), ...(acrossBreaks ? [acrossBreaks] : [])]
+  // A cell quote may be literal or copied with Markdown pipe escapes from `docs read`.
+  const cellPatterns = (cellQuote: string) => {
+    const exact = new RegExp(`(?=(${escapeRegex(cellQuote)}))`, 'g')
+    const acrossBreaks = quoteAcrossBreaks(cellQuote)
+    return acrossBreaks ? [exact, acrossBreaks] : [exact]
+  }
+  const literalCell = cellPatterns(normalized)
+  const unescaped = normalized.replaceAll('\\|', '|')
+  const unescapedCell = unescaped === normalized ? [] : cellPatterns(unescaped)
   const literalVerticalTab = normalized.includes(VERTICAL_TAB)
   const found: ReturnType<typeof findInDocument> = []
   for (const text of texts) {
     const haystack =
       text.inCell || literalVerticalTab ? text.text : text.text.replaceAll(VERTICAL_TAB, '\n')
-    for (const pattern of text.inCell ? inCells : outsideCells) {
-      for (const match of haystack.matchAll(pattern)) {
-        found.push({ text, start: match.index, end: match.index + match[1].length })
+    const collect = (patterns: RegExp[]) => {
+      const matches: ReturnType<typeof findInDocument> = []
+      for (const pattern of patterns) {
+        for (const match of haystack.matchAll(pattern)) {
+          matches.push({ text, start: match.index, end: match.index + match[1].length })
+        }
+      }
+      return matches
+    }
+    const literalMatches = collect(text.inCell ? literalCell : outsideCells)
+    for (const match of literalMatches) {
+      found.push(match)
+    }
+    if (text.inCell && unescapedCell.length) {
+      for (const match of collect(unescapedCell)) {
+        if (!literalMatches.some(({ start, end }) => start <= match.start && match.end <= end)) {
+          found.push(match)
+        }
       }
     }
   }

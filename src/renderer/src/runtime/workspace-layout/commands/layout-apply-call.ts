@@ -1,4 +1,5 @@
 // The `layout.apply` call itself: one intent to a main, answered once the frame holding it is in.
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
@@ -41,7 +42,7 @@ export function callLayoutApply(
 ): void {
   void (
     call?.() ??
-    callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
+    callRuntimeRpc<RpcResultByMethod['layout.apply']>(target, 'layout.apply', {
       command: { ...layoutCommandForWire(command), workspace: worktreeId }
     })
   )
