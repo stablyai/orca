@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   cpSync,
   lstatSync,
@@ -13,6 +14,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { removeTreeKeepingLinkTargetsSync } from '#shared/file-write/windows-transient-lock-removal'
 import {
   clearCopiedResourceMarker,
@@ -211,6 +213,10 @@ function linkSystemCodexResource(
       )
       return
     } catch (error) {
+      if (targetPointsTo(targetPath, sourcePath)) {
+        // Another launch linked it first.
+        return
+      }
       symlinkError = error
     }
   }
@@ -305,7 +311,17 @@ function discardResourceCopy(
       return true
     }
   }
-  removeTreeKeepingLinkTargetsSync(targetPath)
+  // Another launch may replace this copy with a link to the user's folder, which holds the same names.
+  // Under a name of its own, the delete can't end up behind that link.
+  const discardedPath = `${targetPath}.orca-discarded-${randomUUID()}`
+  try {
+    renameFileWithWindowsRetry(targetPath, discardedPath)
+    removeTreeKeepingLinkTargetsSync(discardedPath)
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  }
   return true
 }
 

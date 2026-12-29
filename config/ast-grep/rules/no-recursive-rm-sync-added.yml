@@ -21,5 +21,5 @@ rule:
           has:
             kind: pair
             all:
-              - has: { field: key, regex: '^.?recursive.?$' }
+              - has: { field: key, regex: '^["'']?recursive["'']?$' }
               - not: { has: { field: value, regex: '^false$' } }

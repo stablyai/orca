@@ -493,7 +493,7 @@
 6 src/shared/file-content/node-bounded-file-reader.ts
 5 src/shared/file-content/node-file-content-equality.ts
 3 src/shared/file-write/windows-retry-file-operations.ts # removeFileWithWindowsRetry: the rmSync moved here from rolling-file-backup.ts, which dropped one
-4 src/shared/file-write/windows-transient-lock-removal.ts # Windows unlinks links before rmSync, which Electron would follow; the callers dropped 8 rmSync calls
+6 src/shared/file-write/windows-transient-lock-removal.ts # Windows deletes entry by entry, because Electron's rmSync follows junctions; the callers dropped 8 rmSync calls
 2 src/shared/open-directory.ts # opendirSync/readdirSync moved from history-reader.ts and agent-hook-endpoint-temp-cleanup.ts (each dropped by 1); Windows lists with readdir (#50997)
 1 src/shared/plugins/declarative/testing/orca-testing.ts
 1 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts

@@ -3,7 +3,7 @@ import { readdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
-  removeTreeKeepingLinkTargetsSync,
+  removeTree,
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
 } from '../../../shared/file-write/windows-transient-lock-removal'
@@ -94,14 +94,6 @@ async function removeManagedHomeKeepingSharedHistory(home: string): Promise<bool
   }
   // Read again: history a writer created meanwhile must not fall to the whole-home removal.
   return (await readdir(home, { withFileTypes: true })).some(kept)
-}
-
-function removeManagedHomeTreeSync(targetPath: string): void {
-  // Retry transient Windows locks held by login descendants to avoid orphaning the home.
-  removeTreeKeepingLinkTargetsSync(targetPath, {
-    maxRetries: WINDOWS_RM_MAX_RETRIES,
-    retryDelay: WINDOWS_RM_RETRY_DELAY_MS
-  })
 }
 
 export class CodexManagedHomeLifecycle {
@@ -205,7 +197,7 @@ export class CodexManagedHomeLifecycle {
       if (await removeManagedHomeKeepingSharedHistory(managedHomePath)) {
         return
       }
-      removeManagedHomeTreeSync(managedHomePath)
+      await removeTree(managedHomePath)
     } catch (error) {
       // Cleanup failures must not mask the original error.
       console.warn('[codex-accounts] Failed to remove managed home:', error)
@@ -218,7 +210,7 @@ export class CodexManagedHomeLifecycle {
       // Canonicalize both sides for macOS userData paths that resolve through /private/var.
       const root = realpathSync(this.paths.getRoot())
       if (parentDir.startsWith(root + sep) && parentDir !== root) {
-        removeManagedHomeTreeSync(parentDir)
+        await removeTree(parentDir)
       }
     } catch {
       // Best-effort cleanup
