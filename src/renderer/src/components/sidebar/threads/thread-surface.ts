@@ -4,7 +4,7 @@ import { captureTerminalSurfaceIdentity } from '#shared/workspace-layout/termina
 import { useAppStore } from '@/store'
 import {
   structuredAgentSessionFocusOwner,
-  structuredAgentSessionOwnerForTab,
+  findChatTabOnHost,
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveStructuredSessionHostTabId } from '@/runtime/native-chat/tab-retirement/structured-agent-session-host-tab-retirement'
@@ -28,12 +28,7 @@ export function threadChatSurface(
   target: RuntimeClientTarget
 ) {
   const state = useAppStore.getState()
-  const tab = state.unifiedTabsByWorktree[workspace]?.find(
-    (item) =>
-      item.contentType === 'agent-session' &&
-      item.entityId === chat &&
-      structuredAgentSessionOwnerForTab(state, item) === host
-  )
+  const tab = chat && findChatTabOnHost(state, workspace, chat, host)
   if (!tab) {
     return null
   }
