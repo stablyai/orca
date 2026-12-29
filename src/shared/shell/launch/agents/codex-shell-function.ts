@@ -154,13 +154,13 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
             }
         }
         $remoteClip = $env:${REMOTE_VIEWER_CLIPBOARD_ENV} -eq '1' -and -not (Test-Path Env:SSH_CONNECTION) -and -not (Test-Path Env:SSH_TTY)
-        $identity = @()
+        $cfg = @()
         if ($isolate) {
-            foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and -not $v.Contains("'")) { $identity += '-c', "${identitySetArg('$k', '$v')}" } }
-            if ($remoteClip -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $identity += '-c', "${CLEAR_SSH_MARKER_ARG}" }
-            if ($env:ORCA_CODEX_HOME -match '${MANAGED_HOME_PATTERN}') { $identity += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
+            foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and -not $v.Contains("'")) { $cfg += '-c', "${identitySetArg('$k', '$v')}" } }
+            if ($remoteClip -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $cfg += '-c', "${CLEAR_SSH_MARKER_ARG}" }
+            if ($env:ORCA_CODEX_HOME -match '${MANAGED_HOME_PATTERN}') { $cfg += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
         }
-        $argv = @(__OrcaEscapeNativeArgs $exe (@($identity) + @($args)))
+        $argv = @(__OrcaEscapeNativeArgs $exe ($cfg + @($args)))
         if ($remoteClip) { $env:SSH_CONNECTION = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' }
         $kitty = $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and -not (Test-Path Env:KITTY_WINDOW_ID)
         if ($kitty) { $env:KITTY_WINDOW_ID = '${CODEX_KITTY_WINDOW_ID}' }
