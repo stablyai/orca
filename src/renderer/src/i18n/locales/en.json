@@ -4014,7 +4014,7 @@
       "chatTitle": "Bot chats",
       "chatDescription": "Used by bot chats when their agent hits a usage limit, in this order. The same chat continues on the next agent. Up to five agents, each on its default or a picked model. A bot can use its own list instead in its settings.",
       "workerTitle": "Workers",
-      "workerDescription": "Used by workers when their agent hits a usage limit, in this order. Up to five agents, each on its default or a picked model.",
+      "workerDescription": "Used by workers when their agent hits a usage limit, in this order. Up to five agents, each on its default or a picked model. A worker started with --fallback-agent uses that instead.",
       "searchQuota": "quota",
       "searchWorkers": "workers",
       "searchBots": "bots",
