@@ -11,7 +11,6 @@ import type { PaneAgents } from '../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { AgentMail } from '../orchestration/mailbox/agent-mail-contract'
-import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import type { SessionTabClosing } from '../session-lifecycle/close/session-tab-closing-contract'
 import type { TerminalQueries } from '../terminal/query/terminal-queries-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
@@ -42,7 +41,6 @@ export type Threads = {
 
 export type ThreadsDeps = {
   host: RuntimeHost
-  orchestration: RuntimeOrchestration
   records: TerminalRecords
   catalog: WorkspaceLookups
   events: RuntimeEvents

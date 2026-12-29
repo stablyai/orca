@@ -209,7 +209,6 @@ export function createWorkParts(
   })
   const threads = new ThreadsPart({
     host,
-    orchestration,
     records,
     catalog,
     events,

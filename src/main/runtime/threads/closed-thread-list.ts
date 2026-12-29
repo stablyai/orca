@@ -67,7 +67,10 @@ export function closedThreads(
           agent,
           ...(chat ? { chatSessionId: chat } : { providerSessionId: provider }),
           title: titleOf(record),
-          at: closed.at
+          at: closed.at,
+          ...(summary.linkedPR
+            ? { pullRequest: { number: summary.linkedPR.number, state: summary.linkedPR.state } }
+            : {})
         }
       ]
     })

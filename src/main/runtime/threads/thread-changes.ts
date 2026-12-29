@@ -30,6 +30,8 @@ export type LocatedThread = {
 
 type SavedState = {
   choice?: ThreadChoice
+  /** Done by a week without activity, not by the person. */
+  settled?: true
   snooze?: ThreadNotificationSnooze
 }
 
@@ -102,7 +104,7 @@ export class ThreadChanges {
         if (running) {
           refuse('thread_running')
         }
-        if (before.choice?.state === 'done') {
+        if (before.choice?.state === 'done' && !before.settled) {
           break
         }
         this.choose(thread, { state: 'done', turn })
@@ -217,16 +219,14 @@ export class ThreadChanges {
     const record = findThreadRecord(store.records(), thread)
     const held = choiceHolds(record?.choice, turn ?? record?.closed?.turn)
     const choice = held ? record?.choice : undefined
+    const row = store.savedSnooze(thread)?.row
     const settledAt =
-      record?.closed && turn === undefined ? closedThreadDoneAt(record, Date.now()) : undefined
-    return {
-      // A closed thread also counts as done once it settled by itself.
-      choice:
-        settledAt !== undefined && choice?.state !== 'done'
-          ? { state: 'done', at: settledAt }
-          : choice,
-      snooze: store.savedSnooze(thread)?.row
-    }
+      record?.closed && turn === undefined && choice?.state !== 'done'
+        ? closedThreadDoneAt(record, Date.now(), row?.returnedAt)
+        : undefined
+    return settledAt === undefined
+      ? { choice, snooze: row }
+      : { choice: { state: 'done', at: settledAt }, settled: true, snooze: row }
   }
 
   /** Nothing was chosen since, and no new turn began. */

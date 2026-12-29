@@ -68,6 +68,10 @@ export class ThreadRecordStore {
     return newest
   }
 
+  hasSnooze(pane: string): boolean {
+    return !!this.host.store && threadSnoozes(this.host.store)?.[pane] !== undefined
+  }
+
   hasSnoozes(): boolean {
     const { store } = this.host
     const now = Date.now()
