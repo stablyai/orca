@@ -1,4 +1,7 @@
-import { BACKEND_SSH_IPC_INVOKE_CHANNELS, BACKEND_SSH_HOST_SEND_CHANNELS } from './backend-ssh-ipc-channels'
+import {
+  BACKEND_SSH_IPC_INVOKE_CHANNELS,
+  BACKEND_SSH_HOST_SEND_CHANNELS
+} from './backend-ssh-ipc-channels'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../window-ownership/window-ownership-channels'
 import {
   BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
