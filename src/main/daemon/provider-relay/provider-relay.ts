@@ -214,6 +214,10 @@ export class ProviderRelay {
     return detached
   }
 
+  captureBeforeDelete(): Promise<void> | undefined {
+    return this.options.tree?.capture()
+  }
+
   write(chunk: string): void {
     const data = this.input.take(chunk)
     const answered = this.pending.observeClientData(data)

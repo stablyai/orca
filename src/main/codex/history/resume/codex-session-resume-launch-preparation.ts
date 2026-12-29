@@ -1,7 +1,12 @@
 import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { lstatIfPresent, sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { codexRolloutLocation } from './codex-rollout-path-in-home'
-import { trustedCodexResumeHomes } from './codex-session-resume-home'
+import { AtomicNoReplaceUnsupportedError } from '../rollouts/codex-rollout-copy'
+import {
+  resolveTrustedCodexSessionResume,
+  trustedCodexResumeHomes
+} from './codex-session-resume-home'
 import { prepareCodexPinnedLaunchHome as prepareCodexPinnedLaunchHomeWithDeps } from './codex-pinned-launch-home-preparation'
 import { prepareCodexSessionResume } from './codex-session-resume-preparation'
 import {
@@ -39,6 +44,59 @@ import {
   resolveEligibleSelectedCodexTarget,
   type CodexResumeBlockedSelectionInput
 } from './codex-resume-account-eligibility'
+
+async function trustedSavedHome(saved: string, homes: string[]) {
+  const exact = homes.find((home) => codexHomePathsEqual(home, saved))
+  if (exact) {
+    return exact
+  }
+  const physical = await realpath(saved).catch(() => null)
+  if (physical) {
+    for (const home of homes) {
+      if (codexHomePathsEqual(await realpath(home).catch(() => null), physical)) {
+        return home
+      }
+    }
+  }
+  return undefined
+}
+
+async function restoreAccountRollout(
+  home: string,
+  path: string,
+  systemHome: string,
+  systemPath: string
+) {
+  try {
+    if (await lstatIfPresent(path)) {
+      throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+    }
+    const source = await resolveTrustedCodexSessionResume({
+      transcriptPath: systemPath,
+      trustedCodexHomes: [systemHome],
+      requireReadable: true
+    })
+    if (!source) {
+      return 'missing'
+    }
+    await prepareCodexAccountRestartResume({
+      sourceHome: systemHome,
+      transcriptPath: source.transcriptPath,
+      targetHome: home,
+      systemCodexHomePath: systemHome
+    })
+    return 'restored'
+  } catch (error) {
+    const cause = error instanceof Error && error.cause
+    if (
+      cause instanceof AtomicNoReplaceUnsupportedError &&
+      !['EACCES', 'EPERM'].includes(errnoCodeOrUnknown(cause.cause))
+    ) {
+      return 'unsupported'
+    }
+    throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE, { cause: error })
+  }
+}
 
 async function resolveWriterLockDirs(homes: string[], create: boolean) {
   const dirs = new Map<string, string>()
@@ -126,7 +184,6 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     const location = transcriptPath && codexRolloutLocation(transcriptPath)
     const saved = location && isPerAccountManagedCodexHome(location.home) ? location : undefined
     const systemPath = saved && join(systemHomePath, saved.tail)
-    const untrusted = saved && !trustedHomes.some((home) => codexHomePathsEqual(home, saved.home))
     if (args.savedCodexAccountId) {
       transcriptPath = await repairSystemPath(transcriptPath, args.savedCodexAccountId)
     }
@@ -323,25 +380,33 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     }
     let preparation = await prepareCodexSessionResume(resume)
     // Codex can still require the original account path after sharing stops.
-    const restore = preparation.outcome === 'fresh' && !sharingEnabled && !untrusted
-    if (restore && saved && systemPath && transcriptPath) {
-      const account = await lstatIfPresent(transcriptPath).catch(() => undefined)
-      const restored =
-        account === null &&
-        (await prepareCodexAccountRestartResume({
-          sourceHome: systemHomePath,
-          transcriptPath: systemPath,
-          targetHome: saved.home,
-          systemCodexHomePath: systemHomePath
-        }).catch(() => null))
-      if (restored) {
-        preparation = await prepareCodexSessionResume(resume)
+    if (preparation.outcome === 'fresh' && saved && systemPath && transcriptPath) {
+      const home = await trustedSavedHome(saved.home, trustedHomes.slice(1))
+      if (home && !sharingEnabled) {
+        const restored = await restoreAccountRollout(
+          home,
+          transcriptPath,
+          systemHomePath,
+          systemPath
+        )
+        if (restored === 'missing') {
+          return preparation
+        }
+        if (restored === 'restored') {
+          preparation = await prepareCodexSessionResume({
+            ...resume,
+            transcriptPath: join(home, saved.tail)
+          })
+          if (preparation.outcome === 'fresh') {
+            throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+          }
+        }
+      }
+      if (!home && !automaticSwitching && !args.useSelectedAccount) {
+        throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
       }
     }
     if (preparation.outcome === 'fresh') {
-      if (untrusted && !automaticSwitching && !args.useSelectedAccount) {
-        throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
-      }
       // Try the shared copy only after provenance has checked compressed and archived rollouts.
       if (systemPath && systemPath !== transcriptPath) {
         return prepareCodexSessionResumeForLaunch({

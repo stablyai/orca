@@ -203,6 +203,13 @@ export class ProviderRelayChannel {
     return deliver !== null
   }
 
+  async captureBeforeDelete(relayId: string): Promise<void> {
+    // Old daemons see a harmless empty write. Missing proof never blocks a voluntary close.
+    await this.client
+      .request('relayWrite', { relayId, data: '', captureBeforeDelete: true }, 250)
+      .catch(() => {})
+  }
+
   write(relayId: string, data: string): Promise<unknown> {
     return this.client.request('relayWrite', { relayId, data }, RELAY_REQUEST_TIMEOUT_MS)
   }
