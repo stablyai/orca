@@ -383,6 +383,7 @@ it('keeps a view this computer answers, and its browser host, when removed serve
       executionHostIdentity: held,
       legacyExecutionHostIdentity: held,
       orcaProfileId: 'profile',
+      pairingRevision: 1,
       storageScope: held
     })
   }

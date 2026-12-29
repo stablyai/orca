@@ -55,6 +55,8 @@ export type BrowserCookieImportFailure = {
   reasonCode?: string
   reasonParams?: BrowserCookieImportFailureParams
   reasonDetail?: string
+  /** A paired server reports it about its own browser, for an import this desktop runs. */
+  onServer?: true
 }
 
 function englishTemplate(code: BrowserCookieImportFailureCode): string {

@@ -215,6 +215,7 @@ export async function startPairedRuntimeBrowserClientHost(options: {
   })
   const routeIdentity: ClientHostRouteIdentity = {
     orcaProfileId,
+    pairingRevision,
     storageScope,
     ...authorityIdentity,
     // Settings-level cookie imports target the server itself.

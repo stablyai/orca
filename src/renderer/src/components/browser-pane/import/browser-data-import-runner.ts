@@ -162,7 +162,7 @@ export async function runBrowserDataImport(args: {
         skippedCookies: 0,
         // Advice such as "Grant Full Disk Access" is for the machine whose browser was read.
         error:
-          args.option.machine === 'remote'
+          cookieRes.onServer || cookieRes.executionMachine === 'remote'
             ? translate('browser.import.errorOnHost', 'On {{host}}: {{error}}', {
                 host: cookieRes.executionHostLabel,
                 error: browserCookieImportFailureText(cookieRes)

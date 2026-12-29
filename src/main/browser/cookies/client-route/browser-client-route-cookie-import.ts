@@ -48,10 +48,11 @@ export type ClientRouteCookieImportRequest = ClientRouteCookieImportTarget & {
 export async function importCookiesIntoClientRoutePartition(
   request: ClientRouteCookieImportRequest
 ): Promise<BrowserCookieImportResult | null> {
-  return importIntoClientRoutePartition(request, () =>
+  return importIntoClientRoutePartition(request, ({ pairingRevision }) =>
     request.sourceMachine === 'remote'
       ? pairedServerCookieImportSource({
           environmentId: request.environmentId,
+          pairingRevision,
           browserFamily: request.browserFamily,
           browserProfile: request.browserProfile,
           sites: request.cookieImportOptions?.sites
@@ -70,7 +71,9 @@ export async function importCookieFileIntoClientRoutePartition(
 
 async function importIntoClientRoutePartition(
   target: ClientRouteCookieImportTarget,
-  resolveSource: () => Promise<RouteCookieImportSource | BrowserCookieImportFailure>
+  resolveSource: (
+    route: ClientRouteIdentity
+  ) => Promise<RouteCookieImportSource | BrowserCookieImportFailure>
 ): Promise<BrowserCookieImportResult | null> {
   const routeIdentity =
     target.browserPageId === undefined
@@ -94,7 +97,7 @@ async function importIntoClientRoutePartition(
   if ('reason' in destination) {
     return destination
   }
-  const imported = await importIntoRoutePartition(destination, resolveSource)
+  const imported = await importIntoRoutePartition(destination, () => resolveSource(routeIdentity))
   if (!imported.ok) {
     return imported
   }

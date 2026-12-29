@@ -70,8 +70,7 @@ vi.mock(
   }
 )
 vi.mock('../../../runtime/environments/catalog/runtime-environment-registry-root', () => ({
-  getRuntimeEnvironmentRegistryRoot: () => tmpdir(),
-  readRegisteredPairingRevision: async () => 1
+  getRuntimeEnvironmentRegistryRoot: () => tmpdir()
 }))
 
 import { pairedServerCookieImportSource } from './paired-server-cookie-source'
@@ -100,6 +99,7 @@ it("writes a server's logins at the slots its browser kept them in, and only the
 
   const source = await pairedServerCookieImportSource({
     environmentId: 'server',
+    pairingRevision: 1,
     browserFamily: 'chrome',
     sites: ['example.com', 'google.com']
   })
@@ -156,6 +156,7 @@ it("keeps this desktop's login where the server couldn't decrypt its own", async
 
   const source = await pairedServerCookieImportSource({
     environmentId: 'server',
+    pairingRevision: 1,
     browserFamily: 'chrome'
   })
   if ('reason' in source) {

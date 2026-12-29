@@ -14,10 +14,7 @@ import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-
 import { RUNTIME_RPC_REPLY_TOO_LARGE_CODE } from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isPlainRecord } from '#shared/validation/plain-record'
-import {
-  getRuntimeEnvironmentRegistryRoot,
-  readRegisteredPairingRevision
-} from '../../../runtime/environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../../../runtime/environments/catalog/runtime-environment-registry-root'
 import { callRuntimeEnvironment } from '../../../runtime/environments/requests/runtime-environment-transport-routing'
 import type { RouteCookieImportSource } from '../route-partition/browser-route-partition-cookie-import'
 import { readJsonCookiePartition } from '../sources/browser-cookie-source-partition'
@@ -73,6 +70,8 @@ type ServerCookies = Extract<z.infer<typeof SourceCookiesReply>, { ok: true }>
 /** A paired server's own browser as an import source. Windows get counts back, never the values. */
 export async function pairedServerCookieImportSource(request: {
   environmentId: string
+  /** The pairing the jar belongs to; another server's cookies must not reach it. */
+  pairingRevision: number
   browserFamily: string
   browserProfile?: string
   sites?: readonly string[]
@@ -90,6 +89,7 @@ export async function pairedServerCookieImportSource(request: {
 
 async function readServerCookies({
   environmentId,
+  pairingRevision,
   ...params
 }: Parameters<typeof pairedServerCookieImportSource>[0]): Promise<
   ServerCookies | BrowserCookieImportFailure
@@ -102,8 +102,7 @@ async function readServerCookies({
       'browser.profileReadSourceCookies',
       params,
       READ_TIMEOUT_MS,
-      // The jar belongs to this pairing; another server's cookies must not reach it.
-      await readRegisteredPairingRevision(environmentId)
+      pairingRevision
     )
   } catch (error) {
     console.warn("[browser] could not read the server's cookies:", error)
@@ -124,12 +123,13 @@ async function readServerCookies({
         browser: BROWSER_FAMILY_LABELS[browserFamily] ?? browserFamily
       })
     }
-    return { ok: false, reason: message }
+    return { ok: false, reason: message, onServer: true }
   }
   const reply = SourceCookiesReply.safeParse(response.result)
-  return reply.success
-    ? reply.data
-    : { ok: false, reason: 'The server sent an unreadable list of cookies.' }
+  if (!reply.success) {
+    return { ok: false, reason: 'The server sent an unreadable list of cookies.' }
+  }
+  return reply.data.ok ? reply.data : { ...reply.data, onServer: true }
 }
 
 async function importServerCookies(
