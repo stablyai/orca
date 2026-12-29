@@ -206,7 +206,7 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
         title={t('bots.sharingPage.teammates', 'Teammates')}
         // Room for the Add field's suggestions to open past the group.
         overflowVisible
-        foot={teamShareWarning(t, host)}
+        foot={teamShareWarning(t, bot.name, host, list.everyone)}
       >
         {list.everyone ? (
           <TeamShareRowsInset.Provider value>

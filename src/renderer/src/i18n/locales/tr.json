@@ -34976,6 +34976,7 @@
       "noMatch": "{{query}} için eşleşme yok",
       "owner": "Sahip",
       "peopleWithAccess": "Erişimi olan kişiler",
+      "accessWarningTeam": "Paylaştığınız kişiler, {{host}} ve hesaplarınız için sizinle aynı erişime sahip olabilir.",
       "peopleOutsideTeam": "Ekip dışındaki kişiler",
       "remove": "Kaldır",
       "removePerson": "{{name}} kişisini kaldır",
@@ -35005,7 +35006,7 @@
       "namesAnd": " ve ",
       "namesAndOneOther": "{{first}}, {{second}} ve 1 kişi daha",
       "namesAndOthers": "{{first}}, {{second}} ve {{count}} kişi daha",
-      "accessWarning": "Paylaştığınız kişiler, {{host}} ve hesaplarınız için sizinle aynı erişime sahip olabilir.",
+      "accessWarning": "Paylaştığınız kişiler, sizinle aynı erişim düzeyine sahip olarak {{name}} aracılığıyla {{host}} ana makinesini ve hesaplarınızı kullanır.",
       "back": "Geri",
       "give": {
         "files": "Komut çalıştırabilir ve tüm dosyalarınızı değiştirebilir",

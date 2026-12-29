@@ -35763,6 +35763,7 @@
       "noMatch": "Nenhum resultado para {{query}}",
       "owner": "Proprietário",
       "peopleWithAccess": "Pessoas com acesso",
+      "accessWarningTeam": "As pessoas com quem você compartilha podem ter o mesmo acesso que você a {{host}} e às suas contas.",
       "peopleOutsideTeam": "Pessoas de fora da equipe",
       "remove": "Remover",
       "removePerson": "Remover {{name}}",
@@ -35792,7 +35793,7 @@
       "namesAnd": " e ",
       "namesAndOneOther": "{{first}}, {{second}} e mais 1 pessoa",
       "namesAndOthers": "{{first}}, {{second}} e mais {{count}} pessoas",
-      "accessWarning": "As pessoas com quem você compartilha podem ter o mesmo acesso que você a {{host}} e às suas contas.",
+      "accessWarning": "As pessoas com quem você compartilha usam {{host}} e suas contas por meio de {{name}}, com o mesmo acesso que você tem.",
       "back": "Voltar",
       "give": {
         "files": "Executar comandos e alterar qualquer arquivo seu",

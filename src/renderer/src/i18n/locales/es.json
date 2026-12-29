@@ -35861,6 +35861,7 @@
       "noMatch": "Sin coincidencias para {{query}}",
       "owner": "Propietario",
       "peopleWithAccess": "Personas con acceso",
+      "accessWarningTeam": "Las personas con las que compartes pueden tener el mismo acceso que tú a {{host}} y a tus cuentas.",
       "peopleOutsideTeam": "Personas ajenas al equipo",
       "remove": "Quitar",
       "removePerson": "Quitar a {{name}}",
@@ -35890,7 +35891,7 @@
       "namesAnd": " y ",
       "namesAndOneOther": "{{first}}, {{second}} y 1 más",
       "namesAndOthers": "{{first}}, {{second}} y {{count}} más",
-      "accessWarning": "Las personas con las que compartes pueden tener el mismo acceso que tú a {{host}} y a tus cuentas.",
+      "accessWarning": "Las personas con quienes compartes usan {{host}} y tus cuentas a través de {{name}}, con el mismo acceso que tienes tú.",
       "back": "Atrás",
       "give": {
         "files": "Ejecutar comandos y modificar cualquiera de tus archivos",

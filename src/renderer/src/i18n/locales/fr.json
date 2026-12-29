@@ -35860,6 +35860,7 @@
       "noMatch": "Aucun résultat pour {{query}}",
       "owner": "Propriétaire",
       "peopleWithAccess": "Personnes ayant accès",
+      "accessWarningTeam": "Les personnes avec qui vous partagez peuvent avoir le même accès que vous à {{host}} et à vos comptes.",
       "peopleOutsideTeam": "Personnes extérieures à l’équipe",
       "remove": "Retirer",
       "removePerson": "Retirer {{name}}",
@@ -35889,7 +35890,7 @@
       "namesAnd": " et ",
       "namesAndOneOther": "{{first}}, {{second}} et 1 autre",
       "namesAndOthers": "{{first}}, {{second}} et {{count}} autres",
-      "accessWarning": "Les personnes avec qui vous partagez peuvent avoir le même accès que vous à {{host}} et à vos comptes.",
+      "accessWarning": "Les personnes avec qui vous partagez utilisent {{host}} et vos comptes via {{name}}, avec le même accès que vous.",
       "back": "Retour",
       "give": {
         "files": "Exécuter des commandes et modifier n’importe lequel de vos fichiers",

@@ -35142,6 +35142,7 @@
       "noMatch": "没有与“{{query}}”匹配的结果",
       "owner": "所有者",
       "peopleWithAccess": "有访问权限的成员",
+      "accessWarningTeam": "你分享的对象可能对{{host}}和你的账户拥有与你相同的访问权限。",
       "peopleOutsideTeam": "团队以外的人员",
       "remove": "移除",
       "removePerson": "移除 {{name}}",
@@ -35171,7 +35172,7 @@
       "namesAnd": " 和 ",
       "namesAndOneOther": "{{first}}、{{second}} 和另外 1 人",
       "namesAndOthers": "{{first}}、{{second}} 和另外 {{count}} 人",
-      "accessWarning": "你分享的对象可能对{{host}}和你的账户拥有与你相同的访问权限。",
+      "accessWarning": "获得共享权限的人可以通过 {{name}} 使用 {{host}} 和你的账户，拥有与你相同的访问权限。",
       "back": "返回",
       "give": {
         "files": "运行命令，更改你的任何文件",

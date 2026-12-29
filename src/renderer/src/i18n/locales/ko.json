@@ -35230,6 +35230,7 @@
       "noMatch": "{{query}}와(과) 일치하는 항목 없음",
       "owner": "소유자",
       "peopleWithAccess": "액세스 권한이 있는 사람",
+      "accessWarningTeam": "공유한 사람은 {{host}} 및 내 계정에 나와 동일한 접근 권한을 가질 수 있습니다.",
       "peopleOutsideTeam": "팀 외부 사람",
       "remove": "제거",
       "removePerson": "{{name}} 제거",
@@ -35259,7 +35260,7 @@
       "namesAnd": " 및 ",
       "namesAndOneOther": "{{first}}, {{second}} 외 1명",
       "namesAndOthers": "{{first}}, {{second}} 외 {{count}}명",
-      "accessWarning": "공유한 사람은 {{host}} 및 내 계정에 나와 동일한 접근 권한을 가질 수 있습니다.",
+      "accessWarning": "공유받은 사용자는 {{name}}을(를) 통해 사용자와 동일한 권한으로 {{host}} 및 내 계정을 사용합니다.",
       "back": "뒤로",
       "give": {
         "files": "명령 실행 및 내 모든 파일 변경",
