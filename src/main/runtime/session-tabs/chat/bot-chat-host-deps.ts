@@ -46,7 +46,7 @@ export function botChatHostDeps(
     restartContinued: () => chats().structuredAgentSessionLaunchContinuation.done,
     onMessageAdmitted: (message: AdmittedMessage) => bots.onChatMessageAdmitted(message),
     onPermissionPicked: (sessionId: string, callerKey: string) =>
-      noteBotPermissionPicked(bots.bots, sessionId, callerKey, (id) =>
+      noteBotPermissionPicked(bots.records, sessionId, callerKey, (id) =>
         loadedBotGroupMemberBotId(host.key, id)
       ),
     teammateListsChat: (sessionId: string, workspaceId: string) =>
@@ -65,7 +65,7 @@ function wireBotSessions(
   return wire({
     store,
     botsAtInstall: host.store?.getBots() ?? [],
-    bots: bots.bots,
+    bots: bots.records,
     rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
     groupMemberBotId: (id) => loadedBotGroupMemberBotId(host.key, id),
     chats: botChatJournal(),

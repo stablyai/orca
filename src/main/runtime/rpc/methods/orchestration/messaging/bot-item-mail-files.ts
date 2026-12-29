@@ -35,7 +35,7 @@ export async function withItemMailFiles<T extends ItemMail>(
     return mail
   }
   const name = parseBotAddress(mail.to)
-  const bot = name === null ? undefined : botOfAddress(runtime.bots.list(), name)
+  const bot = name === null ? undefined : botOfAddress(runtime.parts.bots.records.list(), name)
   if (mail.params.item === undefined || !bot) {
     throw new OrchestrationError(
       'invalid_argument',
