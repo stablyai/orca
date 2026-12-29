@@ -37942,6 +37942,7 @@
     "taskPlaceholderFiles": "Décrivez une tâche, @ pour les fichiers",
     "baseBranchLookupFailedHelp": "Réessayez ou choisissez une autre branche de départ dans les options.",
     "missingBaseBranchHelp": "Créez un commit initial (par exemple sur main) ou choisissez une autre branche de départ dans les options, puis réessayez.",
+    "moreProjects": "+{{count}} de plus",
     "projectOrFolder": "Projet ou dossier",
     "clearProject": "Travailler sans projet",
     "startFrom": "Partir de",
@@ -37985,6 +37986,8 @@
     "noMatchesHelp": "Essayez moins de mots ou collez un lien.",
     "showClosedIssues": "Afficher les issues fermées",
     "showClosedPullRequests": "Afficher fusionnées et fermées",
-    "noTypedSources": "Aucune issue ni pull request pour l’instant"
+    "noTypedSources": "Aucune issue ni pull request pour l’instant",
+    "alwaysStartNew": "Toujours démarrer dans un nouvel espace de travail ?",
+    "alwaysStartLast": "Toujours démarrer dans le dernier espace de travail ?"
   }
 }

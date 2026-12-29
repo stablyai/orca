@@ -37267,6 +37267,7 @@
     "taskPlaceholderFiles": "描述任務，@ 引用檔案",
     "baseBranchLookupFailedHelp": "請再試一次，或在選項中選擇其他起始分支。",
     "missingBaseBranchHelp": "請先建立初始提交（例如在 main 上），或在選項中選擇其他起始分支後再試一次。",
+    "moreProjects": "另有 {{count}} 個",
     "projectOrFolder": "專案或資料夾",
     "clearProject": "不使用專案",
     "startFrom": "起始於",
@@ -37310,6 +37311,8 @@
     "noMatchesHelp": "請嘗試減少關鍵字，或貼上連結。",
     "showClosedIssues": "顯示已關閉的議題",
     "showClosedPullRequests": "顯示已合併與已關閉",
-    "noTypedSources": "尚無議題或 PR"
+    "noTypedSources": "尚無議題或 PR",
+    "alwaysStartNew": "一律從新工作區開始？",
+    "alwaysStartLast": "一律從上次的工作區開始？"
   }
 }

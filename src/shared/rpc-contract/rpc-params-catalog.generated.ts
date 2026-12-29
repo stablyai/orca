@@ -331,7 +331,11 @@ import {
   BotShareStatusParams,
   BotShareStop
 } from './bots-share-params'
-import { BotTeamSharesAdd, BotTeamSharesRemove } from './bots-team-shares-params'
+import {
+  BotTeamSharesAdd,
+  BotTeamSharesRemove,
+  BotTeamSharesResend
+} from './bots-team-shares-params'
 import {
   BotToolAdd,
   BotToolFinishSignIn,
@@ -1699,7 +1703,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.remove': BotTeamSharesRemove,
-  'bots.teamShares.resend': BotTeamSharesRemove,
+  'bots.teamShares.resend': BotTeamSharesResend,
   'bots.teams.cancel': BotTeamsBot,
   'bots.teams.disconnect': BotTeamsCompany,
   'bots.teams.file': BotTeamsCompany,
