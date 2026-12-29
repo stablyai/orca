@@ -20,13 +20,10 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveStructuredSessionHostTabId } from '@/runtime/native-chat/tab-retirement/structured-agent-session-host-tab-retirement'
+import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/workspace-emptied-reaction'
 import { stopStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { hostSnapshotAffirmsAgentSessions } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { isWebSessionTabsWorktreeRemovalFrame } from '@/runtime/web-session-tabs-sync/tracking/session-tabs-inventory-absence'
-import type {
-  RuntimeMobileSessionTabsResult,
-  RuntimeMobileSessionTabCloseResult
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   captureThreadPane,
   resolveThreadTerminal,
@@ -66,6 +63,21 @@ export async function prepareThreadClose(
   thread: SidebarThread,
   record: SavedThread
 ): Promise<ThreadClose> {
+  const whenEmptied = captureWorkspaceEmptiedReaction(record.workspace)
+  const plan = await planThreadClose(thread, record)
+  return {
+    ...plan,
+    async close(assertCurrent) {
+      const closed = await plan.close(assertCurrent)
+      if (closed) {
+        whenEmptied()
+      }
+      return closed
+    }
+  }
+}
+
+async function planThreadClose(thread: SidebarThread, record: SavedThread): Promise<ThreadClose> {
   const { host, workspace, chat, pendingClose } = record
   const target = chat
     ? structuredAgentSessionTargetForHost(host)
@@ -144,7 +156,7 @@ export async function prepareThreadClose(
         // A reopened chat has the same session ID but a different host tab.
         let retired = false
         if (prior || (remote && !tabId)) {
-          const snapshot = await callRuntimeRpc<RuntimeMobileSessionTabsResult>(
+          const snapshot = await callRuntimeRpc(
             target,
             'session.tabs.list',
             { worktree: toRuntimeWorktreeSelector(workspace) },
@@ -173,7 +185,7 @@ export async function prepareThreadClose(
         if (tabId || retired) {
           const originalTab = tabId ?? resolveStructuredSessionHostTabId(chat)
           const closeTab = () =>
-            callRuntimeRpc<RuntimeMobileSessionTabCloseResult>(
+            callRuntimeRpc(
               target,
               'session.tabs.close',
               {

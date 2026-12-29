@@ -1,10 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import {
-  HERMES_PROFILE_NAME,
-  hermesProfileRoot
-} from '../../shared/agent-launch/startup/hermes-profile'
-import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { HERMES_PROFILE_NAME, hermesProfileRoot } from '#shared/agent-launch/startup/hermes-profile'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   absoluteConversationStore,
   type StructuredAgentTranscriptImport

@@ -34,6 +34,7 @@ import { findRestoredEditorWorkspaceRuntimeOwner } from '../file-ownership/resto
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import { placeAbsoluteTab } from '../file-ownership/absolute-tab-placement'
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
+import { flushClosingEditorBuffers } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import {
   applyEditorFileLoadFailure,
@@ -253,7 +254,8 @@ export function useEditorPanelFileContentLoader({
         delete fileLoadRetryAttemptsRef.current[id]
         const servedGrantId = result.terminalArtifactGrantId
         const state = useAppStore.getState()
-        const tabGrantId = state.openFiles.find((file) => file.id === id)?.terminalArtifactGrantId
+        const liveTab = state.openFiles.find((file) => file.id === id)
+        const tabGrantId = liveTab?.terminalArtifactGrantId
         // Why: the read renews a lapsed grant; keep the tab on it, as a save that renews one does. A
         // read-only copy stays off the tab, as a read-only grant does, so the next read still says so.
         const renew = servedGrantId && !result.readOnly && tabGrantId && tabGrantId === readGrantId
@@ -266,7 +268,16 @@ export function useEditorPanelFileContentLoader({
             ? { ...readArgs, terminalArtifactGrantId: servedGrantId }
             : readArgs
           : null
-        const loaded = byteSource ? { ...result, byteSource } : result
+        const loaded = {
+          ...result,
+          ...(byteSource ? { byteSource } : {}),
+          // Why: a read for no tab stamps no save baseline, so a tab opened on this text must read again.
+          ...(liveTab ? {} : { isStale: true })
+        }
+        if (liveTab?.language === 'markdown') {
+          // Why: a rich view hands typing over late; the disk text would replace it there.
+          flushClosingEditorBuffers(state, [id])
+        }
         setUnlessSuperseded((prev) => ({ ...prev, [id]: keepShownCsvPreview(prev[id], loaded) }))
         stampCleanTabDiskBaseline(id, result, result.diskSignature)
         noteExtOk('content', options, useAppStore.getState(), id, result, filePath)

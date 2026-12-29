@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { sampleFfmpegFileAfterExitOnce } from '../../startup/windows-startup/windows-renderer-runtime-files'
 import type { ProcessGoneCrashEvent } from './process-gone-recorder'
-import { sanitizeCrashReportDetails } from '../../../shared/crash-reporting/crash-report-redaction'
+import { sanitizeCrashReportDetails } from '#shared/crash-reporting/crash-report-redaction'
 import { drainActiveSinkAsync, startSpan } from '../../observability/tracer'
 import { readCrashpadPipeState } from '../../windows/crashpad-pipe-state'
 import type { CrashReportStore } from '../reports/crash-report-store'

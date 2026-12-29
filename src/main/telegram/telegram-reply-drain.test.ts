@@ -181,6 +181,29 @@ describe('Telegram reply drain', () => {
     expect(m.sentIds).toEqual(['d-1'])
   })
 
+  it.each([
+    ['> | Owner | Deadline |\n> | --- | --- |\n> |   |   |', 'Owner'],
+    ['>', '&gt;'],
+    ['```\n```', '```']
+  ])('sends the reply %j instead of only marking it sent', async (prose, shown) => {
+    const h = await harness()
+    const m = memoryJournal([row('d-1', 'a-1', prose)])
+    await drain(h, m.journal)
+    expect(h.posts().map((p) => p.text)).toEqual([expect.stringContaining(shown)])
+    expect(m.sentIds).toEqual(['d-1'])
+  })
+
+  it("sends no part of a login token that lies across two of an answer's posts", async () => {
+    const h = await harness()
+    const token = [`eyJ${'FAKEheader1'}`, 'FAKEpayload2'.repeat(20), 'FAKEsignature3'].join('.')
+    const prose = `${'x'.repeat(4000)} ${token} ${'y'.repeat(4000)}`
+    await drain(h, memoryJournal([row('d-1', 'a-1', prose)]).journal)
+    const texts = h.posts().map((p) => p.text)
+    expect(texts.length).toBeGreaterThan(1)
+    expect(texts.join('')).toContain('[login token removed]')
+    expect(texts.join('')).not.toContain('FAKE')
+  })
+
   it('reads again after a running drain when a reply is filled meanwhile', async () => {
     const h = await harness()
     const m = memoryJournal([row('d-1', 'a-1', 'First answer')])

@@ -1,11 +1,11 @@
-import { encodePosixPrintfRecords } from '../../../shared/shell/launch/posix-printf-encoding'
+import { encodePosixPrintfRecords } from '#shared/shell/launch/posix-printf-encoding'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { afterAll, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   prepareRemoteCommandForPosixShell,
   wrapRemoteCommandForPosixShell

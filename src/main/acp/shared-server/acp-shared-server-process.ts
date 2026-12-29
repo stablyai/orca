@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto'
 import { lstat, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
-import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
-import { redactString, redactTextTail } from '../../../shared/observability/redactor'
+import { unixSocketPathFits } from '#shared/network/unix-socket-path-limit'
+import { redactString, redactTextTail } from '#shared/observability/redactor'
 import {
   spawnManagedProviderProcess,
   STDERR_TAIL_MAX_CHARS,

@@ -4,8 +4,8 @@ import type {
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
 import { DAEMON_SESSION_SCROLLBACK_ROWS } from '../../../daemon/sessions/daemon-session-scrollback-window'
-import { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type {
   ProviderBufferAcquisition,

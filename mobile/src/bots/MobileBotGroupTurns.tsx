@@ -39,7 +39,7 @@ import { isTaskListControlFrameMessage } from '../../../src/shared/native-chat/i
 import { createStructuredQuestionProjection } from '../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
 import { nativeChatUndrawnQuietAnswers } from '../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
-import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
+import { nativeChatQuietAnswers } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { botCodedText } from '../../../src/shared/bots/core/bot-failure-copy'
 import {
@@ -49,6 +49,12 @@ import {
 import { isQuietBotGroupWake } from '../../../src/shared/bots/groups/bot-group-quiet-wake'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { MobileBotGroupLimitLine } from './MobileBotGroupLimitLine'
+import {
+  MobileBotGroupQuotedQuestion,
+  type MobileBotGroupFaces
+} from './MobileBotGroupQuotedQuestion'
+import type { MobileBotGroupQuestionJump } from './use-mobile-bot-group-question-jump'
+import type { BotGroupQuestion } from '../../../src/shared/bots/groups/bot-group-room-order'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import {
   deriveMobileBotGroupTurnHeader,
@@ -65,6 +71,9 @@ type MobileBotGroupTurnProps = {
   turn: BotGroupTurn
   line?: BotGroupMessage
   detached?: true
+  question?: BotGroupQuestion
+  faces: MobileBotGroupFaces
+  jump: MobileBotGroupQuestionJump
   client: RpcClient
   hostKey?: string
   visible?: boolean
@@ -99,6 +108,9 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   workingElsewhere,
   line,
   detached,
+  question,
+  faces,
+  jump,
   queued,
   fontScale,
   onStop,
@@ -179,7 +191,7 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     const turnKeys = messages.map(() => turn.operationId)
     return nativeChatUndrawnQuietAnswers(messages, turnKeys, {
       automationTurns: nativeChatAutomationTurnKeys(messages, turnKeys),
-      actingTurns: nativeChatActingTurnKeys(messages, turnKeys),
+      ...nativeChatQuietAnswers(messages, turnKeys, { botAnswers: true }),
       working: () => working
     })
   }, [messages, turn.operationId, working])
@@ -244,7 +256,18 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
             {agentSwitch ? (
               <MobileNativeChatHarnessSwitchedDivider look={agentSwitch} fontScale={fontScale} />
             ) : null}
-            <View style={styles.turn}>
+            <View
+              ref={(view) => (view ? jump.drawn(turn.operationId, view) : undefined)}
+              style={styles.turn}
+            >
+              {question ? (
+                <MobileBotGroupQuotedQuestion
+                  question={question}
+                  faces={faces}
+                  fontScale={fontScale}
+                  onOpen={jump.open}
+                />
+              ) : null}
               <MobileNativeChatTurnStatus
                 pendingLabel={header.pendingLabel}
                 startedAt={clock?.startedAt ?? null}

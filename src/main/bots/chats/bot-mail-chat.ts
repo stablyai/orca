@@ -1,8 +1,8 @@
 // Where an agent's mail meant for one of its chats lands: that chat while it takes mail, else the Home
 // Chat of the person it was for, including the reports of workers a room member started once that
 // member's chat closes.
-import type { Bot } from '../../../shared/bot-types'
-import type { BotGroupMember } from '../../../shared/bots/groups/bot-group'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroupMember } from '#shared/bots/groups/bot-group'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -16,7 +16,7 @@ import { handOverBotChatToHome, isBotHandoverSuppressed } from '../runs/bot-side
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import { claimTakenOverItemUploads, openItemUploads } from '../items/bot-item-attachment-claims'
 import type { BotItemRecord } from '../items/bot-items-schema'
-import { botHome } from '../../../shared/bots/chats/bot-home-of'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 
 /** The session mail for `chatId` reaches; its person's Home Chat once that chat takes none (a room
  *  deleted or left, a chat closed), so item changes and worker reports are never left without a reader. */
@@ -57,7 +57,7 @@ export async function botHomeTakingItems(
     console.warn('[bots] could not claim handed-over item files', error)
     return null
   }
-  const items = openItems > 0 ? await runtime.botItems.existingStore().catch(warn) : null
+  const items = openItems > 0 ? await runtime.parts.bots.botItems.existingStore().catch(warn) : null
   const uploads = items ? ((await openItemUploads(items, bot.id, chatIds).catch(warn)) ?? []) : []
   for (let attempt = 0; ; attempt++) {
     const home = await botHomeMailSession(runtime, bot, homeOf).catch(() => null)
@@ -65,7 +65,9 @@ export async function botHomeTakingItems(
     if (!claimant || uploads.length === 0) {
       return home
     }
-    await claimTakenOverItemUploads(runtime.botItems, claimant, uploads, chatIds).catch(warn)
+    await claimTakenOverItemUploads(runtime.parts.bots.botItems, claimant, uploads, chatIds).catch(
+      warn
+    )
     if (attempt === 1 || botMailSessionStillCurrent(runtime, bot.id, chatId, claimant)) {
       return home
     }
@@ -79,7 +81,7 @@ export function botMailSessionStillCurrent(
   chatId: string,
   sessionId: string
 ): boolean {
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     return false
   }
@@ -112,7 +114,7 @@ export async function closeMemberChat(
   member: BotGroupMember
 ): Promise<void> {
   // A closed host would skip the close, leaving the chat taking mail and its Runs where they are.
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const suppressed = isBotHandoverSuppressed(member.botId)
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(member.sessionId)?.conversationName ?? null
@@ -125,7 +127,7 @@ export async function closeMemberChat(
     return
   }
   const finish = async () => {
-    const bot = runtime.bots.list().find((entry) => entry.id === member.botId)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === member.botId)
     if (!bot) {
       return
     }

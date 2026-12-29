@@ -154,7 +154,8 @@ export function BotPeopleChips({
   /** You, or the owner's name there when this device is on another account. */
   owner: string
   members: readonly BotMember[]
-  onRemove: (member: BotMember) => void
+  /** Absent for a teammate, who can't change the list. */
+  onRemove?: (member: BotMember) => void
   /** The Add control, last in the row. */
   add?: React.ReactNode
   /** "· Owner" after the owner's name. */
@@ -188,7 +189,7 @@ export function BotPeopleChips({
         ) : null}
       </li>
       {shown.map((member) => (
-        <li key={member.id} className={REMOVABLE_CHIP_CLASSES}>
+        <li key={member.id} className={onRemove ? REMOVABLE_CHIP_CLASSES : CHIP_CLASSES}>
           <span className="size-5.5 shrink-0">
             <BotMemberAvatar
               member={member}
@@ -197,7 +198,7 @@ export function BotPeopleChips({
             />
           </span>
           <span
-            title={member.kind === 'group' ? memberName(member) : undefined}
+            title={member.source === 'lark' ? memberName(member) : undefined}
             className={
               member.kind === 'role' && roleMeta?.(member.id)?.deleted
                 ? 'truncate text-muted-foreground line-through'
@@ -206,16 +207,18 @@ export function BotPeopleChips({
           >
             {memberName(member)}
           </span>
-          <button
-            type="button"
-            aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
-              name: memberName(member)
-            })}
-            onClick={() => onRemove(member)}
-            className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-55 transition-opacity outline-none group-hover/chip:opacity-100 hover:bg-accent hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <X className="size-3" />
-          </button>
+          {onRemove ? (
+            <button
+              type="button"
+              aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
+                name: memberName(member)
+              })}
+              onClick={() => onRemove(member)}
+              className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-55 transition-opacity outline-none group-hover/chip:opacity-100 hover:bg-accent hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <X className="size-3" />
+            </button>
+          ) : null}
         </li>
       ))}
       {hidden > 0 ? (

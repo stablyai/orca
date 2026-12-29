@@ -1,8 +1,5 @@
-import type {
-  TerminalLayoutSnapshot,
-  TerminalPaneLayoutNode
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { removeLayoutLeaf } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { normalizeTerminalLayoutSnapshot } from './terminal-layout-normalization'
 import { resolveTerminalLayoutActiveLeafId } from './terminal-layout-active-leaf'
 
@@ -10,35 +7,6 @@ export type DetachedTerminalLayoutLeaf = {
   sourceLayout: TerminalLayoutSnapshot
   detachedLayout: TerminalLayoutSnapshot
   ptyId: string | null
-}
-
-function removeLeafFromTree(
-  node: TerminalPaneLayoutNode,
-  leafId: string
-): { node: TerminalPaneLayoutNode | null; removed: boolean } {
-  if (node.type === 'leaf') {
-    return node.leafId === leafId ? { node: null, removed: true } : { node, removed: false }
-  }
-
-  const first = removeLeafFromTree(node.first, leafId)
-  const second = removeLeafFromTree(node.second, leafId)
-  if (!first.removed && !second.removed) {
-    return { node, removed: false }
-  }
-  if (!first.node) {
-    return { node: second.node, removed: true }
-  }
-  if (!second.node) {
-    return { node: first.node, removed: true }
-  }
-  return {
-    node: {
-      ...node,
-      first: first.node,
-      second: second.node
-    },
-    removed: true
-  }
 }
 
 function omitLeafRecord(
@@ -63,20 +31,12 @@ function singleLeafRecord(
 
 export function detachTerminalLayoutLeaf(
   snapshot: TerminalLayoutSnapshot | null | undefined,
-  leafId: string
+  leafId: string,
+  equalize = false
 ): DetachedTerminalLayoutLeaf | null {
   const layout = normalizeTerminalLayoutSnapshot(snapshot).snapshot
-  if (!layout.root) {
-    return null
-  }
-
-  const originalLeafIds = collectLayoutLeafIdsInOrder(layout.root)
-  if (!originalLeafIds.includes(leafId) || originalLeafIds.length <= 1) {
-    return null
-  }
-
-  const removal = removeLeafFromTree(layout.root, leafId)
-  if (!removal.removed || !removal.node) {
+  const root = removeLayoutLeaf(layout.root, leafId, equalize)
+  if (!root || root === layout.root) {
     return null
   }
 
@@ -85,9 +45,9 @@ export function detachTerminalLayoutLeaf(
   const scrollbackRefsByLeafId = omitLeafRecord(layout.scrollbackRefsByLeafId, leafId)
   const titlesByLeafId = omitLeafRecord(layout.titlesByLeafId, leafId)
   const sourceLayout: TerminalLayoutSnapshot = {
-    root: removal.node,
+    root,
     activeLeafId: resolveTerminalLayoutActiveLeafId({
-      root: removal.node,
+      root,
       activeLeafId: layout.activeLeafId === leafId ? null : layout.activeLeafId,
       ptyIdsByLeafId
     }),

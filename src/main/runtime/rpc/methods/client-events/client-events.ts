@@ -54,7 +54,9 @@ const legacyBotCounts = new WeakMap<BotNeedsYouCounts, Promise<BotNeedsYouCounts
 function legacyCountsForNotice(runtime: RpcContext['runtime'], counts: BotNeedsYouCounts) {
   let legacy = legacyBotCounts.get(counts)
   if (!legacy) {
-    legacy = runtime.botItems.needsYouCounts(counts.at, { legacy: true }).catch(() => null)
+    legacy = runtime.parts.bots.botItems
+      .needsYouCounts(counts.at, { legacy: true })
+      .catch(() => null)
     legacyBotCounts.set(counts, legacy)
   }
   return legacy
@@ -81,13 +83,13 @@ export const CLIENT_EVENT_METHODS = [
       const deliver = tracker ? tracker.orderedClientEvents(emit) : emit
       // The lists this caller's own tabs are: a teammate's in their agent's Home, else the host's.
       const tabLists = (list: string) =>
-        callerTakesTabList(runtime.bots.list(), list, ctx.callerScope)
+        callerTakesTabList(runtime.parts.bots.records.list(), list, ctx.callerScope)
       await new Promise<void>((resolve) => {
         const legacyNeedsYou = !tracker && needsLegacyBotCounts(ctx)
         let lastBotNotice = Promise.resolve()
         let subscribed = true
         // Mobile discards terminalSideEffects; filter per-OSC batch frames before they cross the relay.
-        const unsubscribe = runtime.onClientEvent(
+        const unsubscribe = runtime.parts.events.clientEvents.on(
           (event) => {
             // Phones keep no desktop sidebar lineage, so a Dispatch write is noise there.
             // Phones get agent attention as pushes; only a desktop parks session mirrors.
@@ -163,7 +165,7 @@ export const CLIENT_EVENT_METHODS = [
         let unsubscribeRetirement: (() => void) | undefined
         const seq = ++clientEventSubscriptionSeq
         const subscriptionId = `runtime-client-events-${connectionId ?? 'inproc'}-${seq}`
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           subscriptionId,
           () => {
             subscribed = false
@@ -181,7 +183,7 @@ export const CLIENT_EVENT_METHODS = [
         )
 
         // Listen before snapshotting to close the subscribe race and replay sleep state missed during disconnect.
-        for (const event of runtime.getTerminalSleepClientEventSnapshot?.() ?? []) {
+        for (const event of runtime.parts.workspaces.getTerminalSleepClientEventSnapshot()) {
           if (runtime.parts.events.clientEventHeard(event, tabLists)) {
             deliver(event)
           }
@@ -193,7 +195,7 @@ export const CLIENT_EVENT_METHODS = [
           const state = getPublicSshState(getRegisteredSshState(target.id) ?? null)
           return state ? [{ targetId: target.id, state }] : []
         })
-        const settings = runtime.getClientSettings()
+        const settings = runtime.parts.host.getClientSettings()
         // Listen before snapshotting to close reload gaps without exposing HUB-private target configuration.
         emit({
           type: 'ready',
@@ -267,7 +269,7 @@ export const CLIENT_EVENT_METHODS = [
       if (!params.subscriptionId.startsWith(expectedPrefix)) {
         return { unsubscribed: false }
       }
-      runtime.cleanupSubscription(params.subscriptionId)
+      runtime.parts.events.subscriptions.cleanup(params.subscriptionId)
       return { unsubscribed: true }
     }
   })

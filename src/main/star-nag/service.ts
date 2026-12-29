@@ -16,7 +16,6 @@ import { type StarNagPromptSession, trackStarNagSessionOutcome } from './prompt-
 import { createStarNagPromptContext } from './prompt-context'
 import { logStarNagConsoleEvent } from './console-events'
 import { StarNagAgentValueMoment, type AgentValueMomentPreparation } from './agent-value-moment'
-import { deferAfterStarNagWebHandoff } from './web-handoff'
 import { runStarNagDirectStarAttempt } from './direct-star-attempt'
 import { ensureStarNagBaseline, shouldShowStarNagThresholdPrompt } from './threshold-trigger'
 
@@ -265,9 +264,8 @@ export class StarNagService {
     }
     session.openedRepoTracked = true
     trackStarNagSessionOutcome(session, 'opened_repo', { mode: 'web' })
-    // Browser handoff is not verified success; apply cooldown without marking completed.
-    deferAfterStarNagWebHandoff(this.store, this.stats, STAR_NAG_COOLDOWN_MS)
-    this.clearPrompt()
+    // Without gh a star made in the browser can't be verified, so asking again would never end.
+    this.markCompleted()
   }
 
   private async starOrcaFromNag(): Promise<boolean> {
