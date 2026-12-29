@@ -2,10 +2,19 @@ import { constants } from 'node:fs'
 import { chmod, copyFile, mkdir, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import {
+  createDistroLinks,
+  readDistroLinks,
+  removeDistroLinks,
+  type DistroLinkAt
+} from './git-checkpoint-distro-links'
+import {
   assertParentContainedInRoot,
   canSafelyOverwriteForRollback,
-  linkedParentIdentity
+  linkedParentIdentity,
+  pathStatFingerprint,
+  UNREADABLE_LINK_FINGERPRINT
 } from './git-checkpoint-file-identity'
+import { distroPathOf } from './git-checkpoint-path-containment'
 
 export type EntryLocation = {
   baseDir: string
@@ -29,8 +38,10 @@ export type BackupEntry =
     })
   | (EntryLocation & {
       kind: 'symlink'
-      /** Null for a Linux link that Windows cannot read. */
+      /** Null for a Linux link whose target the distro could not tell. */
       target: string | null
+      /** Of a Linux link, which only the distro can make again. */
+      modified?: string
       preFingerprint: string
     })
 
@@ -43,10 +54,23 @@ export async function rollbackBackupEntries(
   assertFolderHolds?: () => Promise<void>
 ): Promise<{ failed: number; errors: unknown[] }> {
   const errors: unknown[] = []
+  const linksToMake: DistroLinkAt[] = []
   try {
+    const targets = await removeRestoredDistroLinks(entries, assertFolderHolds).catch(
+      (error: unknown) => {
+        errors.push(error)
+        return new Map<string, string>()
+      }
+    )
     for (const entry of entries.toReversed()) {
       await assertFolderHolds?.()
-      await rollbackEntry(entry).catch((error: unknown) => errors.push(error))
+      await rollbackEntry(entry, targets.get(entry.hostPath), linksToMake).catch((error: unknown) =>
+        errors.push(error)
+      )
+    }
+    if (linksToMake.length > 0) {
+      await assertFolderHolds?.()
+      await createDistroLinks(linksToMake).catch((error: unknown) => errors.push(error))
     }
     // The last write may have gone elsewhere, so the backup is still needed.
     if (entries.length > 0) {
@@ -58,8 +82,47 @@ export async function rollbackBackupEntries(
   return { failed: errors.length, errors }
 }
 
-async function rollbackEntry(entry: BackupEntry): Promise<void> {
-  const verdict = await canSafelyOverwriteForRollback(entry)
+/** Takes away the Linux links that Git put in place of something else; returns where the others lead. */
+async function removeRestoredDistroLinks(
+  entries: readonly BackupEntry[],
+  assertFolderHolds?: () => Promise<void>
+): Promise<Map<string, string>> {
+  const linked: BackupEntry[] = []
+  for (const entry of entries) {
+    if (
+      distroPathOf(entry.hostPath) &&
+      (await pathStatFingerprint(entry.hostPath).catch(() => null)) === UNREADABLE_LINK_FINGERPRINT
+    ) {
+      linked.push(entry)
+    }
+  }
+  const links = await readDistroLinks(linked.map(({ hostPath }) => hostPath))
+  const targets = new Map<string, string>()
+  const removals: DistroLinkAt[] = []
+  for (const entry of linked) {
+    const link = links.get(entry.hostPath)
+    if (!link) {
+      continue
+    }
+    if ((await canSafelyOverwriteForRollback(entry, link.target)) === 'overwrite') {
+      removals.push({ hostPath: entry.hostPath, link })
+    } else {
+      targets.set(entry.hostPath, link.target)
+    }
+  }
+  if (removals.length > 0) {
+    await assertFolderHolds?.()
+    await removeDistroLinks(removals)
+  }
+  return targets
+}
+
+async function rollbackEntry(
+  entry: BackupEntry,
+  distroTarget: string | undefined,
+  linksToMake: DistroLinkAt[]
+): Promise<void> {
+  const verdict = await canSafelyOverwriteForRollback(entry, distroTarget)
   if (verdict === 'already-original') {
     return
   }
@@ -86,6 +149,11 @@ async function rollbackEntry(entry: BackupEntry): Promise<void> {
   }
   if (entry.kind === 'moved') {
     await rename(entry.backupPath, entry.hostPath)
+  } else if (entry.kind === 'symlink' && entry.modified !== undefined) {
+    linksToMake.push({
+      hostPath: entry.hostPath,
+      link: { target: entry.target!, modified: entry.modified }
+    })
   } else if (entry.kind === 'symlink') {
     await symlink(entry.target!, entry.hostPath)
   } else {

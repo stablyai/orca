@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readlink, rename, rm } from 'node:fs/promises'
+import { lstat, mkdir, readlink, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   assertParentContainedInRoot,
@@ -15,6 +15,7 @@ import {
   snapshotDirectoryTree,
   snapshotPolicyFilesForPath
 } from './git-checkpoint-file-identity'
+import { readDistroLinks, removeDistroLinks } from './git-checkpoint-distro-links'
 import {
   rollbackBackupEntries,
   type BackupEntry,
@@ -208,7 +209,7 @@ export class RawWorkspaceBackup {
     expectedBlobOid?: string,
     commitOid?: string,
     approvedDir?: ApprovedDirectorySnapshot
-  ): Promise<'moved' | 'missing' | 'invalid' | 'changed'> {
+  ): Promise<'moved' | 'missing' | 'invalid' | 'changed' | 'distro-link'> {
     const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
     if (!resolved) {
       return 'invalid'
@@ -218,6 +219,9 @@ export class RawWorkspaceBackup {
     try {
       info = await lstat(hostPath, { bigint: true })
     } catch (error) {
+      if (!approvedDir && isUnreadableLinkError(error, hostPath)) {
+        return 'distro-link'
+      }
       if (!isDefinitiveAbsence(error)) {
         throw error
       }
@@ -284,8 +288,67 @@ export class RawWorkspaceBackup {
     return 'moved'
   }
 
+  /** Windows can't move every Linux link away and back, so these are recorded, removed and made again. */
+  async removeDistroLinks(
+    baseDir: string,
+    relPaths: readonly string[],
+    wslDistro?: string | null
+  ): Promise<void> {
+    const located = relPaths.flatMap((relPath) => {
+      const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
+      return resolved ? [{ baseDir, relPath, wslDistro, ...resolved }] : []
+    })
+    const links = await readDistroLinks(located.map(({ hostPath }) => hostPath))
+    const removals = located.map((loc) => {
+      const link = links.get(loc.hostPath)
+      if (!link || link.mtimeMs > Number(this.startedAtNs) / 1e6) {
+        throw new Error(`Linux link could not be read or is too new: ${loc.relPath}`)
+      }
+      this.entries.set(loc.hostPath, {
+        ...loc,
+        kind: 'symlink',
+        target: link.target,
+        modified: link.modified,
+        preFingerprint: UNREADABLE_LINK_FINGERPRINT
+      })
+      return { hostPath: loc.hostPath, link }
+    })
+    await this.writeLinkList()
+    await removeDistroLinks(removals)
+  }
+
+  /** Without a target, the rollback can only report such a link. */
+  private async readCapturedLinkTargets(): Promise<void> {
+    const unread = [...this.entries].filter(
+      ([hostPath, entry]) =>
+        entry.kind === 'symlink' && entry.target === null && !this.verified.has(hostPath)
+    )
+    if (unread.length === 0) {
+      return
+    }
+    const links = await readDistroLinks(unread.map(([hostPath]) => hostPath)).catch(() => null)
+    for (const [hostPath, entry] of unread) {
+      const link = links?.get(hostPath)
+      if (link && entry.kind === 'symlink') {
+        this.entries.set(hostPath, { ...entry, target: link.target, modified: link.modified })
+      }
+    }
+    await this.writeLinkList()
+  }
+
+  /** For a person who has to put the links back by hand from a kept backup. */
+  private async writeLinkList(): Promise<void> {
+    const links = [...this.entries.values()].flatMap((entry) =>
+      entry.kind === 'symlink' && entry.preFingerprint === UNREADABLE_LINK_FINGERPRINT
+        ? [{ path: entry.hostPath, target: entry.target }]
+        : []
+    )
+    await writeFile(path.join(this.backupDir, 'linux-links.json'), JSON.stringify(links, null, 2))
+  }
+
   /** Abort before `git restore` mutates disk if any newly backed-up path changed (stat or bytes). */
   async verifyPreRestoreUnchanged(): Promise<void> {
+    await this.readCapturedLinkTargets()
     for (const [hostPath, entry] of this.entries) {
       if (this.verified.has(hostPath)) {
         continue

@@ -14,6 +14,9 @@ export function toHostFsPath(filePath: string, wslDistro: string | undefined): s
     : filePath
 }
 
+/** Where a host path lies in a distro. Null elsewhere, also for a drive letter that leads into one. */
+export const distroPathOf = (hostPath: string) => parseWslUncPath(hostPath)
+
 function hasUnsafeWslCodeUnit(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i)

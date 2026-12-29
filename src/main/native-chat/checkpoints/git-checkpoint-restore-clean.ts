@@ -96,6 +96,7 @@ export async function cleanByAtomicMove(input: {
     await input.syncLiveAttributes?.(attrPaths)
   }
   let movedAny = false
+  const distroLinks: string[] = []
   for (const candidate of targets) {
     // Per file: the search took a while, and a sibling worktree can hold the same names.
     await input.assertFolderHolds?.()
@@ -107,9 +108,17 @@ export async function cleanByAtomicMove(input: {
     if (outcome === 'changed' && !keptFolderTargets.has(candidate)) {
       throw new Error(`Untracked file was modified after rewind started: ${candidate}`)
     }
+    if (outcome === 'distro-link') {
+      distroLinks.push(candidate)
+    }
     if (outcome === 'moved') {
       movedAny = true
     }
+  }
+  if (distroLinks.length > 0) {
+    await input.assertFolderHolds?.()
+    await input.backup.removeDistroLinks(input.target.cwd, distroLinks, input.wslDistro)
+    movedAny = true
   }
   return movedAny
 }
