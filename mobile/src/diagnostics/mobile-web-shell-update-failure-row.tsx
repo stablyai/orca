@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import type { MobileWebShellUpdateFailure } from '../mobile-web-shell/update-recovery/mobile-web-shell-update-failure'
 import { processGenerationStore } from '../mobile-web-shell/generations/process-generation-store'
+import { shownNow } from '../account/computers/use-account-computers'
 import { loadHosts } from '../host-catalog/host-store'
 import { formatUpdateFailure } from './mobile-web-shell-update-failure-copy'
 import { troubleshootScreenStylesSheet } from './troubleshoot-screen-styles'
@@ -36,7 +37,7 @@ export function MobileWebShellUpdateFailureRow() {
     void Promise.all([processGenerationStore().readUpdateFailures(), loadHosts()])
       .then(([failures, hosts]) => {
         if (!stale) {
-          setLines(updateFailureLines(failures, hosts, Date.now()))
+          setLines(updateFailureLines(failures, shownNow(hosts), Date.now()))
         }
       })
       // Evidence, not a feature: an unreadable log or host list shows nothing rather than an error.
