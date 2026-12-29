@@ -107,6 +107,20 @@ describe('rich markdown round trip', () => {
   })
 
   it.each([
+    '- plain\n\n- [ ] read [the\n  docs](https://x.dev) first\n- [ ] next',
+    '- outer\n  - plain\n  - [ ] milk and\n    eggs'
+  ])('keeps a wrapped task below a plain bullet in one paragraph in %j', (markdown) => {
+    // Why: the wrapped line became a second paragraph, and the blank line saved with it broke the link.
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
+  it('saves only the written text of a checkbox on the line below its bullet', () => {
+    expect(roundTripMarkdown('- plain\n-\n  [ ] foo\n  bar')).toBe(
+      '- plain\n\n- [ ] \n\n  [ ] foo\n  bar'
+    )
+  })
+
+  it.each([
     ['./Setup Guide.md', './Setup%20Guide.md'],
     ['./Setup Guide).md', './Setup%20Guide\\).md'],
     ['./Setup (draft).md', './Setup%20(draft).md'],
@@ -119,6 +133,26 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(`[ref]: <${href}>\n\nSee [the guide][ref].`)).toBe(
       `See [the guide](${saved}).`
     )
+  })
+
+  it.each([
+    ['one two three', 'one two', 'two three', '**one *two*** *three*'],
+    // Inside a word or beside punctuation the markers would pair up differently.
+    ['onetwothree', 'onetwo', 'twothree', '**one*two***<em>three</em>'],
+    ['one two, three', 'one two', 'two, three', '**one *two***<em>, three</em>']
+  ])('saves bold and italic that partly overlap in %j', (content, bold, italic, saved) => {
+    const editor = createTestEditor(content)
+    try {
+      const end = 1 + content.length
+      editor.commands.setTextSelection({ from: 1, to: 1 + bold.length })
+      editor.commands.toggleBold()
+      editor.commands.setTextSelection({ from: end - italic.length, to: end })
+      editor.commands.toggleItalic()
+      expect(editor.getMarkdown().trimEnd()).toBe(saved)
+    } finally {
+      editor.destroy()
+    }
+    expect(roundTripMarkdown(saved)).toBe(saved)
   })
 
   it('keeps typed backticks inside code next to a linked code span', () => {

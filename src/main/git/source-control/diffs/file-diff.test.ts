@@ -60,6 +60,25 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   }
 )
 
+it('keeps unchanged lines available for revert after a staged rename in Changes mode', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  await writeFile(join(dir, 'colour.ts'), 'title\none\nkeep this line\ntwo\n')
+  await git(['add', '.'])
+  await commitFixture(git)
+  await git(['mv', 'colour.ts', 'color.ts'])
+  await writeFile(join(dir, 'color.ts'), 'title\nONE\nkeep this line\ntwo\n')
+  await git(['add', 'color.ts'])
+  await writeFile(join(dir, 'color.ts'), 'title\nONE\nkeep this line\nTWO\n')
+
+  expect(await getDiff(dir, 'color.ts', false, true)).toMatchObject({
+    originalContent: 'title\none\nkeep this line\ntwo\n',
+    modifiedContent: 'title\nONE\nkeep this line\nTWO\n'
+  })
+})
+
 it('finds the committed file under the letter case Git tracks when the host ignores case', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
   repo = dir

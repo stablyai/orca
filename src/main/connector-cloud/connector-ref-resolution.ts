@@ -53,12 +53,13 @@ const Matches = lazyZodSchema(() =>
 /**
  * Through the cloud's find, which alone reads links, #names and keys; only one exact match is taken.
  * takesWorkspaces: the cloud matches a whole workspace as a place; an older one would save it and
- * never match it.
+ * never match it. teamsOn: asked before a repeat, so nothing of Teams is sent once it is off.
  */
 export function connectorRefResolver(
   transport: ConnectorTransport,
   signal: AbortSignal,
-  takesWorkspaces: boolean
+  takesWorkspaces: boolean,
+  teamsOn: () => boolean
 ): ConnectorRefResolver {
   return async (botId, source, role, input) => {
     if (!takesWorkspaces && isConnectorWorkspaceRef(input)) {
@@ -69,7 +70,9 @@ export function connectorRefResolver(
     const answer = await postConnectorAction(
       transport,
       { botId, verb: 'find', ref: input, args: { of: role } },
-      signal
+      signal,
+      undefined,
+      () => source !== 'teams' || teamsOn()
     )
     if (!answer.ok) {
       throw new Error(
