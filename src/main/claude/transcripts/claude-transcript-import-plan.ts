@@ -221,7 +221,7 @@ export function createClaudeTranscriptImportPlan(input: {
         const internalTurnStart = delivered || prompt.internalTurnStart
         const decoded = delivered ? null : prompt.decoded
         const ignored = !delivered && prompt.ignored
-        const { hasWork } = prompt
+        const { hasWork, imageCompanion } = prompt
         if (ignored) {
           return
         }
@@ -258,12 +258,11 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         // Folded input stays in the ongoing turn; a physical opener also settles its predecessor.
-        if (queued) {
-          if (mainChain) {
-            tracker.onRow(row, sourceObservedAt, false, frame)
-          }
-        } else {
+        const folded = queued || imageCompanion
+        if (!folded) {
           idle()
+        } else if (queued && mainChain) {
+          tracker.onRow(row, sourceObservedAt, false, frame)
         }
         const sourceUuid = queued ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null
         const identity: AgentJournalItemIdentity = {
@@ -272,8 +271,8 @@ export function createClaudeTranscriptImportPlan(input: {
           uuid: sourceUuid ?? decoded.id
         }
         const existing = saved(agentJournalItemKey(identity)) ?? localPrompt(identity.uuid)
-        const scope = existing ? promptScope(existing, queued) : undefined
-        if (!queued && mainChain) {
+        const scope = existing ? promptScope(existing, folded) : undefined
+        if (!folded && mainChain) {
           tracker.setInTurn(
             !!running &&
               !!existing &&
@@ -288,13 +287,13 @@ export function createClaudeTranscriptImportPlan(input: {
         }
         const into = historicalScope ?? translator.currentTurnScope()
         append(identity, legacyItemBody(decoded, LEGACY_IMPORT_BLOCK_LIMITS), {
-          turnScope: queued
+          turnScope: folded
             ? into.kind === 'turn'
               ? into
               : { kind: 'unknown' }
             : AGENT_JOURNAL_THREAD_SCOPE
         })
-        if (envelope && decoded.role === 'user') {
+        if (!folded && envelope && decoded.role === 'user') {
           translator.handle({
             type: 'message',
             sessionId: input.sessionId,

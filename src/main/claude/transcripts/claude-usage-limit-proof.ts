@@ -49,7 +49,7 @@ export function scanClaudeUsageLimitProof(
     if (!ok && row.type === 'system' && row.subtype === 'turn_duration') {
       openCalls.clear()
     }
-    if (p && !p.ignored) {
+    if (p && !p.ignored && !p.imageCompanion) {
       if (p.decoded && !q) {
         openCalls.clear()
         tr.setInTurn(match(p.decoded.id))
