@@ -1,7 +1,10 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
+import {
+  isPreloadWindowKind,
+  type PreloadWindowKind
+} from '../../../../../shared/window-ownership/window-identity-arguments'
 
 export function currentWindowKey(): string {
   const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKey : undefined
@@ -10,15 +13,7 @@ export function currentWindowKey(): string {
 
 export function currentWindowKind(): PreloadWindowKind {
   const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKind : undefined
-  return raw === 'workspace' ||
-    raw === 'project' ||
-    raw === 'bot' ||
-    raw === 'tab' ||
-    raw === 'activity' ||
-    raw === 'dashboard' ||
-    raw === 'space'
-    ? raw
-    : 'main'
+  return isPreloadWindowKind(raw) ? raw : 'main'
 }
 
 export function isMainWindow(): boolean {
@@ -37,7 +32,6 @@ export function isTabWindow(): boolean {
   return currentWindowKind() === 'tab'
 }
 
-/** Draws only the Activity list: every workspace belongs to another window. */
 export function isActivityWindow(): boolean {
   return currentWindowKind() === 'activity'
 }

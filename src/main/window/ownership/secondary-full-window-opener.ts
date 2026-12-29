@@ -36,7 +36,6 @@ function countOtherOpenBrowserWindows(window: BrowserWindow): number | null {
   if (typeof BrowserWindow?.getAllWindows !== 'function') {
     return null
   }
-  // It closes with the last workspace window, so it keeps no app running.
   const activityWindow = appWindowOfKind('activity')
   let count = 0
   for (const candidate of BrowserWindow.getAllWindows()) {

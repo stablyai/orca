@@ -104,7 +104,7 @@ export function routeMenuZoomToFocusedWindow(direction: UIZoomDirection): boolea
     zoomCompanionWindow(focused.window, direction)
     return true
   }
-  if (focused?.kind === 'activity') {
+  if (focused?.trust === 'activity') {
     return safeSend(focused.window.webContents, 'terminal:zoom', [direction])
   }
   return sendToFocusedFullWindow('terminal:zoom', direction)

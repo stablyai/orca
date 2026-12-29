@@ -21,10 +21,11 @@ import { safelyRevealWindow } from '../../window/activation/focus-existing-windo
 import {
   appWindows,
   focusedFullWindow,
+  focusedWindow,
   mainWindow,
   type AppWindowEntry
 } from '../../window/app-window-registry'
-import { sendToFocusedFullWindow, sendToSenderWindow } from '../../window/app-window-routing'
+import { sendToSenderWindow } from '../../window/app-window-routing'
 import { localBotGroupsForOwnership } from '../../runtime/construction/lazy-bot-runtime-hosts'
 import { mainProcessState as state } from '../main-process-state'
 
@@ -112,8 +113,12 @@ function resolveWindowMenuOwnership(): WindowMenuOwnership | undefined {
   }
 }
 
+function menuTargetWindow(): AppWindowEntry | null {
+  return focusedWindow()?.trust === 'activity' ? null : focusedFullWindow()
+}
+
 export function canMoveFocusedWorkspaceToNewWindow(): boolean {
-  const focusedFull = focusedFullWindow()
+  const focusedFull = menuTargetWindow()
   return canMoveWorkspaceToNewWindowFromFocused({
     ownership: resolveWindowMenuOwnership(),
     focusedWindowKey: focusedFull?.windowKey ?? null,
@@ -125,13 +130,13 @@ export function canMoveFocusedTabToNewWindow(): boolean {
   const ownership = resolveWindowMenuOwnership()
   return isMoveTabToNewWindowEnabled(
     ownership ? (windowKey) => ownership.tabWindowTabs(windowKey) : undefined,
-    focusedFullWindow()?.windowKey ?? null
+    menuTargetWindow()?.windowKey ?? null
   )
 }
 
 export function canMoveFocusedWindowBackToMain(): boolean {
   const ownership = resolveWindowMenuOwnership()
-  const focusedFull = focusedFullWindow()
+  const focusedFull = menuTargetWindow()
   return (
     ownership !== undefined && focusedFull !== null && focusedFull.windowKey !== MAIN_WINDOW_KEY
   )
@@ -139,7 +144,7 @@ export function canMoveFocusedWindowBackToMain(): boolean {
 
 export function focusedWindowMovesBackOnlyToMain(): boolean {
   const ownership = resolveWindowMenuOwnership()
-  const focusedKey = focusedFullWindow()?.windowKey
+  const focusedKey = menuTargetWindow()?.windowKey
   return (
     !ownership ||
     focusedKey === undefined ||
@@ -186,17 +191,20 @@ export function buildWindowMenuState(): AppWindowMenuState {
     canMoveWorkspaceToNewWindow,
     onMoveWorkspaceToNewWindow: () => {
       // Resolve focused window and active workspace at click time so sidebar switches never act on a stale target.
-      resolveWindowMenuOwnership()?.moveWorkspaceToNewWindow(focusedFullWindow())
+      resolveWindowMenuOwnership()?.moveWorkspaceToNewWindow(menuTargetWindow())
     },
     canMoveTabToNewWindow: canMoveFocusedTabToNewWindow(),
     onMoveTabToNewWindow: () => {
-      sendToFocusedFullWindow('ui:moveActiveTabToNewWindow')
+      const target = menuTargetWindow()
+      if (target) {
+        sendToSenderWindow(target.window.webContents, 'ui:moveActiveTabToNewWindow')
+      }
     },
     canMoveBackToMainWindow,
     moveBackLandsOnlyInMain: focusedWindowMovesBackOnlyToMain(),
     onMoveBackToMainWindow: () => {
       const currentOwnership = resolveWindowMenuOwnership()
-      const currentFocused = focusedFullWindow()
+      const currentFocused = menuTargetWindow()
       if (!currentOwnership || !currentFocused || currentFocused.windowKey === MAIN_WINDOW_KEY) {
         return
       }
