@@ -9757,7 +9757,8 @@
     },
     "settingsView": {
       "sharing": "分享",
-      "sharingOn": "已开启"
+      "sharingOn": "已开启",
+      "effort": "推理强度"
     },
     "settingsPage": {
       "off": "关闭",
