@@ -241,7 +241,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       go('clone')
     } else {
       setCreateIn({ hostKey: host.key, path: folder.path })
-      setCreateError(null)
+      if (folder.path !== parent) {
+        setCreateError(null)
+      }
       go('create')
     }
   }
