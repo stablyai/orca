@@ -14,13 +14,8 @@ import type { CodexAccountSelectionTarget } from '../../../../../../shared/agent
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { collectScopedCodexPanes, scanCodexPanes } from './codex-pane-scan'
 import type { CodexPaneScanResult } from './codex-pane-scan'
-import type { CodexRestartNoticeAccount } from '@/store/terminals/pty/codex-restart-notice-account-identity'
 
-type ActiveAccountSwitchPass = {
-  seq: number
-  isLaneInScope: (laneKey: string) => boolean
-  launchAccounts: ReadonlyMap<string, CodexRestartNoticeAccount>
-}
+type ActiveAccountSwitchPass = { seq: number; isLaneInScope: (laneKey: string) => boolean }
 let nextAccountSwitchPassSeq = 0
 let inFlightAccountSwitchPasses = 0
 const registeredAccountSwitchPasses: ActiveAccountSwitchPass[] = []
@@ -31,12 +26,12 @@ function isAccountSwitchPassSupersededForLane(passSeq: number, laneKey: string):
   )
 }
 
-/** A terminal keeps its launch account, so what the earliest running switch noted still holds. */
-function notedLaunchAccount(ptyId: string, laneKey: string): CodexRestartNoticeAccount | undefined {
-  return registeredAccountSwitchPasses
-    .find((pass) => pass.isLaneInScope(laneKey) && pass.launchAccounts.has(ptyId))
-    ?.launchAccounts.get(ptyId)
-}
+type CodexRestartPromptAccounts = readonly {
+  id: string
+  email: string
+  displayName?: string
+  workspaceLabel?: string | null
+}[]
 
 /** Prompt only panes affected by the written machine/runtime selection; unrelated panes would lose input to a needless notice. */
 export async function markLiveCodexSessionsForRestart(args: {
@@ -45,6 +40,8 @@ export async function markLiveCodexSessionsForRestart(args: {
   /** Keep account IDs: equal labels cannot distinguish switching back to the launch account from selecting a different account. */
   previousAccountId?: string | null
   nextAccountId?: string | null
+  /** The owner's accounts after the change, to name a launch account other than the one just left. */
+  accounts: CodexRestartPromptAccounts
   target?: CodexAccountSelectionTarget | null
   /** Host whose roster the change wrote; never inferred from focus. */
   owner: RuntimeClientTarget
@@ -58,16 +55,7 @@ export async function markLiveCodexSessionsForRestart(args: {
   })
   const passSeq = ++nextAccountSwitchPassSeq
   inFlightAccountSwitchPasses += 1
-  const state = useAppStore.getState()
-  // Before the invalidation below: it drops the notice of a pane that is back on its launch account.
-  const launchAccounts = new Map(
-    collectScopedCodexPanes(state, null).map(({ ptyId }) => {
-      const notice = state.codexRestartNoticeByPtyId[ptyId]
-      const { previousAccountId: id, previousAccountLabel: label } = notice ?? args
-      return [ptyId, { id, label }]
-    })
-  )
-  registeredAccountSwitchPasses.push({ seq: passSeq, isLaneInScope, launchAccounts })
+  registeredAccountSwitchPasses.push({ seq: passSeq, isLaneInScope })
   // Synchronously drop stale bulk consent and retarget unanswered notices before async inspection begins.
   useAppStore.getState().invalidateCodexNoticesForAccountChange({
     isLaneInScope,
@@ -121,14 +109,37 @@ async function publishLiveCodexSessionRestartNotices(
     }
   }
 
+  const labelOf = (accountId: string | null): string =>
+    accountId === args.previousAccountId
+      ? args.previousAccountLabel
+      : accountId === args.nextAccountId
+        ? args.nextAccountLabel
+        : resolveCodexRestartPromptAccountLabel(args.accounts, accountId)
   useAppStore.getState().markCodexRestartNotices(
     scans.flatMap((scan) => {
       if (!scan.eligible || isAccountSwitchPassSupersededForLane(passSeq, scan.laneKey)) {
         return []
       }
-      const launch = notedLaunchAccount(scan.ptyId, scan.laneKey)
-      if (!launch) {
-        return []
+      // Only the server's record may end the question; what this window saw is a guess.
+      if (scan.serverAccount) {
+        const { launchId, selectedId } = scan.serverAccount
+        const { codexRestartNoticeByPtyId, clearCodexRestartNotice } = useAppStore.getState()
+        const shown = codexRestartNoticeByPtyId[scan.ptyId]
+        if (launchId === selectedId || (shown && shown.previousAccountId !== launchId)) {
+          clearCodexRestartNotice(scan.ptyId)
+        }
+        return launchId === selectedId
+          ? []
+          : [
+              {
+                ptyId: scan.ptyId,
+                previousAccountLabel: labelOf(launchId),
+                nextAccountLabel: labelOf(selectedId),
+                previousAccountId: launchId,
+                nextAccountId: selectedId,
+                laneKey: scan.laneKey
+              }
+            ]
       }
       if (authoritativeStaleByPtyId && scan.laneSource === 'recorded') {
         const stalePane = authoritativeStaleByPtyId.get(scan.ptyId)
@@ -138,11 +149,7 @@ async function publishLiveCodexSessionRestartNotices(
         return [
           {
             ptyId: scan.ptyId,
-            // Main's record outranks what this window noted, so the name must fit its id.
-            previousAccountLabel:
-              stalePane.launchAccountId === args.previousAccountId
-                ? args.previousAccountLabel
-                : launch.label,
+            previousAccountLabel: args.previousAccountLabel,
             nextAccountLabel: args.nextAccountLabel,
             previousAccountId: stalePane.launchAccountId,
             nextAccountId: stalePane.activeAccountId,
@@ -153,9 +160,11 @@ async function publishLiveCodexSessionRestartNotices(
       return [
         {
           ptyId: scan.ptyId,
-          previousAccountLabel: launch.label,
+          previousAccountLabel: args.previousAccountLabel,
           nextAccountLabel: args.nextAccountLabel,
-          ...(launch.id === undefined ? {} : { previousAccountId: launch.id }),
+          ...(args.previousAccountId === undefined
+            ? {}
+            : { previousAccountId: args.previousAccountId }),
           ...(args.nextAccountId === undefined ? {} : { nextAccountId: args.nextAccountId }),
           laneKey: scan.laneKey
         }
@@ -225,12 +234,7 @@ export async function markRestoredStaleCodexSessionsForRestart(args?: {
 
 // Same-email accounts need the same workspace or ID distinction as the switcher.
 export function resolveCodexRestartPromptAccountLabel(
-  accounts: readonly {
-    id: string
-    email: string
-    displayName?: string
-    workspaceLabel?: string | null
-  }[],
+  accounts: CodexRestartPromptAccounts,
   accountId: string | null | undefined
 ): string {
   if (accountId == null) {

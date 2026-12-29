@@ -1,95 +1,104 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { blocksCodexPaneInput } from '@/components/terminal-pane/account-restart/codex-restart-notice-state'
 import { useAppStore } from '@/store/index'
 import * as processInspection from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
-import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { clientOnlyUnverifiableInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { markLiveCodexSessionsForRestart } from './codex-session-restart'
 
-// A wrong launch account blocks typing in a terminal that already runs on the selected one.
-const FIRST = 'remote:server@@term-1'
-const SECOND = 'remote:server@@term-2'
-let scansMayEnd = Promise.withResolvers<void>()
+// Codex runs on A. A lost notice lets people type into the wrong account; a needless one blocks them.
+const PTY = 'remote:server@@term-1'
+const accounts = ['A', 'B', 'C'].map((id) => ({ id, email: id }))
+let selected: string | null
+let answers: 'with account' | 'without account' | 'none'
 
-function openTerminals(...ptyIds: string[]): void {
-  useAppStore.setState({
-    tabsByWorktree: {
-      wt: ptyIds.map((ptyId, sortOrder) => ({
-        id: `tab-${ptyId}`,
-        ptyId,
-        worktreeId: 'wt',
-        title: 'Codex',
-        customTitle: null,
-        color: null,
-        sortOrder,
-        createdAt: 1
-      }))
-    },
-    ptyIdsByTabId: Object.fromEntries(ptyIds.map((ptyId) => [`tab-${ptyId}`, [ptyId]]))
-  })
-}
-
-function switchAccount(
-  from: string | null,
-  to: string | null,
-  owner: RuntimeClientTarget = { kind: 'environment', environmentId: 'server' }
-): Promise<void> {
+function switchTo(next: string | null, from = selected): Promise<void> {
+  selected = next
   return markLiveCodexSessionsForRestart({
     previousAccountId: from,
     previousAccountLabel: from ?? 'System default',
-    nextAccountId: to,
-    nextAccountLabel: to ?? 'System default',
-    owner
+    nextAccountId: next,
+    nextAccountLabel: next ?? 'System default',
+    accounts,
+    owner: { kind: 'environment', environmentId: 'server' }
   })
 }
 
-async function settle(...switches: Promise<void>[]): Promise<void> {
-  scansMayEnd.resolve()
-  await Promise.all(switches)
-  scansMayEnd = Promise.withResolvers<void>()
-}
-
-function shown(ptyId: string): string | undefined {
-  const notice = useAppStore.getState().codexRestartNoticeByPtyId[ptyId]
+function shown(): string | undefined {
+  const notice = useAppStore.getState().codexRestartNoticeByPtyId[PTY]
   return notice && `${notice.previousAccountLabel} > ${notice.nextAccountLabel}`
 }
 
 beforeEach(() => {
-  scansMayEnd = Promise.withResolvers<void>()
-  vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockImplementation(async () => {
-    await scansMayEnd.promise
-    return { foregroundProcess: 'codex', hasChildProcesses: true }
+  selected = 'A'
+  answers = 'with account'
+  vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockImplementation(async () =>
+    answers === 'none'
+      ? clientOnlyUnverifiableInspection('timeout')
+      : {
+          foregroundProcess: 'codex',
+          hasChildProcesses: true,
+          ...(answers === 'with account'
+            ? { codexAccount: { launchId: 'A', selectedId: selected } }
+            : {})
+        }
+  )
+  useAppStore.setState({
+    codexRestartNoticeByPtyId: {},
+    pendingPaneAccountRestarts: {},
+    tabsByWorktree: {
+      wt: [
+        {
+          id: 'tab',
+          ptyId: PTY,
+          worktreeId: 'wt',
+          title: 'Codex',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    },
+    ptyIdsByTabId: { tab: [PTY] }
   })
-  useAppStore.setState({ codexRestartNoticeByPtyId: {}, pendingPaneAccountRestarts: {} })
-  openTerminals(FIRST)
 })
 
 afterEach(() => vi.restoreAllMocks())
 
-it('drops the notice when the account is switched back, and names the launch account later', async () => {
-  await settle(switchAccount('A', null))
-  expect(shown(FIRST)).toBe('A > System default')
-  await settle(switchAccount(null, 'A'))
-  expect(shown(FIRST)).toBeUndefined()
-  await settle(switchAccount('A', 'B'))
-  await settle(switchAccount('B', 'C'))
-  expect(shown(FIRST)).toBe('A > C')
-  await settle(switchAccount('C', 'A'))
-  expect(shown(FIRST)).toBeUndefined()
+it('ends the question once the server says the terminal is back on its account', async () => {
+  await switchTo(null)
+  expect(shown()).toBe('A > System default')
+  await switchTo('A')
+  expect(shown()).toBeUndefined()
+  await switchTo('B')
+  await switchTo('C')
+  expect(shown()).toBe('A > C')
+  await Promise.all([switchTo('B'), switchTo('A')])
+  expect(shown()).toBeUndefined()
 })
 
-it('holds when switches overlap, for a terminal opened between them too', async () => {
-  const away = switchAccount('A', 'B')
-  openTerminals(FIRST, SECOND)
-  const onward = switchAccount('B', 'C')
-  const back = switchAccount('C', 'A')
-  await settle(away, onward, back)
-  expect(shown(FIRST)).toBeUndefined()
-  expect(shown(SECOND)).toBe('B > A')
+it('names the real account when this window missed a switch', async () => {
+  answers = 'none'
+  await switchTo('B')
+  expect(shown()).toBeUndefined()
+  answers = 'with account'
+  await switchTo('C')
+  expect(shown()).toBe('A > C')
+  await switchTo('B')
+  expect(shown()).toBe('A > B')
+})
 
-  const local = switchAccount('X', 'Y', { kind: 'local' })
-  const again = switchAccount('A', 'B')
-  await settle(local, again, switchAccount('B', 'C'))
-  expect(shown(FIRST)).toBe('A > C')
-  expect(shown(SECOND)).toBe('B > C')
+it('keeps asking where the server does not say', async () => {
+  answers = 'none'
+  await switchTo('B')
+  answers = 'without account'
+  await switchTo('C')
+  await switchTo('B')
+  expect(blocksCodexPaneInput(useAppStore.getState().codexRestartNoticeByPtyId[PTY])).toBe(true)
+
+  answers = 'with account'
+  await switchTo('C')
+  expect(shown()).toBe('A > C')
 })

@@ -161,6 +161,7 @@ export function useCodexSwitcherController(
           // Emails can coincide; IDs determine whether switching returns to the launch account.
           previousAccountId: previousActiveAccountId ?? null,
           nextAccountId: nextActiveAccountId ?? null,
+          accounts: next.accounts,
           // Only this owner/runtime slot changed; other lanes keep their current launch accounts.
           owner: runtimeTarget,
           target,

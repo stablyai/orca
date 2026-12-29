@@ -178,6 +178,7 @@ export function createCodexAccountActionRunner(
       // Emails can repeat; use IDs to detect returning to the launch account.
       ...(mixedPrevious ? {} : { previousAccountId: previousActiveAccountId ?? null }),
       nextAccountId: nextActiveAccountId ?? null,
+      accounts: next.accounts,
       // Only this runtime slot changed; other lanes retain their launch accounts.
       owner: accountOwner,
       target: addedAccount ? getProviderAccountRuntime(addedAccount) : runtime,

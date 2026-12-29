@@ -1,5 +1,10 @@
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
-import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type {
+  TerminalCodexAccount,
+  TerminalProcessInspection
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { readCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { selectedAccountForPane } from '../../../codex/configuration/homes/codex-stale-pane-accounts'
 import type { TerminalQueriesDeps } from './terminal-queries-contract'
 
 export type TerminalInspectionOptions = {
@@ -30,6 +35,21 @@ export async function inspectTerminalProcess(
   const foregroundProcess = await ptyHost.ptyController.getForegroundProcess(leaf.ptyId)
   const hasChildProcesses = (await ptyHost.ptyController.hasChildProcesses?.(leaf.ptyId)) ?? false
   return { foregroundProcess, hasChildProcesses }
+}
+
+/** Null unless this host recorded the account when the terminal started. */
+export async function readTerminalCodexAccount(
+  { records, host }: Pick<TerminalQueriesDeps, 'records' | 'host'>,
+  handle: string
+): Promise<TerminalCodexAccount | null> {
+  const ptyId = records.resolveLiveLeafForHandle(handle)?.ptyId
+  const record = ptyId ? await readCodexPaneAccount(ptyId) : undefined
+  return record && host.store
+    ? {
+        launchId: record.accountId,
+        selectedId: selectedAccountForPane(record, host.store.getSettings())
+      }
+    : null
 }
 
 /** The runtime handle is the request identity on this wire; keep the host-owned PTY id out of the client-facing comparison. */
