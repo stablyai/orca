@@ -122,8 +122,8 @@ it.each<[string, readonly string[] | null, string[]]>([
 })
 
 it.each<[string, string | null, WslGuestPaneForeground | null, string[]]>([
-  ['in a distro folder', 'Ubuntu', 'unverifiable', ['process-running']],
-  ['with no distro', null, null, ['process-running']],
+  ['in a distro folder', 'Ubuntu', 'unverifiable', ['agent-not-resumable']],
+  ['with no distro', null, null, ['agent-not-resumable']],
   ['whose agent the distro names', 'Ubuntu', { agent: 'claude' }, []]
 ])('an agent at rest in a terminal %s', async (_name, wslDistro, guest, expected) => {
   const gate = assessWslMoveTerminals(

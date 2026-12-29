@@ -4,8 +4,6 @@
  * and running automation runs and live orchestration dispatches from their own stores.
  */
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import { getAgentResumeArgv } from '#shared/agent-launch/startup/agent-resume-argv'
-import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
@@ -16,6 +14,7 @@ import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { WslMoveUnverifiableReason } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import type { WslMoveTerminalScope } from '../execution/wsl-move-driver-ports'
+import { agentFacts } from './wsl-move-agent-facts'
 import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
 import {
   logWslMoveTerminalChecks,
@@ -32,11 +31,7 @@ import {
 } from './wsl-move-unreadable-pane'
 import { WSL_MOVE_LIVE_WORKER_STATES } from '../desktop-state/wsl-move-orchestration-history-rewrite'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
-import type {
-  WslMoveChatFacts,
-  WslMoveGateInputs,
-  WslMovePaneFacts
-} from './wsl-move-terminal-gate'
+import type { WslMoveChatFacts, WslMoveGateInputs } from './wsl-move-terminal-gate'
 
 export type WslMoveLiveTerminal = {
   ptyId: string
@@ -162,9 +157,9 @@ export async function collectWslMoveGateInputs(
     }
     const isOnWindows = windowsPrograms.has(ptyId) && !isWslGuestAnswer(guestAnswer)
     const agent = agentFacts(
-      // A Windows agent's session stays on Windows, where the host can't resume it.
-      isOnWindows ? [] : sources.agentRows(paneKey),
-      typeof answer === 'object' && answer !== null ? answer.agent : terminal.foregroundAgent
+      sources.agentRows(paneKey),
+      typeof answer === 'object' && answer !== null ? answer.agent : terminal.foregroundAgent,
+      isOnWindows
     )
     panes.push({
       paneKey,
@@ -267,31 +262,6 @@ function withPaneKeys(
       ? terminal
       : { ...terminal, paneKey: sources.paneKeyForPty?.(terminal.ptyId) ?? null }
   )
-}
-
-function agentFacts(
-  rows: readonly AgentStatusIpcPayload[],
-  foregroundAgent: string | null
-): WslMovePaneFacts['agent'] | undefined {
-  const current = rows
-    .filter((row) => !row.providerSessionOnly)
-    .reduce<AgentStatusIpcPayload | undefined>(
-      (latest, row) => (!latest || row.receivedAt > latest.receivedAt ? row : latest),
-      undefined
-    )
-  if (!current) {
-    return undefined
-  }
-  const { agentType, providerSession } = current
-  const resumable =
-    isResumableTuiAgent(agentType) &&
-    providerSession !== undefined &&
-    getAgentResumeArgv(agentType, providerSession) !== null
-  return {
-    state: current.state,
-    resumable,
-    ownsForeground: agentType !== undefined && foregroundAgent === agentType
-  }
 }
 
 function workspaceMatcher(scope: WslMoveTerminalScope): (id: string | null) => boolean {
