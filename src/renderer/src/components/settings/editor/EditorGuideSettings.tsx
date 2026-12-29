@@ -103,7 +103,7 @@ export function getEditorGuideSearchEntries(t: Translate = translate) {
 
 type EditorGuideSettingsProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 export function EditorGuideSettings({
@@ -198,32 +198,33 @@ function BracketGuideModeRow({
       label={rowLabel(title, disabledReason)}
       description={description}
       control={
-        <SettingsDisabledControlTooltip reason={disabledReason}>
-          <div className={cn(disabled && 'opacity-50')}>
-            <SettingsSegmentedControl<EditorBracketGuideMode>
-              ariaLabel={title}
-              value={value}
-              onChange={onChange}
-              options={[
-                {
-                  value: 'off',
-                  label: t('settings.general.editorGuides.modeOff', 'Off'),
-                  disabled
-                },
-                {
-                  value: 'active',
-                  label: t('settings.general.editorGuides.modeActive', 'Active pair'),
-                  disabled
-                },
-                {
-                  value: 'all',
-                  label: t('settings.general.editorGuides.modeAll', 'All'),
-                  disabled
-                }
-              ]}
-            />
-          </div>
-        </SettingsDisabledControlTooltip>
+        <div className={cn(disabled && 'opacity-50')}>
+          <SettingsSegmentedControl<EditorBracketGuideMode>
+            ariaLabel={title}
+            value={value}
+            onChange={onChange}
+            options={[
+              {
+                value: 'off',
+                label: t('settings.general.editorGuides.modeOff', 'Off'),
+                disabled,
+                tooltip: disabledReason
+              },
+              {
+                value: 'active',
+                label: t('settings.general.editorGuides.modeActive', 'Active pair'),
+                disabled,
+                tooltip: disabledReason
+              },
+              {
+                value: 'all',
+                label: t('settings.general.editorGuides.modeAll', 'All'),
+                disabled,
+                tooltip: disabledReason
+              }
+            ]}
+          />
+        </div>
       }
     />
   )
@@ -253,11 +254,15 @@ function HighlightActivePairRow({
         <SettingsDisabledControlTooltip reason={disabledReason}>
           <Switch
             id={switchId}
-            aria-describedby={`${switchId}-description`}
+            aria-describedby={`${switchId}-description ${switchId}-reason`}
             checked={checked}
-            disabled={disabledReason !== undefined}
-            onCheckedChange={onChange}
+            // Stays focusable, so keyboard and screen reader users can reach the reason.
+            aria-disabled={disabledReason ? true : undefined}
+            onCheckedChange={disabledReason ? undefined : onChange}
           />
+          <span id={`${switchId}-reason`} className="sr-only">
+            {disabledReason}
+          </span>
         </SettingsDisabledControlTooltip>
       }
     />
@@ -273,24 +278,32 @@ function RulersRow({
   title: string
   description: string
   value: number[] | undefined
-  onChange: (rulers: number[]) => void
+  onChange: (rulers: number[]) => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
   const saved = isEditorRulers(value) ? value.join(', ') : ''
   const [draft, setDraft] = useState(saved)
+  const [edited, setEdited] = useState(false)
   const [previousSaved, setPreviousSaved] = useState(saved)
   if (saved !== previousSaved) {
     setPreviousSaved(saved)
-    setDraft(saved)
+    // A save can finish after the user has typed more.
+    if (!edited) {
+      setDraft(saved)
+    }
   }
   const typed = parseEditorRulers(draft)
 
-  const commit = (): void => {
+  const settle = (text: string): void => {
+    setDraft(text)
+    setEdited(false)
+  }
+  const commit = (): void | Promise<void> => {
     const next = typed?.join(', ') ?? saved
-    setDraft(next)
+    settle(next)
     if (typed && next !== saved) {
-      onChange(typed)
+      return onChange(typed)
     }
   }
   useSaveBeforeWindowClose(draft, async () => commit())
@@ -308,16 +321,19 @@ function RulersRow({
           placeholder={t('settings.general.editorGuides.rulersNone', 'None')}
           aria-describedby={`${inputId}-description`}
           aria-invalid={typed === null}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={commit}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            setEdited(true)
+          }}
+          onBlur={() => void commit()}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
-              commit()
+              void commit()
             }
             if (event.key === 'Escape' && draft !== saved) {
               // Settings closes on an Escape nothing has handled.
               event.preventDefault()
-              setDraft(saved)
+              settle(saved)
             }
           }}
           className="w-32"
