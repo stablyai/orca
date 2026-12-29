@@ -309,7 +309,7 @@ export class RpcDispatcher {
     )
     if (request.method.startsWith('orchestration.')) {
       queueMicrotask(() => {
-        void runtime.refreshAgentSenderAssociations?.().catch((error) => {
+        void runtime.parts.tabs.refreshAgentSenderAssociations().catch((error) => {
           console.warn('[runtime] Sender identity publication failed', error)
         })
       })
@@ -319,6 +319,6 @@ export class RpcDispatcher {
   }
 
   private meta(): RpcEnvelopeMeta {
-    return { runtimeId: this.runtime.getRuntimeId() }
+    return { runtimeId: this.runtime.parts.host.getRuntimeId() }
   }
 }

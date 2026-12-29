@@ -49,6 +49,7 @@ type Props = {
   onToggle: (source: WorktreeVisibilitySourceRow, enabled: boolean) => void
   onUseGlobal: (source: WorktreeVisibilitySourceRow) => void
   onAdd: (rootPath: string) => Promise<WorktreeVisibilitySourceAddResult>
+  onAddSourceDraftChange: (dirty: boolean) => void
   onRemove: (source: CustomWorktreeVisibilitySource) => void
   onRetry: () => void
 }
@@ -67,6 +68,7 @@ export function WorktreeVisibilityDialogBody({
   onToggle,
   onUseGlobal,
   onAdd,
+  onAddSourceDraftChange,
   onRemove,
   onRetry
 }: Props): React.JSX.Element {
@@ -201,7 +203,12 @@ export function WorktreeVisibilityDialogBody({
         </p>
       ) : null}
       <div className="flex min-w-0 justify-end px-5 pt-1.5 pb-3">
-        <WorktreeVisibilitySourceAddForm footer disabled={busy} onAdd={onAdd} />
+        <WorktreeVisibilitySourceAddForm
+          footer
+          disabled={busy}
+          onAdd={onAdd}
+          onDraftChange={onAddSourceDraftChange}
+        />
       </div>
     </>
   )

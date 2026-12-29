@@ -1,6 +1,7 @@
 import { sleepingMailUiApi } from './ui-sleeping-mail-api'
 import { wslMoveTypingLockUiApi } from './ui-wsl-move-typing-lock-api'
 import { historySwipeUiApi } from './ui-history-swipe-api'
+import type { AgentShortcutContext } from '#shared/keybindings/keybinding-feature-gates'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -17,7 +18,7 @@ import {
   type RichMarkdownContextMenuTableTarget
 } from '../../../shared/editor/markdown/rich-markdown-context-menu'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
-import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { TerminalSurfaceCloseNotice } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
 import type {
@@ -58,8 +59,8 @@ export const uiClipboardAndWindowControlsApi = {
     ) => callback(data)
     return subscribeToIpc('ui:openDiffFromMobile', listener)
   },
-  onCloseTerminal: (callback: (target: TerminalSurfaceCloseTarget) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, target: TerminalSurfaceCloseTarget) =>
+  onCloseTerminal: (callback: (target: TerminalSurfaceCloseNotice) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, target: TerminalSurfaceCloseNotice) =>
       callback(target)
     return subscribeToIpc('ui:closeTerminal', listener)
   },
@@ -205,6 +206,9 @@ export const uiClipboardAndWindowControlsApi = {
   setFloatingFocus: (state: { panelFocused: boolean; terminalFocused: boolean }): void => {
     ipcRenderer.send('ui:setFloatingFocus', state)
   },
+  setAgentShortcutContext: (context: AgentShortcutContext | null): void => {
+    ipcRenderer.send('ui:setAgentShortcutContext', context)
+  },
   setShortcutRecorderFocused: (focused: boolean): void => {
     ipcRenderer.send('ui:setShortcutRecorderFocused', focused)
   },
@@ -255,6 +259,8 @@ export const uiClipboardAndWindowControlsApi = {
     const listener = (_event: Electron.IpcRendererEvent, shown: boolean) => callback(shown)
     return subscribeToIpc('window:shown-changed', listener)
   },
+  isAccessibilitySupportEnabled: (): Promise<boolean> =>
+    ipcRenderer.invoke('ui:isAccessibilitySupportEnabled'),
   requestClose: (): void => {
     ipcRenderer.send('window:request-close')
   },
