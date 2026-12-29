@@ -1,24 +1,25 @@
+import { diffWordsWithSpace } from 'diff'
 import type { editor, IPosition } from 'monaco-editor'
 
 /** A run of old lines replaced by new ones; 0-based start, either side may be empty. */
 export type LinesHunk = { oldStart: number; oldCount: number; newLines: string[] }
 
-/** `viewState` for the text after `hunks`: carets and the first visible line stay on their text. */
+/** `viewState` for `oldLines` after `hunks`: carets and the first visible line stay on their text. */
 export function viewStateAfterLineEdits(
   viewState: editor.ICodeEditorViewState,
+  oldLines: string[],
   hunks: LinesHunk[]
 ): editor.ICodeEditorViewState {
   const followText = (position: IPosition, other: IPosition): IPosition => {
     const { lineNumber, column } = position
-    const line = lineAfterEdits(lineNumber, hunks)
+    const followed = positionAfterEdits(position, oldLines, hunks)
     // A selection ending at column 1 ends with the line above, so text added between stays outside.
-    const endsWithLineAbove = column === 1 && lineNumber > other.lineNumber
-    return {
-      lineNumber: endsWithLineAbove
-        ? Math.min(line, lineAfterEdits(lineNumber - 1, hunks) + 1)
-        : line,
-      column
-    }
+    return column === 1 && lineNumber > other.lineNumber
+      ? {
+          lineNumber: Math.min(followed.lineNumber, lineAfterEdits(lineNumber - 1, hunks) + 1),
+          column
+        }
+      : followed
   }
   const { firstPosition, firstPositionDeltaTop } = viewState.viewState
   // As browsers do, a view scrolled to the very top stays there and shows lines added above.
@@ -54,4 +55,50 @@ function lineAfterEdits(line: number, hunks: LinesHunk[]): number {
     shift += newLines.length - oldCount
   }
   return line + shift
+}
+
+/** A caret in a rewritten line stays after the same word, so a formatted save does not move typing. */
+function positionAfterEdits(
+  { lineNumber, column }: IPosition,
+  oldLines: string[],
+  hunks: LinesHunk[]
+): IPosition {
+  const line = lineAfterEdits(lineNumber, hunks)
+  const index = lineNumber - 1
+  const hunk = hunks.find(
+    ({ oldStart, oldCount }) => index >= oldStart && index < oldStart + oldCount
+  )
+  // A formatter may split one line into several; of more lines, only the one in the same place counts.
+  const rewritten =
+    hunk?.oldCount === 1 ? hunk.newLines.join('\n') : hunk?.newLines[index - hunk.oldStart]
+  if (!rewritten || column === 1) {
+    return { lineNumber: line, column }
+  }
+  const before = rewritten
+    .slice(0, offsetAfterRewrite(oldLines[index], rewritten, column - 1))
+    .split('\n')
+  return { lineNumber: line + before.length - 1, column: before.at(-1)!.length + 1 }
+}
+
+// A minified or fully rewritten line must not stall the update; its caret keeps its column.
+const MAX_REWRITTEN_CHARACTERS = 10_000
+const WORD_DIFF_LIMITS = { maxEditLength: 100, timeout: 10 }
+
+function offsetAfterRewrite(oldText: string, newText: string, offset: number): number {
+  const changes =
+    oldText.length + newText.length > MAX_REWRITTEN_CHARACTERS
+      ? undefined
+      : diffWordsWithSpace(oldText, newText, WORD_DIFF_LIMITS)
+  let oldAt = 0
+  let newAt = 0
+  for (const [i, { added, removed, value }] of (changes ?? []).entries()) {
+    const inside = offset - oldAt
+    if (!added && inside <= value.length) {
+      const next = changes?.[i + 1]
+      return newAt + (removed ? Math.min(inside, next?.added ? next.value.length : 0) : inside)
+    }
+    oldAt += added ? 0 : value.length
+    newAt += removed ? 0 : value.length
+  }
+  return offset
 }

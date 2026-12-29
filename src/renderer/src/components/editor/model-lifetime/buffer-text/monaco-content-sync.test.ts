@@ -61,6 +61,27 @@ it('keeps typed text on its line when lines are added to the file above and belo
   expect(model.getValue()).toBe('new\none\ntwo\nthree is mine\nend')
 })
 
+it.each([
+  { typed: 'let n=1', formatted: 'let n = 1;', next: '0', result: 'let n = 10;' },
+  {
+    typed: 'add(first, second)',
+    formatted: 'add(\n  first,\n  second,\n)',
+    next: '.id',
+    result: 'add(\n  first,\n  second,\n).id'
+  }
+])(
+  'goes on after the same word when a save formats $typed',
+  ({ typed, formatted, next, result }) => {
+    const { model, editorInstance } = createEditor(`${typed}\nend`)
+    editorInstance.setPosition({ lineNumber: 1, column: typed.length + 1 })
+
+    syncContentUpdate(editorInstance, `${formatted}\nend`)
+    editorInstance.trigger('keyboard', 'type', { text: next })
+
+    expect(model.getValue()).toBe(`${result}\nend`)
+  }
+)
+
 it('does not type over a line added right below a selected line', () => {
   const { model, editorInstance } = createEditor('a\nb\nSEL\nd')
   editorInstance.setSelection(new monaco.Range(3, 1, 4, 1))

@@ -295,7 +295,7 @@ function replaceModelContent(
   applyModelEdits(editorInstance, model, edits, mode, withUndoStops)
   if (viewState) {
     const follow = (state: editor.ICodeEditorViewState): editor.ICodeEditorViewState =>
-      viewStateAfterLineEdits(state, hunks)
+      viewStateAfterLineEdits(state, oldLines, hunks)
     editorInstance.restoreViewState(follow(viewState))
     updateEditorViewStatesOfModel(model.uri.toString(), follow)
   }
