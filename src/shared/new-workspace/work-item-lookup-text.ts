@@ -11,7 +11,7 @@ const LINEAR_ISSUE_URL_RE = /^https?:\/\/(?:www\.)?linear\.app\/[^/\s]+\/issue\/
 
 // Jira keys end in digits. Keep this boundary local so titles like /wiki/2024年 stay intact.
 const JIRA_KEY_BEFORE_CJK =
-  /(\/browse\/\w+-\d+)(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])[^./?#]*$/iu
+  /(\/browse\/\w+-\d+)(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])[^./?#\\]*$/iu
 
 /** Lookup references may be replaced by an auto-name; deliberate names may not. */
 export function isWorkItemLookupText(value: string): boolean {
