@@ -103,7 +103,7 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
     options?: { telegramHost?: { bridge: TelegramBridge; repliesFilled: () => void } | null }
   ) {
     const runtime = {
-      bots: { enabled: () => true, list: () => [BOT] },
+      parts: { bots: { records: { enabled: () => true, list: () => [BOT] } } },
       getExternalConversationSeam: () => ({
         replyTarget: () => ({
           key: { source: 'telegram' as const, externalId },

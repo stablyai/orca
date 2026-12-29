@@ -1,21 +1,20 @@
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionRewindFork } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
-import { agentSessionAccountHomePath } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { CopyStructuredAgentSessionConversation } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-conversation-copy-input'
-import { createZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection'
-import { asJsonRecord, readNonEmptyString } from '../../app-server/zcode-json-record'
 import {
-  buildZcodeProviderRuntimeHeadersReply,
-  pushZcodeAccountConfig,
-  readZcodeChatCredentials,
-  type ZcodePlanCredentials
-} from '../credentials/zcode-account-config-push'
-import { resolveZcodeRuntime, zcodeInheritedEnvToDelete } from '../launch/zcode-runtime-resolution'
+  closeDisposableZcodeServer,
+  createZcodeAppServerConnection
+} from '../../app-server/zcode-app-server-connection'
+import { asJsonRecord, readNonEmptyString } from '../../app-server/zcode-json-record'
+import { buildZcodeProviderRuntimeHeadersReply } from '../credentials/zcode-account-config-push'
+import { zcodeSessionStorage } from '../launch/zcode-session-storage'
+import { resolveZcodeAppServer } from '../launch/zcode-app-server-launch'
+import { zcodeRuntimePreferences } from '../launch/zcode-runtime-preferences'
 
 const FORK_TIMEOUT_MS = 30_000
 
@@ -34,6 +33,10 @@ function extractMessages(raw: unknown): ZcodeMessageEntry[] {
       continue
     }
     const info = asJsonRecord(rec.info)
+    // ZCode records hidden runtime reminders as user messages inside a single turn.
+    if (asJsonRecord(info?.semantics)?.transcriptVisibility === 'hidden') {
+      continue
+    }
     const id =
       readNonEmptyString(info?.messageId) ??
       readNonEmptyString(info?.id) ??
@@ -57,50 +60,35 @@ export type ZcodeConversationCopyDeps = {
 async function withDisposableZcodeBackend<T>(
   deps: ZcodeConversationCopyDeps,
   workspacePath: string,
-  accountHomePath: string | undefined,
+  accountHome: AgentSessionAccountHome,
   signal: AbortSignal | undefined,
   run: (conn: ReturnType<typeof createZcodeAppServerConnection>) => Promise<T>
 ): Promise<T> {
   const baseEnv = await deps.resolveEnvironment()
   const commandSettings = deps.resolveCommandSettings?.() ?? {}
-  const runtime = await resolveZcodeRuntime(baseEnv, commandSettings)
-  let credentials: ZcodePlanCredentials | null = null
+  const {
+    command,
+    args,
+    env: serverEnv,
+    envToDelete,
+    account,
+    unknownPreferences
+  } = await resolveZcodeAppServer(baseEnv, commandSettings)
 
-  const explicitSessionDb =
-    baseEnv.ZCODE_SESSION_DB_PATH?.trim() || baseEnv.ZCODE_SESSION_DB?.trim()
-  const env: Record<string, string> = {
-    ...baseEnv,
-    ...runtime.extraEnv,
-    ...(accountHomePath
-      ? {
-          ZCODE_STORAGE_DIR: accountHomePath,
-          ZCODE_SESSION_DB_PATH:
-            explicitSessionDb || join(accountHomePath, 'cli', 'db', 'db.sqlite')
-        }
-      : {})
-  }
-  for (const key of zcodeInheritedEnvToDelete(baseEnv)) {
-    delete env[key]
-  }
+  const env = { ...serverEnv, ...zcodeSessionStorage(accountHome, baseEnv) }
 
   const connection = createZcodeAppServerConnection(
     {
-      command: runtime.command,
-      args: [...runtime.prefixArgs, 'app-server', '--stdio'],
+      command,
+      args,
+      envToDelete,
       cwd: workspacePath,
       env
     },
     {
       onRequest: (method, params, id) => {
         if (method === 'session/requestRuntimePreferences') {
-          connection.respond(id, {
-            askUserQuestionAutoResolutionEnabled: false,
-            memoryEnabled: false,
-            nativeSearchEnhancementsEnabled: false,
-            toolSearchMode: 'off',
-            totalTokensReminderEnabled: false,
-            agentAlwaysBackgroundEnabled: true
-          })
+          connection.respond(id, zcodeRuntimePreferences(unknownPreferences))
           return
         }
         if (method === 'session/readReplyLanguage') {
@@ -108,10 +96,7 @@ async function withDisposableZcodeBackend<T>(
           return
         }
         if (method === 'interaction/requestProviderRuntimeHeaders') {
-          connection.respond(
-            id,
-            buildZcodeProviderRuntimeHeadersReply(params, credentials).response
-          )
+          connection.respond(id, buildZcodeProviderRuntimeHeadersReply(params, account).response)
           return
         }
         connection.respondWithError(id, -32601, `Unsupported request during fork: ${method}`)
@@ -122,16 +107,10 @@ async function withDisposableZcodeBackend<T>(
 
   try {
     await connection.spawned
-    credentials = await readZcodeChatCredentials(baseEnv, {
-      ...(commandSettings.zcodePlanSite ? { preferredSite: commandSettings.zcodePlanSite } : {}),
-      ...(runtime.appVersion ? { appVersion: runtime.appVersion } : {})
-    })
-    if (runtime.kind === 'desktop-bundle') {
-      await pushZcodeAccountConfig(connection, credentials, signal)
-    }
+    await account?.push(connection, signal)
     return await run(connection)
   } finally {
-    await connection.close({ grace: 'brief' }).catch(() => {})
+    await closeDisposableZcodeServer(connection)
   }
 }
 
@@ -140,9 +119,9 @@ export function createZcodeConversationCopier(
 ): CopyStructuredAgentSessionConversation {
   return async (input) => {
     const workspacePath = await deps.resolveWorkspacePath(input.identity.workspaceId)
-    const homePath = agentSessionAccountHomePath(input.accountHome) ?? undefined
 
-    return withDisposableZcodeBackend(deps, workspacePath, homePath, input.signal, async (conn) => {
+    const { accountHome, signal } = input
+    return withDisposableZcodeBackend(deps, workspacePath, accountHome, signal, async (conn) => {
       // Materialize the source session on this disposable server before reading messages or forking.
       await conn.request(
         'session/resume',
@@ -153,12 +132,12 @@ export function createZcodeConversationCopier(
             workspacePath
           }
         },
-        { timeoutMs: FORK_TIMEOUT_MS, signal: input.signal }
+        { timeoutMs: FORK_TIMEOUT_MS, signal }
       )
       const messagesResult = await conn.request(
         'session/messages',
         { sessionId: input.providerSessionId },
-        { timeoutMs: FORK_TIMEOUT_MS, signal: input.signal }
+        { timeoutMs: FORK_TIMEOUT_MS, signal }
       )
       const messages = extractMessages(messagesResult)
 
@@ -179,7 +158,7 @@ export function createZcodeConversationCopier(
                 workspacePath
               }
             },
-            { timeoutMs: FORK_TIMEOUT_MS, signal: input.signal }
+            { timeoutMs: FORK_TIMEOUT_MS, signal }
           )
           return {
             sessionId: freshSessionId,
@@ -209,6 +188,8 @@ export function createZcodeConversationCopier(
           endIdx = i
         }
         messageId = messages[endIdx]!.id
+      } else if (input.checkpoint) {
+        throw new Error('ZCode fork checkpoint has no provider message')
       } else if (messages.length > 0) {
         messageId = messages.at(-1)!.id
       }
@@ -223,7 +204,7 @@ export function createZcodeConversationCopier(
           sessionId: input.providerSessionId,
           target: messageId ? { kind: 'message', messageId } : { kind: 'latestCheckpoint' }
         },
-        { timeoutMs: FORK_TIMEOUT_MS, signal: input.signal }
+        { timeoutMs: FORK_TIMEOUT_MS, signal }
       )
       const forkedSessionId =
         forked?.forkedSessionId ?? forked?.session?.sessionId ?? forked?.sessionId
@@ -259,13 +240,12 @@ export function createZcodeForkForRewind(deps: ZcodeConversationCopyDeps) {
       return { ok: false, reason: 'invalid-target' }
     }
     const workspacePath = await deps.resolveWorkspacePath(input.record.location.workspaceId)
-    const homePath = agentSessionAccountHomePath(input.record.accountHome)
 
     try {
       return await withDisposableZcodeBackend(
         deps,
         workspacePath,
-        homePath ?? undefined,
+        input.record.accountHome,
         undefined,
         async (conn) => {
           // Materialize the source session on this disposable server before reading messages or forking.

@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { sharedCacheDirectory } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
 
+const BTRFS_SUPER_MAGIC = 0x9123683e
 const CACHE_NAME = 'desktop-build-v2'
 const MAX_OUTPUTS_PER_TARGET = 6
 const MAX_AGE_MS = 3 * 24 * 60 * 60_000
@@ -176,8 +177,36 @@ function filesContaining(directory, text) {
     .map((file) => path.relative(directory, file))
 }
 
-// Copy-on-write where the filesystem has it, so a stored output costs no extra disk.
+// Keep Node's link handling. The recursive readdir option can descend into linked directories.
+function regularFilesOnly(directory) {
+  return fs
+    .readdirSync(directory, { withFileTypes: true })
+    .every(
+      (entry) =>
+        entry.isFile() ||
+        (entry.isDirectory() && regularFilesOnly(path.join(directory, entry.name)))
+    )
+}
+
+// On Btrfs, Node's recursive copy writes every byte despite COPYFILE_FICLONE.
 function copyTree(from, to) {
+  if (
+    process.platform === 'linux' &&
+    fs.lstatSync(from).isDirectory() &&
+    fs.statfsSync(from).type === BTRFS_SUPER_MAGIC &&
+    regularFilesOnly(from)
+  ) {
+    fs.mkdirSync(path.dirname(to), { recursive: true })
+    try {
+      execFileSync('/bin/cp', ['--reflink=auto', '--preserve=mode', '-RT', '--', from, to], {
+        stdio: 'ignore'
+      })
+      return
+    } catch {
+      // Both callers copy to a new staging directory. Discard any partial tree before retrying.
+      fs.rmSync(to, { recursive: true, force: true })
+    }
+  }
   fs.cpSync(from, to, { recursive: true, mode: fs.constants.COPYFILE_FICLONE })
 }
 
