@@ -33,7 +33,7 @@ import {
 } from '../core/use-bot-usage-limit-stops'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { BotChatTreeWorkerRow } from '../chat-tree/BotChatTreeWorkerRow'
-import { BotChatPaging, ChatsReadNote } from '@/components/bots/chat-tree/BotChatRowControls'
+import { BotChatPaging, CHAT_NOTE as NOTE, ChatsReadNote } from '../chat-tree/BotChatRowControls'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotPanelHeader } from '../panel/BotPanelHeader'
@@ -52,7 +52,6 @@ import {
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
-const NOTE = 'px-2 pt-1 text-2xs text-muted-foreground [overflow-wrap:anywhere]'
 const HEADING = 'px-2 pt-2.5 pb-1 text-xs font-medium text-muted-foreground'
 
 /** Activity's header, for a bot whose server is down: it says why the tab's actions are off. */

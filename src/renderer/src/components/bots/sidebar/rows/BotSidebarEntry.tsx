@@ -19,7 +19,7 @@ import { BotSidebarDragFrame } from '../ordering/BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
-import { ChatsReadNote } from '@/components/bots/chat-tree/BotChatRowControls'
+import { ChatsReadNote } from '../../chat-tree/BotChatRowControls'
 import { botListsUnderRow } from '../../../../../../shared/bots/sidebar/bot-sidebar-tree'
 import type { BotLineLive } from '../../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from '../../chat-tree/use-bot-chat-tree'
@@ -228,11 +228,14 @@ export function BotSidebarList({
   const chatTree = useBotOwnChatTree(bot)
   const ownChats = useBotOwnChats(bot)
   const entryKey = botSidebarEntryKey(bot)
+  const loading = chatTree.state === 'loading'
+  const hasChats = chatTree.chats.length > 0
+  const failed = chatTree.state === 'failed' || chatTree.refreshFailed
   useEffect(() => {
-    if (chatTree.state === 'ready') {
-      setBotSidebarChildren(entryKey, { chats: chatTree.chats.length > 0 })
+    if (!loading) {
+      setBotSidebarChildren(entryKey, { chats: hasChats || failed })
     }
-  }, [entryKey, chatTree.state, chatTree.chats.length])
+  }, [entryKey, loading, hasChats, failed])
   const {
     showAllWorkspaces,
     toggleWorkspaces,
@@ -243,8 +246,6 @@ export function BotSidebarList({
   } = useBotSidebarPaging(entryKey)
   // Once the host answers (or can't), the rows a reveal waits for are as listed as they will get.
   useBotsRevealSettle(entryKey, chatTree.state !== 'loading')
-  const loading = chatTree.state === 'loading'
-  const hasChats = chatTree.chats.length > 0
   const capped = !loading && !hasChats ? capBotWorkspaceLines(workspaces, activeLine) : null
   const shown = capped ? (showAllWorkspaces ? workspaces : capped.visible) : null
   useBotExpandedShortcutWorkersReport(
@@ -257,10 +258,7 @@ export function BotSidebarList({
   if (loading) {
     return null
   }
-  const readNote =
-    chatTree.state === 'failed' || chatTree.refreshFailed ? (
-      <ChatsReadNote retry={chatTree.retry} />
-    ) : null
+  const readNote = failed ? <ChatsReadNote key="read-note" retry={chatTree.retry} sidebar /> : null
   if (hasChats) {
     const rows = (
       <BotSidebarChats
@@ -283,8 +281,8 @@ export function BotSidebarList({
     )
     return (
       <>
-        {readNote}
         {rows}
+        {readNote}
       </>
     )
   }
@@ -293,7 +291,6 @@ export function BotSidebarList({
   }
   return (
     <>
-      {readNote}
       {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
       {allowFold && onFoldBot ? (
         <button
@@ -346,6 +343,7 @@ export function BotSidebarList({
           </span>
         </Button>
       ) : null}
+      {readNote}
     </>
   )
 }
