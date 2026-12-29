@@ -73,6 +73,7 @@ function usesOtherTransport(
     terminalStream.sendStream({ t: 'pty', c: channel }) ||
     terminalStream.sendStream({ t: 'tp', c: channel }) ||
     terminalStream.sendStream({ t: 'server', c: channel, p: null }) ||
+    terminalStream.sendStream({ t: 'ssh', c: channel, p: null }) ||
     channel === 'speech:audioPort' || // Backend dictation sends audio over the document port.
     (channel === 'emulator:scrcpyTouch' && backendInvokes.includes(channel))
   )
