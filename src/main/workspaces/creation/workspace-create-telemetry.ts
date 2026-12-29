@@ -1,6 +1,8 @@
 import type { WorktreeCreateTiming } from '../../../shared/worktree/create-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { WorkspaceCreateEntryPoint } from '../../../shared/worktree/creation/create-timing-vocabulary'
+import { traceCreate } from '../../observability/runtime-worktree-create-trace'
+import { hasActiveTraceSink } from '../../observability/tracer'
 import { bucketNestedRepoTelemetryCount } from '../../../shared/telemetry/nested-repo-telemetry'
 import { workspaceSourceSchema } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
@@ -113,6 +115,17 @@ export function beginWorkspaceCreateTelemetry(
   }
 }
 
+function traceCreateTiming(timing: WorktreeCreateTimingRecorder): WorktreeCreateTimingRecorder {
+  if (!hasActiveTraceSink()) {
+    return timing
+  }
+  return {
+    ...timing,
+    time: (phase, run) => traceCreate(phase, () => timing.time(phase, run)),
+    timeSync: (phase, run) => traceCreate(phase, () => timing.timeSync(phase, run))
+  }
+}
+
 export type RuntimeWorkspaceCreateEvents = {
   begin(repoPath: string, options?: { isFolder?: boolean }): WorktreeCreateTimingRecorder
 }
@@ -136,7 +149,7 @@ export async function trackRuntimeWorkspaceCreate<
             typeof request.baseBranch === 'string' && request.baseBranch.length > 0,
           isFolder: options?.isFolder === true
         })
-        return session.current.timing
+        return traceCreateTiming(session.current.timing)
       }
     })
     session.current?.succeeded(undefined, result.worktree)
