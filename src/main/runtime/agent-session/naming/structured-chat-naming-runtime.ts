@@ -152,9 +152,11 @@ export function structuredChatNamingDeps(
           if (name) {
             return { name }
           }
-          throw new Error('The naming agent returned an empty title')
-        } catch (error) {
-          logger.warn('Native chat naming failed', { ...log, error })
+          return chatNamingFailure('chatNameEmptyAfterSanitization')
+        } catch {
+          // An agent exit's message is its stderr, so only this fixed line is logged; the person
+          // sees the fixed native failure copy, without that stderr.
+          logger.warn('Native chat naming failed', { scope: 'conversation-name' })
           return chatNamingFailure(
             record.provider === 'grok'
               ? 'grokFailed'
@@ -222,10 +224,17 @@ export function structuredChatNamingDeps(
       if (result.success) {
         return { name: result.name }
       }
-      logger.warn(result.error, log)
-      return result.canceled
-        ? null
-        : { error: result.error, errorCode: result.errorCode, failureOutput: result.failureOutput }
+      if (result.canceled) {
+        return null
+      }
+      // The error can quote the agent's stderr, so it stays out of the log. The person sees it
+      // only when this is the final, still-current attempt and its output is still retained.
+      logger.warn('Chat name generation returned a failure', { scope: 'conversation-name' })
+      return {
+        error: result.error,
+        errorCode: result.errorCode,
+        failureOutput: result.failureOutput
+      }
     },
     onNamed: (workspaceId, sessionId) => {
       try {

@@ -1,9 +1,11 @@
-// Allows a chat's own attachment Reads (#53896) where the CLI was not given their folders.
+// Allows a chat's Reads of its own attachments (#53896) and its own saved earlier conversation.
 import { lstat, realpath } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
 import { parseAgentSessionAttachmentStorePath } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { agentSessionContextSnapshotPath } from '../../../native-chat/conversation-context/agent-session-context-snapshots'
+import { isSafeOwnedDirectory } from '#shared/secure-storage/owned-private-directory'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
 export type ClaudeAttachmentReadStore = Pick<
@@ -13,6 +15,47 @@ export type ClaudeAttachmentReadStore = Pick<
 
 function hasParentTraversalSegment(filePath: string): boolean {
   return filePath.split(/[\\/]/).includes('..')
+}
+
+/** Return the path when a Read may name this chat's own saved conversation: a copy, in Orca's private
+ *  folder, of what the chat already holds. Any chat that has one, and its helpers, may read it. */
+export function candidateOwnContextSnapshotPath(
+  toolName: string,
+  input: Record<string, unknown>,
+  sessionId: string,
+  store: Pick<ClaudeAttachmentReadStore, 'rootDir'> | null | undefined
+): string | null {
+  const filePath = input.file_path
+  if (
+    toolName !== 'Read' ||
+    !store ||
+    typeof filePath !== 'string' ||
+    !isAbsolute(filePath) ||
+    hasParentTraversalSegment(filePath)
+  ) {
+    return null
+  }
+  // Uploads and saved conversations are kept per state directory; this is the store's.
+  const own = agentSessionContextSnapshotPath(dirname(store.rootDir), sessionId)
+  return basename(filePath) === basename(own) ? own : null
+}
+
+/** The snapshot's real path when `filePath` is that or its own spelling, else null, as when it or its
+ *  folder is a link. The same file check as for attachments: it covers the path at this moment, not
+ *  what happens to the file afterwards. */
+export async function ownContextSnapshotRealPath(
+  path: string,
+  filePath: string
+): Promise<string | null> {
+  try {
+    const root = dirname(path)
+    const [folder, file, realRoot] = await Promise.all([lstat(root), lstat(path), realpath(root)])
+    const real = join(realRoot, basename(path))
+    const named = [path, real].includes(resolve(filePath))
+    return named && isSafeOwnedDirectory(folder) && file.isFile() ? real : null
+  } catch {
+    return null
+  }
 }
 
 /** Return the target path when a Read call points lexically into the attachment store. */

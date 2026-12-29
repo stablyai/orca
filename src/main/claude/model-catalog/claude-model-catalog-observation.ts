@@ -16,9 +16,10 @@ import { asPlainRecord } from '#shared/validation/plain-record'
 export function readClaudeCatalogObservation(
   replies: ReadonlyMap<string, unknown>,
   env: Readonly<Record<string, string>>,
-  account: AgentSessionAccountKind
+  account: AgentSessionAccountKind,
+  ultracodeAtAnyLevel = false
 ): AgentModelCatalogSuccess {
-  const listing = replies.get('orca-model-discovery')
+  const listing = replies.get('orca-model-discovery') ?? replies.get('orca-signin-discovery')
   const models = listedModels(listing)
   const settings = replies.get('orca-model-settings')
   const applied = asPlainRecord(asPlainRecord(settings)?.applied)
@@ -37,7 +38,7 @@ export function readClaudeCatalogObservation(
     asPlainRecord(asPlainRecord(replies.get('orca-signin-discovery'))?.account) !== null &&
     asPlainRecord(asPlainRecord(settings)?.effective) !== null
   return {
-    models: wireClaudeModels(models),
+    models: wireClaudeModels(models, ultracodeAtAnyLevel),
     origin: 'probe',
     complete: isCompleteClaudeModelListing(listing) && configured !== undefined && accountKnown,
     accountKnown,

@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RemoteOpKind } from '@/lib/source-control/actions/source-control-primary-action-types'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import type {
@@ -29,6 +30,7 @@ export type EditorGitSlice = {
   setEditorCursorLine: (fileId: string, line: number) => void
 
   gitStatusByWorktree: Record<string, GitStatusEntry[]>
+  gitStatusHostByWorktree: Record<string, ExecutionHostId | null>
   gitStatusHeadByWorktree: Record<string, string>
   /** True when the last successful Git status reported `core.ignorecase=true` for this checkout. */
   gitStatusIgnoreCaseByWorktree: Record<string, true>
@@ -45,7 +47,11 @@ export type EditorGitSlice = {
   gitConflictOperationByWorktree: Record<string, GitConflictOperation>
   trackedConflictPathsByWorktree: Record<string, Record<string, GitConflictKind>>
   trackConflictPath: (worktreeId: string, path: string, conflictKind: GitConflictKind) => void
-  setGitStatus: (worktreeId: string, status: GitStatusResult) => void
+  setGitStatus: (
+    worktreeId: string,
+    status: GitStatusResult,
+    ownerHostId?: ExecutionHostId | null
+  ) => void
   // Why: clears stale Rebasing/Merging badges on non-active worktrees without a full git status poll.
   setConflictOperation: (worktreeId: string, operation: GitConflictOperation) => void
   remoteStatusesByWorktree: Record<string, GitUpstreamStatus>

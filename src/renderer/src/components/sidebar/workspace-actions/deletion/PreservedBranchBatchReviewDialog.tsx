@@ -86,7 +86,10 @@ export function PreservedBranchBatchReviewDialog({
     [actionableBranches]
   )
   const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(
-    () => new Set(actionableKeys)
+    () =>
+      new Set(
+        actionableBranches.filter((branch) => branch.reason !== 'unverified').map(selectionKey)
+      )
   )
   const selectedBranches = actionableBranches.filter((branch) =>
     selectedKeys.has(selectionKey(branch))
@@ -130,8 +133,12 @@ export function PreservedBranchBatchReviewDialog({
     })
   }
 
-  const title =
-    branches.length === 1
+  const hasDefaultChecks = branches.some(
+    (branch) => branch.reason === 'protected' || branch.reason === 'unverified'
+  )
+  const title = hasDefaultChecks
+    ? t('workspaceDeletion.reviewKeptBranches', 'Review kept branches')
+    : branches.length === 1
       ? t(
           'auto.components.sidebar.PreservedBranchBatchReviewDialog.deleteUnmergedBranchTitle',
           'Delete unmerged branch'
@@ -162,12 +169,17 @@ export function PreservedBranchBatchReviewDialog({
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          {branches.length > 0 ? (
+          {actionableBranches.length > 0 ? (
             <DialogDescription>
-              {t(
-                'auto.components.sidebar.PreservedBranchBatchReviewDialog.unmergedCommitsLost',
-                'Unmerged commits will be lost.'
-              )}
+              {hasDefaultChecks
+                ? t(
+                    'workspaceDeletion.reviewKeptBranchesWarning',
+                    'Deleting a branch can discard unmerged commits.'
+                  )
+                : t(
+                    'auto.components.sidebar.PreservedBranchBatchReviewDialog.unmergedCommitsLost',
+                    'Unmerged commits will be lost.'
+                  )}
             </DialogDescription>
           ) : null}
         </DialogHeader>
@@ -218,6 +230,17 @@ export function PreservedBranchBatchReviewDialog({
                 const actionableBranch = branch.expectedHead
                   ? (branch as ActionablePreservedBranch)
                   : null
+                const status =
+                  branch.reason === 'protected'
+                    ? t('workspaceDeletion.protectedBranchLabel', 'Protected')
+                    : branch.reason === 'unverified'
+                      ? t('workspaceDeletion.unverifiedBranchLabel', 'Default unknown')
+                      : !actionableBranch
+                        ? t(
+                            'auto.components.sidebar.PreservedBranchBatchReviewDialog.676db406fd',
+                            'Head unavailable'
+                          )
+                        : null
                 const branchKey = selectionKey(branch)
                 const checkboxId = `preserved-branch-${index}`
                 const repoId = getRepoIdFromWorktreeId(branch.worktreeId)
@@ -265,14 +288,11 @@ export function PreservedBranchBatchReviewDialog({
                         {meta}
                       </span>
                     </label>
-                    {actionableBranch ? null : (
+                    {status ? (
                       <span className="rounded-full bg-foreground/[0.08] px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-muted-foreground">
-                        {t(
-                          'auto.components.sidebar.PreservedBranchBatchReviewDialog.676db406fd',
-                          'Head unavailable'
-                        )}
+                        {status}
                       </span>
-                    )}
+                    ) : null}
                   </li>
                 )
               })}

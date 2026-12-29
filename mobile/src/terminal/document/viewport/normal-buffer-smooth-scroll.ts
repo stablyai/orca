@@ -25,6 +25,13 @@ export function canScrollNormalBufferDelta(scope: TerminalDocumentScope, deltaY:
   return buffer.viewportY > 0
 }
 
+function wholeScrollLines(deltaY: number, cellHeight: number) {
+  // Adding scaled wheel deltas can leave an exact multiple a few floating-point steps short.
+  const lines = deltaY / cellHeight
+  const nearest = Math.round(lines)
+  return Math.abs(nearest - lines) < 1e-9 ? nearest : Math.trunc(lines)
+}
+
 export function applyNormalBufferScrollDelta(scope: TerminalDocumentScope, deltaY: number) {
   if (!scope.term || deltaY === 0) {
     return false
@@ -38,7 +45,7 @@ export function applyNormalBufferScrollDelta(scope: TerminalDocumentScope, delta
     return false
   }
   scope.smoothScrollOffsetY -= deltaY
-  const lines = Math.trunc(-scope.smoothScrollOffsetY / effectiveCellH)
+  const lines = wholeScrollLines(-scope.smoothScrollOffsetY, effectiveCellH)
   if (lines !== 0) {
     const applied = clampNormalScrollLines(scope, lines)
     if (applied !== 0) {
@@ -56,8 +63,16 @@ export function applyNormalBufferScrollDelta(scope: TerminalDocumentScope, delta
   return true
 }
 
+function flushNormalScroll(scope: TerminalDocumentScope) {
+  const delta = scope.pendingNormalScrollDeltaY
+  scope.pendingNormalScrollDeltaY = 0
+  if (delta !== 0 && !applyNormalBufferScrollDelta(scope, delta)) {
+    resetSmoothScrollOffset(scope)
+  }
+}
+
 export function enqueueNormalBufferScrollDelta(scope: TerminalDocumentScope, deltaY: number) {
-  if (!scope.term || deltaY === 0) {
+  if (!scope.term || scope.framesStopped || deltaY === 0) {
     return false
   }
   if (!canScrollNormalBufferDelta(scope, deltaY)) {
@@ -68,15 +83,14 @@ export function enqueueNormalBufferScrollDelta(scope: TerminalDocumentScope, del
   if (scope.normalScrollFrameId !== null) {
     return true
   }
-  // Coalesce touchmove deltas to one row scroll per frame to bound dense-terminal repaints.
+  // Queue the rest of this frame before xterm schedules its paint for the first row.
   scope.normalScrollFrameId = scheduleDocumentFrame(scope, function () {
     scope.normalScrollFrameId = null
-    const delta = scope.pendingNormalScrollDeltaY
-    scope.pendingNormalScrollDeltaY = 0
-    if (!applyNormalBufferScrollDelta(scope, delta)) {
-      resetSmoothScrollOffset(scope)
-    }
+    flushNormalScroll(scope)
   })
+  if (queuedNormalBufferScrollReachesRow(scope)) {
+    flushNormalScroll(scope)
+  }
   return true
 }
 
@@ -84,7 +98,10 @@ export function queuedNormalBufferScrollReachesRow(scope: TerminalDocumentScope)
   const effectiveCellH = getCellHeight(scope) * getTotalScale(scope)
   return (
     effectiveCellH > 0 &&
-    Math.abs(scope.smoothScrollOffsetY - scope.pendingNormalScrollDeltaY) >= effectiveCellH
+    wholeScrollLines(
+      scope.pendingNormalScrollDeltaY - scope.smoothScrollOffsetY,
+      effectiveCellH
+    ) !== 0
   )
 }
 

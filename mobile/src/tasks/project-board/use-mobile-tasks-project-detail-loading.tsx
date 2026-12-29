@@ -1,77 +1,52 @@
 import { translate } from '../../i18n/mobile-i18n'
 import type { ItemDetailMetadataEffectsModel as ItemDetailLoadingModel } from '../item-detail/use-mobile-tasks-item-detail-metadata-effects'
 import { useEffect, useLayoutEffect } from 'react'
-import { editableProjectFields, projectFieldDraftValue } from './mobile-tasks-project-fields'
+import type { OpenProjectRow } from './use-open-project-row'
+import type { ProjectBoard } from './use-project-board'
+import type { ProjectRowEditorState } from './use-project-row-editor-state'
 import { projectRowType, splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import { githubProjectRowDetailRead } from './mobile-task-project-board-operations'
 
-export function useMobileTasksProjectDetailLoading<
-  Model extends Pick<
+/** Loads the open row's details, and starts its drafts anew when another row opens. */
+export function useMobileTasksProjectDetailLoading(
+  screen: Pick<
     ItemDetailLoadingModel,
-    | 'activeGitHubProjectHost'
     | 'client'
-    | 'githubProjectTable'
-    | 'projectRowDetailRefreshSeq'
-    | 'projectRowItem'
+    | 'resetPrFiles'
     | 'setExpandedPrFilePath'
     | 'setPrFileCommentDrafts'
-    | 'resetPrFiles'
-    | 'setProjectBodyDraft'
-    | 'setProjectEditingCommentDraft'
-    | 'setProjectEditingCommentId'
-    | 'setProjectFieldDrafts'
-    | 'setProjectReviewersDraft'
+    | 'tasksSupported'
+  >,
+  openRow: Pick<
+    OpenProjectRow,
+    | 'projectRowDetailRefreshSeq'
+    | 'projectRowItem'
     | 'setProjectRowDetail'
     | 'setProjectRowDetailError'
     | 'setProjectRowDetailLoading'
-    | 'setProjectTitleDraft'
-    | 'tasksSupported'
-  >
->(model: Model) {
+  >,
+  board: Pick<ProjectBoard, 'activeGitHubProjectHost' | 'githubProjectTable'>,
+  resetProjectRowDrafts: ProjectRowEditorState['resetProjectRowDrafts']
+) {
+  const { activeGitHubProjectHost, githubProjectTable } = board
+  const { client, resetPrFiles, setExpandedPrFilePath, setPrFileCommentDrafts, tasksSupported } =
+    screen
   const {
-    activeGitHubProjectHost,
-    client,
-    githubProjectTable,
     projectRowDetailRefreshSeq,
     projectRowItem,
-    setExpandedPrFilePath,
-    setPrFileCommentDrafts,
-    resetPrFiles,
-    setProjectBodyDraft,
-    setProjectEditingCommentDraft,
-    setProjectEditingCommentId,
-    setProjectFieldDrafts,
-    setProjectReviewersDraft,
     setProjectRowDetail,
     setProjectRowDetailError,
-    setProjectRowDetailLoading,
-    setProjectTitleDraft,
-    tasksSupported
-  } = model
+    setProjectRowDetailLoading
+  } = openRow
   useLayoutEffect(() => {
     resetPrFiles()
   }, [projectRowItem, client, projectRowDetailRefreshSeq, resetPrFiles])
   // Keyed on row id: field edits, merges and reconnects hand over a new object for the same row.
-  // The comment box is not reset: it is kept per row in its draft row.
   const projectRowId = projectRowItem?.id ?? null
   useEffect(() => {
-    setProjectTitleDraft(projectRowItem?.content.title ?? '')
-    setProjectBodyDraft(projectRowItem?.content.body ?? '')
-    setProjectEditingCommentId(null)
-    setProjectEditingCommentDraft('')
-    setProjectReviewersDraft('')
+    resetProjectRowDrafts(projectRowItem, githubProjectTable)
     setExpandedPrFilePath(null)
     setPrFileCommentDrafts({})
-    setProjectFieldDrafts(
-      projectRowItem
-        ? Object.fromEntries(
-            editableProjectFields(githubProjectTable).map((field) => [
-              field.id,
-              projectFieldDraftValue(projectRowItem, field)
-            ])
-          )
-        : {}
-    )
   }, [projectRowId])
 
   useEffect(() => {
@@ -119,6 +94,7 @@ export function useMobileTasksProjectDetailLoading<
         setProjectRowDetail({
           provider: 'github',
           body: result.details.body ?? '',
+          imageUrls: result.details.bodyImageUrls,
           comments: result.details.comments ?? [],
           labels: result.details.item?.labels ?? projectRowItem.content.labels.map((l) => l.name),
           assignees: result.details.assignees ?? [],
@@ -151,8 +127,4 @@ export function useMobileTasksProjectDetailLoading<
       stale = true
     }
   }, [activeGitHubProjectHost, client, projectRowDetailRefreshSeq, projectRowItem, tasksSupported])
-  return model
 }
-
-export type ProjectDetailLoadingModel = ItemDetailLoadingModel &
-  ReturnType<typeof useMobileTasksProjectDetailLoading>
