@@ -140,10 +140,12 @@ function pageRef(
   if (gitLabMarker !== -1 && gitLabMarker < 2) {
     return null
   }
-  const page =
-    getPublicForgeProviderForHost(hostname) === 'gitlab'
-      ? null
-      : ownerRepoPageRef(segments, hostname)
+  // GitLab reserves `tree` and `commits`; a project can use the other page names.
+  const canBeGitLabProject =
+    getPublicForgeProviderForHost(hostname) === 'gitlab' &&
+    segments[2] !== 'tree' &&
+    segments[2] !== 'commits'
+  const page = canBeGitLabProject ? null : ownerRepoPageRef(segments, hostname)
   // Why only public owner/repo forges: elsewhere `/group/sub/tree/p/-/blob/main` is a GitLab
   // project under a subgroup named `tree`, so the `-` must stay GitLab's separator.
   if (page && (gitLabMarker === -1 || hasOnlyOwnerRepoPaths(hostname))) {
