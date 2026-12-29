@@ -94,6 +94,20 @@ export const automaticSwitchCutIdentity = (
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
+function onwardFailures(
+  onward: boolean,
+  affected: AutomaticAccountSwitchCut[],
+  capped: AutomaticAccountSwitchCut[],
+  active: { lastAuthenticatedAt: number } | undefined,
+  isCurrent: AutomaticAccountSwitchRequest['isCurrent']
+) {
+  const cappedFailures = capped.filter(
+    (c) => active && active.lastAuthenticatedAt <= c.onward!.signedOutAt && isCurrent(c)
+  )
+  const failures = onward ? affected.concat(cappedFailures) : cappedFailures
+  return { failures, cappedFailures }
+}
+
 export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, hasRoom, commitAtCut, stop }: AutomaticAccountSwitchRequest,
   deps: Deps
@@ -178,10 +192,7 @@ export async function switchAccountAfterLimit(
       : undefined,
     { provider, settings: deps.settings, saveState: deps.saveState }
   )
-  const cappedFailures = capped.filter(
-    (c) => active && active.lastAuthenticatedAt <= c.onward!.signedOutAt && isCurrent(c)
-  )
-  const failures = onward ? affected.concat(cappedFailures) : cappedFailures
+  const { failures, cappedFailures } = onwardFailures(onward, affected, capped, active, isCurrent)
   if (failures.length && id !== null && active) {
     const next = await markManagedOnwardSignedOut(
       provider,
