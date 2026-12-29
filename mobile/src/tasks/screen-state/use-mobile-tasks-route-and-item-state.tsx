@@ -218,6 +218,7 @@ export function useMobileTasksRouteAndItemState() {
   )
   const itemState = useMobileTasksItemState()
   const itemSelection = useMobileTasksSelection(
+    hostId,
     client,
     itemState.readDetailPayload,
     itemState.reconcilePrFileConnection

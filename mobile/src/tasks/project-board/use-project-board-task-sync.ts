@@ -12,6 +12,7 @@ import {
   gitHubTaskSubtitle,
   projectRowGitHubRepository
 } from '../item-detail/mobile-tasks-item-mapping'
+import { taskItemIdentity } from '../item-detail/github-task-identity'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -23,6 +24,8 @@ export type ProjectBoardTaskSyncUpdate = {
   mutatedItem?: TaskItem
 }
 
+type SyncTaskLists = (update?: ProjectBoardTaskSyncUpdate) => void
+
 export type ProjectBoardTaskSyncModel = {
   client: RpcClient | null
   clientRef?: RefObject<RpcClient | null>
@@ -33,6 +36,7 @@ export type ProjectBoardTaskSyncModel = {
     provider?: TaskProvider,
     mutatedItem?: TaskItem
   ) => void
+  clearItemFailure: (key: string) => void
   invalidateTaskStreams?: (options?: InvalidateTaskStreamsOptions) => void
   refreshTaskStreams?: (options?: { join?: boolean }) => Promise<void>
 }
@@ -135,6 +139,7 @@ export function projectRowTaskItem(
 export function useProjectBoardTaskSync(model: ProjectBoardTaskSyncModel) {
   const {
     captureTaskListRefresh,
+    clearItemFailure,
     client,
     clientRef,
     githubMode,
@@ -147,33 +152,46 @@ export function useProjectBoardTaskSync(model: ProjectBoardTaskSyncModel) {
     onProjectBoardRef.current = tasksView === 'board' && githubMode === 'project'
   }, [githubMode, tasksView])
 
-  return useCallback((): ((update?: ProjectBoardTaskSyncUpdate) => void) => {
-    const generation = client?.getGeneration?.()
-    const refreshList = captureTaskListRefresh?.()
-    return (update) => {
-      const { removed, mutatedItem } = update ?? {}
-      const sameConnection =
-        (!clientRef || clientRef.current === client) && client?.getGeneration?.() === generation
-      if (onProjectBoardRef.current) {
+  return useCallback(
+    (task?: ReturnType<typeof projectRowTaskItem>): SyncTaskLists => {
+      if (task) {
+        clearItemFailure(taskItemIdentity(task))
+      }
+      const generation = client?.getGeneration?.()
+      const refreshList = captureTaskListRefresh?.()
+      return (update) => {
+        const { removed, mutatedItem } = update ?? {}
+        const sameConnection =
+          (!clientRef || clientRef.current === client) && client?.getGeneration?.() === generation
+        if (onProjectBoardRef.current) {
+          invalidateTaskStreams?.({
+            provider: 'github',
+            ...(removed ? { removed } : {}),
+            activeConnection: sameConnection
+          })
+          return
+        }
+        if (refreshList) {
+          refreshList(removed, 'github', mutatedItem ?? removed)
+          return
+        }
         invalidateTaskStreams?.({
           provider: 'github',
           ...(removed ? { removed } : {}),
           activeConnection: sameConnection
         })
-        return
+        if (sameConnection) {
+          void refreshTaskStreams?.({ join: true })
+        }
       }
-      if (refreshList) {
-        refreshList(removed, 'github', mutatedItem ?? removed)
-        return
-      }
-      invalidateTaskStreams?.({
-        provider: 'github',
-        ...(removed ? { removed } : {}),
-        activeConnection: sameConnection
-      })
-      if (sameConnection) {
-        void refreshTaskStreams?.({ join: true })
-      }
-    }
-  }, [captureTaskListRefresh, client, clientRef, invalidateTaskStreams, refreshTaskStreams])
+    },
+    [
+      captureTaskListRefresh,
+      clearItemFailure,
+      client,
+      clientRef,
+      invalidateTaskStreams,
+      refreshTaskStreams
+    ]
+  )
 }

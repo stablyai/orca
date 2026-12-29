@@ -46,7 +46,7 @@ export function useMobileTasksWorkspaceCreateProjection(
     repoHostLabels,
     repos,
     runtimeTaskSettings,
-    setError,
+    clearErrors,
     setOrcaYamlTrustPrompt,
     setWorkspaceRepoPickerItem,
     updateForm,
@@ -164,7 +164,7 @@ export function useMobileTasksWorkspaceCreateProjection(
       lastAutoName: suggestedName
     })
     setOrcaYamlTrustPrompt(null)
-    setError('')
+    clearErrors(item)
   }, [])
   const startWorkspaceFor = useCallback(
     (item: ActionableTaskItem): void => {

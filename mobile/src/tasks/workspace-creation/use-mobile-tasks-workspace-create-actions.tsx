@@ -56,6 +56,7 @@ export function useMobileTasksWorkspaceCreateActions(
     setActionItem,
     setCreatingKey,
     setError,
+    clearErrors,
     setOrcaYamlTrustPrompt,
     setRuntimeTaskSettings,
     setSetupPrompt,
@@ -86,7 +87,7 @@ export function useMobileTasksWorkspaceCreateActions(
         return
       }
       setCreatingKey(item.key)
-      setError('')
+      clearErrors(item)
       try {
         const targetRepo = getWorkspaceTargetRepo(item, repoIdOverride)
         if (!targetRepo) {

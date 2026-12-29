@@ -39,6 +39,7 @@ export function requireGitHubTaskTarget(source: GitHubWorkItem) {
 }
 
 export function useMobileTasksSelection(
+  hostId: string | undefined,
   client: RpcClient | null,
   readDetails: () => DetailPayload | null,
   // The shared file owner's retire/recover step, run from this listener for each real connection change.
@@ -50,9 +51,10 @@ export function useMobileTasksSelection(
     setActionItem: publishItem,
     hydrateActionItem: publishHydration
   } = useMobileTasksItemSelection()
-  const owner = useRef({ item: actionItem, visit: {}, client, revision: 0, live: true })
+  const owner = useRef({ item: actionItem, visit: {}, hostId, client, revision: 0, live: true })
   useLayoutEffect(() => {
     const current = owner.current
+    current.hostId = hostId
     if (current.client !== client) {
       current.revision += 1
       current.client = client
@@ -112,8 +114,9 @@ export function useMobileTasksSelection(
   const claimItemResult = useCallback(
     (item: ActionableTaskItem) => {
       const current = owner.current
-      const { visit, client: selected } = current
-      const isSameHost = () => current.live && current.client === selected
+      const { visit, hostId: selected } = current
+      // Not the client: a reconnect replaces it on the same host.
+      const isSameHost = () => current.live && current.hostId === selected
       return {
         isSameHost,
         /** Closes the page the change was started from; the item opened again stays, in its new state. */

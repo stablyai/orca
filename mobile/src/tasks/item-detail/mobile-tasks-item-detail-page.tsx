@@ -227,10 +227,13 @@ function DetailNavBar({
             {
               label: t('tasks.itemActions.copyLink', 'Copy link'),
               icon: Copy,
-              onPress: () =>
-                item.provider === 'github'
-                  ? void model.copyTaskLink(copyKey, item.source.url)
-                  : void model.copyTextToClipboard(copyKey, item.source.url)
+              onPress: () => {
+                // Its failure would hide this copy's.
+                model.clearItemFailure(taskItemIdentity(item))
+                void (item.provider === 'github'
+                  ? model.copyTaskLink(copyKey, item.source.url)
+                  : model.copyTextToClipboard(copyKey, item.source.url))
+              }
             },
             {
               label: taskExternalOpenLabel(item, t),

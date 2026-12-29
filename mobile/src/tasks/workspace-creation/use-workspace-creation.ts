@@ -20,6 +20,7 @@ export type WorkspaceCreationScreen = Pick<
   | 'router'
   | 'runtimeTaskSettings'
   | 'setActionItem'
+  | 'clearErrors'
   | 'setError'
   | 'setRuntimeTaskSettings'
   | 'taskStateHydrated'
