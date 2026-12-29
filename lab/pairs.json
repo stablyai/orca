@@ -7,13 +7,16 @@
   "bun-daemon-ab"
  ],
  "parts": [
-  1
+  1,
+  2,
+  3,
+  4
  ],
- "atOnce": 3,
- "size": "trial",
+ "atOnce": 12,
+ "size": "counted",
  "name": "together",
  "forced": true,
- "floods": 9,
+ "floods": 45,
  "arms": {
   "main": {
    "app": "main",
