@@ -1,5 +1,5 @@
 import { Maximize2, TextWrap } from 'lucide-react-native'
-import { memo, useContext, useMemo, useState } from 'react'
+import { memo, useContext, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { NATIVE_CHAT_CODE_DATASET } from '../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -54,6 +54,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   const label = language || t('components.markdownBlocks.codeLabel', 'Code')
   // In chat the transcript keeps the wrap choice, never persisted; elsewhere it is local.
   const rowKey = useContext(MobileNativeChatMarkdownRowKeyContext)
+  const viewerSourceKey = rowKey && sourceLine !== undefined ? `${rowKey}:${sourceLine}` : undefined
   const [wrapped, setWrapped] = useMobileNativeChatDisclosure(
     rowKey && sourceLine !== undefined ? `code-wrap:${rowKey}:${sourceLine}` : undefined,
     false
@@ -63,6 +64,15 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
       !streaming && language ? highlightMobileCode(code, language.toLowerCase()).segments : null,
     [code, language, streaming]
   )
+  const viewerContent = useMemo(
+    () => ({ code, label, segments, codeText, textScale }),
+    [code, label, segments, codeText.fontSize, codeText.lineHeight, textScale]
+  )
+  useEffect(() => {
+    if (openViewer && viewerSourceKey) {
+      openViewer.update(viewerSourceKey, viewerContent)
+    }
+  }, [openViewer, viewerSourceKey, viewerContent])
   const metrics = [styles.codeText, codeText, scaledMarkdownText(codeText, textScale)]
   const lines = (
     <MarkdownText
@@ -119,8 +129,8 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
                   }
                 )}
                 onPress={() => {
-                  if (openViewer) {
-                    openViewer({ code, label, segments, codeText, textScale })
+                  if (openViewer && viewerSourceKey) {
+                    openViewer.open(viewerSourceKey, viewerContent)
                   } else {
                     setFullscreen(true)
                   }

@@ -2,21 +2,29 @@ import {
   createContext,
   useCallback,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
   type Ref
 } from 'react'
+import { updateScopedCodeViewerContent } from './mobile-markdown-code-viewer-state'
 import {
   MobileMarkdownCodeViewer,
   type MobileMarkdownCodeViewerContent
 } from './MobileMarkdownCodeViewer'
 
-export const MobileMarkdownCodeViewerOpenContext = createContext<
-  ((content: MobileMarkdownCodeViewerContent) => void) | null
->(null)
+type ActiveViewer = { sourceKey: string; content: MobileMarkdownCodeViewerContent }
 
-type ViewerHandle = { open: (content: MobileMarkdownCodeViewerContent) => void }
+export type MobileMarkdownCodeViewerActions = {
+  open: (sourceKey: string, content: MobileMarkdownCodeViewerContent) => void
+  update: (sourceKey: string, content: MobileMarkdownCodeViewerContent) => void
+}
+
+export const MobileMarkdownCodeViewerOpenContext =
+  createContext<MobileMarkdownCodeViewerActions | null>(null)
+
+type ViewerHandle = MobileMarkdownCodeViewerActions
 
 export function MobileMarkdownCodeViewerHost({
   scope,
@@ -26,11 +34,15 @@ export function MobileMarkdownCodeViewerHost({
   children: ReactNode
 }) {
   const viewer = useRef<ViewerHandle>(null)
-  const open = useCallback((content: MobileMarkdownCodeViewerContent) => {
-    viewer.current?.open(content)
+  const open = useCallback((sourceKey: string, content: MobileMarkdownCodeViewerContent) => {
+    viewer.current?.open(sourceKey, content)
   }, [])
+  const update = useCallback((sourceKey: string, content: MobileMarkdownCodeViewerContent) => {
+    viewer.current?.update(sourceKey, content)
+  }, [])
+  const actions = useMemo(() => ({ open, update }), [open, update])
   return (
-    <MobileMarkdownCodeViewerOpenContext value={open}>
+    <MobileMarkdownCodeViewerOpenContext value={actions}>
       {children}
       <ScopedCodeViewer key={scope} ref={viewer} />
     </MobileMarkdownCodeViewerOpenContext>
@@ -38,7 +50,17 @@ export function MobileMarkdownCodeViewerHost({
 }
 
 function ScopedCodeViewer({ ref }: { ref: Ref<ViewerHandle> }) {
-  const [content, setContent] = useState<MobileMarkdownCodeViewerContent | null>(null)
-  useImperativeHandle(ref, () => ({ open: setContent }), [])
-  return content ? <MobileMarkdownCodeViewer {...content} onClose={() => setContent(null)} /> : null
+  const [active, setActive] = useState<ActiveViewer | null>(null)
+  useImperativeHandle(
+    ref,
+    () => ({
+      open: (sourceKey, content) => setActive({ sourceKey, content }),
+      update: (sourceKey, content) =>
+        setActive((current) => updateScopedCodeViewerContent(current, sourceKey, content))
+    }),
+    []
+  )
+  return active ? (
+    <MobileMarkdownCodeViewer {...active.content} onClose={() => setActive(null)} />
+  ) : null
 }
