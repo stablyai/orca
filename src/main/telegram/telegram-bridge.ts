@@ -192,9 +192,10 @@ export class TelegramBridge {
           (routed.isDm || isBotAddressed(message, telegramBotId, routed.botRef.botUsername))
         const sentence =
           asked && res.outcome === 'refused' && connectorRefusalSentence(res, process.platform)
-        if (sentence) {
-          await client
-            .sendMessage({
+        if (sentence && !isStale()) {
+          await this.deps
+            .getClient(telegramBotId)
+            ?.sendMessage({
               chatId: target.chatId,
               text: sentence,
               messageThreadId: target.threadId,

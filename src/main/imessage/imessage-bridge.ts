@@ -183,13 +183,15 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         console.warn('[imessage] admission failed', result.outcome, result.reason)
         const sentence =
           result.outcome === 'refused' && connectorRefusalSentence(result, process.platform)
-        if (sentence) {
-          // The next poll tries this message again; the reply id keeps the sentence to once.
-          await reply(row.key, `refused:${row.key}`, sentence).catch((e: unknown) =>
+        const told =
+          sentence &&
+          (await reply(row.key, `refused:${row.key}`, sentence).catch((e: unknown) =>
             console.warn('[imessage] refusal notice failed', e)
-          )
+          ))
+        // Once told, the person sends again: a later try here would answer twice.
+        if (told !== 'submitted' && told !== 'already-attempted') {
+          return
         }
-        return
       }
     }
     if (active) {

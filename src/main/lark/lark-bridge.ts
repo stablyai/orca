@@ -261,8 +261,8 @@ export class LarkBridge {
       asked &&
       delivery.outcome === 'refused' &&
       connectorRefusalSentence(delivery, process.platform)
-    if (sentence) {
-      await replyLarkNote(client, messageId, sentence)
+    if (sentence && this.deps.getClient(appId) === client) {
+      await replyLarkNote(client, messageId, sentence, `refused:${messageId}`)
     }
   }
 
