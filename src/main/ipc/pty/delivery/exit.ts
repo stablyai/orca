@@ -1,11 +1,7 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
-import {
-  interactiveOutputCharsByPty,
-  lastInputAtByPty,
-  SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS
-} from './visibility-state'
+import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'
 import { allocatePtyLifecycleSequence } from '../../../pty/host-env/types'
 import { makePtyDataPayload, sendPtyDataToRenderer } from './payload'
 import { makeDroppedOutputPayload } from './pending'
@@ -14,7 +10,10 @@ import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
 import type { PtyIpcSession } from '../session'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
-import { isReplacedIntentionalStop } from '../../../runtime/terminal/stop/terminal-intentional-stops'
+import {
+  isReplacedIntentionalStop,
+  SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS
+} from '../../../runtime/terminal/stop/terminal-intentional-stops'
 
 export function rememberSyntheticKillExit(
   session: PtyIpcSession,

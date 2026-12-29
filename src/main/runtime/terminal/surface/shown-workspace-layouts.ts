@@ -19,7 +19,7 @@ import {
   type IndexedLayoutRecords,
   type WorkspaceLayoutRecordChange
 } from '#shared/workspace-layout/published-layout/workspace-layout-records'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { withLiveTitles } from './published-pane-live-titles'
 import { paneStartFactsOf, withPaneStartFacts, type PaneFactSources } from './pane-start-statuses'
 import {

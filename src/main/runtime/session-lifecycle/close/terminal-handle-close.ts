@@ -154,9 +154,6 @@ export class TerminalHandleClose {
         return tabCloses.closeWindowTabAndStop(handle, leaf, leaf.ptyId)
       }
       await tabCloses.closeWindowTab(leaf.tabId, leaf.worktreeId)
-      if (!window.notifier?.closeTerminalTab) {
-        window.notifier?.closeTerminal(leaf.tabId, leaf.worktreeId)
-      }
       return { handle, tabId: leaf.tabId, ptyKilled: false, ...hostClose?.close }
     }
     if (hostClose) {
@@ -254,7 +251,7 @@ export class TerminalHandleClose {
     }
     const tabClose = { handle, list, tabId, pty }
     if (records.windowTabs.has(tabId)) {
-      return window.notifier?.closeTerminalTab
+      return window.notifier
         ? {
             ...tabClose,
             ptyIdsToKill: tabs.getPtyIdsForExplicitTabClose(list, tabId),
@@ -285,7 +282,7 @@ export class TerminalHandleClose {
       !surface &&
       tabIsRecorded &&
       records.windowTabs.has(tabId) &&
-      Boolean(window.notifier?.closeTerminalTab)
+      window.notifier !== null
     )
   }
 

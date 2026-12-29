@@ -1,6 +1,5 @@
 import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
 
-export const SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS = 30_000
 export const PRODUCER_FLOW_CONTROL_ENABLED = true
 // Mobile needs PTY geometry before a renderer snapshot exists.
 export const ptySizes = new Map<string, { cols: number; rows: number }>()
@@ -20,6 +19,24 @@ export function isRendererViewShowingPty(id: string): boolean {
 // Keep null-initialized wrapper bridges to avoid Rolldown no-op folding (STA-5661; see debug.ts).
 let invalidatePendingPtyDrainPriorityImpl: ((id?: string, schedule?: boolean) => void) | null = null
 let invalidatePendingPtyDrainPolicyImpl: ((id?: string, schedule?: boolean) => void) | null = null
+
+type RenumberUnsentPtyOutput = (
+  id: string,
+  shift: number,
+  printedThrough: number
+) => number | undefined
+let renumberUnsentPtyOutputImpl: RenumberUnsentPtyOutput | null = null
+
+/** Moves queued output to new numbering; returns how far the old numbering was sent, if known. */
+export function renumberUnsentPtyOutput(
+  ...args: Parameters<RenumberUnsentPtyOutput>
+): number | undefined {
+  return renumberUnsentPtyOutputImpl?.(...args)
+}
+
+export function setRenumberUnsentPtyOutput(fn: RenumberUnsentPtyOutput): void {
+  renumberUnsentPtyOutputImpl = fn
+}
 
 export function invalidatePendingPtyDrainPriority(id?: string, schedule?: boolean): void {
   invalidatePendingPtyDrainPriorityImpl?.(id, schedule)

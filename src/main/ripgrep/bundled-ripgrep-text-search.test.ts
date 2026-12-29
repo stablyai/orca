@@ -101,6 +101,12 @@ it('keeps an include filter for a folder whose name starts with #', async () => 
   expect(await matchesByFile('1;$', '#drafts/**')).toEqual([['#drafts/note.txt', [[1, 5, 2]]]])
 })
 
+it('searches the root folder when the include is ./', async () => {
+  // Why: rg reads `./` as a gitignore line that matches no file, so every result disappeared.
+  const result = await search('1;$', './')
+  expect(result.files.map((file) => file.relativePath)).toEqual(['unix.txt', 'win.txt'])
+})
+
 it('searches every folder named in the include, at any depth, and matches nothing for a bare /', async () => {
   for (const dir of ['src', 'packages/app/src', 'other']) {
     mkdirSync(join(root, dir), { recursive: true })
