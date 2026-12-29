@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { normalizeGitHubLinkQuery } from '../../../../../shared/new-workspace/github-links'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import { findGitHubIssueOrPRLinkInText } from '../../../../../shared/github/repositories/links'
 import {
   lookupGitHubWorkItemByOwnerRepoForSource,
   lookupGitHubWorkItemForSource
@@ -45,7 +45,7 @@ export function useSmartWorkspaceGithubSearch({
     [debouncedQuery, sourceQueryWithinLimit]
   )
   const parsedGhLink = useMemo(
-    () => (sourceQueryWithinLimit ? parseGitHubIssueOrPRLink(debouncedQuery) : null),
+    () => (sourceQueryWithinLimit ? findGitHubIssueOrPRLinkInText(debouncedQuery) : null),
     [debouncedQuery, sourceQueryWithinLimit]
   )
 
@@ -94,7 +94,7 @@ export function useSmartWorkspaceGithubSearch({
       setGithubItems([])
     }
     const retrying = takeRetry()
-    const directNumber = normalizedGhQuery.directNumber
+    const directNumber = parsedGhLink?.number ?? normalizedGhQuery.directNumber
     const directLink = parsedGhLink
     if (directLink !== null && handledCrossRepoUrlRef.current !== debouncedQuery.trim()) {
       setGithubLoading(true)

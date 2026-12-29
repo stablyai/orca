@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { CaseSensitive, LoaderCircle, Search } from 'lucide-react'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import { findGitHubIssueOrPRLinkInText } from '../../../../../shared/github/repositories/links'
 import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
 import {
   isSmartWorkspaceLinearIssueIntentMatch,
@@ -79,7 +79,7 @@ export function useWorkItemSourcePresentation(
   const githubUrlIntent = useMemo(
     () =>
       isSmartWorkspaceSourceQueryWithinLimit(value) && (mode === 'smart' || mode === 'github')
-        ? parseGitHubIssueOrPRLink(value)
+        ? findGitHubIssueOrPRLinkInText(value)
         : null,
     [mode, value]
   )
@@ -201,7 +201,7 @@ export function useWorkItemSourcePresentation(
     if (jiraSource.intent) {
       return 'jira'
     }
-    if (/^#\d+$/.test(trimmed) || parseGitHubIssueOrPRLink(trimmed) !== null) {
+    if (/^#\d+$/.test(trimmed) || githubUrlIntent !== null) {
       return 'github'
     }
     if (parseGitLabIssueOrMRLink(trimmed) !== null) {
@@ -220,7 +220,7 @@ export function useWorkItemSourcePresentation(
       }
     }
     return null
-  }, [jiraSource.intent, linearAvailable, rows, value])
+  }, [githubUrlIntent, jiraSource.intent, linearAvailable, rows, value])
   // Why: a slow host status read must not let Enter accept a pasted Linear URL as plain text.
   const unresolvedLinearUrlIntent =
     linearUrlIntentOwnsInput &&
