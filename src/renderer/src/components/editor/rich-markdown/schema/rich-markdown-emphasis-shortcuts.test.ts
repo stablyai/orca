@@ -70,6 +70,19 @@ it('keeps emphasis on inline code that is typed, read back from the page or cut 
   expect(boldTail).toBe('``a ``**`b`**')
 })
 
+it('never saves emphasis around code that would reopen as visible asterisks', () => {
+  const crossing = savedAfter((view) => {
+    const { tr, schema } = view.state
+    view.dispatch(tr.addMark(5, 21, schema.marks.italic.create()))
+  }, '**Run `npm i` first** then wait')
+  expect(crossing).toBe('**Run *`npm i` first*** *then* wait')
+  const pasted = savedAfter((view) => {
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3)))
+    view.pasteHTML('<strong><code>npm</code></strong>')
+  }, '使用安装')
+  expect(pasted).toBe('使用`npm`安装')
+})
+
 it('never marks the words between two pairs when an earlier pair stays text', () => {
   for (const line of [
     '使用React**组件**进行**处理**数据',

@@ -1,0 +1,152 @@
+import type { JSONContent } from '@tiptap/core'
+import { Fragment, type Mark, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+
+const EMPHASIS_MARKS = new Set(['bold', 'italic', 'strike'])
+// Each try renders and parses the paragraph once more after an edit, so long ones get fewer.
+const MAX_TRIES = 24
+const MAX_TRIED_CODE_UNITS = 20_000
+
+function hasSameMark(
+  node: JSONContent,
+  { type, attrs }: { type: string; attrs?: object }
+): boolean {
+  const other = node.marks?.find((mark) => mark.type === type)
+  return other !== undefined && JSON.stringify(other.attrs) === JSON.stringify(attrs)
+}
+
+/**
+ * Tiptap leaves an inner mark open when an outer one ends before it. In this temporary serialization
+ * document a differing attribute makes the inner mark close first and open again.
+ */
+export function nestMarksAroundCode(nodes: JSONContent[]): void {
+  const isEmphasizedCode = ({ marks }: JSONContent): boolean =>
+    marks !== undefined &&
+    marks.some(({ type }) => type === 'code') &&
+    marks.some(({ type }) => EMPHASIS_MARKS.has(type))
+  if (!nodes.some(isEmphasizedCode)) {
+    return
+  }
+  let open: { type: string; attrs?: object }[] = []
+  for (const [index, node] of nodes.entries()) {
+    open = node.type === 'hardBreak' ? [] : open.filter((mark) => hasSameMark(node, mark))
+    if (node.type !== 'text') {
+      continue
+    }
+    const alreadyOpen = open.length
+    if (node.text?.trim() || node.marks?.some(({ type }) => type === 'code')) {
+      open.push(
+        ...(node.marks ?? []).filter(
+          ({ type }) => type !== 'code' && !open.some((mark) => mark.type === type)
+        )
+      )
+    }
+    // Marks that end together are closed in this order, starting from the last one.
+    const depth = ({ type }: { type: string }): number =>
+      type === 'code' ? open.length : open.findIndex((mark) => mark.type === type)
+    node.marks = node.marks?.toSorted((left, right) => depth(left) - depth(right))
+
+    const next = nodes[index + 1]
+    const outerEnd = next?.type === 'text' ? open.findIndex((mark) => !hasSameMark(next, mark)) : -1
+    // Tiptap itself nests a mark that opens on the text where an outer one ends.
+    const inner = outerEnd < 0 ? [] : open.slice(outerEnd + 1, alreadyOpen)
+    for (const mark of inner) {
+      for (let later = index + 1; hasSameMark(nodes[later] ?? {}, mark); later++) {
+        nodes[later].marks = nodes[later].marks?.map((other) =>
+          other.type === mark.type
+            ? { ...other, attrs: { ...other.attrs, reopenedAt: index + 1 } }
+            : other
+        )
+      }
+    }
+  }
+}
+
+function isCode(node: ProseMirrorNode): boolean {
+  return node.marks.some(({ type }) => type.spec.code)
+}
+
+function isEmphasis({ type }: Mark): boolean {
+  return EMPHASIS_MARKS.has(type.name)
+}
+
+/** What a paragraph shows. Marks on spaces are left out: the serializer moves edge spaces out of emphasis. */
+function shownContent(block: ProseMirrorNode): string {
+  return block.children
+    .flatMap((node) => {
+      const marks = JSON.stringify(node.marks)
+      return node.isText
+        ? node.text!.split(/(\s+)/).map((piece) => (piece.trim() ? marks + piece : piece))
+        : JSON.stringify(node)
+    })
+    .join('')
+}
+
+function readableTextblock(
+  block: ProseMirrorNode,
+  reopen: (block: ProseMirrorNode) => ProseMirrorNode | undefined
+): ProseMirrorNode {
+  const emphasis = block.children.flatMap((node, index) =>
+    isCode(node) ? node.marks.filter(isEmphasis).map(({ type }) => `${index} ${type.name}`) : []
+  )
+  if (!emphasis.length) {
+    return block
+  }
+  const withEmphasis = (kept: string[]): ProseMirrorNode => {
+    const keys = new Set(kept)
+    const children = block.children.map((node, index) =>
+      isCode(node)
+        ? node.mark(
+            node.marks.filter((mark) => !isEmphasis(mark) || keys.has(`${index} ${mark.type.name}`))
+          )
+        : node
+    )
+    return block.copy(Fragment.from(children))
+  }
+  const reads = (candidate: ProseMirrorNode): boolean => {
+    const reopened = reopen(candidate)
+    return reopened !== undefined && shownContent(reopened) === shownContent(candidate)
+  }
+  // When the paragraph does not read back for another reason, its code is not to blame.
+  if (reads(block) || !reads(withEmphasis([]))) {
+    return block
+  }
+  let tries = Math.min(MAX_TRIES, Math.ceil(MAX_TRIED_CODE_UNITS / block.content.size))
+  const addReadable = (kept: string[], added: string[]): string[] => {
+    if (tries-- <= 0) {
+      return kept
+    }
+    if (reads(withEmphasis([...kept, ...added]))) {
+      return [...kept, ...added]
+    }
+    const half = added.length >> 1
+    return half ? addReadable(addReadable(kept, added.slice(0, half)), added.slice(half)) : kept
+  }
+  return withEmphasis(addReadable([], emphasis))
+}
+
+const readable = new WeakMap<ProseMirrorNode, ProseMirrorNode>()
+
+/**
+ * Markdown cannot emphasize every piece of code, e.g. not when a letter touches it. There the saved
+ * text leaves the code plain, because the markers would reopen as visible text.
+ */
+export function withReadableCodeEmphasis(
+  node: ProseMirrorNode,
+  reopen: (block: ProseMirrorNode) => ProseMirrorNode | undefined
+): ProseMirrorNode {
+  const known = readable.get(node)
+  if (known) {
+    return known
+  }
+  let result = node
+  if (node.type.name === 'paragraph' || node.type.name === 'heading') {
+    result = readableTextblock(node, reopen)
+  } else if (!node.isTextblock && node.childCount) {
+    const children = node.children.map((child) => withReadableCodeEmphasis(child, reopen))
+    if (children.some((child, index) => child !== node.child(index))) {
+      result = node.copy(Fragment.from(children))
+    }
+  }
+  readable.set(node, result)
+  return result
+}

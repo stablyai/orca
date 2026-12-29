@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core'
+import { nestMarksAroundCode } from './rich-markdown-code-emphasis'
 
 export function prepareCodeText(text: string): string {
   const runs = text.match(/`+/g)
@@ -30,5 +31,8 @@ export function prepareMarkdownCodeSpans(node: JSONContent): void {
       }
     }
   }
-  node.content?.forEach(prepareMarkdownCodeSpans)
+  if (node.content) {
+    nestMarksAroundCode(node.content)
+    node.content.forEach(prepareMarkdownCodeSpans)
+  }
 }

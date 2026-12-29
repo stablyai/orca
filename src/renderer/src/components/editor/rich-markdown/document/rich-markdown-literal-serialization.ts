@@ -5,6 +5,7 @@ import { reopensAsShown } from '../schema/rich-markdown-paragraph'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { contentWithoutUrlEscapes, unescapeBareUrls } from './rich-markdown-bare-urls'
+import { withReadableCodeEmphasis } from './rich-markdown-code-emphasis'
 import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
 
 const MAX_LITERAL_BLOCK_CODE_UNITS = 50_000
@@ -122,7 +123,7 @@ export function preserveLiteralMarkdownSource(
     return result
   }
 
-  const serialize = (document: ProseMirrorNode): string => {
+  const write = (document: ProseMirrorNode): string => {
     const json = document.toJSON()
     prepareMarkdownCodeSpans(json)
     const markdown = manager.serialize(json)
@@ -143,6 +144,13 @@ export function preserveLiteralMarkdownSource(
       blocks = undefined
     }
   }
+  const reopenBlock = (block: ProseMirrorNode): ProseMirrorNode | undefined => {
+    const markdown = write(editor.schema.topNodeType.create(null, block))
+    // The preview pairs a joined run of four or more differently.
+    return /(?<!\\)\*{4}/.test(markdown) ? undefined : reopen(markdown)
+  }
+  const serialize = (document: ProseMirrorNode): string =>
+    write(withReadableCodeEmphasis(document, reopenBlock))
   editor.getMarkdown = () => serialize(getRichMarkdownSerializationDocument(editor))
   return serialize
 }
