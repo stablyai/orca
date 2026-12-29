@@ -358,6 +358,8 @@ it('tells the bot who writes once, holds a turn a Member joins to their rule, an
   const outside = await says(slack('U_LEA', 'lea'))
   expect(outside).toContain('a Member writes here')
   expect(outside).not.toContain('Ben')
+  expect(await says({ origin: 'connector' })).toContain('from somebody else')
+  expect(await says(slack('U_LEA', 'lea'))).toContain('a Member writes here')
   // After a restart the agent hears it again, and the owner still gets the turn back.
   lines.forget(RANGER_THREAD)
   expect(await says({ origin: 'restart-continuation' })).toContain('a Member writes here')

@@ -60,6 +60,8 @@ function isPersonSend(sent: AgentJournalSubmission): boolean {
 export function isOrcasOwnMessage(body: AgentJournalItemBody): boolean {
   return (
     body.kind === 'message' &&
+    // A connector's message without an asker is from a person Orca can't name.
+    body.origin !== 'connector' &&
     !(body.typedBy ?? body.asker ?? body.from ?? body.automationRun ?? body.memorySource)
   )
 }
