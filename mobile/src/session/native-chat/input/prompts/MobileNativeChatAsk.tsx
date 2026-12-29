@@ -27,6 +27,7 @@ import {
 } from './MobileNativeChatPromptCardTitle'
 import { ListGroup } from '../../../../components/list/ListGroup'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
+import type { MobileNativeChatVisualRender } from '../../visual/mobile-native-chat-visual-context'
 import {
   useMobileNativeChatAskAnswers,
   type MobileNativeChatAskDrafts
@@ -77,6 +78,8 @@ type Props = {
   onStepChange?: (index: number) => void
   /** Footer text by answered count, instead of the step position, where Send closes open questions. */
   progressLabel?: (answered: number, total: number) => string
+  /** Optional inline visual renderer for question prompts. */
+  renderVisual?: MobileNativeChatVisualRender
 }
 
 // Sentinel index for the free-text "Other…" row (never a real option index).
@@ -99,7 +102,8 @@ export function MobileNativeChatAsk({
   files: askFiles = null,
   dictation: askDictation = null,
   onStepChange,
-  progressLabel
+  progressLabel,
+  renderVisual
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -329,7 +333,7 @@ export function MobileNativeChatAsk({
           onCancel={prompt.replyAsMessage && onCancel && (() => void cancel('cancel'))}
           foldDisabled={hold.sending}
         >
-          <MobileNativeChatQuestionText title content={q.question} />
+          <MobileNativeChatQuestionText title content={q.question} renderVisual={renderVisual} />
         </MobileNativeChatPromptCardTitle>
         {q.options.length > 0 || (otherAllowed && !typesOnly(index)) ? (
           <ListGroup style={styles.group} separatorInset={PROMPT_CARD_TEXT_INSET}>

@@ -61,6 +61,10 @@ import { MobileBotItemPageMissing } from './MobileBotItemPageMissing'
 import { MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
+import {
+  MobileBotItemViewportContext,
+  useMobileBotItemViewportTracker
+} from './MobileBotItemVisual'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
 import { botItemCommentDraftKey, useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
@@ -172,10 +176,12 @@ export function MobileBotItemPage({
     online,
     replying,
     host: view.item ? { item: view.item, events: view.events } : null,
+    client,
     send: quick,
     commentScope: `bot-item-comment:${uid}`,
     hasDraft: !boxEmpty
   })
+  const viewport = useMobileBotItemViewportTracker()
   const commentField = useRef<TextInputInstance>(null)
   const allowHostFiles = !bot.shareViewer
   // Links stay confined, attachment cards use the store route, and owner comments open host files.
@@ -196,6 +202,13 @@ export function MobileBotItemPage({
   })
   const item = view.item
   const titleScroll = useBotItemPageTitleScroll(jump)
+  const attachScrollRef = useCallback(
+    (node: Parameters<typeof titleScroll.ref>[0]) => {
+      titleScroll.ref(node)
+      viewport.ref(node)
+    },
+    [titleScroll.ref, viewport.ref]
+  )
   // The row under the box hides while the keyboard is up; the header then names the place itself.
   const keyboardUp = useKeyboardOcclusion() > 0
   const stepRow =
@@ -247,14 +260,23 @@ export function MobileBotItemPage({
         <MobileNativeChatComposerMenuHost style={styles.scroll}>
           <View style={styles.scroll}>
             <ScrollView
-              ref={titleScroll.ref}
+              ref={attachScrollRef}
               style={styles.scroll}
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
-              onContentSizeChange={jump.onContentSizeChange}
-              onLayout={jump.onLayout}
-              onScroll={titleScroll.onScroll}
+              onContentSizeChange={(w, h) => {
+                jump.onContentSizeChange(w, h)
+                viewport.notify()
+              }}
+              onLayout={(event) => {
+                jump.onLayout(event)
+                viewport.measure()
+              }}
+              onScroll={(event) => {
+                titleScroll.onScroll(event)
+                viewport.onScroll()
+              }}
               onScrollToTop={jump.tail.releaseFollow}
               onScrollBeginDrag={jump.tail.beginUserScroll}
               onScrollEndDrag={jump.tail.endUserDrag}
@@ -262,96 +284,100 @@ export function MobileBotItemPage({
               onMomentumScrollEnd={jump.tail.endMomentum}
               scrollEventThrottle={32}
             >
-              <View style={[styles.head, !item.description && styles.titleOnly]}>
-                <Text style={styles.title} onLayout={titleScroll.onTitleLayout}>
-                  {item.title}
-                </Text>
-                {item.description ? <MobileBotItemDescription text={item.description} /> : null}
-              </View>
-              {closed && item.closeNote ? (
-                <View style={styles.note}>
-                  <Text style={styles.noteText}>
-                    {item.status === 'canceled'
-                      ? t('bots.items.view.canceledNote', 'Canceled:')
-                      : t('bots.items.view.doneNote', 'Done:')}{' '}
-                    <Text style={styles.noteBody}>{item.closeNote}</Text>
+              <MobileBotItemViewportContext value={viewport.context}>
+                <View style={[styles.head, !item.description && styles.titleOnly]}>
+                  <Text style={styles.title} onLayout={titleScroll.onTitleLayout}>
+                    {item.title}
                   </Text>
+                  {item.description ? (
+                    <MobileBotItemDescription item={item} client={client} />
+                  ) : null}
                 </View>
-              ) : null}
-              <ListGroup>
-                <ListRow
-                  title={t('bots.items.field.status', 'Status')}
-                  {...(item.status === 'waiting' && item.wait
-                    ? { subtitle: item.wait.text, subtitleLines: 0 }
-                    : {})}
-                  accessory={
-                    <View style={styles.value}>
-                      <MobileBotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
-                      <Text style={styles.valueText}>{botItemStatusName(item.status, t)}</Text>
-                    </View>
-                  }
-                  picker
-                  disabled={!online}
-                  onPress={() => setSheet({ kind: 'status', item })}
-                />
-                {item.snoozedUntil !== null && isBotItemSnoozed(item, now) ? (
+                {closed && item.closeNote ? (
+                  <View style={styles.note}>
+                    <Text style={styles.noteText}>
+                      {item.status === 'canceled'
+                        ? t('bots.items.view.canceledNote', 'Canceled:')
+                        : t('bots.items.view.doneNote', 'Done:')}{' '}
+                      <Text style={styles.noteBody}>{item.closeNote}</Text>
+                    </Text>
+                  </View>
+                ) : null}
+                <ListGroup>
                   <ListRow
-                    title={t('bots.items.field.snoozed', 'Snoozed')}
+                    title={t('bots.items.field.status', 'Status')}
+                    {...(item.status === 'waiting' && item.wait
+                      ? { subtitle: item.wait.text, subtitleLines: 0 }
+                      : {})}
                     accessory={
-                      <Text style={styles.valueText}>
-                        {t('bots.items.snooze.rowUntil', 'until {{when}}', {
-                          when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
-                        })}
-                      </Text>
+                      <View style={styles.value}>
+                        <MobileBotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
+                        <Text style={styles.valueText}>{botItemStatusName(item.status, t)}</Text>
+                      </View>
                     }
                     picker
                     disabled={!online}
-                    onPress={() => setSheet({ kind: 'snooze', items: [item] })}
+                    onPress={() => setSheet({ kind: 'status', item })}
                   />
+                  {item.snoozedUntil !== null && isBotItemSnoozed(item, now) ? (
+                    <ListRow
+                      title={t('bots.items.field.snoozed', 'Snoozed')}
+                      accessory={
+                        <Text style={styles.valueText}>
+                          {t('bots.items.snooze.rowUntil', 'until {{when}}', {
+                            when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
+                          })}
+                        </Text>
+                      }
+                      picker
+                      disabled={!online}
+                      onPress={() => setSheet({ kind: 'snooze', items: [item] })}
+                    />
+                  ) : null}
+                  <ListRow
+                    title={t('bots.items.field.chat', 'Chat')}
+                    accessory={
+                      <View style={styles.value}>
+                        <ChatIcon size={14} color={colors.textSecondary} />
+                        <Text style={styles.valueText} numberOfLines={1}>
+                          {chatTitle}
+                        </Text>
+                      </View>
+                    }
+                    navigates
+                    onPress={() => onOpenChat(item)}
+                  />
+                </ListGroup>
+                {item.doneMeans ? (
+                  <View style={[styles.note, styles.doneMeans]}>
+                    <Text style={styles.doneMeansLabel}>
+                      {t('bots.items.field.doneMeans', 'Done means')}
+                    </Text>
+                    <Text style={styles.doneMeansText}>{item.doneMeans}</Text>
+                  </View>
                 ) : null}
-                <ListRow
-                  title={t('bots.items.field.chat', 'Chat')}
-                  accessory={
-                    <View style={styles.value}>
-                      <ChatIcon size={14} color={colors.textSecondary} />
-                      <Text style={styles.valueText} numberOfLines={1}>
-                        {chatTitle}
-                      </Text>
-                    </View>
-                  }
-                  navigates
-                  onPress={() => onOpenChat(item)}
-                />
-              </ListGroup>
-              {item.doneMeans ? (
-                <View style={[styles.note, styles.doneMeans]}>
-                  <Text style={styles.doneMeansLabel}>
-                    {t('bots.items.field.doneMeans', 'Done means')}
-                  </Text>
-                  <Text style={styles.doneMeansText}>{item.doneMeans}</Text>
-                </View>
-              ) : null}
-              {links.section}
-              <SectionHeader title={t('bots.items.view.activity', 'Activity')} />
-              <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
-                <MobileBotItemActivity
-                  viewer={bot}
-                  item={item}
-                  events={view.events}
-                  botName={item.owner.name ?? bot.name}
-                  attachments={{ client, onOpenFile: openAttachmentFile }}
-                  botAvatar={mobileBotAvatarSource(bot)}
-                  pending={pending}
-                  onReveal={jump.center}
-                  sent={sent}
-                  answeredThisVisit={answered.ids}
-                  asking={askOpen}
-                  hasEarlier={view.hasEarlier}
-                  earlierFailed={view.earlierFailed}
-                  onLoadEarlier={view.loadEarlier}
-                  onExpandEarlier={jump.tail.releaseFollow}
-                />
-              </ItemWaitChatOpener>
+                {links.section}
+                <SectionHeader title={t('bots.items.view.activity', 'Activity')} />
+                <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
+                  <MobileBotItemActivity
+                    viewer={bot}
+                    item={item}
+                    events={view.events}
+                    botName={item.owner.name ?? bot.name}
+                    attachments={{ client, onOpenFile: openAttachmentFile }}
+                    botAvatar={mobileBotAvatarSource(bot)}
+                    pending={pending}
+                    onReveal={jump.center}
+                    sent={sent}
+                    answeredThisVisit={answered.ids}
+                    asking={askOpen}
+                    hasEarlier={view.hasEarlier}
+                    earlierFailed={view.earlierFailed}
+                    onLoadEarlier={view.loadEarlier}
+                    onExpandEarlier={jump.tail.releaseFollow}
+                  />
+                </ItemWaitChatOpener>
+              </MobileBotItemViewportContext>
             </ScrollView>
             {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
             <MobileEdgeFade edge="bottom" color={colors.sheetSurface} />

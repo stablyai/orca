@@ -9,7 +9,7 @@ const NO_MARKDOWN_IMAGES = (): null => null
 
 type Props = Pick<
   ComponentProps<typeof MobileNativeChatMarkdown>,
-  'content' | 'tone' | 'rangeSelectable'
+  'content' | 'tone' | 'rangeSelectable' | 'renderVisual'
 > & {
   /** The surface's text size; the markdown scales its own sizes to match. */
   fontSize?: number
@@ -28,7 +28,8 @@ export function MobileNativeChatQuestionText({
   tone,
   style,
   content,
-  rangeSelectable
+  rangeSelectable,
+  renderVisual
 }: Props): React.JSX.Element {
   const markdownStyles = useThemedStyles(stylesSheet)
   const { paragraph } = markdownStyles
@@ -47,6 +48,7 @@ export function MobileNativeChatQuestionText({
             : undefined
         }
         renderImage={renderImages ? undefined : NO_MARKDOWN_IMAGES}
+        renderVisual={renderVisual}
       />
     </View>
   )

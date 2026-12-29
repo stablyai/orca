@@ -3,7 +3,7 @@
 // "Question → answer", muted, and the answer's own comment is not drawn again.
 import { Pressable, Text, View } from 'react-native'
 import {
-  botItemQuestionLine,
+  botItemQuestionDisplayLine,
   type BotItemQuestionShape
 } from '../../../../src/shared/bots/items/bot-item-ask'
 import { botItemAnswerWords } from '../../../../src/shared/bots/items/bot-item-answer-lines'
@@ -14,6 +14,7 @@ import {
 import type { BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import { MobileNativeChatMarkdown } from '../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
+import type { MobileNativeChatVisualRender } from '../../session/native-chat/visual/mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
 import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
@@ -31,7 +32,8 @@ export function MobileBotItemQuestionLines({
   ended = null,
   onShowLive,
   sent = null,
-  asking = false
+  asking = false,
+  renderVisual
 }: {
   shape: BotItemQuestionShape
   /** The ask's event id. */
@@ -50,6 +52,8 @@ export function MobileBotItemQuestionLines({
   sent?: BotItemSentAnswers | null
   /** The docked answer card asks its open lines now: they aren't repeated here. */
   asking?: boolean
+  /** Inline visual renderer for open question prompts. */
+  renderVisual?: MobileNativeChatVisualRender
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -74,7 +78,7 @@ export function MobileBotItemQuestionLines({
         const words = answered[index]
         return words ? (
           <Text key={decision.question} style={styles.answerLine}>
-            {botItemQuestionLine(decision.question)} →{' '}
+            {botItemQuestionDisplayLine(decision.question)} →{' '}
             <Text style={styles.answerWords}>{words}</Text>
           </Text>
         ) : (
@@ -86,6 +90,7 @@ export function MobileBotItemQuestionLines({
             rangeSelectable={INLINE_TEXT_SELECTION}
             textScale={prose.textScale}
             lineSpacing={prose.lineSpacing}
+            renderVisual={renderVisual}
           />
         )
       })}

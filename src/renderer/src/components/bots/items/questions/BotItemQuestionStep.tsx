@@ -14,7 +14,7 @@ import { cn } from '@/lib/class-names'
 import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import {
   botItemPicksText,
-  botItemQuestionLine,
+  botItemQuestionDisplayLine,
   botItemSplitMultiAnswer,
   type BotItemQuestionShape
 } from '../../../../../../shared/bots/items/bot-item-ask'
@@ -25,6 +25,7 @@ import {
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { botItemOtherSeed } from './bot-item-other-drafts'
 import { BotItemMarkdown } from '../BotItemMarkdown'
+import type { BotItemVisualRenderMode } from '../BotItemInlineVisual'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 import { useBotItemOffline } from '../bot-item-offline-context'
@@ -50,7 +51,7 @@ export function BotItemAnswerLine({
   const t = useTranslate()
   const line =
     'block w-full text-left text-[13px] leading-[19px] text-muted-foreground [overflow-wrap:anywhere]'
-  const lead = `${botItemQuestionLine(question)} → `
+  const lead = `${botItemQuestionDisplayLine(question)} → `
   const answerClass = 'text-foreground/72'
   return onClick ? (
     <button
@@ -96,7 +97,8 @@ export function BotItemQuestionStep({
   onDraftChange,
   checks,
   onChecksChange,
-  onDropLine
+  onDropLine,
+  visuals
 }: {
   shape: BotItemQuestionShape
   /** Per line, the words a posted comment, or a send on its way, answered it with. */
@@ -115,6 +117,8 @@ export function BotItemQuestionStep({
   ) => void
   /** A line's answer is held, sent or in the box: its words and checks both go. */
   onDropLine: (index: number) => void
+  /** Inline visual mode for the active question prompt. */
+  visuals?: BotItemVisualRenderMode
 }): React.JSX.Element {
   const t = useTranslate()
   const offline = useBotItemOffline()
@@ -320,7 +324,7 @@ export function BotItemQuestionStep({
             ) : (
               // Answered by a comment that named no line: the comment shows as itself.
               <p className="py-1 text-[13px] leading-[19px] text-muted-foreground">
-                {botItemQuestionLine(decision.question)}
+                {botItemQuestionDisplayLine(decision.question)}
               </p>
             )}
           </div>
@@ -329,7 +333,11 @@ export function BotItemQuestionStep({
       {shown !== undefined && shownDecision ? (
         <div className="mt-1.5">
           <div className={cn(BOT_ITEM_OPEN_QUESTION_TEXT, 'flex items-start gap-2')}>
-            <BotItemMarkdown text={shownDecision.question} className="min-w-0 flex-1" />
+            <BotItemMarkdown
+              text={shownDecision.question}
+              visuals={visuals}
+              className="min-w-0 flex-1"
+            />
             {steps.skip ? (
               <button
                 type="button"

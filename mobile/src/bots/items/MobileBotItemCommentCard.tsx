@@ -1,7 +1,7 @@
 // One comment in an item's Activity, on its own card: a face, who and when on one line, the reply it
 // quotes, its words at the body size with its images and files, a question's lines, and for a comment
 // sent from the box, Sending… while it's on its way and Not sent · Retry · Discard if it didn't arrive.
-import { useEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { Animated, Pressable, Text, View, type HostInstance } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import type { BotItemActivityEntry } from '../../../../src/shared/bots/items/bot-item-activity'
@@ -10,6 +10,7 @@ import {
   showsBotItemSenderHeader
 } from '../../../../src/shared/bots/items/bot-item-actor-name'
 import { botItemQuestionShape } from '../../../../src/shared/bots/items/bot-item-ask'
+import { botItemCommentFiles } from '../../../../src/shared/bots/items/bot-item-comment-files'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import type { Bot } from '../../../../src/shared/bot-types'
 import { botInitial } from '../../../../src/shared/bots/avatars/bot-avatar-fallback'
@@ -36,6 +37,10 @@ import {
 import { MobileBotItemQuestionLines } from './MobileBotItemQuestionLines'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotItemProse } from './bot-item-prose-scale'
+import {
+  useMobileBotItemVisualRenderer,
+  type MobileBotItemVisualSource
+} from './MobileBotItemVisual'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -122,6 +127,23 @@ export function MobileBotItemCommentCard({
   const prose = useBotItemProse()
   const shape = botItemQuestionShape(event.data)
   const text = mobileBotItemCommentWords({ ...event.data, text: entry.beside ?? shape.body })
+  const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
+  const filesKey = files.join('\0')
+  // Only bot/agent comments render inline visuals; owner-authored comments never do.
+  const visualClient = event.actor.kind !== 'owner' ? attachments.client : null
+  const visualSessionId = item.chat.gone ? null : item.chat.id
+  const visualSource = useMemo<MobileBotItemVisualSource | null>(
+    () =>
+      visualClient
+        ? {
+            client: visualClient,
+            sessionId: visualSessionId,
+            files: filesKey ? filesKey.split('\0') : []
+          }
+        : null,
+    [filesKey, visualClient, visualSessionId]
+  )
+  const renderVisual = useMobileBotItemVisualRenderer(visualSource)
   const showSender = showsBotItemSenderHeader(event.actor)
   const name = showSender ? botItemActorName(event, item, t, viewer) : undefined
   return (
@@ -166,6 +188,7 @@ export function MobileBotItemCommentCard({
               rangeSelectable={INLINE_TEXT_SELECTION}
               textScale={prose.textScale}
               lineSpacing={prose.lineSpacing}
+              renderVisual={renderVisual}
             />
           ) : null}
         </MobileBotItemCommentAttachments>
@@ -180,6 +203,7 @@ export function MobileBotItemCommentCard({
             onShowLive={onShowLive ?? undefined}
             sent={sent}
             asking={asking}
+            renderVisual={renderVisual}
           />
         ) : null}
         {notice?.kind === 'sending' ? (

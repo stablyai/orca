@@ -3,6 +3,10 @@ import { memo } from 'react'
 import { cn } from '@/lib/class-names'
 import { NativeChatMarkdown } from '../../native-chat/markdown/NativeChatMarkdown'
 import { NativeChatDeferredCodeBlock } from '../../native-chat/markdown/code/NativeChatCodeBlock'
+import {
+  useBotItemVisualMarkdownExtension,
+  type BotItemVisualRenderMode
+} from './BotItemInlineVisual'
 
 // Chat spacing, tightened for item cards: no outer block margins, smaller gaps around code and headings.
 const ITEM_DENSITY =
@@ -14,16 +18,20 @@ export const BOT_ITEM_MARKDOWN_MUTED = 'text-muted-foreground [&_*]:text-muted-f
 // Memoized: the comment box and live item updates re-render the pane, never an unchanged text.
 export const BotItemMarkdown = memo(function BotItemMarkdown({
   text,
-  className
+  className,
+  visuals
 }: {
   text: string
   className?: string
+  visuals?: BotItemVisualRenderMode
 }): React.JSX.Element {
+  const visualExtension = useBotItemVisualMarkdownExtension(visuals)
   return (
     <NativeChatMarkdown
       content={text}
       variant="document"
       renderCodeBlock={NativeChatDeferredCodeBlock}
+      visualExtension={visualExtension}
       linkifyFilePaths
       className={cn(ITEM_DENSITY, className)}
     />
