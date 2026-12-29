@@ -45,6 +45,8 @@ export function createReattachPayloadHandlers(
       return
     }
     const painting = paintPayload()
+    // Whatever this attach painted, a later restart in the same pane is not the wake.
+    session.wokenFromSleep = false
     if (painting && !(await painting)) {
       return
     }

@@ -19,7 +19,7 @@ export function dropRepeatedOldRows(
   }
   // xterm drops rows from the top only when its limit shrinks.
   const { scrollback } = terminal.options
-  terminal.options.scrollback = buffer.length - oldRows - terminal.rows
+  terminal.options.scrollback = Math.max(0, buffer.length - oldRows - terminal.rows)
   terminal.options.scrollback = scrollback
 }
 
