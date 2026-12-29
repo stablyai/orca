@@ -341,9 +341,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     childStop.acpChildStopCapabilities(this.children.sessions.get(sessionId))
 
   // A released or closed session's start has no reader left for its ending.
-  closeSession = (sessionId: string): Promise<boolean> => {
+  closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observe, options) => {
     this.children.endings.retire(sessionId)
-    return this.children.close(sessionId)
+    return this.children.close(sessionId, true, options?.forMove ? observe : undefined)
   }
   disposeSession = this.closeSession
   releaseAcquisition = (input: { sessionId: string }) => this.closeSession(input.sessionId)

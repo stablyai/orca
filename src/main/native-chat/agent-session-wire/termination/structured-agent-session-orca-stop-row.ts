@@ -29,7 +29,7 @@ export function orcaStopRowBody(
       surface: 'row'
     }),
     tone: 'error',
-    ...(isAgentSessionOrcaStopCause(orcaEnd)
+    ...(orcaEnd === 'move' || isAgentSessionOrcaStopCause(orcaEnd)
       ? { presentation: AGENT_SESSION_ORCA_STOP_PRESENTATION, orcaStop: { cause: orcaEnd } }
       : {})
   }
@@ -69,7 +69,7 @@ export async function recordStructuredAgentSessionShutdownCut(input: {
   rowFence: number
   generation: string
   turnItemId: string | null
-  trigger: AgentSessionResumeTrigger
+  trigger: AgentSessionResumeTrigger | 'move'
   failureTextContext?: AgentSessionFailureWordsContext
   logger: StructuredAgentSessionLogger
 }): Promise<void> {
@@ -90,6 +90,9 @@ export async function recordStructuredAgentSessionShutdownCut(input: {
       turnItemId
     })
   } catch (error) {
+    if (input.trigger === 'move') {
+      throw error
+    }
     input.logger.warn('recording why a quit cut a reply failed', {
       scope: 'shutdown-cut-row',
       sessionId: input.sessionId,

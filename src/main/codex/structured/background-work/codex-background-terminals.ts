@@ -64,7 +64,8 @@ function terminalsAreGone(error: unknown): boolean {
 async function readBackgroundTerminals(
   rpc: CodexTerminalRpc,
   threadId: string,
-  timeoutMs: number
+  timeoutMs: number,
+  forMove = false
 ): Promise<CodexBackgroundTerminal[]> {
   const terminals: CodexBackgroundTerminal[] = []
   let cursor: string | null = null
@@ -80,8 +81,15 @@ async function readBackgroundTerminals(
     if (!Array.isArray(reply.data)) {
       throw new Error('codex app-server answered without a background terminal list')
     }
+    if (forMove && reply.threadId !== undefined && reply.threadId !== threadId) {
+      throw new Error('codex returned a terminal list for another thread')
+    }
     for (const terminal of reply.data) {
-      const { processId, itemId } = readRecord(terminal)
+      const entry = readRecord(terminal)
+      const { processId, itemId } = entry
+      if (forMove && entry.threadId !== undefined && entry.threadId !== threadId) {
+        throw new Error('codex returned a terminal for another thread')
+      }
       if (typeof processId !== 'string') {
         throw new Error('codex app-server listed a background terminal without its process')
       }
@@ -113,12 +121,13 @@ async function stillRunning(
 export async function listCodexThreadBackgroundTerminals(
   rpc: CodexTerminalRpc,
   threadId: string,
-  timeoutMs: number | undefined
+  timeoutMs: number | undefined,
+  forMove = false
 ): Promise<CodexBackgroundTerminal[] | null> {
   try {
-    return await readBackgroundTerminals(rpc, threadId, boundedTimeout(timeoutMs))
+    return await readBackgroundTerminals(rpc, threadId, boundedTimeout(timeoutMs), forMove)
   } catch (error) {
-    if (terminalsAreGone(error)) {
+    if (!forMove && terminalsAreGone(error)) {
       return []
     }
     if (isCodexMethodRefusal(error)) {

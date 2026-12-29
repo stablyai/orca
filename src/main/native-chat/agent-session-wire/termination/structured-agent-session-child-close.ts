@@ -20,17 +20,24 @@ export async function joinStructuredAgentSessionChildClose(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
   child: StructuredAgentSessionProviderChild,
-  observeClose?: AgentSessionCloseObserver
+  observeClose?: AgentSessionCloseObserver,
+  forMove = false
 ): Promise<StructuredAgentSessionChildCloseVerdict> {
   // Capture startup state before provider release loses that evidence.
   const unanswered = child.phase === 'starting'
   let observedOutcomeLost = Boolean(child.outcomeLost)
-  const closed = await closeProviderRoot(context, sessionId, child, (evidence) => {
-    if (evidence?.outcomeLost) {
-      observedOutcomeLost = true
-    }
-    observeClose?.(evidence)
-  })
+  const closed = await closeProviderRoot(
+    context,
+    sessionId,
+    child,
+    (evidence) => {
+      if (evidence?.outcomeLost) {
+        observedOutcomeLost = true
+      }
+      observeClose?.(evidence)
+    },
+    forMove
+  )
   if (!closed) {
     return 'unverifiable'
   }
@@ -124,7 +131,8 @@ function closeProviderRoot(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
   child: StructuredAgentSessionProviderChild,
-  observeClose?: AgentSessionCloseObserver
+  observeClose?: AgentSessionCloseObserver,
+  forMove = false
 ): Promise<boolean | 'kill-delivered'> {
   const { adapter, logger } = context.deps
   // Missing close means no owned process; implemented closes must prove exit.
@@ -139,7 +147,9 @@ function closeProviderRoot(
       const closing =
         child.close?.cause === 'context-clear'
           ? close?.call(adapter, sessionId, observeClose, { grace: 'brief' })
-          : close?.call(adapter, sessionId, observeClose)
+          : forMove
+            ? close?.call(adapter, sessionId, observeClose, { forMove: true })
+            : close?.call(adapter, sessionId, observeClose)
       return (await closing) === true
     },
     // Proven exit stands; descendant/follow-up failures are log-only.

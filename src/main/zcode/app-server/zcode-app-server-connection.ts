@@ -398,6 +398,10 @@ export function createZcodeAppServerConnection(
     get pid() {
       return child.pid
     },
+    get closeResult() {
+      const result = managed.lastCloseResult
+      return result && { ...result, tree: result.tree ?? child.groupVerdict ?? null }
+    },
     get closed() {
       return terminalError !== null || closing
     },

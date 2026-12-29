@@ -54,6 +54,7 @@ export async function stopLeaseWork(
       rpc: physical,
       threads: [...threads, ...lease.abandonedThreads],
       leaseId: lease.id,
+      ...(lease.moveCommands ? { moveCommands: lease.moveCommands } : {}),
       ...(quietOnly ? { quietOnly } : {}),
       ...(server.sweep ? { sweep: server.sweep } : {}),
       serverPid: server.pid,

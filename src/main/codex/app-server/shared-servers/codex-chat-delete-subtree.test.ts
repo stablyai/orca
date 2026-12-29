@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { stopCodexSharedChatWorkload } from './codex-shared-server-chat-workload'
 import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
@@ -341,4 +342,48 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
       expect(lease.processTreeUnproven).toBe(!stopped)
     }
   )
+})
+
+it('keeps a cut Windows command and a replacement terminal unproven without stopping another chat', async () => {
+  async function close(
+    windows: boolean,
+    first: string | null,
+    after: string | null,
+    threadId = 'chat'
+  ) {
+    let processId = first
+    const moveCommands = { windows, unproven: false }
+    const gone = await stopCodexSharedChatWorkload({
+      threads: ['chat'],
+      leaseId: 'lease',
+      serverPid: 6100,
+      timeoutMs: 5000,
+      sweep: async () => true,
+      moveCommands,
+      rpc: {
+        request: async (method, params) => {
+          if (params?.threadId !== 'chat') {
+            throw new Error('unrelated thread')
+          }
+          if (method === 'thread/backgroundTerminals/list') {
+            return { data: processId ? [{ processId, threadId }] : [] }
+          }
+          if (method === 'thread/backgroundTerminals/terminate' && params.processId === processId) {
+            processId = after
+            return { terminated: true }
+          }
+          throw new Error('unknown terminal')
+        }
+      }
+    })
+    return { ended: gone && !moveCommands.unproven, processId }
+  }
+  expect(await close(true, 'shell', null)).toEqual({ ended: false, processId: null })
+  expect(await close(true, null, null)).toEqual({ ended: true, processId: null })
+  expect(await close(false, 'shell', 'replacement')).toEqual({
+    ended: false,
+    processId: 'replacement'
+  })
+  expect(await close(false, 'shell', null)).toEqual({ ended: true, processId: null })
+  expect(await close(false, 'other', null, 'sibling')).toEqual({ ended: false, processId: 'other' })
 })

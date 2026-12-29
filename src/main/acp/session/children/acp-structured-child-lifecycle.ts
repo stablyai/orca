@@ -1,3 +1,4 @@
+import type { AgentSessionCloseObserver } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRootExitObservedError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { ProviderAcquisitionStarts } from '../../../provider-process/provider-acquisition-starts'
@@ -127,11 +128,18 @@ export class AcpStructuredChildren {
   }
 
   /** Requires root exit; reports unproven descendant cleanup separately. */
-  async close(sessionId: string, requested = true): Promise<boolean> {
+  async close(
+    sessionId: string,
+    requested = true,
+    observe?: AgentSessionCloseObserver
+  ): Promise<boolean> {
     const connection = this.sessions.get(sessionId)?.connection
     const failed = this.starts.failedConnection(sessionId)
     const closed = await this.stop(sessionId, requested)
     const result = connection?.lastCloseResult ?? failed?.lastCloseResult
+    if (result) {
+      observe?.({ root: result.root, workload: result.tree ?? 'unverifiable' })
+    }
     if (closed && result?.killDelivered && result.root !== 'exited') {
       throw new AgentSessionAcquisitionRootExitObservedError(
         new Error('ACP writer killed'),

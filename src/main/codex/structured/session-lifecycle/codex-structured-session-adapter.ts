@@ -1,3 +1,6 @@
+import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
+import { codexMoveTerminalsEmpty } from '../../app-server/shared-servers/codex-shared-server-chat-workload'
+import type { AgentSessionCloseObserver } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import * as codexGoneRun from '../threads/codex-gone-run-catch-up'
 import { createCodexMcpApps } from '../mcp-apps/codex-mcp-apps'
 import { copyCodexConversation } from '../../codex-conversation-copy'
@@ -335,8 +338,49 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   prepareChatDelete: NonNullable<SessionAdapter['prepareChatDelete']> = (id, roots) =>
     prepareCodexSessionDelete(this.sessions.get(id), roots, this.deps.requestTimeoutMs)
 
-  closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observeClose) =>
-    this.teardown.close(sessionId, observeClose)
+  closeSession: NonNullable<SessionAdapter['closeSession']> = (
+    sessionId,
+    observeClose,
+    options
+  ) => {
+    if (options?.forMove) {
+      const session = this.sessions.get(sessionId)
+      if (session && session.connection instanceof CodexSharedServerLease) {
+        return this.closeSharedForMove(sessionId, session, session.connection, observeClose)
+      }
+    }
+    return this.teardown.close(sessionId, observeClose)
+  }
+
+  private async closeSharedForMove(
+    id: string,
+    session: CodexSession,
+    lease: CodexSharedServerLease,
+    observe?: AgentSessionCloseObserver
+  ) {
+    const commands = { windows: process.platform === 'win32', unproven: false }
+    lease.moveCommands = commands
+    try {
+      // A Windows shell can survive even after its terminal disappears from Codex's list.
+      if (commands.windows) {
+        const running = () => session.backgroundTasks.relayOpenWork(false).command.length > 0
+        const threads = [...lease.threads].filter((thread) => lease.liveThreads.has(thread))
+        commands.unproven =
+          !threads.includes(session.threadId) ||
+          running() ||
+          !(await codexMoveTerminalsEmpty(lease, threads, this.deps.requestTimeoutMs)) ||
+          running()
+      }
+      if (this.sessions.get(id) !== session || session.connection !== lease) {
+        return false
+      }
+      return await this.teardown.close(id, (evidence) =>
+        observe?.(commands.unproven ? { ...evidence, workload: 'unverifiable' } : evidence)
+      )
+    } finally {
+      delete lease.moveCommands
+    }
+  }
   forceCloseSession: NonNullable<SessionAdapter['forceCloseSession']> = (sessionId, observeClose) =>
     this.teardown.forceClose(sessionId, observeClose)
   disposeSession: NonNullable<SessionAdapter['disposeSession']> = this.closeSession

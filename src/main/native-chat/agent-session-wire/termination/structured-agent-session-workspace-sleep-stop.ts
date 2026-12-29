@@ -86,7 +86,7 @@ export async function stopWorkspaceSleepChat(input: {
 
 /** Release alone cannot prove a restarted root stopped; require exit evidence or a never-acquired
  *  lease, which covers an adopted conversation no agent has run for yet. */
-function workspaceSleepChatAtRest(
+export function workspaceSleepChatAtRest(
   deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter'>,
   sessions: StructuredAgentSessionConversations,
   sessionId: string
