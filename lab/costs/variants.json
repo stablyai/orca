@@ -1,0 +1,16 @@
+{
+  "plain": {},
+  "free": { "free": true },
+  "trace": {
+    "mark": "print",
+    "flags": "--allow-natives-syntax --trace-opt --trace-deopt --trace-gc",
+    "rounds": 8
+  },
+  "prof": {
+    "mark": "code",
+    "flags": "--prof --no-logfile-per-isolate --logfile=LOGFILE",
+    "rounds": 4
+  },
+  "nomaglev": { "flags": "--no-maglev" },
+  "nopretenure": { "flags": "--no-allocation-site-pretenuring" }
+}

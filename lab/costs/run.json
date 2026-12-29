@@ -1,14 +1,7 @@
 {
-  "arms": {
-    "base": "936d16c9b179710a104ad5d117e773a95efef05b",
-    "pr": "e771668370112e1ac4f8abfa259a58676eebc413",
-    "fix": "028ed5d535217ecd02554746c7445efb9042270c"
-  },
-  "rounds": 12,
+  "arms": { "base": "936d16c9b179710a104ad5d117e773a95efef05b" },
+  "rounds": 10,
   "only": {
-    "page": "parse seq,read seq,parse logs,read logs,parse marks,read marks,parse wide,read wide,parse tui,read tui,parse linkrow,read linkrow,open",
-    "bun": "parse logs,parse marks,snapshot marks,restore marks,parse wide,snapshot wide,parse linkrow,open",
-    "node": "parse marks,snapshot marks,restore marks,parse linkrow,snapshot linkrow,open",
-    "nodeFast": "parse seq,snapshot seq,restore seq,parse logs,snapshot logs,restore logs,parse marks,snapshot marks,restore marks,parse wide,snapshot wide,restore wide,parse tui,snapshot tui,restore tui,parse linkrow,open"
+    "page": "parse seq,read seq,parse logs,read logs,parse marks,read marks,parse wide,read wide,parse tui,read tui,parse linkrow,read linkrow,open"
   }
 }

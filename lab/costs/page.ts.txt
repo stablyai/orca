@@ -31,17 +31,26 @@ void (async () => {
   ops['resize logs'] = () => { terms.logs.resize(30, ROWS); terms.logs.resize(COLS, ROWS) }
   ops.open = () => { for (let i = 0; i < 50; i++) { new Terminal({ cols: COLS, rows: ROWS, scrollback: 5000, allowProposedApi: true }).dispose() } }
   const s = (window as any).require('net').connect(+P.env.BENCH_PORT, '127.0.0.1')
+  const fs = (window as any).require('fs'), note = P.env.MARK
+  const others = () => { const o: Record<string, number> = {}; if (P.platform !== 'linux') return o; for (const t of fs.readdirSync('/proc/self/task')) { if (+t === P.pid) continue; try { const n = fs.readFileSync(`/proc/self/task/${t}/comm`, 'utf8').trim(); o[n] = (o[n] ?? 0) + +fs.readFileSync(`/proc/self/task/${t}/schedstat`, 'utf8').split(' ')[0] / 1e6 } catch {} } return o }
+  let turn = 0
+  const mark = (at: string, name: string) => { const id = `mark_${turn}_${at}_${name.replace(' ', '_')}`; if (note === 'print') new Function(`%GlobalPrint("\\n${id} ${performance.now().toFixed(1)}\\n")`)(); else if (note === 'code') new Function(`function ${id}(){return ${turn}} return ${id}()`)() }
   s.on('data', async (d: any) => {
+    const extra: Record<string, unknown> = {}
     const out: Record<string, number[]> = {}
     for (const [name, run] of Object.entries(ops)) {
       if (P.env.OPS && !P.env.OPS.split(',').includes(name)) continue
-      const c0 = P.cpuUsage(), t0 = performance.now()
+      mark('from', name)
+      const o0 = others(), c0 = P.cpuUsage(), t0 = performance.now()
       await run()
       const c = P.cpuUsage(c0)
       out[name] = [(c.user + c.system) / 1000, performance.now() - t0]
+      const o1 = others(); extra[name] = Object.fromEntries(Object.entries(o1).map(([k, v]) => [k, +(v - (o0[k] ?? 0)).toFixed(2)]).filter(([, v]) => (v as number) > 0.05))
+      mark('to', name)
       await new Promise((r) => setTimeout(r, 0))
     }
-    s.write(JSON.stringify({ out, hash: d[0] === 104 ? KINDS.map((k) => readAll(terms[k])).join('|') : '' }) + '\n')
+    turn++
+    s.write(JSON.stringify({ out, extra, hash: d[0] === 104 ? KINDS.map((k) => readAll(terms[k])).join('|') : '' }) + '\n')
   })
   s.on('close', () => report({ closed: true }))
 })().catch((e) => report({ err: String(e?.stack ?? e) }))
