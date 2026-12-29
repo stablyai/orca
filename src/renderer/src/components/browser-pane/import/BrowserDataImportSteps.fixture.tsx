@@ -10,6 +10,9 @@ import { BrowserDataImportSourceSelect, DetectedProfiles } from './BrowserDataIm
 import { ImportHeader, moveSourceFocus } from './BrowserImportLayout'
 import { SEEDED_BROWSERS, chrome, setupImportExample } from './browser-import-fixtures'
 
+import { BrowserDataImportFolder } from './BrowserDataImportFolder'
+import { useBrowserImportFolder } from './use-browser-import-folder'
+
 function Picker({ many = false }: { many?: boolean }) {
   const [open, setOpen] = useState(true)
   const [group, setGroup] = useState<BrowserImportGroup | null>(null)
@@ -25,15 +28,21 @@ function Picker({ many = false }: { many?: boolean }) {
     onFetchDetectedBrowsers: () => {}
   }
   const sources = useBrowserImportSources(props)
+  const folder = useBrowserImportFolder(sources.api, props.profileId)
+  const [locating, setLocating] = useState(false)
   const dialog = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     dialog.current
       ?.querySelector<HTMLElement>('[data-import-focus]:enabled')
       ?.focus({ preventScroll: true })
-  }, [source, group])
+  }, [source, group, locating])
   function back() {
     if (source) {
       setSource(null)
+    } else if (locating) {
+      setInitial('folder')
+      setLocating(false)
+      folder.edit('')
     } else {
       setInitial(group?.family)
       setGroup(null)
@@ -50,7 +59,7 @@ function Picker({ many = false }: { many?: boolean }) {
         showCloseButton={false}
         onKeyDown={moveSourceFocus}
         onEscapeKeyDown={(event) => {
-          if (source || group) {
+          if (source || group || locating) {
             event.preventDefault()
             back()
           }
@@ -58,6 +67,19 @@ function Picker({ many = false }: { many?: boolean }) {
       >
         {source ? (
           <ImportHeader title={source.browserLabel} description={source.profileName} back={back} />
+        ) : locating ? (
+          <BrowserDataImportFolder
+            folder={folder}
+            first={false}
+            disabled={false}
+            initial={initial}
+            select={(profile) => {
+              setInitial(profile.key)
+              setSource(profile)
+            }}
+            file={null}
+            back={back}
+          />
         ) : group ? (
           <DetectedProfiles
             group={group}
@@ -72,7 +94,7 @@ function Picker({ many = false }: { many?: boolean }) {
           />
         ) : (
           <BrowserDataImportSourceSelect
-            sources={{ ...sources, api: undefined }}
+            sources={sources}
             initial={initial}
             disabled={false}
             choose={(choice) => {
@@ -86,7 +108,10 @@ function Picker({ many = false }: { many?: boolean }) {
             }}
             error={null}
             destination="Into your Default profile in Orca"
-            locate={() => {}}
+            locate={() => {
+              setInitial(undefined)
+              setLocating(true)
+            }}
             file={null}
           />
         )}
