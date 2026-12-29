@@ -25991,6 +25991,18 @@
         }
       },
       "creation": {
+        "timeout": {
+          "title": "{{name}} oluşturulamadı",
+          "minutes": "Git kurulumu {{minutes}} dakikada bitiremedi.",
+          "seconds": "Git kurulumu {{seconds}} saniyede bitiremedi.",
+          "againMinutes": "Git yine {{minutes}} dakikada bitiremedi.",
+          "againSeconds": "Git yine {{seconds}} saniyede bitiremedi.",
+          "shortMinutes": "{{minutes}} dk sonra zaman aşımı",
+          "shortSeconds": "{{seconds}} sn sonra zaman aşımı",
+          "chooseFolders": "Klasör seç",
+          "edit": "Düzenle",
+          "wholeProject": "Projenin tamamını içerir. Aynı süre sınırı geçerlidir."
+        },
         "worktreeReadyToast": "{{name}} worktree'si hazır",
         "workspaceReadyToast": "{{name}} çalışma alanı hazır",
         "goToWorktree": "Worktree'ye git",
@@ -28550,6 +28562,7 @@
     "name": "Ad",
     "namePlaceholder": "Web uygulaması ve paylaşılan arayüz",
     "directories": "Dizinler",
+    "contentsCue": "Worktree yalnızca bu klasörleri ve üst klasörlerindeki dosyaları içerir.",
     "coneHelp": "Git ayrıca repo kökündeki ve bu dizinlerin üst klasörlerindeki dosyaları da tutar.",
     "cancel": "İptal",
     "save": "Ön ayarı kaydet",

@@ -9,7 +9,10 @@ import {
 } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -21,6 +24,13 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import {
+  chooseFoldersLabel,
+  readWorktreeCreateTimeoutSeconds
+} from '@/lib/workspace/creation/worktree-create-timeout'
+import { showWorktreeCreateTimeoutToast } from '@/lib/workspace/creation/worktree-create-timeout-toast'
+import { setCheckoutFoldersRequest } from '@/lib/workspace/creation/checkout-folders-request'
+import type { CreateSparseCheckoutRequest } from '#shared/worktree/create-types'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
@@ -131,7 +141,11 @@ function forkCreationHostId(
   return endpoint.kind === 'environment' ? toRuntimeExecutionHostId(endpoint.environmentId) : at
 }
 
-export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Promise<boolean> {
+export async function startAgentSessionFork(
+  fork: PreparedAgentSessionFork,
+  /** Set when an earlier attempt timed out: what the user picked to check out this time. */
+  rerun?: { sparseCheckout: CreateSparseCheckoutRequest | undefined }
+): Promise<boolean> {
   refreshGitBashBeforeCreate()
   const store = useAppStore.getState()
   const creationHostId = forkCreationHostId(store, fork.worktreeId)
@@ -199,6 +213,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       name: forkName,
       baseBranch: sourceBranch,
       setupDecision: confirmedSetup.setupDecision,
+      sparseCheckout: rerun?.sparseCheckout,
       telemetrySource: 'terminal_context_menu',
       displayName: forkDisplayName,
       createdWithAgent: fork.agent ?? undefined,
@@ -206,6 +221,31 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       options: { executionHostId: creationHostId, ...pickApprovedSetupHashes(confirmedSetup) }
     })
   } catch (error) {
+    const seconds = readWorktreeCreateTimeoutSeconds(error)
+    if (seconds !== null) {
+      const timeout = { seconds, again: rerun !== undefined }
+      showWorktreeCreateTimeoutToast({
+        name: forkDisplayName,
+        timeout,
+        action: {
+          label: chooseFoldersLabel(timeout, rerun?.sparseCheckout),
+          onClick: (dismiss) =>
+            setCheckoutFoldersRequest({
+              name: forkDisplayName,
+              baseBranch: sourceBranch,
+              repoId: sourceWorktree.repoId,
+              hostId: creationHostId ?? LOCAL_EXECUTION_HOST_ID,
+              sparseCheckout: rerun?.sparseCheckout,
+              onCreate: (sparseCheckout) => {
+                dismiss()
+                void startAgentSessionFork(fork, { sparseCheckout })
+              }
+            })
+        }
+      })
+      // The toast holds the fork now, so its dialog can close.
+      return true
+    }
     toast.error(
       readIpcErrorDetail(error) ??
         translate(

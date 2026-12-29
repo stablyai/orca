@@ -25990,6 +25990,18 @@
         }
       },
       "creation": {
+        "timeout": {
+          "title": "無法建立 {{name}}",
+          "minutes": "Git 未能在 {{minutes}} 分鐘內完成設定。",
+          "seconds": "Git 未能在 {{seconds}} 秒內完成設定。",
+          "againMinutes": "Git 仍未能在 {{minutes}} 分鐘內完成。",
+          "againSeconds": "Git 仍未能在 {{seconds}} 秒內完成。",
+          "shortMinutes": "{{minutes}} 分鐘後逾時",
+          "shortSeconds": "{{seconds}} 秒後逾時",
+          "chooseFolders": "選擇資料夾",
+          "edit": "編輯",
+          "wholeProject": "包含整個專案，時間限制不變。"
+        },
         "worktreeReadyToast": "工作樹 {{name}} 已就緒",
         "workspaceReadyToast": "工作區 {{name}} 已就緒",
         "goToWorktree": "前往工作樹",
@@ -28549,6 +28561,7 @@
     "name": "名稱",
     "namePlaceholder": "Web 應用程式與共用 UI",
     "directories": "目錄",
+    "contentsCue": "工作樹將只包含這些資料夾，以及其上層資料夾中的檔案。",
     "coneHelp": "Git 還會保留存放庫根目錄以及這些目錄的父資料夾中的檔案。",
     "cancel": "取消",
     "save": "儲存預設集",

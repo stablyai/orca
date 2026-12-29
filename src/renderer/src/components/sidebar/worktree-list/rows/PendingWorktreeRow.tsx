@@ -9,11 +9,15 @@ import {
   pendingCreationTitle,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { worktreeCreateTimeoutShortLabel } from '@/lib/workspace/creation/worktree-create-timeout'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
 function statusLabel(entry: PendingWorktreeCreation, t: Translate = translate): string {
   if (entry.status === 'error') {
+    if (entry.timeout) {
+      return worktreeCreateTimeoutShortLabel(entry.timeout, t)
+    }
     return (
       entry.error ??
       t('auto.components.sidebar.PendingWorktreeRow.creationFailed', 'Creation failed')

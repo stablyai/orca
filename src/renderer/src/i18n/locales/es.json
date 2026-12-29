@@ -25116,6 +25116,18 @@
         }
       },
       "creation": {
+        "timeout": {
+          "title": "No se pudo crear {{name}}",
+          "minutes": "Git no terminó en {{minutes}} minutos.",
+          "seconds": "Git no terminó en {{seconds}} segundos.",
+          "againMinutes": "Git tampoco terminó en {{minutes}} minutos.",
+          "againSeconds": "Git tampoco terminó en {{seconds}} segundos.",
+          "shortMinutes": "Tiempo agotado: {{minutes}} min",
+          "shortSeconds": "Tiempo agotado: {{seconds}} s",
+          "chooseFolders": "Elegir carpetas",
+          "edit": "Editar",
+          "wholeProject": "Incluye todo el proyecto. Se aplica el mismo límite de tiempo."
+        },
         "worktreeReadyToast": "El worktree {{name}} está listo",
         "workspaceReadyToast": "El espacio de trabajo {{name}} está listo",
         "goToWorktree": "Ir al worktree",
@@ -27745,6 +27757,7 @@
     "name": "Nombre",
     "namePlaceholder": "Aplicación web e IU compartida",
     "directories": "Directorios",
+    "contentsCue": "El worktree solo tendrá estas carpetas y los archivos de sus carpetas superiores.",
     "coneHelp": "Git también conserva los archivos de la raíz del repositorio y de las carpetas superiores de estos directorios.",
     "cancel": "Cancelar",
     "save": "Guardar preajuste",

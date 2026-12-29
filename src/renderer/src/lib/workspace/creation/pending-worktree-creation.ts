@@ -32,6 +32,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { EnvironmentDoctorCheck } from '../../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import type { WorktreeCreateTimeout } from './worktree-create-timeout'
 import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Creation phases include renderer preflight, base fetch and worktree add; remote/runtime can skip git phases, while VM recipes provision before runtime creation. */
@@ -204,6 +205,8 @@ export type PendingWorktreeCreation = {
   error?: string
   /** What the user can do about `error`, shown under it in the creation panel. */
   errorHelp?: string
+  /** Kept while a retry runs, so its own timeout is known to be a repeat. */
+  timeout?: WorktreeCreateTimeout
   provisioningLog?: string
   /** VM creates: the provisioned VM's environment checks, run before the workspace is created. */
   environmentCheck?: PendingVmEnvironmentCheck

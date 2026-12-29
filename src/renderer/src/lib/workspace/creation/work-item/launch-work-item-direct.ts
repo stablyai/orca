@@ -38,6 +38,8 @@ import type { LaunchWorkItemDirectArgs } from '@/lib/workspace/creation/work-ite
 import { prepareDirectWorkItemAgentLaunch } from '@/lib/workspace/creation/work-item/launch-work-item-direct-route-preparation'
 import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { readWorktreeCreateTimeoutSeconds } from '@/lib/workspace/creation/worktree-create-timeout'
+import { showWorktreeCreateTimeoutToast } from '@/lib/workspace/creation/worktree-create-timeout-toast'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 /** Create/activate a workspace and deliver work-item context to its agent. Setup decisions, unresolved repos or unavailable agents fall back to the modal; paste failures retain the usable workspace and surface a notice. */
@@ -274,6 +276,15 @@ export async function launchWorkItemDirect(
   } catch (error) {
     if (!creationAccepted && args.signal?.aborted) {
       return 'cancelled'
+    }
+    const timeoutSeconds = readWorktreeCreateTimeoutSeconds(error)
+    if (timeoutSeconds !== null) {
+      showWorktreeCreateTimeoutToast({
+        name: item.title,
+        timeout: { seconds: timeoutSeconds, again: false }
+      })
+      args.onFailureNotified?.()
+      return false
     }
     return reportFailure(readIpcErrorDetail(error) ?? 'Failed to create workspace.')
   }

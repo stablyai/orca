@@ -2,6 +2,8 @@ import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refre
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { readWorktreeCreateTimeoutSeconds } from '@/lib/workspace/creation/worktree-create-timeout'
+import { showWorktreeCreateTimeoutToast } from '@/lib/workspace/creation/worktree-create-timeout-toast'
 import { SETUP_DECISION_REQUIRED } from '@/lib/workspace/creation/pending-worktree-creation'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
@@ -93,16 +95,17 @@ async function createWhileStillInFolder(
     return
   }
   const store = useAppStore.getState()
-  const openComposer = (): void => {
-    if (!stillInFolder()) {
-      return
-    }
+  const showComposer = (): void =>
     store.openModal('new-workspace-composer', {
       initialRepoId: repo.id,
       initialWorkspaceTarget: getRepoWorkspaceCreationTargetHint(repo, store.projectHostSetups),
       prefilledName: name,
       telemetrySource: 'sidebar'
     })
+  const openComposer = (): void => {
+    if (stillInFolder()) {
+      showComposer()
+    }
   }
   if (!supported) {
     openComposer()
@@ -147,6 +150,21 @@ async function createWhileStillInFolder(
       readIpcErrorDetail(error) === SETUP_DECISION_REQUIRED
     ) {
       openComposer()
+      return
+    }
+    const timeoutSeconds = readWorktreeCreateTimeoutSeconds(error)
+    if (timeoutSeconds !== null) {
+      showWorktreeCreateTimeoutToast({
+        name,
+        timeout: { seconds: timeoutSeconds, again: false },
+        action: {
+          label: translate('components.workspace.creation.timeout.chooseFolders', 'Choose folders'),
+          onClick: (dismiss) => {
+            dismiss()
+            showComposer()
+          }
+        }
+      })
       return
     }
     toast.error(

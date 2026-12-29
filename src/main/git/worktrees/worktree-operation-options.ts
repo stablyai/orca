@@ -138,6 +138,7 @@ export function resolveWorktreeAddTimeoutMs(env: NodeJS.ProcessEnv = process.env
   return resolved
 }
 
+/** Desktops recognize the first sentence (readWorktreeCreateTimeoutSeconds), so keep its wording. */
 export function worktreeAddTimeoutMessage(timeoutMs: number): string {
   const stopped = `Creating the worktree took longer than ${Math.round(timeoutMs / 1000)} seconds, so Orca stopped Git.`
   if (timeoutMs >= WORKTREE_ADD_TIMEOUT_MAX_MS) {

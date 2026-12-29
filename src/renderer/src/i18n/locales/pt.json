@@ -27319,6 +27319,18 @@
         }
       },
       "creation": {
+        "timeout": {
+          "title": "Não foi possível criar {{name}}",
+          "minutes": "O Git não terminou em {{minutes}} minutos.",
+          "seconds": "O Git não terminou em {{seconds}} segundos.",
+          "againMinutes": "O Git ainda não terminou em {{minutes}} min.",
+          "againSeconds": "O Git ainda não terminou em {{seconds}} s.",
+          "shortMinutes": "Tempo esgotado: {{minutes}} min",
+          "shortSeconds": "Tempo esgotado: {{seconds}} s",
+          "chooseFolders": "Escolher pastas",
+          "edit": "Editar",
+          "wholeProject": "Inclui o projeto inteiro. O mesmo limite de tempo se aplica."
+        },
         "worktreeReadyToast": "O worktree {{name}} está pronto",
         "workspaceReadyToast": "O espaço de trabalho {{name}} está pronto",
         "goToWorktree": "Ir para o worktree",
@@ -29087,6 +29099,7 @@
     "name": "Nome",
     "namePlaceholder": "Aplicativo web e interface compartilhada",
     "directories": "Diretórios",
+    "contentsCue": "A worktree terá apenas estas pastas e os arquivos das pastas acima delas.",
     "coneHelp": "O Git também mantém arquivos na raiz do repositório e nas pastas ancestrais desses diretórios.",
     "cancel": "Cancelar",
     "save": "Salvar predefinição",

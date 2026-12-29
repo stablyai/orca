@@ -25991,6 +25991,18 @@
         }
       },
       "creation": {
+        "timeout": {
+          "title": "{{name}} nicht erstellt",
+          "minutes": "Git war nach {{minutes}} Min. nicht fertig.",
+          "seconds": "Git war nach {{seconds}} Sek. nicht fertig.",
+          "againMinutes": "Git war nach {{minutes}} Min. wieder nicht fertig.",
+          "againSeconds": "Git war nach {{seconds}} Sek. wieder nicht fertig.",
+          "shortMinutes": "Zeitlimit: {{minutes}} Min.",
+          "shortSeconds": "Zeitlimit: {{seconds}} Sek.",
+          "chooseFolders": "Ordner wählen",
+          "edit": "Bearbeiten",
+          "wholeProject": "Enthält das ganze Projekt. Es gilt dasselbe Zeitlimit."
+        },
         "worktreeReadyToast": "Worktree {{name}} ist bereit",
         "workspaceReadyToast": "Arbeitsbereich {{name}} ist bereit",
         "goToWorktree": "Zum Worktree wechseln",
@@ -28550,6 +28562,7 @@
     "name": "Name",
     "namePlaceholder": "Web-App und gemeinsame Benutzeroberfläche",
     "directories": "Verzeichnisse",
+    "contentsCue": "Der Worktree enthält nur diese Ordner und die Dateien in den Ordnern darüber.",
     "coneHelp": "Git behält auch Dateien im Repository-Stamm und in den übergeordneten Ordnern dieser Verzeichnisse bei.",
     "cancel": "Abbrechen",
     "save": "Vorlage speichern",

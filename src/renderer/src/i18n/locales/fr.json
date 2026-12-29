@@ -25776,6 +25776,18 @@
         }
       },
       "creation": {
+        "timeout": {
+          "title": "Impossible de créer {{name}}",
+          "minutes": "Git n’a pas terminé en {{minutes}} minutes.",
+          "seconds": "Git n’a pas terminé en {{seconds}} secondes.",
+          "againMinutes": "Git n’a toujours pas terminé en {{minutes}} min.",
+          "againSeconds": "Git n’a toujours pas terminé en {{seconds}} s.",
+          "shortMinutes": "Délai dépassé : {{minutes}} min",
+          "shortSeconds": "Délai dépassé : {{seconds}} s",
+          "chooseFolders": "Choisir les dossiers",
+          "edit": "Modifier",
+          "wholeProject": "Contient tout le projet. La même limite de temps s’applique."
+        },
         "worktreeReadyToast": "Le worktree {{name}} est prêt",
         "workspaceReadyToast": "L'espace de travail {{name}} est prêt",
         "goToWorktree": "Aller au worktree",
@@ -28813,6 +28825,7 @@
     "name": "Nom",
     "namePlaceholder": "Application web et interface partagée",
     "directories": "Répertoires",
+    "contentsCue": "Le worktree ne contiendra que ces dossiers et les fichiers de leurs dossiers parents.",
     "coneHelp": "Git conserve également les fichiers à la racine du dépôt et dans les dossiers parents de ces répertoires.",
     "cancel": "Annuler",
     "save": "Enregistrer le préréglage",
