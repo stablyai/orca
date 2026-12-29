@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import { getManagedAccountDisplayName } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { requireLegacyAgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -30,6 +31,7 @@ import {
 } from '../../../../../rate-limits/providers/claude/claude-usage-result'
 import { structuredAgentSettingsEnv } from '../../../../agent-session/environment/structured-agent-launch-env'
 import { createStructuredAgentEnvironmentResolvers } from '../../../../agent-session/environment/structured-agent-shell-environment'
+import { claudeRunningAccountElsewhere } from './claude-session-running-account'
 import type { SessionAccountUsageReader } from './structured-agent-session-account-usage'
 
 async function folderLogin(dir: string | undefined) {
@@ -37,6 +39,7 @@ async function folderLogin(dir: string | undefined) {
 }
 
 export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
+  host,
   record,
   runtime,
   signal
@@ -64,9 +67,19 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
       rateLimits: makeClaudeUsageResult('unavailable', null, {})
     }
   }
-  const id = router.selectedProfile()?.accountId
-  const preparation = id ? router.accountUsagePreparation(id) : router.preparation()
-  const configDir = claudeLaunchDestinationHome(preparation, env, preparation.configDir)
+  const running = await claudeRunningAccountElsewhere({ host, record })
+  const runningAccount = running?.account
+  const id = runningAccount
+    ? runningAccount.route === 'managed' && runningAccount.accountId
+    : router.selectedProfile()?.accountId
+  const preparation =
+    id || runningAccount
+      ? router.accountUsagePreparation(id || HOST_SYSTEM_DEFAULT_USAGE_IDS.claude)
+      : router.preparation()
+  const configDir =
+    runningAccount?.route === 'system'
+      ? runningAccount.home
+      : claudeLaunchDestinationHome(preparation, env, preparation.configDir)
   const custom =
     normalizeRuntimePathForLocalPlatform(configDir, process.platform) !==
     normalizeRuntimePathForLocalPlatform(preparation.configDir, process.platform)
@@ -138,6 +151,9 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     if (current?.email !== login?.email || current?.organizationUuid !== login?.organizationUuid) {
       return { status: 'failed' }
     }
+  }
+  if (running && !running.stillRuns()) {
+    return { status: 'failed' }
   }
   const failure = limits.usageMetadata?.failureKind
   if (

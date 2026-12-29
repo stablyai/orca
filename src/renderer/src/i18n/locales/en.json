@@ -25098,8 +25098,6 @@
         "retry": "Try again",
         "resetFailed": "Codex limits couldn’t be reset. Try again.",
         "confirmReset": "This uses one Codex rate-limit reset credit for {{account}} and resets its current usage limit immediately.",
-        "runningAccount": "This chat is running on {{account}}",
-        "selectedAccount": "Selected account",
         "sharedAccount": "Current shared account",
         "outcome": {
           "reset": "Codex limits were reset.",

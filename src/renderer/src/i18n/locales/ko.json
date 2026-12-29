@@ -23835,8 +23835,6 @@
         "retry": "다시 시도",
         "resetFailed": "Codex 한도를 초기화하지 못했습니다. 다시 시도하세요.",
         "confirmReset": "{{account}}의 Codex 요청 한도 재설정 크레딧 1개를 사용해 현재 사용량 한도를 즉시 재설정합니다.",
-        "runningAccount": "이 채팅은 {{account}} 계정으로 실행 중입니다",
-        "selectedAccount": "선택한 계정",
         "sharedAccount": "현재 공유 계정",
         "outcome": {
           "reset": "Codex 한도를 초기화했습니다.",

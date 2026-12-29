@@ -26638,8 +26638,6 @@
         "retry": "Tentar novamente",
         "resetFailed": "Os limites do Codex não puderam ser redefinidos. Tente novamente.",
         "confirmReset": "Isso usa um crédito de redefinição do limite de taxa do Codex para {{account}} e redefine imediatamente o limite de uso atual da conta.",
-        "runningAccount": "Este chat está em execução com {{account}}",
-        "selectedAccount": "Conta selecionada",
         "sharedAccount": "Conta compartilhada atual",
         "outcome": {
           "reset": "Os limites do Codex foram redefinidos.",

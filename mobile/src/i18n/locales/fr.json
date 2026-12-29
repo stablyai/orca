@@ -2714,8 +2714,6 @@
       },
       "usage": {
         "description": "Afficher le compte et l’utilisation de cette discussion",
-        "runningAccount": "Ce chat s’exécute avec {{account}}",
-        "selectedAccount": "Compte sélectionné",
         "sharedAccount": "Compte partagé actuel",
         "failed": "Impossible de charger l’utilisation de {{provider}}.",
         "codexVersion": "Cette version de Codex ne communique pas l'utilisation. Mettez Codex à jour.",

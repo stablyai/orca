@@ -2550,8 +2550,6 @@
       },
       "usage": {
         "description": "Bu sohbetin hesabını ve kullanımını göster",
-        "runningAccount": "Bu sohbet {{account}} ile çalışıyor",
-        "selectedAccount": "Seçili hesap",
         "sharedAccount": "Geçerli ortak hesap",
         "failed": "{{provider}} kullanımı yüklenemedi.",
         "codexVersion": "Bu Codex sürümü kullanım bilgilerini bildirmiyor. Codex’i güncelleyin.",

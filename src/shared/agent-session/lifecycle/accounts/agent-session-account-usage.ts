@@ -22,8 +22,6 @@ export type AgentSessionAccountUsage =
   | {
       status: 'ok'
       account: AgentSessionUsageAccount
-      /** The live agent's account when it isn't `account`; older hosts never send it. */
-      runningAccount?: AgentSessionUsageAccount
       rateLimits: ProviderRateLimits
       reset?: {
         available: number

@@ -24115,8 +24115,6 @@
         "retry": "Volver a intentar",
         "resetFailed": "No se pudieron restablecer los límites de Codex. Inténtalo de nuevo.",
         "confirmReset": "Se usará un crédito de reinicio del límite de solicitudes de Codex para {{account}} y se reiniciará de inmediato su límite de uso actual.",
-        "runningAccount": "Este chat se está ejecutando con {{account}}",
-        "selectedAccount": "Cuenta seleccionada",
         "sharedAccount": "Cuenta compartida actual",
         "outcome": {
           "reset": "Se restablecieron los límites de Codex.",

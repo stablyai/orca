@@ -24960,8 +24960,6 @@
         "retry": "Erneut versuchen",
         "resetFailed": "Die Codex-Limits konnten nicht zurückgesetzt werden. Erneut versuchen.",
         "confirmReset": "Für {{account}} wird ein Credit zum Zurücksetzen des Codex-Ratenlimits verbraucht. Das aktuelle Nutzungslimit wird sofort zurückgesetzt.",
-        "runningAccount": "Dieser Chat läuft über {{account}}",
-        "selectedAccount": "Ausgewähltes Konto",
         "sharedAccount": "Aktuelles geteiltes Konto",
         "outcome": {
           "reset": "Die Codex-Limits wurden zurückgesetzt.",

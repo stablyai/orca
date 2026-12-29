@@ -2172,8 +2172,6 @@
       },
       "usage": {
         "description": "Show account and usage for this chat",
-        "runningAccount": "This chat is running on {{account}}",
-        "selectedAccount": "Selected account",
         "sharedAccount": "Current shared account",
         "failed": "{{provider}} usage couldn't be loaded.",
         "codexVersion": "This Codex version doesn’t report usage. Update Codex.",

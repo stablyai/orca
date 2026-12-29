@@ -2633,8 +2633,6 @@
       },
       "usage": {
         "description": "이 채팅의 계정 및 사용량 보기",
-        "runningAccount": "이 채팅은 {{account}} 계정으로 실행 중입니다",
-        "selectedAccount": "선택한 계정",
         "sharedAccount": "현재 공유 계정",
         "failed": "{{provider}} 사용량을 불러올 수 없습니다.",
         "codexVersion": "이 Codex 버전은 사용량을 보고하지 않습니다. Codex를 업데이트하세요.",

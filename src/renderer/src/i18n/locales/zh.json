@@ -23863,8 +23863,6 @@
         "retry": "重试",
         "resetFailed": "无法重置 Codex 限额，请重试",
         "confirmReset": "这会为 {{account}} 使用一次 Codex 速率限制重置额度，并立即重置该账户当前的用量限额。",
-        "runningAccount": "此聊天正在使用 {{account}} 运行",
-        "selectedAccount": "所选账户",
         "sharedAccount": "当前共享账户",
         "outcome": {
           "reset": "Codex 限额已重置",

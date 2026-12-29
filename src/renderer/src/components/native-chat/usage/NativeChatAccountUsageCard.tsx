@@ -96,14 +96,6 @@ export function NativeChatAccountUsageCard({
       {t('components.native-chat.usage.account', 'Account used by this chat')}
     </div>
   )
-  const accountLabel =
-    result?.status === 'ok'
-      ? agentSessionUsageAccountLabel(result.account, t, result.rateLimits.provider)
-      : undefined
-  const runningLabel =
-    result?.status === 'ok' && result.runningAccount
-      ? agentSessionUsageAccountLabel(result.runningAccount, t, result.rateLimits.provider)
-      : undefined
   return (
     <div className="p-3 text-sm text-foreground">
       {result === null ? (
@@ -113,23 +105,14 @@ export function NativeChatAccountUsageCard({
         </>
       ) : result.status === 'ok' ? (
         <>
-          {runningLabel ? (
-            <div className="mb-2 space-y-2 text-xs text-muted-foreground">
-              <div className="break-words text-foreground">
-                {t(
-                  'components.native-chat.usage.runningAccount',
-                  'This chat is running on {{account}}',
-                  { account: runningLabel }
-                )}
-              </div>
-              <div>{t('components.native-chat.usage.selectedAccount', 'Selected account')}</div>
-            </div>
-          ) : (
-            accountHeading
-          )}
+          {accountHeading}
           <ProviderIdentityCard
             p={result.rateLimits}
-            accountLabel={accountLabel}
+            accountLabel={agentSessionUsageAccountLabel(
+              result.account,
+              t,
+              result.rateLimits.provider
+            )}
             usagePercentageDisplay={display}
             statusContent={
               result.rateLimits.status === 'unavailable' &&
