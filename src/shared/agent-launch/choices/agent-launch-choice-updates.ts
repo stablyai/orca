@@ -38,6 +38,11 @@ export function agentLaunchChoiceUpdates(
   // A flag typed along with this pick is the user's own; only a stored one is a leftover.
   const replacesStoredFlag =
     input.patch?.permissionMode && liftAgentPermissionArgs(agent, storedArgs).choice
+  // An unrelated pick must not turn a stored terminal flag into the permission chats use too.
+  const keepsPermission =
+    input.patch &&
+    input.patch.permissionMode === undefined &&
+    userArgs.trim() === (storedArgs ?? '').trim()
   const result = reconcileAgentChoiceArgs({
     agent,
     userArgs: replacesStoredFlag ? liftAgentPermissionArgs(agent, userArgs).args : userArgs,
@@ -50,7 +55,9 @@ export function agentLaunchChoiceUpdates(
           ...AGENT_LAUNCH_CHOICE_KEYS,
           ...Object.keys(settings.agentLaunchChoices?.[agent]?.options ?? {})
         ])
-      : AGENT_LAUNCH_CHOICE_KEYS,
+      : keepsPermission
+        ? new Set([...AGENT_LAUNCH_CHOICE_KEYS].filter((key) => key !== 'permissionMode'))
+        : AGENT_LAUNCH_CHOICE_KEYS,
     mode: input.patch ? 'choice-edit' : 'arguments-edit',
     patch: input.patch,
     ...(legacy && publication && settings.agentLaunchChoices?.[agent]

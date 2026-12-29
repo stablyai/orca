@@ -88,4 +88,29 @@ describe('a chosen permission over a flag left in stored Arguments', () => {
     })
     expect(grok).toBe('--permission-mode bypassPermissions')
   })
+
+  it('never widens the permission when only a model or effort is picked', () => {
+    const flag = '--dangerously-skip-permissions'
+    const settings: AgentLaunchSettingsSource = {
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: {},
+      agentLaunchChoices: {},
+      agentDefaultArgs: { claude: flag }
+    }
+    for (const patch of [{ model: 'opus' }, { options: { effort: 'low' } }]) {
+      for (const userArgs of [undefined, flag]) {
+        const after = {
+          ...settings,
+          ...agentLaunchSettingsMutationUpdates(
+            settings,
+            { type: 'launch-choices', agent: 'claude', patch, userArgs },
+            'linux'
+          )
+        }
+        expect(after.agentPermissionOverrides).toEqual({})
+        expect(after.agentDefaultArgs?.claude).toBe(flag)
+        expect(after.agentLaunchChoices?.claude).toMatchObject(patch)
+      }
+    }
+  })
 })
