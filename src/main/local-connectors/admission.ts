@@ -29,8 +29,8 @@ export type InboundMessage = {
   readonly author: ChatAuthor
   readonly text: string | null
   readonly hasContent?: boolean
-  /** A person's words or file, more than tags: bots may ask on. */
-  readonly personSpoke?: boolean
+  /** A channel's own post: no person wrote it there. */
+  readonly byChannel?: boolean
   readonly mentioned?: boolean
   readonly addressedToOther?: boolean
   readonly bufferTeammate?: boolean
@@ -153,7 +153,7 @@ export class LocalConnectorAdmission {
     if (!author.id || (botSenderId && author.id === botSenderId)) {
       return IGNORED
     }
-    if (msg.personSpoke && !author.fromBot) {
+    if (hasContent && !author.fromBot && !msg.byChannel) {
       this.botAsks.personWrote(
         msg,
         () =>

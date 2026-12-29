@@ -14,7 +14,6 @@ import {
   addressesOther,
   displayNameOf,
   getRealReply,
-  hasWordsBesideTags,
   isBotAddressed,
   parseTelegramCallbackDecision,
   telegramConversationExternalId,
@@ -246,7 +245,7 @@ export class TelegramRouter {
         author,
         text: text || null,
         hasContent: Boolean(rawText || hasMedia),
-        personSpoke: !msg.sender_chat && (hasMedia || hasWordsBesideTags(msg)),
+        byChannel: Boolean(msg.sender_chat),
         mentioned: author.fromBot || isBotAddressed(msg, botId, botRef.botUsername),
         addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
         // Each new message starts a chain of its own, so bots are capped by group and topic.

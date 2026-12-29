@@ -416,11 +416,7 @@ describe('TelegramRouter', () => {
     expect((await say(pip, `${name} and 2.5?`)).kind).toBe('ignore')
     await say({ id: 900001, is_bot: false, first_name: 'Nora' }, '', { text: undefined })
     expect((await say(pip, `${name} and 2.5?`)).kind).toBe('ignore')
-    const other = { entities: [{ type: 'mention', offset: 0, length: 8 }] }
-    await say(maya, '@pip_bot', other)
-    await say(maya, name)
-    expect((await say(pip, `${name} and 2.5?`)).kind).toBe('ignore')
-    expect((await say(maya, '@pip_bot carry on', other)).kind).toBe('ignore')
+    expect((await say(maya, '@pip_bot carry on')).kind).toBe('ignore')
     await untilStopped('and 2.6?')
   })
 

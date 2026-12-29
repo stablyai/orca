@@ -195,8 +195,6 @@ export class LarkRouter {
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
-    const hasFile = attachments.some((a) => a.kind !== 'unsupported')
-    const tags = event.mentions.flatMap(({ name }) => (name ? [`@${name}`] : []))
     const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, {
       accountId: app.appId,
       botSenderId: app.botOpenId,
@@ -208,9 +206,7 @@ export class LarkRouter {
       },
       author,
       text,
-      hasContent: text !== null || hasFile,
-      personSpoke:
-        hasFile || Boolean(tags.reduce((t, tag) => t.replaceAll(tag, ''), text ?? '').trim()),
+      hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot,
       addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
       bufferTeammate: Boolean(thread),
