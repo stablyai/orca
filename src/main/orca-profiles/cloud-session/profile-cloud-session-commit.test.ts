@@ -374,8 +374,29 @@ describe('commitExchangedCloudSession', () => {
     expect(await store.save(stale, png)).toBe(false)
   })
 
-  it('blocks avatar changes while one sign-out is pending and another fails', async () => {
+  it('hides the saved picture on sign-out and restores it only after signing back in', async () => {
     const { account, store, begin, version, open } = avatarStore()
+    expect(await store.save(await begin(), png)).toBe(true)
+    const previous = await version()
+
+    await expect(account.signOut()).resolves.toMatchObject({
+      status: 'signed-out',
+      auth: { state: 'local' }
+    })
+    expect(await store.read()).toBeNull()
+    expect(await open().read()).toBeNull()
+
+    await expect(commit(exchangeFor('user-a', 'a-returned'))).resolves.toMatchObject({
+      status: 'committed'
+    })
+    expect((await open().read())?.src).toBe(png)
+    expect(await store.reset(previous)).toBe(false)
+    expect(await store.reset(await version())).toBe(true)
+    expect((await open().read())?.src).toBeNull()
+  })
+
+  it('blocks avatar changes while one sign-out is pending and another fails', async () => {
+    const { account, store, begin, version } = avatarStore()
     expect(await store.save(await begin(), png)).toBe(true)
     const previous = await version()
     const pending = await begin()
@@ -399,11 +420,8 @@ describe('commitExchangedCloudSession', () => {
     expect(await store.begin(previous)).toBeNull()
     expect(await store.save(pending, png)).toBe(false)
     expect(await store.reset(previous)).toBe(false)
-    leave.resolve()
-    await first
-    expect((await open().read())?.src).toBe(png)
-    expect(await store.reset(previous)).toBe(false)
-    expect(await store.reset(await version())).toBe(true)
+    leave.reject(new Error('EIO'))
+    await expect(first).rejects.toThrow('EIO')
   })
 
   it('hides the picture from a window serving a different profile', async () => {
