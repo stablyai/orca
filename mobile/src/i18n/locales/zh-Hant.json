@@ -7496,7 +7496,10 @@
       "wokeFrom": "延後後恢復",
       "snoozedUntil": "延後至 {{when}}",
       "caughtUpBody": "已延後的討論串會自動回到這裡。",
-      "done": "已完成"
+      "done": "已完成",
+      "sessionMissing": "此對話已不在代理程式歷史記錄中。",
+      "reopenFailed": "無法重新開啟討論串。",
+      "reopening": "正在重新開啟…"
     }
   },
   "bots": {

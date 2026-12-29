@@ -46,6 +46,7 @@ import {
   toggleDisclosure
 } from '../../worktree/agent-lineage/agent-child-disclosure'
 import type { MobileHomeData } from '../use-mobile-home-data'
+import { useClosedThreads } from '../../agents/threads/use-closed-threads'
 import { ThreadsCaughtUp } from '../../agents/threads/ThreadsCaughtUp'
 import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
 import { MobileThreadsEmpty } from './MobileThreadsEmpty'
@@ -119,7 +120,17 @@ export function MobileHomeAgentsTab(props: {
   )
   // An unpaired computer's filter falls back to every computer.
   const hostFilter = hosts.some((host) => host.id === pickedHost) ? pickedHost : null
-  const activeAgentList = useWhileActive(data.agentList, props.active && segment === 'sessions')
+  const showsThreads = props.active && segment === 'sessions'
+  const closedThreads = useClosedThreads(
+    data.allClients,
+    data.worktreeInfo,
+    showsThreads && data.homeFocused
+  )
+  const agentList = useMemo(
+    () => ({ ...data.agentList, closedThreads }),
+    [data.agentList, closedThreads]
+  )
+  const activeAgentList = useWhileActive(agentList, showsThreads)
   const sessionQuery = useWhileActive(filterQuery, segment === 'sessions')
   const list = useMemo(
     () => buildAgentList(activeAgentList, { view, hostFilter, query: sessionQuery }),

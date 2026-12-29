@@ -177,6 +177,14 @@ function listsAlone(row: AgentListRow): boolean {
   return verdict ? !verdict.foldedChild : row.depth === 0 || rowNeedsYou(row)
 }
 
+/** A computer's agents, and the threads only this list shows beside them. */
+function hostThreads(input: AgentListInput, hostId: string): HostAgents {
+  const agents = hostAgents(input, hostId)
+  return agents.threadsOnly.length > 0
+    ? { ...agents, roots: [...agents.roots, ...agents.threadsOnly] }
+    : agents
+}
+
 /** Every project the listed computers' agents are in, by name. */
 export function agentListProjects(
   input: AgentListInput,
@@ -187,7 +195,7 @@ export function agentListProjects(
     if (hostFilter !== null && id !== hostFilter) {
       continue
     }
-    for (const row of everyRow(hostAgents(input, id).roots)) {
+    for (const row of everyRow(hostThreads(input, id).roots)) {
       const key = agentRowProjectKey(row)
       const server = row.entry.executionHost?.label
       projects.set(key, { key, name: row.entry.repo, hostId: id, server })
@@ -247,7 +255,7 @@ export function buildAgentList(
   const inProject = (row: AgentListRow) => picked.size === 0 || picked.has(agentRowProjectKey(row))
   const hosts = input.hosts
     .filter((host) => options.hostFilter === null || host.id === options.hostFilter)
-    .map((host) => hostAgents(input, host.id))
+    .map((host) => hostThreads(input, host.id))
   // With no desktop read this session, an empty list says nothing about running agents.
   const anyLive = hosts.some((host) => host.live)
   // Paired isn't enough: with one computer's agents listed, its name on every row says nothing.
@@ -262,7 +270,7 @@ export function buildAgentList(
     inProject(row) &&
     (!view.unreadOnly ||
       isUnread(row) ||
-      (row.unread === undefined && row.entry.agent.activity === undefined) ||
+      (row.unread === undefined && !row.entry.agent.activity && !row.thread?.closed) ||
       row.workers.some(isUnread))
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (listed: HostAgents, flat = false): AgentListRow[] => {

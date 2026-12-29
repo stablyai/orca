@@ -7745,7 +7745,10 @@
       "wokeFrom": "Reactivado tras posponerlo",
       "snoozedUntil": "Pospuesto hasta {{when}}",
       "caughtUpBody": "Los hilos pospuestos vuelven aquí solos.",
-      "done": "Hecho"
+      "done": "Hecho",
+      "sessionMissing": "Esta conversación ya no está en el historial de agentes.",
+      "reopenFailed": "No se pudo reabrir el hilo.",
+      "reopening": "Reabriendo…"
     }
   },
   "bots": {

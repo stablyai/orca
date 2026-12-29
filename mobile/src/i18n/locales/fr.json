@@ -7745,7 +7745,10 @@
       "wokeFrom": "Réactivé après report",
       "snoozedUntil": "Reporté jusqu’à {{when}}",
       "caughtUpBody": "Les discussions reportées reviennent ici d’elles-mêmes.",
-      "done": "Terminé"
+      "done": "Terminé",
+      "sessionMissing": "Cette conversation n’est plus dans l’historique des agents.",
+      "reopenFailed": "Impossible de rouvrir la discussion.",
+      "reopening": "Réouverture…"
     }
   },
   "bots": {

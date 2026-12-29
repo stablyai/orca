@@ -7572,7 +7572,10 @@
       "wokeFrom": "Aus Zurückstellung aufgeweckt",
       "snoozedUntil": "Zurückgestellt bis {{when}}",
       "caughtUpBody": "Zurückgestellte Threads kommen von selbst hierher zurück.",
-      "done": "Erledigt"
+      "done": "Erledigt",
+      "sessionMissing": "Diese Unterhaltung ist nicht mehr im Agentenverlauf.",
+      "reopenFailed": "Der Thread konnte nicht wieder geöffnet werden.",
+      "reopening": "Wird wieder geöffnet …"
     }
   },
   "bots": {

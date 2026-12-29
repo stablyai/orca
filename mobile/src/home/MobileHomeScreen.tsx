@@ -142,7 +142,14 @@ export function MobileHomeScreen() {
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused && !atStart ? bottomCovered : 0)
-  const agentActions = useAgentListRowActions(sortedHosts, applyAgentActivity)
+  const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
+  const agentActions = useAgentListRowActions(
+    sortedHosts,
+    data.allClients,
+    // Only Threads lists what reopens, and leaving it is a choice to be elsewhere.
+    focused && tab === 'agents' && sessionsTab.segment === 'sessions',
+    applyAgentActivity
+  )
 
   // Android Back from another tab returns to Feed before it leaves the app.
   useBackClaim(
@@ -161,7 +168,6 @@ export function MobileHomeScreen() {
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
   const { router, setHostCatalog, bots, allClients } = data
-  const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
   const activityTab = useHomeActivityHost(useCallback(() => selectTab('activity'), [selectTab]))
   const openHost = useCallback(

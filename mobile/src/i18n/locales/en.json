@@ -10271,7 +10271,10 @@
       "caughtUpBody": "Snoozed threads come back here by themselves.",
       "snoozedUntil": "Snoozed until {{when}}",
       "wokeFrom": "Woke from snooze",
-      "done": "Done"
+      "done": "Done",
+      "sessionMissing": "This conversation is no longer in Agent history.",
+      "reopenFailed": "Couldn’t reopen the thread.",
+      "reopening": "Reopening…"
     }
   },
   "sidebar": {

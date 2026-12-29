@@ -69,6 +69,8 @@ export type HostWorktreeInfo = {
     deletesSeen?: number
     rows: readonly Worktree[]
   }[]
+  /** The hosts listed here through it whose threads it passes changes on to. */
+  threadHosts?: readonly NonNullable<HomeAgentEntry['executionHost']>[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
   /** This connection's unread rows, by worktree id. */
   unreadWorktreeIds?: readonly string[]

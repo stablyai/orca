@@ -7571,7 +7571,10 @@
       "wokeFrom": "다시 알림에서 돌아옴",
       "snoozedUntil": "{{when}}까지 다시 알림",
       "caughtUpBody": "다시 알림으로 둔 스레드는 자동으로 여기로 돌아옵니다.",
-      "done": "완료"
+      "done": "완료",
+      "sessionMissing": "이 대화는 더 이상 에이전트 기록에 없습니다.",
+      "reopenFailed": "스레드를 다시 열 수 없습니다.",
+      "reopening": "다시 여는 중…"
     }
   },
   "bots": {

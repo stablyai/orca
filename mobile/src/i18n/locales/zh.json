@@ -10255,7 +10255,10 @@
       "wokeFrom": "暂缓后恢复",
       "snoozedUntil": "暂缓至 {{when}}",
       "caughtUpBody": "已暂缓的对话会自动回到这里。",
-      "done": "已完成"
+      "done": "已完成",
+      "sessionMissing": "此对话已不在智能体历史记录中。",
+      "reopenFailed": "无法重新打开对话。",
+      "reopening": "正在重新打开…"
     }
   },
   "sidebar": {

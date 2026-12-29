@@ -10275,7 +10275,10 @@
       "wokeFrom": "Ertelemeden uyandı",
       "snoozedUntil": "{{when}} saatine kadar ertelendi",
       "caughtUpBody": "Ertelenen ileti dizileri buraya kendiliğinden döner.",
-      "done": "Tamamlandı"
+      "done": "Tamamlandı",
+      "sessionMissing": "Bu konuşma artık ajan geçmişinde yok.",
+      "reopenFailed": "İleti dizisi yeniden açılamadı.",
+      "reopening": "Yeniden açılıyor…"
     }
   },
   "mcpServers": {

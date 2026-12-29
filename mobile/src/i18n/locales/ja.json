@@ -7565,7 +7565,10 @@
       "wokeFrom": "スヌーズから再開",
       "snoozedUntil": "{{when}} までスヌーズ",
       "caughtUpBody": "スヌーズしたスレッドは自動でここに戻ります。",
-      "done": "完了"
+      "done": "完了",
+      "sessionMissing": "この会話は Agent 履歴に残っていません。",
+      "reopenFailed": "スレッドを再度開けませんでした。",
+      "reopening": "再度開いています…"
     }
   },
   "bots": {

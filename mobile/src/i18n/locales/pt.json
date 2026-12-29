@@ -7745,7 +7745,10 @@
       "wokeFrom": "Reativada após o adiamento",
       "snoozedUntil": "Adiada até {{when}}",
       "caughtUpBody": "As threads adiadas voltam para cá sozinhas.",
-      "done": "Concluído"
+      "done": "Concluído",
+      "sessionMissing": "Esta conversa não está mais no histórico de agentes.",
+      "reopenFailed": "Não foi possível reabrir a thread.",
+      "reopening": "Reabrindo…"
     }
   },
   "bots": {

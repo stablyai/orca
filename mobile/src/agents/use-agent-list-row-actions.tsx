@@ -7,6 +7,8 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import type { HostProfile } from '../host-catalog/host-profile'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { useReopenThread } from './threads/use-reopen-thread'
 import type { AgentActivityChange, AgentListRow } from './agent-list-rows'
 import type { AgentListRowHandlers } from './MobileAgentListRows'
 import type { AgentActivityFailure } from './use-agent-activity-writes'
@@ -17,6 +19,9 @@ import type { AgentActivityFailure } from './use-agent-activity-writes'
  */
 export function useAgentListRowActions(
   hosts: readonly HostProfile[],
+  clients: readonly { hostId: string; client: RpcClient }[],
+  /** Threads is in front, so a thread that takes a while to reopen may still open over it. */
+  focused: boolean,
   applyActivity: (
     rows: readonly AgentListRow[],
     change: AgentActivityChange
@@ -41,6 +46,7 @@ export function useAgentListRowActions(
       }),
     [openMobileSession]
   )
+  const reopen = useReopenThread(clients, focused, showToast)
   const change = useCallback(
     (rows: readonly AgentListRow[], next: AgentActivityChange) => {
       if (rows.length === 0) {
@@ -66,6 +72,10 @@ export function useAgentListRowActions(
   const handlers = useMemo<AgentListRowHandlers>(
     () => ({
       onOpen: (row) => {
+        if (row.thread?.closed) {
+          void reopen(row, row.thread.closed)
+          return
+        }
         // Like desktop opening a pane; a refusal here isn't worth interrupting the open.
         if (row.unread || row.thread?.state === 'woke') {
           void applyActivity([row], { unread: false })
@@ -85,7 +95,7 @@ export function useAgentListRowActions(
           { cleared: true }
         )
     }),
-    [applyActivity, change, open]
+    [applyActivity, change, open, reopen]
   )
 
   const title = target?.title

@@ -3,6 +3,7 @@
 // row fails the 50 and 75 counts; handing rows `now` again fails the tick count.
 // A spoken age frozen at mount fails the label check.
 import { createElement, type ReactElement, type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as RowText from './agent-list-row-text'
@@ -171,18 +172,23 @@ function homeData(now: number): MobileHomeData {
   } as unknown as MobileHomeData
 }
 
+const queryClient = new QueryClient()
 const tab = (data: MobileHomeData, active = true) =>
   createElement(
-    AgentSpinnerActiveContext,
-    { value: active },
-    createElement(MobileHomeAgentsTab, {
-      data,
-      handlers,
-      active,
-      segment: 'sessions',
-      onSegmentChange: () => {},
-      onBarHeightChange: () => {}
-    })
+    QueryClientProvider,
+    { client: queryClient },
+    createElement(
+      AgentSpinnerActiveContext,
+      { value: active },
+      createElement(MobileHomeAgentsTab, {
+        data,
+        handlers,
+        active,
+        segment: 'sessions',
+        onSegmentChange: () => {},
+        onBarHeightChange: () => {}
+      })
+    )
   )
 
 function root() {

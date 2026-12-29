@@ -4,6 +4,7 @@ import {
   MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { THREAD_RECORDS_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { noteRowSnoozes } from '../agents/threads/thread-snooze-deadlines'
 import type { NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../query/host-query'
@@ -57,18 +58,24 @@ export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, Home
     if (epoch !== hostConnectionEpoch(client)) {
       throw new ReadCrossedReconnectError()
     }
+    const relaysThreads = capabilities.includes(THREAD_RECORDS_RUNTIME_CAPABILITY)
     const ownInstallationId = status?.hostDescriptor?.installationId
     if (
       listed === null &&
       ownInstallationId &&
       previous?.stores.ownInstallationId === ownInstallationId
     ) {
-      return { ...previous, hasRoster: false }
+      return { ...previous, hasRoster: false, relaysThreads }
     }
     // Without an installation ID only this connection’s snapshot is safe. The feed clears it on disconnect.
     const available = listed ?? (!ownInstallationId ? feed?.getSnapshot() : null)
     if (!available) {
-      return { hasRoster: false, available: [], stores: { ownInstallationId, servers: [] } }
+      return {
+        hasRoster: false,
+        available: [],
+        stores: { ownInstallationId, servers: [] },
+        relaysThreads
+      }
     }
     // An older desktop re-reads a paired server's whole list per notice, or one too large for a reply,
     // so only its WSL hosts list.
@@ -82,6 +89,7 @@ export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, Home
     return {
       hasRoster: allHosts != null,
       available: hosts,
+      relaysThreads,
       stores: {
         ownInstallationId,
         servers: allHosts?.map(({ hostId, installationId }) => ({ hostId, installationId })) ?? []

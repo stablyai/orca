@@ -1,4 +1,13 @@
-import type { ThreadState } from '../../../../src/shared/threads/thread-wire'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ClosedThread, ThreadState } from '../../../../src/shared/threads/thread-wire'
+import type { HomeAgentEntry } from '../../worktree/catalog/home-worktree-info'
+
+/** Where a thread runs, and its name there. */
+export type ThreadAddress = Readonly<{
+  hostId: string
+  executionHost?: ExecutionHostId
+  id: string
+}>
 
 /** Where a row sits: with the open threads, or under Snoozed or Done at the end. */
 export type ThreadPlace = 'open' | 'snoozed' | 'done'
@@ -6,7 +15,8 @@ export type ThreadPlace = 'open' | 'snoozed' | 'done'
 /** A row's thread on a computer that keeps them. Workers, bots' chats and older computers have none. */
 export type RowThread = Readonly<{
   id: string
-  state: ThreadState['state']
+  /** `closed`: its tab is gone but the user hasn't put it aside. */
+  state: ThreadState['state'] | 'closed'
   /** It can't be marked done yet. */
   running: boolean
   /** When a snooze ends, on this phone's clock. */
@@ -16,11 +26,15 @@ export type RowThread = Readonly<{
   at?: number
   /** When it last came back to the list, on the computer's clock. */
   returnedAt?: number
+  /** Its tab is gone: what reopens it. */
+  closed?: ClosedThread
 }>
+
+export type ClosedThreadRow = Readonly<{ thread: ClosedThread; entry: HomeAgentEntry }>
 
 /** A snooze whose time came reads as over even before the computer says so. */
 export function rowThread(
-  thread: ThreadState,
+  thread: ThreadState | ClosedThread,
   deadline: number | undefined,
   now: number
 ): RowThread {
@@ -28,7 +42,7 @@ export function rowThread(
   return {
     id: thread.id,
     state: over ? 'woke' : thread.state,
-    running: thread.running === true,
+    running: 'running' in thread && thread.running === true,
     ...(thread.state === 'snoozed' && !over ? { until: deadline } : {}),
     ...(thread.doneAt === undefined ? {} : { doneAt: thread.doneAt }),
     ...(thread.at === undefined ? {} : { at: thread.at }),
@@ -37,7 +51,8 @@ export function rowThread(
       ? { returnedAt: thread.snoozedUntil ?? deadline }
       : thread.returnedAt === undefined
         ? {}
-        : { returnedAt: thread.returnedAt })
+        : { returnedAt: thread.returnedAt }),
+    ...('worktreeId' in thread ? { closed: thread } : {})
   }
 }
 
