@@ -29,7 +29,11 @@ import {
   acceptNativeChatPromptSuggestion,
   insertNativeChatPromptSuggestion
 } from './native-chat-prompt-suggestion-accept'
-import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
+import { usePromptSuggestionPreview } from './use-prompt-suggestion-preview'
+import {
+  NativeChatPromptSuggestionBadge,
+  PromptSuggestionPreview
+} from './NativeChatPromptSuggestionBadge'
 import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { noteNativeChatImeTyping } from '@/store/native-chat/mounted-composers/native-chat-composer-ime-hold'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -178,20 +182,14 @@ export function NativeChatComposerField({
     replaysHangulChord: launchPrompt === undefined
   })
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
-  const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
-  const placeholderSuggestion =
-    !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
-      ? suggestion
-      : undefined
+  const allowsHint =
+    !disabled && !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null
+  const eligible = allowsHint && autocomplete.mode === 'none' ? promptSuggestion : null
+  const placeholderSuggestion = draft === '' ? eligible?.text : undefined
+  const { isComposing } = imeEnterGesture
+  const preview = usePromptSuggestionPreview(draftScopeKey, draft, eligible, isComposing)
   // A disabled box already dims to half, so its hint keeps the faint tone.
-  const showsIdleHint =
-    idleHint != null &&
-    !disabled &&
-    !launchPrompt &&
-    !editSession &&
-    !goalMode?.active &&
-    placeholderHint == null &&
-    suggestion == null
+  const showsIdleHint = allowsHint && idleHint != null && placeholderSuggestion == null
   const stepEffort = useRef<StepEffort | null>(null)
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
@@ -216,23 +214,28 @@ export function NativeChatComposerField({
       return
     }
     if (
+      !preview.handleKey(event) &&
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
         event,
         placeholderSuggestion,
         textareaRef.current,
-        imeEnterGesture.isComposing
+        isComposing
       )
     ) {
       onKeyDown(event)
     }
   })
   const acceptSuggestion = useLatestHandler(() => {
-    insertNativeChatPromptSuggestion(
-      placeholderSuggestion,
-      textareaRef.current,
-      imeEnterGesture.isComposing
-    )
+    insertNativeChatPromptSuggestion(placeholderSuggestion, textareaRef.current, isComposing)
+  })
+  const editorBlur = useLatestHandler(() => {
+    preview.dismiss()
+    textInput.blur()
+  })
+  const editorCompositionStart = useLatestHandler(() => {
+    preview.dismiss()
+    textInput.compositionStart()
   })
   const editorPaste = useLatestHandler(onPaste)
   const attach = useLatestHandler(onAttach)
@@ -319,6 +322,7 @@ export function NativeChatComposerField({
               glowing && 'native-chat-composer-glow'
             )}
           >
+            <PromptSuggestionPreview text={preview.text} />
             {placeholderHint && draft && placeholderHint !== sendBlockedReason ? (
               <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
@@ -356,8 +360,8 @@ export function NativeChatComposerField({
                   onUnlinkSource={launchPrompt?.toolbar?.onUnlinkSource}
                   onChange={textInput.change}
                   onKeyDownCapture={editorKeyDownCapture}
-                  onBlur={textInput.blur}
-                  onCompositionStart={textInput.compositionStart}
+                  onBlur={editorBlur}
+                  onCompositionStart={editorCompositionStart}
                   onCompositionEnd={textInput.compositionEnd}
                   onPasteCapture={editorPaste}
                   onSelect={editorSelect}
@@ -380,7 +384,7 @@ export function NativeChatComposerField({
                               'Describe your goal, define measurable outcomes for best results'
                             )
                           : (placeholderHint ??
-                            suggestion ??
+                            placeholderSuggestion ??
                             idleHint ??
                             nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
                   }
