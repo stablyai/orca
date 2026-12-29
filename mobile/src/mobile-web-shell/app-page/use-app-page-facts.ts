@@ -15,6 +15,11 @@ import {
 } from '../../host-catalog/host-list-load-sharing'
 import { recomputeOn } from '../../hooks/recompute-on'
 import { loadHostCatalog } from '../../host-catalog/host-store'
+import {
+  MAX_SENT_CARDS,
+  useSentWorkspaces,
+  type SentWorkspace
+} from '../../new-workspace/sent/sent-workspaces'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { pairedPeerFingerprint } from '../../transport/encryption/paired-peer-fingerprint'
 import { useAppSettingsFacts } from './use-app-settings-facts'
@@ -39,6 +44,23 @@ function appComputer(entry: HostCatalogEntry, removable: boolean): BridgeAppComp
     hasRelay: entry.relay !== undefined,
     openedByAccount: entry.openedBy !== undefined,
     removable
+  }
+}
+
+const clipped = (text: string | undefined) => text?.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS)
+
+/** Only a long text can be over the page's limit: what was typed, or what a computer answered. */
+function appSentWorkspace(sent: SentWorkspace): SentWorkspace {
+  const { state, task } = sent
+  return {
+    ...sent,
+    task: clipped(task?.trim().split('\n')[0]),
+    state:
+      state.kind === 'failed'
+        ? { ...state, message: state.message.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS) }
+        : state.kind === 'ready'
+          ? { ...state, warning: clipped(state.warning) }
+          : state
   }
 }
 
@@ -87,6 +109,7 @@ export function useAppPageFacts(
   useEffect(() => connections.subscribeAllHosts(connectionsMoved), [connections])
 
   const settings = useAppSettingsFacts()
+  const sent = useSentWorkspaces()
   const version = isRetiredGithubAndroidApp ? undefined : update?.version
   const facts = useMemo(
     (): BridgeAppFacts =>
@@ -102,9 +125,21 @@ export function useAppPageFacts(
         ...(version === undefined ? {} : { update: { version } }),
         ...(launchTap === null ? {} : { launchTap }),
         returns,
-        settings
+        settings,
+        sentWorkspaces: sent.slice(-MAX_SENT_CARDS).map(appSentWorkspace)
       })),
-    [account, catalog, connections, connectionsTick, focused, launchTap, returns, settings, version]
+    [
+      account,
+      catalog,
+      connections,
+      connectionsTick,
+      focused,
+      launchTap,
+      returns,
+      sent,
+      settings,
+      version
+    ]
   )
   return { facts, rereadComputers: reread }
 }
