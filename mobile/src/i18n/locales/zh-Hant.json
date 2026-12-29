@@ -2990,7 +2990,6 @@
       "inFiles": "檔案內容",
       "loadFailed": "無法載入檔案",
       "title": "檔案",
-      "truncatedList": "{{worktreeLabel}} - 僅顯示前 5000 筆",
       "newEntry": "新增",
       "add": "新增"
     },

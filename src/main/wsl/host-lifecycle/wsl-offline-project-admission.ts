@@ -10,6 +10,7 @@ import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-pla
 import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { isSameCloneRemote, normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import type { Repo } from '#shared/repository/repo-types'
+import { wslBridgeOfflineMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { WslProjectNeedsHostError } from '#shared/remote-runtime/wsl-hosts/wsl-project-needs-host-refusal'
 import { resolveCreatePathAlias } from '../../workspaces/creation/worktree-create-in-flight'
 import { bridgeDistroOf, wslBridgeRefusesNewProjects } from './wsl-bridge-offline'
@@ -182,4 +183,10 @@ export function assertNewProjectNotInOfflineWsl(repo: Repo): void {
   if (bridge) {
     throw refusalOf(bridge.sharePath, bridge.distro, bridge.drive)
   }
+}
+
+/** Why no folder workspace can be saved at `path`: inside an offline distro it couldn't open. */
+export function offlineWslFolderRefusal(path: string): string | null {
+  const bridge = wslBridgeRefusesNewProjects() ? bridgeDistroOf(path) : null
+  return bridge && wslBridgeOfflineMessage(bridge.distro, bridge.drive)
 }
