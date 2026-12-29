@@ -6,6 +6,7 @@ import {
   VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT,
   type VirtualizedScrollAnchor
 } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { getVirtualizedScrollAnchorForOffset } from '@/lib/list-interaction/virtualized-scrolling/virtualized-scroll-anchor-recording'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
@@ -153,6 +154,7 @@ export function useCombinedDiffScrollAnchors({
     programmaticScrollMarks,
     recordAnchorOnCleanup: false,
     recordAnchorOnScroll: false,
+    restoreOffsetOnAttach: false,
     restoreSignal: combinedDiffRestoreSignal,
     rowIndexByKey: sectionIndexByKey,
     rows: sections,
@@ -165,6 +167,7 @@ export function useCombinedDiffScrollAnchors({
 
   const scrollToSectionIndex = useCallback(
     (index: number): void => {
+      supersedeVirtualizedScrollAnchorRestore(scrollContainerRef.current)
       scrollAnchorRef.current = null
       latestDomScrollAnchorRef.current = null
       virtualizer.scrollToIndex(index, { align: 'start' })
