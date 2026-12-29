@@ -69,7 +69,7 @@ describe('NativeChatToolLine and NativeChatToolRun command hover tooltips', () =
 
     const { container } = render(
       <TooltipProvider delayDuration={0}>
-        <NativeChatToolLine block={block} result={result} />
+        <NativeChatToolLine block={block} result={result} hasDiffRow={false} />
       </TooltipProvider>
     )
 
@@ -168,7 +168,7 @@ describe('NativeChatToolLine and NativeChatToolRun command hover tooltips', () =
 
     const { container } = render(
       <TooltipProvider delayDuration={0}>
-        <NativeChatToolLine block={block} result={result} />
+        <NativeChatToolLine block={block} result={result} hasDiffRow={false} />
       </TooltipProvider>
     )
 
