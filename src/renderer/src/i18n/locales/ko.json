@@ -3494,7 +3494,7 @@
         "provisioningVm": "VM 프로비저닝 중…",
         "settingUpWorkspace": "워크스페이스 설정 중…",
         "preparingWorkspace": "워크스페이스 준비 중…",
-        "creatingNewWorkspace": "새 작업 공간 생성 중",
+        "creatingNewWorkspace": "새 워크스페이스 생성 중",
         "creatingWorktree": "워크트리 만드는 중…",
         "fetchingBaseBranch": "기준 브랜치 가져오는 중…",
         "checkingVmEnvironment": "VM 환경을 확인하는 중…",
