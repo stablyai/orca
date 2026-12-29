@@ -26036,6 +26036,7 @@
       "inherit": "浏览器设置（{{scope}}）",
       "deletedOption": "已删除的配置文件",
       "deleted": "为此项目选择的配置文件已被删除，因此新标签页会沿用浏览器设置",
+      "loadFailed": "无法从此项目所在主机加载浏览器配置文件",
       "saveFailed": "无法保存浏览器配置文件，此项目所在主机上的 Orca 可能需要更新"
     },
     "managed-runtime": {
