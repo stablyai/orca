@@ -2,7 +2,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
-import { onOwnerMessagesChanged } from './owner-messages-changed-window-event'
+import { onOwnerMessagesChanged } from '@/lib/owner-messages-changed-window-event'
 import {
   readOwnerMessageHosts,
   subscribeOwnerMessageHosts,

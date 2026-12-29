@@ -35,6 +35,8 @@
     }
   },
   "activityInbox": {
+    "messagesOmitted_one": "{{count}} more agent message appears as you clear these.",
+    "messagesOmitted_other": "{{count}} more agent messages appear as you clear these.",
     "rowCount_one": "{{count}} item",
     "rowCount_other": "{{count}} items"
   },

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isOwnerMessageWebClient } from '@/lib/owner-messages/owner-message-hosts'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
@@ -13,13 +13,6 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 type State = Parameters<typeof resolveNativeChatFileLinkContextForOwner>[0] &
   Pick<AppState, (typeof FILE_LINK_CONTEXT_INPUT_KEYS)[number]>
 
-const STATE_KEYS = [
-  'tabsByWorktree',
-  'unifiedTabsByWorktree',
-  'structuredSessionLaunchDirectoryByTabId',
-  ...FILE_LINK_CONTEXT_INPUT_KEYS
-] as const
-
 function createOwnerMessageFileLinkContextSelector(worktreeId: string, hostId: ExecutionHostId) {
   let inputs: unknown[] | null = null
   let context: NativeChatFileLinkContext | null = null
@@ -29,7 +22,7 @@ function createOwnerMessageFileLinkContextSelector(worktreeId: string, hostId: E
       inputs = next
       context =
         resolveNativeChatFileLinkContextForOwner(state, '', worktreeId, hostId) ??
-        (isPairedWebClientWindow()
+        (isOwnerMessageWebClient()
           ? resolveNativeChatFileLinkContextForOwner(state, '', worktreeId)
           : null)
     }
@@ -50,5 +43,13 @@ export function useOwnerMessageFileLinkContext(
         : noContext,
     [worktreeId, hostId]
   )
-  return useAppStoreFields(STATE_KEYS, useShallow(select))
+  return useAppStoreFields(
+    [
+      'tabsByWorktree',
+      'unifiedTabsByWorktree',
+      'structuredSessionLaunchDirectoryByTabId',
+      ...FILE_LINK_CONTEXT_INPUT_KEYS
+    ],
+    useShallow(select)
+  )
 }

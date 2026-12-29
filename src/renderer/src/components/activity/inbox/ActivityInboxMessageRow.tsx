@@ -1,6 +1,6 @@
 import React from 'react'
 import { CircleHelp, StickyNote } from 'lucide-react'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isOwnerMessageWebClient } from '@/lib/owner-messages/owner-message-hosts'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
@@ -60,7 +60,7 @@ export function ActivityInboxMessageRow({
   const agent = message.agent ?? thread?.agentType ?? null
   const source = bot?.name ?? place ?? t('activityInbox.messageFromAgent', 'Agent')
   const model = activityInboxModelLabel({ agent, model: message.model })
-  const computer = isPairedWebClientWindow() ? null : host.name
+  const computer = isOwnerMessageWebClient() ? null : host.name
   const question = message.kind === 'question'
   const Icon = question ? CircleHelp : StickyNote
   const kind = question

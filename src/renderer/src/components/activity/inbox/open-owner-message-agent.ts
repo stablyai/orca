@@ -1,4 +1,4 @@
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isOwnerMessageWebClient } from '@/lib/owner-messages/owner-message-hosts'
 import { openResourceChat } from '@/components/status-bar/resources/session-actions/resource-session-navigation'
 import { revealAgentPane } from '@/lib/workspace/activation/reveal-agent-pane'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
@@ -27,7 +27,7 @@ export function openOwnerMessageAgent(
     ? selectMessageHostId(state, worktreeId, null)
     : owned
       ? (owned.hostId ?? messageHostId)
-      : isPairedWebClientWindow()
+      : isOwnerMessageWebClient()
         ? messageHostId
         : null
   if (!executionHostId) {

@@ -1,4 +1,4 @@
-import { hostWindowEvent } from '../host-window-event'
+import { hostWindowEvent } from './host-window-event'
 
 const ownerMessagesChanged = hostWindowEvent('orca:owner-messages-changed')
 

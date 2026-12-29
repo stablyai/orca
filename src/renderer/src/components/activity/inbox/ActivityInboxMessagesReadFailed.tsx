@@ -33,7 +33,7 @@ export function ActivityInboxMessagesOmitted({ count }: { count: number }): Reac
       {t(
         'activityInbox.messagesOmitted',
         '{{count}} more agent messages appear as you clear these.',
-        { count }
+        { count, defaultValue_one: '{{count}} more agent message appears as you clear these.' }
       )}
     </div>
   )

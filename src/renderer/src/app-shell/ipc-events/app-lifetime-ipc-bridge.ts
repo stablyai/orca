@@ -21,7 +21,7 @@ import {
 } from '@/app-shell/window-ownership/window-ownership-routed-listeners'
 import { installEditorOpensFromOtherWindows } from '@/store/slices/editor/opening/open-in-window-showing-file'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
-import { emitOwnerMessagesChangedWindowEvent } from '@/lib/owner-messages/owner-messages-changed-window-event'
+import { emitOwnerMessagesChangedWindowEvent } from '@/lib/owner-messages-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'

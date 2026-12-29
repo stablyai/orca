@@ -88,6 +88,7 @@ export function computeOwnerMessageHosts(
 }
 
 const NO_UNREADABLE: readonly OwnerMessageHost[] = []
+let webClientListing = false
 let hosts: readonly OwnerMessageHost[] = [LOCAL_OWNER_MESSAGE_HOST]
 let unreadable = NO_UNREADABLE
 const listeners = new Set<() => void>()
@@ -106,6 +107,7 @@ function setOwnerMessageHosts(next: OwnerMessageHostListing): void {
 }
 
 export function installOwnerMessageHostListing(webClient: boolean): () => void {
+  webClientListing = webClient
   let sharedAnswered = false
   let stopped = false
   const sync = (): void => {
@@ -140,6 +142,11 @@ export function installOwnerMessageHostListing(webClient: boolean): () => void {
     stopStore()
     setOwnerMessageHosts({ hosts: [LOCAL_OWNER_MESSAGE_HOST], unreadable: [] })
   }
+}
+
+/** Whether the listing runs in a paired web window, which shows its server's messages alone. */
+export function isOwnerMessageWebClient(): boolean {
+  return webClientListing
 }
 
 export function readOwnerMessageHosts(): readonly OwnerMessageHost[] {

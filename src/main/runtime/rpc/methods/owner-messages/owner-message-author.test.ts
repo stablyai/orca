@@ -3,7 +3,10 @@ import type { ProcessTableRow } from '#shared/process-observation/tables/process
 import type { RpcContext } from '../../core'
 import { authorOf } from './owner-message-author'
 
-const processTable = vi.hoisted(() => ({ rows: [] as ProcessTableRow[], fails: false }))
+const processTable = vi.hoisted(() => {
+  const rows: ProcessTableRow[] = []
+  return { rows, fails: false }
+})
 
 vi.mock('#shared/agent-hook-listener/presence/tmux-host-attachment-probe', () => ({
   readSelectedRows: async (pids: readonly number[]) => {
