@@ -21,7 +21,6 @@ import {
   larkAppSettingsUrl,
   larkDeveloperConsoleUrl,
   larkManualPermissionsJson,
-  larkRegionSupportsQr,
   type LarkSetupStep
 } from './lark-setup-step'
 
@@ -196,9 +195,7 @@ export function LarkManualStep(
             disabled={p.busy}
             onClick={p.onUseQr}
           >
-            {larkRegionSupportsQr(p.step.region)
-              ? t('bots.lark.setup.useQrInstead', 'Use QR code instead')
-              : t('bots.lark.manual.back', 'Back')}
+            {t('bots.lark.setup.useQrInstead', 'Use QR code instead')}
           </Button>
         )}
         <Button type="button" variant="ghost" onClick={p.onClose}>

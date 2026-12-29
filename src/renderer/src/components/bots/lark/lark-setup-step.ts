@@ -77,7 +77,6 @@ export type LarkSetupEvent =
     }
   | { type: 'manual_pairing_code_updated'; pairingCode?: string }
   | { type: 'open_manual' }
-  | { type: 'open_region' }
   | { type: 'not_you' }
   | { type: 'reset' }
   | { type: 'clear_error' }
@@ -110,12 +109,6 @@ export function isLarkAppAlreadyLinkedError(error: LarkSetupError | null): boole
     (typeof error === 'object' && error !== null && error.code === LARK_SETUP_ERR.appAlreadyLinked)
   )
 }
-
-// Lark international one-click creation is broken upstream (larksuite/cli#2873, #2949).
-export const LARK_INTERNATIONAL_QR_ENABLED = false
-
-export const larkRegionSupportsQr = (region: LarkRegion): boolean =>
-  region === 'feishu' || LARK_INTERNATIONAL_QR_ENABLED
 
 export const INITIAL_LARK_SETUP_STEP: LarkSetupStep = {
   kind: 'region',
@@ -172,7 +165,6 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
         : state
     case 'open_manual':
       return { kind: 'manual', region: state.region, error: null }
-    case 'open_region':
     case 'not_you':
       return { kind: 'region', region: state.region, error: null }
     case 'reset':

@@ -23,7 +23,10 @@ export type LarkRegistrationSession = {
   verificationUriComplete: string
   intervalSec: number
   expiresAt: number
+  /** Where the person is. */
   region: LarkRegion
+  /** Whose accounts server knows the code: Feishu's, until it says that the person is on Lark. */
+  pollRegion: LarkRegion
 }
 
 export type LarkRegistrationPollResult =
@@ -102,10 +105,13 @@ async function encodeLarkAddons(addons: {
 
 async function buildLarkRegistrationUrl(
   rawUrl: string,
-  input: { botName: string; botDesc?: string },
+  input: { region: LarkRegion; botName: string; botDesc?: string },
   userCode?: string
 ): Promise<string> {
   const url = new URL(rawUrl)
+  if (input.region === 'lark') {
+    url.host = new URL(larkEndpoints('lark').openApiBaseUrl).host
+  }
   if (userCode) {
     url.searchParams.set('user_code', userCode)
   }
@@ -125,6 +131,8 @@ async function buildLarkRegistrationUrl(
   return url.toString()
 }
 
+/** A code always comes from Feishu's accounts server, as in Lark's own SDK and CLI. Lark's page calls
+ *  one from Lark's server expired. */
 export async function beginLarkRegistration(
   input: {
     region: LarkRegion
@@ -135,13 +143,13 @@ export async function beginLarkRegistration(
 ): Promise<LarkRegistrationSession> {
   // Best-effort init probe per RFC 8628 registration flow; proceeds directly to begin even if skipped.
   try {
-    await postRegistrationForm(input.region, { action: 'init' }, options)
+    await postRegistrationForm('feishu', { action: 'init' }, options)
   } catch {
     // Let begin surface any real network/platform error.
   }
 
   const { status, body } = await postRegistrationForm(
-    input.region,
+    'feishu',
     {
       action: 'begin',
       archetype: 'PersonalAgent',
@@ -183,7 +191,8 @@ export async function beginLarkRegistration(
     verificationUriComplete,
     intervalSec,
     expiresAt: now + expiresInSec * 1_000,
-    region: input.region
+    region: input.region,
+    pollRegion: 'feishu'
   }
 }
 
@@ -219,7 +228,7 @@ async function pollLarkRegistrationOnce(
   }
 
   const { status, body } = await postRegistrationForm(
-    session.region,
+    session.pollRegion,
     { action: 'poll', device_code: session.deviceCode },
     options
   )
@@ -242,7 +251,7 @@ async function pollLarkRegistrationOnce(
   const ownerName = asLarkString(userInfo?.name)
   const tenantName = asLarkString(userInfo?.tenant_name) ?? asLarkString(body.tenant_name)
 
-  if (detectedBrand && detectedBrand !== session.region) {
+  if (detectedBrand && detectedBrand !== session.pollRegion) {
     options?.onStatusChange?.('domain_switched', detectedBrand)
     if (clientId && clientSecret) {
       return {
@@ -267,7 +276,7 @@ async function pollLarkRegistrationOnce(
       status: 'completed',
       clientId,
       clientSecret,
-      region: detectedBrand ?? session.region,
+      region: detectedBrand ?? session.pollRegion,
       ownerOpenId,
       ownerName,
       tenantName

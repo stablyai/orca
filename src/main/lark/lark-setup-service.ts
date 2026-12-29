@@ -124,7 +124,7 @@ async function pollQrOnce(
       return { ok: true, value: { status: 'expired' } }
     }
     if (polled.status === 'domain_switched') {
-      pending.session = { ...pending.session, region: polled.region }
+      pending.session = { ...pending.session, region: polled.region, pollRegion: polled.region }
       return { ok: true, value: polled }
     }
     if (polled.status === 'pending') {

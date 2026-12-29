@@ -35424,7 +35424,6 @@
         "step2": "Aktiviere unter <strong>Add Features</strong> die Option <strong>Bot</strong>. Importiere unter <strong>Permissions & Scopes</strong> dieses Berechtigungs-JSON im Batch:",
         "copyPermissions": "Berechtigungs-JSON kopieren",
         "step3": "Füge unter <strong>Credentials & Basic Info</strong> unten <strong>App ID</strong> und <strong>App Secret</strong> ein und klicke auf <strong>Verbinden</strong>.",
-        "back": "Zurück",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "App Secret einfügen",

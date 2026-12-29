@@ -36698,7 +36698,6 @@
         "step2": "В разделе <strong>Add Features</strong> включите <strong>Bot</strong>. В разделе <strong>Permissions & Scopes</strong> импортируйте этот JSON разрешений:",
         "copyPermissions": "Скопировать JSON разрешений",
         "step3": "В разделе <strong>Credentials & Basic Info</strong> скопируйте <strong>App ID</strong> и <strong>App Secret</strong> в поля ниже и нажмите <strong>Подключить</strong>.",
-        "back": "Назад",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "Вставьте App Secret",

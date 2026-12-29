@@ -36078,7 +36078,6 @@
         "step2": "Em <strong>Add Features</strong>, ative <strong>Bot</strong>. Em <strong>Permissions & Scopes</strong>, importe em lote este JSON de permissões:",
         "copyPermissions": "Copiar JSON de permissões",
         "step3": "Em <strong>Credentials & Basic Info</strong>, cole <strong>App ID</strong> e <strong>App Secret</strong> abaixo e clique em <strong>Conectar</strong>.",
-        "back": "Voltar",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "Cole o App Secret",

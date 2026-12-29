@@ -36,7 +36,6 @@ import {
   INITIAL_LARK_SETUP_STEP,
   LARK_SETUP_ERR,
   larkHostSetupError,
-  larkRegionSupportsQr,
   reduceLarkSetupStep,
   type LarkSetupStep
 } from './lark-setup-step'
@@ -387,11 +386,7 @@ export function BotLarkSetupDialog(p: {
           onPickRegion={pickRegion}
           onConnect={(id, sec) => void onManualConnect(id, sec)}
           onClearError={() => dispatch({ type: 'clear_error' })}
-          onUseQr={() =>
-            larkRegionSupportsQr(step.region)
-              ? void startQr(step.region)
-              : dispatch({ type: 'open_region' })
-          }
+          onUseQr={() => void startQr(step.region)}
         />
       ) : (
         <LarkManualFinishStep {...common} step={step} />
