@@ -35,6 +35,7 @@ import {
   registerExtraNavigationProviders,
   STANDALONE_FILE_HOST
 } from './monaco-navigation-providers'
+import { privateNameAtCursor } from './same-file-definition-scan'
 import { resolveSymbolDefinitions } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
@@ -49,9 +50,18 @@ function cachedDefinitionPreview(
   if (!symbols || !word) {
     return []
   }
-  return symbols
-    .filter((symbol) => !symbol.outlineOnly && symbol.name === word.word)
-    .map((symbol) => ({ uri: model.uri, range: symbol.selectionRange }))
+  const findNamed = (name: string) =>
+    symbols.filter((symbol) => !symbol.outlineOnly && symbol.name === name)
+  const privateName = privateNameAtCursor({
+    lineText: model.getLineContent(position.lineNumber),
+    column: position.column,
+    symbolName: word.word
+  })
+  const privateMembers = privateName ? findNamed(privateName) : []
+  return (privateMembers.length > 0 ? privateMembers : findNamed(word.word)).map((symbol) => ({
+    uri: model.uri,
+    range: symbol.selectionRange
+  }))
 }
 
 function openCrossFileDefinition(

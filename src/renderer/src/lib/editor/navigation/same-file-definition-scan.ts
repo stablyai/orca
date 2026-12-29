@@ -147,6 +147,7 @@ export async function scanSameFileDefinitions(
       const definitionNodes = captures.definitionNodes.filter(
         (node) =>
           (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
+          !isPrivateNameOfOtherClass(node, lineNumber, column) &&
           !(isCppType && isNestedCppFunctionName(node))
       )
       const needsReceiver = scopeTypes
@@ -269,6 +270,24 @@ function isLocalToFunctionOutside(
     }
   }
   return false
+}
+
+/** A `#name` is visible only inside the class that declares it. */
+function isPrivateNameOfOtherClass(nameNode: Node, lineNumber: number, column: number): boolean {
+  const classBody =
+    nameNode.type === 'private_property_identifier' ? nameNode.parent?.parent : undefined
+  return Boolean(classBody && !isCursorInsideSite(lineNumber, column, nodeToSite(classBody)))
+}
+
+/** The editor's word at the cursor leaves out the `#` of a private class member. */
+export function privateNameAtCursor({
+  lineText,
+  column,
+  symbolName
+}: Pick<ResolveDefinitionRequest, 'lineText' | 'column' | 'symbolName'>): string | null {
+  return textBeforeSymbolAtCursor(lineText, column, symbolName).endsWith('#')
+    ? `#${symbolName}`
+    : null
 }
 
 function textBeforeSymbolAtCursor(lineText: string, column: number, symbolName: string): string {
