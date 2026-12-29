@@ -1,6 +1,6 @@
 # Component Fixtures
 
-Render one renderer component in isolation and screenshot it headlessly in about a second, without booting Electron. Use it as the fast verify loop for presentational UI changes. Use the `$electron` skill when the change depends on real app state, IPC, terminals, or window chrome, and the [native chat lab](./native-chat-lab.md) to see the whole chat in a given state.
+Render one renderer component in isolation and screenshot it headlessly in about a second, without booting Electron. Use it as the fast verify loop for presentational UI changes. Use the `$electron` skill when the change depends on real app state, IPC, terminals, or window chrome.
 
 ## Writing a fixture
 

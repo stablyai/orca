@@ -30,7 +30,7 @@ const { values } = parseArgs({
 
 if (values.help) {
   console.log(
-    'Usage: pnpm dev:chat-lab [--agent claude|codex|grok] [--scenario <id>] [--theme dark|light|system] [--width <px>|full] [--speed <n>|instant] [--no-panel] [--keep]\nSee docs/agents-md-refs/native-chat-lab.md'
+    'Usage: pnpm dev:chat-lab [--agent claude|codex|grok] [--scenario <id>] [--theme dark|light|system] [--width <px>|full] [--speed <n>|instant] [--no-panel] [--keep]\nSee tests/tools/native-chat-lab/AGENTS.md'
   )
   process.exit(0)
 }
