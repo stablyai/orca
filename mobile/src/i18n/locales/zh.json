@@ -8846,6 +8846,7 @@
       "hostOffline": "{{bot}} 的电脑已离线",
       "errors": {
         "notFound": "此 Webhook 已被删除",
+        "goneOrNotShared": "此 Webhook 已被删除或未共享给你",
         "unavailable": "Webhook 暂时不可用"
       },
       "calls": {

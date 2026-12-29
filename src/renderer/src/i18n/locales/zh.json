@@ -25131,6 +25131,7 @@
         "bareGitHubReferencesSearchPreview": "预览"
       },
       "voice": {
+        "setupFailed": "无法设置听写",
         "dictationLanguage": {
           "unsupported": "{{model}} 不支持{{language}}，因此会自动检测语言",
           "auto": "自动检测",
@@ -25194,6 +25195,7 @@
             "parakeetV3": "速度快，支持 {{languages}} 种欧洲语言",
             "parakeetV2": "速度快，仅支持英语，英语识别最准确",
             "parakeetUnifiedEn": "仅限英语，说话时即时显示文字",
+            "qwen3Asr": "自动检测 {{languages}} 种语言，包括粤语和印地语",
             "whisperTiny": "下载最小，适合试用听写",
             "whisperTurbo": "语言最多（约 100 种），没有 GPU 时较慢",
             "senseVoice": "速度快，适用于中文、日语和韩语",
@@ -34065,6 +34067,7 @@
       "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能执行此操作",
       "errors": {
         "notFound": "此 Webhook 已被删除",
+        "goneOrNotShared": "此 Webhook 已被删除或未共享给你",
         "unavailable": "Webhook 暂时不可用",
         "signedOut": "未登录 Orca 期间已暂停"
       },
@@ -35929,6 +35932,11 @@
       "installTooltip": "一次性下载 · {{size}} MB",
       "downloading": "正在设置语音输入",
       "downloadingTooltip": "{{done}} / {{size}} MB",
+      "english": "英语",
+      "european": "25 种欧洲语言",
+      "cjk": "中日韩 + 英语",
+      "allLanguages": "全部语言 · 约 100 种",
+      "advanced": "设置 → 语音 · 云端和高级",
       "ready": "语音输入已就绪。按 <kbd></kbd>",
       "readyNoShortcut": "语音输入已就绪",
       "failed": "下载已中断。请检查网络连接",
