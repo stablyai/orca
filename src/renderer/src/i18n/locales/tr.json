@@ -127,7 +127,7 @@
       "fullPageView": "Bu sayfanın kenar çubuğunda satırı yok",
       "archived": "Arşivlenmiş çalışma alanları kenar çubuğunda listelenmez",
       "botsOff": "Kenar çubuğunda botlar gösterilmediği için bu bot listede görünmüyor",
-      "projectsHidden": "Bu çalışma alanını göstermek için Projeler bölümünü göster",
+      "projectsHidden": "Bu çalışma alanını göstermek için {{section}} bölümünü göster",
       "botHidden": "Bu bot duraklatıldı ve Bot seçenekleriyle gizlendi",
       "renameBotPage": "Bir botun veya grubun sayfası bir worktree değildir. Yeniden adlandırmak için satırının menüsündeki Yeniden Adlandır’ı kullanın.",
       "renameUnlisted": "Bu çalışma alanı şu anda kenar çubuğunda listelenmiyor, bu yüzden orada yeniden adlandırılamaz."
@@ -1247,8 +1247,8 @@
       "open": "Kenar çubuğu ayarları",
       "intro": {
         "title": "Kenar çubuğunu kendinize göre düzenleyin",
-        "body": "Yalnızca kullandığınız bölümleri gösterin: Projeler, Botlar veya yeni İleti dizileri görünümü.",
-        "bodyWithoutThreads": "Yalnızca kullandığınız bölümleri gösterin: Projeler veya Botlar.",
+        "body": "Yalnızca kullandığınız bölümleri gösterin. Yeni İleti dizileri görünümünü deneyin.",
+        "bodyWithoutThreads": "Yalnızca kullandığınız bölümleri gösterin.",
         "notNow": "Şimdi değil",
         "preview": "Deneyin",
         "previewTitle": "Bölümlerinizi seçin",
@@ -27170,6 +27170,15 @@
           "title": "Yer mi lazım? Gizleyin",
           "body": "Otomatik gizlemeyi açıp kapatmak için çubuğun kenarındaki sekmeyi kullanın. Turdan sonra gizli çubuğu göstermek için imleci pencerenin sol kenarına götürün.",
           "action": "Bitti"
+        }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "Kenar çubuğu görünümünüzü seçin",
+          "threads": "Düz ajan listesi",
+          "workspaces": "Git worktree'ye göre gruplanmış ajanlar",
+          "example": "Örnek",
+          "done": "Bitti"
         }
       }
     },

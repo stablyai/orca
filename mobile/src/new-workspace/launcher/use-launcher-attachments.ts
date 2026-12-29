@@ -30,7 +30,7 @@ function readFiles(saved: string) {
 
 // Launch has no chat session yet. Use the terminal's host upload and send its file references.
 export function useLauncherAttachments(args: {
-  draft: ReturnType<typeof useLauncherDraft>
+  draft: Omit<ReturnType<typeof useLauncherDraft>, 'sendDraft'>
   client: RpcClient | null
   desktopClient: RpcClient | null
   executionHostId: ExecutionHostId
