@@ -9,7 +9,7 @@ import { trackedSourceEntries } from '../ratchet-baseline/ratchet-baseline.mjs'
 
 /** Tests may import across areas. In mobile/, other test support may not: the phone's type check reads it. */
 const TEST_FILE =
-  /\.(?:test|spec|bench|eval|test-fixture)\.tsx?$|^src\/.*(?:\/testing\/|-test-fixture\.tsx?$)/
+  /\.(?:test|spec|bench|eval|test-fixture)\.tsx?$|^src\/.*(?:\/testing\/[^/]*|-test)-fixture\.tsx?$/
 const AREA = /^(?:src\/(shared|main|preload|renderer|cli|packages)|(mobile))\//
 /** `typesFrom` areas may be imported for their types. */
 const RULES = {
@@ -90,7 +90,7 @@ const EXCEPTIONS = [
 ]
 
 // Parsing every file takes ten times as long, so only those with a quoted path into a forbidden area are parsed.
-const QUOTED_PATH = /(['"`])((?:\.|#shared\/|@\/|@renderer\/)[^'"`\n]*)\1/g
+const QUOTED_PATH = /['"`](?=((?:\.|#shared\/|@\/|@renderer\/|@orca\/test-host\/)[^'"`\n]*))/g
 
 function areaOf(file) {
   const match = AREA.exec(file)
@@ -101,14 +101,20 @@ function isCheckedSource(file) {
   return Boolean(areaOf(file)) && /\.tsx?$/.test(file) && !TEST_FILE.test(file)
 }
 
+/** mobile/ has its own aliases: `@/` stays inside it, and `@orca/test-host/` is this repo's `src/`. */
+function mobileImportPath(file, specifier) {
+  if (specifier.startsWith('@orca/test-host/')) {
+    return specifier.replace('@orca/test-host/', 'src/')
+  }
+  return specifier.startsWith('.') ? sourceImportPath(file, specifier) : null
+}
+
 /** The path that `specifier` names in `file` and its area, if `file` may not import from there. */
 function forbiddenTarget(file, specifier) {
-  // `@/` is another folder in mobile/, which has its own aliases.
-  if (file.startsWith('mobile/') && !specifier.startsWith('.')) {
-    return null
-  }
   // The type checker also resolves a path written with backslashes.
-  const to = sourceImportPath(file, specifier.replaceAll(/\\+/g, '/'))?.replace(/\.[jt]sx?$/, '')
+  const path = specifier.replaceAll(/\\+/g, '/')
+  const resolve = file.startsWith('mobile/') ? mobileImportPath : sourceImportPath
+  const to = resolve(file, path)?.replace(/\.[jt]sx?$/, '')
   const area = to && areaOf(`${to}/`)
   return RULES[areaOf(file)].forbidden.includes(area) ? { to, area } : null
 }
@@ -117,6 +123,10 @@ const isImportMeta = (node) => node?.type === 'MetaProperty' && node.meta.name =
 
 /** What a file loads or takes types from, as `{ source, typeOnly }`; `source` is the path's node. */
 function moduleRequests(file, text) {
+  const { program, errors } = parseSync(file, text)
+  if (errors.length > 0) {
+    throw new Error(`Cannot parse ${file}, so its imports cannot be checked.`)
+  }
   const requests = []
   const add = (source, typeOnly = false) => requests.push({ source, typeOnly })
   const addStatement = ({ source, specifiers = [], importKind, exportKind }) => {
@@ -139,7 +149,8 @@ function moduleRequests(file, text) {
         callee.name === 'require' ||
         (isImportMeta(callee.object) && callee.property.name === 'glob')
       if (loads) {
-        add(args[0])
+        const paths = args[0]?.type === 'ArrayExpression' ? args[0].elements : [args[0]]
+        paths.forEach((path) => add(path))
       }
     },
     NewExpression: ({ callee, arguments: args }) => {
@@ -147,13 +158,13 @@ function moduleRequests(file, text) {
         add(args[0])
       }
     }
-  }).visit(parseSync(file, text).program)
+  }).visit(program)
   return requests
 }
 
 /** Imports of `file` that its area may not have, as `{ file, line, to }`. */
 function forbiddenImports(file, text) {
-  if (![...text.matchAll(QUOTED_PATH)].some(([, , path]) => forbiddenTarget(file, path))) {
+  if (![...text.matchAll(QUOTED_PATH)].some(([, path]) => forbiddenTarget(file, path))) {
     return []
   }
   const { typesFrom = [] } = RULES[areaOf(file)]
