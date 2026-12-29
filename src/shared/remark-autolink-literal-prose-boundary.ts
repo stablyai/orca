@@ -1,6 +1,11 @@
+import type { Code, Construct, Extension, State } from 'micromark-util-types'
 import type { Processor } from 'unified'
 import type { VFile } from 'vfile'
-import { isBackslashEscaped, splitAtProseUrlTerminators } from './text/prose-url-boundary'
+import {
+  isBackslashEscaped,
+  isProseUrlTerminator,
+  splitAtProseUrlTerminators
+} from './text/prose-url-boundary'
 
 type MarkdownNode = {
   type: string
@@ -39,8 +44,12 @@ function autolinkLiteralText(node: MarkdownNode): { text: string; start: number 
   if (node.type !== 'link' || child?.type !== 'text' || rest.length > 0) {
     return null
   }
-  if (child.value === undefined || start === undefined || end === undefined) {
+  if (child.value === undefined) {
     return null
+  }
+  if (start === undefined || end === undefined) {
+    // GFM finds a `www.` right after a letter or prose mark in the finished text, which has no positions.
+    return { text: child.value, start: Infinity }
   }
   return end - start === child.value.length ? { text: child.value, start } : null
 }
@@ -208,10 +217,52 @@ function emphasizeCutUrl(
   split.splice(0, 2, emphasized(link, run.length))
 }
 
+/** A bare-url rule that reads a prose mark as the end of the text, so the Markdown after the mark is still parsed. */
+function endAtProseMark(construct: Construct): Construct {
+  return {
+    ...construct,
+    tokenize(effects, ok, nok) {
+      let current: Code = null
+      let isDone = false
+      const leave =
+        (state: State): State =>
+        () => {
+          isDone = true
+          return state(current)
+        }
+      const read =
+        (state: State): State =>
+        (code) => {
+          current = code
+          const isMark =
+            code !== null && code > 127 && isProseUrlTerminator(String.fromCharCode(code))
+          const next = state(isMark ? null : code)
+          return isDone || !next ? next : read(next)
+        }
+      return read(construct.tokenize.call(this, effects, leave(ok), leave(nok)))
+    }
+  }
+}
+
+/** The processor's own GFM url rules, tried first and ended at prose marks. */
+function proseUrlSyntax(extensions: readonly Extension[] = []): Extension {
+  const text: Record<number, Construct[]> = {}
+  for (const start of [72, 87, 104, 119]) {
+    text[start] = extensions
+      .flatMap((extension) => extension.text?.[start] ?? [])
+      .filter(({ name }) => name === 'protocolAutolink' || name === 'wwwAutolink')
+      .map(endAtProseMark)
+  }
+  return { text }
+}
+
 // GFM stops bare URLs at whitespace and trims ASCII punctuation only; split prose punctuation so its own balanced-parenthesis rules exclude trailing )。 correctly.
 export function remarkAutolinkLiteralProseBoundary(
   this: Processor
 ): (tree: MarkdownNode, file: VFile) => void {
+  const data = this.data()
+  ;(data.micromarkExtensions ??= []).push(proseUrlSyntax(data.micromarkExtensions))
+
   const parseInline = (text: string): MarkdownNode[] => {
     const tree: MarkdownNode = this.parse(text)
     const [paragraph] = tree.children ?? []
