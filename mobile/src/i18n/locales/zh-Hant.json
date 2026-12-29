@@ -5391,7 +5391,8 @@
       "hostUpdateFeature": "語音設定需要較新的版本。",
       "title": "語音",
       "toggleMode": "切換",
-      "updateFailed": "無法更新"
+      "updateFailed": "無法更新",
+      "longPressDictation": "長按輸入框開始聽寫"
     },
     "voiceTranscribeOn": {
       "heading": "轉錄位置",

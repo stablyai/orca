@@ -5592,7 +5592,8 @@
       "runsOn": "Executado em {{name}}",
       "dictationOffFooter": "Fale em vez de digitar nos chats e terminais.",
       "swipeToDelete": "Deslize um modelo baixado para a esquerda para excluí-lo.",
-      "hostUpdateFeature": "As configurações de voz requerem uma versão mais recente."
+      "hostUpdateFeature": "As configurações de voz requerem uma versão mais recente.",
+      "longPressDictation": "Pressione e segure o campo de texto para ditar"
     },
     "voiceTranscribeOn": {
       "heading": "Transcrever em",

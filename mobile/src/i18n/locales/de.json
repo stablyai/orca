@@ -5466,7 +5466,8 @@
       "hostUpdateFeature": "Die Einstellungen für die Spracheingabe erfordern eine neuere Version.",
       "title": "Spracheingabe",
       "toggleMode": "Umschalten",
-      "updateFailed": "Aktualisierung fehlgeschlagen"
+      "updateFailed": "Aktualisierung fehlgeschlagen",
+      "longPressDictation": "Eingabefeld lange drücken, um zu diktieren"
     },
     "voiceTranscribeOn": {
       "heading": "Transkribieren auf",

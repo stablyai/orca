@@ -425,6 +425,7 @@ export default function VoiceSettingsScreen({
       <SettingsSection>
         <ListRow
           title={longPressDictationLabel}
+          wrapTitle
           accessory={
             <MobileSwitch
               accessibilityLabel={longPressDictationLabel}

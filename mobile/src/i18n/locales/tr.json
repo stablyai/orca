@@ -5373,7 +5373,8 @@
       "runsOn": "{{name}} üzerinde çalışır",
       "dictationOffFooter": "Sohbetlerde ve terminallerde yazmak yerine konuşun.",
       "swipeToDelete": "İndirilen modeli silmek için sola kaydırın.",
-      "hostUpdateFeature": "Ses ayarları daha yeni bir sürüm gerektirir."
+      "hostUpdateFeature": "Ses ayarları daha yeni bir sürüm gerektirir.",
+      "longPressDictation": "Dikte için yazma kutusuna uzun basın"
     },
     "voiceTranscribeOn": {
       "heading": "Yazıya dökme yeri",

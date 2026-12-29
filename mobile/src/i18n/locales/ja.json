@@ -5459,7 +5459,8 @@
       "hostUpdateFeature": "音声設定を使用するには新しいバージョンが必要です。",
       "title": "音声",
       "toggleMode": "トグル",
-      "updateFailed": "更新できませんでした"
+      "updateFailed": "更新できませんでした",
+      "longPressDictation": "入力欄を長押しして音声入力"
     },
     "voiceTranscribeOn": {
       "heading": "文字起こしの場所",

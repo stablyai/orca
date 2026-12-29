@@ -5465,7 +5465,8 @@
       "hostUpdateFeature": "음성 설정을 사용하려면 더 최신 버전이 필요합니다.",
       "title": "음성",
       "toggleMode": "토글",
-      "updateFailed": "업데이트하지 못했습니다."
+      "updateFailed": "업데이트하지 못했습니다.",
+      "longPressDictation": "빈 입력창을 길게 눌러 받아쓰기 시작"
     },
     "voiceTranscribeOn": {
       "heading": "받아쓰기 위치",

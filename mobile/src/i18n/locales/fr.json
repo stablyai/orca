@@ -5592,7 +5592,8 @@
       "hostUpdateFeature": "Les paramètres vocaux nécessitent une version plus récente.",
       "title": "Voix",
       "toggleMode": "Bascule",
-      "updateFailed": "Impossible de mettre à jour"
+      "updateFailed": "Impossible de mettre à jour",
+      "longPressDictation": "Appui long sur la zone de saisie pour dicter"
     },
     "voiceTranscribeOn": {
       "heading": "Transcrire sur",

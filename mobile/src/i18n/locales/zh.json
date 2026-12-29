@@ -5391,7 +5391,8 @@
       "hostUpdateFeature": "语音设置需要更高版本。",
       "title": "语音",
       "toggleMode": "切换",
-      "updateFailed": "无法更新"
+      "updateFailed": "无法更新",
+      "longPressDictation": "长按输入框开始听写"
     },
     "voiceTranscribeOn": {
       "heading": "转写位置",
