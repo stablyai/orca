@@ -60,7 +60,8 @@ type HeldRow = { index: number; aimed: number; edge: NativeChatAlignEdge; key: s
 type HeldAlign = HeldRow | { offset: number }
 
 function indexNow(held: HeldRow, itemKeys: readonly string[]): number {
-  if (itemKeys[held.index] !== held.key) {
+  // Gone once is gone: the commit ends that hold.
+  if (held.index !== -1 && itemKeys[held.index] !== held.key) {
     held.index = itemKeys.indexOf(held.key)
   }
   return held.index

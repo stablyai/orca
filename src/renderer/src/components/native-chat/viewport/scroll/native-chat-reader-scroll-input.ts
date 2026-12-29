@@ -213,32 +213,33 @@ export function useNativeChatReaderScrollInput(
       }
       const geometry = nativeChatFindGeometry(transcript)
       geometry.scrollIntoBoxes(match)
-      if (geometry.inView(match, bar)) {
-        return
-      }
-      const delta = nativeChatFindScrollDelta(match.getBoundingClientRect(), geometry.view(), bar)
+      const delta = geometry.inView(match, bar)
+        ? 0
+        : nativeChatFindScrollDelta(match.getBoundingClientRect(), geometry.view(), bar)
       const maxScrollTop = transcript.scrollHeight - transcript.clientHeight
       const target = Math.min(Math.max(transcript.scrollTop + delta, 0), maxScrollTop)
-      // A scroll that cannot move fires no scroll event, so nothing would re-arm following.
-      if (Math.abs(target - transcript.scrollTop) < 1) {
-        return
-      }
-      onReaderScroll()
       const row = match.startContainer.parentElement?.closest<HTMLElement>(
         '[data-native-chat-window] > [data-index]'
       )
-      // Hold the match's row, so older messages landing now cannot move it. Near the end the scroll
-      // stays the reader's own, which resumes following.
+      // Hold the match's row, in view already or not, in place of an older one. Near the end the
+      // scroll stays the reader's own, which resumes following.
       if (row && scrollMessageToTop && maxScrollTop - target > NATIVE_CHAT_FOLLOW_REARM_PX) {
-        const rowTop = row.getBoundingClientRect().top - nativeChatRowDrawnAbove(row)
+        onReaderScroll()
         const moved = target - transcript.scrollTop
+        const rowTop = row.getBoundingClientRect().top - nativeChatRowDrawnAbove(row)
         scrollMessageToTop(row, 'start', geometry.view().top - rowTop + moved)
         return
       }
+      // A scroll that cannot move fires no scroll event, so nothing would re-arm following.
+      if (Math.abs(target - transcript.scrollTop) < 1) {
+        onTakeScroll?.()
+        return
+      }
+      onReaderScroll()
       onLeaveEnd()
       transcript.scrollTop = target
     },
-    [onLeaveEnd, onReaderScroll, scrollMessageToTop, scrollRef]
+    [onLeaveEnd, onReaderScroll, onTakeScroll, scrollMessageToTop, scrollRef]
   )
   return { scrollerProps, forwardedGesture, revealFindMatch }
 }
