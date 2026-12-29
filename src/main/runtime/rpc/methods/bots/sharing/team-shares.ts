@@ -150,7 +150,7 @@ export const BOT_TEAM_SHARES_METHODS = [
     // `on` turns it on, for `team`, or off; `refresh` reads the team first. everyone: null with no team.
     handler: async ({ botId, on, team, refresh }, context) => {
       sharerOnly(context)
-      const { botTeamEveryone } = context.runtime
+      const { botTeamEveryone } = context.runtime.parts.bots
       if (on === false || (on && team)) {
         await botTeamEveryone?.set(botId, on && team ? team : null)
       }

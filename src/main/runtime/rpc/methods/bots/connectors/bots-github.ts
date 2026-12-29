@@ -27,9 +27,12 @@ export const BOT_GITHUB_METHODS = [
         withHostCloudClient(context, (client) => {
           const { runtime } = context
           const read = () => client.githubState()
-          const installations = runtime.connectorGitHubInstallations
+          const installations = runtime.parts.bots.connectorGitHubInstallations
           return installations
-            ? installations.track(runtime.getConnectorCloud()?.signedInAccount() ?? null, read)
+            ? installations.track(
+                runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null,
+                read
+              )
             : read()
         }),
         readGhSignIn()

@@ -68,7 +68,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
       if ('item' in params) {
         ownerActor(ctx)
         const { runtime } = ctx
-        const item = await resolveItem(runtime.botItems.store(), params.item)
+        const item = await resolveItem(runtime.parts.bots.botItems.store(), params.item)
         if (!runtime.parts.bots.records.list().some((bot) => bot.id === item.ownerBotId)) {
           throw new Error('The bot that owns this item is gone')
         }
