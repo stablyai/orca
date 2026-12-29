@@ -11,7 +11,7 @@ function firstLinkField(input: string): string {
 export function soleLinkField(input: string): string {
   const text = input.trim()
   const field = firstLinkField(text)
-  return /https?:\/\//i.test(text.slice(field.length)) ? '' : field
+  return /https?:\/\/[^\s/]/i.test(text.slice(field.length)) ? '' : field
 }
 
 // Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation and bold or italic marks out.
