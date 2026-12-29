@@ -35,6 +35,15 @@ import { hiddenActivityRows, isHiddenBot, shownOwnerMessage } from './activity-s
 import { MESSAGE_SOURCE_KEYS } from './activity-inbox-message-source'
 
 const getAppStoreState = (): AppState => useAppStore.getState()
+// A message's bot comes from its workspace's folder lineage, so moving a workspace changes what is hidden.
+const MESSAGE_VISIBILITY_KEYS = [
+  ...MESSAGE_SOURCE_KEYS,
+  'worktreeLineageById',
+  'crossStoreLineageByStoreKey',
+  'ownLineageInstallationId',
+  'pendingSidebarParents',
+  'workspaceLineageByChildKey'
+] as const
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
 function createAgentAttentionSelector() {
@@ -242,7 +251,7 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   )
   const messageCatalog = useAppStoreFieldsWhen(
     hiddenSources.length > 0,
-    MESSAGE_SOURCE_KEYS,
+    MESSAGE_VISIBILITY_KEYS,
     pickFields,
     null
   )

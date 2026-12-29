@@ -17,6 +17,7 @@ import {
   resolveRootlessTerminalLayoutLeafId
 } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { activityThreadRowCopy } from '../threads/activity-thread-presentation'
+import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
   activityChatSessionId,
@@ -25,6 +26,9 @@ import {
   type ActivitySourceKeys
 } from './activity-source-keys'
 import type { ActivitySourceRow } from './activity-source-tree'
+
+const threadStartedAt = (thread: AgentPaneThread): number =>
+  thread.events.reduce((first, event) => Math.min(first, event.timestamp), thread.latestTimestamp)
 
 export function namedActivityRow(
   keys: ActivitySourceKeys,
@@ -36,10 +40,7 @@ export function namedActivityRow(
       return {
         ...keys,
         name: activityThreadRowCopy(entry.thread, t).taskTitle,
-        at: entry.thread.events.reduce(
-          (first, event) => Math.min(first, event.timestamp),
-          entry.thread.latestTimestamp
-        )
+        at: threadStartedAt(entry.thread)
       }
     case 'item':
       return {
@@ -57,7 +58,8 @@ export function namedActivityRow(
           : isTuiAgent(entry.message.agent)
             ? TUI_AGENT_DISPLAY_NAMES[entry.message.agent]
             : undefined,
-        at: entry.at
+        // The session's start, as under All; a message without its thread has only its own time.
+        at: entry.thread ? threadStartedAt(entry.thread) : entry.at
       }
   }
 }
