@@ -174,8 +174,10 @@ export function useTerminalPaneCloseActions({
       const ptyId = transport?.getPtyId() ?? pending?.ptyId
       const manager = managerRef.current
       const leafId = manager?.getLeafId(paneId)
-      const isWorker = () => leafId && workerCloseDecision(useAppStore.getState(), tabId, leafId)
-      const askWorker = (): void => {
+      const askWorker = (): boolean => {
+        if (!leafId || !workerCloseDecision(useAppStore.getState(), tabId, leafId)) {
+          return false
+        }
         confirmedCloseRef.current = () => {
           if (
             manager &&
@@ -189,9 +191,9 @@ export function useTerminalPaneCloseActions({
           }
         }
         setPendingCloseConfirmation({ paneId, copyKind: 'worker' })
+        return true
       }
-      if (isWorker()) {
-        askWorker()
+      if (askWorker()) {
         return
       }
       if (!ptyId) {
@@ -200,11 +202,7 @@ export function useTerminalPaneCloseActions({
       }
       const settings = useAppStore.getState().settings
       const close = (): void => {
-        if (!pending || pending.isCurrent()) {
-          if (isWorker()) {
-            askWorker()
-            return
-          }
+        if ((!pending || pending.isCurrent()) && !askWorker()) {
           executeClosePane(paneId, 'user')
         }
       }

@@ -5,7 +5,7 @@ import type { AgentSessionRefusalReference } from '../../../../../../shared/agen
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
-import { isTerminalLeafId, makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { toHostSessionPaneKey } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 
 type WorkerCloseState = Pick<

@@ -144,7 +144,11 @@ export function useTerminalBulkCloseActions(
   )
   const handleCloseOthers = useCallback(
     (tabId: string) => {
-      confirmBulkClose('others', (keep) => selectScopeTabIds('others', tabId, keep), closeTabBarTabs)
+      confirmBulkClose(
+        'others',
+        (keep) => selectScopeTabIds('others', tabId, keep),
+        closeTabBarTabs
+      )
     },
     [closeTabBarTabs, confirmBulkClose, selectScopeTabIds]
   )
