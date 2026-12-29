@@ -67,7 +67,12 @@ function MobileOnboardingFlow({
   )
 
   const continueToApp = useCallback(() => {
-    router.replace(hostId ? `/h/${hostId}` : '/')
+    // Home may be waiting underneath; going back to it keeps its page, where a replace would load a second one.
+    if (hostId) {
+      router.replace(`/h/${hostId}`)
+    } else {
+      router.dismissTo('/')
+    }
   }, [hostId, router])
 
   const advanceOrContinue = useCallback(() => {

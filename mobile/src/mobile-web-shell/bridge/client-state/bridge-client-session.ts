@@ -6,6 +6,7 @@ import type {
   BridgeInitHost,
   BridgeUiLocale
 } from '../protocol/bridge-envelope'
+import type { BridgeAppFacts } from '../app-page/bridge-app-page'
 import type { BridgeInitRoute } from '../protocol/bridge-init-route'
 import {
   ZERO_SAFE_AREA_INSETS,
@@ -37,6 +38,8 @@ export type BridgeShellSession = {
   uiLocale: BridgeUiLocale | null
   /** Null for a shell too old to name it; the page's own `loadHosts()` then answers with nothing. */
   host: BridgeInitHost | null
+  /** Null for a page that belongs to one computer. */
+  app: BridgeAppFacts | null
   storage: Readonly<Record<string, string>>
   // Oversize keys are withheld from storage and reject writes locally; older shells omit this additive field.
   storageOversize: readonly string[]
@@ -66,6 +69,7 @@ export function readShellSession(
     colorScheme: message.colorScheme ?? 'dark',
     uiLocale: message.uiLocale ?? null,
     host: message.host ?? null,
+    app: message.app ?? null,
     storage: message.storage ?? {},
     storageOversize: message.storageOversize ?? [],
     ownsHostArea: message.ownsHostArea === true,

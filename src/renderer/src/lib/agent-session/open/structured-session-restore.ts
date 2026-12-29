@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { AgentSessionRevealReply } from '../../../../../shared/rpc-contract/structured-agent-session/agent-session-rpc-results'
 import {
   structuredSessionOpenFailure,
@@ -69,7 +70,7 @@ export function callStructuredSessionParty(
   messageIds: readonly string[],
   options?: { beforeSend?: () => void; admissionSignal?: AbortSignal }
 ): Promise<OrchestrationPartyLocationResult> {
-  return callRuntimeRpc<OrchestrationPartyLocationResult>(
+  return callRuntimeRpc<RpcResultByMethod[typeof method]>(
     owner,
     method,
     { address, ...(messageIds.length ? { messageIds } : {}) },

@@ -16,6 +16,7 @@ export function isLinearIssueSearchActive(immediateQuery: string, appliedQuery: 
 export function buildLinearIssueListReadArgs(options: {
   filter?: 'assigned' | 'created' | 'all' | 'completed'
   limit: number
+  teamIds?: string[]
   attributeFilter: LinearIssueAttributeFilter
   searchActive: boolean
   allowAttributeFilter?: boolean
@@ -30,6 +31,7 @@ export function buildLinearIssueListReadArgs(options: {
     kind: 'list',
     filter: options.filter ?? 'all',
     limit: options.limit,
+    teamIds: options.teamIds,
     attributeFilter
   }
 }
@@ -39,6 +41,7 @@ export function buildLinearIssueListRequestSignature(options: {
   workspaceId: string | null | undefined
   filter?: 'assigned' | 'created' | 'all' | 'completed'
   limit: number
+  teamIds?: string[]
   attributeFilter: LinearIssueAttributeFilter
   searchQuery?: string
 }): string {
@@ -50,7 +53,7 @@ export function buildLinearIssueListRequestSignature(options: {
     return `${sourceScope}::${workspace}::search::${options.searchQuery.trim()}`
   }
   const signature = linearIssueAttributeFilterSignature(options.attributeFilter)
-  return `${sourceScope}::${workspace}::list::${options.filter ?? 'all'}::${options.limit}::${signature}`
+  return `${sourceScope}::${workspace}::list::${options.filter ?? 'all'}::${options.limit}::${options.teamIds?.join() ?? ''}::${signature}`
 }
 
 export type LinearIssueListFilterRead = { workspaceId: string | null; signature: string }

@@ -14,7 +14,7 @@ export class AgentSessionTabTable {
   /** Live chats with no tab (started in the background, or kept running past their tab's close);
    *  unlike a chat whose tab a person closed, they are still open. */
   private readonly background = new Set<string>()
-  /** TEMPORARY, with `backfillBackgroundSessions`: set once chats from before the list are added. */
+  /** COMPAT(background-chat-backfill): set once chats from before the list are added. */
   backgroundBackfilled = false
 
   constructor(

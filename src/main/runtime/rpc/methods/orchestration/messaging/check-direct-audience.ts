@@ -40,7 +40,7 @@ export function readAudienceFilteredDirectMessages(args: {
   const cacheKey = `${args.sessionId}:${args.runId ?? ''}:${args.excludeRunIds?.join(',') ?? ''}`
   const cache = getRunMailboxAudienceCache(args.db, `direct:${args.handle}`, cacheKey)
   const provenanceCache: StructuredMailProvenanceCache = new Map()
-  const senderSnapshot = args.runtime.orchestrationSenderNames.snapshotReader()
+  const senderSnapshot = args.runtime.parts.mail.orchestrationSenderNames.snapshotReader()
 
   const extraClauses: string[] = []
   const extraParams: (string | number)[] = []
