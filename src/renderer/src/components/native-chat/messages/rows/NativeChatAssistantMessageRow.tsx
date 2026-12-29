@@ -1,5 +1,7 @@
 import { NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION } from '#shared/native-chat/transcript/images/native-chat-generated-image'
 import { useContext } from 'react'
+import { NativeChatReplyAgents } from './native-chat-reply-agents'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { cn } from '@/lib/class-names'
 import { quietBotAnswer } from '../../../../../../shared/bot-quiet-result'
@@ -92,6 +94,9 @@ export function NativeChatAssistantMessageRow({
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.
   const inSheet = useContext(NativeChatInSubagentSheet)
+  const replyAgents = useContext(NativeChatReplyAgents)
+  const author =
+    message.state !== 'running' && !quiet.quiet ? replyAgents?.get(message.id) : undefined
   const showControls =
     !isSystem &&
     !isNarration &&
@@ -153,6 +158,7 @@ export function NativeChatAssistantMessageRow({
           markdown={quiet.quiet ? nativeChatNothingToReportLabel(t) : words}
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
+          replyAgent={author ? structuredAgentLabel(author) : undefined}
           onScrollToTop={() => {
             if (rowRef.current) {
               props.onScrollMessageToTop(rowRef.current)
@@ -161,6 +167,7 @@ export function NativeChatAssistantMessageRow({
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
           className={cn(
             'mt-3.5 w-fit select-none',
+            author && 'max-w-full',
             !latestResponse &&
               fork?.pendingItemId !== message.id &&
               'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'

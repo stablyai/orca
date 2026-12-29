@@ -67,6 +67,8 @@ import { useNativeChatTranscriptTail } from './conversation/slots/native-chat-tr
 import { useRereadWorkersOnNewRows } from './native-chat-workers-context'
 import { NativeChatLiveStepScope } from './conversation/turns/NativeChatLiveClock'
 import { NativeChatBotHomeScope } from './NativeChatBotHomeScope'
+import { useShallow } from '@/store/shallow'
+import { NativeChatReplyAgents, replyAgentsById } from './messages/rows/native-chat-reply-agents'
 
 const NO_SLOTS: readonly NativeChatTranscriptSlot[] = []
 
@@ -140,6 +142,8 @@ export function NativeChatMessageList({
     hasMore && (session.readPhase === 'ready' || catchUp === 'failed') && scope.pagesHistory
   // Ids never change with a reply's text, so the set holds while one streams.
   const saved = turnRows.structureMessages ?? messages
+  const collectReplyAgents = useShallow(replyAgentsById)
+  const replyAgents = useMemo(() => collectReplyAgents(saved), [collectReplyAgents, saved])
   const loadedMessageIds = useMemo(() => new Set(saved.map(({ id }) => id)), [saved])
   const taskListPredecessors = useNativeChatTaskListPredecessors(messages)
   const { liveTurnKey } = turnRows
@@ -461,7 +465,9 @@ export function NativeChatMessageList({
   )
   return (
     <NativeChatLoadedMessagesContext value={saved}>
-      <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
+      <NativeChatReplyAgents value={subagentId === null ? replyAgents : null}>
+        <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
+      </NativeChatReplyAgents>
     </NativeChatLoadedMessagesContext>
   )
 }
