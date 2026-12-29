@@ -147,7 +147,7 @@ export class PiTitlebarExtensionService {
     options?: { includeStatusExtension?: boolean; report?: ReportError }
   ): PiManagedExtensionEnv {
     const includeStatusExtension = options?.includeStatusExtension !== false
-    if (kind === 'prime-agent' && !includeStatusExtension) {
+    if (!includeStatusExtension) {
       return { sourceAgentDir }
     }
     const extensionsDir = join(sourceAgentDir, 'extensions')
@@ -169,12 +169,6 @@ export class PiTitlebarExtensionService {
         withOrcaManagedExtensionMarker(getPiPrefillExtensionSource(kind)),
         options?.report
       )
-    }
-    if (!includeStatusExtension) {
-      return {
-        extensionDir: extensionsDir,
-        sourceAgentDir
-      }
     }
     const statusExtensionPath = join(extensionsDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
     const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))

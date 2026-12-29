@@ -120,11 +120,24 @@ export class OpenCodeHookService {
     })
   }
 
+  installManagedPlugin(source: string | undefined, config: string) {
+    if (source && source !== this.getSharedConfigDir()) {
+      if (!existsSync(source)) {
+        return undefined
+      }
+      const dir = this.prepareOverlay(source, true)
+      this.writePlugin(dir, 'overlay', true)
+      return dir
+    }
+    this.writePlugin(config, 'canonical', true)
+    return config
+  }
+
   buildPtyEnv(
     ptyId: string,
     existingConfigDir?: string | undefined,
     defaultConfigDir?: string,
-    mode: 'waiting' | 'managed' | 'legacy' = 'legacy'
+    mode: 'waiting' | 'managed' | 'legacy' | 'account' = 'legacy'
   ): Record<string, string> {
     if (typeof ptyId !== 'string' || !ptyId || ptyId.length > 1024) {
       return existingConfigDir ? { OPENCODE_CONFIG_DIR: existingConfigDir } : {}
@@ -138,8 +151,12 @@ export class OpenCodeHookService {
       if (mode === 'waiting') {
         this.remember(ptyId, source, dir)
       } else {
-        this.writePlugin(dir, source ? 'overlay' : 'canonical', mode === 'managed')
+        this.writePlugin(dir, source ? 'overlay' : 'canonical', mode !== 'legacy')
       }
+    }
+    const accountOnly = mode === 'account' && !existingConfigDir
+    if (accountOnly) {
+      existingConfigDir = defaultConfigDir ?? resolveOpenCodeConfigDirectory()
     }
     if (!existingConfigDir || existingConfigDir === this.getSharedConfigDir()) {
       try {
@@ -147,28 +164,32 @@ export class OpenCodeHookService {
       } catch {}
       return {}
     }
-    const present = existsSync(existingConfigDir)
-    if (!present && !this.config.tuiOnlyDirectory) {
+    const present = !accountOnly && existsSync(existingConfigDir)
+    if (!present && !this.config.tuiOnlyDirectory && mode !== 'account') {
       return { OPENCODE_CONFIG_DIR: existingConfigDir }
     }
-    const overlayDir = this.getSourceOverlayDir(existingConfigDir)
     try {
-      // Owned directories must stay real; a replaced parent redirects both cleanup and writes.
-      for (const directory of [this.getOverlayRoot(), overlayDir, join(overlayDir, 'plugins')]) {
-        mkdirSync(directory, { recursive: true })
-        if (!isSafeDescendCandidate(lstatSync(directory))) {
-          return { OPENCODE_CONFIG_DIR: existingConfigDir }
-        }
-      }
-      if (present) {
-        this.mirrorUserConfig(existingConfigDir, overlayDir)
-      }
-      prepare(overlayDir, existingConfigDir)
-      this.configDirGc.reference(overlayDir)
-      return { OPENCODE_CONFIG_DIR: overlayDir }
+      const dir = this.prepareOverlay(existingConfigDir, present)
+      prepare(dir, existingConfigDir)
+      return { OPENCODE_CONFIG_DIR: dir }
     } catch {
       return { OPENCODE_CONFIG_DIR: existingConfigDir }
     }
+  }
+
+  private prepareOverlay(source: string, mirror: boolean) {
+    const overlayDir = this.getSourceOverlayDir(source)
+    for (const directory of [this.getOverlayRoot(), overlayDir, join(overlayDir, 'plugins')]) {
+      mkdirSync(directory, { recursive: true })
+      if (!isSafeDescendCandidate(lstatSync(directory))) {
+        throw new Error('Invalid OpenCode overlay directory')
+      }
+    }
+    if (mirror) {
+      this.mirrorUserConfig(source, overlayDir)
+    }
+    this.configDirGc.reference(overlayDir)
+    return overlayDir
   }
 
   private hasPlugin(dir: string) {
@@ -321,7 +342,10 @@ export class OpenCodeHookService {
       getSource: () => this.config.pluginSource(),
       installsTuiPlugin: this.config.installsTuiPlugin === true,
       tuiOnlyDirectory: this.config.tuiOnlyDirectory,
-      managed: managed ? { read: this.readPlugin, marker: OPENCODE_MARKER } : undefined
+      managed:
+        managed || (ownership === 'canonical' && this.config.installsTuiPlugin)
+          ? { read: this.readPlugin, marker: OPENCODE_MARKER }
+          : undefined
     })
   }
 }

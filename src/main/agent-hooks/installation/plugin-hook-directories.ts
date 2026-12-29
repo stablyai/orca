@@ -8,7 +8,7 @@ import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plu
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
 
-export type PluginHookAgent = 'opencode' | 'pi' | 'omp' | 'prime-agent'
+export type PluginHookAgent = 'opencode' | 'opencode2' | 'pi' | 'omp' | 'prime-agent'
 
 export type PluginHookLocations = {
   homeDir?: string

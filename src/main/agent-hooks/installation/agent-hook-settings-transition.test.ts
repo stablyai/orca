@@ -1,3 +1,4 @@
+import { startAgentHookBirthProof, advanceAgentHookAdmission } from './agent-hook-birth-proof'
 import type * as NodeOs from 'node:os'
 import { mkdtempDisposableSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -108,5 +109,21 @@ it('Try again never turns hooks back on after the user turned them off', async (
   } finally {
     install.mockRestore()
   }
+  expect(kimiHookService.getStatus().state).toBe('not_installed')
+})
+
+it('holds setup when hooks are found and removes them after choosing Chat', async () => {
+  const store = createStore()
+  store.updateSettings({ agentDefaultSurface: 'chat' })
+  expect(kimiHookService.install().state).toBe('installed')
+  await startAgentHookBirthProof(store, {
+    rootTrace: 'absent',
+    readFootprint: async () => 'present'
+  })
+  expect(store.getSettings().agentHookAdmission).toMatchObject({ phase: 'waiting' })
+  expect(kimiHookService.getStatus().state).toBe('installed')
+  store.parts.preferences.updateOnboarding({ closedAt: Date.now() })
+  await advanceAgentHookAdmission(store)
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
   expect(kimiHookService.getStatus().state).toBe('not_installed')
 })

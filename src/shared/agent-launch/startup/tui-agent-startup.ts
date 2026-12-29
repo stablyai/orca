@@ -241,6 +241,7 @@ export type AgentDraftLaunchPlan = {
 export function buildAgentDraftLaunchPlan(requested: {
   agent: TuiAgent
   draft: string
+  piDraftExtension?: boolean
   cmdOverrides: Partial<Record<TuiAgent, string>>
   platform: NodeJS.Platform
   shell?: AgentStartupShell
@@ -267,7 +268,8 @@ export function buildAgentDraftLaunchPlan(requested: {
     agentArgs: args.agentArgs,
     sessionOptions: args.sessionOptions,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
-    isRemote: args.isRemote
+    isRemote: args.isRemote,
+    piDraftExtension: args.piDraftExtension
   })
   if (!baseCommand.ok) {
     return null

@@ -1,3 +1,4 @@
+import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { Store } from '../../persistence/loading-store/store'
 import { AGENT_HOOK_TARGETS } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { readAgentHookAdmissionPhase } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -30,14 +31,27 @@ export function reconcileStartupManagedAgentHooks(host: {
   shouldHydrateShellPath: boolean
 }): Promise<void> {
   return import('./managed-agent-hook-controls')
-    .then(async ({ installManagedAgentHooks: installHooks, refreshManagedAgentHookScripts }) => {
+    .then(async (hooks) => {
       if (host.isQuitting()) {
         return
       }
       const settings = host.getSettings()
       const phase = readAgentHookAdmissionPhase(settings)
+      if (phase === 'waiting') {
+        return
+      }
+      const off = pluginAgents.filter(
+        (agent) => !isAgentStatusHooksEnabledForAgent(settings, agent)
+      )
+      if (off.length && !host.birthProof) {
+        await hooks.removeManagedAgentHooks({
+          agents: off,
+          launchSettings: settings,
+          keepSharedEntries: isWslHostOrcadProcessAsync
+        })
+      }
       if (!phase && !isAgentStatusHooksEnabled(settings)) {
-        await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
+        await hooks.refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
         return
       }
       // Desktop Codex has its own startup pass, including the selected account.
@@ -49,9 +63,8 @@ export function reconcileStartupManagedAgentHooks(host: {
       if (agents?.length === 0) {
         return
       }
-      await installHooks(settings, {
+      await hooks.installManagedAgentHooks(settings, {
         agents,
-        birthProof: host.birthProof,
         probeHelper: true,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
@@ -145,7 +158,9 @@ export function startDesktopAgentHooks(host: {
       if (
         host.isQuitting() ||
         admission?.version !== 3 ||
-        (admission.phase !== 'awaiting_launch' && !admission.autoOff)
+        (admission.phase !== 'awaiting_launch' &&
+          !admission.autoOff &&
+          !settings.agentStatusHooksEnabled)
       ) {
         return
       }

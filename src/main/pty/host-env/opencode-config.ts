@@ -79,7 +79,20 @@ export function applyOpenCodeStatusPluginEnv(
       (candidate) => options.agentsOnPath?.has(candidate) === true
     )
   const selected = select(false)
-  const agent = selected ?? (options.awaitingHookDecision ? select(true) : null)
+  const account =
+    !selected &&
+    !options.isWsl &&
+    env.ORCA_DATA_ACCOUNT_PROVIDER === 'opencode' &&
+    env.ORCA_DATA_ACCOUNT_DATA_HOME &&
+    env.XDG_DATA_HOME === env.ORCA_DATA_ACCOUNT_DATA_HOME
+      ? selectOpenCodeHookAgent(
+          options.launchAgent,
+          command,
+          () => true,
+          () => false
+        )
+      : null
+  const agent = selected ?? account ?? (options.awaitingHookDecision ? select(true) : null)
   restoreOrStripOverlayEnv(
     env,
     {
@@ -111,7 +124,13 @@ export function applyOpenCodeStatusPluginEnv(
       return null
     }
     const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
-    const mode = !selected ? 'waiting' : options.allowLocalHook ? 'managed' : 'legacy'
+    const mode = account
+      ? 'account'
+      : !selected
+        ? 'waiting'
+        : options.allowLocalHook
+          ? 'managed'
+          : 'legacy'
     Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir, mode))
   }
   if (env.OPENCODE_CONFIG_DIR) {
@@ -123,7 +142,7 @@ export function applyOpenCodeStatusPluginEnv(
       delete env.ORCA_OPENCODE_SOURCE_CONFIG_DIR
     }
   }
-  return agent
+  return account ? null : agent
 }
 
 // A live daemon pane is adopted without rebuilding its environment.

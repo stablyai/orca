@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url'
 import {
   chmodSync,
   existsSync,
@@ -158,6 +159,64 @@ describe('managed hook selection', () => {
     }
     testHome = ''
     mockedHome.current = ''
+  })
+  it('removes only marked plugin files and restores them without opening a terminal', async () => {
+    const agents = ['pi', 'omp', 'prime-agent', 'opencode', 'opencode2'] as const
+    const settings = { ...allSelected, agentCmdOverrides: overrides }
+    for (const agent of agents) {
+      overrides[agent] = createFakeBin(join(testHome, 'bin'), agent)
+    }
+    const paths: string[] = []
+    for (const name of ['.pi', '.omp', '.prime']) {
+      const dir = join(testHome, name, 'agent', 'extensions')
+      mkdirSync(dir, { recursive: true })
+      paths.push(join(dir, 'orca-agent-status.ts'))
+      if (name !== '.prime') {
+        paths.push(join(dir, 'orca-prefill.ts'))
+      }
+    }
+    const mine = join(testHome, '.pi', 'agent', 'extensions', 'orca-titlebar-spinner.ts')
+    writeFileSync(mine, 'my own extension')
+    const config = join(testHome, '.config', 'opencode')
+    for (const name of ['opencode', 'opencode2']) {
+      const dir = join(config, 'plugins', `orca-${name}-status-tui`)
+      mkdirSync(dir, { recursive: true })
+      paths.push(join(dir, 'tui.js'), join(config, 'plugins', `orca-${name}-status.js`))
+    }
+    for (const path of paths) {
+      writeFileSync(
+        path,
+        path.endsWith('.ts') ? '// @orca-managed-pi-extension' : '// ORCA_AGENT_HOOK_PORT'
+      )
+    }
+    const tui = join(config, 'tui.json')
+    writeFileSync(
+      tui,
+      JSON.stringify({
+        plugin: [
+          'mine',
+          ...paths.filter((path) => path.endsWith('tui.js')).map((path) => pathToFileURL(path).href)
+        ]
+      })
+    )
+    await applyAgentStatusHooksEnabled(false, settings, { agents })
+    expect(paths.filter(existsSync)).toEqual([])
+    expect(JSON.parse(readFileSync(tui, 'utf8')).plugin).toEqual(['mine'])
+    await applyAgentStatusHooksEnabled(true, settings, { agents })
+    expect(paths.filter(existsSync)).toEqual(paths)
+    expect(readFileSync(mine, 'utf8')).toBe('my own extension')
+  })
+
+  it('keeps OpenCode 2 when removing only OpenCode', async () => {
+    const plugins = join(testHome, '.config', 'opencode', 'plugins')
+    mkdirSync(plugins, { recursive: true })
+    const first = join(plugins, 'orca-opencode-status.js')
+    const second = join(plugins, 'orca-opencode2-status.js')
+    for (const file of [first, second]) {
+      writeFileSync(file, '// ORCA_AGENT_HOOK_PORT')
+    }
+    await applyAgentStatusHooksEnabled(false, allSelected, { agents: ['opencode'] })
+    expect([first, second].filter(existsSync)).toEqual([second])
   })
   const admitted: AgentHookConsentGlobalSettings = {
     agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['kimi', 'openclaude'] }

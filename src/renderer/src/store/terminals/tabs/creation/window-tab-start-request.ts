@@ -38,7 +38,7 @@ export function startupDraftPaste(
   return agent &&
     (startup?.launchConfig || startup?.freshAgentLaunch) &&
     startup.draftPrompt?.trim() &&
-    !agentDeliversDraftViaNativePrefill(agent, false)
+    !agentDeliversDraftViaNativePrefill(agent, false, startup.env)
     ? { agent, content: startup.draftPrompt }
     : null
 }

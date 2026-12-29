@@ -126,7 +126,7 @@ export function skippedStatus(
   }
 }
 
-export const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp'] as const
+export const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp', 'prime-agent'] as const
 type Agent = (typeof pluginAgents)[number]
 type Write = (report: (error: unknown) => void) => void | 'missing'
 type PluginFile = { path: string; write: Write }

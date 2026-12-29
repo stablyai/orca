@@ -7,6 +7,7 @@ import type {
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
+  agentCliPresenceTarget,
   getManagedAgentHookTarget,
   isManagedAgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
@@ -18,6 +19,7 @@ import {
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { removePluginHookFiles } from './opencode-pi-plugin-hook-files'
 import { probeClaudeHookInstall } from '../../claude/hooks/windows-hook-files'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
@@ -51,7 +53,7 @@ type InstallOptions = {
   userInitiated?: boolean
   shouldHydrateShellPath?: boolean
   onInstallError?: (agent: AgentHookTarget, error: unknown) => void
-  birthProof?: boolean
+  waitingPanesOnly?: boolean
   shouldContinue?: (agent: AgentHookWriteTarget) => boolean
   agents?: readonly AgentHookWriteTarget[]
   skipCliCheck?: boolean
@@ -65,6 +67,7 @@ type ApplyOptions = InstallOptions & {
 }
 
 type RemoveOptions = Pick<InstallOptions, 'agents'> & {
+  homeDir?: string
   /** Removes the copies installs made where these launch settings run an agent, too. */
   launchSettings?: NonNullable<ManagedHookSettings>
 }
@@ -151,24 +154,22 @@ async function installHooks(
   const targets = installers.flatMap(([agent]) =>
     disabled.has(agent) ? [] : (getManagedAgentHookTarget(agent) ?? [])
   )
-  const plugins =
-    admitted || options.birthProof
-      ? pluginAgents.filter(
-          (agent) =>
-            (!options.agents || options.agents.includes(agent)) &&
-            isAgentStatusHooksEnabledForAgent(settings, agent)
-        )
-      : []
+  const plugins = pluginAgents.filter(
+    (agent) =>
+      (!options.agents || options.agents.includes(agent)) &&
+      isAgentStatusHooksEnabledForAgent(settings, agent)
+  )
+  const homes = options.waitingPanesOnly ? [] : plugins
+  const candidates = [...targets, ...homes.map(agentCliPresenceTarget)]
   let presenceByAgent
   try {
-    presenceByAgent =
-      admitted && !targets.length
-        ? {}
-        : await detectLocalManagedAgentCliPresence(targets, settings, {
-            shouldHydrateShellPath: options.shouldHydrateShellPath
-          })
+    presenceByAgent = !candidates.length
+      ? {}
+      : await detectLocalManagedAgentCliPresence<AgentHookWriteTarget>(candidates, settings, {
+          shouldHydrateShellPath: options.shouldHydrateShellPath
+        })
   } catch (error) {
-    if (targets.some((t) => options.shouldContinue?.(t.agent) !== false)) {
+    if (candidates.some((t) => options.shouldContinue?.(t.agent) !== false)) {
       reportAgentHookFailure('setup', 'none', error)
     }
     const detail = errorMessage(error)
@@ -183,6 +184,30 @@ async function installHooks(
 
   const { shouldContinue } = options
   const results = installPluginAgents(plugins, shouldContinue)
+  const found = homes.filter((agent) => presenceByAgent[agent]?.state === 'found')
+  if (found.length) {
+    const { installPluginAgentHome } = await import('./plugin-agent-home-install.js')
+    for (const agent of found) {
+      if (shouldContinue?.(agent) === false) {
+        continue
+      }
+      try {
+        const path = installPluginAgentHome(agent, settings)
+        if (path) {
+          results.push({
+            agent,
+            state: 'installed',
+            configPath: path,
+            managedHooksPresent: true,
+            detail: null
+          })
+        }
+      } catch (error) {
+        reportAgentHookFailure('setup', agent, error)
+        results.push(errorStatus(agent, error))
+      }
+    }
+  }
   for (const entry of installers) {
     const [agent] = entry
     if (disabled.has(agent)) {
@@ -244,6 +269,19 @@ async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStat
       results.push(observeRemoveStatus(agent, await remove({ launchSettings }), false))
     } catch (error) {
       results.push(observeRemoveStatus(agent, errorStatus(agent, error), false))
+    }
+  }
+  if (!allowed || pluginAgents.some((agent) => allowed.has(agent))) {
+    for (const { agent, paths, error, errorCode } of await removePluginHookFiles(options)) {
+      const status: AgentHookInstallStatus = {
+        agent,
+        configPath: paths[0] ?? '',
+        state: error ? 'error' : 'not_installed',
+        managedHooksPresent: !!error,
+        detail: error,
+        errorCode
+      }
+      results.push(observeRemoveStatus(agent, status, false))
     }
   }
   return results
@@ -308,7 +346,10 @@ async function applyHooks(
       : await removeHooks({ agents: options.agents, launchSettings })
   }
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
-    .filter(isManagedAgentHookTarget)
+    .filter(
+      (agent): agent is AgentHookWriteTarget =>
+        isManagedAgentHookTarget(agent) || pluginAgents.some((plugin) => plugin === agent)
+    )
     .filter((agent) => !options.agents || options.agents.includes(agent))
   const installed = options.cleanupOnly || waiting ? [] : await installHooks(settings, options)
   const disabledToRemove = options.shouldContinue

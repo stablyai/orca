@@ -40,12 +40,16 @@ export type { PluginHookAgent }
 
 export type PluginHookFiles = { agent: PluginHookAgent; paths: string[] }
 
-export type PluginHookRemoval = PluginHookFiles & { error: string | null }
+export type PluginHookRemoval = PluginHookFiles & { error: string | null; errorCode?: string }
 
 // Every generated OpenCode plugin reads Orca's hook endpoint variables.
 export const OPENCODE_MARKER = 'ORCA_AGENT_HOOK_'
 const PI_MARKER = '@orca-managed-pi-extension'
-export const OPENCODE_PLUGIN_FILES = [ORCA_OPENCODE_PLUGIN_FILE, 'orca-opencode2-status.js']
+const openCodePlugins = {
+  opencode: ORCA_OPENCODE_PLUGIN_FILE,
+  opencode2: 'orca-opencode2-status.js'
+}
+export const OPENCODE_PLUGIN_FILES = Object.values(openCodePlugins)
 export const PI_EXTENSION_FILES = [
   ORCA_PI_EXTENSION_FILE,
   ORCA_PI_PREFILL_EXTENSION_FILE,
@@ -65,18 +69,25 @@ async function withMarker(paths: string[], marker: string): Promise<string[]> {
   return paths.filter((_, index) => marked[index])
 }
 
-function openCodeCandidates(configDir: string): string[] {
+function openCodeCandidates(configDir: string, file: string): string[] {
   const pluginsDir = join(configDir, 'plugins')
-  return OPENCODE_PLUGIN_FILES.flatMap((file) => [
+  return [
     ...Object.values(openCodeServerPluginPaths(pluginsDir, file)),
     join(pluginsDir, openCodeTuiPluginDirName(file), 'tui.js')
-  ])
+  ]
 }
 
 /** Only files carrying Orca's marker; a user's file with the same name is never listed. */
 export async function findPluginHookFiles(
   locations: PluginHookLocations = {}
 ): Promise<PluginHookFiles[]> {
+  const entries = await scanPluginHookFiles(locations)
+  return entries.filter((entry) => entry.paths.length).map(({ agent, paths }) => ({ agent, paths }))
+}
+
+async function scanPluginHookFiles(
+  locations: PluginHookLocations
+): Promise<(PluginHookFiles & { tuiEntries?: string[] })[]> {
   const home = locations.homeDir ?? homedir()
   const env = locations.env ?? process.env
   const { openCodeConfigDirs, piAgentDirs } = await resolvePluginHookDirectories(
@@ -84,13 +95,17 @@ export async function findPluginHookFiles(
     env,
     locations
   )
-  const entries = await Promise.all([
-    withMarker(openCodeConfigDirs.flatMap(openCodeCandidates), OPENCODE_MARKER).then(
-      (paths): PluginHookFiles => ({
-        agent: 'opencode',
-        paths
-      })
-    ),
+  return Promise.all([
+    ...(['opencode', 'opencode2'] as const).map(async (agent) => {
+      const candidates = openCodeConfigDirs.flatMap((dir) =>
+        openCodeCandidates(dir, openCodePlugins[agent])
+      )
+      const paths = await withMarker(candidates, OPENCODE_MARKER)
+      const tuiEntries = candidates.filter(
+        (path) => basename(path) === 'tui.js' && !paths.includes(path)
+      )
+      return { agent, paths, tuiEntries }
+    }),
     ...piAgentDirs.map(async ({ agent, extensionDirs }): Promise<PluginHookFiles> => ({
       agent,
       paths: await withMarker(
@@ -99,7 +114,6 @@ export async function findPluginHookFiles(
       )
     }))
   ])
-  return entries.filter((entry) => entry.paths.length > 0)
 }
 
 async function readTextOrNull(path: string): Promise<string | null> {
@@ -213,19 +227,34 @@ export async function removePluginHookFiles(
   options: PluginHookLocations & { agents?: readonly string[] } = {}
 ): Promise<PluginHookRemoval[]> {
   const allowed = options.agents ? new Set(options.agents) : null
-  const found = (await findPluginHookFiles(options)).filter(
-    (entry) => allowed === null || allowed.has(entry.agent)
-  )
-  return Promise.all(
-    found.map(async (entry) => {
-      try {
-        for (const path of entry.paths) {
-          await removeFile(path)
-        }
-        return { ...entry, error: null }
-      } catch (error) {
-        return { ...entry, error: errorMessage(error) }
+  const results: PluginHookRemoval[] = []
+  // Both OpenCode versions edit the same tui.json.
+  for (const { tuiEntries, ...entry } of await scanPluginHookFiles(options)) {
+    if (allowed && !allowed.has(entry.agent)) {
+      continue
+    }
+    try {
+      for (const path of tuiEntries ?? []) {
+        // Only a missing file leaves a stale registration. Keep unmarked files and symlinks.
+        await lstat(path).catch(async (error) => {
+          if (error.code === 'ENOENT') {
+            await unregisterOpenCodeTuiEntry(path)
+          }
+        })
       }
-    })
-  )
+      for (const path of entry.paths) {
+        await removeFile(path)
+      }
+      if (entry.paths.length) {
+        results.push({ ...entry, error: null })
+      }
+    } catch (error) {
+      results.push({
+        ...entry,
+        error: errorMessage(error),
+        errorCode: error instanceof Error && 'code' in error ? String(error.code) : undefined
+      })
+    }
+  }
+  return results
 }

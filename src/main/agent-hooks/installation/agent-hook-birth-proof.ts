@@ -1,4 +1,5 @@
 import {
+  AGENT_HOOK_WRITE_TARGETS,
   AGENT_HOOK_BIRTH_ADMISSION,
   readAgentHookAdmissionPhase,
   type AgentHookAdmission
@@ -105,6 +106,7 @@ async function commitAdmission(store: BirthProofStore, birth = false, attempt = 
   const patch = { ...waiting }
   const barrier = pendingProof
   let decided = false
+  const clean = agentHookBirthCheckResult(store)?.check === 'new'
   try {
     await store.updateSettingsAndFlush(patch, {
       notifyListeners: true,
@@ -122,7 +124,7 @@ async function commitAdmission(store: BirthProofStore, birth = false, attempt = 
           const cli = current.agentDefaultSurface !== 'chat'
           patch.agentStatusHooksEnabled = cli
           patch.agentHookAdmission = cli
-            ? { version: 3, phase: 'awaiting_launch' }
+            ? { version: 3, phase: clean ? 'awaiting_launch' : 'settled' }
             : { version: 3, phase: 'settled', autoOff: true }
         }
         return birth || decided
@@ -153,6 +155,19 @@ async function commitAdmission(store: BirthProofStore, birth = false, attempt = 
       reportAgentHookFailure('save', 'none', error)
     }
     throw error
+  }
+  if (decided && !clean && !patch.agentStatusHooksEnabled && !isHookStartupQuitting(store)) {
+    const { removeManagedAgentHooks } = await import('./managed-agent-hook-controls')
+    const launchSettings = store.getSettings?.()
+    if (
+      launchSettings?.agentHookAdmission?.version === 3 &&
+      launchSettings.agentHookAdmission.autoOff
+    ) {
+      await removeManagedAgentHooks({
+        agents: AGENT_HOOK_WRITE_TARGETS.filter((agent) => agent !== 'hermes'),
+        launchSettings
+      })
+    }
   }
   if (birth && !decided && setupClosed(store)) {
     await advanceAgentHookAdmission(store)
@@ -250,7 +265,7 @@ export function startAgentHookBirthProof(
         ? { check: 'existing', check_reason: 'orca_trace' }
         : { check: 'unknown', check_reason: 'trace_unknown' }
     )
-    return null
+    return trackAgentHookBirthProof(Promise.resolve().then(() => commitAdmission(store, true)))
   }
   return trackAgentHookBirthProof(
     checkFootprint(options).then(async ({ footprint, timedOut }) => {
@@ -266,9 +281,7 @@ export function startAgentHookBirthProof(
             ? { check: 'existing', check_reason: 'hooks_found' }
             : { check: 'unknown', check_reason: timedOut ? 'timeout' : 'unreadable' }
       )
-      if (footprint === 'absent') {
-        await commitAdmission(store, true)
-      }
+      await commitAdmission(store, true)
     })
   )
 }

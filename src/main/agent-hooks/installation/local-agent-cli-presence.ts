@@ -6,13 +6,12 @@ import {
   hasPathSeparatorToken,
   isSafeExecutableBasename
 } from '../../../shared/agent-launch/installation/managed-agent-command-token'
-import type { ManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
+import {
+  agentCliPresenceTarget,
+  type ManagedAgentHookTarget
+} from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import {
-  getTuiAgentDetectCommands,
-  TUI_AGENT_CONFIG
-} from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
@@ -289,13 +288,5 @@ export function detectLocalTuiAgentCliPresence<K extends TuiAgent>(
   settings: CommandOverrideSettings,
   options: DetectOptions = {}
 ): Promise<LocalCliPresenceByAgent<K>> {
-  return detectLocalManagedAgentCliPresence(
-    agents.map((agent) => ({
-      agent,
-      tuiAgent: agent,
-      executableCandidates: getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
-    })),
-    settings,
-    options
-  )
+  return detectLocalManagedAgentCliPresence(agents.map(agentCliPresenceTarget), settings, options)
 }

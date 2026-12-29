@@ -199,6 +199,29 @@ describe('local plugin selection', () => {
     expect({ ...process.env, ...pane }.AGY_UNIFIED_LOGIN).toBe('0')
   })
 
+  it('keeps Windows Pi files out of an automatically disabled WSL launch', () => {
+    launch(waitingSettings(), { isWsl: true, launchAgent: 'pi', launchCommand: 'pi' })
+    expect(existsSync(join(piDir, 'extensions'))).toBe(false)
+  })
+
+  it('cleans up older plugin files at disabled startup and keeps them gone on launch', async () => {
+    const settings = {
+      ...selected(),
+      agentStatusHooksEnabled: false,
+      agentHookAdmission: undefined
+    }
+    const file = writeFixture(
+      join(piDir, 'extensions', 'orca-prefill.ts'),
+      '// @orca-managed-pi-extension'
+    )
+    await reconcileStartupManagedAgentHooks({
+      getSettings: () => settings,
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+    launch(settings, { launchAgent: 'pi', launchCommand: 'pi' })
+    expect(existsSync(file)).toBe(false)
+  })
   const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp'] as const
   function waitingSettings(): GlobalSettings {
     return {

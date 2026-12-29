@@ -133,6 +133,7 @@ export function addOrcaWslInteropEnv(env: Record<string, string>): void {
     ...(env.SSH_CONNECTION === CODEX_REMOTE_VIEWER_SSH_CONNECTION ? ['SSH_CONNECTION/u'] : []),
     `${PI_CLIPBOARD_OSC52_ENV}/u`,
     `${REMOTE_VIEWER_CLIPBOARD_ENV}/u`,
+    'ORCA_PI_PREFILL_EXTENSION/p',
     'ORCA_OMP_FRESH_CONFIG/p',
     ...worktreeSetupWslenvEntries(env)
   ]

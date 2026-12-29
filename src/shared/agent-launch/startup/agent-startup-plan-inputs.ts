@@ -1,3 +1,4 @@
+import { isAgentStatusHooksEnabledForAgent } from '../../agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -13,6 +14,9 @@ import { resolveLocalWindowsAgentStartupShell } from '../../shell/launch/windows
 export type AgentStartupSettings = Partial<
   Pick<
     GlobalSettings,
+    | 'agentHookAdmission'
+    | 'agentStatusHooksEnabled'
+    | 'disabledTuiAgents'
     | 'agentCmdOverrides'
     | 'agentDefaultArgs'
     | 'agentLaunchChoices'
@@ -26,6 +30,7 @@ export type AgentStartupSettings = Partial<
 /** Exactly the `buildAgentStartupPlan` / `buildAgentDraftLaunchPlan` inputs that settings decide. */
 export type AgentStartupPlanInputs = {
   agent: TuiAgent
+  piDraftExtension?: boolean
   cmdOverrides: Partial<Record<TuiAgent, string>>
   agentArgs: string | null
   agentEnv: Record<string, string>
@@ -80,6 +85,9 @@ export function resolveAgentStartupPlanInputs(args: {
   })
   return {
     agent,
+    ...(agent === 'pi' && !isAgentStatusHooksEnabledForAgent(args.settings, agent)
+      ? { piDraftExtension: true }
+      : {}),
     cmdOverrides: settings.agentCmdOverrides ?? {},
     agentArgs: options.agentArgs ?? null,
     agentEnv: resolveTuiAgentLaunchEnv(agent, settings, platform),

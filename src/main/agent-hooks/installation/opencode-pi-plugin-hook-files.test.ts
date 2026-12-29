@@ -161,3 +161,12 @@ describe('removePluginHookFiles', () => {
     expect(existsSync(escapedFile)).toBe(true)
   })
 })
+
+it('unregisters a deleted OpenCode plugin without touching other registrations', async () => {
+  const { dir, entry, href } = seedTuiPlugin()
+  rmSync(entry)
+  const config = join(dir, 'tui.json')
+  writeFileSync(config, JSON.stringify({ plugin: [href, 'mine'] }))
+  await removeOpenCodePlugin(dir)
+  expect(JSON.parse(readFileSync(config, 'utf8')).plugin).toEqual(['mine'])
+})

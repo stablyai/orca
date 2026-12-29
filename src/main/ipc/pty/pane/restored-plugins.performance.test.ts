@@ -156,6 +156,8 @@ it.each([30, 300])(
         const choose = async () => {
           settings = {
             ...selected,
+            // Only the delayed shell probe sees these CLIs, so the home pass cannot install first.
+            agentCmdOverrides: { opencode: join(dir, 'missing'), omp: join(dir, 'missing') },
             agentHookAdmission: {
               version: 3,
               phase: 'settled',
