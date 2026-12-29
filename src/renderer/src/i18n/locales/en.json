@@ -1,4 +1,28 @@
 {
+  "chatTimer": {
+    "returned": "Delayed message returned to the composer. Review it before sending.",
+    "steer": "Steer",
+    "queue": "Queue",
+    "attachment": "Attachment",
+    "sendNow": "Send now",
+    "edit": "Edit in composer",
+    "cancel": "Cancel delayed send",
+    "sendIn": "Send in…",
+    "custom": "Custom delay",
+    "short": "15 sec",
+    "medium": "5 min",
+    "long": "30 min",
+    "unit": "Time unit",
+    "seconds": "sec",
+    "minutes": "min",
+    "start": "Start timer",
+    "range": "Enter a whole number from 1 second to 24 hours.",
+    "busy": "If the agent is busy",
+    "changed": "The turn changed. Choose Queue or reopen this menu.",
+    "inject": "Guide this turn if it’s still running.",
+    "wait": "Wait behind other queued messages.",
+    "lifetime": "Keep this window open. You can switch tabs."
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

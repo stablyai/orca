@@ -29,7 +29,28 @@ import {
   publishedQueuedBodyBytes
 } from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './writing/journal-writer-command'
-import type { JournalSendAdmissionResult } from './journal-send-admission'
+import type { JournalSendAdmission, JournalSendAdmissionResult } from './journal-send-admission'
+
+// The SQL writer sees which turn won the race with a timer, including after a reconnect.
+function delayedTargetChanged(
+  { delayed, input }: JournalSendAdmission,
+  { record, activeTurnId, work }: ReturnType<typeof journalDomainInputEligibility>
+): boolean {
+  if (!delayed) {
+    return false
+  }
+  if (
+    record?.provider !== delayed.agent ||
+    (input.targetSelection && input.targetSelection.agent !== delayed.agent)
+  ) {
+    return true
+  }
+  return Boolean(
+    delayed.turnId &&
+    (activeTurnId !== undefined || work.working()) &&
+    activeTurnId !== delayed.turnId
+  )
+}
 
 /** Replay, queue eligibility, byte budget and acceptance share this writer position. */
 export function applyJournalSqlSendAdmission(
@@ -131,6 +152,9 @@ export function applyJournalSqlSendAdmission(
         'This chat has moved on. Check the latest messages before continuing.'
       )
     )
+  if (delayedTargetChanged(operation, eligibility)) {
+    return superseded()
+  }
   const launch = operation.expectedContinuationLaunch
   // Provider startup may prove a launch while this send waits for the writer.
   if (
@@ -246,8 +270,11 @@ export function applyJournalSqlSendAdmission(
             ? { optionsAgent: eligibility.record.provider }
             : {}),
           targetSelection: input.targetSelection,
-          deliveryMode: operation.deliveryMode,
-          steerIntoTurnItemId: operation.steerIntoTurnItemId,
+          deliveryMode:
+            operation.delayed && !eligibility.activeTurnId ? 'queue' : operation.deliveryMode,
+          steerIntoTurnItemId: operation.delayed?.turnId
+            ? eligibility.activeTurnItemId
+            : operation.steerIntoTurnItemId,
           steerWithRunningTurnOptions: operation.steerWithRunningTurnOptions,
           followsChatModel: operation.followsChatModel,
           unattended: !operation.fromPerson,

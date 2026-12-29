@@ -12,8 +12,12 @@ import {
 import type { StructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentSessionPayloadFingerprint } from '../lifecycle/operations/structured-agent-session-mutation'
 
+/** Only a live Steer carries a turn ID. All other delayed messages queue when busy. */
+export type DelayedChatTarget = { epoch: string; agent: string; turnId?: string }
+
 /** Control fields affect the operation fingerprint, never the body hash used for provider echoes. */
 export type StructuredAgentSessionSendControl = {
+  delayed?: DelayedChatTarget
   delivery?: 'queue-if-active'
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
@@ -43,6 +47,7 @@ export function agentSessionSendControlFields(
   send: StructuredAgentSessionSendControl
 ): StructuredAgentSessionSendControl {
   return {
+    ...(send.delayed ? { delayed: send.delayed } : {}),
     ...(send.delivery ? { delivery: send.delivery } : {}),
     ...(send.options ? { options: send.options } : {}),
     ...(send.selection !== undefined ? { selection: send.selection } : {}),

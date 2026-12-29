@@ -1,3 +1,4 @@
+import { scheduleChatSend } from './delayed-chat-sends'
 import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -55,6 +56,26 @@ describe('structured agent session message sender', () => {
   afterEach(() => {
     resetStructuredAgentSessionSendsForTests()
     vi.useRealTimers()
+  })
+
+  it('does not deliver twice when Send now races the deadline or send a cancelled draft', async () => {
+    deferredCalls()
+    const input = { sessionId: SESSION, target, delayed: { epoch: 'original', agent: 'codex' } }
+    const first = scheduleChatSend({ ...input, text: 'first' }, 15000)
+    const second = scheduleChatSend({ ...input, text: 'second' }, 15000)
+    expect(first).not.toBeNull()
+    second!.cancel()
+    scheduleChatSend({ ...input, text: 'due' }, 15000)
+    send('now')
+    expect(phases()).toEqual(['now:sending'])
+    first!.sendNow()
+    await vi.advanceTimersByTimeAsync(15000)
+    first!.sendNow()
+    expect(phases()).toEqual(['now:sending', 'first:sending', 'due:sending'])
+    expect(getStructuredAgentSessionPendingSends(SESSION)[2]).toMatchObject({
+      delivery: 'queue-if-active',
+      delayed: { epoch: 'original', agent: 'codex' }
+    })
   })
 
   it('chains a second send behind an in-flight send in FIFO order without fake upload state, and refuses during a hold', async () => {

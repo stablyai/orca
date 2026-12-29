@@ -7,6 +7,7 @@ import type { AgentSessionWriteFailure } from '../../../../../../shared/agent-se
 import type { StructuredAgentSessionFirstMessage } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { createStructuredAgentSessionOperationId } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
+  type DelayedChatTarget,
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment,
   type StructuredAgentSessionTargetSelection
@@ -45,6 +46,9 @@ export type StructuredAgentSessionSendInput = {
   text: string
   attachments?: readonly StructuredAgentSessionAttachment[]
   /** Asks the host to hold it as a card while the agent works; decided once, at the send. */
+  /** When the person armed the timer, for remote pairing checks across the delay. */
+  scheduledAt?: number
+  delayed?: DelayedChatTarget
   delivery?: 'queue-if-active'
   /** The composer's model and effort for the turn it starts, read once at the send. */
   selection?: Readonly<Record<string, string>>
@@ -81,6 +85,7 @@ export type StructuredAgentSessionSendRequest = Pick<
   onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void
   /** Do the other thing than the follow-up setting: Cmd/Ctrl+Enter, or the phone's hold menu. */
   alternate?: true
+  delay?: { ms: number; target: DelayedChatTarget }
 }
 
 export type StructuredAgentSessionReservedSend = {
@@ -130,6 +135,8 @@ export function takeStructuredAgentSessionSendSlot(
     body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
+    ...(input.scheduledAt !== undefined ? { dispatchQueuedAt: input.scheduledAt } : {}),
+    ...(input.delayed ? { delayed: input.delayed } : {}),
     ...(input.delivery ? { delivery: input.delivery } : {}),
     ...(input.options ? { options: { ...input.options } } : {}),
     ...(input.selection !== undefined ? { selection: { ...input.selection } } : {}),

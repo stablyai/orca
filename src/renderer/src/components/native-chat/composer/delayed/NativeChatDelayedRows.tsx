@@ -1,0 +1,73 @@
+import { useNow } from '@/lib/window-activity/use-now'
+import { ArrowUp, Clock3, Pencil, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useTranslate } from '@/i18n/use-translate'
+import type { DelayedChatSend } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+
+function remainingTime(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor(total / 60) % 60
+  const head = hours ? `${hours}:${String(minutes).padStart(2, '0')}` : String(minutes)
+  return `${head}:${String(total % 60).padStart(2, '0')}`
+}
+
+export function NativeChatDelayedRows({
+  rows,
+  focusComposer
+}: {
+  rows: readonly DelayedChatSend[]
+  focusComposer: () => void
+}) {
+  const t = useTranslate()
+  const now = useNow(1_000)
+  return (
+    <div className="scrollbar-sleek mb-1 max-h-24 overflow-y-auto border-b pb-1">
+      {rows.map((row) => {
+        const mode = row.steer ? t('chatTimer.steer', 'Steer') : t('chatTimer.queue', 'Queue')
+        return (
+          <div
+            key={row.id}
+            className="flex items-center gap-1 pl-1.5 text-xs text-muted-foreground"
+          >
+            <Clock3 className="size-3.5 shrink-0" />
+            <span role="timer" className="shrink-0 font-medium tabular-nums text-foreground">
+              {remainingTime(row.dueAt - now)}
+            </span>
+            <span className="max-w-20 shrink-0 truncate">{mode}</span>
+            <span className="min-w-0 flex-1 truncate px-1 text-foreground">
+              {row.text.trim() || t('chatTimer.attachment', 'Attachment')}
+            </span>
+            {[
+              { label: t('chatTimer.sendNow', 'Send now'), Icon: ArrowUp, run: row.sendNow },
+              { label: t('chatTimer.edit', 'Edit in composer'), Icon: Pencil, run: row.edit },
+              { label: t('chatTimer.cancel', 'Cancel delayed send'), Icon: X, run: row.cancel }
+            ].map(({ label, Icon, run }) => (
+              <Tooltip key={label}>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost-inset"
+                    size="icon-xs"
+                    aria-label={label}
+                    className="pointer-coarse:size-8"
+                    onClick={() => {
+                      run()
+                      focusComposer()
+                    }}
+                  >
+                    <Icon className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {label}
+                </TooltipContent>
+              </Tooltip>
+            ))}
+          </div>
+        )
+      })}
+    </div>
+  )
+}

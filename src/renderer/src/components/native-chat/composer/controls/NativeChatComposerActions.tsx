@@ -1,3 +1,4 @@
+import { NativeChatSendIn, type SendInChoice } from '../delayed/NativeChatSendIn'
 import type { NativeChatLaunchToolbar } from '../native-chat-composer-types'
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
@@ -61,6 +62,7 @@ export type NativeChatComposerActionsProps = {
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
+  sendIn?: SendInChoice
   onSend: () => void
   /** Cmd/Ctrl is held: Send names, and a click runs, what Cmd/Ctrl+Enter would do. */
   steerPreview?: NativeChatSteerChordPreview | null
@@ -104,6 +106,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onDictationToggle,
   onDictationHoldStart,
   onDictationHoldEnd,
+  sendIn,
   onSend,
   steerPreview = null,
   steerInterrupts = false,
@@ -356,6 +359,14 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         ]
       : []),
     { id: 'dictation', priority: 2, content: dictation },
+    ...(sendIn
+      ? [
+          {
+            id: 'send-in',
+            content: <NativeChatSendIn choice={sendIn} focusComposer={focusComposer} />
+          }
+        ]
+      : []),
     ...(draftNotSaved
       ? [{ id: 'draft', priority: 1, content: <NativeChatComposerDraftNotSavedIcon shown /> }]
       : []),

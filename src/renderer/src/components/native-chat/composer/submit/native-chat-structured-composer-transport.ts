@@ -1,3 +1,5 @@
+import type { DelayedChatSend } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import type { DelayedChatTarget } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { useMemo } from 'react'
 import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { NativeChatMcpTrayState } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
@@ -40,6 +42,8 @@ export type NativeChatStructuredComposerTransport = {
   sendOut?: boolean
   /** Send is held for this reason, which the disabled button says. */
   sendBlockedReason?: string
+  timers?: readonly DelayedChatSend[]
+  delayTarget?: DelayedChatTarget
   /** What a plain send does now, and whether Cmd/Ctrl+Enter would send it the other way. */
   sendFollowUp?: NativeChatSendFollowUp
   /** Sending into the running turn cancels it first: mid-turn steer controls read Interrupt & send. */

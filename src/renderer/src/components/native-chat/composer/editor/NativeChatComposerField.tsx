@@ -1,3 +1,4 @@
+import { NativeChatDelayedRows } from '../delayed/NativeChatDelayedRows'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { removeComposerAttachment } from './native-chat-attachment-removal'
 import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
@@ -112,6 +113,8 @@ export function NativeChatComposerField({
   onDictationToggle,
   onDictationHoldStart,
   onDictationHoldEnd,
+  timers,
+  sendIn,
   onSend,
   steerPreview = null,
   steerInterrupts,
@@ -374,6 +377,9 @@ export function NativeChatComposerField({
             {placeholderHint && draft && placeholderHint !== sendBlockedReason ? (
               <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
+            {timers?.length ? (
+              <NativeChatDelayedRows rows={timers} focusComposer={focusComposer} />
+            ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
             <ComposerAttachmentRow
               hasImages={imageAttachments.length > 0}
@@ -498,6 +504,7 @@ export function NativeChatComposerField({
                 onDictationHoldStart={dictationHoldStart}
                 onDictationHoldEnd={dictationHoldEnd}
                 onSend={send}
+                sendIn={isDictating ? undefined : sendIn}
                 steerPreview={steerPreview}
                 steerInterrupts={steerInterrupts}
                 onSteerPreview={runSteerPreview}

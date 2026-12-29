@@ -1,3 +1,4 @@
+import type { NativeChatComposerSendIntent } from './submit/native-chat-composer-send-intent'
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
@@ -32,6 +33,33 @@ import { useNativeChatComposerCommandPicker } from './pickers/use-native-chat-co
 import { useUploadNotices as useUp } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import type * as C from './native-chat-composer-types'
 import type { NativeChatComposerHandle as ComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
+
+function delayChoice(
+  transport: C.NativeChatComposerProps['structuredTransport'],
+  send: (intent?: NativeChatComposerSendIntent) => void,
+  draft: string,
+  classify: (text: string) => string,
+  state: {
+    messageDelivery: boolean
+    hasDraft: boolean
+    sendButtonDisabled: boolean
+    editing: boolean
+    launching: boolean
+  }
+) {
+  const target = transport?.delayTarget
+  if (
+    !target ||
+    !state.messageDelivery ||
+    state.editing ||
+    state.launching ||
+    !state.hasDraft ||
+    state.sendButtonDisabled
+  ) {
+    return undefined
+  }
+  return classify(draft) === 'command' ? undefined : { target, send }
+}
 
 /** Send through the chat’s structured transport or verified PTY route, with agent-aware autocomplete and image handling. */
 export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatComposerProps>(
@@ -425,6 +453,14 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onChooseMentionFile={mentions.chooseMention}
             onRemoveImageAttachment={attachments.removeImageAttachment}
             onAttach={fileDrops.pickAttachments}
+            timers={editSession ? undefined : structuredTransport?.timers}
+            sendIn={delayChoice(structuredTransport, sendDraft, draft, picker.classifySend, {
+              messageDelivery: submission.messageDelivery,
+              hasDraft: sendButton.hasDraft,
+              sendButtonDisabled: sendButton.sendButtonDisabled,
+              editing: Boolean(editSession),
+              launching: Boolean(launchPrompt)
+            })}
             {...{ onSend: sendDraft, steerPreview: steerChord.preview }}
             onSteerPreview={steerChord.runPreview}
             onStop={interrupt}

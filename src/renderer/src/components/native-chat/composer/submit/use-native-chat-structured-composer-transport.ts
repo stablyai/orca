@@ -1,3 +1,4 @@
+import { AGENT_SESSION_DELAYED_SEND_CAPABILITY } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -121,6 +122,11 @@ export function useNativeChatStructuredComposerTransport(args: {
     (controller.sendsHeld
       ? t('components.native-chat.composer.clearingHold', 'Clearing this chat…')
       : null)
+  const supportsDelay =
+    useStructuredAgentSessionHostCapabilityState(
+      props.target,
+      AGENT_SESSION_DELAYED_SEND_CAPABILITY
+    ) === 'supported'
   const hostAgent = useHostStructuredAgent(props.target, props.agent)
   const acceptsImages = structuredAgentAcceptsImages(
     hostAgent,
@@ -251,6 +257,11 @@ export function useNativeChatStructuredComposerTransport(args: {
           }
         : {}),
       sendOut: controller.sendOut,
+      timers: controller.timers,
+      delayTarget:
+        supportsDelay && !starting && !harnessSwitch?.pickedTargetSelection
+          ? controller.delayTarget
+          : undefined,
       sendFollowUp: controller.sendFollowUp,
       steerInterrupts: controller.queuedMessages.steerInterrupts === true,
       ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
@@ -287,6 +298,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     }
   }, [
     acceptsImages,
+    supportsDelay,
     controller,
     managesMcp,
     mcpTray,

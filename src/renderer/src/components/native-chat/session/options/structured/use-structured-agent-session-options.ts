@@ -241,6 +241,9 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     sessionSupport: fullSessionSupport,
     /** Known before the chat is live, for a send held until it is. */
     agentSteerInterrupts,
+    liveSteering:
+      ((support?.fence === fence ? support.steering : undefined) ??
+        hostAgent?.capabilities.steering) === 'inject',
     /** Undefined until this fence's options read answers. */
     rewind: support?.fence === fence ? support.rewind : undefined,
     /** Undefined until this fence's options read answers, or from a host that predates forks. */

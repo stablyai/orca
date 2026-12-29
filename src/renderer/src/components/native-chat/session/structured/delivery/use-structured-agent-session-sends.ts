@@ -5,6 +5,7 @@ import type {
 import { structuredAgentSessionSendWire } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { scheduleChatSend } from '@/lib/agent-session/messaging/structured-delivery/delayed-chat-sends'
 import type { StructuredAgentSessionSendRequest } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
 import { useCallback, useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
@@ -21,6 +22,7 @@ import {
   stopStructuredAgentSessionSends
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import {
+  chatSendTimers,
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,
   structuredAgentSessionSendsHeld,
@@ -87,6 +89,7 @@ export function useStructuredAgentSessionSends(args: {
   const pending = useSyncExternalStore(subscribe, () =>
     getStructuredAgentSessionPendingSends(sessionId)
   )
+  const timers = useSyncExternalStore(subscribe, () => chatSendTimers(sessionId))
   const notice = useSyncExternalStore(subscribe, () =>
     getStructuredAgentSessionSendNotice(sessionId)
   )
@@ -139,7 +142,7 @@ export function useStructuredAgentSessionSends(args: {
         currentAgent: activeAgent
       })
       const captured = sendSelection?.() ?? { options: sendOptions?.() }
-      const sent = sendStructuredAgentSessionMessage({
+      const input = {
         sessionId,
         target,
         onCreated: request?.onCreated,
@@ -155,7 +158,15 @@ export function useStructuredAgentSessionSends(args: {
         ...captured,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})
-      })
+      }
+      if (request?.delay) {
+        const { target: delayed, ms } = request.delay
+        if (stopping || delayed.agent !== activeAgent || queue.capability !== 'supported') {
+          return false
+        }
+        return scheduleChatSend({ ...input, delayed }, ms) ? 'queued' : false
+      }
+      const sent = sendStructuredAgentSessionMessage(input)
       if (!sent) {
         return false
       }
@@ -187,6 +198,7 @@ export function useStructuredAgentSessionSends(args: {
 
   return {
     pending,
+    timers,
     /** A write such as a /clear keeps every send out meanwhile. */
     held,
     /** Why the last message came back to the composer, until the next send. */

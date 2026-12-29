@@ -54,6 +54,7 @@ type JournalSendParams = Pick<
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
+  delayed?: JournalSendAdmission['delayed']
   delivery?: 'queue-if-active'
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
@@ -87,6 +88,25 @@ type SendContext = Pick<
   | 'persistedOptions'
   | 'currentWork'
 >
+
+// A host may lose live steering while the timer runs. Never interrupt on a timer.
+function requestedDelivery(
+  context: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  provider: string | undefined,
+  params: StructuredSendAdmissionParams
+) {
+  if (
+    params.delayed &&
+    (!params.delayed.turnId ||
+      !provider ||
+      (context.deps.adapter.steeringMode?.(sessionId) ??
+        context.deps.agents.capabilities(provider)?.steering) !== 'inject')
+  ) {
+    return 'queue-if-active'
+  }
+  return params.delivery
+}
 
 /** Capture only live host authority; the writer decides and persists queue or immediate admission. */
 export async function admitStructuredAgentSessionSend(
@@ -192,7 +212,7 @@ export async function admitStructuredAgentSessionSend(
       : false
   // Never steer a message meant for a newly selected harness into the old harness's running turn.
   const requested = structuredAgentSessionSendDelivery({
-    requested: params.delivery,
+    requested: requestedDelivery(context, ctx.sessionId, record?.provider, params),
     targetAgent,
     currentAgent: record?.provider
   })
@@ -253,7 +273,8 @@ export async function admitStructuredAgentSessionSend(
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
           : {}),
-        ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {})
+        ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {}),
+        ...(params.delayed ? { delayed: params.delayed, expectedEpoch: params.delayed.epoch } : {})
       },
       () => {
         try {

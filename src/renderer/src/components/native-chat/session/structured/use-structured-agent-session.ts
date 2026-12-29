@@ -45,6 +45,18 @@ import { queuedMessagesBlockRewind } from '#shared/agent-session/lifecycle/rewin
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 
+function delayedSendTarget(
+  agent: string,
+  epoch: string | null,
+  turnId: string | null,
+  canSchedule: boolean,
+  canSteer: boolean
+) {
+  return canSchedule && epoch
+    ? { epoch, agent, ...(canSteer && turnId ? { turnId } : {}) }
+    : undefined
+}
+
 export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) {
   const {
     agent,
@@ -284,6 +296,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     prompts,
     awaitingPromptAuthority: transportState.awaitingPromptAuthority,
     pending: sends.pending,
+    timers: sends.timers,
     /** A shared agent's held messages' lines, under the rows `messages` draws for them. */
     heldNotices: held.notices,
     /** False for a new chat's placeholder: nothing of it is read from its host. */
@@ -317,6 +330,13 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     capturePresentation,
     /** A plain send would queue: the host takes it, the setting or a waiting command asks, and no unanswerable prompt blocks it. */
     sendsQueue: structuredAgentSessionSendQueues(queue),
+    delayTarget: delayedSendTarget(
+      agent,
+      state.epoch,
+      transportState.turnId,
+      liveQueue && queueCapability === 'supported' && !stopControl.stopping,
+      options.liveSteering && !prompts.length
+    ),
     /** What a plain send does now, and whether its alternate would send any differently. */
     sendFollowUp: nativeChatSendFollowUp((alt) => structuredAgentSessionSendQueues(queue, alt)),
     cancel: (turnId: string | undefined, prompt?: { itemId: string; expectedRevision: number }) =>

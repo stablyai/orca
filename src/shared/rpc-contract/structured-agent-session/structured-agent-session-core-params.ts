@@ -111,6 +111,14 @@ export const SendParams = lazyZodSchema(() =>
       /** Host-held draft while active; gate strict payloads on agent-session.queued-messages.v2.
        * Operation fingerprint only, never body fingerprint. */
       delivery: z.literal('queue-if-active').optional(),
+      delayed: z
+        .object({
+          epoch: Identifier('Invalid conversation epoch'),
+          agent: StructuredAgent,
+          turnId: Identifier('Invalid turn id').optional()
+        })
+        .strict()
+        .optional(),
       /** Preserve composer options until dispatch; requires agent-session.send-options.v1. Operation fingerprint only. */
       options: AgentSessionOptions.optional(),
       selection: AgentSessionSelectionSchema.optional(),

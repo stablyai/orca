@@ -1,3 +1,5 @@
+import type { DelayedChatSend } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import type { SendInChoice } from './composer/delayed/NativeChatSendIn'
 import type { NativeChatLaunchToolbar } from './composer/native-chat-composer-types'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
 import type { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -81,6 +83,8 @@ export type NativeChatComposerFieldProps = {
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
+  timers?: readonly DelayedChatSend[]
+  sendIn?: SendInChoice
   onSend: () => void
   /** Held Cmd/Ctrl: Send shows, and a click runs, what Cmd/Ctrl+Enter would do. */
   steerPreview?: NativeChatSteerChordPreview | null
