@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure the synchronous launch check on Node and Bun
+run-name: Measure pending type refactors with the merged Rust lint backend
 on:
   workflow_dispatch:
 
@@ -9,22 +9,13 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify launch checks on ${{ matrix.os }}, file selection and diagnostics
-    runs-on: ${{ matrix.os }}
+    name: Compare pending type changes in isolation on the new linter
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      max-parallel: 2
       matrix:
-        include:
-          - os: ubuntu-24.04-arm
-            order: head-first
-          - os: ubuntu-24.04
-            order: parent-first
-          - os: macos-15
-            order: parent-first
-          - os: windows-2022
-            order: head-first
-    timeout-minutes: 20
+        order: [parent-first, head-first]
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,20 +30,19 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: bf647d4d768dbe69166d5e3c72cfa8aad77e85fb
+          ref: 03b1b531478e349cf99747ccd3370d4f9ed4c29b
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Check all source names, contents, findings and baseline pruning
+      - name: Check the marginal cost of both type refactors in opposite orders
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = bf647d4d768dbe69166d5e3c72cfa8aad77e85fb
-          test "$(git rev-parse HEAD^)" = b4c86f4a3f0453381433d1d26913d4bd6f6231d6
-          export RUNDIR="$RUNNER_TEMP/spawn-scan"
+          test "$(git rev-parse HEAD)" = 03b1b531478e349cf99747ccd3370d4f9ed4c29b
+          export RUNDIR="$RUNNER_TEMP/types"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -110,110 +100,384 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/proof.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {createHash} from 'node:crypto'
-          import {mkdirSync, mkdtempSync, writeFileSync, readFileSync, symlinkSync, rmSync} from 'node:fs'
-          import {dirname,join,resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const r=await import(pathToFileURL(resolve('config/scripts/static-analysis/process-boundaries/check-main-sync-spawn-ratchet.mjs')).href)
-          const mode=process.argv[2],engine=process.versions.bun?'bun':'node'
-          const output=join(process.env.RUNDIR,mode+'-'+engine+'.proof')
-          const expected='config/main-sync-spawn-baseline.txt'
-          const sha=createHash('sha256')
-          let files=0,bytes=0
-          function* trace(){
-           for(const [name,text] of r.collectSyncSpawnSources(process.cwd())){
-            files++;bytes+=Buffer.byteLength(text)
-            sha.update(name).update('\0').update(text).update('\0')
-            yield [name,text]
-           }
-          }
-          const result=r.countSyncSpawnUses(trace())
-          const digest=sha.digest('hex')
-          const proof={files,bytes,digest,counts:[...result.counts],symbols:[...result.symbols]}
-          const root=mkdtempSync(join(process.env.RUNDIR,'spawn-sources-'))
-          const put=(name,body)=>{const target=join(root,name);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,body)}
-          try{
-           const source="import {spawnSync as launch} from 'node:child_process'\nvoid launch('fixture')\n"
-           for(const directory of ['src/main','src/shared','src/preload','src/renderer']){
-            for(const ext of ['js','ts','tsx','cjs','mjs','cts','mts','jsx','mjsx','ts.backup','TS','txt','json','d.ts','d.mts','test.ts','spec.js']){
-             put(directory+'/nested/untracked.'+ext,source)
-            }
-            for(const name of ['sp ace/ü.ts','foo.mock.ts','node_modules/dep/index.ts','__tests__/index.ts','nested/.hidden.ts','.hidden/code.ts','test-support/stub.js','a.b/no-extension','a.b/fixture.cjs']){
-             put(directory+'/'+name,source)
-            }
-           }
-           put('src/main/escaped.ts',"import {spawnSync} from 'node:child\\u005fprocess'\nvoid spawnSync('fixture')")
-           put('src/preload/reexport.ts',"export { execFileSync } from 'node:child_process'")
-           if(process.platform!=='win32')symlinkSync('./untracked.ts',join(root,'src/main/nested/linked.ts'))
-           const fixture=new Map(r.collectSyncSpawnSources(root))
-           const details=r.countSyncSpawnUses(fixture)
-           proof.fixture=[...fixture.keys()]
-           for (const dir of ["src/main","src/shared","src/preload"]) for(const ext of ["js","ts","tsx","cjs","mjs","cts","mts"])assert.equal(details.counts.get(dir+"/nested/untracked."+ext),1)
-           for(const excluded of ["src/main/nested/untracked.jsx","src/main/nested/untracked.test.ts","src/main/node_modules/dep/index.ts"]) assert(!fixture.has(excluded))
-           proof.syntheticCounts=[...details.counts]
-           proof.syntheticSymbols=[...details.symbols]
-           put(expected,'2 src/shared/nested/untracked.mts # stale\n3 src/preload/missing.js # gone\n')
-           const errors=[]
-           const error=console.error
-           try{console.error=(...a)=>errors.push(a.join(' '));assert.equal(r.main(root),1)}
-           finally{console.error=error}
-           proof.errors=errors
-           r.prune(root)
-           proof.pruned=readFileSync(join(root,expected),'utf8')
-           console.log('PROOF',mode,engine,files,bytes,digest.slice(0,16),result.counts.size,'files with findings',proof.fixture.length,'fixture files',details.counts.size,'flagged',errors.length,'diagnostics')
-           console.log('sample',JSON.stringify(proof.fixture.slice(0,13)))
-           writeFileSync(output,JSON.stringify(proof))
-          }finally{rmSync(root,{recursive:true,force:true})}
+          cat > "$RUNDIR/pair.py" <<'PROBE'
+          from pathlib import Path
+          import subprocess as sp,sys,json,os
+          d=Path(__file__).parent
+          def git(*args):
+           return sp.check_output(['git',*args],encoding='utf8').strip()
+          assert not git('status','--porcelain','--untracked-files=no')
+          assert git('rev-parse','HEAD')=='03b1b531478e349cf99747ccd3370d4f9ed4c29b'
+          web=Path('src/renderer/src/devex-window-consumer.ts')
+          server=Path('src/main/daemon/server/daemon-server.ts')
+          cases={'server':(server,'f23c6c03eb4ed68208ae7d66d65efdc5528d92c4','probe.ts'),'web':(web,'0683fe7acd06fbdbc2242659802e39c12257b5e7','web.ts')}
+          first=os.getenv('PAIR','parent-first')
+          for name in (['server','web']if first=='parent-first'else['web','server']):
+           file,sha,fixture=cases[name]
+           patch=d/(sha+'.patch')
+           git('apply','--check',str(patch))
+           diff=[s for s in patch.read_text().splitlines()if s.startswith('diff --git ')]
+           assert len(diff)==(4 if name=='server'else 5)
+           if name=='web':assert not file.exists()
+           original=file.read_bytes() if name=='server' else b''
+           candidate=original+(d/fixture).read_bytes()
+           file.write_bytes(candidate)
+           try:
+            stages=['parent','head'] if (name=='server')==(first=='parent-first') else ['head','parent']
+            for stage in stages:
+             if stage=='head':git('apply',str(patch))
+             try:
+              sp.run([sys.executable,str(d/'meter.py'),stage,name,'node',str(d/'measure.mjs'),stage,name],timeout=140,check=True)
+             finally:
+              if stage=='head':git('apply','--reverse',str(patch))
+            assert (d/('parent-'+name+'.diag')).read_bytes()==(d/('head-'+name+'.diag')).read_bytes()
+            print('PASS',name,'identical diagnostic messages and locations under merged Rust lint',flush=True)
+           finally:
+            assert file.read_bytes()==candidate
+            if name=='server':file.write_bytes(original)
+            else:file.unlink()
+          assert not git('status','--porcelain','--untracked-files=no')
+          print('| Case | Version | Wall s | CPU s | Peak MiB | MiB·s |')
+          for l in (d/'metrics').read_text().splitlines():
+           r=json.loads(l);print('|',r['label'],'|',r['kind'],'|',' | '.join(str(round(r[k],3))for k in ['wall','cpu','pss','memorySeconds']),'|')
           PROBE
-          cat > "$RUNDIR/paired.sh" <<'PROBE'
-          set -euo pipefail
-          d=$RUNDIR
-          file=config/scripts/static-analysis/process-boundaries/check-main-sync-spawn-ratchet.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
-          before=parent
-          after=head
-          if [[ $PAIR = head-first ]];then before=head;after=parent;fi
-          bun_path=$(node --input-type=module -e "import {resolvePinnedBunExecutable} from './config/scripts/tool-invocation/pinned-bun-executable.mjs'; const p=resolvePinnedBunExecutable(process.cwd()); if(!p)throw Error('Expected pinned Bun'); process.stdout.write(p)")
-          TIMEFORMAT='real %R user %U sys %S'
-          compare_scan(){
-           local version=$1
-           local runtime=$2
-           local program=node
-           local ref=HEAD
-           if [[ $version = parent ]];then ref=HEAD^;fi
-           if [[ $runtime = bun ]];then program=$bun_path;fi
-           git restore --source="$ref" --worktree -- "$file"
-           git diff --exit-code "$ref" -- "$file"
-           echo "Timing $version $runtime"
-           if [[ $RUNNER_OS = Linux ]];then
-            python3 "$d/meter.py" "$version" "$runtime" "$program" "$file"
-           else
-            time "$program" "$file"
-           fi
-           "$program" "$d/proof.mjs" "$version"
+          cat > "$RUNDIR/measure.mjs" <<'PROBE'
+          import {readFileSync,writeFileSync} from 'node:fs'
+          import {basename,join} from 'node:path'
+          import {spawnSync} from 'node:child_process'
+          import {pathToFileURL} from 'node:url'
+          import {hash} from 'node:crypto'
+          import assert from 'node:assert/strict'
+          const root=process.cwd()
+          const lib=path=>import(pathToFileURL(join(root,'config/scripts',path+'.mjs')))
+          const {typeAwareScanGroups}=await lib('static-analysis/type-aware-lint/narrow-type-aware-projects')
+          const {resolveOxlintInvocation}=await lib('tool-invocation/oxlint-cli-invocation')
+          const {supportsTsrs,resolveTsrsLauncher}=await lib('typecheck/project-execution/tsrs-typecheck-compiler')
+          const [mode,label]=process.argv.slice(2)
+          assert(['head','parent','full'].includes(mode))
+          const env={...process.env}
+          delete env.CI
+          const cases={
+           server:['src/main/daemon/server/daemon-server.ts','src/main/daemon/server/daemon-abandoned-profile-watch.ts','src/main/daemon/server/daemon-abandoned-profile-watch.test.ts'],
+           web:['src/renderer/src/devex-window-consumer.ts']
           }
-          for k in "$before" "$after";do compare_scan "$k" node;done
-          cmp "$d/head-node.proof" "$d/parent-node.proof"
-          for k in "$after" "$before";do compare_scan "$k" bun;done
-          cmp "$d/head-bun.proof" "$d/parent-bun.proof"
-          git restore --source=HEAD --worktree -- "$file"
-          git diff --exit-code HEAD -- "$file"
-          if [[ $RUNNER_OS = Linux ]];then
-           python3 - "$d/metrics" <<'PY'
-          import json,sys
-          print('| Engine | Version | Wall s | CPU s | Peak MiB | MiB·s |')
-          for line in open(sys.argv[1]):
-           r=json.loads(line)
-           print('|',r['label'],'|',r['kind'],'|',' | '.join(str(round(r[k],3))for k in ['wall','cpu','pss','memorySeconds']),'|')
-          PY
-          fi
+          const files=cases[label]
+          assert(files)
+          if(mode==='full')env.CI='true'
+          const groups=typeAwareScanGroups(root,files,env)
+          assert.equal(groups.length,1)
+          assert.deepEqual(groups[0].files,files)
+          const narrow=mode!=='full'&&process.platform!=='win32'
+          assert.equal(Boolean(groups[0].env.ORCA_TSGOLINT_OVERRIDES),narrow)
+          if(narrow)assert.equal(basename(groups[0].env.ORCA_TSGOLINT_BINARY),'tsrs-lint')
+          const {command,prefixArgs}=resolveOxlintInvocation(root)
+          const conf='config/oxlint-code-quality-type-aware.json'
+          const args=[...prefixArgs,'--type-aware','--config',conf,'--threads=2','--format','json',...files]
+          const t=performance.now()
+          const run=spawnSync(command,args,{cwd:root,env:groups[0].env,encoding:'utf8',maxBuffer:40*1024*1024,timeout:150000})
+          if(run.error||run.status>1||run.status===null||!run.stdout?.trim())throw run.error??Error(run.stderr?.slice(0,440))
+          const {diagnostics}=JSON.parse(run.stdout);console.log("codes",label,diagnostics.map(x=>x.code).join(" "))
+          assert(Array.isArray(diagnostics))
+          if(label==='server'){
+           assert(diagnostics.some(x=>x.code.includes('switch-exhaustiveness-check')&&x.message.includes('handed-over')))
+          }else{
+           assert.equal(diagnostics.filter(x=>x.code.includes('await-thenable')).length,3)
+           assert.equal(diagnostics.filter(x=>x.code.includes('no-array-delete')).length,1)
+          }
+          const proof=diagnostics.map(d=>JSON.stringify(d)).sort().join('\n')
+          writeFileSync(join(import.meta.dirname,mode+'-'+label+'.diag'),proof)
+          console.log('PASS',mode,label,files.length,'files',diagnostics.length,'findings',hash('sha256',proof).slice(0,16),'narrow',narrow,'elapsed_ms',Math.round(performance.now()-t))
+          PROBE
+          cat > "$RUNDIR/inputs.json" <<'PROBE'
+          {
+           "0683fe7acd06fbdbc2242659802e39c12257b5e7.patch": [
+            "diff --git a/src/renderer/src/components/onboarding/onboarding-feature-setup-deps.ts b/src/renderer/src/components/onboarding/onboarding-feature-setup-deps.ts",
+            "new file mode 100644",
+            "index 00000000000..5fd35f51679",
+            "--- /dev/null",
+            "+++ b/src/renderer/src/components/onboarding/onboarding-feature-setup-deps.ts",
+            "@@ -0,0 +1,13 @@",
+            "+import type {",
+            "+  ComputerUsePermissionSetupResult,",
+            "+  ComputerUsePermissionStatusResult",
+            "+} from '../../../../shared/computer/computer-use-permissions-types'",
+            "+",
+            "+export type OnboardingFeatureSetupDeps = {",
+            "+  getComputerUsePermissionStatus: () => Promise<ComputerUsePermissionStatusResult>",
+            "+  openComputerUsePermissionSetup: () => Promise<ComputerUsePermissionSetupResult>",
+            "+  setStorageItem: (key: string, value: string) => void",
+            "+  removeStorageItem: (key: string) => void",
+            "+  notifyOrchestrationStateChanged: () => void",
+            "+  setBrowserUseEnabled: (enabled: boolean) => Promise<void>",
+            "+}",
+            "diff --git a/src/renderer/src/components/onboarding/onboarding-feature-setup.ts b/src/renderer/src/components/onboarding/onboarding-feature-setup.ts",
+            "index ce6131afb4f..fb7fc389176 100644",
+            "--- a/src/renderer/src/components/onboarding/onboarding-feature-setup.ts",
+            "+++ b/src/renderer/src/components/onboarding/onboarding-feature-setup.ts",
+            "@@ -1,7 +1,4 @@",
+            "-import type {",
+            "-  ComputerUsePermissionSetupResult,",
+            "-  ComputerUsePermissionStatusResult",
+            "-} from '../../../../shared/computer/computer-use-permissions-types'",
+            "+import type { OnboardingFeatureSetupDeps } from './onboarding-feature-setup-deps'",
+            " import {",
+            "   COMPUTER_USE_SKILL_NAME,",
+            "   ORCA_LINEAR_SKILL_NAME,",
+            "@@ -65,15 +62,6 @@ export type OnboardingFeatureSetupResult = {",
+            "   warnings: OnboardingFeatureSetupWarning[]",
+            " }",
+            " ",
+            "-export type OnboardingFeatureSetupDeps = {",
+            "-  getComputerUsePermissionStatus: () => Promise<ComputerUsePermissionStatusResult>",
+            "-  openComputerUsePermissionSetup: () => Promise<ComputerUsePermissionSetupResult>",
+            "-  setStorageItem: (key: string, value: string) => void",
+            "-  removeStorageItem: (key: string) => void",
+            "-  notifyOrchestrationStateChanged: () => void",
+            "-  setBrowserUseEnabled: (enabled: boolean) => Promise<void>",
+            "-}",
+            "-",
+            " export function hasSelectedOnboardingFeatureSetup(",
+            "   selection: OnboardingFeatureSetupSelection",
+            " ): boolean {",
+            "@@ -167,10 +155,7 @@ function getE2EOnboardingFeatureSetupDeps(): OnboardingFeatureSetupDeps | null {",
+            "   if (!e2eConfig.enabled || typeof window === 'undefined') {",
+            "     return null",
+            "   }",
+            "-  return (",
+            "-    (window as unknown as { __onboardingFeatureSetupDeps?: OnboardingFeatureSetupDeps })",
+            "-      .__onboardingFeatureSetupDeps ?? null",
+            "-  )",
+            "+  return window.__onboardingFeatureSetupDeps ?? null",
+            " }",
+            " ",
+            " export async function runOnboardingFeatureSetup(",
+            "diff --git a/src/renderer/src/components/terminal-pane/parking/instrumentation/terminal-parking-debug-verdict.ts b/src/renderer/src/components/terminal-pane/parking/instrumentation/terminal-parking-debug-verdict.ts",
+            "new file mode 100644",
+            "index 00000000000..d6b3c8c78ad",
+            "--- /dev/null",
+            "+++ b/src/renderer/src/components/terminal-pane/parking/instrumentation/terminal-parking-debug-verdict.ts",
+            "@@ -0,0 +1,11 @@",
+            "+export type TerminalWorktreeParkingDebugVerdict = {",
+            "+  worktreeId: string",
+            "+  forceParked: boolean",
+            "+  hasActivityTerminalPortal: boolean",
+            "+  hasPendingSpawnWork: boolean",
+            "+  hiddenSinceMs: number | null",
+            "+  isVisible: boolean",
+            "+  ordinaryParkingCovers: boolean",
+            "+  parkCooldownUntilMs: number | null",
+            "+  shouldMeasureHiddenWorktree: boolean",
+            "+}",
+            "diff --git a/src/renderer/src/components/terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides.ts b/src/renderer/src/components/terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides.ts",
+            "index 6d6febc95bc..da22a936fef 100644",
+            "--- a/src/renderer/src/components/terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides.ts",
+            "+++ b/src/renderer/src/components/terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides.ts",
+            "@@ -6,18 +6,7 @@ import {",
+            " import { getParkedTerminalWatcherTabIds } from '../output-watchers/terminal-parked-watcher-registry'",
+            " import { resolveTabScrollbackBuffers } from '../../snapshots/leaf-scrollback-resolution'",
+            " import { useAppStore } from '@/store/index'",
+            "-",
+            "-export type TerminalWorktreeParkingDebugVerdict = {",
+            "-  worktreeId: string",
+            "-  forceParked: boolean",
+            "-  hasActivityTerminalPortal: boolean",
+            "-  hasPendingSpawnWork: boolean",
+            "-  hiddenSinceMs: number | null",
+            "-  isVisible: boolean",
+            "-  ordinaryParkingCovers: boolean",
+            "-  parkCooldownUntilMs: number | null",
+            "-  shouldMeasureHiddenWorktree: boolean",
+            "-}",
+            "+import type { TerminalWorktreeParkingDebugVerdict } from './terminal-parking-debug-verdict'",
+            " ",
+            " let worktreeVerdicts: TerminalWorktreeParkingDebugVerdict[] = []",
+            " ",
+            "diff --git a/src/renderer/src/env.d.ts b/src/renderer/src/env.d.ts",
+            "index 13fc6bddcee..8451723adc5 100644",
+            "--- a/src/renderer/src/env.d.ts",
+            "+++ b/src/renderer/src/env.d.ts",
+            "@@ -1,9 +1,9 @@",
+            " /// <reference types=\"vite/client\" />",
+            " ",
+            " import type { PaneManager } from '@/lib/pane-manager/pane-manager'",
+            "-import type { OnboardingFeatureSetupDeps } from '@/components/onboarding/onboarding-feature-setup'",
+            "+import type { OnboardingFeatureSetupDeps } from '@/components/onboarding/onboarding-feature-setup-deps'",
+            " import type { MonacoE2EProbe } from './components/editor/monaco/monaco-e2e-probe'",
+            "-import type { TerminalWorktreeParkingDebugVerdict } from './components/terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides'",
+            "+import type { TerminalWorktreeParkingDebugVerdict } from './components/terminal-pane/parking/instrumentation/terminal-parking-debug-verdict'",
+            " import type { TerminalPtyPreSpawnE2EBarrier } from './components/terminal-pane/pty-transport/ipc/terminal-pty-pre-spawn-e2e-barrier'",
+            " ",
+            " declare global {"
+           ],
+           "f23c6c03eb4ed68208ae7d66d65efdc5528d92c4.patch": [
+            "diff --git a/src/main/daemon/launch/daemon-live-handover-gate.ts b/src/main/daemon/launch/daemon-live-handover-gate.ts",
+            "index c27bde6f1d7..b234596712d 100644",
+            "--- a/src/main/daemon/launch/daemon-live-handover-gate.ts",
+            "+++ b/src/main/daemon/launch/daemon-live-handover-gate.ts",
+            "@@ -15,7 +15,6 @@ import {",
+            "   isTerminalHostScopeUnit,",
+            "   readProcessCgroup",
+            " } from '../process-scopes/terminal-host-scope'",
+            "-import type { DaemonProcessHandle } from './daemon-spawner'",
+            " ",
+            " export {",
+            "   confirmHandoverIncumbentExited,",
+            "@@ -23,11 +22,6 @@ export {",
+            "   waitForDaemonEndpointAndProcessDead",
+            " } from './daemon-endpoint-exit-wait'",
+            " ",
+            "-export type LiveHandoverAttemptResult =",
+            "-  | { status: 'handed-over'; handle: DaemonProcessHandle }",
+            "-  | { status: 'incumbent-exited' }",
+            "-  | { status: 'declined' }",
+            "-",
+            " async function readPidFromRecord(pidPath: string): Promise<number | null> {",
+            "   try {",
+            "     const raw = await readFile(pidPath, 'utf8')",
+            "diff --git a/src/main/daemon/launch/daemon-live-handover.ts b/src/main/daemon/launch/daemon-live-handover.ts",
+            "index 63eb683fb8a..9be3b76cca3 100644",
+            "--- a/src/main/daemon/launch/daemon-live-handover.ts",
+            "+++ b/src/main/daemon/launch/daemon-live-handover.ts",
+            "@@ -12,8 +12,7 @@ import {",
+            "   confirmHandoverIncumbentExited,",
+            "   describeHandoverDeclineReason,",
+            "   liveHandoverDeclineReason,",
+            "-  logKeepingRunningDaemon,",
+            "-  type LiveHandoverAttemptResult",
+            "+  logKeepingRunningDaemon",
+            " } from './daemon-live-handover-gate'",
+            " import * as adoption from './daemon-endpoint-adoption'",
+            " import {",
+            "@@ -27,22 +26,14 @@ import {",
+            "   tryRecoverAmbiguousSameProtocolHandover",
+            " } from './daemon-live-handover-rebind'",
+            " import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'",
+            "-import type { DaemonProcessHandle } from './daemon-spawner'",
+            "+import type { DaemonProcessHandle, SameProtocolHandoverAttemptFn } from './daemon-spawner-types'",
+            " import { errorMessage } from '../../../shared/errors/error-message'",
+            " ",
+            "-export type { LiveHandoverAttemptResult }",
+            " export { tryCrossProtocolDaemonHandover } from './daemon-cross-protocol-handover'",
+            " ",
+            " const INCUMBENT_EXIT_DRAIN_WAIT_MS = 2_500",
+            " const timeouts = { connectTimeoutMs: 5_000, rpcTimeoutMs: 15_000 }",
+            " ",
+            "-export type SameProtocolHandoverAttemptFn = (options?: {",
+            "-  incumbentIdentity?: DaemonEndpointIdentity",
+            "-  incumbentPid?: number",
+            "-  incumbentClient?: DaemonClient",
+            "-  onIncumbentRetiring?: () => void",
+            "-}) => Promise<LiveHandoverAttemptResult>",
+            "-",
+            " export function createSameProtocolHandoverAttempt(",
+            "   params: Omit<",
+            "     Parameters<typeof trySameProtocolDaemonHandover>[0],",
+            "diff --git a/src/main/daemon/launch/daemon-spawner-types.ts b/src/main/daemon/launch/daemon-spawner-types.ts",
+            "index 9d2fe2f5f3c..c2ab65e557a 100644",
+            "--- a/src/main/daemon/launch/daemon-spawner-types.ts",
+            "+++ b/src/main/daemon/launch/daemon-spawner-types.ts",
+            "@@ -3,7 +3,6 @@ import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'",
+            " import type { DaemonClient } from '../transport/client/daemon-client'",
+            " import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'",
+            " import type { PtyProcessCeilingState } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'",
+            "-import type { SameProtocolHandoverAttemptFn } from './daemon-live-handover'",
+            " import type { DaemonRespawnThrottle } from './daemon-respawn-throttle'",
+            " ",
+            " export type DaemonConnectionInfo = {",
+            "@@ -43,6 +42,18 @@ export type DaemonProcessHandle = {",
+            "   shutdown(): Promise<void>",
+            " }",
+            " ",
+            "+type LiveHandoverAttemptResult =",
+            "+  | { status: 'handed-over'; handle: DaemonProcessHandle }",
+            "+  | { status: 'incumbent-exited' }",
+            "+  | { status: 'declined' }",
+            "+",
+            "+export type SameProtocolHandoverAttemptFn = (options?: {",
+            "+  incumbentIdentity?: DaemonEndpointIdentity",
+            "+  incumbentPid?: number",
+            "+  incumbentClient?: DaemonClient",
+            "+  onIncumbentRetiring?: () => void",
+            "+}) => Promise<LiveHandoverAttemptResult>",
+            "+",
+            " export type OnIncumbentReplacedDetails = {",
+            "   /** Target is proven absent (ESRCH, recycled PID) or stayed unverifiable past the dead-endpoint grace; release its guard without retiring crash telemetry. */",
+            "   confirmedAbsentOnly?: boolean",
+            "diff --git a/src/main/daemon/launch/daemon-stale-replacement.ts b/src/main/daemon/launch/daemon-stale-replacement.ts",
+            "index 15c2a11bf25..cb50bac0ee1 100644",
+            "--- a/src/main/daemon/launch/daemon-stale-replacement.ts",
+            "+++ b/src/main/daemon/launch/daemon-stale-replacement.ts",
+            "@@ -10,7 +10,6 @@ import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'",
+            " import type { DaemonClient } from '../transport/client/daemon-client'",
+            " import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'",
+            " import { isTargetDaemonProcessExited } from './daemon-endpoint-exit-wait'",
+            "-import type { LiveHandoverAttemptResult } from './daemon-live-handover'",
+            " import {",
+            "   endpointIsProvenDead,",
+            "   probeSocketConnect",
+            "@@ -19,8 +18,11 @@ import { readPidRecord } from './daemon-cleanup-probes'",
+            " import { daemonMayStillRunFromPidRecord } from './daemon-legacy-process-liveness'",
+            " import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'",
+            " import type { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'",
+            "-import type { DaemonProcessHandle } from './daemon-spawner'",
+            "-import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'",
+            "+import type {",
+            "+  DaemonProcessHandle,",
+            "+  OnIncumbentReplacedCallback,",
+            "+  SameProtocolHandoverAttemptFn",
+            "+} from './daemon-spawner-types'",
+            " import type { StaleDaemonKillOutcome } from './daemon-stale-kill'",
+            " ",
+            " export type StaleDaemonReplacementDeps = {",
+            "@@ -45,12 +47,7 @@ export async function replaceStaleOrMismatchedDaemon(",
+            "       mode?: 'degraded-new-pty-fallback',",
+            "       connectedClient?: DaemonClient",
+            "     ) => Promise<DaemonProcessHandle>",
+            "-    tryLiveHandover?: (options?: {",
+            "-      incumbentIdentity?: DaemonEndpointIdentity",
+            "-      incumbentPid?: number",
+            "-      incumbentClient?: DaemonClient",
+            "-      onIncumbentRetiring?: () => void",
+            "-    }) => Promise<LiveHandoverAttemptResult>",
+            "+    tryLiveHandover?: SameProtocolHandoverAttemptFn",
+            "     onIncumbentReplaced?: OnIncumbentReplacedCallback",
+            "   },",
+            "   deps: StaleDaemonReplacementDeps"
+           ]
+          }
+          PROBE
+          cat > "$RUNDIR/probe.ts" <<'PROBE'
+
+          import type { ReplacementPreflightOptions as ProbeOptions } from '../launch/daemon-spawner-types'
+          export async function probeHandoverResult(attempt: NonNullable<ProbeOptions['tryLiveHandover']>) {
+            const record = await attempt()
+            switch (record.status) {
+              case 'incumbent-exited': return 0
+              case 'declined': return 1
+            }
+            return 2
+          }
+          PROBE
+          cat > "$RUNDIR/web.ts" <<'PROBE'
+          export async function probe(input: number[]) {
+            await 33
+            delete input[0]
+            const setup = window.__onboardingFeatureSetupDeps
+            if (setup) await setup.setStorageItem('probe','ok')
+            const parking = window.__terminalParkingDebug?.worktreeVerdicts()[0]
+            if (parking) await parking.isVisible
+          }
           PROBE
 
-          if [[ $RUNNER_OS = Linux ]];then
-            cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 930s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
-          else
-            bash "$RUNDIR/paired.sh"
-          fi
+          cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          python3 - "$RUNDIR" <<'PATCHES'
+          from pathlib import Path
+          import json,sys,subprocess
+          d=Path(sys.argv[1])
+          for name,lines in json.loads((d/'inputs.json').read_text()).items():
+            assert name.endswith('.patch') and Path(name).name==name
+            file=d/name
+            file.write_text(chr(10).join(lines)+chr(10))
+            subprocess.run(['git','apply','--check',str(file)],check=True)
+          PATCHES
+          timeout 700s taskset -c "$cpus" python3 "$RUNDIR/pair.py"
