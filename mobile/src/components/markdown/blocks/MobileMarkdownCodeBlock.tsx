@@ -20,6 +20,7 @@ import { scaledMarkdownText, stylesSheet } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { MobileMarkdownEdgeFadeScroll } from './MobileMarkdownEdgeFadeScroll'
 import { MobileMarkdownCodeViewer } from './MobileMarkdownCodeViewer'
+import { MobileMarkdownCodeViewerOpenContext } from './MobileMarkdownCodeViewerHost'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
 const CODE_PROPS = { dataSet: NATIVE_CHAT_CODE_DATASET }
@@ -49,6 +50,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [fullscreen, setFullscreen] = useState(false)
+  const openViewer = useContext(MobileMarkdownCodeViewerOpenContext)
   const label = language || t('components.markdownBlocks.codeLabel', 'Code')
   // In chat the transcript keeps the wrap choice, never persisted; elsewhere it is local.
   const rowKey = useContext(MobileNativeChatMarkdownRowKeyContext)
@@ -116,7 +118,13 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
                     title: label
                   }
                 )}
-                onPress={() => setFullscreen(true)}
+                onPress={() => {
+                  if (openViewer) {
+                    openViewer({ code, label, segments, codeText, textScale })
+                  } else {
+                    setFullscreen(true)
+                  }
+                }}
               >
                 <Maximize2 {...chatActionIcon} color={colors.textMuted} />
               </Pressable>

@@ -15,6 +15,14 @@ import {
 } from '../../code-presentation/MobileSourceCopyButton'
 import { scaledMarkdownText } from '../mobile-markdown-styles'
 
+export type MobileMarkdownCodeViewerContent = {
+  code: string
+  label: string
+  segments: readonly MobileSyntaxSegment[] | null
+  codeText: { fontSize: number; lineHeight: number }
+  textScale: number
+}
+
 export function MobileMarkdownCodeViewer({
   code,
   label,
@@ -22,14 +30,7 @@ export function MobileMarkdownCodeViewer({
   codeText,
   textScale,
   onClose
-}: {
-  code: string
-  label: string
-  segments: readonly MobileSyntaxSegment[] | null
-  codeText: { fontSize: number; lineHeight: number }
-  textScale: number
-  onClose: () => void
-}) {
+}: MobileMarkdownCodeViewerContent & { onClose: () => void }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -48,7 +49,13 @@ export function MobileMarkdownCodeViewer({
     return true
   })
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+    <Modal
+      visible
+      animationType="slide"
+      presentationStyle="fullScreen"
+      accessibilityLabel={label}
+      onRequestClose={onClose}
+    >
       <View
         style={[
           styles.sheet,
@@ -80,7 +87,12 @@ export function MobileMarkdownCodeViewer({
         </View>
         <ScrollView style={styles.body} contentInsetAdjustmentBehavior="never">
           <ScrollView horizontal nestedScrollEnabled contentContainerStyle={styles.codeRow}>
-            <Text style={[styles.gutter, metrics]} accessibilityElementsHidden>
+            <Text
+              style={[styles.gutter, metrics]}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              aria-hidden
+            >
               {lineNumbers}
             </Text>
             <Text style={[styles.code, metrics]} selectable>
