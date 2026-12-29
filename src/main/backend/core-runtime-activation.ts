@@ -478,7 +478,8 @@ export async function activateBackendRuntime(
     usageClients,
     registerCleanup,
     !isDesktop,
-    host.getAutomationTelemetryTick?.()
+    host.getAutomationTelemetryTick?.(),
+    isDesktop ? (host.windowRestoresTerminals ? 'initial' : 'replacement') : undefined
   )
   connector.connect()
   relay.start(rpc, host.publishRelayStatus, host.relayNetwork?.())

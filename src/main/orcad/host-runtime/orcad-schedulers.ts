@@ -18,7 +18,8 @@ export function startOrcadSchedulers(
   usage: OrcadUsageClients,
   registerCleanup: (cleanup: () => void) => void,
   allowRemoteHostScheduling: boolean,
-  onTelemetryTick?: () => unknown
+  onTelemetryTick: (() => unknown) | undefined,
+  desktopCore?: 'initial' | 'replacement'
 ): { automations: AutomationService } {
   const automations = startOrcadAutomations(
     runtime,
@@ -30,11 +31,11 @@ export function startOrcadSchedulers(
   )
   const cleanupRunner = startWorkspaceCleanupRunner(runtime, store)
   registerCleanup(() => cleanupRunner?.stop())
-  registerAgentCliConsent(runtime, store)
+  registerAgentCliConsent(runtime, store, desktopCore !== undefined)
   void store.parts.metadata.gcStaleWorktreeMeta().catch((error) => {
     console.warn('[worktrees] Failed to collect stale worktree metadata:', error)
   })
-  agentCliAutoUpdate(runtime).activate()
+  agentCliAutoUpdate(runtime).activate(desktopCore === 'replacement')
   registerCleanup(() => disposeAgentCliAutoUpdate(runtime))
   return { automations }
 }
