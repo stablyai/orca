@@ -57,7 +57,7 @@ export function useTargetChangeActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const { branchAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
+  const { branchAutoNameRef, setCreateError, smartSourceSelectionRef } = groups.asyncComposerState
   const { reset: resetSparseCheckout } = groups.sparseCheckout
 
   const handleRepoChange = useCallback(
@@ -66,6 +66,7 @@ export function useTargetChangeActions(
       options: { preserveStartFrom?: boolean; forceResetStartFrom?: boolean } = {}
     ): void => {
       setProjectError(null)
+      setCreateError(null)
       if (value === repoId && !options.forceResetStartFrom) {
         if (!options.preserveStartFrom) {
           setSelectedProjectHostSetupOverrideId(null)
@@ -160,6 +161,7 @@ export function useTargetChangeActions(
       setBranchNameOverride,
       setBranchNameOverridePreservesNameEdits,
       setCompareBaseRef,
+      setCreateError,
       setForkPushWarning,
       setLinkedGitLabIssue,
       setLinkedGitLabMR,
@@ -184,6 +186,7 @@ export function useTargetChangeActions(
       if (!folderSourceRepos.some((repo) => repo.id === value)) {
         return
       }
+      setCreateError(null)
       setRepoId(value)
       smartSourceSelectionRef.current = null
       setLinkedWorkItem((current) =>
@@ -200,6 +203,7 @@ export function useTargetChangeActions(
     [
       folderSourceRepos,
       linkedWorkItem,
+      setCreateError,
       setRepoId,
       setLinkedGitLabIssue,
       setLinkedGitLabMR,

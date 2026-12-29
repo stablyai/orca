@@ -31,6 +31,7 @@ import {
 import { useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
+import { isUncertainCreateMessage } from '../runtime/new-workspace-create-copy'
 import { useNewWorkspaceAgentSelection } from '../runtime/use-new-workspace-agent-selection'
 import { useNewWorkspaceCreateSubmit } from '../runtime/use-new-workspace-create-submit'
 import { useNewWorkspaceExecutionTarget } from '../runtime/use-new-workspace-execution-target'
@@ -286,8 +287,14 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     navigation.transitionDrawer(view)
   }
 
+  // A workspace that may exist is worth the warning whichever project is picked next.
+  function clearProjectError(): void {
+    setError((current) => (isUncertainCreateMessage(current) ? current : ''))
+  }
+
   function selectRepo(repo: MobileWorkspaceRepo, clearRepoScopedSource: boolean): void {
     groupPick.clear()
+    clearProjectError()
     const repoChanged = !selectedRepo || !isSameMobileWorkspaceRepo(repo, selectedRepo)
     repoCatalog.setSelectedRepo(repo)
     if (
@@ -400,6 +407,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onGroupChange={(picked) => {
           // A group's workspace takes a name only: a source picked for a repo would show but not be sent.
           composer.handleClearSmartNameSelection()
+          clearProjectError()
           groupPick.pick(picked)
         }}
         onAgentChange={lockWith(agentSelection.selectAgent)}

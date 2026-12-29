@@ -67,7 +67,7 @@ export function useProjectTargetActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const { smartSourceSelectionRef } = groups.asyncComposerState
+  const { setCreateError, smartSourceSelectionRef } = groups.asyncComposerState
   const { reset: resetSparseCheckout } = groups.sparseCheckout
   const { handleRepoChange } = groups.targetChangeActions
 
@@ -81,6 +81,7 @@ export function useProjectTargetActions(
       smartSourceSelectionRef.current = null
       setSelectedProjectGroupId(group.id)
       setProjectError(null)
+      setCreateError(null)
       setRepoId(nextSourceRepo?.id ?? '')
       setLinkedIssue('')
       setLinkedPR(null)
@@ -106,6 +107,7 @@ export function useProjectTargetActions(
       setRepoId,
       setSelectedProjectGroupId,
       setProjectError,
+      setCreateError,
       setLinkedIssue,
       setLinkedPR,
       setLinkedGitLabIssue,
