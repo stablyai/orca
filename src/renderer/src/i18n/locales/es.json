@@ -2133,10 +2133,13 @@
       "unreachable": "No se pudo conectar con Orca Cloud. Comprueba tu conexión e inténtalo de nuevo.",
       "retry": "Reintentar",
       "unlinkTitle": "¿Desvincular {{name}} en {{service}}?",
+      "unlinkNoteTeams": "Los bots compartidos contigo no sabrán que eres tú allí, y tus propios bots dejarán de responder allí hasta que vuelvas a iniciar sesión en Microsoft.",
       "unlinkNoteWorkspace": "Los bots compartidos contigo no sabrán que eres tú en ese espacio de trabajo.",
       "unlinkNote": "Los bots compartidos contigo no sabrán que eres tú en {{service}}.",
       "slackOff": "La vinculación con Slack aún no está disponible.",
-      "unlinkTitleIn": "¿Desvincular {{name}} en {{workspace}}?"
+      "unlinkTitleIn": "¿Desvincular {{name}} en {{workspace}}?",
+      "linkedOn": "Vinculada el {{date}}",
+      "unlinkTitleService": "¿Desvincular {{service}}?"
     },
     "deleteAccount": {
       "groupTitle": "Cuenta de Orca",
@@ -29004,8 +29007,6 @@
       "title": "¿Ajustar Claude Code a tu tema de Orca?",
       "description": "Claude Code en este equipo usaría los colores de tu terminal y seguiría los cambios de tema, también fuera de Orca. Puedes cambiarlo en Ajustes.",
       "accept": "Ajustar tema",
-      "accepted": "La sincronización del tema de Claude Code está activada",
-      "acceptedDescription": "Las sesiones nuevas de Claude Code en este equipo usan tu tema de Orca.",
       "decline": "No, gracias",
       "failed": "No se pudo activar la sincronización del tema de Claude Code",
       "failedDescription": "Actívala en Ajustes."
@@ -31181,6 +31182,8 @@
     "contactBot": "Bot",
     "reasoning": "Razonamiento",
     "openInTerminal": "Abrir en terminal",
+    "commandNotRunnable": "El comando no se puede ejecutar",
+    "otherAgents": "Otros agentes",
     "terminalIgnoresModel": "{{agent}} usa su propio modelo en la terminal. Tu selección se aplica a los chats.",
     "bots": "Bots",
     "models": "Modelos",
@@ -35865,7 +35868,7 @@
       "shareWithTeammates": "Compartir con compañeros…",
       "addLabel": "Agregar personas",
       "done": "Listo",
-      "emailNotSent": "Correo aún no enviado",
+      "emailNotSent": "Correo no enviado",
       "invite": "Invitar a {{email}}",
       "inviteActions": "Acciones de invitación para {{name}}",
       "invited": "Invitado",
