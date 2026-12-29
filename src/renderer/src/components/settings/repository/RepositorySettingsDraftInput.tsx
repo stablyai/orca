@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { Input } from '../../ui/input'
 
 type RepoTextDraft = { repoId: string; text: string }
@@ -9,6 +10,7 @@ export function RepoSettingsDraftInput({
   repoId,
   storeValue,
   onTextChange,
+  onWindowClose,
   onBlur,
   onCompositionStart,
   onCompositionEnd,
@@ -17,6 +19,8 @@ export function RepoSettingsDraftInput({
   repoId: string
   storeValue: string
   onTextChange: (text: string) => void
+  /** For a field that saves on blur, which a keyboard quit skips. */
+  onWindowClose?: (text: string) => void | Promise<unknown>
 } & Omit<React.ComponentProps<typeof Input>, 'value' | 'onChange'>): React.JSX.Element {
   const [draft, setDraft] = useState<RepoTextDraft>({ repoId, text: storeValue })
   const pendingStoreEchoesRef = useRef<string[]>([])
@@ -66,6 +70,11 @@ export function RepoSettingsDraftInput({
   useEffect(() => syncDraftFromStore(), [repoId, storeValue])
 
   const text = draft.repoId === repoId ? draft.text : storeValue
+  useSaveBeforeWindowClose(text, async (automatic) => {
+    if (!automatic) {
+      await onWindowClose?.(text)
+    }
+  })
 
   // Blur/unmount may omit compositionend; flush the visible draft so abandoned composition text is not lost.
   const flushRef = useRef<() => void>(() => {})
