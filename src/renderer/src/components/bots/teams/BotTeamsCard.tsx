@@ -2,7 +2,6 @@
 import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { TeamsIcon } from '@/components/icons/TeamsIcon'
-import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTeamsCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotTeams, useBotTeams } from '@/lib/bot-teams-state'
@@ -18,11 +17,14 @@ import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { teamsCardFace } from './bot-teams-card-face'
 import { botTeamsErrorMessage, TEAMS_URL } from './bot-teams-copy'
+import { BotTeamsNotes } from './BotTeamsNotes'
+import { useTeamsName } from './use-teams-name'
 import {
   hasTeamsRoom,
   maySetUpTeams,
   openTeamsLeftover,
-  openTeamsSetup
+  openTeamsSetup,
+  openTeamsUpdate
 } from './teams-setup-request'
 import { useTeamsWhoCanAsk } from './use-teams-who-can-ask'
 
@@ -91,6 +93,7 @@ export function BotTeamsCard({
   })
   const { name } = bot
   const { actionUrl, state } = face.company
+  const { shown, read } = useTeamsName(bot, link.companyId, face.reachable)
   const maySetUp = face.ready && maySetUpTeams(bot)
   const openSetup = (): void => void openTeamsSetup(bot, link.companyId)
   const howToAsk = t(
@@ -101,6 +104,11 @@ export function BotTeamsCard({
   const finish = {
     label: t('bots.slack.connection.finish', 'Finish setup'),
     onClick: openSetup,
+    listOnly: true
+  }
+  const update = {
+    label: t('bots.teams.update.button', 'Update in Teams'),
+    onClick: () => void openTeamsUpdate(bot, link.companyId),
     listOnly: true
   }
   const retry = {
@@ -123,20 +131,38 @@ export function BotTeamsCard({
             }
           : face.status
       }
-      fix={face.next === 'retry' ? retry : face.next === 'finish' && maySetUp ? finish : null}
+      fix={
+        face.next === 'retry'
+          ? retry
+          : face.next === 'finish' && maySetUp
+            ? finish
+            : shown === 'old'
+              ? update
+              : null
+      }
       lead={
-        face.problem ? (
-          <BotConnectorSection>
-            <p className="text-xs leading-5 text-muted-foreground">{face.problem}</p>
-            {maySetUp ? (
-              <Button size="xs" variant="outline" className="mt-2" onClick={openSetup}>
-                {face.next === 'finish'
-                  ? finish.label
-                  : t('bots.teams.connection.openSetup', 'Open setup')}
-              </Button>
-            ) : null}
-          </BotConnectorSection>
-        ) : undefined
+        <BotTeamsNotes
+          name={name}
+          problem={
+            face.problem
+              ? {
+                  text: face.problem,
+                  button: maySetUp
+                    ? {
+                        label:
+                          face.next === 'finish'
+                            ? finish.label
+                            : t('bots.teams.connection.openSetup', 'Open setup'),
+                        onClick: openSetup
+                      }
+                    : undefined
+                }
+              : null
+          }
+          oldName={shown === 'old' ? update : null}
+          onUpdated={shown === 'updated' ? read : null}
+          unreadableTeams={face.company.unreadableTeams}
+        />
       }
       howToAsk={howToAsk}
       people={people}

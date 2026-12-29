@@ -7,7 +7,7 @@ import {
   type ConnectorBotTeamsRemoveResponse,
   type ConnectorBotTeamsSetupResponse
 } from '#shared/connector-bot-teams-contract'
-import { CONNECTOR_CLOUD_TEAMS_FEATURE } from '#shared/connector-cloud-features'
+import { listsTeams } from '#shared/connector-cloud-features'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import {
   BotTeamsBot,
@@ -63,7 +63,7 @@ async function withTeams<T>(
       if (!features) {
         return { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.unreachable }
       }
-      if (!features.has(CONNECTOR_CLOUD_TEAMS_FEATURE)) {
+      if (!listsTeams(features)) {
         return whenOff?.(accountChanged) ?? { ok: false, error: BOT_TEAMS_OFF }
       }
       return onlyReads

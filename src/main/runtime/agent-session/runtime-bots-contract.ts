@@ -14,6 +14,7 @@ import type { PairedBotRosterCache } from '../../bots/hosts/paired-bot-rosters'
 import type { runtimeBotItems } from '../../bots/items/runtime-bot-items'
 import type { BotLookAroundStore } from '../../bots/look-around/bot-look-around-store'
 import type { BotWorkRecord } from '../../bots/work/bot-work-record'
+import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { IMessageHost } from '../../imessage/imessage-host'
 import type { AdmittedMessage } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { deferredExternalConversations } from '../construction/deferred-external-conversations'
@@ -85,6 +86,8 @@ export type RuntimeBots = {
       questionId: string | null
     ) => void
   }
+  /** Null in `orca serve` and in builds without cloud auth. */
+  getConnectorCloud(): Pick<ConnectorCloud, 'cloudFeatures'> | null
   announceBotWorkerProgress(dispatchId: string): void
   /** The bot whose home a worktree is, or whose home it sits under (its agents work for that bot). */
   botOfWorkspace(worktreeId: string): string | null
