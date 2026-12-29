@@ -124,6 +124,10 @@ export function renderGeneralSettingsSection(
                 .openSettingsTarget({ pane: 'general', repoId: null, sectionId })
               return
             }
+            if (interactions.pendingNavSectionRef.current?.startsWith('repo-')) {
+              interactions.pendingNavSectionRef.current = null
+              interactions.pendingScrollTargetRef.current = null
+            }
             model.setActiveSectionId('general')
             model.setGeneralSubPage(page)
             model.setHighlightedSettingsTarget(null)
