@@ -4,7 +4,9 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 const src = resolve(process.argv[2]), out = resolve(process.argv[3]), C = join(src, 'src/main/native-chat/checkpoints'), LIB = 'qa-rewind-lib'
 const lib = `export { RewindCheckpointService, turnCheckpointRef } from ${JSON.stringify(join(C, 'rewind-checkpoint-service.ts'))}
-export { sqliteCheckpointStorage } from ${JSON.stringify(join(C, 'rewind-checkpoint-sqlite-storage.test-fixture.ts'))}`
+export { sqliteCheckpointStorage } from ${JSON.stringify(join(C, 'rewind-checkpoint-sqlite-storage.test-fixture.ts'))}
+export { classifyProjectDriveLetters } from ${JSON.stringify(join(src, 'src/main/wsl/filesystem/wsl-mapped-drive-verification.ts'))}
+export { blockedWslDistroForPath } from ${JSON.stringify(join(src, 'src/main/wsl/filesystem/wsl-path-blocked-distro.ts'))}`
 // zod is the only package the bundle needs: the version and hash are those of the checkout's lockfile
 const [, version, integrity] = /^  zod@([\d.]+):\r?\n    resolution: \{integrity: (sha512-[^}]+)\}/m.exec(readFileSync(join(src, 'pnpm-lock.yaml'), 'utf8'))!, zod = join(src, 'node_modules/zod')
 if (!existsSync(join(zod, 'package.json'))) {

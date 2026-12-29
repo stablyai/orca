@@ -20,7 +20,7 @@ async function watch(ms = 15000) { const t = performance.now(); let looks = 0, u
 /** Stops B and waits until Orca's remembered answers (15 s) are too old to be used. */
 async function stopB(wait = 25000) { await wsl('--terminate', B); await sleep(wait); if (await isUp(B)) throw new Error('SETUP: B does not stay stopped') }
 const hold = (d) => spawn('wsl.exe', ['-d', d, '-u', 'u', '--exec', 'sleep', '7000'], { stdio: 'ignore', env, windowsHide: true })
-const { RewindCheckpointService, sqliteCheckpointStorage } = createRequire(import.meta.url)(LIB)
+const { RewindCheckpointService, sqliteCheckpointStorage, classifyProjectDriveLetters, blockedWslDistroForPath } = createRequire(import.meta.url)(LIB)
 const { storage } = sqliteCheckpointStorage(); let warnings = []
 const w = (m, x) => warnings.push(`${m}: ${((t) => (t.length > 6000 ? t.slice(0, 200) + ' [...] ' + t.slice(-600) : t))(`${x?.error?.message ?? ''} ${x?.error?.stderr ?? ''}`)}`), service = new RewindCheckpointService(storage, { warn: w, error: w }), cleaner = service['cleaner']
 const rows = async (sessionId) => (await storage.read({ kind: 'list-session', sessionId })).map((r) => r.status)
@@ -29,6 +29,9 @@ const capture = async (sessionId, itemId, cwd, wslDistro) => { await service.cap
 /** Constructed: no build makes a checkpoint through a mapped letter on this runner, so a real one made through the share gets the letter's spelling. */
 const captureOnLetter = async (sessionId, itemId, p, z) => { await capture(sessionId, itemId, unc(B, p), null); const row = (await storage.read({ kind: 'list-session', sessionId })).find((x) => x.itemId === itemId); await storage.write({ kind: 'upsert', row: { ...row, cwd: z, wslDistro: null, gitCommonDir: z + '\\.git' } }); const now = (await storage.read({ kind: 'list-session', sessionId })).find((x) => x.itemId === itemId); if (now.cwd !== z) throw new Error('SETUP: the row did not take the letter'); log(`constructed row: ${JSON.stringify(now)}`) }
 const refsInB = (p) => sh(B, `git -C ${q(p)} for-each-ref --format='%(refname)' refs/orca/checkpoints/`).trim().split('\n').filter(Boolean).length
+/** What the app does at its start: asks Windows where the letter leads. Here while B still runs. */
+const lookUp = async (z) => { await classifyProjectDriveLetters([z]); log(`Orca looked up ${z.slice(0, 2)} while B runs; it now says ${JSON.stringify(await blockedWslDistroForPath(z))} (null: may be opened)`) }
+const TRACE = process.env.QA_TRACE, touched = (t0) => { if (!TRACE || !existsSync(TRACE)) return log('no trace'); const c = readFileSync(TRACE, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.t >= t0 && x.k !== 'loaded' && !x.a.includes(`-d ${A}`) && !x.a.toLowerCase().includes('\\' + A)); log(`calls that can reach B: ${c.length}`); for (const x of c.slice(0, 5)) log(`  +${x.t - t0} ms ${x.k} ${x.a.slice(0, 300)}\n${x.s.split('\n').slice(0, 16).join('\n')}`) }
 let n = 0; const turnInA = async () => { warnings = []; await capture('chat-a', `turn-${++n}`, unc(A, '/home/u/qarw/a'), A) }
 const debt = (sessionId) => storage.write({ kind: 'mark-deleting', sessionId })
 const ONLY = existsSync('qa/cleanup/only') && new RegExp(readFileSync('qa/cleanup/only', 'utf8').trim())
@@ -66,7 +69,7 @@ for (const nth of [1, 2]) await guarded(`case 6 call ${nth}`, async () => {
 // The chat is deleted while its checkpoint is being taken, and B stops before that ends.
 for (const nth of [2, 5]) await guarded(`case 10 call ${nth}`, async () => {
   const p = `/home/u/qarw/ten-${nth}`, c = `chat-ten-${nth}`, up = hold(B); await sleep(2000); make(B, p); await sleep(18000)
-  rmSync(CALLS, { force: true }); sh(B, `mv /usr/bin/git /usr/bin/git.real; printf '#!/bin/sh\\necho "$(date +%%T.%%3N) $*" >> /mnt/c/qarw/calls.txt\\nsleep 3\\nexec /usr/bin/git.real "$@"\\n' > /usr/bin/git; chmod 755 /usr/bin/git`, { user: 'root' })
+  rmSync(CALLS, { force: true }); sh(B, `mv /usr/bin/git /usr/bin/git.real; printf '#!/bin/sh\\necho "$(date +%%T.%%3N) $*" >> /mnt/c/qarw/calls.txt\\nsleep 1\\nexec /usr/bin/git.real "$@"\\n' > /usr/bin/git; chmod 755 /usr/bin/git`, { user: 'root' })
   warnings = []; let ended = false; const cap = service.captureTurnBaseline({ sessionId: c, itemId: 'i', cwd: unc(B, p), wslDistro: B }).then(() => 'ended', (e) => 'threw ' + e.message).finally(() => { ended = true }), t = performance.now(); while (calls().length < nth && !ended && performance.now() - t < 60000) await sleep(100)
   const seen = calls().length, early = ended, atDelete = await rows(c), del = cleaner.deleteSessionCheckpoints(c); await sleep(700); const cut = !ended; await wsl('--terminate', B); const result = await Promise.race([cap, sleep(60000).then(() => 'still going after 60 s')]); await Promise.race([del, sleep(20000)]); const after = await rows(c), startedAgain = await isUp(B), said = warnings
   up.kill(); await wsl('--terminate', B); sh(B, 'mv -f /usr/bin/git.real /usr/bin/git', { user: 'root' }); const again = hold(B); await sleep(20000); await turnInA(); await sleep(15000); const left = { rows: await rows(c), refs: refsInB(p) }; again.kill()
@@ -92,10 +95,10 @@ await guarded('case 8', async () => {
   const up = hold(B); await sleep(2000); make(B, p); const mapped = net(L, `\\\\wsl.localhost\\${B}`, '/persistent:no'); await sleep(16000)
   try {
     if (!existsSync(`${L}\\home\\u\\qarw\\mapped\\a.txt`)) throw new Error('SETUP: Z: does not show B: ' + mapped)
-    await captureOnLetter(c, 'i', p, `${L}\\home\\u\\qarw\\mapped`); const had = refsInB(p); await debt(c); up.kill(); await stopB()
+    await captureOnLetter(c, 'i', p, `${L}\\home\\u\\qarw\\mapped`); const had = refsInB(p); await debt(c); await lookUp(`${L}\\home\\u\\qarw\\mapped`); up.kill(); await stopB()
     const control = await watch(30000); verdict('case 8 control: B stopped, Z: mapped to it, no Orca code runs', control.startedB ? 'info' : true, control)
     if (control.startedB) await stopB()
-    await turnInA(); const s = await watch(), row = await rows(c); verdict('case 8 (constructed row): a turn in A with a leftover row on Z:, mapped to B', control.startedB ? null : !s.startedB && row.join() === 'deleting', { ...s, row, refsBefore: had, mapped, warnings })
+    const t0 = Date.now(); await turnInA(); const s = await watch(), row = await rows(c); if (s.startedB) touched(t0); verdict('case 8 (constructed row): a turn in A with a leftover row on Z:, mapped to B', control.startedB ? null : !s.startedB && row.join() === 'deleting', { ...s, row, refsBefore: had, mapped, warnings })
     await stopB(); const again = hold(B); await sleep(20000); await turnInA(); await sleep(15000); const left = await rows(c), refs = refsInB(p); verdict('case 8 (constructed row): B runs again, a turn in A', !left.length && refs === 0, { row: left, refs, warnings })
     if (left.length) { await sleep(65000); await turnInA(); await sleep(15000); verdict('case 8 (constructed row): the same after the retry delay', !(await rows(c)).length && refsInB(p) === 0, { row: await rows(c), refs: refsInB(p), warnings }) } again.kill()
   } finally { log(`remove Z: ${net(L, '/delete', '/y')}`); up.kill() }
@@ -106,11 +109,11 @@ await guarded('case 9', async () => {
   const up = hold(B); await sleep(2000); make(B, p); const mapped = net('Z:', `\\\\wsl.localhost\\${B}`, '/persistent:no'); await sleep(16000)
   try {
     if (!existsSync(z + '\\a.txt')) throw new Error('SETUP: Z: does not show B: ' + mapped)
-    await captureOnLetter(c, 'one', p, z); await captureOnLetter(c, 'two', p, z); const had = refsInB(p), before = await rows(c); up.kill(); await stopB()
+    await captureOnLetter(c, 'one', p, z); await captureOnLetter(c, 'two', p, z); const had = refsInB(p), before = await rows(c); await lookUp(z); up.kill(); await stopB()
     if (had !== 2 || before.join() !== 'ready,ready') throw new Error(`SETUP: refs ${had}, rows ${before}`)
     const idle = await watch(); verdict('case 9 control 1: Z: mapped to stopped B, no Orca code runs', idle.startedB ? 'info' : true, idle); if (idle.startedB) await stopB()
     await turnInA(); const plain = await watch(); verdict('case 9 control 2: a turn in A, no chat deleted', plain.startedB ? 'info' : true, { ...plain, rows: await rows(c) }); if (plain.startedB) await stopB()
-    warnings = []; const t = performance.now(), del = service.deleteSessionCheckpoints(c).then(() => Math.round(performance.now() - t)), s1 = await watch(), deleteMs = await del, r1 = await rows(c), kept = (r) => r.length === 2 && r.every((x) => x === 'deleting')
+    warnings = []; const t0 = Date.now(), t = performance.now(), del = service.deleteSessionCheckpoints(c).then(() => Math.round(performance.now() - t)), s1 = await watch(), deleteMs = await del, r1 = await rows(c), seenB = s1.startedB && touched(t0), kept = (r) => r.length === 2 && r.every((x) => x === 'deleting')
     verdict('case 9 (constructed rows) step 1: the chat on Z: is deleted while B is stopped', idle.startedB ? null : !s1.startedB && kept(r1), { ...s1, deleteMs, rows: r1, warnings })
     if (s1.startedB || await isUp(B)) await stopB()
     await turnInA(); const s2 = await watch(), r2 = await rows(c); verdict('case 9 (constructed rows) step 2: then a turn in A', idle.startedB || plain.startedB || !r1.length ? null : !s2.startedB && kept(r2), { ...s2, rowsBefore: r1, rows: r2, warnings })

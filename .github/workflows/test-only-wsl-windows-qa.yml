@@ -269,7 +269,7 @@ jobs:
         timeout-minutes: 65
         run: |
           $t="$env:RUNNER_TEMP\wsl"; wsl --export qastop "$t\b.tar"; if($LASTEXITCODE){ throw 'export' }
-          foreach($b in 'main','pr'){ wsl --import "qab$b" "$t\qab$b" "$t\b.tar" --version 2; if($LASTEXITCODE){ throw 'import' }; node qa/cleanup/run.mjs $b "$pwd\out-$b\lib.cjs" "qab$b" }
+          foreach($b in 'main','pr'){ wsl --import "qab$b" "$t\qab$b" "$t\b.tar" --version 2; if($LASTEXITCODE){ throw 'import' }; $env:QA_TRACE="$env:QA_OUT\trace-$b.jsonl"; node -r ./qa/trace-wsl.cjs qa/cleanup/run.mjs $b "$pwd\out-$b\lib.cjs" "qab$b" }
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
