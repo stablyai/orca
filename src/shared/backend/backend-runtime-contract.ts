@@ -368,6 +368,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({ op: z.literal('bunAotRuntime'), path: z.string().nullable(), held: z.boolean() }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
+      op: z.literal('profileSaveFailure'),
+      message: z.string(),
+      outcome: z.enum(['known-failure', 'indeterminate'])
+    }),
+    z.object({
       op: z.literal('window'),
       action: BackendWindowHostActionSchema
     }),

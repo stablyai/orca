@@ -52,12 +52,16 @@ type OrcadProfileStateStartup = {
 export async function createOrcadProfileStateStartup(
   userDataPath: string,
   {
+    onPersistenceFailure,
     onPersistenceSaveDelayChanged,
     initializeHomeWorkspace = false,
     desktopProfile = false
   }: Pick<
     BackendCoreHost,
-    'onPersistenceSaveDelayChanged' | 'initializeHomeWorkspace' | 'desktopProfile'
+    | 'onPersistenceFailure'
+    | 'onPersistenceSaveDelayChanged'
+    | 'initializeHomeWorkspace'
+    | 'desktopProfile'
   > = {}
 ): Promise<OrcadProfileStateStartup> {
   const wsl = desktopCoreWslStartup
@@ -89,6 +93,7 @@ export async function createOrcadProfileStateStartup(
     initializeHomeWorkspace,
     leaveUsageSharingUnset: !desktopProfile,
     writerIdleStopMs: orcadProfileWriterIdleStopMs(),
+    onPersistenceFailure,
     ...(onPersistenceSaveDelayChanged ? { onPersistenceSaveDelayChanged } : {})
   })
   const authority = {

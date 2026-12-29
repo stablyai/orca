@@ -356,6 +356,16 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'speechLocale') {
     return (await import('../../i18n/main-i18n')).getMainSystemLocale()
   }
+  if (parsed.op === 'profileSaveFailure') {
+    const { ProfileStateWriterError } =
+      await import('../../persistence/profile-state/writer/profile-state-writer-errors')
+    const { reportProfileStateWriteFailure } =
+      await import('../../startup/profile-startup/profile-state-write-failure')
+    reportProfileStateWriteFailure(
+      new ProfileStateWriterError('profile-state-write-failed', parsed.message, parsed.outcome)
+    )
+    return null
+  }
   return handleDesktopProfileAction(parsed)
 }
 
