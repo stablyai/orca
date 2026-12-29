@@ -2,7 +2,8 @@
 export const GLOB_DOUBLE_STAR_PATTERN = String.raw`\*\*(?<=[/\\]\*\*)(?=[/\\]|\.\w)`
 
 // A rejected match can end at the opening quote of the next glob.
-const QUOTED_PATH = /(["'])!?((?=[^\s"'*]*\*)[\p{L}\p{M}\p{N}_.,{}@~$/?*[\]-]+)(?=\1)/gu
+const QUOTED_PATH =
+  /(["'])!?((?! )(?=(?:[^\s"'*]| )*\*)[\p{L}\p{M}\p{N}_.,{}@~$/?*[\] -]+)(?<! )(?=\1)/gu
 
 // Protect the entire pattern, including single wildcards and names like __tests__.
 export function replaceQuotedGlobs(text: string, hold: (glob: string) => string): string {
@@ -12,6 +13,14 @@ export function replaceQuotedGlobs(text: string, hold: (glob: string) => string)
   let lastGlobEnd = -1
   return text.replace(QUOTED_PATH, (whole: string, quote: string, path: string, at: number) => {
     if (at === lastGlobEnd) {
+      return whole
+    }
+    // With spaces, two apostrophes or prose with *emphasis* can look like one quoted path.
+    if (
+      path.includes(' ') &&
+      (/[\p{L}\p{N}]/u.test(text[at - 1] ?? '') ||
+        /(?:^| )(?:[*_]+[^\s*_/.]|(?=[*_])\S*[^\s*_/][*_]+(?: |$))/.test(path))
+    ) {
       return whole
     }
     // In **".ts"**/**".tsx"** the middle quotes belong to different labels.

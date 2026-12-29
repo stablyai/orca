@@ -28843,6 +28843,10 @@
       "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança com a conta selecionada. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex.",
       "title": "Conta do Codex alterada",
       "keepOld": "Manter antiga",
+      "heldProgram": "{{program}} está em execução no terminal dele em {{workspace}}. Nada foi interrompido.",
+      "heldShell": "Outro programa ou shell ainda está em execução no terminal dele em {{workspace}}. Nada foi interrompido.",
+      "heldTitleMany": "{{count}} terminais não foram reiniciados",
+      "heldMany": "Outros programas ou shells ainda estão em execução neles. Nada foi interrompido.",
       "cancel": "Cancelar",
       "restarting": "Reiniciando…",
       "restartAllCount": "Reiniciar tudo ({{count}})",
@@ -29494,7 +29498,8 @@
     },
     "heldForUnsentText": {
       "title": "{{agent}} não foi movido para a nova conta",
-      "description": "O prompt dele em {{workspace}} pode ter texto não enviado."
+      "description": "O prompt dele em {{workspace}} pode ter texto não enviado.",
+      "descriptionUnnamed": "O prompt dele pode ter texto não enviado."
     },
     "directory": {
       "active": "Ativa",
@@ -29636,6 +29641,7 @@
       "runFailed": "Não foi possível iniciar a configuração.",
       "changedAgain": "A configuração não foi executada: o orca.yaml deste espaço de trabalho mudou de novo desde que você o revisou.",
       "checkFailed": "A configuração não foi executada: o Orca não conseguiu verificar a configuração de {{repo}}.",
+      "unreadable": "A configuração do orca.yaml de {{repo}} não foi executada: o arquivo está com erro ou não pode ser lido.",
       "hostUnsupported": "Aprovado. Atualize o Orca no host do espaço de trabalho para executar a configuração em um espaço de trabalho existente.",
       "reviewAction": "Revisar configuração",
       "branchDiffersTitle": "A branch deste espaço de trabalho tem comandos de configuração diferentes",
@@ -30825,7 +30831,7 @@
     "compat": {
       "compatible": "O cliente e o servidor do ambiente de execução são compatíveis.",
       "clientTooOld": "Este cliente Orca é antigo demais para o servidor selecionado. Atualize o Orca nesta máquina. Protocolo do cliente: {{clientProtocol}}; o servidor exige o protocolo de cliente {{requiredProtocol}}.",
-      "serverTooOld": "O servidor Orca selecionado é antigo demais para este cliente. Atualize o Orca no servidor. Protocolo do servidor: {{serverProtocol}}; o cliente exige o protocolo de servidor {{requiredProtocol}}."
+      "serverTooOld": "Este app precisa de uma versão mais recente do Orca em {{host}}. Nesse computador, abra orca.dev/download e instale o Orca por cima da versão antiga. Até lá, tudo o que está em execução nele continua em execução."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Código de pareamento inválido. Era esperada uma URL orca://pair?... ou dados de pareamento sem URL.",
@@ -31586,6 +31592,7 @@
       "botFolderMissing": "A pasta do bot não está mais disponível.",
       "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
+      "mailSenderNotConfirmed": "Um novo e-mail correspondeu a esta regra, mas o Orca não conseguiu confirmar o remetente pelas verificações do Gmail, então ele foi pulado.",
       "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",

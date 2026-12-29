@@ -3699,7 +3699,8 @@
       "chooseSetupScript": "請選擇是否執行設定指令碼。",
       "projectUnavailableOnHost": "此主機上無法使用該項目的專案。",
       "searchFailed": "搜尋失敗",
-      "selectedAgentDisabled": "所選代理程式已停用。建立前請先選擇已啟用的代理程式。"
+      "selectedAgentDisabled": "所選代理程式已停用。建立前請先選擇已啟用的代理程式。",
+      "jiraLinkFailed": "無法載入此 Jira 連結。請清除欄位內容，然後重新貼上。"
     },
     "projectTargets": {
       "hostsConfigured": "已設定 {{count}} 台主機"
@@ -4327,7 +4328,7 @@
       "forkOriginalLatestOnly": "{{agent}} 只能從原始聊天的最新回覆建立分支。請開啟該聊天，待最新回覆完成後再從中建立分支。",
       "forkOriginalLatestOnlyNamed": "{{agent}} 只能從「{{detail}}」的最新回覆建立分支。請開啟該聊天，待最新回覆完成後再從中建立分支。",
       "accountSwitchInProgress": "{{agent}} 在此主機上的設定正在變更。請在完成後重試。",
-      "agentCommandNotRunnable": "{{agent}} 在「設定 → 代理程式」中的命令必須是 Orca 能找到的程式路徑或名稱，且不能包含引數或變數。請修改或重設。",
+      "agentCommandNotRunnable": "{{agent}} 在「設定 → 代理程式」中的命令必須以 Orca 能找到的程式開頭。不支援變數、管線和其他 shell 語法；變數請使用「環境」設定。請修改或重設。",
       "agentCommandFailed": "{{agent}} 在「設定 → 代理程式」中的命令未能啟動 {{agent}}：{{detail}}。請修改或重設。",
       "antigravityAccountTypeUnsupported": "Antigravity 不支援所選的帳戶類型。請更新 Antigravity，或在「設定」中變更帳戶類型。",
       "antigravityCloudProjectMissing": "Google Agent Platform 需要 Google Cloud 專案。請執行 `gcloud config set project <id>`，或在「設定」中輸入專案。",
@@ -6543,7 +6544,9 @@
       "create": "建立",
       "fileInRow": "提交至",
       "connectLinear": "連線 Linear",
-      "source": "建立於"
+      "source": "建立於",
+      "linearTeamsFailed": "無法載入 Linear 團隊。",
+      "linearTeamsEmpty": "找不到任何 Linear 團隊。請檢查電腦上的 Linear 連線。"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白終端機"
@@ -7019,7 +7022,6 @@
       "actionFailed": "無法在主機上完成此操作。請重新整理後再試。",
       "dispatched": "已派送",
       "skippedPrecheck": "已略過 · 預先檢查",
-      "skippedMissedSchedule": "已略過 · 錯過排程",
       "skippedHostUnavailable": "已略過 · 主機無法使用",
       "skippedSignInNeeded": "已略過 · 需要登入",
       "unknownResult": "未知結果",
@@ -7132,6 +7134,7 @@
       "botFolderMissing": "bot 的資料夾已無法使用。",
       "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。",
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
+      "mailSenderNotConfirmed": "有新郵件符合此規則，但 Orca 無法根據 Gmail 的檢查結果確認寄件者，因此已略過。",
       "sessionBusy": "工作階段忙碌中",
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",

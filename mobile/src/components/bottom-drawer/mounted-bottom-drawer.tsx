@@ -5,7 +5,6 @@ import {
   useWindowDimensions,
   ScrollView,
   Keyboard,
-  Modal,
   Platform,
   type ScrollViewInstance
 } from 'react-native'
@@ -22,12 +21,14 @@ import {
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
+import { useSheetContentPullDown } from './sheet-content-pull-down'
 import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
+import { RouteModal } from '../../navigation/route-modal'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import {
   currentSoftKeyboardHeight,
@@ -238,6 +239,11 @@ export function MountedBottomDrawer({
     }
   )
 
+  useSheetContentPullDown(
+    scrollRef,
+    contentScrollable && dragContentToDismiss && interactive && dismissible
+  )
+
   const drawerStyle = useAnimatedStyle(() => {
     // Fill layout already shrinks/lifts via inset and marginBottom; subtracting keyboardOffset again hides dock under keys.
     const keyboardShift = fillAvailable ? 0 : keyboardOffset.value
@@ -401,8 +407,14 @@ export function MountedBottomDrawer({
   }
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={dismiss}>
+    <RouteModal
+      visible
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={dismiss}
+    >
       {overlay}
-    </Modal>
+    </RouteModal>
   )
 }

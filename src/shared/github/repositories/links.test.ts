@@ -10,6 +10,8 @@ import { findLinkInText } from '../../text/link-in-text'
 import { isWorkItemLookupText } from '../../new-workspace/work-item-lookup-text'
 
 it.each([
+  '|https://github.com/acme/app/issues/42|https://github.com/acme/app/issues/43|',
+  '|Task|https://github.com/acme/app/issues/42| https://github.com/acme/app/issues/43 |',
   '**https://github.com/acme/app/issues/42**',
   'Fix **https://github.com/acme/app/issues/42** (see https://github.com/acme/app/issues/43)',
   'Fix *https://github.com/acme/app/issues/42*.',
