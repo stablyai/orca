@@ -7,36 +7,63 @@
   "bun-daemon-ab"
  ],
  "parts": [
-  1,
-  2
+  1
  ],
- "atOnce": 6,
+ "atOnce": 3,
  "size": "trial",
- "name": "drop",
- "forced": false,
- "floods": 60,
+ "name": "together",
+ "forced": true,
+ "floods": 9,
  "arms": {
-  "old": {
+  "main": {
    "app": "main",
-   "server": "main"
+   "server": "mainslow"
   },
-  "new": {
+  "both": {
    "app": "both",
-   "server": "both"
+   "server": "bothslow"
+  },
+  "newapp": {
+   "app": "both",
+   "server": "mainslow"
+  },
+  "oldapp": {
+   "app": "324",
+   "server": "bothslow"
   }
  },
  "orders": [
   [
-   "old",
-   "new",
-   "new",
-   "old"
+   "main",
+   "both",
+   "oldapp",
+   "both",
+   "newapp",
+   "both"
   ],
   [
-   "new",
-   "old",
-   "old",
-   "new"
+   "both",
+   "newapp",
+   "both",
+   "oldapp",
+   "both",
+   "main"
+  ],
+  [
+   "oldapp",
+   "both",
+   "main",
+   "both",
+   "both",
+   "newapp"
+  ],
+  [
+   "both",
+   "both",
+   "newapp",
+   "main",
+   "both",
+   "oldapp"
   ]
  ]
 }
