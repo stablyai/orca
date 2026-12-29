@@ -34,7 +34,7 @@ index a8ec12017ac7d3a786edbe8fe2c657db1dce7f1a..78bac5acce08b95dafcf5819321fb9aa
      return undefined;
    }
 diff --git a/src/SearchAddon.ts b/src/SearchAddon.ts
-index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..fefcb352aab8ae87ec7dafc9acec65eba9000061 100644
+index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..0002f0285a9695cdfdc40b482853c17e850a99a1 100644
 --- a/src/SearchAddon.ts
 +++ b/src/SearchAddon.ts
 @@ -35,6 +35,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
@@ -110,8 +110,8 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..fefcb352aab8ae87ec7dafc9acec65eb
      let prevResult: ISearchResult | undefined = undefined;
 -    let result = this._engine.find(term, 0, 0, searchOptions);
 +    // Orca: reuse a wrapped line across its hits, only for this pass.
-+    const foldedLine = { text: '' };
-+    let result = this._engine.find(term, 0, 0, searchOptions, foldedLine);
++    const pass = { rewindFrom: 0, rewindTo: 0, text: '' };
++    let result = this._engine.find(term, 0, 0, searchOptions, pass);
  
      while (result && (prevResult?.row !== result.row || prevResult?.col !== result.col)) {
        if (results.length >= this._highlightLimit) {
@@ -120,7 +120,7 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..fefcb352aab8ae87ec7dafc9acec65eb
          nextCol = nextCol % cols;
        }
 -      result = this._engine.find(term, nextRow, nextCol, searchOptions);
-+      result = this._engine.find(term, nextRow, nextCol, searchOptions, foldedLine);
++      result = this._engine.find(term, nextRow, nextCol, searchOptions, pass);
      }
  
      this._resultTracker.updateResults(results, this._highlightLimit);
@@ -134,32 +134,34 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..fefcb352aab8ae87ec7dafc9acec65eb
      this._state.cachedSearchTerm = term;
  
 diff --git a/src/SearchEngine.ts b/src/SearchEngine.ts
-index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2f6b1ef04 100644
+index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..dd9c3c702a085cf632716bda552521fbe36a12ec 100644
 --- a/src/SearchEngine.ts
 +++ b/src/SearchEngine.ts
-@@ -5,7 +5,12 @@
+@@ -5,7 +5,14 @@
  
  import type { Terminal } from '@xterm/xterm';
  import type { ISearchOptions } from '@xterm/addon-search';
 -import type { SearchLineCache } from './SearchLineCache';
 +import type { LineCacheEntry, SearchLineCache } from './SearchLineCache';
 +
-+interface IFoldedLine {
++interface IHighlightPass {
++  rewindFrom: number;
++  rewindTo: number;
 +  source?: LineCacheEntry;
 +  text: string;
 +}
  
  /**
   * Represents the position to start a search from.
-@@ -13,6 +18,7 @@ import type { SearchLineCache } from './SearchLineCache';
+@@ -13,6 +20,7 @@ import type { SearchLineCache } from './SearchLineCache';
  interface ISearchPosition {
    startCol: number;
    startRow: number;
-+  foldedLine?: IFoldedLine;
++  pass?: IHighlightPass;
  }
  
  /**
-@@ -37,11 +43,23 @@ const enum Constants {
+@@ -37,11 +45,23 @@ const enum Constants {
    NON_WORD_CHARACTERS = ' ~!@#$%^&*()+`-=[]{}|\\;:"\',./<>?'
  }
  
@@ -183,29 +185,29 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
    constructor(
      private readonly _terminal: Terminal,
      private readonly _lineCache: SearchLineCache
-@@ -53,9 +71,10 @@ export class SearchEngine {
+@@ -53,9 +73,10 @@ export class SearchEngine {
     * @param startRow The row to start searching from.
     * @param startCol The column to start searching from.
     * @param searchOptions Search options.
-+   * @param foldedLine Shared by successive matches in one highlight pass.
++   * @param pass Shared by successive matches in one highlight pass.
     * @returns The search result if found, undefined otherwise.
     */
 -  public find(term: string, startRow: number, startCol: number, searchOptions?: ISearchOptions): ISearchResult | undefined {
-+  public find(term: string, startRow: number, startCol: number, searchOptions?: ISearchOptions, foldedLine?: IFoldedLine): ISearchResult | undefined {
++  public find(term: string, startRow: number, startCol: number, searchOptions?: ISearchOptions, pass?: IHighlightPass): ISearchResult | undefined {
      if (!term || term.length === 0) {
        this._terminal.clearSelection();
        return undefined;
-@@ -68,7 +87,8 @@ export class SearchEngine {
+@@ -68,7 +89,8 @@ export class SearchEngine {
  
      const searchPosition: ISearchPosition = {
        startRow,
 -      startCol
 +      startCol,
-+      foldedLine
++      pass
      };
  
      // Search startRow
-@@ -76,6 +96,9 @@ export class SearchEngine {
+@@ -76,6 +98,9 @@ export class SearchEngine {
      // Search from startRow + 1 to end
      if (!result) {
        for (let y = startRow + 1; y < this._terminal.buffer.active.baseY + this._terminal.rows; y++) {
@@ -215,7 +217,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
          searchPosition.startRow = y;
          searchPosition.startCol = 0;
          result = this._findInLine(term, searchPosition, searchOptions);
-@@ -127,6 +150,9 @@ export class SearchEngine {
+@@ -127,6 +152,9 @@ export class SearchEngine {
      // Search from startRow + 1 to end
      if (!result) {
        for (let y = startRow + 1; y < this._terminal.buffer.active.baseY + this._terminal.rows; y++) {
@@ -225,7 +227,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
          searchPosition.startRow = y;
          searchPosition.startCol = 0;
          result = this._findInLine(term, searchPosition, searchOptions);
-@@ -138,6 +164,11 @@ export class SearchEngine {
+@@ -138,6 +166,11 @@ export class SearchEngine {
      // If we hit the bottom and didn't search from the very top wrap back up
      if (!result && startRow !== 0) {
        for (let y = 0; y < startRow; y++) {
@@ -237,7 +239,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
          searchPosition.startRow = y;
          searchPosition.startCol = 0;
          result = this._findInLine(term, searchPosition, searchOptions);
-@@ -173,7 +204,8 @@ export class SearchEngine {
+@@ -173,7 +206,8 @@ export class SearchEngine {
      const prevSelectedPos = this._terminal.getSelectionPosition();
      this._terminal.clearSelection();
  
@@ -247,7 +249,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
      const startCol = this._terminal.cols;
      const isReverseSearch = true;
  
-@@ -211,9 +243,13 @@ export class SearchEngine {
+@@ -211,9 +245,13 @@ export class SearchEngine {
          }
        }
      }
@@ -264,7 +266,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
          searchPosition.startRow = y;
          result = this._findInLine(term, searchPosition, searchOptions, isReverseSearch);
          if (result) {
-@@ -237,6 +273,32 @@ export class SearchEngine {
+@@ -237,6 +275,32 @@ export class SearchEngine {
        (((searchIndex + term.length) === line.length) || (Constants.NON_WORD_CHARACTERS.includes(line[searchIndex + term.length])));
    }
  
@@ -297,7 +299,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
    /**
     * Searches a line for a search term. Takes the provided terminal line and searches the text line,
     * which may contain subsequent terminal lines if the text is wrapped. If the provided line number
-@@ -250,23 +312,26 @@ export class SearchEngine {
+@@ -250,23 +314,37 @@ export class SearchEngine {
     * @returns The search result if it was found.
     */
    private _findInLine(term: string, searchPosition: ISearchPosition, searchOptions: ISearchOptions = {}, isReverseSearch: boolean = false): ISearchResult | undefined {
@@ -325,9 +327,20 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
 +      // A loop rather than recursion: one frame per wrapped row overflows the stack on a line long
 +      // enough to fill the scrollback. Bounded at row 0 because after a reflow the buffer's ring
 +      // holds stale entries at negative indices, so `getLine(-1)` answers with a wrapped line.
++      const { startRow, pass } = searchPosition;
 +      while (searchPosition.startRow > 0 && this._terminal.buffer.active.getLine(searchPosition.startRow)?.isWrapped) {
++        // Orca: this synchronous highlight pass already walked from here to the line start.
++        if (searchPosition.startRow === pass?.rewindFrom) {
++          searchPosition.startCol += (pass.rewindFrom - pass.rewindTo) * this._terminal.cols;
++          searchPosition.startRow = pass.rewindTo;
++          break;
++        }
 +        searchPosition.startRow--;
 +        searchPosition.startCol += this._terminal.cols;
++      }
++      if (pass && searchPosition.startRow !== startRow) {
++        pass.rewindFrom = startRow;
++        pass.rewindTo = searchPosition.startRow;
 +      }
      }
 +    const row = searchPosition.startRow;
@@ -336,7 +349,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
      let cache = this._lineCache.getLineFromCache(row);
      if (!cache) {
        cache = this._lineCache.translateBufferLineToStringWithWrap(row, true);
-@@ -274,47 +339,74 @@ export class SearchEngine {
+@@ -274,47 +352,74 @@ export class SearchEngine {
      }
      const [stringLine, offsets] = cache;
  
@@ -349,7 +362,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
 -      searchStringLine = searchOptions.caseSensitive ? stringLine : stringLine.toLowerCase();
 +    if (!searchOptions.regex && !searchOptions.caseSensitive) {
 +      searchTerm = toLowerCaseSameLength(term);
-+      const folded = searchPosition.foldedLine;
++      const folded = searchPosition.pass;
 +      if (folded?.source === cache) {
 +        searchStringLine = folded.text;
 +      } else {
@@ -434,7 +447,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
        // Adjust the row number and search index if needed since a "line" of text can span multiple
        // rows
        let startRowOffset = 0;
-@@ -322,13 +414,14 @@ export class SearchEngine {
+@@ -322,13 +427,14 @@ export class SearchEngine {
          startRowOffset++;
        }
        let endRowOffset = startRowOffset;
@@ -451,7 +464,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
        const size = endColIndex - startColIndex + this._terminal.cols * (endRowOffset - startRowOffset);
  
        return {
-@@ -340,7 +433,7 @@ export class SearchEngine {
+@@ -340,7 +446,7 @@ export class SearchEngine {
      }
    }
  
@@ -460,7 +473,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
      const line = this._terminal.buffer.active.getLine(row);
      if (!line) {
        return 0;
-@@ -353,6 +446,10 @@ export class SearchEngine {
+@@ -353,6 +459,10 @@ export class SearchEngine {
        // Adjust the searchIndex to normalize emoji into single chars
        const char = cell.getChars();
        if (char.length > 1) {
@@ -471,7 +484,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
          offset -= char.length - 1;
        }
        // Adjust the searchIndex for empty characters following wide unicode
-@@ -365,12 +462,21 @@ export class SearchEngine {
+@@ -365,12 +475,21 @@ export class SearchEngine {
      return offset;
    }
  
@@ -499,7 +512,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..934fc63b936f7950b14976eafcd347d2
          const cell = line.getCell(i);
          if (!cell) {
            break;
-@@ -380,13 +486,8 @@ export class SearchEngine {
+@@ -380,13 +499,8 @@ export class SearchEngine {
            offset += cell.getCode() === 0 ? 1 : cell.getChars().length;
          }
        }
