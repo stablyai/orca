@@ -30018,7 +30018,8 @@
     },
     "heldForUnsentText": {
       "title": "{{agent}} не перенесён на новую учётную запись",
-      "description": "В поле ввода в {{workspace}} может быть неотправленный текст."
+      "description": "В поле ввода в {{workspace}} может быть неотправленный текст.",
+      "descriptionUnnamed": "В поле ввода может быть неотправленный текст."
     },
     "directory": {
       "active": "Активен",
