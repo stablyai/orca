@@ -1,8 +1,9 @@
 import type { TerminalCursorContext } from './terminal-composer-draft'
 import type { TerminalGridReadOptions } from '../viewport/terminal-line-applied-columns'
 import {
-  isPlaceholderStyledGlyph,
-  readTerminalGridCursorLineContext
+  readTerminalGridCursorLineContext,
+  readTextAfterCursor,
+  readUndimmedTextAndFirstVisibleStyle
 } from './terminal-grid-cursor-line-context'
 
 export type TerminalCursorCell = {
@@ -18,6 +19,8 @@ export type TerminalCursorCell = {
 export type TerminalCursorLine<Cell extends TerminalCursorCell> = {
   readonly isWrapped: boolean
   readonly length: number
+  getTrimmedLength?(): number
+  getUndimmedText?(end: number): { text: string; firstVisibleColumn: number }
   getCell(column: number, reusableCell?: Cell): Cell | undefined
   translateToString(trimRight?: boolean, startColumn?: number, endColumn?: number): string
 }
@@ -39,60 +42,12 @@ export type TerminalCursorContextSource<Cell extends TerminalCursorCell = Termin
   }
 }
 
-function undimmedText<Cell extends TerminalCursorCell>(
-  line: TerminalCursorLine<Cell>,
-  fromX = 0,
-  trimRight = true,
-  reusableCell?: Cell
-): { text: string; placeholderStyle: boolean } {
-  let text = ''
-  let placeholderStyle: boolean | undefined
-  for (let x = fromX; x < line.length; x += 1) {
-    const cell = line.getCell(x, reusableCell)
-    if (!cell || cell.isDim() || cell.getWidth() === 0) {
-      continue
-    }
-    const chars = cell.getChars()
-    if (chars.trim()) {
-      placeholderStyle = (placeholderStyle ?? true) && isPlaceholderStyledGlyph(cell)
-    }
-    text += chars || ' '
-  }
-  return { text: trimRight ? text.trimEnd() : text, placeholderStyle: placeholderStyle === true }
-}
-
-function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
-  line: TerminalCursorLine<Cell>,
-  trimRight: boolean,
-  style: 'bold' | 'customForeground',
-  reusableCell?: Cell
-): { text: string; firstVisibleStyle: boolean } {
-  let text = ''
-  let firstVisibleStyle = false
-  let foundVisibleCell = false
-  for (let x = 0; x < line.length; x += 1) {
-    const cell = line.getCell(x, reusableCell)
-    if (!cell || cell.getWidth() === 0) {
-      continue
-    }
-    const chars = cell.getChars()
-    if (!foundVisibleCell && chars.trim()) {
-      firstVisibleStyle = style === 'bold' ? Boolean(cell.isBold()) : !cell.isFgDefault()
-      foundVisibleCell = true
-    }
-    if (!cell.isDim()) {
-      text += chars || ' '
-    }
-  }
-  return { text: trimRight ? text.trimEnd() : text, firstVisibleStyle }
-}
-
 export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
   terminal: TerminalCursorContextSource<Cell>,
   rowsAroundCursor: number,
   options?: TerminalGridReadOptions
 ): TerminalCursorContext | null {
-  // Keep live screen and IME reads free of per-row clipping checks.
+  // Live screen and IME reads avoid computing clipped columns.
   if (options?.clipToGrid) {
     return readTerminalGridCursorLineContext(terminal, rowsAroundCursor)
   }
@@ -152,7 +107,7 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
     rowsBelowCustomForeground.push(scan?.firstVisibleStyle ?? false)
     rowsBelowFilled.push(line?.getCell(0, reusableCell)?.isBgDefault() === false)
   }
-  const afterCursor = undimmedText(
+  const afterCursor = readTextAfterCursor(
     cursorLine,
     buffer.cursorX,
     !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false),

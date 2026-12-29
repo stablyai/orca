@@ -12,20 +12,30 @@ import type {
 } from './terminal-cursor-line-context'
 
 /** Undimmed placeholders keep a set, non-bold foreground; typed text keeps the default one. */
-export function isPlaceholderStyledGlyph(cell: TerminalCursorCell): boolean {
+function isPlaceholderStyledGlyph(cell: TerminalCursorCell): boolean {
   return !cell.isFgDefault() && !cell.isBold()
 }
 
-function undimmedText<Cell extends TerminalCursorCell>(
+// Wrapped rows keep their padding. Vendored xterm counts cells here, including wide glyphs.
+function cursorTextScanEnd<Cell extends TerminalCursorCell>(
   line: TerminalCursorLine<Cell>,
-  clipped: ClippedTerminalLineColumns | undefined,
+  trimRight: boolean
+): number {
+  return trimRight && line.getTrimmedLength
+    ? Math.min(line.length, line.getTrimmedLength())
+    : line.length
+}
+
+export function readTextAfterCursor<Cell extends TerminalCursorCell>(
+  line: TerminalCursorLine<Cell>,
   fromX: number,
   trimRight: boolean,
-  reusableCell?: Cell
+  reusableCell?: Cell,
+  clipped?: ClippedTerminalLineColumns
 ): { text: string; placeholderStyle: boolean } {
   let text = ''
   let placeholderStyle: boolean | undefined
-  const end = clipped?.textEnd ?? line.length
+  const end = clipped?.textEnd ?? cursorTextScanEnd(line, trimRight)
   for (let x = fromX; x < end; x += 1) {
     const cell = line.getCell(x, reusableCell)
     if (!cell || cell.isDim() || cell.getWidth() === 0) {
@@ -43,34 +53,46 @@ function undimmedText<Cell extends TerminalCursorCell>(
   return { text: trimRight ? text.trimEnd() : text, placeholderStyle: placeholderStyle === true }
 }
 
-function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
+function scanUndimmedText<Cell extends TerminalCursorCell>(
   line: TerminalCursorLine<Cell>,
-  clipped: ClippedTerminalLineColumns | undefined,
-  trimRight: boolean,
-  style: 'bold' | 'customForeground',
+  end: number,
   reusableCell?: Cell
-): { text: string; firstVisibleStyle: boolean } {
+): { text: string; firstVisibleColumn: number } {
+  if (line.getUndimmedText) {
+    return line.getUndimmedText(end)
+  }
   let text = ''
-  let firstVisibleStyle = false
-  let foundVisibleCell = false
-  const end = clipped?.textEnd ?? line.length
+  let firstVisibleColumn = -1
   for (let x = 0; x < end; x += 1) {
     const cell = line.getCell(x, reusableCell)
     if (!cell || cell.getWidth() === 0) {
       continue
     }
-    const chars = cell.getChars()
-    if (!foundVisibleCell && chars.trim()) {
-      firstVisibleStyle = style === 'bold' ? Boolean(cell.isBold()) : !cell.isFgDefault()
-      foundVisibleCell = true
+    const chars = cell.getChars() || ' '
+    if (firstVisibleColumn === -1 && chars !== ' ' && chars.trim()) {
+      firstVisibleColumn = x
     }
     if (!cell.isDim()) {
-      text += chars || ' '
+      text += chars
     }
   }
-  if (!trimRight && clipped?.splitWideCell) {
-    text += ' '
-  }
+  return { text, firstVisibleColumn }
+}
+
+export function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
+  line: TerminalCursorLine<Cell>,
+  trimRight: boolean,
+  style: 'bold' | 'customForeground',
+  reusableCell?: Cell,
+  clipped?: ClippedTerminalLineColumns
+): { text: string; firstVisibleStyle: boolean } {
+  const end = clipped?.textEnd ?? cursorTextScanEnd(line, trimRight)
+  const scan = scanUndimmedText(line, end, reusableCell)
+  const first =
+    scan.firstVisibleColumn === -1 ? undefined : line.getCell(scan.firstVisibleColumn, reusableCell)
+  const firstVisibleStyle =
+    first !== undefined && (style === 'bold' ? Boolean(first.isBold()) : !first.isFgDefault())
+  const text = !trimRight && clipped?.splitWideCell ? `${scan.text} ` : scan.text
   return { text: trimRight ? text.trimEnd() : text, firstVisibleStyle }
 }
 
@@ -117,7 +139,7 @@ export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCel
         : (line?.translateToString(trimRight) ?? '')
     )
     const scan = line
-      ? readUndimmedTextAndFirstVisibleStyle(line, clipped, trimRight, 'bold', reusableCell)
+      ? readUndimmedTextAndFirstVisibleStyle(line, trimRight, 'bold', reusableCell, clipped)
       : undefined
     typedRows.push(scan?.text ?? '')
     promptGlyphBoldRows.push(scan?.firstVisibleStyle ?? false)
@@ -141,10 +163,10 @@ export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCel
     const scan = line
       ? readUndimmedTextAndFirstVisibleStyle(
           line,
-          clipped,
           trimRight,
           'customForeground',
-          reusableCell
+          reusableCell,
+          clipped
         )
       : undefined
     typedRowsBelow.push(scan?.text ?? '')
@@ -153,12 +175,12 @@ export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCel
     rowsBelowFilled.push(line?.getCell(0, reusableCell)?.isBgDefault() === false)
   }
   const trimAfterCursor = !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false)
-  const afterCursor = undimmedText(
+  const afterCursor = readTextAfterCursor(
     cursorLine,
-    cursorColumns,
     buffer.cursorX,
     trimAfterCursor,
-    reusableCell
+    reusableCell,
+    cursorColumns
   )
   return {
     rows,
