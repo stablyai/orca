@@ -5411,7 +5411,6 @@
         "9b11cd233f": "MR !{{value0}} kapatıldı",
         "60c13320c4": "Satır içi yorum eklendi",
         "ffdd9a78e1": "Satır içi yorumlar için MR diff referansları yok.",
-        "00d0d25825": "Dosya, satır ve yorum zorunludur.",
         "ceaf7c30c7": "Bu GitLab kullanıcısı için inceleyen kimliği yok.",
         "f7cb495a12": "{{value0}} yeniden denendi",
         "98718490e4": "MR başlığı zorunludur.",
