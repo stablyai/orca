@@ -197,7 +197,8 @@ export function RightPanelCommentComposer({
         const lines = imageDisplayValue.split('\n')
         const nextLines = next.value.split('\n')
         const added = nextLines.length - lines.length
-        for (let index = lines.length - 1; index > 0; index--) {
+        const startLine = imageDisplayValue.slice(0, textarea.selectionStart).split('\n').length - 1
+        for (let index = lines.length - 1; index > startLine; index--) {
           if (lines[index].includes('…]()') || lines[index - 1].includes('…]()')) {
             changeImageBody(
               [...lines.slice(0, index), ...nextLines.slice(index + added)].join('\n')
