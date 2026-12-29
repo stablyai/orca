@@ -102,9 +102,10 @@ function featureGuard(name: string, body: (string | null)[]): string | null {
   return `  if __orca_has_feature ${name}; then\n${indentBlock(joinBlocks(blocks).replace(/\n$/, ''), '    ')}\n  fi`
 }
 
-/** Assigning a variable the user made readonly aborts the whole hook, before the ready mark. */
+/** Assigning a variable the user made readonly aborts the whole hook, before the ready mark.
+ * `|| :` keeps a failed step from firing the user's ZERR trap. */
 function onItsOwn(block: string | null): string | null {
-  return block && `{\n${indentBlock(block, '  ')}\n} always { TRY_BLOCK_ERROR=0 }`
+  return block && `{\n${indentBlock(block, '  ')}\n} always { TRY_BLOCK_ERROR=0 } || :`
 }
 
 function getOverlayRestoreBlocks(spec: ZshStartupHookSpec): (string | null)[] {
