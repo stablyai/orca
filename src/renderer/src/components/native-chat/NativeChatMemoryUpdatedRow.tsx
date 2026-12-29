@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { Brain } from 'lucide-react'
-import { botMemberReason } from '@/lib/bots/bot-member-limit'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useCardBot } from '@/lib/bot-catalog'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import {

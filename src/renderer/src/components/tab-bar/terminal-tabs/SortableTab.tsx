@@ -1,4 +1,4 @@
-import { useWorkspaceMemberChatReason } from '@/lib/bots/bot-member-limit'
+import { useWorkspaceMemberChatReason } from '@/lib/bots/use-bot-member-limit'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'

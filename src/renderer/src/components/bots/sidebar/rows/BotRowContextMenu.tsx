@@ -24,7 +24,7 @@ import {
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
-import { botMemberReason } from '@/lib/bots/bot-member-limit'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import {
   getSidebarWorkspaceMarkerWindowKey,

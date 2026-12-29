@@ -30,7 +30,7 @@ import { BotTeamsCard } from '@/components/bots/teams/BotTeamsCard'
 import { BotWebhooksCard } from '@/components/bots/webhooks/BotWebhooksCard'
 import { BotCloudSignInNotice } from '@/components/bots/connectors/BotCloudSignInNotice'
 import { BotConnectorsHostNotice } from '@/components/bots/connectors/BotConnectorsHostNotice'
-import { botMemberReason } from '@/lib/bots/bot-member-limit'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import {
   BotConnectorMemberReason,
   BotConnectorPageShown,

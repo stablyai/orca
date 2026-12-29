@@ -18,7 +18,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
-import { workspaceMemberReason } from '@/lib/bots/bot-member-limit'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 
 function getManagedBrowserUnavailableMessage(): string {
   return translate(

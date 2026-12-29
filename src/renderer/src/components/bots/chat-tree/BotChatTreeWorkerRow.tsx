@@ -16,7 +16,7 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { openBotAutomation } from '../automations/bot-automation-open'
-import { botMemberReason } from '@/lib/bots/bot-member-limit'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { WorkerActivityRow } from '../work/WorkerActivityRow'
 import { useBotUsageLimitStopIndex } from '../core/use-bot-usage-limit-stops'

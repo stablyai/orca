@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useWorkspaceMemberReason } from '@/lib/bots/bot-member-limit'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
 import type { TerminalController } from './use-terminal-controller'
 

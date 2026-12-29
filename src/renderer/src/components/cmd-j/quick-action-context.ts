@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { workspaceMemberReason } from '@/lib/bots/bot-member-limit'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreeHostConnectionPhase } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'

@@ -24,7 +24,7 @@ import {
   ensureSimulatorTab,
   getSimulatorTabForWorktree
 } from '@/lib/simulator/tabs/ensure-simulator-tab'
-import { useWorkspaceMemberReason } from '@/lib/bots/bot-member-limit'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sidebar-measured-width'
 import { Button } from '@/components/ui/button'

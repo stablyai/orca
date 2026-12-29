@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
-import { useMemberChatReason } from '@/lib/bots/bot-member-limit'
+import { useMemberChatReason } from '@/lib/bots/use-bot-member-limit'
 import { cn } from '@/lib/class-names'
 import {
   useDeleteOrcaChat,

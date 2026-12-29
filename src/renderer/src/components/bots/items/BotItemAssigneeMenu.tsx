@@ -1,4 +1,4 @@
-import { botMemberReason } from '@/lib/bots/bot-member-limit'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { createContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { Check, ChevronDown, UserRound } from 'lucide-react'
 import { toast } from 'sonner'

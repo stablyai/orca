@@ -1,5 +1,5 @@
 import { fileExplorerOwnerReadOnly } from '@/lib/files/explorer/file-explorer-types'
-import { useWorkspaceMemberReason } from '@/lib/bots/bot-member-limit'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import React, { useCallback } from 'react'

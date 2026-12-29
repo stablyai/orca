@@ -6,11 +6,8 @@ import {
   useStructuredAgentSessionHostRewindsFiles
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import {
-  botMemberReason,
-  useMemberChatReason,
-  useSharedBotOnHost
-} from '@/lib/bots/bot-member-limit'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import { useMemberChatReason, useSharedBotOnHost } from '@/lib/bots/use-bot-member-limit'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { StructuredAgentSessionWrite } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import { useNativeChatRewind, type RewindInput } from './use-native-chat-rewind'

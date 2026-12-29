@@ -3,7 +3,7 @@ import type {
   RuntimeRpcResponse
 } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { memberRefusalMessage } from '@/lib/bots/bot-member-refusal'
+import { memberRefusalMessage } from './bot-member-refusal'
 import { isRelayedPairingRefusal } from '../../../../../shared/remote-runtime/relay/relayed-pairing-refusal'
 import { FILE_WRITE_REFUSED_CODE } from '../../../../../shared/file-write/file-write-disk-precondition'
 

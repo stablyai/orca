@@ -1,4 +1,4 @@
-import { workspaceMemberReason } from '@/lib/bots/bot-member-limit'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'

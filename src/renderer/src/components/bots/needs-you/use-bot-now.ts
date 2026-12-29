@@ -1,4 +1,4 @@
-import { botMemberReason } from '@/lib/bots/bot-member-limit'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { botRefKey, botHostTarget } from '@/lib/bot-hosts'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { AppStateView } from '@/store/retained-views/app-state-view'

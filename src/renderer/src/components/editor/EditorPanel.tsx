@@ -46,7 +46,7 @@ import { editorPanelFileActions } from './panel/editor-panel-file-actions'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useEditorPanelReloadFromDisk } from './external-changes/reload-from-disk/useEditorPanelReloadFromDisk'
 import { appStoreActions } from '@/store/actions'
-import { useWorkspaceMemberReason } from '@/lib/bots/bot-member-limit'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 
 function EditorPanelInner({
   activeFileId: activeFileIdProp,

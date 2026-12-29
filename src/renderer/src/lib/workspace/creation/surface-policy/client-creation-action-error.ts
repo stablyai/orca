@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { workspaceMemberReason } from '@/lib/bots/bot-member-limit'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useAppStore } from '@/store/index'
 import { getClientCreationActionPolicy } from './client-creation-action-policy'
 import type { ClientCreationAction } from './client-creation-action-policy'

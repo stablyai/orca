@@ -16,7 +16,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { HostAuthority } from '../../../../../shared/execution-host/host-authority'
 import { translate } from '@/i18n/i18n'
-import { hostMemberReason } from '@/lib/bots/bot-member-limit'
+import { hostMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import {
   resolveOwner,
   runtimeEnvironmentIdForWorkspaceOwner
