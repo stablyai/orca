@@ -102,14 +102,15 @@ export class SearchResultTracker extends Disposable {
     }
 
     let resultIndex = -1;
-    // Orca: past the highlight limit the position is unknown; -1 makes the UI show `<limit>+`.
-    if (!this._hasMoreResults && this._selectedDecoration) {
+    if (this._selectedDecoration) {
       resultIndex = this.findResultIndex(this._selectedDecoration.match);
     }
 
     this._onDidChangeResults.fire({
       resultIndex,
-      resultCount: this._searchResults.length
+      resultCount: this._searchResults.length,
+      // Orca: the count is a lower bound once the highlight limit cut the search short.
+      ...(this._hasMoreResults && { hasMoreResults: true })
     });
   }
 
