@@ -707,8 +707,8 @@
       "open": "Paramètres de la barre latérale",
       "intro": {
         "title": "Une barre latérale à votre image",
-        "body": "N’affichez que les sections que vous utilisez : Projets, Bots ou la nouvelle vue Fils.",
-        "bodyWithoutThreads": "N’affichez que les sections que vous utilisez : Projets ou Bots.",
+        "body": "N’affichez que les sections que vous utilisez. Essayez la nouvelle vue Fils.",
+        "bodyWithoutThreads": "N’affichez que les sections que vous utilisez.",
         "notNow": "Pas maintenant",
         "preview": "Essayer",
         "previewTitle": "Choisissez vos sections",
@@ -2194,7 +2194,12 @@
       "signInFailedDetail": "Votre navigateur l’a ouverte malgré tout. Connectez-vous-y pour continuer."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay est désactivé par votre équipe. Utilisez le LAN."
+      "teamDisabledRelay": "Orca Relay est désactivé par votre équipe. Utilisez le LAN.",
+      "viewsBanner": {
+        "title": "Les fils arrivent bientôt sur mobile",
+        "body": "Les espaces de travail et les bots fonctionnent déjà sur mobile. Les fils arriveront dans la prochaine mise à jour de l’app.",
+        "eta": "Prévu : {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Computer Use est désactivé par votre équipe."
@@ -4999,7 +5004,6 @@
         "9b11cd233f": "MR !{{value0}} fermée",
         "60c13320c4": "Commentaire en ligne ajouté",
         "ffdd9a78e1": "Les refs de diff de la MR sont indisponibles pour les commentaires en ligne.",
-        "00d0d25825": "Le fichier, la ligne et le commentaire sont requis.",
         "ceaf7c30c7": "L'id de reviewer est indisponible pour cet utilisateur GitLab.",
         "f7cb495a12": "{{value0}} relancé",
         "98718490e4": "Le titre de la MR est requis.",
@@ -27124,6 +27128,15 @@
           "body": "Utilisez l’onglet sur le bord de la barre pour activer ou désactiver le masquage automatique. Après la visite, pointez le bord gauche de la fenêtre pour afficher la barre masquée.",
           "action": "Terminé"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "Choisissez la vue de votre barre latérale",
+          "threads": "Liste d'agents à plat",
+          "workspaces": "Agents regroupés par worktree git",
+          "example": "Exemple",
+          "done": "Terminé"
+        }
       }
     },
     "dictation": {
@@ -27720,7 +27733,7 @@
       "fullPageView": "Cette page n’a pas de ligne dans la barre latérale",
       "archived": "Les espaces de travail archivés ne sont pas listés dans la barre latérale",
       "botsOff": "Ce bot ne figure pas dans la liste, car les bots sont masqués dans la barre latérale",
-      "projectsHidden": "Affichez la section Projets pour voir cet espace de travail",
+      "projectsHidden": "Affichez la section {{section}} pour voir cet espace de travail",
       "botHidden": "Ce bot est en pause et masqué par les options des bots",
       "renameBotPage": "La page d’un bot ou d’un groupe n’est pas un worktree. Pour le renommer, utilisez Renommer dans le menu de sa ligne.",
       "renameUnlisted": "Cet espace de travail n’est pas listé dans la barre latérale pour le moment, il ne peut donc pas y être renommé."
@@ -28063,7 +28076,23 @@
       "filter": "Filtrer",
       "doneThreads": "Fils marqués comme terminés",
       "plainTerminals": "Terminaux simples",
-      "closedThreads": "Fils fermés"
+      "closedThreads": "Fils fermés",
+      "intro": {
+        "title": "Commencez n’importe où, suivez tout dans Fils",
+        "body": "Saisissez une tâche et choisissez où l’exécuter. La nouvelle vue Fils regroupe les chats de tous vos espaces de travail.",
+        "task": "Corriger le bug de paiement",
+        "workspace": "checkout-fix",
+        "otherTask": "Afficher le nombre d’articles du panier",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "Nouveau : vue Fils",
+        "threadsBody": "Tous vos chats dans une seule liste.",
+        "seeThreads": "Afficher les fils",
+        "backTitle": "Revenez en arrière à tout moment",
+        "settingPath": "Paramètres › Expérimental › Barre latérale unifiée",
+        "close": "Fermer",
+        "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez.",
+        "laterTitle": "Essayez la vue Fils à tout moment"
+      }
     }
   },
   "editor": {
@@ -31175,7 +31204,8 @@
       "title": "Avant que ces projets puissent être déplacés",
       "inProjects": "Dans {{names}}",
       "skipOne": "Ignorer {{name}}",
-      "skipMany": "Ignorer {{n}} projets"
+      "skipMany": "Ignorer {{n}} projets",
+      "usableUntilRestart": "Vous pouvez utiliser ces projets jusqu’au redémarrage d’Orca. Une fois ce travail terminé, choisissez à nouveau Déplacer."
     },
     "repair": {
       "action": "Réparer",
@@ -37706,6 +37736,7 @@
     "openElsewhere": "Cet espace de travail est ouvert dans une autre fenêtre. Démarrez-y le fil.",
     "loading": "Attendez le chargement des paramètres, puis réessayez.",
     "host": "Les fils sans projet ne sont pas disponibles sur cet hôte. Commencez plutôt dans un espace de travail ouvert.",
+    "hostPending": "Attendez qu’Orca vérifie cet hôte, puis réessayez.",
     "homeError": "Impossible de démarrer un fil sans projet.",
     "noAgent": "Pour démarrer un fil, choisissez un agent par défaut disponible dans les paramètres.",
     "moved": "L’hôte de l’espace de travail a changé. Réessayez.",
@@ -37718,6 +37749,29 @@
     "status": "Indicateur d’état",
     "limited": "Limité",
     "unconfirmed": "Non confirmé",
+    "snooze": {
+      "until": "Reporter jusqu’à",
+      "time": "Heure",
+      "pickLater": "Choisissez une heure ultérieure",
+      "untilTime": "Reporter jusqu’à {{time}}",
+      "action": "Reporter le fil",
+      "menu": "Reporter",
+      "pick": "Choisir l’heure…",
+      "forHours_one": "{{count}} heure",
+      "forHours_other": "{{count}} heures",
+      "forHours_many": "{{count}} heures",
+      "tomorrow": "Demain",
+      "nextWeek": "La semaine prochaine",
+      "now": "maintenant",
+      "inMinutes": "dans {{minutes}} min",
+      "inHours": "dans {{hours}} h",
+      "inDays": "dans {{days}} j",
+      "wake": "Réactiver le fil",
+      "woke": "Réactivé",
+      "section": "Reportés",
+      "wokeFrom": "Réactivé après un report",
+      "quarterHour": "15 minutes"
+    },
     "newChat": "Nouveau chat",
     "options": "Options des fils",
     "optionsActiveFilters_one": "Options des fils ({{count}} filtre actif)",
@@ -37998,6 +38052,10 @@
     "showClosedIssues": "Afficher les issues fermées",
     "showClosedPullRequests": "Afficher fusionnées et fermées",
     "noTypedSources": "Aucune issue ni pull request pour l’instant",
+    "hostNeedsProject": "Nécessite un projet",
+    "hostChanged": "Cet hôte a changé. Choisissez de nouveau un hôte avant l’envoi.",
+    "chooseDraftHost": "Choisissez un hôte pour ce brouillon avant l’envoi.",
+    "hostUnavailable": "Cet hôte n’est pas disponible. Choisissez un autre hôte.",
     "alwaysStartNew": "Toujours démarrer dans un nouvel espace de travail ?",
     "alwaysStartLast": "Toujours démarrer dans le dernier espace de travail ?",
     "hostUpdate": {

@@ -15,6 +15,7 @@ import {
 import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-repo-dialog-types'
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
+import { useLauncherIntro } from '../unified-intro/launcher-intro'
 import { UnifiedNewButton } from './UnifiedNewButton'
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 import { appStoreActions } from '@/store/actions'
@@ -140,6 +141,7 @@ export function SidebarHeaderActions({
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [addProjectOpen, setAddProjectOpen] = useState(false)
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
+  const introducing = useLauncherIntro((state) => state.open)
   const updateMenuOpen = useCallback(
     (menu: 'options' | 'addProject', open: boolean) => {
       openMenusRef.current[menu] = open
@@ -164,7 +166,7 @@ export function SidebarHeaderActions({
     }
   }, [onWorkspaceBoardMenuOpenChange])
 
-  const actionsPinned = optionsOpen || addProjectOpen || keptHintOpen
+  const actionsPinned = optionsOpen || addProjectOpen || keptHintOpen || introducing
   const reveal = cn(
     SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
     'can-hover:group-has-[:focus-visible]/sidebar-header:opacity-100',

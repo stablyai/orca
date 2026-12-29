@@ -71,7 +71,7 @@ const HEADING_HEIGHT_PX = 30
 const LINE_HEIGHT_PX = {
   gap: 8,
   more: 28,
-  pending: 54,
+  pending: 38,
   header: HEADING_HEIGHT_PX,
   workspace: HEADING_HEIGHT_PX
 }
@@ -261,6 +261,7 @@ function Threads({
         return (
           <div className={cn('pb-1', view.threadGroupBy !== 'none' && 'pl-2.5')}>
             <PendingWorktreeRow
+              layout="threads"
               creationId={row.creationId}
               repoName={repoMap.get(row.repoId)?.displayName ?? null}
             />
@@ -272,7 +273,7 @@ function Threads({
             worktree={row.worktree}
             repo={repoOf(row.worktree)}
             namesHomeHosts={namesHomeHosts}
-            selected={marksCurrent}
+            selected={marksCurrent && row.worktree === currentWorkspace}
             revealed={row.key === revealedKey}
             ungrouped={!byProject}
           />
@@ -408,7 +409,7 @@ function Threads({
             archived={list.archived}
           >
             {rows.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[11px] text-muted-foreground">
+              <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
                 {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
               </p>
             ) : null}
