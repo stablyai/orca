@@ -3,6 +3,7 @@ import {
   isTasksGitHubUpdateRefusal,
   TasksGitHubUpdateNotice
 } from './item-detail/mobile-tasks-error-text'
+import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import {
   MobileTasksOfflineBanner,
@@ -120,6 +121,8 @@ export function MobileTasksLegacySurface({
               <Text style={styles.errorText}>{describeLoadError(error, t).message}</Text>
             </View>
           ) : null}
+
+          <TaskItemFailures model={screen} />
 
           {!error && tasksView !== 'board' && listsGitHub
             ? githubSourceFallbacks.map((fallback) => (
