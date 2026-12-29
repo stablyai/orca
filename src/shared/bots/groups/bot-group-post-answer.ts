@@ -1,10 +1,16 @@
 import { quietBotResultText } from '#shared/bot-quiet-result'
 
-/** What a turn leaves on its post once its answer is a line of its own; clients read both as one. */
-export const MOVED_GROUP_TURN = ':moved'
+type AnsweringLine = {
+  turns: readonly { botName: string; reply?: string | null }[]
+  remoteAsks?: readonly { name: string; reply?: { kind: string; text?: string } }[]
+}
 
-/** One bot's answer to a post, under its name; empty when it said nothing. */
-export function botGroupPostAnswer(botName: string, reply: string | null | undefined): string {
-  const words = quietBotResultText(reply ?? '')
-  return words.trim() ? `${botName}:\n\n${words}` : ''
+/** The last answer on one line of a room, under its bot's name; empty when nobody said anything. */
+export function botGroupLineAnswer({ turns, remoteAsks = [] }: AnsweringLine): string {
+  const answers = [
+    ...turns.map(({ botName, reply }) => ({ name: botName, reply })),
+    ...remoteAsks.map(({ name, reply }) => ({ name, reply: reply?.text }))
+  ].map(({ name, reply }) => ({ name, words: quietBotResultText(reply ?? '') }))
+  const last = answers.findLast(({ words }) => words.trim())
+  return last ? `${last.name}:\n\n${last.words}` : ''
 }
