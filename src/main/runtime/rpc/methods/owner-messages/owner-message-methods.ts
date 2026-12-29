@@ -1,15 +1,22 @@
 import {
   OwnerMessagesAdd,
   OwnerMessagesList,
+  OwnerMessagesOwnerClear,
   OwnerMessagesRemove
 } from '#shared/rpc-contract/owner-messages/owner-messages-params'
 import { OWNER_MESSAGE_LIMITS } from '#shared/owner-messages/owner-message'
+import {
+  createCanonicalSessionPaneResolver,
+  readAgentSessionRecordStore
+} from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { defineMethod, notShared, type RpcContext } from '../../core'
+import { ownerOnly } from '../bots/access/caller-gates'
 import { authorOf, writerOf } from './owner-message-author'
 
 const CALLERS = { phone: 'refused', teammate: 'refused' } as const
-const { openPerAuthor } = OWNER_MESSAGE_LIMITS
+const OWNER_ONLY = 'Only your owner reads and clears these, in Orca.'
+const { openPerAuthor, listBytes } = OWNER_MESSAGE_LIMITS
 
 const notFound = (what: string): OrchestrationError =>
   new OrchestrationError(
@@ -68,6 +75,45 @@ export const OWNER_MESSAGE_METHODS = [
       }
       changed(context)
       return { id }
+    }
+  }),
+  defineMethod({
+    name: 'ownerMessages.owner.list',
+    ...notShared('workspace'),
+    callers: CALLERS,
+    params: null,
+    handler: (_params, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const listed = context.runtime.parts.orchestration
+        .getExistingOrchestrationDb()
+        ?.ownerMessages.listOpen(listBytes) ?? { messages: [], omitted: 0 }
+      const chatPane = createCanonicalSessionPaneResolver(readAgentSessionRecordStore())
+      return {
+        omitted: listed.omitted,
+        messages: listed.messages.map((message) =>
+          message.orcaSessionId === null
+            ? message
+            : { ...message, paneKey: chatPane(message.orcaSessionId) }
+        )
+      }
+    }
+  }),
+  defineMethod({
+    name: 'ownerMessages.owner.clear',
+    ...notShared('workspace'),
+    callers: CALLERS,
+    params: OwnerMessagesOwnerClear,
+    handler: ({ messages }, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const cleared =
+        context.runtime.parts.orchestration
+          .getExistingOrchestrationDb()
+          ?.ownerMessages.remove(messages.map(({ id }) => id)) ?? 0
+      if (cleared === 0) {
+        throw notFound('message')
+      }
+      changed(context)
+      return { cleared }
     }
   })
 ]

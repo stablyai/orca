@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
+import { onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { createListenerSet } from '#shared/collections/listener-set'
@@ -26,7 +26,6 @@ type HostRead = {
   failed: boolean
   reading: boolean
   again: boolean
-  stale: boolean
 }
 
 const PENDING: OwnerMessagesSnapshot = { messages: [], pending: true }
@@ -62,8 +61,6 @@ function readHost(hostId: ExecutionHostId, read: HostRead): void {
   }
   read.reading = true
   read.again = false
-  read.stale = false
-  const generation = botHostGeneration(hostId)
   const current = (): boolean => reads.get(hostId) === read
   void callRuntimeRpc<OwnerMessageList>(
     botHostTarget(hostId),
@@ -73,10 +70,6 @@ function readHost(hostId: ExecutionHostId, read: HostRead): void {
   )
     .then(
       (list) => {
-        if (read.stale || generation !== botHostGeneration(hostId)) {
-          read.again = true
-          return
-        }
         read.list = list
         read.failed = false
       },
@@ -101,7 +94,6 @@ function readHost(hostId: ExecutionHostId, read: HostRead): void {
 function rereadHost(hostId: ExecutionHostId): void {
   const read = reads.get(hostId)
   if (read) {
-    read.stale = read.reading
     readHost(hostId, read)
   }
 }
@@ -109,7 +101,7 @@ function rereadHost(hostId: ExecutionHostId): void {
 const readAll = (): void => reads.forEach((read, hostId) => readHost(hostId, read))
 
 function follow(hostId: ExecutionHostId): void {
-  const read: HostRead = { list: null, failed: false, reading: false, again: false, stale: false }
+  const read: HostRead = { list: null, failed: false, reading: false, again: false }
   reads.set(hostId, read)
   readHost(hostId, read)
 }

@@ -1222,6 +1222,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'orchestration.workerTranscript': CALLERS_0,
   'ownerMessages.add': CALLERS_0,
   'ownerMessages.list': CALLERS_0,
+  'ownerMessages.owner.clear': CALLERS_0,
+  'ownerMessages.owner.list': CALLERS_0,
   'ownerMessages.remove': CALLERS_0,
   'pairedServerAsks.decide': CALLERS_1,
   'pairedServerAsks.list': CALLERS_1,
