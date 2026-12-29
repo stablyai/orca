@@ -59,43 +59,70 @@ export function createSignInAttempt(
   }
 }
 
+type SignInAttempt = {
+  cancelled: boolean
+  replaced: boolean
+  /** Stops its login; unset until that starts, null once it has ended. */
+  stop?: (() => boolean) | null
+}
+
 export function createSignInTracker(
   provider: 'claude' | 'codex',
   accounts: () => readonly AccountRow[]
 ) {
-  let cancelFn: (() => boolean) | null = null
-  let active: (() => void) | null = null
-  const cancel = (): boolean => cancelFn?.() ?? false
+  // Unsettled sign-ins in the order asked for. The account queue runs one at a time, so the first is
+  // the one running and the last is the one Cancel means.
+  const attempts: SignInAttempt[] = []
   const label = provider === 'claude' ? 'Claude' : 'Codex'
+  const cancel = (): boolean => {
+    const attempt = attempts.at(-1)
+    if (!attempt || attempt.stop !== undefined) {
+      return attempt?.stop?.() ?? false
+    }
+    const accepted = !attempt.cancelled
+    attempt.cancelled = true
+    return accepted
+  }
   return {
-    setCancel: (fn: (() => boolean) | null) => void (cancelFn = fn),
+    setCancel: (stop: (() => boolean) | null): void => {
+      const attempt = attempts[0]
+      if (attempt) {
+        attempt.stop = stop
+        if (attempt.cancelled) {
+          stop?.()
+        }
+      }
+    },
     cancel,
+    /** `replaced`: a new sign-in asks, and must enter the account queue in the same tick. */
     supersede: (replaced = false): void => {
-      if (cancel()) {
-        void (replaced && active?.())
+      const attempt = attempts.at(-1)
+      if (attempt && cancel()) {
+        attempt.replaced = replaced
         console.info(
           `[${provider}-accounts] Cancelled a pending ${label} login superseded by a new request.`
         )
       }
+      if (replaced) {
+        attempts.push({ cancelled: false, replaced: false })
+      }
     },
     watch: async <T>(way: Props['way'], t: Target, p: Promise<T>, ch?: Stoppable): Promise<T> => {
-      let replaced = false
+      const running = attempts[0]
       const row = t.accountId ? accounts().find((a) => a.id === t.accountId) : undefined
       const raw = row?.managedAuthRuntime ?? row?.managedHomeRuntime ?? t.runtime
       const kind = t.accountId ? 'sign_in_again' : 'add'
       const attempt = createSignInAttempt(provider, kind, way, raw === 'wsl' ? 'wsl' : 'local')
-      const mark = () => void (replaced = true)
-      active = mark
       try {
         const res = await p
         attempt.finish('ok')
         return res
       } catch (err) {
-        const wasReplaced = replaced || ch?.signal.reason === SIGN_IN_REPLACED
+        const wasReplaced = running?.replaced || ch?.signal.reason === SIGN_IN_REPLACED
         attempt.finish(classifySignInError(err, wasReplaced, ch?.stopped?.()))
         throw err
       } finally {
-        active = active === mark ? null : active
+        attempts.shift()
       }
     }
   }
