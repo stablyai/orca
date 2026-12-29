@@ -136,6 +136,11 @@ export function buildWslInteractiveLoginShellCommand(): string {
     '  zsh)',
     '    if [ -n "${_orca_shell_ready_root:-}" ] && [ -d "${_orca_shell_ready_root}/zsh" ]; then',
     '      export ZDOTDIR="${_orca_shell_ready_root}/zsh"',
+    // zsh's wrapper does only what is listed, and the host can't know the guest's shell to list it.
+    // A pane with neither stays free of OSC 133, as a plain zsh pane is on the host.
+    '      if [ -n "${_orca_ready_pending}${ORCA_CODEX_HOME:-}${ORCA_OPENCODE_CONFIG_DIR:-}${ORCA_OMP_STATUS_EXTENSION:-}" ]; then',
+    '        export ORCA_SHELL_FEATURES="overlay,markers${_orca_ready_pending:+,ready}"',
+    '      fi',
     '      _orca_ready_pending=""',
     '    fi',
     '    ;;',
