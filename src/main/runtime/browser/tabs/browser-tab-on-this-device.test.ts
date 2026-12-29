@@ -55,6 +55,21 @@ describe('a browser tab on this device', () => {
     ).rejects.toThrow('needs an Orca desktop window')
   })
 
+  it("leaves a WSL folder's workspace reachable when the terminal's own distro is stopped", async () => {
+    const host = {
+      getAvailableAuthoritativeWindowId: () => 1,
+      resolveBrowserWorkspace: () => Promise.reject(new Error('distro is stopped'))
+    }
+    const wslFolder = '\\\\wsl.localhost\\Ubuntu\\home\\u\\app'
+    const named = (placement: { kind: 'thisDevice'; wslFolder?: string }) =>
+      resolveTabCreateWorkspace(host, { placement, worktree: 'path:/x' }, false)
+    expect(await named({ kind: 'thisDevice', wslFolder })).toEqual({
+      onThisDevice: true,
+      thisDeviceWslFolder: wslFolder
+    })
+    await expect(named({ kind: 'thisDevice' })).rejects.toThrow('distro is stopped')
+  })
+
   it('never opens in the workspace a recorded move left on this computer', async () => {
     const seeded = await seedRecordedWslMove(MOVED_REPO)
     const old = `${MOVED_REPO.id}::${MOVED_REPO.path}`
