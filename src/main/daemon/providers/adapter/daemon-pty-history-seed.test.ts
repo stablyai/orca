@@ -294,7 +294,8 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
       false
     ],
     ['garbage in the log', Buffer.alloc(64, 7), false],
-    ['garbage in the log and the app dying before the first save', Buffer.alloc(64, 7), true]
+    ['garbage in the log and the app dying before the first save', Buffer.alloc(64, 7), true],
+    ['the app dying before the first save', Buffer.alloc(0), true]
   ])('keeps every readable old row over two restarts after %s', async (_, tail, appDies) => {
     const { restart, crashApp, print, printAndSleep, historyPath } = restartableHost()
     const pane = { sessionId: 'pane', cols: 80, rows: 24 }
