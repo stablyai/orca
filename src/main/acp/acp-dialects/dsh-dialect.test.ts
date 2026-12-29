@@ -54,7 +54,25 @@ describe('DSH_ACP_DIALECT', () => {
       argumentHint: 'pause|resume'
     })
     expect(await acpDispatchPrompt(body, session)).toEqual(body.blocks)
+    const withImage: AgentJournalMessageItem = {
+      ...body,
+      blocks: [...body.blocks, { type: 'image-ref', url: 'data:image/png;base64,iVBORw0KGgo=' }]
+    }
+    const imageSession = {
+      ...session,
+      connection: {
+        initialize: async () => ({
+          protocolVersion: 1,
+          agentCapabilities: { promptCapabilities: { image: true } }
+        })
+      }
+    }
+    expect(await acpDispatchPrompt(withImage, imageSession)).toEqual([
+      ...body.blocks,
+      { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' }
+    ])
     options.adoptDshGoal({ name: 'goal', description: 'Goal' })
+    expect(await acpDispatchPrompt(withImage, imageSession)).not.toBeInstanceOf(Array)
     const goal = { type: 'text', text: '/goal pause', _meta: { orcaDshGoal: true } }
     const context = { type: 'text' as const, text: '/goal clear' }
     expect(

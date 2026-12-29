@@ -109,7 +109,7 @@ export function structuredSessionSlashCommands(
       ? [
           {
             name: 'goal',
-            description: 'Set or view the goal for this chat',
+            description: 'Set or view the goal',
             argumentHint: '[<objective>|edit <objective>|pause|resume|clear]'
           }
         ]

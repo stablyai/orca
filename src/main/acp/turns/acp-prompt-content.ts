@@ -302,24 +302,24 @@ export async function acpDispatchPrompt(
     const own = ownMentionTexts(body.blocks, prependedContext)
     const text = own[0]?.trim()
     if (own.length === 1 && text && /^\/goal(?:\s|$)/u.test(text)) {
-      if (
-        body.blocks.every((block) => block.type === 'text') &&
-        session.options?.hasDshGoalTransport
-      ) {
+      const textOnly = body.blocks.every((block) => block.type === 'text')
+      if (textOnly && session.options?.hasDshGoalTransport) {
         return [{ type: 'text', text, _meta: { orcaDshGoal: true } }]
       }
-      if (
-        body.blocks.every((block) => block.type === 'text') &&
+      const nativeGoal =
+        !session.options?.hasDshGoalTransport &&
         session.options
           ?.readCommands()
           ?.some((row) => row.name === 'goal' && row.kind === 'command')
-      ) {
+      if (!nativeGoal) {
+        return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
+          surface: 'rejection',
+          agentName: acpAgentName('dsh')
+        })
+      }
+      if (textOnly) {
         return [{ type: 'text', text }]
       }
-      return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
-        surface: 'rejection',
-        agentName: acpAgentName('dsh')
-      })
     }
   }
   const command = acpCommandName(body)
