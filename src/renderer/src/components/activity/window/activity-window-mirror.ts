@@ -223,9 +223,9 @@ function replaceField(
 ): Partial<AppState> {
   const patch = isSeamTabMapField(field)
     ? {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main relays these only from full-trust windows, which read them from this same store field.
         [field]: replaceTabBuckets(
           state[field],
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main relays these only from full-trust windows, which read them from this same store field.
           replacements as [string, { id: string }[] | null][]
         )
       }
