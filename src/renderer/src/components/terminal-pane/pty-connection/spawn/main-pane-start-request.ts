@@ -24,6 +24,7 @@ import {
   takeRequestedPaneWake
 } from './deferred-spawn-release'
 import { mainStartsPane } from './main-starts-pane'
+import { showPaneNotStartedYet } from './late-pane-terminal'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { PaneOwnerRetryOutcome } from '../../pty-transport/pty-transport-types'
 import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
@@ -261,34 +262,35 @@ export function startPaneThroughMainThenAttach(
       settlePaneStartOwner(session.cacheKey, 'window')
       finish(today())
     }
+    const attach = (): void => {
+      if (session.disposed || attached) {
+        return
+      }
+      const currentStatus =
+        useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
+      if (currentStatus === 'exited') {
+        // Main retained this pane in the exited state; its Restart/Close overlay is driven by store state.
+        finish(null)
+        return
+      }
+      const ptyId = session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ?? null
+      if (ptyId) {
+        // Even after the bounded wait surfaced failure, a late-resolving start still attaches its terminal
+        // and clears the timeout failure card.
+        attached = true
+        if (timedOut) {
+          clearPaneStartFailure(session, 'terminal_not_started')
+        }
+        // Main started a fresh terminal: follow its output, as a window start does.
+        session.resetFreshSpawnFollowOutput()
+        startDeferredSessionReattach(session, ptyId, { afterMainStart: true })
+      } else if ((!resolved || timedOut) && session.runtimeEnvironmentId !== null) {
+        showPaneNotStartedYet(session, attach)
+      }
+      finish(ptyId)
+    }
     const sent = startPaneThroughMain(session, {
-      attach: () => {
-        if (session.disposed || attached) {
-          return
-        }
-        const currentStatus =
-          useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
-        if (currentStatus === 'exited') {
-          // Main retained this pane in the exited state; its Restart/Close overlay is driven by store state.
-          finish(null)
-          return
-        }
-        const ptyId = session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ?? null
-        if (ptyId) {
-          // Even after the bounded wait surfaced failure, a late-resolving start still attaches its terminal
-          // and clears the timeout failure card.
-          attached = true
-          if (timedOut) {
-            clearPaneStartFailure(session, 'terminal_not_started')
-          }
-          // Main started a fresh terminal: follow its output, as a window start does.
-          session.resetFreshSpawnFollowOutput()
-          startDeferredSessionReattach(session, ptyId, { afterMainStart: true })
-        } else if (!resolved && session.runtimeEnvironmentId !== null) {
-          showPaneStartFailure(session, 'terminal_not_started')
-        }
-        finish(ptyId)
-      },
+      attach,
       today: startToday,
       refused: teardown,
       hostWait: (waiting) => {
@@ -373,7 +375,7 @@ export function defersToMainPaneStart(session: MainPaneStartSession, connect: ()
         // Main replied ok without leaving sleeping: break the startPane loop instead of recursing.
         sleepingStartPaneSettled.add(session)
         if (!session.deps.restoredPtyIdByLeafId?.[session.pane.leafId]) {
-          showPaneStartFailure(session, 'terminal_not_started')
+          showPaneNotStartedYet(session, connect)
           return
         }
       }

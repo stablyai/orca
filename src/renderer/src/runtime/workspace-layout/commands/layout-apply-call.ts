@@ -45,11 +45,17 @@ export function callLayoutApply(
   positionKey?: string,
   awaitHost?: LayoutApplyHandlers['awaitHost']
 ): void {
+  let runtimeId: string | undefined
   void (
     call?.() ??
-    callRuntimeRpc<RpcResultByMethod['layout.apply']>(target, 'layout.apply', {
-      command: { ...layoutCommandForWire(command), workspace: worktreeId }
-    })
+    callRuntimeRpc<RpcResultByMethod['layout.apply']>(
+      target,
+      'layout.apply',
+      { command: { ...layoutCommandForWire(command), workspace: worktreeId } },
+      ...(target.kind === 'environment'
+        ? [{ answeredBy: (answering: string) => void (runtimeId = answering) }]
+        : [])
+    )
   )
     .then(
       (reply) => {
@@ -57,7 +63,9 @@ export function callLayoutApply(
         afterLayoutFrame(
           reply.frameSeq,
           () => answer(reply),
-          positionKey ?? layoutFramePositionKey(target)
+          positionKey ?? layoutFramePositionKey(target),
+          undefined,
+          runtimeId
         )
       },
       (error: unknown) => {
