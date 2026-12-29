@@ -8,3 +8,6 @@ SAME as rule-card.txt: cases 1 to 5 and 7, the reading, "after 5, 7 and 8", VOID
     as another desktop could leave it. Without a click the card says Connected without the message within 5 minutes.
 NOT COVERED: another desktop that starts the server on another port. The card then keeps the error until Connect is pressed.
 A failed case blocks. Judged once.
+
+RUN 52638166580: VOID on x64 and arm64, in case 6 only, and with it 7 and 8, which need its card. Cases 1 to 5 passed. "No command was written down" was the fault of my check: the host's ssh server reads the login shell once per login, and I set the shell
+that writes the commands down after the login. The app's own log shows three failed starts and none after them, but that is not the proof asked for. The shell is now set before the fresh login. No case, limit or build changes; both jobs run once more, whole.

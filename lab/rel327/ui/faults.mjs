@@ -1,4 +1,4 @@
-/* oxlint-disable eslint/curly, no-await-in-loop -- throwaway lab driver, never merged */
+/* oxlint-disable eslint/curly, no-await-in-loop, eslint/max-lines, unicorn/prefer-array-find -- throwaway lab driver, never merged */
 import { spawnSync } from 'node:child_process'
 import { app, bunMode, hx, hostState, policy, sleep, must, log, step, OUT } from './lib.mjs'
 import fs from 'node:fs'
@@ -328,6 +328,8 @@ async function cardCases() {
   })
   let login
   await step('card: fresh connection and a copy of the folder', async (n) => {
+    // The host's ssh server reads the shell once per login, so the one that writes commands down must be set before it.
+    r.root('usermod -s /usr/local/bin/logsh tester')
     await fresh(n)
     login = n.logins[1]
     n.slot = `${HOSTS}/orcad-${r.active()}`
@@ -344,7 +346,7 @@ async function cardCases() {
     must(logins() === login, 'VOID: a new login before the second loss')
     await watchCard()
     await sleep(2000)
-    r.root('usermod -s /usr/local/bin/logsh tester; rm -f /tmp/logsh.log; install -m 666 /dev/null /tmp/logsh.log')
+    r.root('rm -f /tmp/logsh.log; install -m 666 /dev/null /tmp/logsh.log')
     last = n.loss = lose()
     await brokenSoon(n)
     const at = (await cardSeen()).ms
@@ -630,7 +632,7 @@ const unreadable = () =>
       r.root(f(s))
       n.damaged = r.slotSha()
       n.mode = hx('h1', `ls -l "$(cat /var/lab/name)/orcad"`, { ok: false })
-      must(n.damaged !== r.SHA || !/^-rwx/.test(n.mode), 'nothing was damaged')
+      must(n.damaged !== r.SHA || !n.mode.startsWith('-rwx'), 'nothing was damaged')
       r.root(`kill -9 ${serverPid}`)
       await settle(n, [serverPid], 300000, any)
       // Bun is fine here only when its program is the published one again; allThere reads that from the running process.

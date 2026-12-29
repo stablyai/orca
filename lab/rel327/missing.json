@@ -1,15 +1,7 @@
 {
- "atOnce": 4,
- "rule": "rule-lines.txt, rule-card-2.txt",
+ "atOnce": 2,
+ "rule": "rule-card-2.txt",
  "jobs": [
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "6",
-   "build": 52635587053,
-   "version": "1.4.328-hourly.202612291800"
-  },
   {
    "arch": "x64",
    "mode": "node-faults",
