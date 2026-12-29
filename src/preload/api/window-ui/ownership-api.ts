@@ -15,6 +15,9 @@ import type {
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
   OwnershipReleaseResponse,
+  TabSpotQuestion,
+  TabWorkspaceSpot,
+  WindowDropTab,
   WindowDropHighlightRequest,
   WindowDropHighlight
 } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -29,6 +32,14 @@ export type WindowOwnershipApi = {
   readonly windowKind: PreloadWindowKind
   get: () => Promise<WindowOwnershipSnapshot>
   dropTarget?: (screenX: number, screenY: number) => Promise<string | null>
+  /** Where the window under this point would put the tab in one of its workspaces. */
+  tabSpot?: (
+    screenX: number,
+    screenY: number,
+    tab: WindowDropTab
+  ) => Promise<TabWorkspaceSpot | null>
+  onTabSpotAsked?: (callback: (question: TabSpotQuestion | null) => void) => () => void
+  answerTabSpot?: (seq: number, spot: TabWorkspaceSpot | null) => void
   updateDropHighlight?: (request: WindowDropHighlightRequest | null) => void
   /** Present only where a floating dragged row is supported. */
   floatingRow?: {

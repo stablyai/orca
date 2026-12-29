@@ -171,8 +171,8 @@ export async function deliverTurn(
         const replay = message.automationRun
         const saved =
           replay &&
-          groups.runtime
-            .listAutomationRuns(replay.automation.id)
+          groups.runtime.parts.commands.automations
+            .listRuns(replay.automation.id)
             .find((entry) => entry.id === replay.runId)
         if (saved?.status !== 'dispatching' && saved?.status !== 'dispatched') {
           throw new AutomationLaunchWithdrawnError()

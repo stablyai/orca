@@ -167,6 +167,14 @@ export function BotGroupChat({
     [messages, editedPosts]
   )
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
+  const recallSource = useMemo(() => {
+    // An automation's post is served as its owner's, but its words were never typed here.
+    const typed = messages.filter((message) => message.memorySource === undefined)
+    return {
+      messages: typed.flatMap(({ id }) => ownerRows.get(id) ?? []),
+      withoutImageMarkers: true
+    }
+  }, [messages, ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const revealRow = useRef<((messageId: string) => boolean) | null>(null)
   const follow = useBotTranscriptFollow({
@@ -440,6 +448,7 @@ export function BotGroupChat({
             room={composerRoom}
             isWorking={working}
             canSend={Boolean(group)}
+            recallSource={recallSource}
             onStop={stopAll}
             notices={notices}
           />
