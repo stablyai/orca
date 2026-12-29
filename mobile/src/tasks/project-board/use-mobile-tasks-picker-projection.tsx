@@ -1,5 +1,4 @@
 import type { DetailCommentRenderersModel } from '../item-detail/use-mobile-tasks-detail-comment-renderers'
-import type { ProjectBoard } from './use-project-board'
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import { View } from 'react-native'
 import { useMemo } from 'react'
@@ -15,7 +14,7 @@ import {
   sectionEntries
 } from '../task-list/task-entries'
 import type { GitHubRepoSources, RepoSummary } from '../mobile-tasks-provider-detail-types'
-import { PROJECT_VIEW_DEFAULT_SORT, sortOptions } from '../task-list/mobile-tasks-options'
+import { sortOptions } from '../task-list/mobile-tasks-options'
 import type { TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import {
   getRepoBadgeColor,
@@ -47,26 +46,7 @@ function repoCountLabel(count: number, t: Translate): string {
     : t('tasks.pickerProjection.repos_other', '{{count}} repos', { count })
 }
 
-export function useMobileTasksPickerProjection(
-  model: DetailCommentRenderersModel,
-  board: Pick<
-    ProjectBoard,
-    | 'githubProjectAvailableSummaryFields'
-    | 'githubProjectSortOverride'
-    | 'githubProjectSummaryFields'
-    | 'githubProjectTable'
-    | 'githubProjectViews'
-    | 'pendingGitHubProjectViewSelection'
-  >
-) {
-  const {
-    githubProjectAvailableSummaryFields,
-    githubProjectSortOverride,
-    githubProjectSummaryFields,
-    githubProjectTable,
-    githubProjectViews,
-    pendingGitHubProjectViewSelection
-  } = board
+export function useMobileTasksPickerProjection(model: DetailCommentRenderersModel) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const colorScheme = useMobileColorScheme()
@@ -235,61 +215,6 @@ export function useMobileTasksPickerProjection(
   const sortLabel =
     sortOptions(t).find((option) => option.value === taskSort)?.label ??
     t('tasks.options.newest', 'Newest')
-  const githubProjectFields = githubProjectTable?.selectedView.fields ?? []
-  const githubProjectViewSort = githubProjectTable?.selectedView.sortByFields?.[0] ?? null
-  const githubProjectFieldsLabel =
-    githubProjectAvailableSummaryFields.length > 0
-      ? t('tasks.pickerProjection.selectedFields', '{{selected}}/{{total}} fields', {
-          selected: githubProjectSummaryFields.length,
-          total: githubProjectAvailableSummaryFields.length
-        })
-      : t('tasks.pickerProjection.fields', 'Fields')
-  const githubProjectSortOptions = useMemo<PickerOption<string>[]>(
-    () => [
-      {
-        value: PROJECT_VIEW_DEFAULT_SORT,
-        label: t('tasks.pickerProjection.viewOrder', 'View order'),
-        subtitle: githubProjectViewSort
-          ? githubProjectViewSort.direction === 'DESC'
-            ? t('tasks.pickerProjection.usesFieldDescending', 'Uses {{field}} desc', {
-                field: githubProjectViewSort.field.name
-              })
-            : t('tasks.pickerProjection.usesFieldAscending', 'Uses {{field}} asc', {
-                field: githubProjectViewSort.field.name
-              })
-          : t('tasks.pickerProjection.usesGitHubRankOrder', 'Uses GitHub rank order')
-      },
-      ...githubProjectFields.map((field) => {
-        const active = githubProjectSortOverride?.fieldId === field.id
-        return {
-          value: field.id,
-          label: field.name,
-          subtitle: active
-            ? githubProjectSortOverride.direction === 'DESC'
-              ? t(
-                  'tasks.pickerProjection.currentlyDescending',
-                  'Currently desc · tap for ascending'
-                )
-              : t('tasks.pickerProjection.currentlyAscending', 'Currently asc · tap for descending')
-            : t('tasks.pickerProjection.sortAscending', 'Sort ascending')
-        }
-      })
-    ],
-    [githubProjectFields, githubProjectSortOverride, githubProjectViewSort, t]
-  )
-  const githubProjectViewOptions = useMemo<PickerOption<string>[]>(
-    () =>
-      (pendingGitHubProjectViewSelection?.views ?? githubProjectViews).map((view) => ({
-        value: view.id,
-        label: view.name,
-        subtitle:
-          view.layout === 'TABLE_LAYOUT'
-            ? t('tasks.pickerProjection.viewNumber', 'View #{{number}}', { number: view.number })
-            : t('tasks.pickerProjection.unsupportedLayout', 'Unsupported layout on mobile'),
-        disabled: view.layout !== 'TABLE_LAYOUT'
-      })),
-    [githubProjectViews, pendingGitHubProjectViewSelection, t]
-  )
   return {
     ...model,
     colorScheme,
@@ -306,12 +231,7 @@ export function useMobileTasksPickerProjection(
     githubIssueSourceLabel,
     repoPickerLabel,
     displayedEntries,
-    sortLabel,
-    githubProjectFields,
-    githubProjectViewSort,
-    githubProjectFieldsLabel,
-    githubProjectSortOptions,
-    githubProjectViewOptions
+    sortLabel
   }
 }
 
