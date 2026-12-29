@@ -36,6 +36,8 @@ export type StructuredAgentSessionKeptOpensInput = {
 const RETRY_FIRST_MS = 2_000
 /** The backoff ceiling. Attempts have no cap, so a chat left open and waiting is never given up on. */
 const RETRY_MAX_MS = 5 * 60_000
+/** The ceiling while its start answers but a busy stream times a reattach out. */
+const RETRY_TIMED_OUT_MAX_MS = 15_000
 
 /** One daemon start's open waiting chats and its retry: due, or running. */
 type InstanceRetry = {
@@ -46,6 +48,8 @@ type InstanceRetry = {
   dueAt: number | null
   attempt: number
   lastStartedAt: number
+  /** A chat still waiting had its reattach time out. */
+  timedOut: boolean
   /** Its start said hello again while an ask ran: ask once more when that one ends. */
   woken: boolean
   unwatch: () => void
@@ -130,6 +134,7 @@ export class StructuredAgentSessionKeptOpens {
         dueAt: Date.now() + RETRY_FIRST_MS,
         attempt: 1,
         lastStartedAt: 0,
+        timedOut: false,
         woken: false,
         unwatch: () => {}
       }
@@ -245,6 +250,7 @@ export class StructuredAgentSessionKeptOpens {
       }
       retry.dueAt = null
       retry.lastStartedAt = now
+      retry.timedOut = false
       void this.retry(instance, retry)
         .catch((error: unknown) =>
           this.warn('settling a chat whose agent turned out not kept failed', instance, error)
@@ -268,7 +274,11 @@ export class StructuredAgentSessionKeptOpens {
     } else {
       retry.attempt += 1
       const backoffMs = RETRY_FIRST_MS * 2 ** (retry.attempt - 1)
-      retry.dueAt = backoffMs < RETRY_MAX_MS ? Date.now() + backoffMs : this.nextCeilingTick()
+      retry.dueAt = retry.timedOut
+        ? Date.now() + Math.min(backoffMs, RETRY_TIMED_OUT_MAX_MS)
+        : backoffMs < RETRY_MAX_MS
+          ? Date.now() + backoffMs
+          : this.nextCeilingTick()
     }
     this.arm(retry.dueAt)
   }
@@ -304,6 +314,7 @@ export class StructuredAgentSessionKeptOpens {
           this.waitingOn.delete(id)
           return
         }
+        retry.timedOut ||= this.reattaches.timedOut(session)
         if (retry.reattaching.has(session)) {
           return
         }
