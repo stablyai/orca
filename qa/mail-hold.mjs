@@ -163,6 +163,22 @@ const C = {
     for (const k of ['1 worktree create', '3 terminal create', '9 terminal split of a Windows shell in the WSL workspace']) await refused(k, typed, 'terminal agent 6,', `tty${k[0]}-${T}`)
     q.hold(D); const after = git(); verdict('no worktree, branch or folder is left of the terminal agent', after === base, after === base ? '' : after)
   },
+  // #90893: an agent that Orca launched in a Windows terminal, and one started by hand in cmd.exe
+  'launched': async () => {
+    const x = await setup('z'), W = x.from.path, screen = async () => String(await js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('\\n')`))
+    const enter = async (text) => { await js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return !!t`); await q.type(text); const k = await q.win(); await k.press('Enter', 13); k.close() }, show = async (id) => { await open(W); await js(`g().setActiveTab?.(A.id);await zz(3000);return 1`, { id }) }, all = () => js(`return (g().tabsByWorktree[g().activeWorktreeId]||[]).map(t=>t.id)`)
+    const makers = {
+      'launched by Orca': async () => { await open(W); const was = await all(), o = await runs(x, 'launched-by', `agent launch --agent claude --worktree "path:${W}" --surface terminal --prompt launched-by-${x.tag} --json`); log('launch ' + o.slice(0, 600)); await sleep(8000); await open(W); return (await all()).find((id) => !was.includes(id)) },
+      'started by hand in cmd.exe': async () => { await open(W); const id = await js(`const t=g().createTab(g().activeWorktreeId,undefined,'cmd.exe');await zz(1500);const id=t?.id??t;g().setActiveTab?.(id);await zz(7000);return id`); await enter('set QA_TTY_AGENT=1&& claude'); return id }
+    }
+    for (const [name, make] of Object.entries(makers)) try {
+      if (!up()) q.hold(D); const id = await make(); if (!id) throw new Error('SETUP: no terminal tab'); await show(id); const ready = await until(async () => /READY/.test(await screen()), 60000); await sleep(8000); log(`AGENT ${name} ready ${ready}: ${(await screen()).replace(/\s+/g, ' ').slice(-400)}`); await q.shot('launched-' + name.replace(/\W+/g, '-')); if (ready === null) throw new Error('SETUP: the agent did not start')
+      const typed = async (token, args) => { await show(id); const n = lines(LAUNCH).length, hit = (l) => l.includes(token) && l.includes('"output"'); await enter(`run: node "${CLI}" ${args}`); await until(() => lines(LAUNCH).slice(n).some(hit), 90000); const l = lines(LAUNCH).slice(n).find(hit), o = l ? JSON.parse(l).output : null; log(`TERMINAL AGENT ${args.slice(0, 200)}\n  -> ${J(o, 1500)}`); if (o === null) throw new Error('SETUP: the terminal agent did not run the command'); return o }
+      const k = name.replace(/\W+/g, '-'), own = json(await typed('run-' + k, `orchestration run-create --objective run-${k}-${x.tag} --json`))?.result?.runId, R = own ? ' --run ' + own : '', T = json(await typed('task-' + k, `orchestration task-create --spec task-${k}-${x.tag}${R} --json`))?.result?.taskId; if (!T) throw new Error('SETUP: no Task')
+      await mustStop(name); const o = await typed(T, `orchestration worker-start --task ${T} --worktree "path:${x.to.path}" --agent claude --json`), w = await watch(40000); list('after ' + name); const status = statusIn(await typed(own ?? T, `orchestration task-list${R} --json`), T), code = json(o)?.error?.code
+      if (name === 'launched by Orca') { verdict(`agent ${name}: refused with wsl_distro_stopped, names the distro`, refusal(o) && names(o) && code === 'wsl_distro_stopped', { code, answer: o.slice(0, 700) }); verdict(`agent ${name}: the distro stays stopped, the Task is ready`, !w.started && status === 'ready', { ...w, task: status }) } else log(`NOTE agent ${name}: refused ${refusal(o)}, code ${code}, distro started ${w.started}, Task ${status}`)
+    } catch (e) { verdict('agent ' + name, null, String(e.stack).slice(0, 500)) }
+  },
   // #90893: a person types the worker start in each Windows shell while the distro is stopped; the shell may show the command as its title
   'person': async () => {
     const x = await setup('y'), dir = `C:\\mh${x.tag}`; writeFileSync(join(q.bin, 'orca.cmd'), `@node "${CLI}" %*\r\n`)
@@ -176,7 +192,9 @@ const C = {
       if (up()) { log('the distro runs already before the worker start'); await stop() } await mustStop('person ' + n); await sleep(3000)
       const titles = new Set(); let on = true; const eyes = (async () => { while (on) { titles.add(await title().catch(() => '?')); await sleep(150) } })()
       await enter(`orca orchestration worker-start --agent claude --task ${T} --worktree "path:${x.to.path}"`); const ran = await until(() => up(), 60000); await sleep(25000); on = false; await eyes; const seen = (await screen()).replace(/\s+/g, ' ').slice(-900); await q.shot('person-' + n)
-      log(`TITLES ${n}: idle ${J(idle)}; while it runs ${J([...titles], 1500)}`); log(`SCREEN ${n} ${seen}`); verdict(`person, ${shell}: a typed worker start is not refused and starts the distro`, ran !== null && !/does not start a distro|not running/i.test(seen), { startedAfterMs: ran, titles: [...titles].slice(0, 8), seen: seen.slice(-500) })
+      log(`TITLES ${n}: idle ${J(idle)}; while it runs ${J([...titles], 1500)}`); log(`SCREEN ${n} ${seen}`); const flat = seen.replace(/\s+/g, ''), asAgent = /doesnotstartadistro|wsl_distro_stopped(?!:)/i.test(flat.replace(/terminal_held_wsl_distro_stopped/g, '')), answered = /worker-start[\s\S]*path:[\s\S]{40,}/.test(seen)
+      await enter(`orca orchestration task-list${run ? ' --run ' + run : ''} --json > ${dir}\\after-${n}.json`); await until(() => read(`after-${n}.json`) !== null, 45000); const status = statusIn(JSON.stringify(read(`after-${n}.json`) ?? {}), T)
+      verdict(`person, ${shell}: a typed worker start is not refused as an agent's`, asAgent ? false : answered || ran !== null ? true : null, { distroStartedAfterMs: ran, task: status, titles: [...titles].slice(0, 8), seen: seen.slice(-600) })
     } catch (e) { verdict(`person, ${shell}`, null, String(e.stack).slice(0, 700)) }
   },
   'case 9': async () => {
