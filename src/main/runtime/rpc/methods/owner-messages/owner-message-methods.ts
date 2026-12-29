@@ -1,10 +1,11 @@
-// `ownerMessages.*`: an agent's questions and notes for its owner, and the owner's own reads of them in Activity.
 import {
   OwnerMessagesAdd,
   OwnerMessagesList,
   OwnerMessagesOwnerClear,
   OwnerMessagesRemove
 } from '#shared/rpc-contract/owner-messages/owner-messages-params'
+import { OWNER_MESSAGE_LIMITS } from '#shared/owner-messages/owner-message'
+import { isActivityInboxEnabled } from '#shared/settings/activity-inbox-enabled'
 import {
   createCanonicalSessionPaneResolver,
   readAgentSessionRecordStore
@@ -12,11 +13,18 @@ import {
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { defineMethod, notShared } from '../../core'
 import { ownerOnly } from '../bots/access/caller-gates'
-import { authorAgentOf } from './owner-message-author-agent'
-import { authorOf } from './owner-message-author'
+import { authorOf, writerOf } from './owner-message-author'
 
 const CALLERS = { phone: 'refused', teammate: 'refused' } as const
 const OWNER_ONLY = 'Only your owner reads and clears these, in Orca.'
+const OWNER_LIST_MAX_BYTES = 1_048_576
+
+const notFound = (what: string): OrchestrationError =>
+  new OrchestrationError(
+    'owner_message_not_found',
+    `No open ${what} was found; your owner may have cleared it.`,
+    { effectsApplied: false }
+  )
 
 export const OWNER_MESSAGE_METHODS = [
   defineMethod({
@@ -25,26 +33,29 @@ export const OWNER_MESSAGE_METHODS = [
     callers: CALLERS,
     params: OwnerMessagesAdd,
     handler: async ({ kind, title, body, callerProcessId }, context) => {
-      const author = await authorOf(context, callerProcessId)
-      const settings = context.runtime.parts.host.requireStore().getSettings()
-      if (settings.experimentalAppRail !== true || settings.experimentalActivityCenter !== true) {
+      if (!isActivityInboxEnabled(context.runtime.parts.host.requireStore().getSettings())) {
         throw new OrchestrationError(
           'activity_off',
           `Your owner has Activity turned off, so nobody would see this ${kind}. Tell them in your reply instead.`,
           { effectsApplied: false }
         )
       }
-      const writer = authorAgentOf(context.runtime, author)
+      const verified = await authorOf(context, callerProcessId)
       const message = context.runtime.parts.orchestration
         .getOrchestrationDb()
-        .ownerMessages.add(author, {
-          kind,
-          title,
-          // A body file written on Windows reads the same as any other.
-          body: (body ?? '').replace(/\r\n?/g, '\n'),
-          ...writer
-        })
-      context.runtime.parts.mail.notifyOwnerMessagesChanged()
+        .ownerMessages.add(
+          verified.author,
+          { kind, title, body: body ?? '', ...writerOf(context.runtime, verified) },
+          OWNER_MESSAGE_LIMITS.openPerAuthor
+        )
+      if (!message) {
+        throw new OrchestrationError(
+          'owner_message_limit',
+          `You already have ${OWNER_MESSAGE_LIMITS.openPerAuthor} open questions and notes for your owner. Remove the ones that no longer matter, or say the rest in your reply.`,
+          { effectsApplied: false }
+        )
+      }
+      context.runtime.parts.events.notifyOwnerMessagesChanged()
       return { message }
     }
   }),
@@ -54,7 +65,7 @@ export const OWNER_MESSAGE_METHODS = [
     callers: CALLERS,
     params: OwnerMessagesList,
     handler: async ({ kind, callerProcessId }, context) => {
-      const author = await authorOf(context, callerProcessId)
+      const { author } = await authorOf(context, callerProcessId)
       return {
         messages: context.runtime.parts.orchestration
           .getOrchestrationDb()
@@ -68,18 +79,12 @@ export const OWNER_MESSAGE_METHODS = [
     callers: CALLERS,
     params: OwnerMessagesRemove,
     handler: async ({ kind, id, callerProcessId }, context) => {
-      const author = await authorOf(context, callerProcessId)
+      const { author } = await authorOf(context, callerProcessId)
       const { ownerMessages } = context.runtime.parts.orchestration.getOrchestrationDb()
-      // Another agent's message reads as absent.
-      const own = ownerMessages.listOpenOf(author, kind).some((open) => open.id === id)
-      if (!own || !ownerMessages.close(id, 'agent')) {
-        throw new OrchestrationError(
-          'owner_message_not_found',
-          `No open ${kind} ${id} of yours was found; your owner may have cleared it.`,
-          { effectsApplied: false }
-        )
+      if (!ownerMessages.closeOwn(author, kind, id)) {
+        throw notFound(`${kind} ${id} of yours`)
       }
-      context.runtime.parts.mail.notifyOwnerMessagesChanged()
+      context.runtime.parts.events.notifyOwnerMessagesChanged()
       return { id }
     }
   }),
@@ -90,15 +95,13 @@ export const OWNER_MESSAGE_METHODS = [
     params: null,
     handler: (_params, context) => {
       ownerOnly(context, OWNER_ONLY)
-      // Never creates the database: a host no agent wrote on has nothing to list.
-      const messages =
-        context.runtime.parts.orchestration
-          .getExistingOrchestrationDb()
-          ?.ownerMessages.listOpen() ?? []
-      // A chat's row and tab follow the session running it now, which /clear replaces.
+      const listed = context.runtime.parts.orchestration
+        .getExistingOrchestrationDb()
+        ?.ownerMessages.listOpen(OWNER_LIST_MAX_BYTES) ?? { messages: [], omitted: 0 }
       const chatPane = createCanonicalSessionPaneResolver(readAgentSessionRecordStore())
       return {
-        messages: messages.map((message) =>
+        omitted: listed.omitted,
+        messages: listed.messages.map((message) =>
           message.orcaSessionId === null
             ? message
             : { ...message, paneKey: chatPane(message.orcaSessionId) }
@@ -111,16 +114,18 @@ export const OWNER_MESSAGE_METHODS = [
     ...notShared('workspace'),
     callers: CALLERS,
     params: OwnerMessagesOwnerClear,
-    handler: ({ id }, context) => {
+    handler: ({ messages }, context) => {
       ownerOnly(context, OWNER_ONLY)
-      if (
-        context.runtime.parts.orchestration
-          .getExistingOrchestrationDb()
-          ?.ownerMessages.close(id, 'owner')
-      ) {
-        context.runtime.parts.mail.notifyOwnerMessagesChanged()
+      const closed =
+        context.runtime.parts.orchestration.getExistingOrchestrationDb()?.ownerMessages.closeOpen(
+          messages.map(({ id }) => id),
+          'owner'
+        ) ?? 0
+      if (closed === 0) {
+        throw notFound('message')
       }
-      return { id }
+      context.runtime.parts.events.notifyOwnerMessagesChanged()
+      return { cleared: closed }
     }
   })
 ]

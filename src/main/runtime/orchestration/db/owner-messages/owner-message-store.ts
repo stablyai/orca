@@ -1,4 +1,8 @@
-import type { OwnerMessage, OwnerMessageKind } from '#shared/owner-messages/owner-message'
+import type {
+  OwnerMessage,
+  OwnerMessageAuthor,
+  OwnerMessageKind
+} from '#shared/owner-messages/owner-message'
 import { generateId } from '../generated-id'
 import { OrchestrationStore } from '../orchestration-store'
 import {
@@ -7,7 +11,6 @@ import {
   REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL
 } from '../pane-key-match'
 
-/** Created with the tables on open, so no version step is needed. Reset leaves these rows: they are the owner's. */
 export const OWNER_MESSAGE_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS owner_messages (
   id               TEXT PRIMARY KEY,
@@ -25,9 +28,10 @@ CREATE TABLE IF NOT EXISTS owner_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_owner_messages_open ON owner_messages(created_at)
   WHERE closed_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_owner_messages_pane_suffix
-  ON owner_messages(${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL});
-CREATE INDEX IF NOT EXISTS idx_owner_messages_session ON owner_messages(orca_session_id);
+CREATE INDEX IF NOT EXISTS idx_owner_messages_open_pane_suffix
+  ON owner_messages(${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL}) WHERE closed_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_owner_messages_open_session ON owner_messages(orca_session_id)
+  WHERE closed_at IS NULL;
 `
 
 type OwnerMessageRow = {
@@ -46,8 +50,8 @@ type OwnerMessageRow = {
 const COLUMNS =
   'id, kind, worktree_id, pane_key, orca_session_id, title, body, created_at, agent, model'
 
-/** Who writes: a chat by its session, a terminal agent by its pane. */
-export type OwnerMessageAuthor = Pick<OwnerMessage, 'worktreeId' | 'paneKey' | 'orcaSessionId'>
+const BY_AUTHOR_SQL = `closed_at IS NULL
+  AND (${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL} = ? OR orca_session_id = ?)`
 
 function toMessage(row: OwnerMessageRow): OwnerMessage {
   return {
@@ -64,11 +68,45 @@ function toMessage(row: OwnerMessageRow): OwnerMessage {
   }
 }
 
+const isAuthorOf = (
+  author: OwnerMessageAuthor,
+  row: Pick<OwnerMessageRow, 'pane_key' | 'orca_session_id'>
+): boolean =>
+  (author.orcaSessionId !== null && row.orca_session_id === author.orcaSessionId) ||
+  (author.paneKey !== null &&
+    row.pane_key !== null &&
+    isEquivalentPaneKey(row.pane_key, author.paneKey))
+
+const authorArgs = (author: OwnerMessageAuthor): [string | null, string | null] => [
+  author.paneKey === null ? null : paneKeyMatchSuffix(author.paneKey),
+  author.orcaSessionId
+]
+
 export class OwnerMessageStore extends OrchestrationStore {
+  private openRowsOf(
+    author: OwnerMessageAuthor,
+    columns: string,
+    kind: OwnerMessageKind | null
+  ): OwnerMessageRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT ${columns} FROM owner_messages WHERE (? IS NULL OR kind = ?) AND ${BY_AUTHOR_SQL}
+         ORDER BY created_at, rowid`
+      )
+      .all(kind, kind, ...authorArgs(author))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every caller selects pane_key and orca_session_id, and reads only the columns it selects.
+    return (rows as OwnerMessageRow[]).filter((row) => isAuthorOf(author, row))
+  }
+
+  /** Null when the author already has `openLimit` open messages. */
   add(
     author: OwnerMessageAuthor,
-    message: Pick<OwnerMessage, 'kind' | 'title' | 'body' | 'agent' | 'model'>
-  ): OwnerMessage {
+    message: Pick<OwnerMessage, 'kind' | 'title' | 'body' | 'agent' | 'model'>,
+    openLimit: number
+  ): OwnerMessage | null {
+    if (this.openRowsOf(author, 'pane_key, orca_session_id', null).length >= openLimit) {
+      return null
+    }
     const added: OwnerMessage = {
       id: generateId(message.kind),
       kind: message.kind,
@@ -98,52 +136,50 @@ export class OwnerMessageStore extends OrchestrationStore {
     return added
   }
 
-  /** Every message the owner has not cleared and its agent has not removed, oldest first. */
-  listOpen(): OwnerMessage[] {
+  /** Oldest first, up to `maxBytes` of their JSON; `omitted` counts the rest. */
+  listOpen(maxBytes: number): { messages: OwnerMessage[]; omitted: number } {
+    const messages: OwnerMessage[] = []
+    let bytes = 0
+    let omitted = 0
     const rows = this.db
       .prepare(
         `SELECT ${COLUMNS} FROM owner_messages WHERE closed_at IS NULL ORDER BY created_at, rowid`
       )
-      .all()
+      .iterate()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COLUMNS names every column of OwnerMessageRow.
-    return (rows as OwnerMessageRow[]).map(toMessage)
+    for (const row of rows as Iterable<OwnerMessageRow>) {
+      const message = toMessage(row)
+      bytes += Buffer.byteLength(JSON.stringify(message))
+      if (omitted > 0 || bytes > maxBytes) {
+        omitted += 1
+      } else {
+        messages.push(message)
+      }
+    }
+    return { messages, omitted }
   }
 
-  /** The author's own open messages. An agent resumed in the same pane still sees what it wrote before. */
   listOpenOf(author: OwnerMessageAuthor, kind: OwnerMessageKind): OwnerMessage[] {
-    const rows = this.db
-      .prepare(
-        `SELECT ${COLUMNS} FROM owner_messages
-         WHERE closed_at IS NULL AND kind = ?
-           AND (${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL} = ? OR orca_session_id = ?)
-         ORDER BY created_at, rowid`
-      )
-      .all(
-        kind,
-        author.paneKey === null ? null : paneKeyMatchSuffix(author.paneKey),
-        author.orcaSessionId
-      )
-    // The suffix only narrows; isEquivalentPaneKey decides whether it is the same pane.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COLUMNS names every column of OwnerMessageRow.
-    return (rows as OwnerMessageRow[])
-      .filter(
-        (row) =>
-          (author.orcaSessionId !== null && row.orca_session_id === author.orcaSessionId) ||
-          (author.paneKey !== null &&
-            row.pane_key !== null &&
-            isEquivalentPaneKey(row.pane_key, author.paneKey))
-      )
-      .map(toMessage)
+    return this.openRowsOf(author, COLUMNS, kind).map(toMessage)
   }
 
-  /** Returns whether this call closed it; closing a closed message changes nothing. */
-  close(id: string, by: 'agent' | 'owner'): boolean {
-    return (
+  /** Whether this call closed the author's own open message; another author's reads as absent. */
+  closeOwn(author: OwnerMessageAuthor, kind: OwnerMessageKind, id: string): boolean {
+    const own = this.openRowsOf(author, 'id, pane_key, orca_session_id', kind).some(
+      (row) => row.id === id
+    )
+    return own && this.closeOpen([id], 'agent') === 1
+  }
+
+  /** How many of `ids` this call closed. */
+  closeOpen(ids: readonly string[], by: 'agent' | 'owner'): number {
+    return Number(
       this.db
         .prepare(
-          'UPDATE owner_messages SET closed_at = ?, closed_by = ? WHERE id = ? AND closed_at IS NULL'
+          `UPDATE owner_messages SET closed_at = ?, closed_by = ?
+           WHERE closed_at IS NULL AND id IN (SELECT value FROM json_each(?))`
         )
-        .run(Date.now(), by, id).changes === 1
+        .run(Date.now(), by, JSON.stringify(ids)).changes
     )
   }
 }

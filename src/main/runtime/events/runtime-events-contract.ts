@@ -46,6 +46,7 @@ export type RuntimeEvents = {
   emitWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent): void
   /** This host's MCP server list changed; its windows and every other client re-read it. */
   notifyMcpServersChanged(meta?: { displayOnly?: boolean }): void
+  notifyOwnerMessagesChanged(): void
   /** An owner's read retires phone alerts and tells every client; a teammate's does nothing (rule 6). */
   acknowledgeOwnerAttention(
     acknowledgement: NotificationAttentionAcknowledgement,
