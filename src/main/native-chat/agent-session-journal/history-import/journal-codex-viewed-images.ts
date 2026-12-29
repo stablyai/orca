@@ -34,10 +34,66 @@ function readPicture(url: unknown) {
   }
 }
 
-// Only a contiguous group of completed views bracketed by its own exec call and result.
+type SaveViewedImages = (
+  ids: readonly string[],
+  output: unknown,
+  findImage: (id: string) => NativeChatImageRefBlock | undefined
+) => void
+
+/** Direct `view_image` calls name the view by their own `call_id`, including parallel batches. */
+function createDirectViewedImageRecovery(save: SaveViewedImages) {
+  const calls = new Map<string, { turn: string; viewed: boolean }>()
+  return {
+    get active() {
+      return calls.size > 0
+    },
+    clear: () => calls.clear(),
+    handle(
+      record: Record<string, unknown>,
+      payload: Record<string, unknown>,
+      call: string | null,
+      findImage: (id: string) => NativeChatImageRefBlock | undefined
+    ): boolean {
+      if (record.type === 'response_item' && payload.type === 'function_call') {
+        const turn = readString(
+          readRecord(payload.internal_chat_message_metadata_passthrough),
+          'turn_id'
+        )
+        if (call && turn && payload.name === 'view_image' && (calls.has(call) || calls.size < 32)) {
+          calls.set(call, { turn, viewed: false })
+        }
+        return true
+      }
+      if (record.type === 'event_msg' && payload.type === 'item_completed') {
+        const item = readRecord(payload.item)
+        const id = readString(item, 'id')
+        const view = item.type === 'ImageView' && id ? calls.get(id) : undefined
+        if (view && payload.turn_id === view.turn) {
+          view.viewed = true
+          return true
+        }
+        return false
+      }
+      if (record.type === 'response_item' && payload.type === 'function_call_output') {
+        const view = call ? calls.get(call) : undefined
+        if (call && view) {
+          calls.delete(call)
+          if (view.viewed) {
+            save([call], payload.output, findImage)
+          }
+        }
+        return true
+      }
+      return false
+    }
+  }
+}
+
+// Only completed views matched to their own exec group or direct view_image call and result.
 export function createCodexViewedImageRecovery() {
   let remaining = LOCAL_PREVIEWABLE_BINARY_MAX_BYTES
   let pending: { call: string; turn: string; ids: string[] } | undefined
+  const direct = createDirectViewedImageRecovery(save)
   return (
     record: Record<string, unknown> | null,
     findImage: (id: string) => NativeChatImageRefBlock | undefined
@@ -45,11 +101,19 @@ export function createCodexViewedImageRecovery() {
     if (!remaining || record?.type === 'token_usage_record') {
       return
     }
-    if (!pending && record?.type !== 'response_item') {
+    if (!record) {
+      pending = undefined
+      direct.clear()
       return
     }
-    const payload = readRecord(record?.payload)
+    if (!pending && !direct.active && record.type !== 'response_item') {
+      return
+    }
+    const payload = readRecord(record.payload)
     const call = readString(payload, 'call_id')
+    if (!pending && direct.handle(record, payload, call, findImage)) {
+      return
+    }
     if (record?.type === 'response_item' && payload.type === 'custom_tool_call') {
       const turn = readString(
         readRecord(payload.internal_chat_message_metadata_passthrough),
@@ -78,23 +142,29 @@ export function createCodexViewedImageRecovery() {
     const group = pending
     pending = undefined
     if (
-      !group.ids.length ||
       record?.type !== 'response_item' ||
       payload.type !== 'custom_tool_call_output' ||
-      call !== group.call ||
-      !Array.isArray(payload.output)
+      call !== group.call
     ) {
       return
     }
-    const store = getAgentSessionAttachmentStore()
+    save(group.ids, payload.output, findImage)
+  }
+
+  function save(
+    ids: readonly string[],
+    output: unknown,
+    findImage: (id: string) => NativeChatImageRefBlock | undefined
+  ) {
+    if (!ids.length || !Array.isArray(output)) {
+      return
+    }
+    const images = output.map(readRecord).filter((part) => part.type === 'input_image')
+    const store = images.length === ids.length ? getAgentSessionAttachmentStore() : undefined
     if (!store) {
       return
     }
-    const images = payload.output.map(readRecord).filter((part) => part.type === 'input_image')
-    if (images.length !== group.ids.length) {
-      return
-    }
-    group.ids.forEach((key, index) => {
+    ids.forEach((key, index) => {
       const block = findImage(key)
       const path = block?.path && viewedImageFile(block.path)
       if (!block || !path) {
