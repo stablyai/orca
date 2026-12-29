@@ -171,12 +171,9 @@ export function isPhoneFinishSnoozed(
   if (isQuietThreadFinish(snooze, news)) {
     return true
   }
-  const other = news.provider && snooze.provider && news.provider !== snooze.provider
-  if (other) {
-    return false
-  }
   const { revision } = snooze
-  const returnedAt = hasNewThreadMessage(snooze, news) ? undefined : now
+  const otherSession = !!news.provider && !!snooze.provider && news.provider !== snooze.provider
+  const returnedAt = otherSession || hasNewThreadMessage(snooze, news) ? undefined : now
   setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, returnedAt)
   return false
 }
@@ -262,7 +259,7 @@ function sinceSnoozed(
 ) {
   const setAt = saved.setAt ?? Infinity
   const standing = row.stateStartedAt <= setAt ? (news.requests ?? []) : []
-  const namedByClock = !saved.requests || saved.requests.includes(`state:${row.stateStartedAt}`)
+  const namedByClock = !saved.requests || saved.requests.some((id) => id.startsWith('state:'))
   return {
     ...saved,
     sentAt: Math.max(saved.sentAt, setAt),
@@ -275,11 +272,17 @@ function sinceSnoozed(
   }
 }
 
+/** Tells one question or fault of a row from the next, which can come while the agent still waits. */
+export function agentNewsId(row: ThreadRow): string {
+  const { requests, outcome, faultAt } = agentRowNews(row)
+  return JSON.stringify([requests, outcome, faultAt])
+}
+
 /**
- * Ends the pane's snooze for good on the person's own message, or on news of its agent that has stood long enough,
- * which a later status may no longer show. Answers whether there is news that has yet to stand.
+ * Ends the pane's snooze for good on the person's own message, or on news of its agent that has stood long enough
+ * since `seenAt`, which a later status may no longer show. Answers whether there is news that has yet to stand.
  */
-export function endThreadSnoozeOnNews(store: Store, row: ThreadRow): boolean {
+export function endThreadSnoozeOnNews(store: Store, row: ThreadRow, seenAt: number): boolean {
   const { paneKey, agentType: agent, providerSession } = row
   const saved = threadSnoozes(store)?.[paneKey]
   const now = Date.now()
@@ -291,10 +294,12 @@ export function endThreadSnoozeOnNews(store: Store, row: ThreadRow): boolean {
   if (!isSnoozeOf(saved, thread) || (saved.provider && !thread.provider)) {
     return false
   }
-  const state = threadSnoozeState(saved, thread, row, now)
-  if (state && 'until' in state) {
-    const later = threadSnoozeState(saved, thread, row, now + SNOOZE_NEWS_STANDS_MS)
-    return !!later && 'returnedAt' in later && later.returnedAt < saved.until
+  const state = threadSnoozeState(saved, thread, row, now + SNOOZE_NEWS_STANDS_MS)
+  if (state && ('until' in state || state.returnedAt >= saved.until)) {
+    return false
+  }
+  if (state && now - seenAt < SNOOZE_NEWS_STANDS_MS) {
+    return true
   }
   const { revision } = saved
   setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, state?.returnedAt)
