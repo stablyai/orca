@@ -143,8 +143,12 @@ export function useBotTeamShareList(
     return saved
   }
   const everyone = useBotTeamEveryone(bot, readsTeam)
-  const people = teamSharePeople(bot.shares).filter(
-    (person) => !everyone?.teamShareIds.includes(person.key)
+  const people = teamSharePeople(bot.shares).flatMap((person) =>
+    everyone?.teamShareIds.includes(person.key)
+      ? []
+      : person.kind === 'account' && everyone?.memberShareIds.includes(person.key)
+        ? { ...person, member: true }
+        : person
   )
   return {
     owner,

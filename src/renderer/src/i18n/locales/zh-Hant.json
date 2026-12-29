@@ -35115,7 +35115,7 @@
         "warning": "對方將擁有與你在這台電腦上相同的存取權限。"
       },
       "teammate": "隊友",
-      "accessWarningTeam": "團隊管理員和你新增的團隊外人員對{{host}}和你的帳號擁有與你相同的存取權限。",
+      "accessWarningTeam": "團隊管理員和你自己新增的人對{{host}}和你的帳號擁有與你相同的存取權限。",
       "everyone": {
         "title": "團隊所有人",
         "tooMany": "{{team}} 的人數過多。一個機器人最多可與 {{max}} 人共用。",
@@ -35123,7 +35123,8 @@
         "leftOutOne": "{{team}} 中有 1 人還沒有 {{agent}}。一個機器人最多可與 {{max}} 人共用。",
         "leftOutMany": "{{team}} 中有 {{people}} 人還沒有 {{agent}}。一個機器人最多可與 {{max}} 人共用。",
         "what": "{{team}} 的成員可以使用 {{agent}}。其管理員還可以變更它並使用{{host}}。"
-      }
+      },
+      "member": "成員"
     },
     "sharingPage": {
       "teammates": "隊友",

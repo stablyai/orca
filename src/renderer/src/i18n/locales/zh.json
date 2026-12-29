@@ -35194,7 +35194,7 @@
         "warning": "他们在这台电脑上将拥有与你相同的访问权限。"
       },
       "teammate": "队友",
-      "accessWarningTeam": "团队管理员和你添加的团队外人员对{{host}}和你的账户拥有与你相同的访问权限。",
+      "accessWarningTeam": "团队管理员和你自己添加的人对{{host}}和你的账户拥有与你相同的访问权限。",
       "everyone": {
         "title": "团队所有人",
         "tooMany": "{{team}} 的人数过多。一个机器人最多可与 {{max}} 人共享。",
@@ -35202,7 +35202,8 @@
         "leftOutOne": "{{team}} 中有 1 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
         "leftOutMany": "{{team}} 中有 {{people}} 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
         "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用{{host}}。"
-      }
+      },
+      "member": "成员"
     },
     "sharingPage": {
       "teammates": "队友",

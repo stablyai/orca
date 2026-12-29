@@ -35279,7 +35279,7 @@
         "warning": "이 컴퓨터에서 사용자와 동일한 액세스 권한을 갖게 됩니다."
       },
       "teammate": "팀원",
-      "accessWarningTeam": "팀 관리자와 직접 추가한 팀 외부 사람은 {{host}} 및 내 계정에 나와 동일한 접근 권한을 갖습니다.",
+      "accessWarningTeam": "팀 관리자와 직접 추가한 사람은 {{host}} 및 내 계정에 나와 동일한 접근 권한을 갖습니다.",
       "everyone": {
         "title": "팀 전체",
         "tooMany": "{{team}}에 사람이 너무 많습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
@@ -35287,7 +35287,8 @@
         "leftOutOne": "{{team}}의 1명에게 아직 {{agent}} 봇이 없습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
         "leftOutMany": "{{team}}의 {{people}}명에게 아직 {{agent}} 봇이 없습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
         "what": "{{team}}의 멤버는 {{agent}} 봇을 사용할 수 있습니다. 관리자는 봇을 변경하고 {{host}}도 사용할 수 있습니다."
-      }
+      },
+      "member": "멤버"
     },
     "sharingPage": {
       "teammates": "팀원",

@@ -35812,7 +35812,7 @@
         "warning": "Elas terão o mesmo acesso que você tem neste computador."
       },
       "teammate": "Colega de equipe",
-      "accessWarningTeam": "Os administradores da equipe e as pessoas de fora da equipe que você adicionar têm o mesmo acesso que você a {{host}} e às suas contas.",
+      "accessWarningTeam": "Os administradores da equipe e as pessoas que você mesmo adicionar têm o mesmo acesso que você a {{host}} e às suas contas.",
       "everyone": {
         "title": "Todos da equipe",
         "tooMany": "{{team}} tem pessoas demais. Um bot pode ser compartilhado com até {{max}}.",
@@ -35820,7 +35820,8 @@
         "leftOutOne": "1 pessoa de {{team}} ainda não tem {{agent}}. Um bot pode ser compartilhado com até {{max}}.",
         "leftOutMany": "{{people}} pessoas de {{team}} ainda não têm {{agent}}. Um bot pode ser compartilhado com até {{max}}.",
         "what": "Os membros de {{team}} podem usar {{agent}}. Os administradores também podem alterá-lo e usar {{host}}."
-      }
+      },
+      "member": "Membro"
     },
     "sharingPage": {
       "teammates": "Colegas",

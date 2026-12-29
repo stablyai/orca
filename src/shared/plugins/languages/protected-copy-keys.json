@@ -1560,6 +1560,7 @@
     "bots.teamShare.invite",
     "bots.teamShare.inviteActions",
     "bots.teamShare.invited",
+    "bots.teamShare.member",
     "bots.teamShare.namesAnd",
     "bots.teamShare.namesAndOneOther",
     "bots.teamShare.namesAndOthers",

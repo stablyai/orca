@@ -265,7 +265,16 @@ export function TeamSharePersonRow({
       avatar={<PersonAvatar />}
       name={name}
       subline={subline}
-      trailing={trailing}
+      trailing={
+        <>
+          {person.kind === 'account' && person.member ? (
+            <span className="pr-1 text-xs text-muted-foreground">
+              {t('bots.teamShare.member', 'Member')}
+            </span>
+          ) : null}
+          {trailing}
+        </>
+      }
       muted={teamSharePersonWaiting(person)}
     />
   )

@@ -35028,7 +35028,7 @@
         "warning": "Bu bilgisayarda sizinle aynı erişime sahip olacaklar."
       },
       "teammate": "Ekip arkadaşı",
-      "accessWarningTeam": "Ekip yöneticileri ve ekip dışından eklediğiniz kişiler, {{host}} ve hesaplarınız için sizinle aynı erişime sahiptir.",
+      "accessWarningTeam": "Ekip yöneticileri ve kendi eklediğiniz kişiler, {{host}} ve hesaplarınız için sizinle aynı erişime sahiptir.",
       "everyone": {
         "title": "Ekipteki herkes",
         "tooMany": "{{team}} ekibinde çok fazla kişi var. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
@@ -35036,7 +35036,8 @@
         "leftOutOne": "{{team}} ekibinden 1 kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
         "leftOutMany": "{{team}} ekibinden {{people}} kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
         "what": "{{team}} üyeleri {{agent}} botunu kullanabilir. Yöneticileri onu değiştirebilir ve şunu da kullanabilir: {{host}}."
-      }
+      },
+      "member": "Üye"
     },
     "sharingPage": {
       "teammates": "Ekip arkadaşları",

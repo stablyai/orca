@@ -35266,7 +35266,8 @@
         "leftOutMany": "{{people}} people on {{team}} don’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
         "what": "Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}."
       },
-      "accessWarningTeam": "Team admins, and people you add from outside the team, have the same access to {{host}} and your accounts as you."
+      "accessWarningTeam": "Team admins and people you add yourself have the same access to {{host}} and your accounts as you.",
+      "member": "Member"
     },
     "sharingPage": {
       "teammates": "Teammates",

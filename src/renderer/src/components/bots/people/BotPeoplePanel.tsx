@@ -235,7 +235,8 @@ function PeopleList({
       ? ownerKey
       : teammates.find((person) => person.key === activeWorktreeId)?.key
   const waiting = manage?.waiting ?? []
-  const fromTeam = new Set(manage?.list.everyone?.teamShareIds)
+  const everyone = manage?.list.everyone
+  const fromTeam = new Set(everyone?.teamShareIds)
   if (teammates.length === 0 && waiting.length === 0 && !owner) {
     return (
       <div className="@container/connectors-panel bg-sidebar px-2 py-3 text-sidebar-foreground">
@@ -331,7 +332,16 @@ function PeopleList({
               key={person.accountId}
               rowKey={person.accountId}
               name={person.name}
-              description={!person.email || person.name === person.email ? null : person.email}
+              description={
+                [
+                  person.name === person.email ? '' : person.email,
+                  person.shareId && everyone?.memberShareIds.includes(person.shareId)
+                    ? t('bots.teamShare.member', 'Member')
+                    : ''
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || null
+              }
               selected={viewed === person.key}
               fresh={changes.fresh.has(person.key)}
               changedAt={changedAt(person)}

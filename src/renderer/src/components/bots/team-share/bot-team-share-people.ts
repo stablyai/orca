@@ -18,6 +18,8 @@ export type TeamSharePerson =
       email: string
       /** Their answer to the share; unset reads as accepted. */
       answer?: TeamShareAnswer
+      /** Added by hand, and only a Member of the team that has the bot. */
+      member?: boolean
     }
   | {
       kind: 'invite'
