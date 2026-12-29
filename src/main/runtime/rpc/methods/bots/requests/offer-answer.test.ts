@@ -56,9 +56,11 @@ vi.mock('../../../../../bots/chats/bot-chat-session', async (actual) => {
   const real = await actual<typeof BotChatSession>()
   return {
     ...real,
-    runtimeBotChats: (runtime: { bots: BotChatSession.BotChatDependencies['bots'] }) =>
+    runtimeBotChats: (runtime: {
+      parts: { bots: { records: BotChatSession.BotChatDependencies['bots'] } }
+    }) =>
       real.botChatSessions({
-        bots: runtime.bots,
+        bots: runtime.parts.bots.records,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send to an open Chat reads only these.
         host: async () => host as unknown as BotChatSession.BotChatHost,
         createChat: async () => {},
@@ -72,15 +74,19 @@ vi.mock('../../../../../bots/chats/bot-chat-session', async (actual) => {
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these runtime fields.
 const runtime = {
-  bots: {
-    enabled: () => true,
-    assertEnabled: () => {},
-    list: () => [
-      { id: 'b1', agent: 'claude', chatSessionId: 'chat-1', folderWorkspaceId: 'home-1' }
-    ],
-    setChatSession: async () => {}
-  },
-  ensureStructuredAgentSessionHost: async () => host
+  parts: {
+    bots: {
+      records: {
+        enabled: () => true,
+        assertEnabled: () => {},
+        list: () => [
+          { id: 'b1', agent: 'claude', chatSessionId: 'chat-1', folderWorkspaceId: 'home-1' }
+        ],
+        setChatSession: async () => {}
+      }
+    },
+    chatHost: { ensureStructuredAgentSessionHost: async () => host }
+  }
 } as unknown as RpcContext['runtime']
 
 afterEach(() => {

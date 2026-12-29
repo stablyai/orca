@@ -18,6 +18,7 @@ import {
 import type { FilterState, WorkspaceListItem, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
+import { shortBranchName } from '../row-presentation/worktree-display-name'
 
 // Idle prompts have no recent output; live terminals or unread output still count as active.
 export function isWorktreeActive(
@@ -139,7 +140,7 @@ const NO_FILTER_HIDDEN: ReadonlySet<string> = new Set()
 function matchesSearch(w: Worktree, q: ComposedSearchQuery): boolean {
   return (
     includesComposedSearchText(w.displayName.toLowerCase(), q) ||
-    includesComposedSearchText(w.branch.toLowerCase(), q) ||
+    includesComposedSearchText(shortBranchName(w.branch).toLowerCase(), q) ||
     includesComposedSearchText(w.repo.toLowerCase(), q)
   )
 }

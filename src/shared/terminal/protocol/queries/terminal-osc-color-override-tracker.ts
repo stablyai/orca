@@ -114,7 +114,16 @@ export class TerminalOscColorOverrideTracker {
       this.palette.clear()
       this.overridesBase = null
     }
-    return { ...base, ...this.overrides }
+    const foreground = this.overrides.foreground ?? base.foreground
+    const background = this.overrides.background ?? base.background
+    const resolved: TerminalOscColorQueryReplyColors = {}
+    if (foreground !== undefined) {
+      resolved.foreground = foreground
+    }
+    if (background !== undefined) {
+      resolved.background = background
+    }
+    return resolved
   }
 
   /** App-set cursor and palette colours, valid only after `resolve` has seen the current base. */
@@ -143,11 +152,14 @@ export class TerminalOscColorOverrideTracker {
       return
     }
     if (reset) {
-      const { foreground, background } = this.overrides
-      this.overrides = {
-        ...(reset !== 'foreground' && foreground ? { foreground } : {}),
-        ...(reset !== 'background' && background ? { background } : {})
+      const next: TerminalOscColorQueryReplyColors = {}
+      if (reset !== 'foreground' && this.overrides.foreground) {
+        next.foreground = this.overrides.foreground
       }
+      if (reset !== 'background' && this.overrides.background) {
+        next.background = this.overrides.background
+      }
+      this.overrides = next
       return
     }
     for (const [index, slot] of (SET_SLOTS[ident] ?? []).entries()) {
@@ -157,7 +169,17 @@ export class TerminalOscColorOverrideTracker {
         if (slot === 'cursor') {
           this.cursor = rgb
         } else {
-          this.overrides = { ...this.overrides, [slot]: terminalViewRgbToCssHex(rgb) }
+          const hex = terminalViewRgbToCssHex(rgb)
+          const next: TerminalOscColorQueryReplyColors = {}
+          const fg = slot === 'foreground' ? hex : this.overrides.foreground
+          const bg = slot === 'background' ? hex : this.overrides.background
+          if (fg !== undefined) {
+            next.foreground = fg
+          }
+          if (bg !== undefined) {
+            next.background = bg
+          }
+          this.overrides = next
         }
       }
     }
