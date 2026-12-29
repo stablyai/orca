@@ -47,7 +47,12 @@ import { threadsAskedByWorker } from './worker-questions'
 const MAX_TITLE_CHARS = 200
 
 /** At least as loose as any host compares paths; the summary lookup decides. */
-const loosePath = (workspace: string): string => workspace.replaceAll('\\', '/').toLowerCase()
+const loosePath = (workspace: string): string =>
+  workspace
+    .normalize('NFC')
+    .replaceAll('\\', '/')
+    .toLowerCase()
+    .replace('//wsl$/', '//wsl.localhost/')
 
 type NamedRow = Pick<
   AgentStatusIpcPayload,
@@ -183,10 +188,9 @@ export class ThreadsPart implements Threads {
       await import('../workspaces/process-listing/runtime-worktree-ps-summaries')
     const summaries = buildRuntimeWorktreePsSummaries({
       store: host.store,
-      // Only the workspaces these threads name: a phone asks often, and most hosts have hundreds.
-      resolvedWorktrees: worktrees.filter(
-        (worktree) => !worktree.orchestrationProvenance && named.has(loosePath(worktree.id))
-      ),
+      resolvedWorktrees: worktrees.filter((worktree) => !worktree.orchestrationProvenance),
+      // A phone asks often, and most hosts have hundreds of workspaces.
+      lists: (worktreeId) => named.has(loosePath(worktreeId)),
       platformByRepoId
     })
     const summaryOf = createRuntimeWorktreePsSummaryLookup(summaries, () =>
