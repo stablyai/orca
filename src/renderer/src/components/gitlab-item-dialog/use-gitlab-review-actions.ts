@@ -281,7 +281,7 @@ export function useGitLabReviewActions(
         }
       }
     },
-    [claimDetailsOwner, item, repoSelector, setDetails, setResolvingThreadId]
+    [claimDetailsOwner, item, mountedRef, repoSelector, setDetails, setResolvingThreadId]
   )
 
   return {
