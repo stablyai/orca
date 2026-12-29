@@ -3773,7 +3773,8 @@
       "chooseSetupScript": "설정 스크립트 실행 여부를 선택하세요.",
       "projectUnavailableOnHost": "이 항목의 프로젝트를 이 호스트에서 사용할 수 없습니다.",
       "searchFailed": "검색에 실패했습니다.",
-      "selectedAgentDisabled": "선택한 에이전트가 비활성화되어 있습니다. 만들기 전에 활성화된 에이전트를 선택하세요."
+      "selectedAgentDisabled": "선택한 에이전트가 비활성화되어 있습니다. 만들기 전에 활성화된 에이전트를 선택하세요.",
+      "jiraLinkFailed": "이 Jira 링크를 불러오지 못했습니다. 입력란을 비우고 링크를 다시 붙여넣으세요."
     },
     "projectTargets": {
       "hostsConfigured": "호스트 {{count}}개 구성됨"
@@ -6243,9 +6244,6 @@
       "commentPlaceholder": "댓글 추가",
       "comments_one": "댓글 {{count}}개",
       "comments_other": "댓글 {{count}}개",
-      "reopenThread": "스레드 다시 열기",
-      "reply": "회신",
-      "resolveThread": "스레드 해결",
       "resolvedCommentBy": "{{author}}의 댓글 · 해결됨",
       "resolvedThreadBy": "{{author}}의 스레드 · 해결됨",
       "sendComment": "댓글 보내기",
@@ -6320,8 +6318,6 @@
       "addReviewCommentFailed": "리뷰 댓글을 추가하지 못했습니다",
       "copyLinkFailed": "링크를 복사하지 못했습니다",
       "copyTextFailed": "텍스트를 복사하지 못했습니다",
-      "createLinearSubIssueFailed": "Linear 하위 이슈를 만들지 못했습니다",
-      "createSubIssueFailed": "하위 이슈를 만들지 못했습니다",
       "githubMergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다. 계속하려면 GitHub에서 여세요.",
       "linearSubIssueNotFound": "하위 이슈를 찾을 수 없습니다",
       "loadAssigneesFailed": "담당자를 불러오지 못했습니다",
@@ -6339,8 +6335,6 @@
       "resolveThreadFailed": "스레드를 해결하지 못했습니다",
       "syncViewedStateFailed": "읽음 상태를 GitHub와 동기화하지 못했습니다.",
       "syncViewedStateUnavailable": "이 PR의 읽음 상태를 동기화할 수 없습니다.",
-      "updateGitHubIssueFailed": "GitHub 이슈를 업데이트하지 못했습니다",
-      "updateGitHubPullRequestFailed": "GitHub PR을 업데이트하지 못했습니다",
       "updateGitLabItemFailed": "GitLab 항목을 업데이트하지 못했습니다",
       "updateLinearIssueFailed": "Linear 이슈를 업데이트하지 못했습니다",
       "updateReviewThreadFailed": "리뷰 스레드를 업데이트하지 못했습니다",
@@ -6364,39 +6358,10 @@
       "subIssues": "하위 이슈"
     },
     "itemFieldEditors": {
-      "addLabels": "추가할 라벨(쉼표로 구분)",
-      "addUsernames": "추가할 사용자 이름(쉼표로 구분)",
-      "assignees": "담당자",
-      "labels": "라벨",
-      "loadingAssignees": "담당자 로드 중…",
-      "loadingLabels": "라벨 로드 중…",
-      "noAssignableUsers": "이 저장소에서 담당자로 지정할 수 있는 사용자가 없습니다.",
-      "noLabels": "이 저장소에 라벨이 없습니다.",
-      "none": "없음",
-      "removeLabels": "제거할 라벨(쉼표로 구분)",
-      "removeUsernames": "제거할 사용자 이름(쉼표로 구분)",
-      "saveTitle": "제목 저장",
-      "title": "제목",
-      "updateAssignees": "담당자 업데이트",
-      "updateLabels": "라벨 업데이트"
+      "none": "없음"
     },
     "itemReviewSections": {
-      "binaryFile": "바이너리 파일입니다.",
-      "changedFilesTitle": "변경된 파일",
-      "descriptionPlaceholder": "설명",
-      "fileContentsUnavailable": "파일 내용을 표시할 수 없습니다.",
-      "hideFile": "숨기기",
-      "loadingReviewers": "리뷰어 로드 중…",
-      "markUnviewed": "보지 않은 것으로 표시",
-      "markViewed": "본 것으로 표시",
-      "noDescription": "설명이 없습니다.",
-      "noReviewerSuggestions": "추천 리뷰어를 찾지 못했습니다.",
-      "noReviewersRequested": "요청한 리뷰어가 없습니다.",
-      "requestReview": "리뷰 요청",
-      "reviewersPlaceholder": "리뷰를 요청할 리뷰어",
-      "reviewersTitle": "리뷰어",
-      "saveDescription": "설명 저장",
-      "viewFile": "보기"
+      "noDescription": "설명이 없습니다."
     },
     "legacySurface": {
       "loadIssuesFailed": "{{source}}에서 이슈를 로드하지 못했습니다.",
@@ -6617,7 +6582,9 @@
       "create": "만들기",
       "fileInRow": "등록 위치",
       "connectLinear": "Linear 연결",
-      "source": "만들 위치"
+      "source": "만들 위치",
+      "linearTeamsEmpty": "Linear 팀을 찾을 수 없습니다. 컴퓨터에서 Linear 연결을 확인하세요.",
+      "linearTeamsFailed": "Linear 팀을 불러오지 못했습니다."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "빈 터미널"
@@ -6731,7 +6698,8 @@
       "loadLinearContextFailed": "Linear 컨텍스트를 불러오지 못했습니다",
       "loadMoreGitHubTasksFailed": "GitHub 작업을 더 불러오지 못했습니다",
       "loadTasksFailed": "작업을 불러오지 못했습니다",
-      "updateIssueSourceFailed": "이슈 소스를 업데이트하지 못했습니다"
+      "updateIssueSourceFailed": "이슈 소스를 업데이트하지 못했습니다",
+      "selectLinearTeam": "먼저 Linear 팀을 선택하세요."
     },
     "projectBoard": {
       "addProjectFailed": "프로젝트를 추가하지 못했습니다.",
@@ -7724,7 +7692,8 @@
     },
     "settingsView": {
       "sharing": "공유",
-      "sharingOn": "켜짐"
+      "sharingOn": "켜짐",
+      "effort": "추론 수준"
     },
     "memory": {
       "source": "출처: {{source}}",

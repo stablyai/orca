@@ -3767,7 +3767,8 @@
       "chooseSetupScript": "セットアップスクリプトを実行するか選択してください。",
       "projectUnavailableOnHost": "この項目のプロジェクトはこのホストで利用できません。",
       "searchFailed": "検索に失敗しました",
-      "selectedAgentDisabled": "選択した Agent は無効です。作成する前に、有効な Agent を選択してください。"
+      "selectedAgentDisabled": "選択した Agent は無効です。作成する前に、有効な Agent を選択してください。",
+      "jiraLinkFailed": "この Jira リンクを読み込めませんでした。入力欄を空にしてから、リンクをもう一度貼り付けてください。"
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} 台のホストを設定済み"
@@ -6130,9 +6131,6 @@
       "commentPlaceholder": "コメントを追加",
       "comments_one": "{{count}} 件のコメント",
       "comments_other": "{{count}} 件のコメント",
-      "reopenThread": "スレッドを再オープン",
-      "reply": "返信",
-      "resolveThread": "スレッドを解決",
       "resolvedCommentBy": "{{author}} の解決済みコメント",
       "resolvedThreadBy": "{{author}} の解決済みスレッド",
       "sendComment": "コメントを送信",
@@ -6215,8 +6213,6 @@
       "addReviewCommentFailed": "レビューコメントの追加に失敗しました",
       "copyLinkFailed": "リンクのコピーに失敗しました",
       "copyTextFailed": "テキストのコピーに失敗しました",
-      "createLinearSubIssueFailed": "Linear サブ Issue の作成に失敗しました",
-      "createSubIssueFailed": "サブ Issue の作成に失敗しました",
       "githubMergeConflicts": "GitHub でマージ競合が報告されています。続行するには GitHub で開いてください。",
       "linearSubIssueNotFound": "サブ Issue が見つかりません",
       "loadAssigneesFailed": "担当者の読み込みに失敗しました",
@@ -6234,8 +6230,6 @@
       "resolveThreadFailed": "スレッドの解決に失敗しました",
       "syncViewedStateFailed": "既読状態を GitHub と同期できませんでした。",
       "syncViewedStateUnavailable": "この PR の既読状態を同期できません。",
-      "updateGitHubIssueFailed": "GitHub Issue の更新に失敗しました",
-      "updateGitHubPullRequestFailed": "GitHub PR の更新に失敗しました",
       "updateGitLabItemFailed": "GitLab 項目の更新に失敗しました",
       "updateLinearIssueFailed": "Linear Issue の更新に失敗しました",
       "updateReviewThreadFailed": "レビュースレッドの更新に失敗しました",
@@ -6259,39 +6253,10 @@
       "subIssues": "サブ Issue"
     },
     "itemFieldEditors": {
-      "addLabels": "追加するラベル（カンマ区切り）",
-      "addUsernames": "追加するユーザー名（カンマ区切り）",
-      "assignees": "担当者",
-      "labels": "ラベル",
-      "loadingAssignees": "担当者を読み込み中…",
-      "loadingLabels": "ラベルを読み込み中…",
-      "noAssignableUsers": "このリポジトリで担当者に指定できるユーザーが見つかりませんでした。",
-      "noLabels": "このリポジトリにはラベルがありません。",
-      "none": "なし",
-      "removeLabels": "削除するラベル（カンマ区切り）",
-      "removeUsernames": "削除するユーザー名（カンマ区切り）",
-      "saveTitle": "タイトルを保存",
-      "title": "タイトル",
-      "updateAssignees": "担当者を更新",
-      "updateLabels": "ラベルを更新"
+      "none": "なし"
     },
     "itemReviewSections": {
-      "binaryFile": "バイナリファイルです。",
-      "changedFilesTitle": "変更済みファイル",
-      "descriptionPlaceholder": "説明",
-      "fileContentsUnavailable": "ファイルの内容を表示できません。",
-      "hideFile": "非表示",
-      "loadingReviewers": "レビュアーを読み込み中…",
-      "markUnviewed": "未閲覧としてマークする",
-      "markViewed": "閲覧済みとしてマークする",
-      "noDescription": "説明はありません。",
-      "noReviewerSuggestions": "レビュアーの候補が見つかりませんでした。",
-      "noReviewersRequested": "レビュアーはリクエストされていません。",
-      "requestReview": "レビューを依頼",
-      "reviewersPlaceholder": "依頼するレビュアー",
-      "reviewersTitle": "レビュアー",
-      "saveDescription": "説明を保存",
-      "viewFile": "表示"
+      "noDescription": "説明はありません。"
     },
     "legacySurface": {
       "loadIssuesFailed": "{{source}} から Issue を読み込めませんでした。",
@@ -6611,7 +6576,9 @@
       "create": "作成",
       "fileInRow": "登録先",
       "connectLinear": "Linear に接続",
-      "source": "作成先"
+      "source": "作成先",
+      "linearTeamsEmpty": "Linear のチームが見つかりません。コンピューターで Linear との接続を確認してください。",
+      "linearTeamsFailed": "Linear のチームを読み込めませんでした。"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "ブランクターミナル"
@@ -6725,7 +6692,8 @@
       "loadLinearContextFailed": "Linear コンテキストの読み込みに失敗しました",
       "loadMoreGitHubTasksFailed": "GitHub タスクの追加読み込みに失敗しました",
       "loadTasksFailed": "タスクの読み込みに失敗しました",
-      "updateIssueSourceFailed": "Issue ソースの更新に失敗しました"
+      "updateIssueSourceFailed": "Issue ソースの更新に失敗しました",
+      "selectLinearTeam": "先に Linear のチームを選択してください。"
     },
     "projectBoard": {
       "addProjectFailed": "プロジェクトの追加に失敗しました。",
@@ -7146,7 +7114,8 @@
       "agentVerificationNeedsNewerOrca": "このプロジェクトの Agent を確認するには新しいバージョンが必要です。",
       "once": "1 回のみ",
       "catchUpHours_one": "{{count}} 時間以内",
-      "catchUpMinutes_one": "{{count}} 分以内"
+      "catchUpMinutes_one": "{{count}} 分以内",
+      "automationGone": "このオートメーションはもう存在しません"
     },
     "orphanIssues": {
       "hostReselection": "実行する前に、このオートメーションを編集してホストを選択し直してください。",
@@ -8915,7 +8884,8 @@
       "hostOffline": "{{bot}} のコンピュータはオフラインです",
       "errors": {
         "notFound": "この Webhook は削除されました。",
-        "unavailable": "Webhook は現在利用できません。"
+        "unavailable": "Webhook は現在利用できません。",
+        "goneOrNotShared": "この Webhook は削除されたか、あなたと共有されていません。"
       },
       "calls": {
         "run": "実行 #{{number}}",
@@ -10043,7 +10013,8 @@
     },
     "settingsView": {
       "sharing": "共有",
-      "sharingOn": "オン"
+      "sharingOn": "オン",
+      "effort": "推論レベル"
     },
     "memory": {
       "source": "{{source}} から",

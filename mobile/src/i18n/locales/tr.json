@@ -3703,7 +3703,8 @@
       "chooseSetupScript": "Kurulum betiğinin çalıştırılıp çalıştırılmayacağını seçin.",
       "projectUnavailableOnHost": "Bu öğenin projesi bu ana makinede kullanılamıyor.",
       "searchFailed": "Arama başarısız oldu",
-      "selectedAgentDisabled": "Seçili ajan devre dışı. Oluşturmadan önce etkin bir ajan seçin."
+      "selectedAgentDisabled": "Seçili ajan devre dışı. Oluşturmadan önce etkin bir ajan seçin.",
+      "jiraLinkFailed": "Bu Jira bağlantısı yüklenemedi. Alanı temizleyip bağlantıyı yeniden yapıştırın."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} ana makine yapılandırıldı"
@@ -6078,9 +6079,6 @@
       "commentPlaceholder": "Bir yorum ekleyin",
       "comments_one": "{{count}} yorum",
       "comments_other": "{{count}} yorum",
-      "reopenThread": "Yorum dizisini yeniden aç",
-      "reply": "Yanıtla",
-      "resolveThread": "Yorum dizisini çöz",
       "resolvedCommentBy": "Çözülmüş yorum · {{author}}",
       "resolvedThreadBy": "Çözülmüş yorum dizisi · {{author}}",
       "sendComment": "Yorumu gönder",
@@ -6155,8 +6153,6 @@
       "addReviewCommentFailed": "İnceleme yorumu eklenemedi",
       "copyLinkFailed": "Bağlantı kopyalanamadı",
       "copyTextFailed": "Metin kopyalanamadı",
-      "createLinearSubIssueFailed": "Linear alt sorunu oluşturulamadı",
-      "createSubIssueFailed": "Alt sorun oluşturulamadı",
       "githubMergeConflicts": "GitHub birleştirme çakışmaları bildiriyor. Devam etmek için GitHub’da açın.",
       "linearSubIssueNotFound": "Alt sorun bulunamadı",
       "loadAssigneesFailed": "Atanan kişiler yüklenemedi",
@@ -6174,8 +6170,6 @@
       "resolveThreadFailed": "Konuşma dizisi çözümlenemedi",
       "syncViewedStateFailed": "Görüntülenme durumu GitHub ile senkronize edilemedi.",
       "syncViewedStateUnavailable": "Bu pull request için görüntülenme durumu senkronize edilemiyor.",
-      "updateGitHubIssueFailed": "GitHub sorunu güncellenemedi",
-      "updateGitHubPullRequestFailed": "GitHub pull request güncellenemedi",
       "updateGitLabItemFailed": "GitLab öğesi güncellenemedi",
       "updateLinearIssueFailed": "Linear sorunu güncellenemedi",
       "updateReviewThreadFailed": "İnceleme konuşma dizisi güncellenemedi",
@@ -6199,39 +6193,10 @@
       "checksUnresolved": "Çözülmedi"
     },
     "itemFieldEditors": {
-      "addLabels": "Eklenecek etiketleri virgülle ayırın",
-      "addUsernames": "Eklenecek kullanıcı adlarını virgülle ayırın",
-      "assignees": "Atananlar",
-      "labels": "Etiketler",
-      "loadingAssignees": "Atananlar yükleniyor…",
-      "loadingLabels": "Etiketler yükleniyor…",
-      "noAssignableUsers": "Bu repo için atanabilecek kullanıcı bulunamadı.",
-      "noLabels": "Bu repoda etiket yok.",
-      "none": "Yok",
-      "removeLabels": "Kaldırılacak etiketleri virgülle ayırın",
-      "removeUsernames": "Kaldırılacak kullanıcı adlarını virgülle ayırın",
-      "saveTitle": "Başlığı kaydet",
-      "title": "Başlık",
-      "updateAssignees": "Atananları güncelle",
-      "updateLabels": "Etiketleri güncelle"
+      "none": "Yok"
     },
     "itemReviewSections": {
-      "binaryFile": "İkili dosya.",
-      "changedFilesTitle": "Değiştirilen dosyalar",
-      "descriptionPlaceholder": "Açıklama",
-      "fileContentsUnavailable": "Dosya içeriğine erişilemiyor.",
-      "hideFile": "Gizle",
-      "loadingReviewers": "İnceleyenler yükleniyor…",
-      "markUnviewed": "Görülmedi olarak işaretle",
-      "markViewed": "Görüldü olarak işaretle",
-      "noDescription": "Açıklama yok.",
-      "noReviewerSuggestions": "İnceleyen önerisi bulunamadı.",
-      "noReviewersRequested": "Kimseden inceleme istenmedi.",
-      "requestReview": "İnceleme iste",
-      "reviewersPlaceholder": "İnceleme istenecek kişiler",
-      "reviewersTitle": "İnceleyenler",
-      "saveDescription": "Açıklamayı kaydet",
-      "viewFile": "Görüntüle"
+      "noDescription": "Açıklama yok."
     },
     "legacySurface": {
       "loadIssuesFailed": "{{source}} kaynağından sorunlar yüklenemedi.",
@@ -6452,7 +6417,9 @@
       "create": "Oluştur",
       "fileInRow": "Şuraya aç",
       "connectLinear": "Linear’ı bağla",
-      "source": "Oluşturulacak yer"
+      "source": "Oluşturulacak yer",
+      "linearTeamsEmpty": "Linear takımı bulunamadı. Bilgisayarınızdaki Linear bağlantısını kontrol edin.",
+      "linearTeamsFailed": "Linear takımları yüklenemedi."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Boş Terminal"
@@ -6661,7 +6628,8 @@
       "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
       "loadMoreGitHubTasksFailed": "Daha fazla GitHub görevi yüklenemedi",
       "loadTasksFailed": "Görevler yüklenemedi",
-      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi"
+      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi",
+      "selectLinearTeam": "Önce bir Linear takımı seçin."
     },
     "projectBoard": {
       "addProjectFailed": "Proje eklenemedi.",
@@ -7875,7 +7843,8 @@
     },
     "settingsView": {
       "sharing": "Paylaşım",
-      "sharingOn": "Açık"
+      "sharingOn": "Açık",
+      "effort": "Çaba"
     },
     "memory": {
       "source": "Kaynak: {{source}}",

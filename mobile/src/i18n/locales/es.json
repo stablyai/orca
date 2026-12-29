@@ -3455,7 +3455,10 @@
       "pinsNotSaved": "No se pudieron guardar los elementos fijados",
       "unpinnedOne": "{{name}} desanclado",
       "cantReachMany": "No se puede conectar con {{count}} computadoras. Sus bots aparecerán cuando vuelvan.",
-      "allBots": "Todos los bots"
+      "allBots": "Todos los bots",
+      "searchNeedsYou": "Buscar en «Requieren tu atención»",
+      "viewAll": "Ver todo",
+      "viewAllNeedsYou": "Ver todo en {{title}}, {{asks}}, {{bots}}"
     },
     "computers": {
       "pairComputer": "Emparejar un equipo"
@@ -3860,7 +3863,8 @@
       "chooseSetupScript": "Elige si deseas ejecutar el script de configuración.",
       "projectUnavailableOnHost": "El proyecto de este elemento no está disponible en este host.",
       "searchFailed": "Error en la búsqueda",
-      "selectedAgentDisabled": "El agente seleccionado está desactivado. Elige un agente habilitado antes de crear."
+      "selectedAgentDisabled": "El agente seleccionado está desactivado. Elige un agente habilitado antes de crear.",
+      "jiraLinkFailed": "No se pudo cargar este enlace de Jira. Borra el contenido del campo y vuelve a pegar el enlace."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configurados"
@@ -6394,9 +6398,6 @@
       "comments_many": "{{count}} comentarios",
       "comments_one": "{{count}} comentario",
       "comments_other": "{{count}} comentarios",
-      "reopenThread": "Reabrir hilo",
-      "reply": "Responder",
-      "resolveThread": "Resolver hilo",
       "resolvedCommentBy": "Comentario de {{author}} resuelto",
       "resolvedThreadBy": "Hilo de {{author}} resuelto",
       "sendComment": "Enviar comentario",
@@ -6473,8 +6474,6 @@
       "addReviewCommentFailed": "Error al agregar el comentario de revisión",
       "copyLinkFailed": "Error al copiar el enlace",
       "copyTextFailed": "Error al copiar el texto",
-      "createLinearSubIssueFailed": "Error al crear el sub-issue de Linear",
-      "createSubIssueFailed": "Error al crear el sub-issue",
       "githubMergeConflicts": "GitHub informa conflictos de fusión. Abre en GitHub para continuar.",
       "linearSubIssueNotFound": "Sub-issue no encontrado",
       "loadAssigneesFailed": "Error al cargar los responsables",
@@ -6492,8 +6491,6 @@
       "resolveThreadFailed": "Error al resolver el hilo",
       "syncViewedStateFailed": "Error al sincronizar el estado visto con GitHub.",
       "syncViewedStateUnavailable": "No se puede sincronizar el estado visto para esta pull request.",
-      "updateGitHubIssueFailed": "Error al actualizar el issue de GitHub",
-      "updateGitHubPullRequestFailed": "Error al actualizar la pull request de GitHub",
       "updateGitLabItemFailed": "Error al actualizar el elemento de GitLab",
       "updateLinearIssueFailed": "Error al actualizar el issue de Linear",
       "updateReviewThreadFailed": "Error al actualizar el hilo de revisión",
@@ -6517,39 +6514,10 @@
       "subIssues": "Sub-issues"
     },
     "itemFieldEditors": {
-      "addLabels": "Añade etiquetas, separadas por comas",
-      "addUsernames": "Añade nombres de usuario, separados por comas",
-      "assignees": "Asignados",
-      "labels": "Etiquetas",
-      "loadingAssignees": "Cargando asignados…",
-      "loadingLabels": "Cargando etiquetas…",
-      "noAssignableUsers": "No se encontraron usuarios asignables en este repositorio.",
-      "noLabels": "No hay etiquetas en este repositorio.",
-      "none": "Sin selección",
-      "removeLabels": "Quita etiquetas, separadas por comas",
-      "removeUsernames": "Quita nombres de usuario, separados por comas",
-      "saveTitle": "Guardar título",
-      "title": "Título",
-      "updateAssignees": "Actualizar asignados",
-      "updateLabels": "Actualizar etiquetas"
+      "none": "Sin selección"
     },
     "itemReviewSections": {
-      "binaryFile": "Archivo binario.",
-      "changedFilesTitle": "Archivos modificados",
-      "descriptionPlaceholder": "Descripción",
-      "fileContentsUnavailable": "El contenido del archivo no está disponible.",
-      "hideFile": "Ocultar",
-      "loadingReviewers": "Cargando revisores…",
-      "markUnviewed": "Marcar no visto",
-      "markViewed": "Marcar visto",
-      "noDescription": "Sin descripción.",
-      "noReviewerSuggestions": "No se encontraron sugerencias de revisores.",
-      "noReviewersRequested": "No se solicitaron revisores.",
-      "requestReview": "Solicitar revisión",
-      "reviewersPlaceholder": "Solicitar revisores",
-      "reviewersTitle": "Revisores",
-      "saveDescription": "Guardar descripción",
-      "viewFile": "Ver"
+      "noDescription": "Sin descripción."
     },
     "legacySurface": {
       "loadIssuesFailed": "No se pudieron cargar los issues de {{source}}.",
@@ -6774,7 +6742,9 @@
       "create": "Crear",
       "fileInRow": "Destino",
       "connectLinear": "Conectar Linear",
-      "source": "Crear en"
+      "source": "Crear en",
+      "linearTeamsEmpty": "No se encontraron equipos de Linear. Comprueba la conexión con Linear en tu ordenador.",
+      "linearTeamsFailed": "No se pudieron cargar los equipos de Linear."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal en blanco"
@@ -6889,7 +6859,8 @@
       "loadLinearContextFailed": "Error al cargar el contexto de Linear",
       "loadMoreGitHubTasksFailed": "Error al cargar más tareas de GitHub",
       "loadTasksFailed": "Error al cargar las tareas",
-      "updateIssueSourceFailed": "Error al actualizar la fuente de issues"
+      "updateIssueSourceFailed": "Error al actualizar la fuente de issues",
+      "selectLinearTeam": "Primero selecciona un equipo de Linear."
     },
     "projectBoard": {
       "addProjectFailed": "Error al agregar el proyecto.",
@@ -7317,7 +7288,8 @@
       "noMatchingRuns": "No hay ejecuciones coincidentes",
       "needsNewerOrca": "Necesario para ejecutar automatizaciones aquí",
       "agentVerificationNeedsNewerOrca": "Comprobar los agentes de este proyecto requiere una versión más reciente.",
-      "once": "Una vez"
+      "once": "Una vez",
+      "automationGone": "Esta automatización ya no existe"
     },
     "orphanIssues": {
       "hostReselection": "Edita esta automatización y vuelve a seleccionar su host antes de ejecutarla.",
@@ -9117,7 +9089,8 @@
       "hostOffline": "El equipo de {{bot}} está sin conexión",
       "errors": {
         "notFound": "Este webhook se eliminó.",
-        "unavailable": "Los webhooks no están disponibles ahora mismo."
+        "unavailable": "Los webhooks no están disponibles ahora mismo.",
+        "goneOrNotShared": "Este webhook se eliminó o no se ha compartido contigo."
       },
       "calls": {
         "run": "ejecución n.º {{number}}",
@@ -10252,7 +10225,8 @@
     },
     "settingsView": {
       "sharing": "Uso compartido",
-      "sharingOn": "Activado"
+      "sharingOn": "Activado",
+      "effort": "Esfuerzo"
     },
     "memory": {
       "source": "De {{source}}",

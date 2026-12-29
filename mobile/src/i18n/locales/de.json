@@ -3774,7 +3774,8 @@
       "chooseSetupScript": "Wähle aus, ob das Einrichtungsskript ausgeführt werden soll.",
       "projectUnavailableOnHost": "Das Projekt dieses Eintrags ist auf diesem Host nicht verfügbar.",
       "searchFailed": "Suche fehlgeschlagen",
-      "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus."
+      "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus.",
+      "jiraLinkFailed": "Dieser Jira-Link konnte nicht geladen werden. Leere das Feld und füge den Link erneut ein."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} Hosts konfiguriert"
@@ -6244,9 +6245,6 @@
       "commentPlaceholder": "Kommentar hinzufügen",
       "comments_one": "{{count}} Kommentar",
       "comments_other": "{{count}} Kommentare",
-      "reopenThread": "Thread wieder öffnen",
-      "reply": "Antworten",
-      "resolveThread": "Thread als erledigt markieren",
       "resolvedCommentBy": "Erledigter Kommentar von {{author}}",
       "resolvedThreadBy": "Erledigter Thread von {{author}}",
       "sendComment": "Kommentar senden",
@@ -6321,8 +6319,6 @@
       "addReviewCommentFailed": "Review-Kommentar konnte nicht hinzugefügt werden",
       "copyLinkFailed": "Link konnte nicht kopiert werden",
       "copyTextFailed": "Text konnte nicht kopiert werden",
-      "createLinearSubIssueFailed": "Linear-Unter-Issue konnte nicht erstellt werden",
-      "createSubIssueFailed": "Unter-Issue konnte nicht erstellt werden",
       "githubMergeConflicts": "GitHub meldet Merge-Konflikte. Öffne den Vorgang in GitHub, um fortzufahren.",
       "linearSubIssueNotFound": "Unter-Issue nicht gefunden",
       "loadAssigneesFailed": "Zugewiesene Personen konnten nicht geladen werden",
@@ -6340,8 +6336,6 @@
       "resolveThreadFailed": "Thread konnte nicht als erledigt markiert werden",
       "syncViewedStateFailed": "Gelesen-Status konnte nicht mit GitHub synchronisiert werden.",
       "syncViewedStateUnavailable": "Gelesen-Status kann für diesen Pull Request nicht synchronisiert werden.",
-      "updateGitHubIssueFailed": "GitHub-Issue konnte nicht aktualisiert werden",
-      "updateGitHubPullRequestFailed": "GitHub Pull Request konnte nicht aktualisiert werden",
       "updateGitLabItemFailed": "GitLab-Eintrag konnte nicht aktualisiert werden",
       "updateLinearIssueFailed": "Linear-Issue konnte nicht aktualisiert werden",
       "updateReviewThreadFailed": "Review-Thread konnte nicht aktualisiert werden",
@@ -6365,39 +6359,10 @@
       "subIssues": "Untergeordnete Issues"
     },
     "itemFieldEditors": {
-      "addLabels": "Labels hinzufügen, kommagetrennt",
-      "addUsernames": "Benutzernamen hinzufügen, kommagetrennt",
-      "assignees": "Zuständige Personen",
-      "labels": "Labels",
-      "loadingAssignees": "Zuständige Personen werden geladen…",
-      "loadingLabels": "Labels werden geladen…",
-      "noAssignableUsers": "Keine zuweisbaren Benutzer für dieses Repository gefunden.",
-      "noLabels": "Keine Labels in diesem Repository.",
-      "none": "Keine",
-      "removeLabels": "Labels entfernen, kommagetrennt",
-      "removeUsernames": "Benutzernamen entfernen, kommagetrennt",
-      "saveTitle": "Titel speichern",
-      "title": "Titel",
-      "updateAssignees": "Zuständige Personen aktualisieren",
-      "updateLabels": "Labels aktualisieren"
+      "none": "Keine"
     },
     "itemReviewSections": {
-      "binaryFile": "Binärdatei.",
-      "changedFilesTitle": "Geänderte Dateien",
-      "descriptionPlaceholder": "Beschreibung",
-      "fileContentsUnavailable": "Dateiinhalt nicht verfügbar.",
-      "hideFile": "Ausblenden",
-      "loadingReviewers": "Prüfer werden geladen…",
-      "markUnviewed": "Als nicht angesehen markieren",
-      "markViewed": "Als angesehen markieren",
-      "noDescription": "Keine Beschreibung.",
-      "noReviewerSuggestions": "Keine Vorschläge für Prüfer gefunden.",
-      "noReviewersRequested": "Keine Prüfer angefordert.",
-      "requestReview": "Review anfordern",
-      "reviewersPlaceholder": "Prüfer anfordern",
-      "reviewersTitle": "Prüfer",
-      "saveDescription": "Beschreibung speichern",
-      "viewFile": "Anzeigen"
+      "noDescription": "Keine Beschreibung."
     },
     "legacySurface": {
       "loadIssuesFailed": "Issues aus {{source}} konnten nicht geladen werden.",
@@ -6618,7 +6583,9 @@
       "create": "Erstellen",
       "fileInRow": "Ablegen in",
       "connectLinear": "Linear verbinden",
-      "source": "Erstellen in"
+      "source": "Erstellen in",
+      "linearTeamsEmpty": "Keine Linear-Teams gefunden. Prüfe die Linear-Verbindung auf deinem Computer.",
+      "linearTeamsFailed": "Linear-Teams konnten nicht geladen werden."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Leeres Terminal"
@@ -6732,7 +6699,8 @@
       "loadLinearContextFailed": "Linear-Kontext konnte nicht geladen werden",
       "loadMoreGitHubTasksFailed": "Weitere GitHub-Aufgaben konnten nicht geladen werden",
       "loadTasksFailed": "Aufgaben konnten nicht geladen werden",
-      "updateIssueSourceFailed": "Issue-Quelle konnte nicht aktualisiert werden"
+      "updateIssueSourceFailed": "Issue-Quelle konnte nicht aktualisiert werden",
+      "selectLinearTeam": "Wähle zuerst ein Linear-Team aus."
     },
     "projectBoard": {
       "addProjectFailed": "Projekt konnte nicht hinzugefügt werden.",
@@ -7153,7 +7121,8 @@
       "noMatchingRuns": "Keine passenden Ausführungen",
       "needsNewerOrca": "Erforderlich, um hier Automatisierungen auszuführen",
       "agentVerificationNeedsNewerOrca": "Das Prüfen der Agenten dieses Projekts erfordert eine neuere Version.",
-      "once": "Einmalig"
+      "once": "Einmalig",
+      "automationGone": "Diese Automatisierung existiert nicht mehr"
     },
     "orphanIssues": {
       "hostReselection": "Bearbeite diese Automatisierung und wähle ihren Host erneut aus, bevor du sie ausführst.",
@@ -8925,7 +8894,8 @@
       "hostOffline": "Der Computer von {{bot}} ist offline",
       "errors": {
         "notFound": "Dieser Webhook wurde gelöscht.",
-        "unavailable": "Webhooks sind gerade nicht verfügbar."
+        "unavailable": "Webhooks sind gerade nicht verfügbar.",
+        "goneOrNotShared": "Dieser Webhook wurde gelöscht oder ist nicht für dich freigegeben."
       },
       "calls": {
         "run": "Ausführung #{{number}}",
@@ -10053,7 +10023,8 @@
     },
     "settingsView": {
       "sharing": "Teilen",
-      "sharingOn": "Ein"
+      "sharingOn": "Ein",
+      "effort": "Denkaufwand"
     },
     "memory": {
       "source": "Aus {{source}}",

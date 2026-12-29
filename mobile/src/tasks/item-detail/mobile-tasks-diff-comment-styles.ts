@@ -108,10 +108,6 @@ export const mobileTasksDiffCommentStylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '600',
     color: colors.textPrimary
   },
-  commentControls: {
-    gap: spacing.xs,
-    marginTop: spacing.sm
-  },
   reactionRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
