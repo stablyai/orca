@@ -156,7 +156,9 @@ export const SentPostSchema = lazyZodSchema(() =>
     botId: z.string(),
     text: z.string(),
     at: z.number(),
-    from: z.string().optional()
+    from: z.string().optional(),
+    /** The message that already quotes it to the agent. */
+    readWith: z.string().optional()
   })
 )
 export type SentPost = z.infer<typeof SentPostSchema>

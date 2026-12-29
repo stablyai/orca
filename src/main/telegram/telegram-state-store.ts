@@ -255,20 +255,20 @@ export class TelegramStateStore {
   async rememberPost(botId: string, chatId: number, post: TelegramOwnPost): Promise<void> {
     await this.load()
     const byChat = (this.ensureBot(botId).ownPosts ??= {})
-    const { posts, answer } = byChat[chatId] ?? { posts: [] }
-    byChat[chatId] = { posts: [...(answer ? [] : posts), post].slice(-MAX_OWN_POSTS) }
+    byChat[chatId] = [...(byChat[chatId] ?? []), post].slice(-MAX_OWN_POSTS)
     this.schedulePersist()
   }
 
-  /** The posts a person's message is the next one after, in whatever topic; asked again, the same. */
-  postsBefore(botId: string, chatId: number, messageId: number): readonly TelegramOwnPost[] {
-    const last = this.state.bots[botId]?.ownPosts?.[chatId]
-    const posts = last?.posts.filter((post) => post.messageId < messageId) ?? []
-    if (last && !last.answer && posts.length > 0) {
-      last.answer = messageId
+  postsBefore = (botId: string, chatId: number, messageId: number): readonly TelegramOwnPost[] =>
+    this.state.bots[botId]?.ownPosts?.[chatId]?.filter((post) => post.messageId < messageId) ?? []
+
+  /** A chat took the person's message: the posts before it are answered, in whatever topic. */
+  forgetPostsBefore(botId: string, chatId: number, messageId: number): void {
+    const byChat = this.state.bots[botId]?.ownPosts
+    if (byChat?.[chatId]) {
+      byChat[chatId] = byChat[chatId].filter((post) => post.messageId > messageId)
       this.schedulePersist()
     }
-    return last?.answer === messageId ? posts : []
   }
 
   getAnswerProgress = (telegramBotId: string, answerKey: string) =>

@@ -50,10 +50,8 @@ export type TelegramTrackedThread = {
 
 const OwnPost = lazyZodSchema(() => SentPostSchema.extend({ messageId: z.number() }))
 export type TelegramOwnPost = z.infer<typeof OwnPost>
-/** By private chat: what the bot sent outside its topics, and the person's next message after it. */
-const OwnPosts = lazyZodSchema(() =>
-  z.record(z.string(), z.object({ posts: z.array(OwnPost), answer: z.number().optional() }))
-)
+/** By private chat: what the bot sent outside its topics since the person's last message there. */
+const OwnPosts = lazyZodSchema(() => z.record(z.string(), z.array(OwnPost)))
 
 export type TelegramBotRuntimeState = {
   updateOffset: number

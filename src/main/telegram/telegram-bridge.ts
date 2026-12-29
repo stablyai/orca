@@ -32,6 +32,7 @@ import {
   type TelegramTurnUi
 } from './telegram-bridge-slots'
 import { buildTelegramStartInput, prepareInboundTelegramText } from './telegram-media'
+import { telegramPostsBefore } from './telegram-own-posts'
 import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
 import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
@@ -153,6 +154,7 @@ export class TelegramBridge {
     if (seam.receipts.known(key, deliveryId)) {
       return
     }
+    const sentBefore = telegramPostsBefore(this.deps.stateStore, telegramBotId, message)
     const ack = client
       .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
       .then(() => ({ chatId: target.chatId, messageId: msgId }))
@@ -176,7 +178,7 @@ export class TelegramBridge {
         this.deps.host(),
         key,
         deliveryId,
-        buildTelegramStartInput(routed, text, images),
+        { ...buildTelegramStartInput(routed, text, images), sentBefore },
         routed.isNewThread
       )
       if (res.outcome !== 'accepted') {
@@ -186,6 +188,7 @@ export class TelegramBridge {
         await this.ackReactions.clear(telegramBotId, [deliveryId])
         return
       }
+      this.deps.stateStore.forgetPostsBefore(telegramBotId, target.chatId, msgId)
       this.ackReactions.setConversation(telegramBotId, deliveryId, externalId)
       if (!existing || !(await this.turnUi.joinSlot(existing, deliveryId))) {
         slot ??= await openSlot()
