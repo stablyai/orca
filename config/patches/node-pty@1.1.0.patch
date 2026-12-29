@@ -80,48 +80,6 @@ index 5f63978b07ab50aaf7523219a2170ec737a6b5db..b4110a7c781d505ae581436cec68a10b
              }]
            ]
          }
-diff --git a/deps/winpty/src/winpty.gyp b/deps/winpty/src/winpty.gyp
-index 1ac5758bedd8cf54f32280dea4e4aeb5afdee30d..e619813759c6f14694838bdfbd0ea5f8360130ef 100644
---- a/deps/winpty/src/winpty.gyp
-+++ b/deps/winpty/src/winpty.gyp
-@@ -10,7 +10,7 @@
-     #    make -j4 CXX=i686-w64-mingw32-g++ LDFLAGS="-static -static-libgcc -static-libstdc++"
- 
-     'variables': {
--        'WINPTY_COMMIT_HASH%': '<!(cmd /c "cd shared && GetCommitHash.bat")',
-+        'WINPTY_COMMIT_HASH%': '<!(cmd /c "cd shared && .\\GetCommitHash.bat")',
-     },
-     'target_defaults' : {
-         'defines' : [
-@@ -22,7 +22,7 @@
-         'include_dirs': [
-             # Add the 'src/gen' directory to the include path and force gyp to
-             # run the script (re)generating the version header.
--            '<!(cmd /c "cd shared && UpdateGenVersion.bat <(WINPTY_COMMIT_HASH)")',
-+            '<!(cmd /c "cd shared && .\\UpdateGenVersion.bat <(WINPTY_COMMIT_HASH)")',
-         ]
-     },
-     'targets' : [
-@@ -40,9 +40,6 @@
-                 '-lshell32',
-                 '-luser32',
-             ],
--            'msvs_configuration_attributes': {
--                'SpectreMitigation': 'Spectre'
--            },
-             'msvs_settings': {
-                 # Specify this setting here to override a setting from somewhere
-                 # else, such as node's common.gypi.
-@@ -142,9 +139,6 @@
-                 '-ladvapi32',
-                 '-luser32',
-             ],
--            'msvs_configuration_attributes': {
--                'SpectreMitigation': 'Spectre'
--            },
-             'msvs_settings': {
-                 # Specify this setting here to override a setting from somewhere
-                 # else, such as node's common.gypi.
 diff --git a/lib/conpty_console_list_agent.js b/lib/conpty_console_list_agent.js
 index 8c4fca9022a6d6f015bca87f61625cde2278f428..0a01730616488119aa21ef441cf3c441e02a974c 100644
 --- a/lib/conpty_console_list_agent.js
@@ -170,7 +128,7 @@ index e2f9bc9131077b53ebc32d207207ad82804ff185..6c63bfaaf75128d88f9a2efece134763
      Terminal.prototype._parseEnv = function (env) {
          var keys = Object.keys(env || {});
 diff --git a/lib/unixTerminal.js b/lib/unixTerminal.js
-index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e7683d890a1 100644
+index 1ec12f796a822c78fba9ad7f6448c3987e325c23..77713d732acace52f73e043efd5c4a1d05b608b0 100644
 --- a/lib/unixTerminal.js
 +++ b/lib/unixTerminal.js
 @@ -28,8 +28,12 @@ var native = utils_1.loadNativeModule('pty');
@@ -188,6 +146,15 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
  var DEFAULT_FILE = 'sh';
  var DEFAULT_NAME = 'xterm';
  var DESTROY_SOCKET_TIMEOUT_MS = 200;
+@@ -94,7 +98,7 @@ var UnixTerminal = /** @class */ (function (_super) {
+         if (encoding !== null) {
+             _this._socket.setEncoding(encoding);
+         }
+-        _this._writeStream = new CustomWriteStream(term.fd, (encoding || undefined));
++        _this._writeStream = new CustomWriteStream(term.fd, (encoding || undefined), _this._socket);
+         // setup
+         _this._socket.on('error', function (err) {
+             // NOTE: fs.ReadStream gets EAGAIN twice at first:
 @@ -229,11 +233,20 @@ var UnixTerminal = /** @class */ (function (_super) {
          }
          catch (e) { /* swallow */ }
@@ -209,19 +176,26 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
              if (process.platform === 'darwin') {
                  var title = pty.process(this._fd);
                  return (title !== 'kernel_task') ? title : this._file;
-@@ -250,6 +263,11 @@ var UnixTerminal = /** @class */ (function (_super) {
+@@ -246,11 +259,16 @@ var UnixTerminal = /** @class */ (function (_super) {
+     /**
+      * TTY
+      */
+-    UnixTerminal.prototype.resize = function (cols, rows) {
++    UnixTerminal.prototype.resize = function (cols, rows, pixels) {
          if (cols <= 0 || rows <= 0 || isNaN(cols) || isNaN(rows) || cols === Infinity || rows === Infinity) {
              throw new Error('resizing must be done using positive cols and rows');
          }
+-        pty.resize(this._fd, cols, rows);
 +        // Orca: a retired master is unreachable rather than EBADF-or-worse; cols
 +        // and rows stay at the last size actually applied instead of a claim.
 +        if (this._fd < 0) {
 +            return;
 +        }
-         pty.resize(this._fd, cols, rows);
++        pty.resize(this._fd, cols, rows, pixels?.[0] ?? 0, pixels?.[1] ?? 0);
          this._cols = cols;
          this._rows = rows;
-@@ -273,6 +291,13 @@ var UnixTerminal = /** @class */ (function (_super) {
+     };
+@@ -273,24 +291,42 @@ var UnixTerminal = /** @class */ (function (_super) {
      return UnixTerminal;
  }(terminal_1.Terminal));
  exports.UnixTerminal = UnixTerminal;
@@ -232,51 +206,120 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
 + * agent). Re-measure both before changing.
 + */
 +var EAGAIN_RETRY_DELAY_MS = 1;
++var IMMEDIATE_RETRIES = 3;
++var MAX_WRITE_BYTES = 1024;
  /**
   * A custom write stream that writes directly to a file descriptor with proper
   * handling of backpressure and errors. This avoids some event loop exhaustion
-@@ -285,10 +310,17 @@ var CustomWriteStream = /** @class */ (function () {
+  * issues that can occur when using the standard APIs in Node.
+  */
+ var CustomWriteStream = /** @class */ (function () {
+-    function CustomWriteStream(_fd, _encoding) {
++    function CustomWriteStream(_fd, _encoding, _socket) {
+         this._fd = _fd;
+         this._encoding = _encoding;
++        this._socket = _socket;
          this._writeQueue = [];
      }
      CustomWriteStream.prototype.dispose = function () {
 -        clearImmediate(this._writeImmediate);
-+        clearTimeout(this._writeImmediate);
-         this._writeImmediate = undefined;
+-        this._writeImmediate = undefined;
++        clearTimeout(this._writeRetry);
++        clearImmediate(this._writeSoon);
++        this._writeSoon = undefined;
++        this._writeRetry = undefined;
 +        // Orca: retire this stream's own copy of the master fd and drop what has
 +        // not shipped, so nothing queued here reaches a reused descriptor.
 +        this._fd = -1;
 +        this._writeQueue.length = 0;
      };
      CustomWriteStream.prototype.write = function (data) {
-+        if (this._fd < 0) {
+-        // Writes are put in a queue and processed asynchronously in order to handle
+-        // backpressure from the kernel buffer.
++        if (this._fd < 0 || this._socket.destroyed) {
 +            return;
 +        }
-         // Writes are put in a queue and processed asynchronously in order to handle
-         // backpressure from the kernel buffer.
++        // Preserve write order under backpressure.
          var buffer = typeof data === 'string'
-@@ -304,7 +336,8 @@ var CustomWriteStream = /** @class */ (function () {
-     CustomWriteStream.prototype._processWriteQueue = function () {
+             ? Buffer.from(data, this._encoding)
+             : Buffer.from(data);
+@@ -301,45 +337,43 @@ var CustomWriteStream = /** @class */ (function () {
+             }
+         }
+     };
+-    CustomWriteStream.prototype._processWriteQueue = function () {
++    CustomWriteStream.prototype._processWriteQueue = function (misses) {
++        if (misses === void 0) { misses = 0; }
          var _this = this;
-         this._writeImmediate = undefined;
+-        this._writeImmediate = undefined;
 -        if (this._writeQueue.length === 0) {
-+        // Orca: an in-flight fs.write can re-enter here after dispose().
-+        if (this._fd < 0 || this._writeQueue.length === 0) {
++        this._writeRetry = undefined;
++        this._writeSoon = undefined;
++        if (this._fd < 0 || this._socket.destroyed || this._writeQueue.length === 0) {
              return;
          }
          var task = this._writeQueue[0];
-@@ -314,9 +347,9 @@ var CustomWriteStream = /** @class */ (function () {
-         fs.write(this._fd, task.buffer, task.offset, function (err, written) {
-             if (err) {
-                 if ('code' in err && err.code === 'EAGAIN') {
+-        // Write to the underlying file descriptor and handle it directly, rather
+-        // than using the `net.Socket`/`tty.WriteStream` wrappers which swallow and
+-        // mask errors like EAGAIN and can cause the thread to block indefinitely.
+-        fs.write(this._fd, task.buffer, task.offset, function (err, written) {
+-            if (err) {
+-                if ('code' in err && err.code === 'EAGAIN') {
 -                    // `setImmediate` is used to yield to the event loop and re-attempt
 -                    // the write later.
 -                    _this._writeImmediate = setImmediate(function () { return _this._processWriteQueue(); });
-+                    // Paced, not `setImmediate`: a stalled reader keeps this branch EAGAIN-ing, and an
-+                    // immediate re-attempt turns the retry into a busy-loop on the daemon thread.
-+                    _this._writeImmediate = setTimeout(function () { return _this._processWriteQueue(); }, EAGAIN_RETRY_DELAY_MS);
-                 }
-                 else {
-                     // Stop processing immediately on unexpected error and log
+-                }
+-                else {
+-                    // Stop processing immediately on unexpected error and log
+-                    _this._writeQueue.length = 0;
+-                    console.error('Unhandled pty write error', err);
+-                }
++        // Orca: the Unix master is O_NONBLOCK. An async fs.write can run on a recycled fd.
++        var written;
++        try {
++            var length = Math.min(MAX_WRITE_BYTES, task.buffer.length - task.offset);
++            written = fs.writeSync(this._fd, task.buffer, task.offset, length);
++        }
++        catch (err) {
++            if (err.code !== 'EAGAIN' && err.code !== 'EWOULDBLOCK' && err.code !== 'EINTR') {
++                this._writeQueue.length = 0;
++                console.error('Unhandled pty write error', err);
+                 return;
+             }
+-            task.offset += written;
+-            if (task.offset >= task.buffer.byteLength) {
+-                _this._writeQueue.shift();
+-            }
+-            // Since there is more room in the kernel buffer, we can continue to write
+-            // until we hit EAGAIN or exhaust the queue.
+-            //
+-            // Note that old versions of bash, like v3.2 which ships in macOS, appears
+-            // to have a bug in its readline implementation that causes data
+-            // corruption when writes to the pty happens too quickly. Instead of
+-            // trying to workaround that we just accept it so that large pastes are as
+-            // fast as possible.
+-            // Context: https://github.com/microsoft/node-pty/issues/833
+-            _this._processWriteQueue();
+-        });
++            written = 0;
++        }
++        // Give an active reader three event-loop turns before pacing a stalled one.
++        if (!written && misses >= IMMEDIATE_RETRIES) {
++            // Only slow down for a blocked reader. Any partial write resets the delay.
++            var delay = misses >= IMMEDIATE_RETRIES + 32 ? 2 : EAGAIN_RETRY_DELAY_MS;
++            this._writeRetry = setTimeout(function () { return _this._processWriteQueue(misses + 1); }, delay);
++            return;
++        }
++        task.offset += written;
++        if (task.offset === task.buffer.length) {
++            this._writeQueue.shift();
++        }
++        if (this._writeQueue.length) {
++            this._writeSoon = setImmediate(function () { return _this._processWriteQueue(written ? 0 : misses + 1); });
++        }
+     };
+     return CustomWriteStream;
+ }());
 diff --git a/lib/utils.js b/lib/utils.js
 index af7918b6902a105a7c49813bc0bb4d687d87a7d4..3870bba49c32a3695d3ddbbf1bca9ecb56c7d700 100644
 --- a/lib/utils.js
@@ -588,38 +631,8 @@ index 0451e2c6b36df6c94a474efdce7d42c2ef2c9388..6b4ed50071dbf4378232ec2a180c504f
      server.listen(conout_1.getWorkerPipeName(conoutPipeName));
      if (!worker_threads_1.parentPort) {
          throw new Error('worker_threads parentPort is null');
-diff --git a/src/conpty_console_list_agent.ts b/src/conpty_console_list_agent.ts
-index 181ccabbbe9c4948a9725fb1db907a68e9de01fc..67f31facf85562b67adbfbd04ce28ddd8eeb4a79 100644
---- a/src/conpty_console_list_agent.ts
-+++ b/src/conpty_console_list_agent.ts
-@@ -10,6 +10,12 @@ import { loadNativeModule } from './utils';
- 
- const getConsoleProcessList = loadNativeModule('conpty_console_list').module.getConsoleProcessList;
- const shellPid = parseInt(process.argv[2], 10);
--const consoleProcessList = getConsoleProcessList(shellPid);
-+let consoleProcessList: number[];
-+try {
-+  consoleProcessList = getConsoleProcessList(shellPid);
-+} catch {
-+  // Why: AttachConsole can fail after the shell exits; parent already has this fallback.
-+  consoleProcessList = [shellPid];
-+}
- process.send!({ consoleProcessList });
- process.exit(0);
-diff --git a/src/native.d.ts b/src/native.d.ts
-index c53e086b4968d6fb0bf601ace3a813809433fedb..4c4291b15dbf3e4dd53aac071807746488f99dde 100644
---- a/src/native.d.ts
-+++ b/src/native.d.ts
-@@ -19,6 +19,7 @@ interface IWinptyNative {
- }
- 
- interface IUnixNative {
-+  foregroundProcessGroup?(fd: number): number | null;
-   fork(file: string, args: string[], parsedEnv: string[], cwd: string, cols: number, rows: number, uid: number, gid: number, useUtf8: boolean, helperPath: string, onExitCallback: (code: number, signal: number) => void): IUnixProcess;
-   open(cols: number, rows: number): IUnixOpenProcess;
-   process(fd: number, pty?: string): string;
 diff --git a/src/unix/pty.cc b/src/unix/pty.cc
-index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c816194b9421c2 100644
+index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..181196b48f6258afe02f9a44d4f9803a9bf1dc19 100644
 --- a/src/unix/pty.cc
 +++ b/src/unix/pty.cc
 @@ -23,8 +23,11 @@
@@ -771,6 +784,32 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
    }
  #endif
  
+@@ -504,11 +564,11 @@ Napi::Value PtyResize(const Napi::CallbackInfo& info) {
+   Napi::Env env(info.Env());
+   Napi::HandleScope scope(env);
+ 
+-  if (info.Length() != 3 ||
++  if (info.Length() != 5 ||
+       !info[0].IsNumber() ||
+       !info[1].IsNumber() ||
+-      !info[2].IsNumber()) {
+-    throw Napi::Error::New(env, "Usage: pty.resize(fd, cols, rows)");
++      !info[2].IsNumber() || !info[3].IsNumber() || !info[4].IsNumber()) {
++    throw Napi::Error::New(env, "Usage: pty.resize(fd, cols, rows, width, height)");
+   }
+ 
+   int fd = info[0].As<Napi::Number>().Int32Value();
+@@ -516,8 +576,8 @@ Napi::Value PtyResize(const Napi::CallbackInfo& info) {
+   struct winsize winp;
+   winp.ws_col = info[1].As<Napi::Number>().Int32Value();
+   winp.ws_row = info[2].As<Napi::Number>().Int32Value();
+-  winp.ws_xpixel = 0;
+-  winp.ws_ypixel = 0;
++  winp.ws_xpixel = info[3].As<Napi::Number>().Uint32Value();
++  winp.ws_ypixel = info[4].As<Napi::Number>().Uint32Value();
+ 
+   if (ioctl(fd, TIOCSWINSZ, &winp) == -1) {
+     switch (errno) {
 @@ -586,6 +646,23 @@ pty_nonblock(int fd) {
    return fcntl(fd, F_SETFL, flags | O_NONBLOCK);
  }
@@ -983,14 +1022,18 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
    do
 -    *err = posix_spawn(pid, argv[0], &acts, &attrs, argv, env);
 -  while (*err == EINTR);
+-done:
+-  posix_spawn_file_actions_destroy(&acts);
+-  posix_spawnattr_destroy(&attrs);
+-
+-  for (; count > 0; count--) {
+-    close(low_fds[count]);
 +    res = posix_spawn(pid, argv[0], &acts, &attrs, argv, env);
 +  while (res == EINTR);
 +  if (res != 0) {
 +    pty_set_spawn_error(err, "posix_spawn", res, "helper", argv[0]);
-+  }
- done:
--  posix_spawn_file_actions_destroy(&acts);
--  posix_spawnattr_destroy(&attrs);
+   }
++done:
 +  if (acts_initialized) {
 +    posix_spawn_file_actions_destroy(&acts);
 +  }
@@ -1310,9 +1353,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +  void OnError(const Napi::Error& error) override {
 +    deferred_.Reject(error.Value());
 +  }
- 
--  for (; count > 0; count--) {
--    close(low_fds[count]);
++
 + private:
 +  Napi::Promise::Deferred deferred_;
 +  orca_process_query query_;
@@ -1357,7 +1398,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +  void OnOK() override {
 +    Napi::Env env = Env();
 +    deferred_.Resolve(found_ ? Napi::Value(Napi::String::New(env, path_)) : env.Null());
-   }
++  }
 +
 +  void OnError(const Napi::Error& error) override {
 +    deferred_.Reject(error.Value());
@@ -1392,7 +1433,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
  }
  #endif
  
-@@ -788,11 +1338,201 @@ done:
+@@ -788,11 +1338,220 @@ done:
   * Init
   */
  
@@ -1578,10 +1619,29 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +  return env.Undefined();
 +}
 +
++#if defined(__GLIBC__)
++#include <malloc.h>
++
++/* Off the JS thread: glibc walks every arena, holding each one's lock in turn. */
++class OrcaMallocTrimWorker : public Napi::AsyncWorker {
++ public:
++  explicit OrcaMallocTrimWorker(Napi::Env env) : Napi::AsyncWorker(env) {}
++  void Execute() override { malloc_trim(0); }
++};
++
++Napi::Value OrcaTrimMalloc(const Napi::CallbackInfo& info) {
++  (new OrcaMallocTrimWorker(info.Env()))->Queue();
++  return info.Env().Undefined();
++}
++#endif
++
  Napi::Object init(Napi::Env env, Napi::Object exports) {
 +  exports.Set("foregroundProcessGroup", Napi::Function::New(env, PtyForegroundGroup));
 +  exports.Set("watchProcessExit", Napi::Function::New(env, OrcaWatchProcessExit));
 +  exports.Set("unwatchProcessExit", Napi::Function::New(env, OrcaUnwatchProcessExit));
++#if defined(__GLIBC__)
++  exports.Set("trimMalloc", Napi::Function::New(env, OrcaTrimMalloc));
++#endif
    exports.Set("fork",    Napi::Function::New(env, PtyFork));
    exports.Set("open",    Napi::Function::New(env, PtyOpen));
    exports.Set("resize",  Napi::Function::New(env, PtyResize));
@@ -1594,197 +1654,6 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
    return exports;
  }
  
-diff --git a/src/unixTerminal.ts b/src/unixTerminal.ts
-index 98733dc0cd752b554bd94e45904ca341ad141bba..591bbc0ea1a8ea365ecad1fdbf9949b8f982b745 100644
---- a/src/unixTerminal.ts
-+++ b/src/unixTerminal.ts
-@@ -252,6 +252,15 @@ export class UnixTerminal extends Terminal {
-     } catch (e) { /* swallow */ }
-   }
- 
-+  /**
-+   * Gets the foreground process group from the master: null once the master is closed,
-+   * undefined when the native addon predates this export.
-+   */
-+  public getForegroundProcessGroup(): number | null | undefined {
-+    if (this._fd < 0) return null;
-+    return typeof pty.foregroundProcessGroup === 'function' ? pty.foregroundProcessGroup(this._fd) : undefined;
-+  }
-+
-   /**
-    * Gets the name of the process.
-    */
-@@ -306,6 +315,14 @@ interface IWriteTask {
-   offset: number;
- }
- 
-+/**
-+ * Orca: upstream retries EAGAIN with `setImmediate`, which re-attempts within microseconds
-+ * and pins a core on the daemon thread when a reader stops draining. 1ms keeps ~97% of that
-+ * CPU saving; longer delays cost 2-3x delivery time to a reader that drains in bursts (an
-+ * agent). Re-measure both before changing.
-+ */
-+const EAGAIN_RETRY_DELAY_MS = 1;
-+
- /**
-  * A custom write stream that writes directly to a file descriptor with proper
-  * handling of backpressure and errors. This avoids some event loop exhaustion
-@@ -314,20 +331,28 @@ interface IWriteTask {
- class CustomWriteStream implements IDisposable {
- 
-   private readonly _writeQueue: IWriteTask[] = [];
--  private _writeImmediate: NodeJS.Immediate | undefined;
-+  private _writeImmediate: NodeJS.Timeout | undefined;
- 
-   constructor(
--    private readonly _fd: number,
-+    private _fd: number,
-     private readonly _encoding: BufferEncoding
-   ) {
-   }
- 
-   dispose(): void {
--    clearImmediate(this._writeImmediate);
-+    clearTimeout(this._writeImmediate);
-     this._writeImmediate = undefined;
-+    // Orca: retire this stream's own copy of the master fd and drop what has
-+    // not shipped, so nothing queued here reaches a reused descriptor.
-+    this._fd = -1;
-+    this._writeQueue.length = 0;
-   }
- 
-   write(data: string | Buffer): void {
-+    if (this._fd < 0) {
-+      return;
-+    }
-+
-     // Writes are put in a queue and processed asynchronously in order to handle
-     // backpressure from the kernel buffer.
-     const buffer = typeof data === 'string'
-@@ -345,7 +370,8 @@ class CustomWriteStream implements IDisposable {
-   private _processWriteQueue(): void {
-     this._writeImmediate = undefined;
- 
--    if (this._writeQueue.length === 0) {
-+    // Orca: an in-flight fs.write can re-enter here after dispose().
-+    if (this._fd < 0 || this._writeQueue.length === 0) {
-       return;
-     }
- 
-@@ -357,9 +383,9 @@ class CustomWriteStream implements IDisposable {
-     fs.write(this._fd, task.buffer, task.offset, (err, written) => {
-       if (err) {
-         if ('code' in err && err.code === 'EAGAIN') {
--          // `setImmediate` is used to yield to the event loop and re-attempt
--          // the write later.
--          this._writeImmediate = setImmediate(() => this._processWriteQueue());
-+          // Paced, not `setImmediate`: a stalled reader keeps this branch EAGAIN-ing, and an
-+          // immediate re-attempt turns the retry into a busy-loop on the daemon thread.
-+          this._writeImmediate = setTimeout(() => this._processWriteQueue(), EAGAIN_RETRY_DELAY_MS);
-         } else {
-           // Stop processing immediately on unexpected error and log
-           this._writeQueue.length = 0;
-diff --git a/src/utils.ts b/src/utils.ts
-index 81a70c77a18e25c50b26f0d80aa0e8d8c2672805..f23925ec12a9c36ed78bc82b263f3d588fdc2a3e 100644
---- a/src/utils.ts
-+++ b/src/utils.ts
-@@ -10,20 +10,89 @@ export function assign(target: any, ...sources: any[]): any {
- 
- 
- export function loadNativeModule(name: string): {dir: string, module: any} {
--  // Check build, debug, and then prebuilds.
--  const dirs = ['build/Release', 'build/Debug', `prebuilds/${process.platform}-${process.arch}`];
-+  // Check Orca's per-ABI build (published into package dirs shared across worktrees), build, debug, and then prebuilds.
-+  const dirs = [`build/orca-napi-${process.platform}-${process.arch}`, 'build/Release', 'build/Debug', `prebuilds/${process.platform}-${process.arch}`];
-   // Check relative to the parent dir for unbundled and then the current dir for bundled
-   const relative = ['..', '.'];
-   let lastError: unknown;
-+  // Orca: keep real load failures; the final miss (usually prebuilds) would otherwise hide them.
-+  const failures: NativeModuleLoadFailure[] = [];
-   for (const d of dirs) {
-     for (const r of relative) {
-       const dir = `${r}/${d}/`;
--      try {
--        return { dir, module: require(`${dir}/${name}.node`) };
--      } catch (e) {
--        lastError = e;
-+      const path = `${dir}${name}.node`;
-+      for (let attempt = 0; ; attempt++) {
-+        try {
-+          return { dir, module: require(path) };
-+        } catch (e) {
-+          lastError = e;
-+          if (!isModuleNotFoundError(e)) {
-+            failures.push({ path, error: e, retry: attempt > 0 });
-+          }
-+          if (attempt === 0 && !retryWaitSpent.has(name) && isTransientNativeModuleLoadError(e)) {
-+            // Orca: a freshly copied addon can be briefly held by an antivirus scan.
-+            retryWaitSpent.add(name);
-+            sleepSync(NATIVE_MODULE_RETRY_DELAY_MS);
-+            continue;
-+          }
-+          break;
-+        }
-       }
-     }
-   }
--  throw new Error(`Failed to load native module: ${name}.node, checked: ${dirs.join(', ')}: ${lastError}`);
-+  throw new Error(formatNativeModuleLoadError(name, dirs, failures, lastError));
-+}
-+
-+interface NativeModuleLoadFailure {
-+  path: string;
-+  error: unknown;
-+  retry: boolean;
-+}
-+
-+const NATIVE_MODULE_RETRY_DELAY_MS = 200;
-+// Orca: one retry wait per module per process, so a permanent denial cannot stall every spawn.
-+const retryWaitSpent = new Set<string>();
-+
-+function errorCode(error: unknown): string | undefined {
-+  const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined;
-+  return typeof code === 'string' ? code : undefined;
-+}
-+
-+function errorMessage(error: unknown): string {
-+  return error instanceof Error ? error.message : String(error);
-+}
-+
-+function isModuleNotFoundError(error: unknown): boolean {
-+  return errorCode(error) === 'MODULE_NOT_FOUND';
-+}
-+
-+function isTransientNativeModuleLoadError(error: unknown): boolean {
-+  if (process.platform !== 'win32') {
-+    return false;
-+  }
-+  const code = errorCode(error);
-+  if (code === 'EBUSY' || code === 'EPERM') {
-+    return true;
-+  }
-+  // Windows reports sharing, lock, and scanner-held denials only in the dlopen message.
-+  return /being used by another process|locked a portion of the file|access is denied/i.test(errorMessage(error));
-+}
-+
-+function formatNativeModuleLoadError(name: string, dirs: string[], failures: NativeModuleLoadFailure[], lastError: unknown): string {
-+  const prefix = `Failed to load native module: ${name}.node, checked: ${dirs.join(', ')}: `;
-+  if (failures.length === 0) {
-+    return prefix + lastError;
-+  }
-+  return prefix + failures.map(failure => {
-+    const code = errorCode(failure.error);
-+    return `${failure.path}${failure.retry ? ' on retry' : ''}${code ? ` (${code})` : ''}: ${errorMessage(failure.error).trim()}`;
-+  }).join('; ');
-+}
-+
-+function sleepSync(ms: number): void {
-+  try {
-+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-+  } catch {
-+    // Atomics.wait is unavailable on this thread; retry without waiting.
-+  }
- }
 diff --git a/src/win/conpty.cc b/src/win/conpty.cc
 index 7b286d3d644c26141df516929703aa6e129df4b2..f649cbc15d11f4c55889fc0d6889c0a8ee9b3a26 100644
 --- a/src/win/conpty.cc
@@ -2530,211 +2399,20 @@ index 7b286d3d644c26141df516929703aa6e129df4b2..f649cbc15d11f4c55889fc0d6889c0a8
    return exports;
  };
  
-diff --git a/src/windowsConoutConnection.ts b/src/windowsConoutConnection.ts
-index fa2d62de1b6e252b07892afb87e358fb446e7b7f..7f6fb8b41c607b551b81b0ecd61a641aa6f4ffa7 100644
---- a/src/windowsConoutConnection.ts
-+++ b/src/windowsConoutConnection.ts
-@@ -35,6 +35,8 @@ export class ConoutConnection implements IDisposable {
+diff --git a/src/win/path_util.cc b/src/win/path_util.cc
+index 764c0330cf3d4b2928c3ef35efa24fa2412d9848..72a2b42456e10a5b94f30520beadda31aad2c70e 100644
+--- a/src/win/path_util.cc
++++ b/src/win/path_util.cc
+@@ -55,7 +55,8 @@ std::wstring get_shell_path(std::wstring filename) {
+   std::wstring shellpath;
  
-   private _onReady = new EventEmitter2<void>();
-   public get onReady(): IEvent<void> { return this._onReady.event; }
-+  private _onFailed = new EventEmitter2<void>();
-+  public get onFailed(): IEvent<void> { return this._onFailed.event; }
- 
-   constructor(
-     private _conoutPipeName: string,
-@@ -45,6 +47,14 @@ export class ConoutConnection implements IDisposable {
-     };
-     const scriptPath = __dirname.replace('node_modules.asar', 'node_modules.asar.unpacked');
-     this._worker = new Worker(join(scriptPath, 'worker/conoutSocketWorker.js'), { workerData });
-+    // Orca: without a listener a dead worker's error is rethrown process-wide. Report the exit
-+    // instead, so a relay that dies before it connects still ends its terminal.
-+    this._worker.on('error', () => {});
-+    this._worker.on('exit', () => {
-+      if (!this._isDisposed) {
-+        this._onFailed.fire();
-+      }
-+    });
-     this._worker.on('message', (message: ConoutWorkerMessage) => {
-       switch (message) {
-         case ConoutWorkerMessage.READY:
-diff --git a/src/windowsPtyAgent.ts b/src/windowsPtyAgent.ts
-index d7054449516f0c9a62af351c2caa17331206d530..4a2a50a03c9f63395bdd47aac99fb1a52c7db380 100644
---- a/src/windowsPtyAgent.ts
-+++ b/src/windowsPtyAgent.ts
-@@ -103,6 +103,10 @@ export class WindowsPtyAgent {
-     this._conoutSocketWorker.onReady(() => {
-       this._conoutSocketWorker.connectSocket(this._outSocket);
-     });
-+    // Orca: surface a dead relay through the output socket's own error path.
-+    this._conoutSocketWorker.onFailed(() => {
-+      this._outSocket.destroy(new Error('ConPTY output relay exited'));
-+    });
-     this._outSocket.on('connect', () => {
-       this._outSocket.emit('ready_datapipe');
-     });
-@@ -143,6 +147,9 @@ export class WindowsPtyAgent {
-     if (this._useConpty) {
-       if (!this._useConptyDll) {
-         this._inSocket.readable = false;
-+        // The non-DLL path previously only flipped `readable`, leaving the
-+        // conin PipeWrap alive until the host exited (#947).
-+        this._inSocket.destroy();
-         this._outSocket.readable = false;
-         this._getConsoleProcessList().then(consoleProcessList => {
-           consoleProcessList.forEach((pid: number) => {
-@@ -159,9 +166,10 @@ export class WindowsPtyAgent {
-         // Close the input write handle to signal the end of session.
-         this._inSocket.destroy();
-         (this._ptyNative as IConptyNative).kill(this._pty, this._useConptyDll);
--        this._outSocket.on('data', () => {
--          this._conoutSocketWorker.dispose();
--        });
-+        // Orca: dispose unconditionally, as the non-DLL branch above does.
-+        // Waiting for another 'data' event leaks the conout worker on every
-+        // self-exiting shell, because no more data ever arrives (F24).
-+        this._conoutSocketWorker.dispose();
-       }
-     } else {
-       // Because pty.kill closes the handle, it will kill most processes by itself.
-@@ -185,6 +193,11 @@ export class WindowsPtyAgent {
-   private _getConsoleProcessList(): Promise<number[]> {
-     return new Promise<number[]>(resolve => {
-       const agent = fork(path.join(__dirname, 'conpty_console_list_agent'), [ this._innerPid.toString() ]);
-+      // Orca: an unhandled fork or IPC error would be rethrown process-wide.
-+      agent.on('error', () => {
-+        clearTimeout(timeout);
-+        resolve([ this._innerPid ]);
-+      });
-       agent.on('message', message => {
-         clearTimeout(timeout);
-         resolve(message.consoleProcessList);
-diff --git a/src/windowsTerminal.ts b/src/windowsTerminal.ts
-index 13f6c6dbb3d7965c4699568f4704be3b6a33d947..92d8f2687b9b3f3b90f8ee261e5ba6cfd5602a8b 100644
---- a/src/windowsTerminal.ts
-+++ b/src/windowsTerminal.ts
-@@ -51,6 +51,29 @@ export class WindowsTerminal extends Terminal {
-     this._agent = new WindowsPtyAgent(file, args, parsedEnv, cwd, this._cols, this._rows, false, opt.useConpty, opt.useConptyDll, opt.conptyInheritCursor);
-     this._socket = this._agent.outSocket;
- 
-+    // Attach before readiness so a broken ConPTY output pipe cannot be unhandled.
-+    let outputCloseEmitsExit = false;
-+    let killedBeforeReady = false;
-+    this._socket.on('error', () => {
-+      // Orca: retire only this terminal. Rethrowing an unlisted code (write UNKNOWN, ECONNRESET)
-+      // killed every PTY in the process; consumer listeners still receive the error.
-+      this._close();
-+      if (this._isReady || killedBeforeReady) {
-+        return;
-+      }
-+      // Before the first output kill() stays deferred forever, so end the shell here.
-+      killedBeforeReady = true;
-+      try {
-+        this._agent.kill();
-+      } catch {
-+        // The shell may already be gone; the terminal is retired either way.
-+      }
-+      // Before the relay connects no 'close' handler reports exit.
-+      if (!outputCloseEmitsExit) {
-+        this.emit('exit', this._agent.exitCode);
-+      }
-+    });
-+
-     // Not available until `ready` event emitted.
-     this._pid = this._agent.innerPid;
-     this._fd = this._agent.fd;
-@@ -59,6 +82,7 @@ export class WindowsTerminal extends Terminal {
-     // The forked windows terminal is not available until `ready` event is
-     // emitted.
-     this._socket.on('ready_datapipe', () => {
-+      outputCloseEmitsExit = true;
- 
-       // Run deferreds and set ready state once the first data event is received.
-       this._socket.once('data', () => {
-@@ -82,25 +106,6 @@ export class WindowsTerminal extends Terminal {
-         }
-       });
- 
--      // Shutdown if `error` event is emitted.
--      this._socket.on('error', err => {
--        // Close terminal session.
--        this._close();
--
--        // EIO, happens when someone closes our child process: the only process
--        // in the terminal.
--        // node < 0.6.14: errno 5
--        // node >= 0.6.14: read EIO
--        if ((<any>err).code) {
--          if (~(<any>err).code.indexOf('errno 5') || ~(<any>err).code.indexOf('EIO')) return;
--        }
--
--        // Throw anything else.
--        if (this.listeners('error').length < 2) {
--          throw err;
--        }
--      });
--
-       // Cleanup after the socket is closed.
-       this._socket.on('close', () => {
-         this.emit('exit', this._agent.exitCode);
-@@ -114,6 +119,19 @@ export class WindowsTerminal extends Terminal {
- 
-     this._readable = true;
-     this._writable = true;
-+    // A ConPTY input-pipe error must retire only this terminal. Without a listener, Node promotes
-+    // errors such as write EAGAIN to uncaughtException and kills every PTY in the daemon.
-+    this._agent.inSocket.on('error', () => {
-+      if (!this._writable) {
-+        return;
-+      }
-+      this._close();
-+      try {
-+        this._agent.kill();
-+      } catch {
-+        // The failing pipe may have raced process exit; the terminal is already unwritable.
-+      }
-+    });
- 
-     this._forwardEvents();
+   if (file_exists(filename)) {
+-    return shellpath;
++    // Orca: return the cwd match instead of an empty path (microsoft/node-pty#1006).
++    return filename;
    }
-diff --git a/src/worker/conoutSocketWorker.ts b/src/worker/conoutSocketWorker.ts
-index 79a4148dd6a18727c725b4980655643a04981177..2a40458f04b98f4b4019803774507623b48bba83 100644
---- a/src/worker/conoutSocketWorker.ts
-+++ b/src/worker/conoutSocketWorker.ts
-@@ -10,10 +10,33 @@ const { conoutPipeName } = (workerData as IWorkerData);
  
- const conoutSocket = new Socket();
- conoutSocket.setEncoding('utf8');
-+// Orca: an unhandled stream error crashes this worker, and Node rethrows it on the main thread as
-+// an uncaughtException that kills every PTY in the process (write EPIPE/UNKNOWN once the reader
-+// closed: #26877, #33350). Contain errors per terminal and keep draining ConPTY output.
-+const workerSockets = new Set<Socket>();
-+const drainConout = (): void => {
-+  conoutSocket.resume();
-+};
-+conoutSocket.on('error', () => {
-+  // Closing the reader ends this terminal instead of leaving it waiting for output.
-+  workerSockets.forEach(workerSocket => workerSocket.destroy());
-+});
- conoutSocket.connect(conoutPipeName, () => {
-   const server = createServer(workerSocket => {
-+    if (conoutSocket.destroyed) {
-+      workerSocket.destroy();
-+      return;
-+    }
-+    workerSockets.add(workerSocket);
-+    workerSocket.on('error', () => {});
-     conoutSocket.pipe(workerSocket);
-+    // After pipe() so its unpipe-and-pause runs first; an undrained conout can block ClosePseudoConsole.
-+    workerSocket.on('close', () => {
-+      workerSockets.delete(workerSocket);
-+      drainConout();
-+    });
-   });
-+  server.on('error', drainConout);
-   server.listen(getWorkerPipeName(conoutPipeName));
-   if (!parentPort) {
-     throw new Error('worker_threads parentPort is null');
+   wchar_t* buffer_ = new wchar_t[MAX_ENV];
 diff --git a/typings/node-pty.d.ts b/typings/node-pty.d.ts
 index 6f050ff1d97b8d3477be7ee95d2af516bd9517b7..4b4705a1130e03e26f2e1f5a616ddef98def7cea 100644
 --- a/typings/node-pty.d.ts

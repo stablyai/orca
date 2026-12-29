@@ -1,5 +1,5 @@
 import { diffArrays } from 'diff'
-import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import type { MarkdownTextEdit } from '#shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { MarkdownFormatEdit } from './native-chat-markdown-line-prefix'
 
 // Markers are tokens of their own, so adding one beside a word never rewrites the word.

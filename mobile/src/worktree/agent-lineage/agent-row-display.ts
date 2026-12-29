@@ -28,7 +28,8 @@ export function agentDotState(
     return 'done'
   }
   // Decay stale active states like desktop: a live terminal can't prove the agent ended, so it reads unverifiable.
-  if (!isAgentStatusFresh(row, now)) {
+  // A cached row can outlive its host, so the host's shell watch does not count here.
+  if (!isAgentStatusFresh({ ...row, mainAgent: undefined }, now)) {
     return resolveDecayedAgentRowState(row, row.hasLivePty === true)
   }
   if (row.state === 'working') {
@@ -107,12 +108,25 @@ export function agentRowTimeAt(
   return row.stateStartedAt
 }
 
+function elapsedMinutes(ts: number, now: number): number {
+  return Math.max(0, Math.floor((now - ts) / 60_000))
+}
+
+// Round to the displayed unit so a clock tick can skip both translation and rendering.
+export function displayedAgeMinutes(ts: number, now: number): number {
+  const minutes = elapsedMinutes(ts, now)
+  const unit = minutes < 60 ? 1 : minutes < 1440 ? 60 : 1440
+  return Math.floor(minutes / unit) * unit
+}
+
 export function formatTimeAgo(ts: number, now: number, t: Translate): string {
-  const delta = now - ts
-  if (delta < 60_000) {
+  return formatElapsedMinutes(elapsedMinutes(ts, now), t)
+}
+
+export function formatElapsedMinutes(minutes: number, t: Translate): string {
+  if (minutes === 0) {
     return t('worktree.agentRowDisplay.justNow', 'just now')
   }
-  const minutes = Math.max(0, Math.floor(delta / 60_000))
   if (minutes < 60) {
     const count = minutes
     return count === 1

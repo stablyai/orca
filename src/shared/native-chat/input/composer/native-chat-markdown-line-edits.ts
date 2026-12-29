@@ -62,11 +62,15 @@ function codeLineBreak(text: string, start: number, end: number, block: FencedBl
   const above = line.start > block.open.start ? lineAt(text, line.start - 1) : null
   // Code in a list item lines up under the fence, past the item's marker.
   const fenceIndent = ' '.repeat(block.fence.column)
-  if (start === end && above && above.start > block.open.start && blank(above.text)) {
-    if (blank(text.slice(line.start))) {
-      const close = `\n${fenceIndent}${block.fence.marker}\n`
-      return [{ from: above.start - 1, to: text.length, text: close }]
-    }
+  if (
+    start === end &&
+    above &&
+    above.start > block.open.start &&
+    blank(above.text) &&
+    blank(text.slice(line.start))
+  ) {
+    const close = `\n${fenceIndent}${block.fence.marker}\n`
+    return [{ from: above.start - 1, to: text.length, text: close }]
   }
   // Before the opening fence's marker, the fence keeps its own indent on the next line; in the list
   // marker before it, a line break would split that marker, so the key does what it does by default.

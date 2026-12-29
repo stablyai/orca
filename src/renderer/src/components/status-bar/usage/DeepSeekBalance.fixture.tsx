@@ -76,6 +76,7 @@ export const accountsSection = defineFixture({
     <div className="p-6">
       <DeepSeekAccountsSection
         host={LOCAL_USAGE_CREDENTIAL_HOST}
+        hostNamed={false}
         deepseekRateLimits={deepSeekMultiCurrency}
       />
     </div>
@@ -114,7 +115,6 @@ export const usageRoster = defineFixture({
             providers={[sampleClaude, deepSeekMultiCurrency]}
             display="used"
             statusBarUsageMode="verbose"
-            onStatusBarUsageModeChange={noop}
             isRefreshing={false}
             onRefresh={noop}
             onOpenProvider={noop}

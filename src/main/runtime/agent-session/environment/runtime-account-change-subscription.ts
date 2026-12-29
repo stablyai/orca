@@ -1,8 +1,8 @@
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
-import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-controller'
+import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 import type { RuntimeAccountsStreamSnapshot } from './runtime-account-snapshot'
-import type { AccountStreamUsage } from '../../../rate-limits/service/service-publication'
+import type { AccountStreamUsage } from '../../../rate-limits/service/usage-state-publisher'
 import {
   applyAccountUsageUpdates,
   setAccountUsageUpdate,
@@ -14,7 +14,7 @@ export function subscribeRuntimeAccountChanges(
   services: RuntimeAccountServices,
   snapshots: {
     stream: () => Promise<RuntimeAccountsStreamSnapshot>
-    dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
+    dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>
   },
   listener: (snapshot: RuntimeAccountsStreamSnapshot) => void,
   onUsage?: (updates: AccountUsageUpdate[], legacy: AccountUsageUpdate[], revision: number) => void
@@ -23,7 +23,7 @@ export function subscribeRuntimeAccountChanges(
   let revision = 0
   type SnapshotRead = {
     revision: number
-    generations: readonly [number, number]
+    generations: readonly [number, number, number]
     usage?: AccountStreamUsage
     laterUsage: Map<string, AccountUsageUpdate & { revision: number }>
   }
@@ -57,7 +57,9 @@ export function subscribeRuntimeAccountChanges(
               ? {
                   snapshot: {
                     ...snapshots.dataAccounts(),
-                    claude: services.claudeAccounts.listAccounts(),
+                    claude: await services.claudeAccounts.withSystemDefaultSignInStatus(
+                      services.claudeAccounts.listAccounts()
+                    ),
                     codex: await services.codexAccounts.listAccounts(),
                     rateLimits: change.usage.rateLimits
                   },

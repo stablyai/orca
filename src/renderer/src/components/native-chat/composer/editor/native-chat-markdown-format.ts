@@ -1,5 +1,5 @@
-import { lineBlock } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
-import { renderTableRow } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
+import { lineBlock } from '#shared/native-chat/input/composer/native-chat-markdown-lines'
+import { renderTableRow } from '#shared/native-chat/input/composer/native-chat-markdown-tables'
 import type { TextRange } from './native-chat-composer-input'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { clearInlineEdit } from './native-chat-markdown-clear'

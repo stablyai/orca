@@ -4,7 +4,7 @@ import { EditorState, TextSelection } from '@tiptap/pm/state'
 import type { DecorationSet } from '@tiptap/pm/view'
 import { describe, expect, it } from 'vitest'
 import { nativeChatPromptExtensions } from '../native-chat-prompt-extensions'
-import { promptTextContent } from '../native-chat-prompt-document-text'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { configureComposerMarkdown } from './native-chat-composer-markdown'
 
 // Decorations as comparable text: kind, range, and the class or widget key they carry.

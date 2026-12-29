@@ -3,22 +3,26 @@ import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 
 export function getAgentCliUpdateCheckTitle(t: Translate = translate): string {
-  return t('settings.agents.cliUpdateCheck.title', 'Check for agent CLI updates')
+  return t('settings.agents.cliUpdateCheck.title', 'Agent CLI updates')
 }
 
 export function getAgentCliUpdateCheckDescription(t: Translate = translate): string {
   return t(
     'settings.agents.cliUpdateCheck.description',
-    'Periodically check whether installed coding agent CLIs have newer releases available.'
+    'Update supported local CLIs between sessions'
   )
 }
 
 export function getAgentCliUpdateCheckSearchKeywords(): string[] {
   return searchKeywords([
-    { key: 'settings.agents.cliUpdateCheck.keywordCli', fallback: 'cli' },
-    { key: 'settings.agents.cliUpdateCheck.keywordUpdate', fallback: 'update' },
-    { key: 'settings.agents.cliUpdateCheck.keywordUpdates', fallback: 'updates' },
-    { key: 'settings.agents.cliUpdateCheck.keywordCheck', fallback: 'check' },
-    { key: 'settings.agents.cliUpdateCheck.keywordVersion', fallback: 'version' }
+    ['agentCliUpdate.allMachines', 'All connected machines'],
+    ['settings.agents.cliUpdateCheck.keywordCheckForUpdates', 'Check for agent CLI updates'],
+    ['agentCliUpdate.remind', 'Update reminder'],
+    ['agentCliUpdate.auto', 'Auto-update'],
+    ['settings.agents.cliUpdateCheck.keywordCli', 'cli'],
+    ['settings.agents.cliUpdateCheck.keywordUpdate', 'update'],
+    ['settings.agents.cliUpdateCheck.keywordUpdates', 'updates'],
+    ['settings.agents.cliUpdateCheck.keywordCheck', 'check'],
+    ['settings.agents.cliUpdateCheck.keywordVersion', 'version']
   ])
 }

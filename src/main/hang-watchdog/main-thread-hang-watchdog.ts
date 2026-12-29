@@ -77,7 +77,12 @@ export function installMainThreadHangWatchdog(options: {
   try {
     worker = spawnWorkerThread(workerPath, {
       name: 'orca-main-thread-hang-watchdog',
-      workerData
+      workerData,
+      resourceLimits: {
+        maxYoungGenerationSizeMb: 2,
+        maxOldGenerationSizeMb: 32,
+        codeRangeSizeMb: 16
+      }
     })
   } catch (error) {
     console.error('[hang-watchdog] failed to start watchdog worker:', error)

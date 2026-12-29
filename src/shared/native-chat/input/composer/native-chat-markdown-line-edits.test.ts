@@ -77,6 +77,10 @@ describe('markdown line edits', () => {
     )
     // Four columns in, a fence line is code, so the block is still open.
     expect(enter('```\nx\n    ```|')).toBe('```\nx\n    ```\n    |')
+    expect(enter('  ```text\n  example\n    ```\n  still inside|')).toBe(
+      '  ```text\n  example\n    ```\n  still inside\n  |'
+    )
+    expect(enter('    ```\n    foo\n    ```\n\nSend me|')).toBeNull()
   })
 
   it('leaves an unclosed block on two blank lines, closing its fence', () => {
@@ -252,8 +256,8 @@ describe('markdown line edits', () => {
     expect(lineBreak('- a|b\n\n  c')).toBe('- a\n- |b\n\n  c')
   })
 
-  it('moves no item that would lose the items nested under it', () => {
-    expect(tab('1. a\n2.\tb|\n\t- c')).toBeNull()
+  it('keeps items nested when the tab after a moved marker widens', () => {
+    expect(tab('1. a\n2.\tb|\n\t- c')).toBe('1. a\n   1.\tb|\n        - c')
   })
 
   it('outdents no code line into the block’s closing fence', () => {
@@ -301,6 +305,9 @@ describe('markdown line edits', () => {
     expect(tab('- a\n- b|\n\t- c')).toBe('- a\n  - b|\n      - c')
     expect(shiftTab('1. p\n   1. a|\n   2. b')).toBe('1. p\n2. a|\n   1. b')
     expect(shiftTab('1. a\n   1. b|\n2. c')).toBe('1. a\n2. b|\n3. c')
+    expect(shiftTab('9. parent\n   1. promote|\n   2. sibling\n      - child\n10. end')).toBe(
+      '9. parent\n10. promote|\n    1. sibling\n       - child\n11. end'
+    )
     expect(tab('- first|')).toBeNull()
     expect(tab('1. a\n   ```\n   8. example\n   ```\n2. b|')).toBe(
       '1. a\n   ```\n   8. example\n   ```\n   1. b|'
@@ -309,6 +316,26 @@ describe('markdown line edits', () => {
       '9. p\n10. c|\n    ```\n    x\n    ```'
     )
     expect(shiftTab('- a|')).toBeNull()
+    // The parser reads this line as a rule, which is no item to move.
+    expect(shiftTab('- a\n\t- - -|\n\t  child')).toBeNull()
+  })
+
+  it('keeps the siblings left behind nested when the promoted item keeps its own marker', () => {
+    expect(shiftTab('- p\n  1. a|\n  2. b')).toBe('- p\n1. a|\n   1. b')
+    expect(shiftTab('1. p\n   1)  a|\n   2)  b')).toBe('1. p\n1)  a|\n    1)  b')
+    expect(shiftTab('  1. a|\n  2. b')).toBe('1. a|\n   1. b')
+  })
+
+  it('keeps children nested when a tab after the marker advances to the next stop', () => {
+    expect(
+      shiftTab('99. parent\n\n    9. promote|\n    10.\tsibling\n        - child\n100. end')
+    ).toBe('99. parent\n\n100. promote|\n     1.\tsibling\n        - child\n101. end')
+    expect(shiftTab('99. parent\n\n    9.\tpromote|\n        - child\n    10. sib\n100. end')).toBe(
+      '99. parent\n\n100.\tpromote|\n        - child\n        1. sib\n101. end'
+    )
+    // Only a list from 1 can interrupt a paragraph, so this is no item.
+    expect(shiftTab('99. parent\n    9. promote|\n100. end')).toBeNull()
+    expect(tab('9. a\n10.\tb|\n    c')).toBe('9. a\n   1.\tb|\n        c')
   })
 
   it('pads a renumbered item only when its number was written with a leading zero', () => {

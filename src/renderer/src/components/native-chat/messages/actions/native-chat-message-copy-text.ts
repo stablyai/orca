@@ -7,6 +7,7 @@ import {
   agentMessageShownName
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageRowLead, agentMessageRowFallback } from '../rows/agent-message-row-lead'
+import { nativeChatNothingToReportLabel } from '../rows/native-chat-message-row-words'
 import { nativeChatStoppedBeforeStartLabel } from '../rows/native-chat-stopped-before-start-row'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatUsageLimitNoticeBlock } from '../../conversation/slots/native-chat-usage-limit-notice-row'
@@ -19,12 +20,27 @@ export function nativeChatSlotCopyText(
   slots: readonly NativeChatTranscriptSlot[],
   messageId: string
 ): string | null {
-  const slot = slots.find((entry) => entry.kind === 'message' && entry.message.id === messageId)
-  return slot?.kind === 'message' && slot.drawsMessage ? nativeChatRowCopyText(slot.message) : null
+  for (const slot of slots) {
+    if (slot.kind !== 'message' || !slot.drawsMessage) {
+      continue
+    }
+    // Item-note clusters and bot-update folds draw each member as its own row.
+    const message = (slot.itemNotes ?? slot.updates ?? [slot.message]).find(
+      (member) => member.id === messageId
+    )
+    if (message) {
+      return nativeChatRowCopyText(message, slot.quietTurnFound)
+    }
+  }
+  return null
 }
 
 /** What "Copy message" copies for a row drawing `message`. */
-export function nativeChatRowCopyText(message: NativeChatMessage): string {
+export function nativeChatRowCopyText(
+  message: NativeChatMessage,
+  /** The row draws its reply as stored, even one that is only the quiet marker. */
+  drawnAsStored = false
+): string {
   const usageLimit = nativeChatUsageLimitNoticeBlock(message)
   if (usageLimit) {
     // The notice row's own words: its sentence, the detail it shows and its provider frame.
@@ -39,7 +55,10 @@ export function nativeChatRowCopyText(message: NativeChatMessage): string {
     )
   }
   if (!message.from || !(message.role === 'user' || message.agentStart)) {
-    return nativeChatMessageCopyText(message, nativeChatStoppedBeforeStartLabel())
+    return nativeChatMessageCopyText(message, {
+      stopped: nativeChatStoppedBeforeStartLabel(),
+      nothingToReport: drawnAsStored ? undefined : nativeChatNothingToReportLabel()
+    })
   }
   const text = agentMessageTranscriptText(message.blocks, message.from, message.shortened)
   const items = message.agentStartItems ?? []

@@ -3,6 +3,7 @@
 import type { Automation } from './automation-definition'
 import type { AutomationRun } from './history/automation-run'
 import { onceRunEnding } from '../automation-once'
+import { isRecord } from '../validation/record'
 
 /** One trigger as the label and Activity word it: where it listens, never its filters. */
 export type ItemWaitTrigger = { source: string; event: string; subject?: string }
@@ -36,9 +37,17 @@ export function itemWaitFacts(automation: Pick<Automation, 'id' | 'name' | 'on'>
 function runLaunched(
   run: Pick<
     AutomationRun,
-    'status' | 'launchedAt' | 'chatSessionId' | 'terminalSessionId' | 'terminalPaneKey'
+    | 'status'
+    | 'launchedAt'
+    | 'chatSessionId'
+    | 'terminalSessionId'
+    | 'terminalPaneKey'
+    | 'notStarted'
   >
 ): boolean {
+  if (run.notStarted === true) {
+    return false
+  }
   return (
     run.status === 'completed' ||
     run.status === 'dispatched' ||
@@ -61,6 +70,7 @@ export function itemWaitEndedByRun(
     | 'launchedAt'
     | 'terminalSessionId'
     | 'terminalPaneKey'
+    | 'notStarted'
   >[]
 ): ItemWaitEnded | null {
   const run = runs.find(
@@ -85,9 +95,6 @@ export function itemWaitEndedByRun(
     runId: run.id
   }
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 const optionalString = (value: unknown): string | undefined =>
   typeof value === 'string' && value ? value : undefined

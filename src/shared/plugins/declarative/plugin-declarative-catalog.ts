@@ -34,7 +34,6 @@ export {
 
 /** One icon vocabulary with the manifest's panel icons; unknown names draw a fallback glyph. */
 export const PLUGIN_DECLARATIVE_ICONS = PLUGIN_PANEL_ICONS
-export type PluginDeclarativeIconName = (typeof PLUGIN_DECLARATIVE_ICONS)[number]
 export const PLUGIN_DECLARATIVE_ICON_SET: ReadonlySet<string> = new Set(PLUGIN_DECLARATIVE_ICONS)
 
 const stackProps = lazyZodSchema(() => z.object({ gap, align }).strict())
@@ -174,7 +173,8 @@ const emptyStateProps = lazyZodSchema(() =>
 const linkProps = lazyZodSchema(() =>
   z
     .object({
-      // Why no `javascript:`/`file:`: the host opens it in the OS browser, never in Orca.
+      // Why no `javascript:`/`file:`: the host opens it as a web or mail link, never as script
+      // or a local file.
       href: z
         .string()
         .max(2048)

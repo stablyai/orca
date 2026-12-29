@@ -13,6 +13,14 @@ export class NativeChatNotesTooLargeError extends Error {
   }
 }
 
+/** Other notes being added or kept open in this window hold the room drawn images need now; it
+ *  frees as they finish. */
+export class NativeChatNotesBusyError extends Error {
+  constructor() {
+    super('Other notes are using the room for drawn images.')
+  }
+}
+
 /** The message box stopped taking notes while they were being added; nothing was kept there. */
 export class NativeChatNotesBlockedError extends Error {
   constructor(readonly blocked: Exclude<NativeChatNotesBlocked, null>) {
@@ -25,6 +33,12 @@ export class NativeChatNotesBlockedError extends Error {
 export function nativeChatNotesCloseErrorText(t: Translate, error: unknown): string {
   if (error instanceof NativeChatNotesBlockedError) {
     return nativeChatNotesCloseBlockedText(t, error.blocked)
+  }
+  if (error instanceof NativeChatNotesBusyError) {
+    return t(
+      'components.native-chat.notes.closeBusy',
+      'Busy adding other notes. Close again in a moment.'
+    )
   }
   return error instanceof NativeChatNotesTooLargeError
     ? t('components.native-chat.notes.closeTooLarge', 'Too large to draw notes on.')

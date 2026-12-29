@@ -1,11 +1,12 @@
 import React, { useCallback } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { ChatAgentMemory } from '../../../../../../shared/diagnostics/process-stats-types'
+import { resourceChatName } from './resource-chat-name'
 import { MetricPair, RESOURCE_ROW_CLS, ResourceRowLead } from './resource-usage-metrics'
 import { isResourceSessionActivationKey } from '../session-actions/resource-session-navigation'
 
@@ -54,9 +55,8 @@ const ChatRow = React.memo(function ChatRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const agent = isTuiAgent(chat.agent) ? chat.agent : null
-  const agentLabel = agent ? getAgentLabel(agent) : chat.agent
   const open = onOpen ? (): void => onOpen(chat.agentSessionId) : undefined
-  const name = chat.name?.trim() || agentLabel
+  const name = resourceChatName(chat)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -89,7 +89,7 @@ const ChatRow = React.memo(function ChatRow({
           {t(
             'resourceManager.chatRow.tooltip',
             '{{agent}} chat, including the processes running under it',
-            { agent: agentLabel }
+            { agent: structuredAgentLabel(chat.agent) }
           )}
         </div>
       </TooltipContent>

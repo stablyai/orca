@@ -4,11 +4,12 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatPickerFocusReturn } from '../focus/native-chat-picker-focus-return'
+import { useNativeChatShownChat } from '../../pane/ownership/use-native-chat-shown-chat'
 
 export type NativeChatComposerControl = {
   id: string
   content: ReactNode
-  /** Lower priorities give way first; absent pins a control beside Send. */
+  /** Lower priorities give way first, negative ones before any label; absent pins a control beside Send. */
   priority?: number
   overflow?: (close: () => void) => ReactNode
 }
@@ -31,7 +32,12 @@ export function NativeChatComposerToolbar({
   const primaryRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<Layout>({ compact: false, hidden: [], terminal: false })
-  const [open, setOpen] = useState(false)
+  const shownChat = useNativeChatShownChat()
+  const [menu, setMenu] = useState({ open: false, shownChat })
+  const open = menu.open && menu.shownChat === shownChat
+  if (menu.open && !open) {
+    setMenu({ open: false, shownChat })
+  }
   const menuControls = useRef<string[]>([])
   const focusReturn = useNativeChatPickerFocusReturn(focusComposer, true)
   const controls = [...left, ...right]
@@ -67,7 +73,7 @@ export function NativeChatComposerToolbar({
     }
     let next: Layout = { compact: false, hidden: [], terminal: false }
     // Probe the same mounted controls before paint; hidden controls retain their natural measure.
-    for (const compact of open ? [true] : [false, true]) {
+    for (const compact of open && layout.compact ? [true] : [false, true]) {
       bar.dataset.compact = String(compact)
       for (const node of nodes) {
         widths.set(node.dataset.composerControl!, node.getBoundingClientRect().width)
@@ -76,21 +82,27 @@ export function NativeChatComposerToolbar({
       if (required(next.hidden) <= bar.clientWidth) {
         break
       }
-      if (compact) {
-        const active = nodes.find((node) => node.querySelector('[aria-expanded="true"]'))?.dataset
-          .composerControl
-        const candidates = controls
-          .filter(
-            (item) =>
-              item.priority !== undefined && item.id !== active && !next.hidden.includes(item.id)
-          )
-          .sort((a, b) => a.priority! - b.priority!)
-        for (const item of candidates) {
-          if (required(next.hidden) <= bar.clientWidth) {
-            break
-          }
-          next.hidden.push(item.id)
+      const active = nodes.find((node) => node.querySelector('[aria-expanded="true"]'))?.dataset
+        .composerControl
+      const candidates = controls
+        .filter(
+          (item) =>
+            item.priority !== undefined &&
+            (compact || item.priority < 0) &&
+            item.id !== active &&
+            !next.hidden.includes(item.id)
+        )
+        .sort((a, b) => a.priority! - b.priority!)
+      for (const item of candidates) {
+        if (required(next.hidden) <= bar.clientWidth) {
+          break
         }
+        next.hidden.push(item.id)
+      }
+      if (!compact && required(next.hidden) <= bar.clientWidth) {
+        break
+      }
+      if (compact) {
         next.terminal = required(next.hidden) > bar.clientWidth
         bar.dataset.terminal = String(next.terminal)
         const atomicWidth = Math.max(
@@ -190,7 +202,7 @@ export function NativeChatComposerToolbar({
           open={open}
           onOpenChange={(value) => {
             menuControls.current = value ? layout.hidden : []
-            setOpen(value)
+            setMenu({ open: value, shownChat })
           }}
         >
           <div
@@ -212,9 +224,12 @@ export function NativeChatComposerToolbar({
             </PopoverTrigger>
           </div>
           <PopoverContent
+            // A swapped-out chat's menu goes at once rather than fading out over the next chat.
+            key={shownChat}
             side="top"
             align="start"
-            className="w-72"
+            tone="menu"
+            className="w-max max-w-72"
             onInteractOutside={focusReturn.onInteractOutside}
             onCloseAutoFocus={focusReturn.onCloseAutoFocus}
           >
@@ -226,7 +241,7 @@ export function NativeChatComposerToolbar({
                     {item.overflow?.(() => {
                       focusReturn.notePick()
                       menuControls.current = []
-                      setOpen(false)
+                      setMenu({ open: false, shownChat })
                     }) ?? item.content}
                   </div>
                 ))}
@@ -236,7 +251,11 @@ export function NativeChatComposerToolbar({
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5 group-data-[terminal=true]/toolbar:contents">
         {right.map(renderControl)}
-        <div ref={primaryRef} className="inline-flex shrink-0">
+        {/* Why: the filled circle is its visible edge, so pad it to match the glyph gaps beside the mic. */}
+        <div
+          ref={primaryRef}
+          className="inline-flex shrink-0 group-data-[terminal=false]/toolbar:pl-1.5"
+        >
           {primary}
         </div>
       </div>

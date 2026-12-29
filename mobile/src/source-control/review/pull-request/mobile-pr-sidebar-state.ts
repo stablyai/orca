@@ -6,6 +6,11 @@ import type { PRCheckDetail } from '../../../../../src/shared/github/checks/chec
 import type { PRInfo } from '../../../../../src/shared/github/pull-requests/pull-request-types'
 import type { GitPushTarget } from '../../../../../src/shared/worktree/types'
 import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
+import type {
+  GitLabAssignableUser,
+  GitLabMRApprovalState,
+  GitLabProjectRef
+} from '../../../../../src/shared/gitlab/gitlab-types'
 import type { HostedReviewInfo } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import type { GitHubPrReadOutcome } from '../github-operations/github-pr-rpc'
 import type { GitHubPrForBranchRead } from '../pr-for-branch-revalidation'
@@ -25,8 +30,12 @@ import {
 import type { MobileWorktreeSummary } from '../../branches/mobile-worktree-metadata-operations'
 import type { WorktreeGitHubPRLink } from '../creation/mobile-pr-link'
 import type { Translate } from '../../../i18n/mobile-i18n'
+import { gitlabResourceKey, loadGitLabBranchReview } from './mobile-gitlab-mr-adapter'
+
+export type PrSidebarProvider = 'github' | 'gitlab'
 
 export type PrSidebarData = {
+  provider?: PrSidebarProvider
   pr: PRInfo
   details: GitHubWorkItemDetails | null
   checks: PRCheckDetail[]
@@ -34,6 +43,10 @@ export type PrSidebarData = {
   checksError: string | null
   // Source Control gates pushes on the review's own push target, as desktop does.
   pushTarget: GitPushTarget | null
+  linkedReviewNumber?: number | null
+  gitlabProject?: GitLabProjectRef | null
+  gitlabApprovalState?: GitLabMRApprovalState | null
+  gitlabReviewers?: GitLabAssignableUser[] | null
 }
 
 // Separate permanent auth/permission failures from transient errors to avoid endless revert/retry loops.
@@ -48,26 +61,24 @@ export type PrSidebarState =
 
 // The wire shares an error-string shape; classify permanent failures before offering retry.
 const PERMANENT_FAILURE_PATTERN =
-  /\b(not connected|no github|unauthenticated|not authenticated|gh auth|login|permission|forbidden|insufficient|401|403|404)\b/i
+  /\b(not connected|no github|no gitlab|unauthenticated|not authenticated|gh auth|glab auth|auth login|permission|forbidden|insufficient|401|403|404)\b/i
 
 export function classifyPrSidebarFailure(message: string): 'blocked' | 'error' {
   return PERMANENT_FAILURE_PATTERN.test(message) ? 'blocked' : 'error'
 }
 
-function failureState(
-  message: string
-): { kind: 'error'; message: string } | { kind: 'blocked'; message: string } {
-  return classifyPrSidebarFailure(message) === 'blocked'
-    ? { kind: 'blocked', message }
-    : { kind: 'error', message }
-}
-
 export type PrSidebarLoadDeps = {
   fetchForBranch: (
     worktreeId: string,
-    args: { branch: string; linkedGitHubPR?: number | null }
+    args: {
+      branch: string
+      linkedGitHubPR?: number | null
+      linkedGitLabMR?: number | null
+      currentHeadOid?: string | null
+      force?: boolean
+      userRefresh?: boolean
+    }
   ) => Promise<GitHubPrReadOutcome<HostedReviewInfo | null>>
-  // Resolve persisted links in parallel so closed/merged PRs add no serial read.
   fetchWorktreeGitHubPRLink: (worktreeId: string) => Promise<WorktreeGitHubPRLink>
   clearWorktreeReviewLink: (
     worktreeId: string,
@@ -126,7 +137,14 @@ export type PrBranchHint = { number: number | null; readAt: number }
 export type PrBranchReview =
   // linkedPRNumber: the link the PR was read with, so a later link change drops it as a fallback.
   (
-    | { kind: 'found'; pr: PRInfo; pushTarget: GitPushTarget | null; linkedPRNumber: number | null }
+    | {
+        kind: 'found'
+        provider?: PrSidebarProvider
+        pr: PRInfo
+        gitlabProject?: GitLabProjectRef | null
+        pushTarget: GitPushTarget | null
+        linkedPRNumber: number | null
+      }
     | { kind: 'none'; hint?: PrBranchHint }
   ) & { retryAfterMs?: number }
 
@@ -145,12 +163,16 @@ export async function loadPrBranchReview(
   args: {
     worktreeId: string
     branch: string
+    provider?: PrSidebarProvider
     headSha?: string | null
     refresh?: boolean
     intent?: HostReadIntent
     previous?: PrBranchReview
   }
 ): Promise<PrBranchReview> {
+  if (args.provider === 'gitlab') {
+    return loadGitLabBranchReview(deps, args)
+  }
   const previousRead = args.previous?.kind === 'found' ? args.previous : null
   // Desktop drops its last PR when the workspace's link changes; a result read under another link is no fallback.
   const fallbackPR = (linkedPRNumber: number | null) =>
@@ -256,6 +278,7 @@ export async function loadPrBranchReview(
   }
   return {
     kind: 'found',
+    provider: 'github',
     pr: prOutcome.result,
     pushTarget: link.pushTarget,
     linkedPRNumber: linkedPR,
@@ -263,17 +286,17 @@ export async function loadPrBranchReview(
   }
 }
 
-// What the screen shows for a PR read that failed with nothing accepted to keep.
 export function prSidebarFailureState(
   error: unknown,
   t: Translate
 ): { kind: 'error'; message: string } | { kind: 'blocked'; message: string } {
-  return error instanceof Error
-    ? failureState(error.message)
-    : {
-        kind: 'error',
-        message: t('session.prSidebarState.loadFailed', 'Unable to load pull request')
-      }
+  if (!(error instanceof Error)) {
+    return {
+      kind: 'error',
+      message: t('session.prSidebarState.loadFailed', 'Unable to load pull request')
+    }
+  }
+  return { kind: classifyPrSidebarFailure(error.message), message: error.message }
 }
 
 export function emptyPrSidebarDetails(pr: PRInfo): GitHubWorkItemDetails {
@@ -305,7 +328,14 @@ export function prSidebarDetailsNeedFetch(
   return details == null || isPrSidebarDetailsPlaceholder(details)
 }
 
-export function prSidebarResourceKey(pr: PRInfo): string {
+export function prSidebarResourceKey(
+  pr: PRInfo,
+  provider: PrSidebarProvider = 'github',
+  gitlabProject?: GitLabProjectRef | null
+): string {
+  if (provider === 'gitlab') {
+    return gitlabResourceKey(pr.number, gitlabProject, pr.url)
+  }
   const target = resolveGitHubWorkItemTarget({ ...pr, type: 'pr' })
   return target ? githubWorkItemTargetKey(target) : pr.url
 }

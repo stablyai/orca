@@ -13,9 +13,8 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import type { GetStatusOptions } from '../status/get-status-options'
-import { getStatus } from '../status/status-read'
+import { describeStatusReadError, getStatus } from '../status/status-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
   readGitlinkOidFromIndex,
@@ -48,24 +47,45 @@ export async function getSubmoduleStatus(
       : readWorkingSubmoduleHead(submoduleWorktreePath, options)
   ])
   if (fromOid && toOid && fromOid !== toOid) {
-    const rangeEntries = await computeSubmoduleRangeEntries(
-      submoduleWorktreePath,
-      fromOid,
-      toOid,
-      options
-    )
-    if (options.staged) {
-      return { ...workingResult, ...capGitStatusEntries(rangeEntries, limit) }
+    let rangeEntries: GitStatusEntry[] = []
+    let rangeReadError: string | undefined
+    try {
+      rangeEntries = await computeSubmoduleRangeEntries(
+        submoduleWorktreePath,
+        fromOid,
+        toOid,
+        options
+      )
+    } catch (error) {
+      if (options.signal?.aborted) {
+        throw error
+      }
+      // The gitlink's commit may not be fetched yet; the working rows still count.
+      rangeReadError = describeStatusReadError(error)
     }
-    const rangePaths = new Set(rangeEntries.map((entry) => entry.path))
-    // Range rows win on overlap so the diff matches getDiff's commit-range route.
-    const entries = [
-      ...rangeEntries,
-      ...workingResult.entries.filter((entry) => !rangePaths.has(entry.path))
-    ]
+    if (options.staged) {
+      return {
+        ...workingResult,
+        ...capGitStatusEntries(rangeEntries, limit),
+        ...(rangeReadError === undefined ? {} : { readError: rangeReadError })
+      }
+    }
+    const rangeIndex = new Map(rangeEntries.map((entry, index) => [entry.path, index]))
+    // A range row already compares against disk. The submodule's index is a separate comparison.
+    const entries = [...rangeEntries]
+    for (const entry of workingResult.entries) {
+      const index = rangeIndex.get(entry.path)
+      if (entry.area === 'staged' || index === undefined) {
+        entries.push(entry)
+      } else if (entry.conflictStatus === 'unresolved') {
+        const { oldPath } = rangeEntries[index]
+        entries[index] = oldPath === undefined ? entry : { ...entry, oldPath }
+      }
+    }
     return {
       ...workingResult,
-      ...capGitStatusEntries(entries, limit, workingResult)
+      ...capGitStatusEntries(entries, limit, workingResult),
+      ...(rangeReadError === undefined ? {} : { submoduleRangeReadError: rangeReadError })
     }
   }
   if (options.staged) {
@@ -80,14 +100,7 @@ async function computeSubmoduleRangeEntries(
   toOid: string,
   options: GitRuntimeOptions = {}
 ): Promise<GitStatusEntry[]> {
-  const gitOptions = {
-    ...gitOptionsForWorktree(submoduleWorktreePath, options),
-    env: gitOptionalLocksDisabledEnv()
-  }
-  try {
-    const { stdout } = await gitExecFileAsync(gitChangeListArgs(fromOid, toOid), gitOptions)
-    return parseGitChangeList(stdout).map((entry) => ({ ...entry, area: 'unstaged' }))
-  } catch {
-    return []
-  }
+  const gitOptions = gitOptionsForWorktree(submoduleWorktreePath, options)
+  const { stdout } = await gitExecFileAsync(gitChangeListArgs(fromOid, toOid), gitOptions)
+  return parseGitChangeList(stdout).map((entry) => ({ ...entry, area: 'unstaged' }))
 }

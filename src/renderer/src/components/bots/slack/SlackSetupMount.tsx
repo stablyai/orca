@@ -1,10 +1,12 @@
 import { Suspense, useEffect } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   isWorkspaceSelected,
   type WorkspaceSelection
 } from '@/lib/workspace/ownership/active-workspace-host'
 import { useAppStore } from '@/store'
+import { ConnectorSetupLoadingDialog } from '../connectors/ConnectorSetupLoadingDialog'
 import {
   closeSlackSetup,
   transferSlackSetupToBrowserWorkspace,
@@ -35,13 +37,21 @@ function SlackSetupWorkspaceGuard({
 
 /** Setup survives the switch from Settings or the bot page to the browser tab. */
 export function SlackSetupMount(): React.JSX.Element | null {
+  const t = useTranslate()
   const request = useSlackSetupRequest()
   if (!request) {
     return null
   }
   return (
     <>
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <ConnectorSetupLoadingDialog
+            title={t('bots.slack.setupTitle', 'Set up Slack')}
+            onCancel={() => closeSlackSetup(request.key)}
+          />
+        }
+      >
         <BotSlackSetupDialog
           key={request.key}
           bot={request.bot}

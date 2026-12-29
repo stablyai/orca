@@ -1,7 +1,5 @@
 import { getLineagePlacementRows, type LineagePlacementRows } from './worktree-lineage-placement'
 
-export { getLineagePlacementRows }
-
 const EMPTY_OCCURRENCES: readonly never[] = []
 
 export type OccurrenceSectionPath = {

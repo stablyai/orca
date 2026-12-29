@@ -3,7 +3,7 @@ import {
   waitForAiVaultScan
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { noteAiVaultScanContentRead } from '../scan-lifecycle/ai-vault-scan-progress'
-import { createHash } from 'node:crypto'
+import { createPrefixHasher } from '../parse-cache/session-resume-points'
 import { readTranscriptSlice } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -110,7 +110,7 @@ export async function readResumableTranscript(
   const prefixHash = canResume
     ? (resume.prefixHash?.copy() ?? null)
     : !archived && hasTranscriptConsumers()
-      ? createHash('sha256')
+      ? createPrefixHasher(args.candidate)
       : null
   const prefixOffsets =
     !canResume && prefixHash ? nonEmpty(transcriptResumableOffsets(args.candidate)) : undefined
@@ -203,10 +203,24 @@ export async function readResumableTranscript(
     // if even a full read hits an unfinished trailing frame after a valid header, keep the committed prefix.
     if (compressedFrameResume && !(error instanceof WslTranscriptFsError)) {
       if (canResume) {
-        return readResumableTranscript({ ...args, resume: null })
+        return readResumableTranscript({
+          indexing: args.indexing,
+          sessionForConsumers: args.sessionForConsumers,
+          candidate: args.candidate,
+          platform: args.platform,
+          resume: null,
+          stateFactory: args.stateFactory,
+          stats: args.stats,
+          signal: args.signal
+        })
       }
       const committed = await state.finalize(args.platform, { signal: args.signal })
       if (committed) {
+        // The parse cache records its displayed session through this callback; the channel stays incomplete.
+        if (args.sessionForConsumers) {
+          await waitForAiVaultScan(args.sessionForConsumers(committed), args.signal)
+          throwIfAiVaultScanCancelled(args.signal)
+        }
         return {
           session: committed,
           resume: {

@@ -1,7 +1,8 @@
 import { useRef } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { NativeChatMarkdownToolbar } from './NativeChatMarkdownToolbar'
+import { NativeChatComposerToolbar } from '../controls/NativeChatComposerToolbar'
+import { nativeChatMarkdownControls } from './native-chat-markdown-controls'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 
 const NESTED_LISTS = [
@@ -31,7 +32,11 @@ function Composer({ initialValue }: { initialValue: string }): React.JSX.Element
           onSelect={() => {}}
           className="min-h-12 w-full overflow-y-auto scrollbar-sleek bg-transparent px-2 py-1 text-sm text-chat-foreground-strong outline-none"
         />
-        <NativeChatMarkdownToolbar inputRef={inputRef} disabled={false} />
+        <NativeChatComposerToolbar
+          left={nativeChatMarkdownControls(inputRef, false)}
+          right={[]}
+          primary={null}
+        />
       </div>
     </div>
   )

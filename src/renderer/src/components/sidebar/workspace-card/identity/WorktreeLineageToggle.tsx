@@ -5,16 +5,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
+import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 import StatusIndicator from '../surface/StatusIndicator'
-import { useWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
+import { useHostScopedWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
 import {
   identityIndicatorHoverHandlers,
   type IdentityBadgeProps
 } from './worktree-card-header-items'
 
-const EMPTY_CHILD_IDS: readonly string[] = []
+const EMPTY_CHILD_REFS: readonly LineageChildRef[] = []
 const STATUS_ORDER: readonly WorktreeStatus[] = [
   'permission',
   'failed',
@@ -25,7 +27,7 @@ const STATUS_ORDER: readonly WorktreeStatus[] = [
 ]
 
 export function WorktreeLineageToggle({
-  childWorktreeIds = EMPTY_CHILD_IDS,
+  childRefs = EMPTY_CHILD_REFS,
   collapsed,
   ariaLabel,
   label,
@@ -35,7 +37,7 @@ export function WorktreeLineageToggle({
   hasHoverDetails = false,
   onToggle
 }: {
-  childWorktreeIds?: readonly string[]
+  childRefs?: readonly LineageChildRef[]
   collapsed: boolean
   ariaLabel: string
   label: string
@@ -47,7 +49,7 @@ export function WorktreeLineageToggle({
 }) {
   const t = useTranslate()
   const descriptionId = useId()
-  const statuses = useWorktreeActivityStatuses(childWorktreeIds)
+  const statuses = useHostScopedWorktreeActivityStatuses(childRefs)
   const counts = new Map<WorktreeStatus, number>()
   for (const status of statuses.values()) {
     counts.set(status, (counts.get(status) ?? 0) + 1)
@@ -133,7 +135,8 @@ export function WorktreeLineageToggle({
                     <span className="inline-flex size-2.5 shrink-0 items-center justify-center">
                       <span
                         ref={observeOffscreenAnimation}
-                        className="block size-1.5 rounded-full bg-agent-working animate-pulse"
+                        onAnimationStart={handlePulseAnimationStart}
+                        className="block size-1.5 rounded-full bg-agent-working agent-working-pulse"
                       />
                     </span>
                   ) : (

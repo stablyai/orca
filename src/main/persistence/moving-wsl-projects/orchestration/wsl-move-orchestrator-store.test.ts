@@ -10,8 +10,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
 import {
@@ -132,6 +132,34 @@ describe('WSL move orchestrator sidecar', () => {
 
     expect(stateOf(orchestrator, 'Ubuntu-A')).toEqual({ kind: 'pending' })
     expect(distrosOnDisk(path)[wslMoveJournalKey('Ubuntu-A')].state).toEqual({ kind: 'pending' })
+  })
+
+  it('keeps why a host did not connect across a restart', () => {
+    const state = {
+      kind: 'backoff',
+      nextAttemptAt: 5,
+      reason: 'wsl_move_host_unavailable',
+      error: 'no server'
+    } as const
+    createWslMoveOrchestratorStore(userDataPath).save(
+      new Map([[wslMoveJournalKey('Ubuntu'), { ...declined('Ubuntu'), state }]])
+    )
+    expect(stateOf(start(), 'Ubuntu')).toEqual(state)
+  })
+
+  it('keeps what the user has to save before a refused move can go, across a restart', async () => {
+    const first = start()
+    vi.mocked(ports.preview).mockResolvedValue({
+      outcome: 'refused',
+      code: 'wsl_move_scope_changed',
+      detail: 'unsaved-text-not-kept'
+    })
+    await first.trigger('Ubuntu', 'connect')
+    first.dispose()
+    expect(start().list()[0]?.state).toMatchObject({
+      kind: 'backoff',
+      detail: 'unsaved-text-not-kept'
+    })
   })
 
   it("leaves a newer build's sidecar in place and moves nothing on its own", async () => {

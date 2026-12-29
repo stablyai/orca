@@ -1,11 +1,11 @@
 import type { Nodes } from 'mdast'
-import type { MarkdownTextChange } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import type { MarkdownTextChange } from '#shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import {
   caretInLines,
   columns,
   leadingSpace,
   lineBlock
-} from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+} from '#shared/native-chat/input/composer/native-chat-markdown-lines'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { contentColumn, nester, numberer, reindented } from './native-chat-markdown-list-nesting'
 import {

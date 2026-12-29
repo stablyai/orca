@@ -2,11 +2,11 @@ import {
   renderTableRow,
   splitTableCells,
   trimSpace
-} from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
+} from '#shared/native-chat/input/composer/native-chat-markdown-tables'
 import {
   applyMarkdownTextEdit,
   type MarkdownTextChange
-} from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+} from '#shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
 import type { MarkdownFormatEdit } from './native-chat-markdown-format'
 

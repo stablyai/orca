@@ -1,8 +1,5 @@
 import type { Nodes, Root } from 'mdast'
-import {
-  htmlOpening,
-  LONE_TAG
-} from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-html'
+import { htmlOpening, LONE_TAG } from '#shared/native-chat/input/composer/native-chat-markdown-html'
 import {
   columns,
   fencedLines,
@@ -11,7 +8,7 @@ import {
   openingFence,
   parseListItem,
   type FencedBlock
-} from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+} from '#shared/native-chat/input/composer/native-chat-markdown-lines'
 
 type Range = { from: number; to: number }
 

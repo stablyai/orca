@@ -16,8 +16,6 @@ export function resolveLocalPtyOptions(
   settings: LocalPtySettings | undefined,
   projectRuntime: ProjectExecutionRuntimeResolution | undefined,
   requestedShellOverride: string | undefined,
-  /** Replaces a `wsl.exe` setting on a Windows-host runtime; absent is `powershell.exe`. */
-  fallbackHostShell?: string,
   options: { deferGitBashFallback?: boolean } = {}
 ): LocalWindowsTerminalRuntimeOptions {
   if (process.platform !== 'win32') {
@@ -30,7 +28,6 @@ export function resolveLocalPtyOptions(
     requestedShellOverride,
     settings,
     projectRuntime,
-    fallbackHostShell,
     sshLoginShell: resolveManagedSshHostLoginShell()
   })
   if (options.deferGitBashFallback) {

@@ -1,9 +1,0 @@
-{
-  "capturedAt": "2026-12-03T23:11:42.277Z",
-  "platform": "win32",
-  "command": ["<pi-1.8.0>", "--no-session", "--no-extensions", "--no-skills", "--approve"],
-  "cols": 100,
-  "rows": 30,
-  "note": "pi 1.8.0 on Windows, empty scratch cwd, --approve, isolated agent dir; bracketed-pasted a three-line draft whose middle line of ten box rules looks like an editor rule",
-  "exitCode": 0
-}

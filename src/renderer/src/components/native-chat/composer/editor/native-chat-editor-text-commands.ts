@@ -1,7 +1,8 @@
 import type { Editor } from '@tiptap/core'
+import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import type { NativeChatComposerInput, TextRange } from './native-chat-composer-input'
 import { applyPromptTextChanges } from './native-chat-prompt-document'
-import { promptLeafString } from './native-chat-prompt-document-text'
+import { promptLeafString } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 // One paragraph per line, so a newline sits between paragraphs in the text.
 function pillRanges(editor: Editor): TextRange[] {
@@ -20,18 +21,24 @@ function pillRanges(editor: Editor): TextRange[] {
   return ranges
 }
 
-/** The edits the formatting toolbar and the composer's keys make through the editor. */
+/** The edits the formatting toolbar and the composer's keys make through the editor. A disposed
+ *  editor (the composer unmounted) takes none of them. */
 export function nativeChatEditorTextCommands(
   editor: Editor
 ): Pick<NativeChatComposerInput, 'applyTextEdit' | 'pillRanges' | 'undo' | 'redo'> {
+  const live = (): boolean => !isNativeChatComposerEditorDisposed(editor)
   return {
-    applyTextEdit: (edit) => applyPromptTextChanges(editor, edit),
-    pillRanges: () => pillRanges(editor),
+    applyTextEdit: (edit) => (live() ? applyPromptTextChanges(editor, edit) : false),
+    pillRanges: () => (live() ? pillRanges(editor) : []),
     undo: () => {
-      editor.commands.undo()
+      if (live()) {
+        editor.commands.undo()
+      }
     },
     redo: () => {
-      editor.commands.redo()
+      if (live()) {
+        editor.commands.redo()
+      }
     }
   }
 }

@@ -9,6 +9,8 @@ export type NativeChatFindInput = {
   index?: number
   /** Stop at the anchor's first match, leaving the count for a second request. */
   firstOnly?: true
+  /** `true` keeps legacy locale casing. Both modes fold quote variants and final sigma. */
+  foldSearchVariants?: true | 'turkish-i'
 }
 
 export type NativeChatFindEntry = {

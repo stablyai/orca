@@ -1,7 +1,22 @@
+import type { OrchestrationPartyLocationResult } from '../../orchestration/orchestration-caller-status'
 import type {
   StructuredSessionOpenFailure,
   StructuredSessionRemovedWorkspaceKind
 } from './open-structured-agent-session'
+
+export function unlocatedPartyFailure(
+  found: OrchestrationPartyLocationResult
+): StructuredSessionOpenFailure {
+  return {
+    reason: found.lost ? 'gone' : 'unknown',
+    beforeEffects: true,
+    ...(found.lost === 'terminal' ? { surface: 'terminal' as const } : {}),
+    ...(!found.lost && found.pairedServer ? { pairedServer: found.pairedServer } : {}),
+    ...(!found.lost && found.pairedServerFingerprint
+      ? { pairedServerFingerprint: found.pairedServerFingerprint }
+      : {})
+  }
+}
 
 export type StructuredSessionWorkspaceRemovedDetails = {
   workspaceKind: StructuredSessionRemovedWorkspaceKind

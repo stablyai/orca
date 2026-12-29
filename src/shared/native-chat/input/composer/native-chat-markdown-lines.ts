@@ -102,15 +102,15 @@ export function openingFence(line: string): Fence | null {
   return { marker: match[2], column: columns(match[1]) }
 }
 
-/** Indented more than three columns past the text of the item holding the block, a fence line is
- *  code, not a close. */
+/** A closer may sit three columns into its container, or as deep as its opening fence. Exported
+ *  for the composer's chunking, which finds the same closers. */
 export function closesFence(line: string, open: Fence, container = 0): boolean {
   const match = /^([ \t]*)(`{3,}|~{3,})[ \t]*$/.exec(line)
   return (
     match !== null &&
     match[2][0] === open.marker[0] &&
     match[2].length >= open.marker.length &&
-    columns(match[1]) - container <= 3
+    columns(match[1]) <= Math.max(open.column, container + 3)
   )
 }
 
@@ -237,10 +237,11 @@ export function* fencedLines(
         ? null
         : listed
     const fenceLike = openingFence(line.text)
-    const fence =
+    let fence: Fence | null =
       fenceLike && opens(line) && (item || fenceLike.column - holder <= 3) ? fenceLike : null
     // A line that only goes on with the paragraph above stays in the items that hold it.
-    const lazy = prose && !item && !fence && !BLOCK_START.test(line.text) && !htmlOpening(line.text)
+    const lazy: boolean =
+      prose && !item && !fence && !BLOCK_START.test(line.text) && !htmlOpening(line.text)
     // An item that opens empty holds nothing past a blank line right after it.
     if (blank && bareItem && items.at(-1) === bareItem) {
       items.pop()
@@ -257,6 +258,15 @@ export function* fencedLines(
     if (item) {
       items.push(item)
     }
+    const container = items.at(-1)?.contentColumn ?? 0
+    // A Python traceback can underline a call with ~~~~^^ in indented code.
+    if (
+      fence?.marker[0] === '~' &&
+      indent >= container + 4 &&
+      /^[ \t]*~{3,}\^[~^]*[ \t]*$/.test(line.text)
+    ) {
+      fence = null
+    }
     if (
       html &&
       ((blank && html.closes === null) || (html.holder && !items.includes(html.holder)))
@@ -265,13 +275,13 @@ export function* fencedLines(
     }
     const content = item ? line.text.slice(item.contentStart) : line.text
     // Indented code is no paragraph either, unless it is itself a lazy line.
-    const code = !item && !lazy && indent >= (items.at(-1)?.contentColumn ?? 0) + 4
-    const inHtml = html !== null
+    const code: boolean = !item && !lazy && indent >= container + 4
+    const inHtml: boolean = html !== null
     if (html?.closes?.test(line.text)) {
       html = null
     }
     // A lone tag opens HTML too, where it starts a block rather than going on with a paragraph.
-    const opening =
+    const opening: ReturnType<typeof htmlOpening> =
       inHtml || blank || fence || code
         ? undefined
         : (htmlOpening(content) ?? (LONE_TAG.test(content) && !lazy ? LONE_HTML : undefined))
@@ -286,7 +296,7 @@ export function* fencedLines(
       !opening &&
       content.trim() !== '' &&
       !BLOCK_START.test(content)
-    block = fence && { fence, open: line, container: items.at(-1)?.contentColumn ?? 0 }
+    block = fence && { fence, open: line, container }
     paragraph =
       !blank &&
       !item &&

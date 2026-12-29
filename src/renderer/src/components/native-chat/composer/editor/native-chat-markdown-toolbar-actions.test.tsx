@@ -2,7 +2,7 @@
 import { createRef } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { readNativeChatDraftDocument } from '../../drafts/native-chat-draft-views'
+import { readNativeChatDraftSnapshot } from '@/store/native-chat/drafts/native-chat-draft-views'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { applyMarkdownCommand } from './native-chat-markdown-toolbar-actions'
 import { promptSkillRefs } from './native-chat-prompt-document'
@@ -33,7 +33,7 @@ it('keeps a picked skill and its path when formatting the line around it', () =>
   act(() => applyMarkdownCommand(input, 'bold'))
 
   expect(input.value).toBe('- **/review** ')
-  expect(promptSkillRefs(readNativeChatDraftDocument(SCOPE, input.value))).toEqual([
+  expect(promptSkillRefs(readNativeChatDraftSnapshot(SCOPE, input.value)?.document)).toEqual([
     { name: 'review', path: '/skills/review/SKILL.md' }
   ])
 })
@@ -58,7 +58,7 @@ it('deletes the row asked for when two rows hold the same skill name', () => {
   act(() => applyMarkdownCommand(input, 'tableDeleteRow'))
 
   expect(
-    promptSkillRefs(readNativeChatDraftDocument('markdown-toolbar-rows', input.value))
+    promptSkillRefs(readNativeChatDraftSnapshot('markdown-toolbar-rows', input.value)?.document)
   ).toEqual([{ name: 'review', path: '/second/SKILL.md' }])
 })
 

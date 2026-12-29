@@ -4,7 +4,10 @@ import {
 } from './agent-session-subscriber-catch-up'
 import { republishSubscriberBackgroundTasks } from './agent-session-live-publications'
 import { publishSubscriberLiveText } from './agent-session-subscriber-live-text'
-import { SubscriberFrameSuperseded } from './agent-session-subscriber-frame-capture'
+import {
+  SubscriberFrameOwed,
+  SubscriberFrameSuperseded
+} from './agent-session-subscriber-frame-capture'
 import {
   SubscriberDeliveryLane,
   type SubscriberCatchUp,
@@ -45,10 +48,16 @@ export function subscriberLaneRunners(
       }),
     mergeCatchUp: mergeSubscriberCatchUp,
     runnable: () => owner.isActive(subscriber),
-    failed: (error) => {
-      if (!(error instanceof SubscriberFrameSuperseded)) {
-        owner.fail(subscriber, error)
+    failed: (error, catchUpWaiting) => {
+      if (error instanceof SubscriberFrameSuperseded) {
+        return
       }
+      // A waiting catch-up sends it. Otherwise end the stream, so its reader resumes from its cursor;
+      // a reader that cannot resume stays for the next publication.
+      if (error instanceof SubscriberFrameOwed && (catchUpWaiting || !subscriber.end)) {
+        return
+      }
+      owner.fail(subscriber, error)
     },
     now: owner.now
   }

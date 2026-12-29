@@ -17,6 +17,15 @@ export function ownItemCount(items: readonly AgentJournalRenderItem[]): number {
 // Live commits trim only past the limits by this margin, so most appends keep every row's position for incremental projection.
 export const LIVE_TRIM_SLACK_OWN_ITEMS = 128
 
+/** Whether trimming to `(ownLimit, cap)` would drop at least one row. */
+export function hasExcessRetainedItems(
+  items: readonly AgentJournalRenderItem[],
+  ownLimit: number,
+  cap: number
+): boolean {
+  return retainedStart(items, ownLimit, cap) > 0
+}
+
 /** Trim only through an own row; paged-in child rows at the head survive until an own row pushes them out. */
 export function trimRetainedItems(
   items: AgentJournalRenderItem[],
@@ -73,13 +82,40 @@ function wholeSequenceStart(items: readonly AgentJournalRenderItem[], start: num
 
 const MAX_RETAINED_SUBMISSIONS = 256
 
+export type HistoryPageOrder = 'stale' | 'current'
+
+// A split batch can publish a dispatch before its cursor advances. A page cannot undo that progress.
+function wouldRewindDispatch(prior: AgentJournalSubmission, next: AgentJournalSubmission): boolean {
+  if (next.dispatchState === 'accepted' || next.dispatchState === 'rejected') {
+    return false
+  }
+  if (prior.dispatchState === 'accepted' || prior.dispatchState === 'rejected') {
+    return true
+  }
+  if (prior.fence !== next.fence) {
+    return prior.fence > next.fence
+  }
+  if ((prior.handedOverAt === undefined) !== (next.handedOverAt === undefined)) {
+    return next.handedOverAt === undefined
+  }
+  return (
+    prior.dispatchState === 'unknown' &&
+    (next.dispatchState === 'pending' || (prior.recovered === true && !next.recovered))
+  )
+}
+
 export function mergeSubmissions(
   current: readonly AgentJournalSubmission[],
   incoming: readonly AgentJournalSubmission[],
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  pageOrder?: HistoryPageOrder
 ): AgentJournalSubmission[] {
   const byId = new Map(current.map((submission) => [submission.clientMessageId, submission]))
   for (const submission of incoming) {
+    const prior = pageOrder && byId.get(submission.clientMessageId)
+    if (prior && (pageOrder === 'stale' || wouldRewindDispatch(prior, submission))) {
+      continue
+    }
     byId.set(submission.clientMessageId, submission)
   }
   const sorted = [...byId.values()].sort((left, right) => left.submittedAt - right.submittedAt)

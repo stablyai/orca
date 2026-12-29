@@ -2,7 +2,7 @@ import {
   columns,
   leadingSpace,
   reindent
-} from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+} from '#shared/native-chat/input/composer/native-chat-markdown-lines'
 
 const NUMBERED_ITEM = /^[ \t]*(\d{1,9})[.)][ \t]/
 const NEST_MARKER = /^(?:[-*+]|\d{1,9}[.)])[ \t]+/

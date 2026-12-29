@@ -21,17 +21,22 @@ import { NativeChatMarkdownToolbarButton } from './NativeChatMarkdownToolbarButt
 
 type ToolbarItem = { command: MarkdownFormatCommand; icon: LucideIcon; label: string }
 
-function Divider(): React.JSX.Element {
-  return <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
-}
+export type NativeChatMarkdownToolbarGroupId = 'text' | 'lists' | 'blocks' | 'insert'
 
-/** Formatting for what Markdown can express; the message stays Markdown source. */
-export function NativeChatMarkdownToolbar({
+/** One group of formatting buttons in the composer's bottom row; the message stays Markdown source. */
+export function NativeChatMarkdownToolbarGroup({
+  group,
   inputRef,
-  disabled
+  disabled,
+  divided = false,
+  onApplied
 }: {
+  group: NativeChatMarkdownToolbarGroupId
   inputRef: RefObject<NativeChatComposerInput | null>
   disabled: boolean
+  /** Draws a line before the group, to set it off from the controls beside it. */
+  divided?: boolean
+  onApplied?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const item = (command: MarkdownFormatCommand, icon: LucideIcon, label: string): ToolbarItem => ({
@@ -39,8 +44,9 @@ export function NativeChatMarkdownToolbar({
     icon,
     label
   })
-  const groups: ToolbarItem[][] = [
-    [
+  const formatting = t('components.native-chat.markdownToolbar.label', 'Formatting')
+  const items: Record<Exclude<NativeChatMarkdownToolbarGroupId, 'insert'>, ToolbarItem[]> = {
+    text: [
       item('bold', Bold, t('components.native-chat.markdownToolbar.bold', 'Bold')),
       item('italic', Italic, t('components.native-chat.markdownToolbar.italic', 'Italic')),
       item(
@@ -49,7 +55,7 @@ export function NativeChatMarkdownToolbar({
         t('components.native-chat.markdownToolbar.strike', 'Strikethrough')
       )
     ],
-    [
+    lists: [
       item(
         'bulletList',
         List,
@@ -62,7 +68,7 @@ export function NativeChatMarkdownToolbar({
       ),
       item('taskList', ListTodo, t('components.native-chat.markdownToolbar.taskList', 'Task list'))
     ],
-    [
+    blocks: [
       item('quote', Quote, t('components.native-chat.markdownToolbar.quote', 'Quote')),
       item('link', Link, t('components.native-chat.markdownToolbar.link', 'Link')),
       item(
@@ -71,33 +77,30 @@ export function NativeChatMarkdownToolbar({
         t('components.native-chat.markdownToolbar.codeBlock', 'Code block')
       )
     ]
-  ]
+  }
 
   return (
-    <div
-      role="toolbar"
-      aria-label={t('components.native-chat.markdownToolbar.label', 'Formatting')}
-      // A narrow composer wraps whole groups, so no button is pushed out of reach.
-      className="flex flex-wrap items-center gap-0.5 px-2 pt-1"
-    >
-      {groups.map((group) => (
-        <div key={group[0].command} className="flex shrink-0 items-center gap-0.5">
-          {group.map((entry) => (
-            <NativeChatMarkdownToolbarButton
-              key={entry.command}
-              label={entry.label}
-              icon={entry.icon}
-              disabled={disabled}
-              onClick={() => applyMarkdownCommand(inputRef.current, entry.command)}
-            />
-          ))}
-          <Divider />
-        </div>
-      ))}
-      <div className="flex shrink-0 items-center gap-0.5">
-        <NativeChatMarkdownEmojiButton inputRef={inputRef} disabled={disabled} />
-        <NativeChatMarkdownMoreMenu inputRef={inputRef} disabled={disabled} />
-      </div>
+    <div role="group" aria-label={formatting} className="flex shrink-0 items-center gap-0.5">
+      {divided ? <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" /> : null}
+      {group === 'insert' ? (
+        <>
+          <NativeChatMarkdownEmojiButton inputRef={inputRef} disabled={disabled} />
+          <NativeChatMarkdownMoreMenu inputRef={inputRef} disabled={disabled} />
+        </>
+      ) : (
+        items[group].map((entry) => (
+          <NativeChatMarkdownToolbarButton
+            key={entry.command}
+            label={entry.label}
+            icon={entry.icon}
+            disabled={disabled}
+            onClick={() => {
+              applyMarkdownCommand(inputRef.current, entry.command)
+              onApplied?.()
+            }}
+          />
+        ))
+      )}
     </div>
   )
 }

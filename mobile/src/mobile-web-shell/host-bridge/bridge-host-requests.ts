@@ -7,6 +7,7 @@ import {
 } from '../../source-control/review/github-operations/github-target-invocation'
 import { openRpcRequestBudget } from '../../transport/rpc/rpc-request-budget'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { sendHostStatusRead } from '../../query/host-status-query'
 import { markRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { bridgePendingRequestCap } from '../bridge/protocol/bridge-caps'
@@ -59,7 +60,7 @@ export class BridgeHostRequests {
     return true
   }
 
-  // Replay the exact argument arity for the golden recorder. Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
+  // Pass on the exact argument count. Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
   private forward(message: RequestMessage, record: PendingRequest): Promise<RpcResponse> {
     const { client } = this.deps
     if (isBridgeNativeMethod(message.method)) {
@@ -77,6 +78,9 @@ export class BridgeHostRequests {
     const bound = classifyExactGitHubOperation(message.method, params, message.envelope)
     if (bound) {
       return this.forwardExact(message, params, record)
+    }
+    if (message.method === 'status.get' && params === undefined && message.envelope === undefined) {
+      return sendHostStatusRead(client, options)
     }
     if (options !== undefined) {
       return client.sendRequest(message.method, params, options)

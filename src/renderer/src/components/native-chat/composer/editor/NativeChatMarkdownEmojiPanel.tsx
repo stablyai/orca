@@ -1,31 +1,28 @@
-import EmojiPicker, { EmojiStyle, Theme } from 'emoji-picker-react'
-import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { EmojiPicker } from '@/components/ui/emoji-picker'
 import { useTranslate } from '@/i18n/use-translate'
 
-/** Searchable emoji grid with categories and recent picks. Loaded on demand: the chunk is large. */
+/** Searchable emoji grid. Loaded on demand with the composer's emoji button. */
 export function NativeChatMarkdownEmojiPanel({
   onPick
 }: {
   onPick: (emoji: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  // Theme.AUTO follows the OS setting, which can disagree with Orca's painted theme.
-  const isDarkTheme = useDocumentDarkTheme()
   return (
-    // The class carries the app's colors for this library; compact is its in-popover layout.
-    <div className="repo-icon-emoji-picker w-72" data-compact>
+    <div className="w-72">
       <EmojiPicker
-        emojiStyle={EmojiStyle.NATIVE}
+        // Opened from a button, so typing should search right away, also after the lazy load.
+        autoFocusSearch
+        compact
         height={320}
-        width="100%"
-        lazyLoadEmojis
-        onEmojiClick={(data) => onPick(data.emoji)}
-        previewConfig={{ showPreview: false }}
+        onSelect={onPick}
         searchPlaceholder={t(
           'auto.components.settings.RepositoryIconPicker.searchEmojiPlaceholder',
           'Search emoji'
         )}
-        theme={isDarkTheme ? Theme.DARK : Theme.LIGHT}
+        showPreview={false}
+        surface="popover"
+        width="100%"
       />
     </div>
   )

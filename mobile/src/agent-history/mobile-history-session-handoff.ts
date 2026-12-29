@@ -55,7 +55,7 @@ export async function prepareMobileHistoryHandoff(args: {
   )
   const prompts = interpretOrThrowRefusalMessage(
     () => aiVaultSessionHandoffPromptRead.interpret(reply),
-    translate('agentHistory.handoff.launchFailed', 'Could not start a new session.')
+    translate('agentHistory.handoff.launchFailed', 'Could not start a new thread.')
   )
   return prompts.focused ? { prompts, worktreeId: args.worktreeId, cwd: session.cwd } : null
 }
@@ -75,6 +75,7 @@ export async function launchMobileHistoryHandoff(args: {
     hostCapabilities: args.hostCapabilities,
     worktreeId,
     agent: args.option.agent,
+    surface: args.option.chatOnly ? 'chat' : undefined,
     nativeChatDefault: args.option.nativeChatDefault,
     prompt: { text, delivery: 'submit' },
     ...(cwd ? { cwd } : {}),
