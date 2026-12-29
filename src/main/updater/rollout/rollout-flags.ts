@@ -21,17 +21,14 @@ export const ROLLOUT_FLAG_NAMES = [
   'journal-stored-output-writes',
   'journal-text-tail-writes',
   'legacy-journal-delete',
-  'settings-file',
-  'animation-offload'
+  'settings-file'
 ] as const
 export type RolloutFlagName = (typeof ROLLOUT_FLAG_NAMES)[number]
 
 // A flag on everywhere has only its kill switch: `on` at any percent changes nothing.
 const BAKED_ON: ReadonlySet<RolloutFlagName> = new Set([
   'journal-stored-output-writes',
-  'journal-text-tail-writes',
-  // Still needs the user's opt-in.
-  'animation-offload'
+  'journal-text-tail-writes'
 ])
 
 // Irreversible work: off on every build, prerelease included, until the block admits a share.

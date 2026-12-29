@@ -57,7 +57,8 @@ export function ThreadHoverCard({
         agentIcon: <ThreadAgentIcon thread={thread} />,
         status,
         statusClassName: statusClassName(thread, mark),
-        statusMark: mark ? <ThreadMarkGlyph mark={mark} /> : null
+        // The row already shows the working spinner right beside the card.
+        statusMark: mark && mark !== 'working' ? <ThreadMarkGlyph mark={mark} /> : null
       }}
       // The row itself opens the thread there.
       canJumpToWorkspace={false}
