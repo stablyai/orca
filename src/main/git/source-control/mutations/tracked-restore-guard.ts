@@ -112,9 +112,7 @@ export function guardTrackedRestore(
         }
         // A stale file row can now match newly staged children through Git's prefix matching.
         if (requestedFiles.has(parent) && !requestedFiles.has(file)) {
-          throw new Error(
-            `Cannot discard "${parent}" because a folder is in the way. Refresh and select its contents.`
-          )
+          return { gitPath: parent, isDirectory: true }
         }
       }
       // Git restores a submodule into its own folder; only its parents can be in the way.

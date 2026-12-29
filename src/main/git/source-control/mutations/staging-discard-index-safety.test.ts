@@ -140,7 +140,7 @@ describe('staging and discard preserve index authority', () => {
     await git(['add', 'report/draft.md'])
     await writeFile(draft, 'later edit')
 
-    await expect(bulkDiscardChanges(repo, ['report'])).rejects.toThrow('folder is in the way')
+    await expect(bulkDiscardChanges(repo, ['report'])).rejects.toThrow('is in the way')
     expect(await readFile(draft, 'utf8')).toBe('later edit')
   })
 
