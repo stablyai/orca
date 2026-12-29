@@ -14,11 +14,12 @@ import {
 export abstract class OrchestrationConnection {
   readonly crewChanges = new CrewChanges()
   workerStatusRevision = 0
-  db!: Database.Database
+  // Initialize slots up front so subclasses never mutate OrchestrationConnection's shape on connect().
+  db: Database.Database = undefined!
   // Keep the 32 MiB page cache warm across active reads and writes; shrink after 60s of idleness.
   private readonly idleShrink = new SqliteIdleShrinkTimer(60_000)
   private readonly getShrinkableDb = (): Database.Database | null => (this.closed ? null : this.db)
-  workerDockSources!: WorkerDockSourcePresence
+  workerDockSources: WorkerDockSourcePresence = undefined!
 
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
   hasAnyDispatchContextsCache: boolean | undefined

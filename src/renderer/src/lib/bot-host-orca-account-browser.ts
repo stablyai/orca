@@ -163,7 +163,7 @@ export async function waitBotHostSignInStep(
     }
     try {
       // Never wake an idle-stopped WSL host just to poll an abandoned sign-in flow.
-      const next = await callRuntimeRpc<OrcaAccountSignInStatus>(
+      const next = await callRuntimeRpc(
         botHostTarget(hostId),
         'orcaAccount.signIn.wait',
         { flowId: flow.flowId, afterRevision: flow.revision },

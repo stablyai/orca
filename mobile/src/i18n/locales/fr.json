@@ -4923,6 +4923,7 @@
       "closeFailedPinned": "Détachez cet onglet sur votre ordinateur avant de le fermer ici.",
       "chatNameEmpty": "Le nom du chat ne peut pas être vide",
       "chatRenameChangedElsewhere": "La discussion a été renommée ailleurs.",
+      "terminalRenameNotConfirmed": "Vérifiez le nom actuel du terminal avant de réessayer.",
       "chatRenameNotConfirmed": "Réessayez."
     },
     "useContentCreateActions": {
@@ -7120,6 +7121,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} est en pause",
     "mobile": {
       "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Sur votre ordinateur, déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-la d’abord sur cet ordinateur : {{command}}",
       "wslBridgeOfflineDrive": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Sur votre ordinateur, ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
@@ -7841,6 +7843,11 @@
       "deleteTitle": "Supprimer {{name}} ?",
       "deleteDetail": "Son dossier reste à {{path}}, avec son âme et sa mémoire.",
       "deleteConfirm": "Supprimer le bot",
+      "useWorkers": "Utiliser des agents workers",
+      "trackTasks": "Suivre les tâches et les questions",
+      "onlyForBot": "Uniquement pour {{name}}",
+      "resetToDefault": "Rétablir la valeur par défaut",
+      "default": "Par défaut",
       "staleTitle": "Marquer les éléments comme inactifs après",
       "staleDetail": "Aucune activité pendant cette durée. Les éléments prévus ont trois fois plus de temps.",
       "staleNever": "Jamais",
@@ -8933,6 +8940,7 @@
       "controlBriefIfAddedOnHost": "Toute personne que vous ajoutez peut agir en votre nom sur {{computer}}.",
       "yourComputer": "votre ordinateur",
       "reachDiscord": "Publier sur Discord en tant que {{name}}",
+      "reachTeams": "Publier dans Microsoft Teams en tant que {{name}}",
       "reachTelegram": "Publier sur Telegram en tant que {{name}}",
       "reachLark": "Publier sur Feishu / Lark en tant que {{name}}",
       "titleManyGroups": "Donner à {{count}} groupes l’accès à {{name}} ?",
@@ -9341,6 +9349,15 @@
       "putBack": "{{reason}} {{name}} est resté là où il était.",
       "movedSince": "{{reason}} {{name}} reste là où vous l’avez déplacé.",
       "leftMoved": "{{reason}} {{name}} est maintenant sous {{bot}} ; remettez-le en place depuis son menu."
+    },
+    "sendTask": {
+      "menu": "Envoyer à un bot…",
+      "title": "Envoyer à un bot dans un nouveau chat",
+      "note": "Que doit faire le bot ?",
+      "send": "Envoyer",
+      "moreWorkspaceActions": "Autres actions de l’espace de travail",
+      "notSent": "Échec de l’envoi à {{bot}}. Réessayez.",
+      "unavailable": "{{bot}} ne peut pas s’en charger pour le moment. Choisissez un autre bot."
     },
     "import": {
       "oldBot": "Ancien bot",

@@ -96,7 +96,7 @@ describe('the work record through the bots DB worker', () => {
       const context = {
         pairedDeviceId,
         runtime: {
-          bots: { assertEnabled: () => {}, list: () => [BOT] },
+          parts: { bots: { records: { assertEnabled: () => {}, list: () => [BOT] } } },
           botWork: record
         }
       } as unknown as RpcContext

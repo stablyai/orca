@@ -2436,6 +2436,22 @@
           "terminal": "终端"
         }
       },
+      "animationOffload": {
+        "copy": "加载图标和脉冲动画会继续播放，无需为每一帧唤醒整个窗口。这样可在智能体工作时降低 CPU 占用和耗电量。重启后生效。",
+        "killSwitched": "由于已知问题，Orca 已为所有用户暂停此功能。",
+        "paused": "因图形进程反复崩溃，已在此版本中自动暂停。关闭后重新开启即可重试。",
+        "active": "已在当前会话中生效。",
+        "restartBanner": "重启 Orca 以应用更改。",
+        "restartNow": "立即重启",
+        "title": "原生动画",
+        "description": "降低加载图标和其他加载动画的 CPU 占用和耗电量。",
+        "kw": {
+          "spinner": "转圈",
+          "animation": "动画",
+          "battery": "电池",
+          "cpu": "CPU"
+        }
+      },
       "unifiedSidebar": {
         "title": "统一侧边栏",
         "description": "对话和工作区共用一个侧边栏列表，“新建”会打开起始页而不是创建对话框。替代“对话”分组。对话历史保留在此电脑上。",
@@ -24974,10 +24990,8 @@
         "equalizeSplitsDescription": "拆分或关闭窗格时，同一行或同一列的窗格会均分空间。",
         "balance": "均衡",
         "equalizeSplitsFailed": "无法关闭“均分终端窗格”功能。",
-        "equalizeSplitsNotice": "终端窗格现在会均分空间。",
-        "equalizeSplitsNoticeBody": "当你拆分或关闭窗格时，Orca 会重新平衡整行或整列。",
-        "equalizeSplitsDiagram": "以前一个窗格占一半空间，两个窗格各占四分之一。现在每个窗格各占三分之一。",
-        "settingsLink": "设置 › 终端",
+        "equalizeSplitsNotice": "窗格现在均分空间",
+        "equalizeSplitsNoticeBody": "拆分或关闭窗格后，其余窗格会自动调整。",
         "turnOff": "关闭均分",
         "copyTrimsGutterDescription": "仅移除所有选中行共有的行首空格。",
         "copyOnSelectDescription": "自动复制终端和聊天中选中的文本。",
@@ -28705,7 +28719,6 @@
       "noWsl": "此主机上无法使用 WSL。",
       "order": "当 Claude、Codex 或 Antigravity 有两个或更多已保存的账户时，可拖动以设置优先级。仍可手动切换到已暂停的账户。",
       "pending": "请先完成或取消当前登录。",
-      "reapply": "重新应用账户",
       "refresh": "刷新 Claude 和 Codex 用量",
       "restart": "符合条件的会话将在新账户上重启，正在进行的工作将被中断。",
       "restartAgy": "忙碌的会话将停止当前工作并重启。没有已保存聊天的会话将开始新聊天。",
@@ -30100,6 +30113,11 @@
       "title": "以安全图形模式重新启动 Orca？",
       "message": "Orca 的图形进程反复崩溃",
       "detail": "安全图形模式会为此 Orca 版本停用硬件加速和 WebGL。终端和 3D 内容的渲染可能会变慢。选择“继续运行”不会更改图形设置"
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "重启",
+      "title": "关闭原生动画并重新启动 Orca？",
+      "detail": "原生动画是实验性功能，可能是导致崩溃的原因。从下次启动起，原生动画会保持关闭，直到 Orca 更新或你在“设置”中重新开启。"
     }
   },
   "profileState": {
@@ -30908,6 +30926,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} 已暂停",
     "runFailures": {
       "botProviderErrorNotSaved": "bot 的这一轮失败了，但此次运行没有保存提供商返回的错误。原始聊天中可能有更多详情",
       "providerDetail": "错误：{{detail}}",
@@ -31734,7 +31753,8 @@
       "addAnotherServer": "添加另一个服务器",
       "telegram": "在 Telegram 群组、论坛话题和私信中与 bot 聊天。",
       "lark": "在飞书或 Lark 群组和私信中与 bot 聊天。",
-      "title": "连接器"
+      "title": "连接器",
+      "teams": "在 Microsoft Teams 频道、话题和私信中与助手聊天"
     },
     "files": {
       "tab": "文件"
@@ -34456,7 +34476,8 @@
       "actsAsYou": "他们会以你的身份在 {{computer}} 上操作",
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
-      "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息"
+      "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
+      "reachTeams": "以 {{name}} 的身份在 Microsoft Teams 中发帖"
     },
     "import": {
       "nudgeOne": "在 {{app}} 中发现了一个 bot",
@@ -35815,6 +35836,7 @@
         "retry": "重试",
         "details": "详细信息",
         "waiting": "请在浏览器中完成 Microsoft 登录…",
+        "stoppedHelp": "请使用你的工作账户。如果 Microsoft 仍然阻止你，请将这条消息发给管理员。",
         "nothingNew": "Teams 暂无新进展。"
       },
       "problem": {
@@ -35823,13 +35845,65 @@
         "notTheMakerUnnamed": "你公司的其他人已开始设置 {{name}}。",
         "notTheMakerNext": "Microsoft 只允许该人员完成。请联系对方，或使用你开始时的账户登录。",
         "anotherAccount": "使用其他账户",
-        "signIn": "Microsoft 登录未完成。"
+        "signIn": "Microsoft 登录未完成。",
+        "blocked": "{{name}} 在 {{company}} 的 Teams 中已被阻止或移除。",
+        "blockedUnnamed": "{{name}} 在 Teams 中已被阻止或移除。",
+        "blockedNext": "只有你的 Teams 管理员可以重新允许。",
+        "blockedMessage": "请在 Teams 管理中心的“管理应用”中重新允许助手 {{name}}。",
+        "broken": "{{name}} 在 {{company}} 的身份已不存在，或不再信任 Orca。",
+        "brokenUnnamed": "{{name}} 在 Microsoft 的身份已不存在，或不再信任 Orca。",
+        "brokenNext": "有人在 Microsoft Entra 中更改了它。请重新设置 {{name}} 以修复。",
+        "setUpAgain": "重新设置",
+        "failed": "创建 {{name}} 时 Microsoft 没有响应。",
+        "failedNext": "没有丢失任何内容。重试即可从该处继续。如果一直失败，请断开连接并重新设置 {{name}}。"
       },
       "prepare": {
         "seen": "其他人在 Teams 中看到的就是这样。",
         "check": "请先检查名称和图片。以后更改需要再次联系 Teams 管理员。"
       },
+      "done": {
+        "title": "{{name}} 已加入 Teams",
+        "at": "{{company}}",
+        "tryIt": "在它所在的任意频道中提及 @{{name}}",
+        "example": "@{{name}} 总结这个话题",
+        "direct": "在私信中无需提及它。",
+        "open": "打开 Teams",
+        "finish": "完成"
+      },
+      "admin": {
+        "comeBack": "你可以关闭此窗口，等对方完成后再回到这里。",
+        "message": "给管理员的消息",
+        "copy": "复制消息"
+      },
+      "consent": {
+        "ask": "{{company}} 的 Microsoft 管理员需要为所有人允许一次 Orca。",
+        "askUnnamed": "你公司的 Microsoft 管理员需要为所有人允许一次 Orca。",
+        "message": "Orca 是一款 AI 助手应用。我想在我们的 Teams 中使用我的助手 {{name}}。\n请为我们公司允许一次 Orca：{{link}}\n之后 Orca 可以准备助手以供审批，但不能读取消息。"
+      },
+      "allowed": {
+        "signIn": "{{company}} 已允许 Orca。请再登录一次以创建 {{name}}。",
+        "signInUnnamed": "你的公司已允许 Orca。请再登录一次以创建 {{name}}。"
+      },
+      "making": "正在 Teams 中创建 {{name}}…",
+      "review": {
+        "waiting": "正在等待你的 Teams 管理员…",
+        "message": "请为 Microsoft Teams 发布助手 {{name}}：{{link}}\n如果我们公司会阻止新应用，请同时向成员开放。\n它只读取所加入的团队和聊天中的消息。"
+      },
+      "upload": {
+        "send": "{{company}} 不接受个人直接提交的应用。请将此文件发送给你的 Teams 管理员，由其在“管理应用”中上传。",
+        "sendUnnamed": "你的公司不接受个人直接提交的应用。请将此文件发送给你的 Teams 管理员，由其在“管理应用”中上传。",
+        "message": "请在 Teams 管理中心的“管理应用”中上传附件应用，即助手 {{name}}。\n然后发布它，以便大家添加。\n它只读取所加入的团队和聊天中的消息。"
+      },
+      "published": {
+        "add": "{{name}} 已发布。请将它添加到团队，或直接给它发消息。",
+        "cantAdd": "找不到或无法添加？你的 Teams 管理员需要向成员开放 {{name}}，而且在某些公司只有团队所有者可以添加应用。"
+      },
+      "openInTeams": "在 Teams 中打开",
       "unknown": "Orca 无法检查 Teams 中的 {{name}}。",
+      "file": {
+        "failed": "无法保存文件。请重试",
+        "save": "保存文件"
+      },
       "errors": {
         "off": "此 Orca 账户无法使用 Microsoft Teams。",
         "unanswered": "Microsoft 没有响应。请重试",
@@ -35838,6 +35912,43 @@
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
         "unknownBot": "Orca Cloud 不认识这个助手。请一分钟后重试。",
         "otherHost": "这个助手属于另一台电脑。请在那台电脑上连接。"
+      },
+      "status": {
+        "attention": "需要处理",
+        "waitingAdmin": "等待管理员",
+        "making": "正在设置"
+      },
+      "connection": {
+        "stopped": "{{name}} 目前无法在 Teams 中回答。",
+        "connected": "已连接",
+        "connectedByYou": "由你连接",
+        "waitingAdmin": "需要公司的管理员先处理，{{name}} 才能在 Teams 中回答。",
+        "openSetup": "打开设置",
+        "addCompany": "添加到另一家公司",
+        "addCompanyShort": "添加公司"
+      },
+      "whoCanAsk": {
+        "place": "{{name}} 的团队",
+        "noMatchDetail": "只能添加与你和 {{name}} 同在一个团队的人。其他人会收到一条私密消息，提示他们来找你。",
+        "outsiders": "{{company}} 中的其他人会收到一条私密消息，提示他们来找你。",
+        "outsidersUnnamed": "你公司中的其他人会收到一条私密消息，提示他们来找你。",
+        "notYet": "请先完成设置，再选择谁可以在 Teams 中向 {{name}} 提问。"
+      },
+      "howToAsk": "在它所在的频道中提及 <code>@{{name}}</code>，或给它发送私信。",
+      "disconnect": {
+        "title": "断开 {{name}} 与 {{company}} 的连接？",
+        "unfinished": "这会结束 {{name}} 在 Teams 中的设置。",
+        "note": "{{name}} 会立即停止在 Teams 中回答。在管理员将其移除之前，它仍会留在你公司的 Teams 应用列表中。",
+        "confirm": "断开连接",
+        "from": "断开与 {{company}} 的连接…",
+        "menu": "断开连接…"
+      },
+      "left": {
+        "title": "{{name}} 已断开连接",
+        "from": "来自 {{company}}",
+        "entries": "它不再回答。还剩两个条目，只有 {{company}} 的管理员才能删除。",
+        "entriesUnnamed": "它不再回答。还剩两个条目，只有你公司的管理员才能删除。",
+        "message": "助手 {{name}} 已不再用于 Microsoft Teams。\n请在 Teams 管理中心的“管理应用”中将其删除，并删除它在 Microsoft Entra 中的标识：{{link}}"
       }
     }
   },
@@ -36134,6 +36245,7 @@
     "retry": "重试",
     "request": "请求添加语言",
     "byPublisher": "由 {{publisher}} 发布",
+    "orcaOfficial": "Orca 官方",
     "deviceTag": "设备语言",
     "get": "获取",
     "didNotLoad": "未能加载",

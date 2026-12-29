@@ -17,6 +17,7 @@ import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
 import { dropWebhookRule } from '../../../webhooks/webhook-hooks'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod } from '../core'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
   const service = runtime.getWebhooks()
@@ -35,7 +36,9 @@ export const WEBHOOK_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhooksList,
-    handler: async ({ botId }, { runtime }) => ({ hooks: await webhooks(runtime).list(botId) })
+    handler: async ({ botId }, { runtime }): Promise<RpcResultByMethod['webhooks.list']> => ({
+      hooks: await webhooks(runtime).list(botId)
+    })
   }),
   defineMethod({
     name: 'webhooks.card',
@@ -43,7 +46,8 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookCard,
-    handler: async ({ hookId }, { runtime }) => webhooks(runtime).card(hookId)
+    handler: async ({ hookId }, { runtime }): Promise<RpcResultByMethod['webhooks.card']> =>
+      webhooks(runtime).card(hookId)
   }),
   defineMethod({
     name: 'webhooks.calls',
@@ -51,7 +55,9 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookCalls,
-    handler: async ({ hookId }, { runtime }) => ({ calls: await webhooks(runtime).calls(hookId) })
+    handler: async ({ hookId }, { runtime }): Promise<RpcResultByMethod['webhooks.calls']> => ({
+      calls: await webhooks(runtime).calls(hookId)
+    })
   }),
   defineMethod({
     name: 'webhooks.call',
@@ -59,7 +65,8 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: WebhookCallShow,
-    handler: async ({ hookId, callId }, { runtime }) => webhooks(runtime).callText(hookId, callId)
+    handler: async ({ hookId, callId }, { runtime }): Promise<RpcResultByMethod['webhooks.call']> =>
+      webhooks(runtime).callText(hookId, callId)
   }),
   defineMethod({
     name: 'webhooks.check',
@@ -67,7 +74,10 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookCheck,
-    handler: async ({ hookId, filters }, { runtime }) => webhooks(runtime).check(hookId, filters)
+    handler: async (
+      { hookId, filters },
+      { runtime }
+    ): Promise<RpcResultByMethod['webhooks.check']> => webhooks(runtime).check(hookId, filters)
   }),
   defineMethod({
     name: 'webhooks.sample',
