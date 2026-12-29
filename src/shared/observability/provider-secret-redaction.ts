@@ -1,6 +1,10 @@
-import { findCredentialAssignmentSpans } from './credential-assignment-redaction'
+import {
+  findCredentialAssignmentSpans,
+  isShortPasswordName
+} from './credential-assignment-redaction'
 import { findEnvironmentLines } from './environment-line-redaction'
 import { findJwtSpans, replaceJwts } from './jwt-redaction'
+import { findServerPathSpans } from './server-path-redaction'
 import {
   BEARER_TOKEN_CHARS,
   findKnownSecretSpans,
@@ -83,7 +87,12 @@ const BUILT_IN_MASK_TAGS: ReadonlySet<string> = new Set([
 
 // Redaction tags are stable identifiers used by external NDJSON tools.
 // `assignments` adds credential-assignment and .env value coverage, as redactString applies them.
-export function redactProviderAndKnownSecrets(input: string, assignments: boolean): string {
+// `serverPaths` adds the server-bound path coverage, which a remembered path root would otherwise break.
+export function redactProviderAndKnownSecrets(
+  input: string,
+  assignments: boolean,
+  serverPaths = false
+): string {
   // Once a value is remembered, every mask goes through the merge so none can rebuild it.
   if (!hasKnownSecrets()) {
     let out = input
@@ -114,6 +123,8 @@ export function redactProviderAndKnownSecrets(input: string, assignments: boolea
   }
   if (assignments) {
     spans.push(...findCredentialAssignmentSpans(input))
+    // A remembered label such as DB_PASS would otherwise hide its value from the later short-password pass.
+    spans.push(...findCredentialAssignmentSpans(input, isShortPasswordName))
     for (const line of findEnvironmentLines(input)) {
       spans.push({ start: line.valueStart, end: line.end, mask: '[redacted:env-value]' })
     }
@@ -124,6 +135,9 @@ export function redactProviderAndKnownSecrets(input: string, assignments: boolea
       end: match.index + match[0].length,
       mask: '[redacted:labeled-kv]'
     })
+  }
+  if (serverPaths) {
+    spans.push(...findServerPathSpans(input))
   }
   return replaceMergedSpans(input, spans)
 }

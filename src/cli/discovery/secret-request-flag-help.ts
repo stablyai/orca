@@ -7,3 +7,9 @@ export const SECRET_REQUEST_FLAG_HELP: Record<string, string> = {
   project: '--project <id>         The project to keep it in, when the workspace has none',
   timeout: '--timeout <seconds>    How long to wait for an answer (default 1800)'
 }
+
+export const SECRET_SET_FLAG_HELP: Record<string, string> = {
+  name: '--name <NAME>          The name `orca secret request --verify` checks answers against',
+  why: '--why <text>           What it is for, shown to your owner on the card',
+  timeout: SECRET_REQUEST_FLAG_HELP.timeout
+}

@@ -315,6 +315,11 @@ export const SECRET_REQUEST_METHODS = [
           }
         }
         signal?.addEventListener('abort', end, { once: true })
+        // A connection that closed while the dispatcher loaded this handler already aborted.
+        if (signal?.aborted) {
+          end()
+          return
+        }
         runtime.parts.events.subscriptions.register(
           `secret-requests-${connectionId ?? 'inproc'}-${++subscriptionSeq}`,
           end,

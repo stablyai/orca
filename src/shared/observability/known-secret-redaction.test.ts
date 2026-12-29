@@ -89,4 +89,15 @@ describe('known secret redaction', () => {
     rememberKnownSecret('MODE_EDGE', 'MODE=[')
     expect(redactString('MODE=MODE=[')).not.toContain('MODE=[')
   })
+
+  it('keeps short-password and server-path coverage when a known value is the label or path root', () => {
+    rememberKnownSecret('PASS_LABEL', 'DB_PASS')
+    rememberKnownSecret('ROOT', '/home/')
+    expect(redactString('connect DB_PASS=opaque-canary end')).toBe(
+      'connect [redacted:PASS_LABEL]=[redacted:labeled-kv] end'
+    )
+    expect(redactString('cwd /home/alice/private-project/file.txt', 'server')).toBe(
+      'cwd [redacted:path]'
+    )
+  })
 })

@@ -1,4 +1,4 @@
-import { hasKnownSecrets, replaceMergedSpans } from './known-secret-redaction'
+import { hasKnownSecrets, replaceMergedSpans, type RedactionSpan } from './known-secret-redaction'
 
 // Server-bound diagnostic bundles strip local filesystem paths (usernames, workspaces, repo names)
 // while local trace files retain them for self-debugging.
@@ -46,6 +46,17 @@ const SERVER_PATH_PATTERNS = [
 export function isServerPathKey(key: string): boolean {
   const normalized = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
   return SERVER_PATH_KEY_EXACT.has(normalized) || SERVER_PATH_KEY_SUFFIX.test(normalized)
+}
+
+/** Every path span in the original text, for a merge with remembered values that could hide a path's root. */
+export function findServerPathSpans(input: string): RedactionSpan[] {
+  return SERVER_PATH_PATTERNS.flatMap((pattern) =>
+    [...input.matchAll(pattern)].map((m) => ({
+      start: m.index,
+      end: m.index + m[0].length,
+      mask: '[redacted:path]'
+    }))
+  )
 }
 
 /** Redacts embedded local filesystem paths (POSIX, macOS, Windows, UNC, file://, ~/, ~\, %ENV%) idempotently. */

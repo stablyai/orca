@@ -86,6 +86,9 @@ export async function runWithSecret(
     [child.stdout, process.stdout],
     [child.stderr, process.stderr]
   ] as const
+  // Pipes paused on a slow reader; the post-exit grace counts only while none is, so it never cuts output short.
+  let paused = 0
+  let onFlowing: (() => void) | undefined
   const drains = pipes.map(([from, to]) => {
     const redactor = createSecretOutputRedactor(name, value)
     let finished = !from
@@ -105,7 +108,14 @@ export async function runWithSecret(
         // Pause on a slow reader so output waits in the child, not in Orca's memory.
         if (!finished && !to.write(redactor.write(chunk))) {
           from.pause()
-          to.once('drain', () => from.resume())
+          paused += 1
+          to.once('drain', () => {
+            paused -= 1
+            from.resume()
+            if (paused === 0) {
+              onFlowing?.()
+            }
+          })
         }
       })
       from.on('close', () => {
@@ -133,10 +143,21 @@ export async function runWithSecret(
     await Promise.race([
       Promise.all(drains.map(({ closed }) => closed)),
       new Promise<void>((resolve) => {
-        graceTimer = setTimeout(resolve, OUTPUT_DRAIN_GRACE_MS)
+        const arm = (): void => {
+          onFlowing = undefined
+          graceTimer = setTimeout(() => {
+            if (paused === 0) {
+              resolve()
+            } else {
+              onFlowing = arm
+            }
+          }, OUTPUT_DRAIN_GRACE_MS)
+        }
+        arm()
       })
     ])
     clearTimeout(graceTimer)
+    onFlowing = undefined
     drains.forEach(({ finish }) => finish())
     return code
   } finally {
