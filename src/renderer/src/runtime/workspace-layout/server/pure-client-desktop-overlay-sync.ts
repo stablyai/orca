@@ -85,7 +85,6 @@ export function createPureClientDesktopOverlaySync(
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
   const sentAnnotations = new Map<string, TrackedAnnotations>()
-  const failedAnnotationRemovals = new Set<string>()
   const sentSelection = new Map<string, PureClientTabSelection>()
 
   const clearTimer = (): void => {
@@ -127,9 +126,9 @@ export function createPureClientDesktopOverlaySync(
       | 'browserAnnotationsSet'
       | 'browserAnnotationsRemove'
     > = {}
+    const removedAnnotationWorktrees = new Map<string, string>()
     if (
       !initializedSent ||
-      failedAnnotationRemovals.size > 0 ||
       state.browserPagesByWorkspace !== flushedPages ||
       state.remoteBrowserPageHandlesByPageId !== flushedHandles ||
       state.browserAnnotationsByPageId !== flushedAnnotations ||
@@ -147,7 +146,7 @@ export function createPureClientDesktopOverlaySync(
         sentAnnotations,
         {
           isInitialSync: !initializedSent,
-          pendingAnnotationRemovals: failedAnnotationRemovals
+          removedAnnotationWorktrees
         }
       )
     }
@@ -192,13 +191,19 @@ export function createPureClientDesktopOverlaySync(
         for (const tabKey of Object.keys(patch.draftsSet ?? {})) {
           sentDrafts.delete(tabKey)
         }
-        for (const pageId of Object.keys(patch.browserAnnotationsSet ?? {})) {
-          sentAnnotations.delete(pageId)
-          // Keep a removal obligation in case the page is cleared before the failed update retries.
-          failedAnnotationRemovals.add(pageId)
+        for (const [pageId, entry] of Object.entries(patch.browserAnnotationsSet ?? {})) {
+          if (sentAnnotations.get(pageId)?.ref === entry.annotations) {
+            // Keep worktreeId so workspace departure still marks workspacesGone before retry.
+            sentAnnotations.set(pageId, { ref: null, worktreeId: entry.worktreeId })
+          }
         }
         for (const pageId of patch.browserAnnotationsRemove ?? []) {
-          failedAnnotationRemovals.add(pageId)
+          if (!sentAnnotations.has(pageId)) {
+            const worktreeId = removedAnnotationWorktrees.get(pageId)
+            if (worktreeId) {
+              sentAnnotations.set(pageId, { ref: null, worktreeId })
+            }
+          }
         }
         flushedOpenFiles = null
         if (patch.browserAnnotationsSet || patch.browserAnnotationsRemove) {
@@ -239,7 +244,6 @@ export function createPureClientDesktopOverlaySync(
   const flush = async (state: AppState): Promise<boolean> => {
     if (
       pendingState !== null ||
-      failedAnnotationRemovals.size > 0 ||
       state.browserPagesByWorkspace !== flushedPages ||
       state.remoteBrowserPageHandlesByPageId !== flushedHandles ||
       state.browserAnnotationsByPageId !== flushedAnnotations ||

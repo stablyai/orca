@@ -421,6 +421,38 @@ describe('createPureClientDesktopOverlaySync', () => {
     await Promise.resolve()
     overlaySync.flush(cleanState)
     expect(patches.at(-1)?.browserAnnotationsRemove).toEqual(['remote-page-2'])
+
+    // Save v1, fail an update to v2, then workspace leaves renderer state: workspacesGone must preserve v1 in main.
+    const withWorkspaceDrawn: AppState = {
+      ...withNote,
+      groupsByWorktree: {
+        [WORKTREE_ID]: [
+          {
+            id: 'g-1',
+            worktreeId: WORKTREE_ID,
+            activeTabId: 'remote-btab-2',
+            tabOrder: ['remote-btab-2']
+          }
+        ]
+      }
+    }
+    overlaySync.sync(withWorkspaceDrawn, true)
+    await Promise.resolve()
+    rejectNext = true
+    overlaySync.sync(
+      { ...withWorkspaceDrawn, browserAnnotationsByPageId: { 'remote-page-2': [noteV2] } },
+      true
+    )
+    await Promise.resolve()
+    overlaySync.flush({
+      ...cleanState,
+      browserPagesByWorkspace: {},
+      groupsByWorktree: {}
+    })
+    expect(patches.at(-1)).toMatchObject({
+      browserAnnotationsRemove: ['remote-page-2'],
+      workspacesGone: [WORKTREE_ID]
+    })
     overlaySync.dispose()
   })
 })

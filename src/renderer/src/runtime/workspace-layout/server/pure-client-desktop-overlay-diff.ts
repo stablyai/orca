@@ -36,7 +36,8 @@ export type TrackedPages = {
   readonly annotationsRef: AppState['browserAnnotationsByPageId']
 }
 export type TrackedAnnotations = {
-  readonly ref: readonly BrowserPageAnnotation[]
+  /** Null marks a failed patch so the next flush resends or removes while retaining worktreeId. */
+  readonly ref: readonly BrowserPageAnnotation[] | null
   readonly worktreeId: string
 }
 
@@ -75,7 +76,9 @@ export function goneWorkspaces(
   const sent = new Set([
     ...[...sentDrafts.values()].flatMap(({ entry, inTab }) => (inTab ? [entry.worktreeId] : [])),
     ...[...sentPages.values()].flatMap(({ pagesRef }) => pagesRef[0]?.worktreeId ?? []),
-    ...[...(sentAnnotations?.values() ?? [])].map(({ worktreeId }) => worktreeId)
+    ...[...(sentAnnotations?.values() ?? [])].flatMap(({ worktreeId }) =>
+      worktreeId ? [worktreeId] : []
+    )
   ])
   const hostId = toRuntimeExecutionHostId(environmentId)
   return [...sent].filter(
@@ -180,7 +183,7 @@ function collectNonDesktopAnnotations(options: {
   readonly sentAnnotations: Map<string, TrackedAnnotations>
   readonly activeAnnotationPageIds: Set<string>
   readonly browserAnnotationsSet: Record<string, PureClientBrowserAnnotations>
-  readonly cleanInitialPageIds: Set<string>
+  readonly cleanInitialPageWorktrees: Map<string, string>
   readonly isInitialSync: boolean
 }): void {
   const {
@@ -190,14 +193,14 @@ function collectNonDesktopAnnotations(options: {
     sentAnnotations,
     activeAnnotationPageIds,
     browserAnnotationsSet,
-    cleanInitialPageIds,
+    cleanInitialPageWorktrees,
     isInitialSync
   } = options
   for (const page of pages) {
     const notes = state.browserAnnotationsByPageId[page.id]
     if (!notes || notes.length === 0) {
       if (isInitialSync) {
-        cleanInitialPageIds.add(page.id)
+        cleanInitialPageWorktrees.set(page.id, worktreeId)
       }
       continue
     }
@@ -219,7 +222,7 @@ export function diffBrowserOverlayEntries(
   sentAnnotations = new Map<string, TrackedAnnotations>(),
   options?: {
     readonly isInitialSync?: boolean
-    readonly pendingAnnotationRemovals?: Set<string>
+    readonly removedAnnotationWorktrees?: Map<string, string>
   }
 ): Pick<
   PureClientDesktopOverlayPatch,
@@ -237,7 +240,7 @@ export function diffBrowserOverlayEntries(
   const browserAnnotationsSet: Record<string, PureClientBrowserAnnotations> = {}
   const activePageWorktreeById = new Map<string, string>()
   const activeAnnotationPageIds = new Set<string>()
-  const cleanInitialPageIds = new Set<string>()
+  const cleanInitialPageWorktrees = new Map<string, string>()
   const isInitialSync = options?.isInitialSync === true
   const rawChanged: Record<string, BrowserPage[]> = {}
   for (const [wsId, pages] of Object.entries(state.browserPagesByWorkspace)) {
@@ -259,7 +262,7 @@ export function diffBrowserOverlayEntries(
         sentAnnotations,
         activeAnnotationPageIds,
         browserAnnotationsSet,
-        cleanInitialPageIds,
+        cleanInitialPageWorktrees,
         isInitialSync
       })
       continue
@@ -328,8 +331,8 @@ export function diffBrowserOverlayEntries(
   const browserAnnotationsRemove = collectRemovedAnnotationPageIds(
     sentAnnotations,
     activeAnnotationPageIds,
-    cleanInitialPageIds,
-    options?.pendingAnnotationRemovals
+    cleanInitialPageWorktrees,
+    options?.removedAnnotationWorktrees
   )
   return {
     ...(Object.keys(browserPagesSet).length > 0 ? { browserPagesSet } : {}),
@@ -344,27 +347,23 @@ export function diffBrowserOverlayEntries(
 function collectRemovedAnnotationPageIds(
   sentAnnotations: Map<string, TrackedAnnotations>,
   activeAnnotationPageIds: ReadonlySet<string>,
-  cleanInitialPageIds: ReadonlySet<string>,
-  pendingAnnotationRemovals?: Set<string>
+  cleanInitialPageWorktrees: ReadonlyMap<string, string>,
+  removedAnnotationWorktrees?: Map<string, string>
 ): string[] {
   const removed = new Set<string>()
-  for (const pageId of sentAnnotations.keys()) {
+  for (const [pageId, tracked] of sentAnnotations) {
     if (!activeAnnotationPageIds.has(pageId)) {
       sentAnnotations.delete(pageId)
       removed.add(pageId)
+      removedAnnotationWorktrees?.set(pageId, tracked.worktreeId)
     }
   }
-  for (const pageId of cleanInitialPageIds) {
+  for (const [pageId, worktreeId] of cleanInitialPageWorktrees) {
     if (!activeAnnotationPageIds.has(pageId)) {
       removed.add(pageId)
-    }
-  }
-  if (pendingAnnotationRemovals) {
-    for (const pageId of pendingAnnotationRemovals) {
-      if (!activeAnnotationPageIds.has(pageId)) {
-        removed.add(pageId)
+      if (!removedAnnotationWorktrees?.has(pageId)) {
+        removedAnnotationWorktrees?.set(pageId, worktreeId)
       }
-      pendingAnnotationRemovals.delete(pageId)
     }
   }
   return [...removed]
