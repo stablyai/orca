@@ -58,5 +58,8 @@ export async function readSparseBrowseDirectories(
     targetId: owner.kind === 'ssh' ? owner.targetId : connectionId,
     runtimeEnvironmentId: owner.kind === 'runtime' ? owner.environmentId : undefined
   })
-  return listBrowsableDirectories(listing.entries)
+  // Git cone mode cannot select a linked folder; SSH listings do not mark links.
+  return listBrowsableDirectories(
+    listing.entries.filter((entry) => !('isSymlink' in entry && entry.isSymlink))
+  )
 }
