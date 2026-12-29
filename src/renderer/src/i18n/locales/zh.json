@@ -3512,6 +3512,7 @@
         "provisioningVm": "正在预配虚拟机…",
         "settingUpWorkspace": "正在设置工作区…",
         "preparingWorkspace": "正在准备工作区…",
+        "creatingNewWorkspace": "正在创建新工作区",
         "creatingWorktree": "正在创建工作树…",
         "fetchingBaseBranch": "正在获取基础分支…",
         "checkingVmEnvironment": "正在检查虚拟机环境…",
@@ -3839,7 +3840,8 @@
           "branch": "原为 {{branch}}",
           "mr": "原为 MR !{{number}}",
           "pr": "原为 PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "设置脚本或其运行设置已在其他地方更改，请检查后重新创建"
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "无法上传拖放的文件",
@@ -24449,7 +24451,10 @@
         "updateHostToSwitchAgents": "切换智能体需要 {{host}} 更新到更高版本",
         "hostOff": "{{host}} 暂不支持切换智能体",
         "serverOff": "此服务器暂不支持切换智能体",
-        "hostUnreachable": "无法连接 {{host}}，暂时无法切换智能体"
+        "hostUnreachable": "无法连接 {{host}}，暂时无法切换智能体",
+        "clearUnconfirmed": "Orca 无法确认是否已取消待处理的智能体切换，请查看聊天",
+        "clearFailed": "未能取消待处理的智能体切换",
+        "saveFailed": "无法保存智能体切换，请重试"
       },
       "sharedHeld": {
         "waiting": "正在等待 {{owner}} 的电脑",
