@@ -1,0 +1,13 @@
+{
+  "note": "trial, not counted",
+  "builds": {
+    "ubuntu-24.04": "52502868175"
+  },
+  "jobs": [
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "4000",
+      "kinds": "t-mup t-fup t-frev t-ffix tu-mup tu-fup"
+    }
+  ]
+}

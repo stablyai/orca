@@ -95,12 +95,12 @@ sessions follow on Linux.
 Apps built here from main (cecfebbeed0, "main") and from that commit plus the fix (884d641db0b, "fix"); 1.4.326 is "old".
 Sessions are the traced ones above, order rotated. These don't count for the release verdict, and the release runs don't count here.
 
-| kind | first -> second | app that opens the terminals | runs on |
-| --- | --- | --- | --- |
-| mup | old -> main | main | Linux, Windows, arm64 Mac |
-| fup | old -> fix (old service, new app) | fix | Linux, Windows, arm64 Mac |
-| frev | fix -> old (new service, old app) | old | Linux, Windows |
-| ffix | fix -> fix | fix | Linux |
+| kind | first -> second                   | app that opens the terminals | runs on                   |
+| ---- | --------------------------------- | ---------------------------- | ------------------------- |
+| mup  | old -> main                       | main                         | Linux, Windows, arm64 Mac |
+| fup  | old -> fix (old service, new app) | fix                          | Linux, Windows, arm64 Mac |
+| frev | fix -> old (new service, old app) | old                          | Linux, Windows            |
+| ffix | fix -> fix                        | fix                          | Linux                     |
 
 With "u" (tu-mup, tu-fup) the fast terminal is scrolled up before the app closes, and again as soon as it is drawn.
 
@@ -110,3 +110,9 @@ With "u" (tu-mup, tu-fup) the fast terminal is scrolled up before the app closes
   has earlyOutput). Fewer proves nothing, and more are run.
 - frev is opened by the old app, which doesn't have the fix: it may repeat as today, but must not lack a line.
 - Windows and the Mac: the same PASS for the fix. If main shows no repeat there either, that is said: it then only shows no harm.
+
+Round 4000 of the fix's sessions is a trial of the built apps and the new session kinds. It is not counted, whatever it shows.
+
+Linux, all 168 of each (52479345596 and 52497666534): prev 26, upgrade 44, reverse 44, before 47, beforerev 49 with a repeat; no line missing;
+median 50 lines in all. upgrade - prev and reverse - prev are both +10.7 points (90% interval +3.4 to +17.9): BLOCKING by the rule.
+upgrade - before -1.8 (-9.7 to +6.2) and reverse - beforerev -3.0 (-10.9 to +5.0): no effect of #90505 shown. No more sessions on Linux.
