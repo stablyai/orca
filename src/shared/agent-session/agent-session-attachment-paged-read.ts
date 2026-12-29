@@ -98,17 +98,29 @@ export async function* attachmentBase64Ranges(
   }
 }
 
-/** The whole file as base64; null when over `maxBytes`. */
-export async function readAttachmentBase64InRanges(
+/** The whole file as base64 with its pinned snapshot; null when over `maxBytes`. */
+export async function readAttachmentBase64SnapshotInRanges(
   read: (request: AttachmentTextRequest) => Promise<unknown>,
   path: string,
   maxBytes: number,
   options?: AttachmentRangeReadOptions
-): Promise<string | null> {
+): Promise<{ base64: string; snapshot: string } | null> {
+  let snapshot = ''
   const parts: string[] = []
   try {
-    for await (const { base64 } of attachmentBase64Ranges(read, path, maxBytes, options)) {
-      parts.push(base64)
+    for await (const range of attachmentBase64Ranges(
+      async (request) => {
+        const result = await read(request)
+        if (!snapshot && request.offset === 0 && request.length === 1) {
+          snapshot = attachmentTextChunkSchema.parse(result).snapshot
+        }
+        return result
+      },
+      path,
+      maxBytes,
+      options
+    )) {
+      parts.push(range.base64)
     }
   } catch (error) {
     if (error instanceof AttachmentOverSizeLimitError) {
@@ -116,5 +128,16 @@ export async function readAttachmentBase64InRanges(
     }
     throw error
   }
-  return parts.join('')
+  return { base64: parts.join(''), snapshot }
+}
+
+/** The whole file as base64; null when over `maxBytes`. */
+export async function readAttachmentBase64InRanges(
+  read: (request: AttachmentTextRequest) => Promise<unknown>,
+  path: string,
+  maxBytes: number,
+  options?: AttachmentRangeReadOptions
+): Promise<string | null> {
+  const result = await readAttachmentBase64SnapshotInRanges(read, path, maxBytes, options)
+  return result === null ? null : result.base64
 }
