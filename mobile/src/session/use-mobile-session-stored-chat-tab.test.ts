@@ -24,21 +24,59 @@ import { useMobileSessionTabSwitching } from './tabs/use-mobile-session-tab-swit
 import { useNotificationPaneNavigation } from './tabs/use-notification-pane-navigation'
 import { useMobileSessionStoredChatTab } from './use-mobile-session-stored-chat-tab'
 
-const mockState = vi.hoisted(
-  (): {
-    urlParams: Record<string, string | string[] | undefined>
-    shellParams: Record<string, string> | undefined
-    ownsShellRequest: boolean
-    clearedRouteParams: { param: string; value: string }[]
-    setParamsCalls: Record<string, unknown>[]
-  } => ({
+type MockRoute = { pathname: string; params: Record<string, string> } | null
+type RouteListener = (route: MockRoute) => void
+
+type MockState = {
+  urlParams: Record<string, string | string[] | undefined>
+  shellParams: Record<string, string> | undefined
+  ownsShellRequest: boolean
+  clearedRouteParams: { param: string; value: string }[]
+  setParamsCalls: Record<string, unknown>[]
+  routeListeners: Set<RouteListener>
+  client: {
+    getShellSession: () => { route: { params: Record<string, string> } } | null
+    onRouteUpdate: (listener: RouteListener) => () => void
+    clearRouteParam: (param: string, value: string) => void
+  }
+}
+
+const mockState = vi.hoisted((): MockState => {
+  const state: MockState = {
     urlParams: {},
     shellParams: undefined,
     ownsShellRequest: true,
     clearedRouteParams: [],
-    setParamsCalls: []
-  })
-)
+    setParamsCalls: [],
+    routeListeners: new Set<RouteListener>(),
+    client: {
+      getShellSession: () => null,
+      onRouteUpdate: () => () => {},
+      clearRouteParam: () => {}
+    }
+  }
+  state.client = {
+    getShellSession: () => (state.shellParams ? { route: { params: state.shellParams } } : null),
+    onRouteUpdate: (listener) => {
+      state.routeListeners.add(listener)
+      return () => {
+        state.routeListeners.delete(listener)
+      }
+    },
+    clearRouteParam: (param, value) => {
+      state.clearedRouteParams.push({ param, value })
+    }
+  }
+  return state
+})
+
+function emitRouteUpdate(params: Record<string, string> | null): void {
+  mockState.shellParams = params ?? undefined
+  const route: MockRoute = params ? { pathname: '/session', params } : null
+  for (const listener of mockState.routeListeners) {
+    listener(route)
+  }
+}
 
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => mockState.urlParams,
@@ -50,14 +88,7 @@ vi.mock('expo-router', () => ({
 }))
 
 vi.mock('../transport/connection/client-context.web', () => ({
-  usePageBridgeClient: () => ({
-    getShellSession: () =>
-      mockState.shellParams ? { route: { params: mockState.shellParams } } : null,
-    onRouteUpdate: () => () => {},
-    clearRouteParam: (param: string, value: string) => {
-      mockState.clearedRouteParams.push({ param, value })
-    }
-  })
+  usePageBridgeClient: () => mockState.client
 }))
 
 vi.mock('./session-shell-request', () => ({
@@ -69,14 +100,40 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
   return { default: createInMemoryAsyncStorage() }
 })
 
+const pendingReadReleases = new Set<() => void>()
+
 function createMemoryStore() {
   const rows = new Map<string, string>()
+  const gates = new Map<string, Promise<void>>()
+  const deferKey = (key: string): { release: () => void } => {
+    let resolveGate!: () => void
+    const promise = new Promise<void>((resolve) => {
+      resolveGate = resolve
+    })
+    gates.set(key, promise)
+    const release = () => {
+      if (gates.get(key) === promise) {
+        gates.delete(key)
+      }
+      pendingReadReleases.delete(release)
+      resolveGate()
+    }
+    pendingReadReleases.add(release)
+    return { release }
+  }
   const store: PageDeviceStore = {
     available: () => true,
-    read: async (_table, keys) => ({
-      status: 'ok',
-      values: keys.map((key) => rows.get(key) ?? null)
-    }),
+    read: async (_table, keys) => {
+      await Promise.all(
+        keys
+          .map((key) => gates.get(key))
+          .filter((gate): gate is Promise<void> => gate !== undefined)
+      )
+      return {
+        status: 'ok',
+        values: keys.map((key) => rows.get(key) ?? null)
+      }
+    },
     write: async (_table, ops) => {
       for (const op of ops) {
         if (op.value === null) {
@@ -88,7 +145,7 @@ function createMemoryStore() {
       return { written: true }
     }
   }
-  return { rows, store }
+  return { rows, store, deferKey }
 }
 
 async function seedTranscript(
@@ -97,7 +154,7 @@ async function seedTranscript(
   worktreeId: string,
   tab: MobileSessionTab,
   transcript: StoredChatTranscript
-): Promise<void> {
+): Promise<string> {
   const identity = storedTabChatTranscriptIdentity(hostId, worktreeId, tab, true)
   if (!identity) {
     throw new Error(`Expected transcript identity for tab ${tab.id}`)
@@ -106,7 +163,9 @@ async function seedTranscript(
   if (!encoded) {
     throw new Error(`Failed to encode transcript for tab ${tab.id}`)
   }
-  rows.set(chatTranscriptStoreKey(identity), encoded)
+  const key = chatTranscriptStoreKey(identity)
+  rows.set(key, encoded)
+  return key
 }
 
 function structuredTranscript(savedAt = 1_000): StoredChatTranscript {
@@ -142,6 +201,7 @@ async function flushAsync(): Promise<void> {
 
 type HarnessHandle = {
   activeSessionTabId: string | null
+  observedActiveTabIds: (string | null)[]
   selectedSessionTabIdRef: { current: string | null }
   activeSessionTabIdRef: { current: string | null }
   appliedSnapshotMarkerRef: { current: { epoch: string | null; version: number } }
@@ -160,9 +220,13 @@ beforeEach(() => {
   mockState.ownsShellRequest = true
   mockState.clearedRouteParams = []
   mockState.setParamsCalls = []
+  mockState.routeListeners.clear()
 })
 
 afterEach(() => {
+  for (const release of pendingReadReleases) {
+    release()
+  }
   act(() => renderer?.unmount())
   renderer = undefined
   publishPageDeviceStore(null)
@@ -179,6 +243,7 @@ function mountSessionHarness(args: {
 }): () => HarnessHandle {
   const client = createFakeRpcClient()
   const chatTabIds = args.chatTabIds ?? new Set<string>()
+  const observedActiveTabIds: (string | null)[] = []
   let handle!: HarnessHandle
 
   const Harness = (): null => {
@@ -207,6 +272,7 @@ function mountSessionHarness(args: {
       next: string | null | ((prev: string | null) => string | null)
     ) => {
       const resolved = typeof next === 'function' ? next(activeSessionTabIdRef.current) : next
+      observedActiveTabIds.push(resolved)
       activeSessionTabIdRef.current = resolved
       setActiveSessionTabId(resolved)
     }
@@ -288,6 +354,7 @@ function mountSessionHarness(args: {
 
     handle = {
       activeSessionTabId,
+      observedActiveTabIds,
       selectedSessionTabIdRef,
       activeSessionTabIdRef,
       appliedSnapshotMarkerRef,
@@ -532,5 +599,206 @@ describe('useMobileSessionStoredChatTab notification pane restore', () => {
     })
     await act(flushAsync)
     expect(otherWorktreeGet().activeSessionTabId).toBeNull()
+  })
+
+  it('ignores pending B and clears restored B when superseded by an uncached request C before terminalsLoaded', async () => {
+    const { rows, store, deferKey } = createMemoryStore()
+    publishPageDeviceStore(store)
+    const tabA: MobileSessionTab = {
+      type: 'agent-session',
+      id: 'tab-a-5',
+      sessionId: 'session-a-5',
+      agent: 'claude',
+      title: 'A',
+      isActive: true
+    }
+    const tabB: MobileSessionTab = {
+      type: 'agent-session',
+      id: 'tab-b-5',
+      sessionId: 'session-b-5',
+      agent: 'claude',
+      title: 'B',
+      isActive: false
+    }
+    const tabC: MobileSessionTab = {
+      type: 'agent-session',
+      id: 'tab-c-5',
+      sessionId: 'session-missing-5',
+      agent: 'claude',
+      title: 'C',
+      isActive: false
+    }
+    const keyB = await seedTranscript(rows, 'h-case5', 'w-case5', tabB, structuredTranscript())
+    const gateB = deferKey(keyB)
+    mockState.shellParams = { paneKey: chatPaneKey('session-b-5'), paneIntent: 'intent-b-5' }
+
+    const get = mountSessionHarness({
+      hostId: 'h-case5',
+      worktreeId: 'w-case5',
+      initialTabs: [tabA, tabB]
+    })
+    await act(async () => {
+      emitRouteUpdate({ paneKey: chatPaneKey('session-missing-5'), paneIntent: 'intent-c-5' })
+      gateB.release()
+      await flushAsync()
+    })
+
+    expect(get().activeSessionTabId).toBeNull()
+    expect(get().selectedSessionTabIdRef.current).toBeNull()
+    expect(get().observedActiveTabIds).not.toContain('tab-b-5')
+
+    act(() => {
+      get().applyFirstLiveSnapshot([tabA, tabB, tabC])
+      get().setConnState('connected')
+    })
+    await act(flushAsync)
+
+    const activateCalls = get().rpcRequests.filter((req) => req.method === 'session.tabs.activate')
+    expect(activateCalls).toHaveLength(1)
+    expect(activateCalls[0]?.args[1]).toMatchObject({ tabId: 'tab-c-5' })
+
+    act(() => renderer?.unmount())
+    renderer = undefined
+
+    const tabAB: MobileSessionTab = {
+      type: 'agent-session',
+      id: 'tab-a-5b',
+      sessionId: 'session-a-5b',
+      agent: 'claude',
+      title: 'A',
+      isActive: true
+    }
+    const tabBB: MobileSessionTab = {
+      type: 'agent-session',
+      id: 'tab-b-5b',
+      sessionId: 'session-b-5b',
+      agent: 'claude',
+      title: 'B',
+      isActive: false
+    }
+    await seedTranscript(rows, 'h-case5b', 'w-case5b', tabBB, structuredTranscript())
+    mockState.shellParams = { paneKey: chatPaneKey('session-b-5b'), paneIntent: 'intent-b-5b' }
+
+    const getRestored = mountSessionHarness({
+      hostId: 'h-case5b',
+      worktreeId: 'w-case5b',
+      initialTabs: [tabAB, tabBB]
+    })
+    await act(flushAsync)
+    expect(getRestored().activeSessionTabId).toBe('tab-b-5b')
+    expect(getRestored().selectedSessionTabIdRef.current).toBe('tab-b-5b')
+
+    await act(async () => {
+      emitRouteUpdate({ paneKey: chatPaneKey('session-missing-5b'), paneIntent: 'intent-c-5b' })
+      await flushAsync()
+    })
+
+    expect(getRestored().activeSessionTabId).toBeNull()
+    expect(getRestored().selectedSessionTabIdRef.current).toBeNull()
+  })
+
+  it('switches to cached C and ignores late B completion when C supersedes pending B', async () => {
+    const { rows, store, deferKey } = createMemoryStore()
+    publishPageDeviceStore(store)
+    const tabA: MobileSessionTab = {
+      type: 'agent-session',
+      id: 'tab-a-6',
+      sessionId: 'session-a-6',
+      agent: 'claude',
+      title: 'A',
+      isActive: true
+    }
+    const tabB: MobileSessionTab = {
+      type: 'agent-session',
+      id: 'tab-b-6',
+      sessionId: 'session-b-6',
+      agent: 'claude',
+      title: 'B',
+      isActive: false
+    }
+    const tabC: MobileSessionTab = {
+      type: 'agent-session',
+      id: 'tab-c-6',
+      sessionId: 'session-c-6',
+      agent: 'claude',
+      title: 'C',
+      isActive: false
+    }
+    const keyB = await seedTranscript(rows, 'h-case6', 'w-case6', tabB, structuredTranscript())
+    await seedTranscript(rows, 'h-case6', 'w-case6', tabC, structuredTranscript())
+    const gateB = deferKey(keyB)
+    mockState.shellParams = { paneKey: chatPaneKey('session-b-6'), paneIntent: 'intent-b-6' }
+
+    const get = mountSessionHarness({
+      hostId: 'h-case6',
+      worktreeId: 'w-case6',
+      initialTabs: [tabA, tabB, tabC]
+    })
+    await act(async () => {
+      emitRouteUpdate({ paneKey: chatPaneKey('session-c-6'), paneIntent: 'intent-c-6' })
+      await flushAsync()
+    })
+    expect(get().activeSessionTabId).toBe('tab-c-6')
+    expect(get().selectedSessionTabIdRef.current).toBe('tab-c-6')
+
+    await act(async () => {
+      gateB.release()
+      await flushAsync()
+    })
+
+    expect(get().activeSessionTabId).toBe('tab-c-6')
+    expect(get().selectedSessionTabIdRef.current).toBe('tab-c-6')
+    expect(get().observedActiveTabIds).not.toContain('tab-b-6')
+
+    let resolvedId: string | null = null
+    act(() => {
+      resolvedId = get().applyFirstLiveSnapshot([tabA, tabB, tabC])
+      get().setConnState('connected')
+    })
+    await act(flushAsync)
+
+    expect(resolvedId).toBe('tab-c-6')
+    expect(get().activeSessionTabId).toBe('tab-c-6')
+    const activateCalls = get().rpcRequests.filter((req) => req.method === 'session.tabs.activate')
+    expect(activateCalls).toHaveLength(1)
+    expect(activateCalls[0]?.args[1]).toMatchObject({ tabId: 'tab-c-6' })
+  })
+
+  it('does not cancel pending B on a route-clear echo carrying the same paneIntent', async () => {
+    const { rows, store, deferKey } = createMemoryStore()
+    publishPageDeviceStore(store)
+    const tabA: MobileSessionTab = {
+      type: 'agent-session',
+      id: 'tab-a-7',
+      sessionId: 'session-a-7',
+      agent: 'claude',
+      title: 'A',
+      isActive: true
+    }
+    const tabB: MobileSessionTab = {
+      type: 'agent-session',
+      id: 'tab-b-7',
+      sessionId: 'session-b-7',
+      agent: 'claude',
+      title: 'B',
+      isActive: false
+    }
+    const keyB = await seedTranscript(rows, 'h-case7', 'w-case7', tabB, structuredTranscript())
+    const gateB = deferKey(keyB)
+    mockState.shellParams = { paneKey: chatPaneKey('session-b-7'), paneIntent: 'intent-b-7' }
+
+    const get = mountSessionHarness({
+      hostId: 'h-case7',
+      worktreeId: 'w-case7',
+      initialTabs: [tabA, tabB]
+    })
+    await act(async () => {
+      emitRouteUpdate({ paneKey: '', paneIntent: 'intent-b-7' })
+      gateB.release()
+      await flushAsync()
+    })
+
+    expect(get().activeSessionTabId).toBe('tab-b-7')
+    expect(get().selectedSessionTabIdRef.current).toBe('tab-b-7')
   })
 })
