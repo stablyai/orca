@@ -70,6 +70,16 @@ function gestureLeavesEnd(gesture: ReaderGesture, transcript: HTMLElement): bool
   })
 }
 
+function disclosureOverflows(details: HTMLDetailsElement, viewport: HTMLElement): boolean {
+  if (viewport.scrollHeight > viewport.clientHeight) {
+    return true
+  }
+  // The opening transition still clips the box. A range includes the content underneath the clip.
+  const content = details.ownerDocument.createRange()
+  content.selectNodeContents(details)
+  return content.getBoundingClientRect().bottom > viewport.getBoundingClientRect().bottom
+}
+
 type ReaderScrollCallbacks = {
   /** No gesture when a find step scrolls for the reader. */
   onReaderScroll: (gesture?: ReaderGesture) => void
@@ -109,16 +119,28 @@ export function nativeChatReaderScrollInputHandlers({
   return {
     tabIndex: 0,
     role: 'region',
-    // Release follow before the browser opens the disclosure, including keyboard activation.
     onClick: (event) => {
-      const target = event.target
+      const { target, currentTarget } = event
       if (
-        !event.defaultPrevented &&
-        target instanceof Element &&
-        target.closest('.native-chat-markdown details:not([open]) > summary') &&
-        !target.closest('a, button, input, select, textarea')
+        event.defaultPrevented ||
+        !(target instanceof Element) ||
+        target.closest('a, button, input, select, textarea')
       ) {
-        onLeaveEnd()
+        return
+      }
+      const details = target.closest(
+        '.native-chat-markdown details:not([open]) > summary'
+      )?.parentElement
+      if (details instanceof HTMLDetailsElement) {
+        requestAnimationFrame(() => {
+          if (
+            details.open &&
+            currentTarget.contains(details) &&
+            disclosureOverflows(details, currentTarget)
+          ) {
+            onLeaveEnd()
+          }
+        })
       }
     },
     onWheel: (event) => {
