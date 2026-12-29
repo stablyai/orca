@@ -627,7 +627,7 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   ).toHaveLength(1)
 })
 
-it('agent.read shows redacted Codex commands and edits without disclosing late output', async () => {
+it('agent.read redacts Codex commands and edits and withholds late output', async () => {
   const { dispatch } = await start('codex')
   const transcriptPath = join(directory!, 'terminal.jsonl')
   const id = '602a6024-3581-4955-b687-a1f2f6526677'
@@ -637,7 +637,11 @@ it('agent.read shows redacted Codex commands and edits without disclosing late o
     key: { agent: 'codex', executionHost: '', wslDistro: '', locator: '', providerSessionId: id },
     providerSession: { key: 'session_id', id, transcriptPath }
   })
-  const call = { type: 'custom_tool_call', name: 'exec', input: 'text(await tools.exec_command(a))' }
+  const call = {
+    type: 'custom_tool_call',
+    name: 'exec',
+    input: 'text(await tools.exec_command(a))'
+  }
   const reply = (call_id: string, result: object) => ({
     type: 'custom_tool_call_output',
     call_id,
@@ -684,7 +688,9 @@ it('agent.read shows redacted Codex commands and edits without disclosing late o
     completed({
       type: 'FileChange',
       id: 'exec-edit',
-      changes: { 'fixtures/sample-token=samplePATH123': { type: 'add', content: 'private patch\n' } }
+      changes: {
+        'fixtures/sample-token=samplePATH123': { type: 'add', content: 'private patch\n' }
+      }
     }),
     { ...call, call_id: 'build' },
     reply('build', { chunk_id: 'def', wall_time_seconds: 0.1, session_id: 42, output: '' }),
@@ -696,7 +702,7 @@ it('agent.read shows redacted Codex commands and edits without disclosing late o
       aggregated_output: 'private late output'
     })
   ]
-  writeFileSync(transcriptPath, lines.map((line) => JSON.stringify(line)).join('\n') + '\n')
+  writeFileSync(transcriptPath, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
   const read = async (limit: number) => {
     const page = resultOf<AgentReadResult>(await dispatch('agent.read', { id, limit }))
     expect(JSON.stringify(page)).not.toMatch(/sample(?:OUT|CMD|PATH)123|dcap_|private/)

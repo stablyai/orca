@@ -204,7 +204,10 @@ function transcriptTurnState(
 
 /** One entry per transcript message, its tool calls folded in, so `limit` messages are at most
  *  `limit` entries. */
-function transcriptEntries(messages: readonly NativeChatMessage[], codex = false): AgentReadEntry[] {
+function transcriptEntries(
+  messages: readonly NativeChatMessage[],
+  codex = false
+): AgentReadEntry[] {
   const entries: AgentReadEntry[] = []
   for (const message of messages) {
     if (message.role === 'reasoning' || message.role === 'tool') {
@@ -251,7 +254,7 @@ function addCodexToolDetails(
     return
   }
   function detail(value: string): string {
-    const marker = value.match(/\n?… \(truncated\)$/)?.[0] ?? ''
+    const marker = value.match(/\n?\u2026 \(truncated\)$/)?.[0] ?? ''
     const body = redactCodexCommand(value.slice(0, value.length - marker.length))
     if (body.length + marker.length <= MAX_WORKER_TRANSCRIPT_BLOCK_CHARS) {
       return body + marker

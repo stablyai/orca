@@ -170,8 +170,8 @@ function formatTool(tool: AgentReadTool): string {
   const header = `[tool ${tool.name}${tool.state ? `: ${tool.state}` : ''}]`
   const detail = label ? ` ${terminalSafeLine(label)}` : ''
   const exit = tool.exitCode === undefined ? '' : ` (exit ${tool.exitCode})`
-  const output = tool.result && terminalSafe(tool.result).trimEnd().replaceAll(/\r\n?|\n/g, '\n  ')
-  return header + detail + exit + (output ? `\n  ${output}` : '')
+  const output = tool.result && terminalSafe(tool.result).trimEnd()
+  return header + detail + exit + (output ? `\n  ${output.replaceAll(/\r\n?|\n/g, '\n  ')}` : '')
 }
 
 function formatAgentRead(result: AgentReadResult): string {
