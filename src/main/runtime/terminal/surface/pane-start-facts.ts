@@ -46,15 +46,20 @@ export class PaneStartFacts {
     }
   }
 
-  /** Publishes a restored pane's start: starting, clear, or failed with its reason. */
-  showRestored(paneKey: string, start: 'starting' | 'clear' | { failed: unknown }): void {
+  /** Publishes a restored pane's start: starting, clear, or how it failed. */
+  showRestored(
+    paneKey: string,
+    start: 'starting' | 'clear' | { failed: unknown; automatic?: boolean }
+  ): void {
     if (start === 'clear') {
       this.startStatuses.clear(paneKey)
       return
     }
     this.startStatuses.set(
       paneKey,
-      start === 'starting' ? { status: 'starting' } : paneStartFailure(start.failed)
+      start === 'starting'
+        ? { status: 'starting' }
+        : paneStartFailure(start.failed, start.automatic)
     )
   }
 
