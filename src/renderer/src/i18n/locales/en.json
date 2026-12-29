@@ -37236,7 +37236,8 @@
     "ambiguousSourceFolder": "Cannot identify a unique source folder. Select the project again.",
     "destinationLinkUnconfirmed": "Could not confirm the folder link on the destination host.",
     "sourceLinkUnconfirmed": "The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.",
-    "folderLinkUpdateRequired": "Update Orca on this host to link folder projects."
+    "folderLinkUpdateRequired": "Update Orca on this host to link folder projects.",
+    "linkedMemberRemoval": "\"{{project}}\" uses \"{{member}}\". Unlink it in that project's Repositories & folders first, or choose Hide from Sidebar to keep it linked."
   },
   "forms": {
     "commentLeadingWhitespace": "Remove extra spaces or blank lines at the start of the comment.",

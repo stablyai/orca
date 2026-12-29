@@ -90,15 +90,17 @@ it('keeps a checkout linked as a member while project removal stops terminals', 
     const runtime = new OrcaRuntimeService(store)
     publishHeadlessRuntimeGraph(runtime.parts.graph)
 
-    const removing = runtime.removeProject(repo)
-    store.updateProject('repo:app', {
-      members: [
-        { id: 'root', repoId: app.id, displayName: 'Dashboard', kind: 'git' },
-        { id: 'lib', repoId: repo.id, displayName: 'Library', kind: 'git' }
-      ]
+    vi.spyOn(runtime.parts.projects, 'stopTerminalsForProject').mockImplementationOnce(async () => {
+      store.updateProject('repo:app', {
+        members: [
+          { id: 'root', repoId: app.id, displayName: 'Dashboard', kind: 'git' },
+          { id: 'lib', repoId: repo.id, displayName: 'Library', kind: 'git' }
+        ]
+      })
+      return { stopped: 0 }
     })
 
-    await expect(removing).rejects.toThrow('Dashboard')
+    await expect(runtime.removeProject(repo)).rejects.toThrow('Dashboard')
     expect(resolveProjectPrimaryMembersForWorktree(store, app)?.companions).toMatchObject([
       { repoId: 'owner', sourcePath: repo.path }
     ])

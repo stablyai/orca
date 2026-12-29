@@ -13,6 +13,7 @@ export function projectMemberLinks(
   const links: ProjectMemberLink[] = []
   for (const setup of setups) {
     const project = byId.get(setup.projectId)
+    // A planned setup can outlive the last checkout, with no workspace or Settings entry.
     if (!setup.repoId || !project?.members) {
       continue
     }

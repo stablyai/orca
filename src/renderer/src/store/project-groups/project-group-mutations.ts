@@ -5,16 +5,17 @@ import { selectProjectGroupRemovalTargets } from './project-group-removal-target
 import { projectMemberLinks } from '#shared/project/catalog/project-member-removal'
 import { groupedBy } from '#shared/collections/grouped-by'
 import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts,
+  type HostScopedRepoKey
+} from '#shared/repository/repo-host-identity'
+import {
   isProjectGroupJoinableFromCatalog,
   projectGroupMatchesOwnerHost,
   resolveProjectGroupOwnerHostId,
   runtimeTargetForProjectGroupOwner
 } from './project-group-owner-routing'
-import {
-  findRepoForHost,
-  isSameRepoRow,
-  repoMatchesHostIdentity
-} from '../repos/repo-host-identity'
+import { findRepoForHost, isSameRepoRow } from '../repos/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-client-target'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -32,28 +33,30 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
 function projectRemovalOrder(
-  projectIds: readonly string[],
-  members: ReadonlyMap<string, Repo[]>,
+  members: readonly Repo[],
   state: Pick<RepoSlice, 'projects' | 'projectHostSetups'>
-): string[] {
+): Repo[] {
   const links = projectMemberLinks(state.projects, state.projectHostSetups)
-  const owners = groupedBy(links, (link) => link.memberRepoId)
-  const remaining = new Set(projectIds)
-  const result: string[] = []
-  const visit = (id: string): void => {
-    // Visit once even on a cycle. The host still refuses any unresolved links.
-    if (!remaining.delete(id)) {
+  const owners = groupedBy(links, ({ memberRepoId, setup }) =>
+    getRepoHostIdentityForParts(memberRepoId, setup.hostId)
+  )
+  const remaining = new Map(members.map((row) => [getRepoHostIdentity(row), row]))
+  const result: Repo[] = []
+  const visit = (key: HostScopedRepoKey): void => {
+    const row = remaining.get(key)
+    if (!row) {
       return
     }
-    for (const { setup } of owners.get(id) ?? []) {
-      const onHost = (row: Repo) => getRepoExecutionHostId(row) === setup.hostId
-      if (members.get(id)?.some(onHost) && members.get(setup.repoId)?.some(onHost)) {
-        visit(setup.repoId)
-      }
+    // Visit once even on a cycle. The host still refuses any unresolved links.
+    remaining.delete(key)
+    for (const { setup } of owners.get(key) ?? []) {
+      visit(getRepoHostIdentityForParts(setup.repoId, setup.hostId))
     }
-    result.push(id)
+    result.push(row)
   }
-  projectIds.forEach(visit)
+  for (const key of remaining.keys()) {
+    visit(key)
+  }
   return result
 }
 
@@ -216,38 +219,28 @@ export function createProjectGroupMutationActions(
       const removedProjectIds: string[] = []
       const failedProjectRemovals: ProjectRemovalFailure[] = []
       // Cascade captured members by host; same-ID rows outside this group on other hosts must survive.
-      const membersById = new Map<string, Repo[]>()
-      for (const member of targets.projects) {
-        const row = findRepoForHost(get().repos, member.id, { hostId: member.hostId })
-        if (row) {
-          membersById.set(member.id, [...(membersById.get(member.id) ?? []), row])
+      const members = targets.projects.flatMap(
+        ({ id, hostId }) => findRepoForHost(get().repos, id, { hostId }) ?? []
+      )
+      // An unstamped group already routes to the focused host.
+      const removable = ownerHostId
+        ? members
+        : [...groupedBy(members, (row) => row.id)].flatMap(
+            ([id, rows]) => findRepoForHost(rows, id, { settings: get().settings }) ?? []
+          )
+      for (const row of projectRemovalOrder(removable, get())) {
+        try {
+          await get().removeProject(row.id, {
+            hostId: getRepoExecutionHostId(row),
+            confirmedDiscards: options.confirmedDiscards
+          })
+        } catch (err) {
+          console.error('Failed to remove contained project:', err)
         }
       }
-      for (const projectId of projectRemovalOrder(targets.projectIds, membersById, get())) {
-        const members = membersById.get(projectId) ?? []
-        // Why: an unstamped group already routes to the focused host, so only that host's member is removed.
-        const focusedMember = ownerHostId
-          ? null
-          : findRepoForHost(members, projectId, { settings: get().settings })
-        const removable = ownerHostId ? members : focusedMember ? [focusedMember] : []
-        const removableHostIds = removable.map((row) => getRepoExecutionHostId(row))
-        for (const hostId of removableHostIds) {
-          try {
-            await get().removeProject(projectId, {
-              hostId,
-              confirmedDiscards: options.confirmedDiscards
-            })
-          } catch (err) {
-            console.error('Failed to remove contained project:', err)
-          }
-        }
-        // Why: an ambiguous unstamped member with no focused-host row was left in place, so it counts as remaining.
-        const stillExists =
-          (members.length > 0 && removableHostIds.length === 0) ||
-          removableHostIds.some((hostId) =>
-            get().repos.some((repo) => repoMatchesHostIdentity(repo, projectId, hostId))
-          )
-        if (stillExists) {
+      const remaining = new Set(get().repos.map(getRepoHostIdentity))
+      for (const { id: projectId, hostId } of targets.projects) {
+        if (remaining.has(getRepoHostIdentityForParts(projectId, hostId))) {
           failedProjectRemovals.push({
             projectId,
             reason: 'Project remained in Orca after removeProject completed.'

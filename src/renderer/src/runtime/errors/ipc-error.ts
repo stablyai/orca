@@ -20,6 +20,8 @@ const IPC_HANDLER_PREFIX =
   /Error occurred in handler for '[^']*':\s*(?:((?:[A-Za-z_$][\w$]*)?Error)(?::\s*|\s*$))?/
 // Remove unwrapped main-process class names so they cannot push actionable text off the toast’s first line (#19334).
 const ERROR_CLASS_PREFIX = /^(?:[A-Za-z_$][\w$]*)?Error:\s*/
+const LINKED_PROJECT_REFUSAL =
+  /^"(.+?)" uses "(.+)"\. Unlink it in that project's Repositories & folders first, or choose Hide from Sidebar to keep it linked\.$/s
 const FOLDER_MISSING_REFUSAL = /^Folder does not exist: (.+)\. Choose an existing folder\.$/s
 const PATH_NOT_FOLDER_REFUSAL = /^Path is not a folder: (.+)\. Choose a folder instead\.$/s
 const FOLDER_INACCESSIBLE_REFUSAL =
@@ -99,6 +101,14 @@ export function unwrapIpcErrorMessage(
         'Update Orca on this host to link folder projects.'
       )
     default: {
+      const linked = LINKED_PROJECT_REFUSAL.exec(unwrapped)
+      if (linked) {
+        return t(
+          'projectSetup.linkedMemberRemoval',
+          '"{{project}}" uses "{{member}}". Unlink it in that project\'s Repositories & folders first, or choose Hide from Sidebar to keep it linked.',
+          { project: linked[1], member: linked[2] }
+        )
+      }
       const missingFolder = FOLDER_MISSING_REFUSAL.exec(unwrapped)
       if (missingFolder) {
         return t(
