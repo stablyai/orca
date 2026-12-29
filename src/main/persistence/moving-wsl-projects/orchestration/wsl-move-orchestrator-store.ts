@@ -17,6 +17,7 @@ import {
   wslMoveOrchestratorNoticeSchema,
   wslMoveOrchestratorToldSkippedSchema
 } from './wsl-move-orchestrator-notice-schema'
+import { WSL_MOVE_UNVERIFIABLE_REASON_VALUES } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import type { WslMoveOrchestratorLoad } from './wsl-move-orchestrator-ports'
 
 const FILE_NAME = 'wsl-move-orchestrator.json'
@@ -39,7 +40,12 @@ const blockerSchema = lazyZodSchema(() =>
         z.object({ sessionId: z.string(), workspaceId: z.string(), title: z.string().nullable() })
       )
       .optional(),
-    waitingIds: z.array(z.string()).optional()
+    waitingIds: z.array(z.string()).optional(),
+    // A newer build's reason must not cost the record.
+    causes: z
+      .record(z.string(), z.enum(WSL_MOVE_UNVERIFIABLE_REASON_VALUES))
+      .optional()
+      .catch(undefined)
   })
 )
 

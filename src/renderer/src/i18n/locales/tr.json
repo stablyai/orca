@@ -30632,6 +30632,10 @@
       "processRunning": "Programı (örneğin bir geliştirme sunucusunu veya düzenleyiciyi) durdurun, ardından yeniden kontrol edin.",
       "agentNotResumable": "Ajandan kendi terminalinde çıkın, ardından yeniden kontrol edin.",
       "unverifiable": "Biraz bekleyin, ardından yeniden kontrol edin. Taşıma için hiçbir şey durdurulmaz.",
+      "closeTerminal": "Bu terminali kapatın, ardından yeniden kontrol edin.",
+      "closeTerminals": "Bu terminalleri kapatın, ardından yeniden kontrol edin.",
+      "endTerminalNoTab": "Durum çubuğunda Kaynak Yöneticisi'ni açın, sekmesi olmayan terminali sonlandırın, ardından yeniden kontrol edin.",
+      "endTerminalsNoTab": "Durum çubuğunda Kaynak Yöneticisi'ni açın, sekmesi olmayan terminalleri sonlandırın, ardından yeniden kontrol edin.",
       "wait": "Bitmesini bekleyin, ardından yeniden kontrol edin.",
       "scrollbackTooLarge": "O terminallerdeki çıktıyı temizleyin, ardından yeniden kontrol edin."
     },

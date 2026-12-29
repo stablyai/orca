@@ -9,6 +9,7 @@ import {
   WSL_MOVE_REFUSAL_VALUES
 } from '#shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
+  WslMoveBlocker,
   WslMoveRefusal,
   WslMoveRefusedProject,
   WslMoveRefusalCode,
@@ -19,6 +20,10 @@ import type { WslMoveCutoverPhase, WslMoveInitiator } from '#shared/wsl-move/wsl
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
 import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
+import {
+  wslMovePathConflictsWith,
+  wslMoveUnverifiableReasons
+} from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 
 type Props = EventProps<'wsl_move'>
@@ -127,6 +132,20 @@ export function wslMoveLeftOutReasonProps(
   return reasons.length > 0 ? { left_out_reasons: reasons } : {}
 }
 
+export function wslMoveUnverifiableReasonProps(
+  blockers: readonly WslMoveBlocker[] | undefined
+): Pick<Props, 'unverifiable_reasons'> {
+  const reasons = wslMoveUnverifiableReasons(blockers)
+  return reasons.length > 0 ? { unverifiable_reasons: reasons } : {}
+}
+
+export function wslMovePathConflictProps(
+  refused: readonly WslMoveRefusedProject[] | undefined
+): Pick<Props, 'path_conflict_with'> {
+  const owners = wslMovePathConflictsWith(refused)
+  return owners.length > 0 ? { path_conflict_with: owners } : {}
+}
+
 export function wslMoveOutcomeProps(
   result: WslMoveResult,
   observed: { phase: WslMoveCutoverPhase | null; bytesTotal: number; durationMs: number }
@@ -142,6 +161,7 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(result.phase),
         reset_reason: 'none',
+        ...wslMovePathConflictProps(result.refused),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
@@ -157,6 +177,8 @@ export function wslMoveOutcomeProps(
         ...wslMovePauseReasonProps(result),
         ...wslMoveHostFailureProps(result),
         ...wslMoveLargestPartProps(result),
+        ...wslMoveUnverifiableReasonProps(result.blockers),
+        ...wslMovePathConflictProps(result.refused),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
@@ -167,7 +189,12 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(observed.phase),
         reset_reason: wslMoveResetReason(result.detail, result.errorCode),
-        ...(result.outcome === 'waiting-for-host' ? wslMoveLeftOutReasonProps(result.refused) : {}),
+        ...(result.outcome === 'waiting-for-host'
+          ? {
+              ...wslMovePathConflictProps(result.refused),
+              ...wslMoveLeftOutReasonProps(result.refused)
+            }
+          : {}),
         ...base
       }
   }

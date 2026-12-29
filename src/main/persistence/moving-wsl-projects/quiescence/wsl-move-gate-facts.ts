@@ -20,10 +20,12 @@ import {
 } from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { WslMoveUnverifiableReason } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import type { WslMoveTerminalScope } from '../execution/wsl-move-driver-ports'
 import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
 import {
   logWslMoveTerminalChecks,
+  uncheckableWslMovePane,
   unlistedWslMovePanes,
   wslMoveTerminalCheck
 } from './wsl-move-unlisted-terminals'
@@ -118,11 +120,12 @@ export async function collectWslMoveGateInputs(
     sources,
     terminals.filter((terminal) => verdicts.get(terminal.ptyId) !== 'exited')
   )
+  const { answers, failures } = guest
   const panes = unlistedWslMovePanes(terminals, live, sources.paneKeyForPty)
   const checks: string[] = []
   for (const terminal of terminals) {
     const verdict = verdicts.get(terminal.ptyId) ?? 'unverifiable'
-    const guestAnswer = guest.get(terminal.ptyId)
+    const guestAnswer = answers.get(terminal.ptyId)
     const answer =
       verdict === 'live'
         ? (guestAnswer ?? 'process-running')
@@ -141,11 +144,7 @@ export async function collectWslMoveGateInputs(
     const pane = terminal.paneKey ? parsePaneKey(terminal.paneKey) : null
     if (!terminal.paneKey || !pane) {
       // A terminal with no pane cannot be restored on the host, so it can never pass as idle.
-      panes.push({
-        paneKey: `pty:${terminal.ptyId}`,
-        foreground: 'unverifiable',
-        scrollbackBytes: 0
-      })
+      panes.push(uncheckableWslMovePane(`pty:${terminal.ptyId}`, 'no_pane'))
       continue
     }
     const agent = agentFacts(
@@ -155,6 +154,9 @@ export async function collectWslMoveGateInputs(
     panes.push({
       paneKey: terminal.paneKey,
       foreground,
+      ...(foreground === 'unverifiable'
+        ? { cause: failures.get(terminal.ptyId) ?? ('process_unread' as const) }
+        : {}),
       ...(agent ? { agent } : {}),
       scrollbackBytes: await sources.scrollbackBytes(pane.tabId, pane.leafId).catch(() => -1)
     })
@@ -199,11 +201,16 @@ function isLostChatWorker({ state, chatAgent }: WslMoveDispatchRow): boolean {
 async function readGuestForegrounds(
   sources: WslMoveGateFactSources,
   terminals: readonly WslMoveLiveTerminal[]
-): Promise<Map<string, WslGuestPaneForeground>> {
+): Promise<{
+  answers: Map<string, WslGuestPaneForeground>
+  /** Why an answer is `unverifiable`. */
+  failures: Map<string, WslMoveUnverifiableReason>
+}> {
   const byPty = new Map<string, WslGuestPaneForeground>()
+  const failures = new Map<string, WslMoveUnverifiableReason>()
   const read = sources.guestForegrounds
   if (!read) {
-    return byPty
+    return { answers: byPty, failures }
   }
   const byDistro = new Map<string, WslMoveLiveTerminal[]>()
   for (const terminal of terminals) {
@@ -219,11 +226,15 @@ async function readGuestForegrounds(
         const key = keys[index]
         // One answer for two terminals says nothing about which of them it is.
         const isShared = keys.indexOf(key) !== keys.lastIndexOf(key)
-        byPty.set(ptyId, (!isShared && answers?.get(key)) || 'unverifiable')
+        const answer = answers?.get(key)
+        byPty.set(ptyId, (!isShared && answer) || 'unverifiable')
+        if (isShared || !answer || answer === 'unverifiable') {
+          failures.set(ptyId, isShared ? 'shared_key' : answer ? 'no_shell' : 'distro_unread')
+        }
       })
     })
   )
-  return byPty
+  return { answers: byPty, failures }
 }
 
 /** The panes the pause carries, read while their sessions still run. */
