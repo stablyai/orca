@@ -45,11 +45,15 @@ export function decodeGitBytes(bytes: Buffer): string {
   }
 }
 
-export function nulRecords(bytes: Buffer, limit = MAX_FILES): Buffer[] {
+export function nulRecords(
+  bytes: Buffer,
+  limit = MAX_FILES,
+  { allowEmpty = false } = {}
+): Buffer[] {
   const records: Buffer[] = []
   for (let start = 0; start < bytes.length;) {
     const end = bytes.indexOf(0, start)
-    if (end <= start) {
+    if (end === -1 || (end === start && !allowEmpty)) {
       refuse('CAPTURE_FAILED')
     }
     if (records.length === limit) {

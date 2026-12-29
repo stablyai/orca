@@ -135,7 +135,7 @@ async function checkAttributes(git: GitRead, paths: Set<string>): Promise<Buffer
   const attributeStates: Buffer[] = []
   for (const scope of [[], ['--cached']]) {
     const output = await git(['check-attr', ...scope, '--all', '-z', '--stdin'], stdin)
-    const records = nulRecords(output, MAX_FILES * 12)
+    const records = nulRecords(output, MAX_FILES * 12, { allowEmpty: true })
     if (records.length % 3 !== 0) {
       refuse('UNSUPPORTED_ATTRIBUTES')
     }
@@ -144,6 +144,7 @@ async function checkAttributes(git: GitRead, paths: Set<string>): Promise<Buffer
       const attribute = decodeGitBytes(records[offset + 1]!)
       if (
         !paths.has(name) ||
+        !attribute ||
         /^(?:crlf|text|eol|ident|working-tree-encoding|filter|diff)$/.test(attribute)
       ) {
         refuse('UNSUPPORTED_ATTRIBUTES')

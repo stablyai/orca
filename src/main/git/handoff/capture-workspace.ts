@@ -177,15 +177,12 @@ async function buildCapture(
       if (entries.length) {
         await write(['update-index', '-z', '--index-info'], overrides, indexRecords(entries))
       }
-      if (name === 'staged-index') {
-        return oidLine(
-          await write(['write-tree', '--missing-ok'], {
-            ...overrides,
-            GIT_ALTERNATE_OBJECT_DIRECTORIES: ''
-          })
-        )
-      }
-      return oidLine(await write(['write-tree'], overrides))
+      return oidLine(
+        await write(['write-tree', '--missing-ok'], {
+          ...overrides,
+          GIT_ALTERNATE_OBJECT_DIRECTORIES: ''
+        })
+      )
     }
     const hashes = staged.length
       ? (

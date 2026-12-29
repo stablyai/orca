@@ -291,6 +291,37 @@ describe.skipIf(process.platform !== 'darwin')('withCapturedWorkspace (real Git)
     expect(await readdir(scratchRoot)).toEqual([])
   })
 
+  it('retains a working tree that matched an unreachable source tree after pruning', async () => {
+    const { root, scratchRoot } = await fixture()
+    await writeFile(path.join(root, 'layer.txt'), 'working copy\n')
+    await git(root, ['add', '--', 'layer.txt'])
+    const tree = (await git(root, ['write-tree'])).toString().trim()
+    await git(root, ['restore', '--staged', '--', 'layer.txt'])
+
+    await withCapturedWorkspace({ root, scratchRoot }, async (capture) => {
+      expect(capture.workTree).toBe(tree)
+      await git(root, ['gc', '--prune=now'])
+      await expect(git(root, ['cat-file', '-e', tree])).rejects.toMatchObject({ code: 1 })
+      const blob = await readCapture(capture, ['cat-file', 'blob', `${capture.workTree}:layer.txt`])
+      expect(blob.toString()).toBe('working copy\n')
+    })
+  })
+
+  it('captures a checkout with an empty value for a custom Git attribute', async () => {
+    const { root, scratchRoot } = await fixture()
+    await writeFile(path.join(root, '.gitattributes'), '*.txt custom=\n')
+    await git(root, ['add', '--', '.gitattributes'])
+
+    await withCapturedWorkspace({ root, scratchRoot }, async (capture) => {
+      const blob = await readCapture(capture, [
+        'cat-file',
+        'blob',
+        `${capture.indexTree}:.gitattributes`
+      ])
+      expect(blob.toString()).toBe('*.txt custom=\n')
+    })
+  })
+
   it.each([
     ['intent-to-add', 'UNSUPPORTED_INDEX'],
     ['assume-unchanged', 'UNSUPPORTED_INDEX'],
@@ -381,7 +412,7 @@ describe.skipIf(process.platform !== 'darwin')('withCapturedWorkspace (real Git)
       const controller = new AbortController()
       vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
         const output = await realGitRunner(args, options)
-        if (args.at(-1) === 'write-tree' && options.env?.GIT_INDEX_FILE?.endsWith('/work-index')) {
+        if (args.includes('write-tree') && options.env?.GIT_INDEX_FILE?.endsWith('/work-index')) {
           if (abort) {
             controller.abort()
           } else {
