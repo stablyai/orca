@@ -1,5 +1,4 @@
-import { existsSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { access, readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { isFileMissing } from '#shared/errors/errno-code'
@@ -52,7 +51,18 @@ export function createParentInbox(ctx: DirectiveApplyContext, isParentTurnOpen?:
   // agy creates the inbox lazily. Watch its nearest existing ancestor before taking the snapshot.
   async function attach(): Promise<void> {
     dirty = false
-    const path = [pending, messages, dirname(messages)].find((dir) => existsSync(dir))
+    let path: string | undefined
+    for (const dir of [dirname(messages), messages, pending]) {
+      if (
+        !(await access(dir).then(
+          () => true,
+          () => false
+        ))
+      ) {
+        break
+      }
+      path = dir
+    }
     if (watcher && path === watchedPath) {
       return
     }

@@ -1,6 +1,6 @@
 // Event-driven watch on Antigravity's .system_generated/subagents directory for Swarm kill markers.
 
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
   watchDirectoryEntries,
@@ -36,13 +36,8 @@ export class SubagentKillWatch {
 
   // Attach before baseline metadata reads so kills landing during admission or emit are never missed.
   prepareForMember(id: string): void {
-    if (
-      this.watcher === null &&
-      !this.attachDisabled &&
-      !this.tryAttach('subagents', this.subagentsDir) &&
-      !this.tryAttach('parent', this.parentDir)
-    ) {
-      this.attachDisabled = true
+    if (this.watcher === null && !this.attachDisabled) {
+      this.attach('subagents')
     }
     this.pendingAdmissionId = id
   }
@@ -59,8 +54,7 @@ export class SubagentKillWatch {
     if (this.watcher !== null || this.attachDisabled) {
       return
     }
-    this.attachDisabled =
-      !this.tryAttach('subagents', this.subagentsDir) && !this.tryAttach('parent', this.parentDir)
+    this.attach('subagents')
   }
 
   markSweepAll(onlyIfLive = false): void {
@@ -105,37 +99,48 @@ export class SubagentKillWatch {
     this.sweepAll = false
   }
 
-  private tryAttach(kind: 'subagents' | 'parent', dirPath: string): boolean {
-    if (!existsSync(dirPath)) {
-      return false
-    }
+  /** A missing or unwatchable subagents folder falls back to its parent, which shows when it appears. */
+  private attach(kind: 'subagents' | 'parent'): void {
+    const isParent = kind === 'parent'
     const next = watchDirectoryEntries(
-      dirPath,
-      kind === 'parent' ? ['subagents'] : 'any',
+      isParent ? this.parentDir : this.subagentsDir,
+      isParent ? ['subagents'] : 'any',
       (filename) => this.watcher === next && this.handleEvent(kind, filename),
       (wasLive) => {
-        if (this.watcher === next) {
-          this.close()
+        if (this.watcher !== next) {
+          return
+        }
+        this.watcher = null
+        if (!wasLive && !isParent) {
+          this.attach('parent')
+        } else {
           // A lost watch is opened again by the next syncWatching.
           this.attachDisabled = !wasLive
         }
       }
     )
-    this.close()
+    this.watcher?.close()
     this.watcher = next
-    // Kills can land before the watcher process watches the folder.
     void next.ready.then(() => {
-      if (this.watcher === next) {
-        this.markSweepAll()
-        this.onDirty()
+      if (this.watcher !== next) {
+        return
+      }
+      // Kills, or the folder itself, can land before the watcher process watches.
+      this.markSweepAll()
+      this.onDirty()
+      if (isParent) {
+        this.handleEvent(kind, null)
       }
     })
-    return true
   }
 
   private handleEvent(kind: 'subagents' | 'parent', filename: string | null): void {
     if (kind === 'parent') {
-      this.tryAttach('subagents', this.subagentsDir)
+      const parentWatch = this.watcher
+      void access(this.subagentsDir).then(
+        () => this.watcher === parentWatch && this.attach('subagents'),
+        () => {}
+      )
       return
     }
     if (!filename) {
