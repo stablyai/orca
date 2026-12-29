@@ -73,6 +73,30 @@ it('preserves GFM table cells, literal pipes and inline code on read-back', asyn
   )
 })
 
+it('round-trips Jira table code while preserving standard GFM escapes', async () => {
+  const linked = {
+    type: 'text',
+    text: 'a\\|b\\\\|c|d\u0080',
+    marks: [{ type: 'link', attrs: { href: 'https://example.test/guide' } }, { type: 'code' }]
+  }
+  const even = { type: 'text', text: String.raw`x\\|y`, marks: [{ type: 'code' }] }
+  const header = {
+    type: 'tableHeader',
+    attrs: {},
+    content: [{ type: 'paragraph', content: [linked, { type: 'text', text: ' and ' }, even] }]
+  }
+  const doc = {
+    type: 'doc',
+    version: 1,
+    content: [{ type: 'table', content: [{ type: 'tableRow', content: [header] }] }]
+  }
+  const markdown = adfToMarkdownText(doc)
+  expect(markdown).toContain('`x\\\\\\|y`')
+  expect(await markdownToAdf(markdown)).toEqual(doc)
+  const edited = await markdownToAdf('| <code data-jira>edited</code> |\n| - |')
+  expect(adfToMarkdownText(edited)).toBe('| `edited` |\n| - |')
+})
+
 it('keeps quoted unsupported structures as source rather than dropping content', async () => {
   expect(await markdownToAdf('> ---')).toEqual({
     type: 'doc',
