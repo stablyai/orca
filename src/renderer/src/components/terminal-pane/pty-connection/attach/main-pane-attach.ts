@@ -31,7 +31,7 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneAttachAttempt, PaneSessionBase } from '../pane-session-field-groups'
 
 export type MainPaneAttach = {
-  mainStartAttach?: { replacesOutput?: boolean } | null
+  mainStartAttach?: { keepsOutput?: boolean } | null
   paneStartOwnerWait?: (() => void) | null
 }
 

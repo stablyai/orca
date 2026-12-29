@@ -18,6 +18,8 @@ export type PanePtyExitSession = PanePtyExitStateSession &
   HibernatedPaneWake &
   Pick<
     ConnectPanePtySession,
+    | 'hiddenRestore'
+    | 'restoreFlood'
     | 'processExitStateByPtyId'
     | 'rendererSequence'
     | 'predictiveEcho'

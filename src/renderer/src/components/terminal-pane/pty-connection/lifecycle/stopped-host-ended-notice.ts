@@ -6,6 +6,7 @@ import {
   installPaneAgentCompletion,
   type PaneAgentCompletionSession
 } from '../agent-identity/pane-agent-completion'
+import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 /** A real shutdown ends this window well before; one the user cancelled is never announced. */
@@ -13,7 +14,10 @@ const HOST_SHUTDOWN_GRACE_MS = 30_000
 
 type StoppedHostPaneSession = DeferredSessionReattachConnectSession &
   PaneAgentCompletionSession &
-  Pick<ConnectPanePtySession, 'handledExitPtyId' | 'waitTeardowns'>
+  Pick<
+    ConnectPanePtySession,
+    'handledExitPtyId' | 'waitTeardowns' | 'hiddenRestore' | 'restoreFlood'
+  >
 
 /**
  * Says that the shell ended if the computer that was shutting down is still up after a while. Shows
@@ -23,6 +27,12 @@ export function noticeEndedShellUnlessHostStops(
   session: StoppedHostPaneSession,
   ptyId: string
 ): void {
+  // The last save can be seconds behind the pane, but a hidden pane can miss output.
+  const keepsOutput =
+    shouldWritePtyOutputForeground(session.deps.isVisibleRef.current) &&
+    !session.hiddenRestore.needed &&
+    session.hiddenRestore.inFlight === null &&
+    !session.restoreFlood.repaintPending
   const isStillEnded = (): boolean => {
     const currentPtyId = session.transport.getPtyId()
     return (
@@ -54,10 +64,7 @@ export function noticeEndedShellUnlessHostStops(
       // The exit ended it for good, and the next terminal's agents need one.
       installPaneAgentCompletion(session)
       // This pane alone: nobody here asked, so the tab's other panes and open dialogs stay as they are.
-      startDeferredSessionReattach(session, startedPtyId, {
-        afterMainStart: true,
-        replacesOutput: true
-      })
+      startDeferredSessionReattach(session, startedPtyId, { afterMainStart: true, keepsOutput })
     }
   })
   const timer = setTimeout(() => {
