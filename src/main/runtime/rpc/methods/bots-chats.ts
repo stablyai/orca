@@ -60,7 +60,9 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
   callers: { phone: 'execution-host', teammate: 'refused' },
   params: BotChatsSeen,
   handler: (params, { runtime, callerScope }) => {
-    params.sessionIds.forEach((sessionId) => runtime.markBotThreadSeen(sessionId, callerScope))
+    params.sessionIds.forEach((sessionId) =>
+      runtime.parts.bots.markBotThreadSeen(sessionId, callerScope)
+    )
     return { ok: true as const }
   }
 })
@@ -79,7 +81,7 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     // A look-around run only reads; opening a tab changes the owner's workspace.
     const asking =
       caller ?? (context.pairedDeviceId === undefined ? params.callerSessionId : undefined)
-    if (asking && runtime.lookAround?.botOfLook(asking)) {
+    if (asking && runtime.parts.bots.lookAround?.botOfLook(asking)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
     const raw = params.chatId.trim()

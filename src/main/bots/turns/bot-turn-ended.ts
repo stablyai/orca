@@ -146,8 +146,8 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       listAutomationRuns: () => runtime.listAutomationRuns(),
       showAutomation: (id) => runtime.showAutomation(id),
       lookAround: {
-        botOfLook: (sessionId) => runtime.lookAround.botOfLook(sessionId),
-        botOfTidyUp: (sessionId) => runtime.lookAround.botOfTidyUp(sessionId)
+        botOfLook: (sessionId) => runtime.parts.bots.lookAround.botOfLook(sessionId),
+        botOfTidyUp: (sessionId) => runtime.parts.bots.lookAround.botOfTidyUp(sessionId)
       }
     }),
     agent: (botId, sessionId) => {

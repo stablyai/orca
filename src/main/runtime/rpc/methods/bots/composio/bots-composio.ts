@@ -64,7 +64,7 @@ export function instanceOf(runtime: OrcaRuntimeService) {
       botExists: (botId) => runtime.parts.bots.records.list().some((bot) => bot.id === botId),
       nameOf: (botId) =>
         runtime.parts.bots.records.list().find((bot) => bot.id === botId)?.name ?? botId,
-      onChange: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+      onChange: () => runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] }),
       onProjectRekeyed: (from, to) => events.rekeyed(from, to),
       onConnectEnded: (botId, app, connection, card, by) => {
         if (card) {
@@ -140,7 +140,7 @@ export function setupBot(
   runtime.parts.bots.records.assertEnabled()
   const bot = botOfCaller(runtime, params.callerSessionId, context.pairedDeviceId)
   if (bot) {
-    if (params.callerSessionId && runtime.lookAround.botOfLook(params.callerSessionId)) {
+    if (params.callerSessionId && runtime.parts.bots.lookAround.botOfLook(params.callerSessionId)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
     return bot
