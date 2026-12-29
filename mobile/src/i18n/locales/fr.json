@@ -1210,7 +1210,6 @@
       "clear": "Effacer l'objectif",
       "expand": "Afficher l'objectif complet",
       "collapse": "Masquer l'objectif complet",
-      "attachmentsUnsupported": "Supprimez les pièces jointes avant de définir un objectif.",
       "pause": "Mettre en pause",
       "resume": "Reprendre",
       "checks_many": "{{count}} vérifications",
@@ -2548,6 +2547,9 @@
       "viewedFile": "{{path}} consulté"
     },
     "native-chat": {
+      "reasoning": "Raisonnement",
+      "thought": "A réfléchi",
+      "thoughtForDuration": "A réfléchi pendant {{duration}}",
       "botRuns": {
         "today": "Aujourd’hui",
         "yesterday": "Hier",

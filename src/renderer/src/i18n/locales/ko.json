@@ -2063,10 +2063,13 @@
       "unreachable": "Orca Cloud에 연결할 수 없습니다. 연결 상태를 확인한 후 다시 시도하세요.",
       "retry": "다시 시도",
       "unlinkTitle": "{{service}}에서 {{name}} 연결을 해제할까요?",
+      "unlinkNoteTeams": "공유받은 봇이 그곳에서 나를 알아보지 못하며, 내 봇은 Microsoft에 다시 로그인할 때까지 그곳에서 답하지 않습니다.",
       "unlinkNoteWorkspace": "공유받은 봇이 해당 워크스페이스에서 사용자를 인식하지 못하게 됩니다.",
       "unlinkNote": "공유받은 봇이 {{service}}에서 사용자를 인식하지 못하게 됩니다.",
       "slackOff": "Slack 연결은 아직 사용할 수 없습니다.",
-      "unlinkTitleIn": "{{workspace}}에서 {{name}} 연결을 해제할까요?"
+      "unlinkTitleIn": "{{workspace}}에서 {{name}} 연결을 해제할까요?",
+      "linkedOn": "{{date}}에 연결됨",
+      "unlinkTitleService": "{{service}} 연결을 해제할까요?"
     },
     "deleteAccount": {
       "groupTitle": "Orca 계정",
@@ -2406,22 +2409,6 @@
           "lan": "lan",
           "noRoute": "no route to host",
           "terminal": "터미널"
-        }
-      },
-      "animationOffload": {
-        "copy": "스피너와 펄스는 프레임마다 전체 창을 깨우지 않고 계속 움직입니다. 에이전트가 작업하는 동안 CPU와 배터리 사용량을 줄입니다. 적용하려면 다시 시작하세요.",
-        "killSwitched": "알려진 문제로 인해 Orca가 모든 사용자에 대해 일시 중지했습니다.",
-        "paused": "그래픽 충돌 후 이 버전에서 일시 중지되었습니다. 다시 시도하려면 껐다가 다시 켜세요.",
-        "active": "이 세션에서 활성화됨.",
-        "restartBanner": "변경 사항을 적용하려면 Orca를 다시 시작하세요.",
-        "restartNow": "지금 다시 시작",
-        "title": "네이티브 애니메이션",
-        "description": "스피너 및 기타 로딩 애니메이션의 CPU와 배터리 사용량을 줄입니다.",
-        "kw": {
-          "spinner": "스피너",
-          "animation": "애니메이션",
-          "battery": "배터리",
-          "cpu": "cpu"
         }
       },
       "unifiedSidebar": {
@@ -17514,8 +17501,7 @@
             "fileCount_other": "파일 {{value0}}개",
             "databaseCount_one": "데이터베이스 {{value0}}개",
             "databaseCount_other": "데이터베이스 {{value0}}개",
-            "scanning": "{{value0}} 스캔 중",
-            "checking": "{{value0}} 확인 중",
+            "loadingSessions": "세션 로드 중: {{value0}}",
             "agentCheckedCount_one": "{{agent}}: 기록 후보 {{total}}개 중 {{settled}}개 확인함",
             "agentCheckedCount_other": "{{agent}}: 기록 후보 {{total}}개 중 {{settled}}개 확인됨",
             "historyRefreshed": "기록을 새로고침함"
@@ -19713,8 +19699,6 @@
           "912e136cd9": "보내기",
           "a743da52ff": "세부 정보 확장",
           "a41fb5376e": "세부 정보 축소",
-          "5ae84475cc": "닫기",
-          "b06e13fcf7": "에이전트 닫기",
           "0272969e28": "이 에이전트에게 보내기",
           "justNow": "방금",
           "timeAgo": "{{duration}} 전",
@@ -21937,7 +21921,6 @@
       "errors": {
         "hostChangedInFlight": "{{method}} 실행 중에 호스트가 변경되었습니다. 실행 여부를 확인하려면 새로고침하세요.",
         "linearFilterUpdateRequired": "Linear 이슈를 필터링하려면 이 원격 런타임을 업데이트해야 합니다.",
-        "quickOpenUpdateRequired": "빠른 열기 검색을 사용하려면 더 최신 버전의 페어링된 Orca 호스트가 필요합니다. 원격 호스트를 업데이트하고 다시 연결하세요.",
         "remoteDownloadUpdateRequired": "원격 파일 다운로드에는 더 최신 버전의 Orca 서버가 필요합니다. 헤드리스 서버를 업데이트한 후 다시 시도하세요."
       },
       "repoHooks": {
@@ -23207,7 +23190,6 @@
         "paused": "목표 일시 중지됨",
         "blocked": "목표 차단됨",
         "limited": "목표 제한됨",
-        "attachmentsUnsupported": "목표를 설정하기 전에 첨부 파일을 제거하세요.",
         "checks_one": "확인 {{count}}회",
         "checks_other": "확인 {{count}}회",
         "last-check": "마지막 목표 확인",
@@ -26235,6 +26217,12 @@
         "addedCount_other": "파일 {{count}}개 추가됨",
         "moreFailures": "…외 {{count}}개"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "닫기",
+        "closeAgent": "에이전트 닫기"
+      }
     }
   },
   "dashboardPopout": {
@@ -28065,6 +28053,7 @@
       "sortResultsAriaLabel": "결과 정렬: {{value0}}",
       "remoteDisabled": "이 컴퓨터에서는 검색이 비활성화되어 있습니다. 세션을 검색하려면 해당 컴퓨터에서 기록 색인화를 활성화하세요.",
       "titleOnly": "이 컴퓨터에서는 전체 텍스트 검색이 꺼져 있어 세션 제목만 일치시킵니다.",
+      "listIncomplete": "세션 목록을 로드하는 중이므로 결과가 완전하지 않을 수 있습니다.",
       "notReady": "검색 색인이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
       "noService": "이 컴퓨터에서는 검색을 사용할 수 없습니다. Orca 업데이트나 검색 지원이 가능한 런타임이 필요할 수 있습니다.",
       "failed": "이 컴퓨터를 검색할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
@@ -28647,7 +28636,6 @@
       "couldNotCheck": "다른 {{agent}} 계정을 확인하지 못해 이 채팅은 현재 계정을 계속 사용합니다.",
       "historyCannotMove": "{{agent}}의 사용량이 소진되었지만 이 채팅은 다른 계정에서 계속할 수 없습니다. 다른 계정을 사용하려면 새 채팅을 시작하세요.",
       "staysOnProfile": "이 채팅은 {{from}}을(를) 계속 사용합니다. 새 채팅은 {{to}}을(를) 사용합니다.",
-      "onwardMoved": "{{from}} 계정이 로그아웃되었습니다. {{to}}(으)로 전환했습니다.",
       "onwardStopped": "{{from}} 계정이 로그아웃되었고 준비된 다른 {{agent}} 계정도 없습니다. 계속하려면 {{from}}에 로그인하세요."
     },
     "automaticSwitch": {
@@ -28884,8 +28872,6 @@
       "title": "Claude Code를 Orca 테마에 맞출까요?",
       "description": "이 컴퓨터의 Claude Code가 Orca 밖에서 실행할 때도 터미널 색상을 사용하고 테마 변경을 따라갑니다. 설정에서 바꿀 수 있습니다.",
       "accept": "테마 맞추기",
-      "accepted": "Claude Code 테마 동기화 켜짐",
-      "acceptedDescription": "이 컴퓨터의 새 Claude Code 세션이 Orca 테마를 사용합니다.",
       "decline": "괜찮습니다",
       "failed": "Claude Code 테마 동기화를 켤 수 없습니다",
       "failedDescription": "설정에서 켜세요."
@@ -29908,6 +29894,8 @@
       "terminalEqualizePaneSizes": "창 크기 균등화",
       "terminalExpandPane": "창 확장/축소",
       "chatFind": "채팅에서 찾기",
+      "chatIncreaseEffort": "추론 수준 높이기",
+      "chatDecreaseEffort": "추론 수준 낮추기",
       "terminalToggleNativeChat": "채팅 UI와 터미널 간 전환",
       "terminalClosePane": "활성 창 닫기",
       "terminalCopySessionId": "세션 ID 복사",
@@ -30004,11 +29992,6 @@
       "title": "Orca를 안전 그래픽 모드로 다시 시작할까요?",
       "message": "Orca의 그래픽 프로세스가 반복적으로 충돌했습니다.",
       "detail": "안전 그래픽 모드는 이 Orca 버전에서 하드웨어 가속과 WebGL을 비활성화합니다. 터미널과 3D 콘텐츠가 더 느리게 렌더링될 수 있습니다. 계속 실행을 선택하면 그래픽 설정이 변경되지 않습니다."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "다시 시작",
-      "title": "네이티브 애니메이션 없이 Orca를 다시 시작할까요?",
-      "detail": "네이티브 애니메이션은 실험적이며 원인일 수 있습니다. Orca가 업데이트되거나 설정에서 다시 켤 때까지 다음 시작부터 꺼진 상태로 유지됩니다."
     }
   },
   "profileState": {
@@ -30603,6 +30586,9 @@
     "contactBot": "봇",
     "reasoning": "추론",
     "openInTerminal": "터미널에서 열기",
+    "commandNotRunnable": "명령을 실행할 수 없음",
+    "otherAgents": "기타 에이전트",
+    "terminalIgnoresModel": "{{agent}}은(는) 터미널에서 자체 모델을 사용합니다. 선택한 모델은 채팅에 적용됩니다.",
     "bots": "봇",
     "models": "모델",
     "searchBotsAndModels": "봇 및 모델 검색",
@@ -30885,7 +30871,11 @@
       "finishedEarlierMove": "Orca가 {{distro}} 호스트로의 이전 이동을 마쳤습니다. 남은 프로젝트를 지금 이동하려면 '다시 확인'을 선택하세요.",
       "distroReplacedOrImported": "Orca가 마지막으로 사용한 이후 {{distro}}이(가) 교체 또는 복원되었거나 다시 가져온 배포판입니다. 원하는 배포판이라면 '호스트로 이동'을 선택해 프로젝트를 그곳으로 옮기세요. 원하지 않으면 Orca에서 호스트를 제거하세요. 배포판 안의 내용은 삭제되지 않습니다.",
       "autoLeftBehindNotice": "일부 {{distro}} 프로젝트가 이 컴퓨터에 남아 있습니다.",
-      "distroReplacedWindowNotSaved": "아무것도 이동되지 않았습니다. 호스트로 이동을 다시 시도하기 전에 모든 창의 저장되지 않은 변경 사항을 확인하고 각 버전의 복사본을 보관하세요."
+      "distroReplacedWindowNotSaved": "아무것도 이동되지 않았습니다. 호스트로 이동을 다시 시도하기 전에 모든 창의 저장되지 않은 변경 사항을 확인하고 각 버전의 복사본을 보관하세요.",
+      "autoMovedNoticeChats_one": "열려 있는 채팅은 이 컴퓨터에 그대로 있습니다. 사이드바의 ‘WSL 호스트로 이동됨’ 아래에서 찾을 수 있습니다.",
+      "showChats_one": "채팅 표시",
+      "autoMovedNoticeChats_other": "열려 있는 채팅은 이 컴퓨터에 그대로 있습니다. 사이드바의 ‘WSL 호스트로 이동됨’ 아래에서 찾을 수 있습니다.",
+      "showChats_other": "채팅 표시"
     },
     "bridgePrompt": {
       "label": "프로젝트를 {{distro}} 호스트로 이동",
@@ -35229,7 +35219,7 @@
       "shareWithTeammates": "팀원과 공유…",
       "addLabel": "사람 추가",
       "done": "완료",
-      "emailNotSent": "이메일이 아직 전송되지 않음",
+      "emailNotSent": "이메일이 전송되지 않음",
       "invite": "{{email}} 초대",
       "inviteActions": "{{name}}의 초대 작업",
       "invited": "초대됨",

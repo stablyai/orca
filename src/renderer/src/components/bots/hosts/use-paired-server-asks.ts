@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -7,7 +8,6 @@ import {
 } from '../../../../../shared/rpc-contract/paired-server-asks-params'
 import { botHostTarget, callBotRpc } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { createBotHostRead, useBotHostRead } from './use-bot-host-read'
 import { isPairedServerAskHeld } from './paired-server-held-asks'
@@ -17,8 +17,7 @@ import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 const NO_CARDS: readonly PairedServerAskCard[] = []
 
 // An older host has no such cards to show.
-const isMethodNotFound = (error: unknown): boolean =>
-  error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+const hasNoCards = (error: unknown): boolean => isMethodMissing(error, HOSTS_BEFORE.v1_4_272)
 
 // A card comes and goes with a `chats` notice for its bot.
 const botCardsRead = createBotHostRead<readonly PairedServerAskCard[]>(
@@ -39,7 +38,7 @@ const botCardsRead = createBotHostRead<readonly PairedServerAskCard[]>(
         const read = await callBotRpc(bot, 'pairedServerAsks.list', { botId: bot.id })
         return PairedServerAskList.parse(read).cards
       } catch (error) {
-        if (isMethodNotFound(error)) {
+        if (hasNoCards(error)) {
           return NO_CARDS
         }
         throw error
@@ -126,7 +125,7 @@ function readHostCards(hostId: ExecutionHostId): void {
       entry.listeners.forEach((listener) => listener())
     })
     .catch((error: unknown) => {
-      if (!isMethodNotFound(error)) {
+      if (!hasNoCards(error)) {
         console.error('Failed to read messages waiting from paired servers:', error)
       }
     })
