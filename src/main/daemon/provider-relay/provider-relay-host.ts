@@ -98,7 +98,8 @@ export class ProviderRelayHost {
     agent?: unknown,
     keep?: unknown,
     /** The agent's tool grants, held in memory for its relay's life (only with a front). */
-    toolGrants?: unknown
+    toolGrants?: unknown,
+    useOwnerScope = true
   ): Promise<protocol.ProviderRelaySpawnResult> {
     const acceptsWork = () => !this.disposed && this.options.acceptsWork()
     const unavailable = () =>
@@ -140,6 +141,7 @@ export class ProviderRelayHost {
         platform: this.platform,
         inheritedEnv: {},
         ownerExecutable: spec.ownerExecutable,
+        useOwnerScope,
         ...providerRelayProcessOptions(this.platform),
         ...(job ? { spawnImpl: job.spawn } : {})
       }
@@ -185,17 +187,24 @@ export class ProviderRelayHost {
     if (spec.spawnFence) {
       this.cap.spawned(relay)
     }
-    return finishSpawn(relay, spec.spawnFence !== undefined, acceptsWork, (result) => {
+    let retryUnscoped = false
+    const spawned = await finishSpawn(relay, !!spec.spawnFence, acceptsWork, (result, failed) => {
       if ('relayId' in result) {
         this.options.log('relay-spawned', { relayId, pid: result.pid })
         if (!spec.spawnFence) {
           this.cap.spawned(relay)
         }
       } else {
+        retryUnscoped = failed === true && !relay.clientClosed
         this.remove(relay)
       }
       return result
     })
+    if (!retryUnscoped) {
+      return spawned
+    }
+    this.options.log('provider-scope-failed', { relayId, stderr: managed.stderrTail() })
+    return this.spawn(spec, chatKey, policy, agent, keep, toolGrants, false)
   }
 
   /** A second attach takes the relay over; the earlier stream simply stops receiving it. */
@@ -258,6 +267,7 @@ export class ProviderRelayHost {
   /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
   async close(relayId: unknown, grace: unknown, finishedOnly = false): Promise<boolean> {
     const relay = this.requireRelay(relayId)
+    relay.clientClosed = true
     if (!(await closeAndLogProviderRelay(relay, grace, finishedOnly, this.options.log))) {
       return false
     }
