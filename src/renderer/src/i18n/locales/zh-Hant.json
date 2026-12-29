@@ -7070,7 +7070,8 @@
             "hostTerminalCap": "主機上執行的終端機數量已達到 Orca 允許的上限。請關閉一個不再需要的終端機，然後重試。",
             "copyErrorDetails": "複製錯誤詳細資訊",
             "wslBridgeDistroMissing": "此專案的檔案位於該發行版中。若已移除該發行版，請重新安裝或匯入，或從 Orca 移除此專案。",
-            "connectHost": "連線"
+            "connectHost": "連線",
+            "hostStoppedIdle": "此主機已因閒置而停止。開啟它的工作區或啟動終端機，即可重新啟動此主機。"
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "已達到 Git Bash 主控台上限",
@@ -28320,6 +28321,10 @@
       "sharedWindowsHistory": "Orca 無法使用選取的帳戶安全地重新啟動 Codex。請再試一次「重新啟動」，或開啟新的 Codex 窗格。",
       "title": "已切換 Codex 帳戶",
       "keepOld": "保留舊帳戶",
+      "heldProgram": "{{program}} 正在 {{workspace}} 的終端機中執行。未停止任何內容。",
+      "heldShell": "{{workspace}} 的終端機中仍在執行其他程式或 Shell。未停止任何內容。",
+      "heldTitleMany": "{{count}} 個終端機未重新啟動",
+      "heldMany": "其中仍在執行其他程式或 Shell。未停止任何內容。",
       "cancel": "取消",
       "restarting": "正在重新啟動…",
       "restartAllCount": "全部重新啟動 ({{count}})",
@@ -28592,7 +28597,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} 未切換到新帳戶",
-      "description": "它在 {{workspace}} 的輸入框可能有尚未傳送的文字。"
+      "description": "它在 {{workspace}} 的輸入框可能有尚未傳送的文字。",
+      "descriptionUnnamed": "它的輸入框可能有尚未傳送的文字。"
     },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中套用帳戶選擇",
@@ -29076,6 +29082,7 @@
       "runFailed": "無法執行設定指令碼。",
       "changedAgain": "設定指令碼未執行：你審查後，此工作區的 orca.yaml 又有變更。",
       "checkFailed": "設定指令碼未執行：Orca 無法檢查 {{repo}} 的設定指令碼。",
+      "unreadable": "{{repo}} 的 orca.yaml 設定指令碼未執行：檔案有誤或無法讀取。",
       "hostUnsupported": "已核准。請更新工作區主機上的 Orca，才能為既有工作區執行設定指令碼。",
       "reviewAction": "審查設定指令碼",
       "branchDiffersTitle": "此工作區分支的設定命令不同",
@@ -30375,7 +30382,7 @@
     "compat": {
       "clientTooOld": "此 Orca 用戶端版本過舊，無法與所選伺服器搭配使用。請更新此電腦上的 Orca。用戶端通訊協定版本為 {{clientProtocol}}，伺服器要求的用戶端通訊協定版本為 {{requiredProtocol}}。",
       "compatible": "執行環境用戶端與伺服器相容。",
-      "serverTooOld": "所選 Orca 伺服器版本過舊，無法與此用戶端搭配使用。請更新伺服器上的 Orca。伺服器通訊協定版本為 {{serverProtocol}}，用戶端要求的伺服器通訊協定版本為 {{requiredProtocol}}。"
+      "serverTooOld": "此應用程式需要 {{host}} 上有更新版的 Orca。請在該電腦上開啟 orca.dev/download，直接安裝 Orca 覆蓋舊版本。在此之前，該電腦上正在執行的項目會繼續執行。"
     },
     "health": {
       "available": "已連線",
@@ -30712,7 +30719,8 @@
       "tooLargeRunHistoryStep": "請每次移動較少的專案，或刪除不再需要的自動化（其執行歷程也會一併刪除）。",
       "tooLargeDetailsStep": "其中大部分是工作區詳細資訊，例如筆記和審查留言。請每次移動較少的專案，或先刪除不再需要的工作區。",
       "tooLargeTabsStep": "請每次移動較少的專案，或先關閉未使用的分頁並清除舊的終端機歷史記錄。",
-      "tooLargeStep": "請每次移動較少的專案。"
+      "tooLargeStep": "請每次移動較少的專案。",
+      "notMainWindow": "移至 WSL 主機的操作須從 Orca 的主視窗開始。如果此專案是在獨立視窗中開啟，請先將其移回主視窗。"
     },
     "step": {
       "preparing": "準備中",
@@ -30919,7 +30927,13 @@
       "cannotMoveWhy": "Orca 不再從 Windows 開啟 WSL 專案，而此專案目前無法移到 {{distro}} 主機。請查看原因和可行的做法，或將其從 Orca 中移除。你的檔案會保留在原處。",
       "triesFailed": "最近幾次將專案移到 {{distro}} 主機的嘗試均未成功。",
       "moveToDrive": "移至你的 Windows 磁碟機…",
-      "workspaceMoveInSettings": "Orca 不再從 Windows 開啟 WSL 內的資料夾。若要繼續使用此工作區，請在專案設定的「專案執行環境」中，將它移至你的 Windows 磁碟機。你也可以在 WSL 終端機中開啟該資料夾，或將它從 Orca 中移除（其檔案會留在 WSL）。"
+      "workspaceMoveInSettings": "Orca 不再從 Windows 開啟 WSL 內的資料夾。若要繼續使用此工作區，請在專案設定的「專案執行環境」中，將它移至你的 Windows 磁碟機。你也可以在 WSL 終端機中開啟該資料夾，或將它從 Orca 中移除（其檔案會留在 WSL）。",
+      "mainWindowWhy": "Orca 不再從 Windows 開啟 WSL 專案，且移至 {{distro}} 主機的操作須從主視窗開始。請先選擇「{{action}}」。你的檔案會保留在原處。",
+      "notInstalledWhy": "{{distro}} 已不在 WSL 的已安裝清單中，因此 Orca 無法開啟該發行版中的專案。如果你以相同名稱重新安裝，請選擇「再次檢查」。否則，你可以將此項目從 Orca 中移除。",
+      "driveProjectRefusalPaired": "此工作區位於另一台電腦的 {{distro}} 內，那台電腦上的 Orca 不再從 Windows 開啟它。請在那台電腦上將其從 Orca 中移除（檔案保留在 {{distro}} 中），或從 WSL 終端機開啟。",
+      "driveRefusalPaired": "在另一台電腦上透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在那台電腦上從其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
+      "refusalPaired": "在另一台電腦上從 Windows 開啟的 {{distro}} 專案已離線。請在那台電腦上將它們移到 {{distro}} 主機，或從 Orca 中移除。如果 {{distro}} 使用 WSL 1，請先在那台電腦上轉換：{{command}}",
+      "removeNotInstalled": "此操作僅將 {{name}} 從 Orca 中移除。其檔案原本位於 {{distro}} 中，但該發行版已不在 WSL 的已安裝清單中。"
     },
     "typingLock": {
       "title": "正在完成專案移動…",

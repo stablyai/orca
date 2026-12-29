@@ -190,7 +190,7 @@ async function verifyRuntimeEnvironmentReachable(environmentId: string | null): 
     force: true
   })
   const status = unwrapRuntimeRpcResult<RuntimeStatus>(response)
-  assertRuntimeStatusCompatible(status)
+  assertRuntimeStatusCompatible(status, environmentId)
   // Switch already proved compatibility; avoid the heavier generic RPC re-probe during hydration.
   markRuntimeEnvironmentCompatible(environmentId, status)
 }
