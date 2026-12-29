@@ -26,15 +26,17 @@ import { JiraPromptTemplatePopover } from '../creation/JiraPromptTemplatePopover
 
 export function JiraIssueRowCopyMenu({
   issue,
+  otherPrompt,
+  onOtherPromptChange,
   children
 }: {
   issue: JiraIssue
+  otherPrompt: string
+  onOtherPromptChange: (otherPrompt: string) => void
   children?: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const [templateOpen, setTemplateOpen] = useState(false)
-  // Outlives the popover, so a click beside it keeps what was typed.
-  const [otherPrompt, setOtherPrompt] = useState('')
   const anchorRef = useRef<HTMLElement | null>(null)
   const setAnchor = (element: HTMLDivElement | null) => {
     anchorRef.current = element
@@ -134,10 +136,10 @@ export function JiraIssueRowCopyMenu({
         <JiraPromptTemplatePopover
           issue={issue}
           otherPrompt={otherPrompt}
-          onOtherPromptChange={setOtherPrompt}
+          onOtherPromptChange={onOtherPromptChange}
           onClose={() => {
             setTemplateOpen(false)
-            setOtherPrompt('')
+            onOtherPromptChange('')
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()

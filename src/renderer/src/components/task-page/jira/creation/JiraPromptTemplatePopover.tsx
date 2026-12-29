@@ -49,6 +49,7 @@ export function JiraPromptTemplatePopover({
       className="w-[32rem] max-w-[calc(100vw-2rem)]"
       aria-label={t('jira.prompt.dialogTitle', 'Copy prompt from template')}
       onClick={(event) => event.stopPropagation()}
+      onEscapeKeyDown={() => onOtherPromptChange('')}
       onCloseAutoFocus={onCloseAutoFocus}
     >
       <div className="max-h-[calc(100vh-4rem)] overflow-y-auto scrollbar-sleek p-4">
