@@ -93,7 +93,6 @@ export function redactSecretLike(value: string): string {
     redacted = redacted.replace(pattern, '[redacted-secret]')
   }
   redacted = redacted.replace(CREDENTIAL_URL_PATTERN, '[redacted-credential]@')
-  redacted = replaceSecretKeys(redacted, () => '[redacted-secret]')
   redacted = redacted.replace(
     SECRET_ASSIGNMENT_PATTERN,
     (_match, key: string) => `${key}=[redacted]`
@@ -101,7 +100,8 @@ export function redactSecretLike(value: string): string {
   for (const pattern of SECRET_PATTERNS) {
     redacted = redacted.replace(pattern, '[redacted-secret]')
   }
-  return redacted
+  // Last: a marker inside an assignment or a Bearer value would hide its rest from the rules above.
+  return replaceSecretKeys(redacted, () => '[redacted-secret]')
 }
 
 export function sanitizeCrashReportString(
