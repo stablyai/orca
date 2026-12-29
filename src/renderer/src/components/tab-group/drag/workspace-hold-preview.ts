@@ -26,7 +26,6 @@ function showWorkspace(workspaceKey: string, hostId: Origin['hostId']): boolean 
       ...(hostId ? { executionHostId: hostId } : {}),
       // The rows must not move under the pointer, and the dragged tab may be all it gets.
       revealInSidebar: false,
-      clearSidebarFilters: false,
       providesInitialSurface: true
     }) !== false
   )

@@ -68,6 +68,7 @@ export function pickPaletteViewFields({
     filterActive: filter.filterActive,
     hostFilterActive: filter.hostFilterActive,
     hasQuery: worktrees.hasQuery,
+    filterHiddenIdentities: worktrees.filterHiddenIdentities,
     isLoading: worktrees.isLoading,
     resolveWorktree: worktrees.resolveWorktree,
     worktreeItems: openTabs.worktreeItems,
