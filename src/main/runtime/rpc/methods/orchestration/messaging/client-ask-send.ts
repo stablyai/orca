@@ -86,7 +86,12 @@ export async function sendClientAsk(args: {
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
   const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
-  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, { to })
+  const { askers, recordAsk } = await peerMailSendingAskers(
+    runtime,
+    args.orchestrationCaller,
+    caller,
+    { to }
+  )
   const cardFor = (
     computer: { installationId: string; computer: string },
     bots?: readonly { id: string; name: string }[]
@@ -142,6 +147,7 @@ export async function sendClientAsk(args: {
   }
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
+  recordAsk(id, type.data)
   if (type.data === 'question') {
     // Kept until its answer or notice comes back, so an ended pairing can tell the asker none will;
     // recorded first, as `send --on` does, and forgotten if the queue refuses it.
