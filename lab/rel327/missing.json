@@ -1,2 +1,4 @@
-{ "buildRun": 52629743780, "atOnce": 4, "rule": "rule-card.txt", "jobs": [
-  { "arch": "x64", "mode": "node-faults", "from": "fresh", "part": "5" }, { "arch": "arm64", "mode": "node-faults", "from": "fresh", "part": "5" } ] }
+{ "atOnce": 4, "rule": "rule-lines.txt", "jobs": [
+  { "arch": "x64", "mode": "node-faults", "from": "fresh", "part": "6", "build": 52619075513, "version": "1.4.328-hourly.202612291200" },
+  { "arch": "x64", "mode": "node-faults", "from": "fresh", "part": "6", "build": 52632209829, "version": "1.4.328-hourly.202612291700" },
+  { "arch": "x64", "mode": "node-faults", "from": "fresh", "part": "7", "build": 52632893047, "version": "1.4.328-hourly.202612291701" } ] }
