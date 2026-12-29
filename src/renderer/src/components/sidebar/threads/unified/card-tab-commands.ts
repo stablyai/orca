@@ -14,11 +14,14 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 // A preview or the folder's host can change while the command module loads.
-function isCurrentCardTab(tab: Tab, executionHostId: ExecutionHostId | undefined): boolean {
+function getCurrentCardTab(
+  tab: Tab,
+  executionHostId: ExecutionHostId | undefined
+): Tab | undefined {
   const state = useAppStore.getState()
   const worktree = state.getKnownWorktreeById(tab.worktreeId, executionHostId)
   const matches = state.unifiedTabsByWorktree[tab.worktreeId]?.filter((row) => row.id === tab.id)
-  return (
+  if (
     !!worktree &&
     matches?.length === 1 &&
     matches[0].entityId === tab.entityId &&
@@ -29,12 +32,16 @@ function isCurrentCardTab(tab: Tab, executionHostId: ExecutionHostId | undefined
       worktree,
       findAmbiguousWorktreeIds(getPaletteOwnershipWorktreeIds(state))
     )
-  )
+  ) {
+    return matches[0]
+  }
+  return undefined
 }
 
 /** False when the tab is gone. */
-export function openCardTab(tab: Tab, executionHostId: ExecutionHostId | undefined): boolean {
-  if (!isCurrentCardTab(tab, executionHostId)) {
+export function openCardTab(captured: Tab, executionHostId: ExecutionHostId | undefined): boolean {
+  const tab = getCurrentCardTab(captured, executionHostId)
+  if (!tab) {
     return false
   }
   const { id: tabId, entityId, groupId, worktreeId, contentType } = tab
@@ -78,7 +85,7 @@ export function openCardTab(tab: Tab, executionHostId: ExecutionHostId | undefin
 }
 
 export function closeCardTab(tab: Tab, executionHostId: ExecutionHostId | undefined): void {
-  if (isCurrentCardTab(tab, executionHostId)) {
+  if (getCurrentCardTab(tab, executionHostId)) {
     dispatchWorkspaceTabCommand({
       type: 'close',
       target: { kind: 'tab', worktreeId: tab.worktreeId, tabId: tab.id }

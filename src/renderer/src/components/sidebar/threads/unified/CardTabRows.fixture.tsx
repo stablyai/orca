@@ -8,7 +8,7 @@ import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identit
 import type { Worktree } from '#shared/worktree/types'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import {
   FIXTURE_REPO,
   makeWorktree,

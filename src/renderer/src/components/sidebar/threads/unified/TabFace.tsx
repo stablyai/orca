@@ -16,6 +16,8 @@ import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { disambiguatePlainShellTabTitles } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { resolveTerminalDisplayLabel } from '#shared/workspace-layout/tab-groups/terminal-display-label'
 
 export type TabFaceParts = {
@@ -48,6 +50,24 @@ export function TabFace(props: Props): ReactElement {
   }
 }
 
+const terminalTitles = new WeakMap<
+  readonly TerminalTab[],
+  {
+    generated: boolean
+    labels: ReturnType<typeof disambiguatePlainShellTabTitles>
+  }
+>()
+
+function sharedTerminalTitles(tabs: readonly TerminalTab[], generated: boolean) {
+  const cached = terminalTitles.get(tabs)
+  if (cached?.generated === generated) {
+    return cached.labels
+  }
+  const labels = disambiguatePlainShellTabTitles(tabs, generated)
+  terminalTitles.set(tabs, { generated, labels })
+  return labels
+}
+
 function TerminalFace({ tab, children }: Props): ReactElement {
   const t = useTranslate()
   const generatedTitlesEnabled = useAppStoreKey(
@@ -60,7 +80,7 @@ function TerminalFace({ tab, children }: Props): ReactElement {
   const title = resolveTerminalDisplayLabel({
     tab,
     terminalTab: terminal,
-    worktreeTerminalTabs: terminals,
+    disambiguatedTitles: terminals && sharedTerminalTitles(terminals, generatedTitlesEnabled),
     generatedTitlesEnabled,
     liveTitle
   })

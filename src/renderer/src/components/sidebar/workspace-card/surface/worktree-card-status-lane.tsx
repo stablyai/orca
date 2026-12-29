@@ -54,7 +54,7 @@ export function WorktreeCardStatusLane({
       <WorktreeCardStatusSlot
         worktreeId={card.worktree.id}
         showStatus={card.showStatus}
-        showUnreadAction={showUnreadAction}
+        showUnreadAction={showUnreadAction && (!card.tab || card.tab.among === 1)}
         isUnread={card.worktree.isUnread || rolledUpUnread || sleepingMail}
         hasHeldBrowserPrompt={hasHeldBrowserPrompt}
         lineageStatus={lineageStatus}
