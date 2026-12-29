@@ -162,7 +162,8 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
   expectedSshConnectionGeneration?: number,
   expectedSshTargetId?: string,
   expectedExecutionHostId?: 'local' | `ssh:${string}`,
-  assertOperationCurrent?: () => void
+  assertOperationCurrent?: () => void,
+  canPickTemplate: () => boolean = () => true
 ): Promise<UntitledMarkdownFileInfo | null> {
   if (operationProvenance) {
     requireOperationAssertion(assertOperationCurrent)()
@@ -177,9 +178,12 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     expectedSshConnectionGeneration
   }
   const templates = await listMarkdownDocumentTemplates(context, worktreePath)
+  if (!canPickTemplate()) {
+    return null
+  }
   const selection = await requestMarkdownTemplateSelection(templates)
 
-  if (selection.type === 'cancel') {
+  if (selection.type === 'cancel' || !canPickTemplate()) {
     return null
   }
 

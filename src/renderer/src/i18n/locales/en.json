@@ -37281,6 +37281,8 @@
     "noProject": "No project",
     "command": "Command to run",
     "commandPlaceholder": "Command to run (optional)",
+    "openBrowser": "Open browser",
+    "newFile": "New file",
     "disconnected": "{{name}} is disconnected.",
     "branchInUse": "A workspace already has {{branch}}.",
     "taskPlaceholder": "Describe a task, / for skills, @ for files",

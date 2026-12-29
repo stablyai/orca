@@ -176,7 +176,7 @@ export function createBrowserTabActions(
       return browserTab
     },
 
-    openNewBrowserTabInActiveWorkspace: async (groupId, splitDirection) => {
+    openNewBrowserTabInActiveWorkspace: async (groupId, splitDirection, options) => {
       const state = get()
       // Why: the invoking group owns its workspace; global selection may already point elsewhere.
       const target = resolveCreationTarget(state, groupId)
@@ -200,11 +200,15 @@ export function createBrowserTabActions(
         // The registered path stages on the click; a cold runtime loads before staging.
         const createPairedBrowserTab =
           getRegisteredPairedBrowserTabCreator() ?? (await loadPairedBrowserTabCreator())
+        if (options?.isCurrentRequest?.() === false) {
+          return
+        }
         try {
           const created = await createPairedBrowserTab({
             worktreeId,
             environmentId: runtimeEnvironmentId,
             url: defaultUrl,
+            ...options,
             ...resolveWebRuntimeBrowserClientTargetGroup(
               get(),
               { workspaceId: worktreeId, targetGroupId: target.groupId, split },

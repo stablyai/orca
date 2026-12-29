@@ -73,13 +73,13 @@ export async function createUntitledFileInActiveWorkspace(
     if (!fileInfo) {
       return false
     }
-    get().openFile(fileInfo, {
+    const opened = await get().openFile(fileInfo, {
       preview: false,
       targetGroupId: groupId,
       focusEditor: true,
       newlyCreated: true
     })
-    return true
+    return Boolean(opened)
   } catch (err) {
     toast.error(extractIpcErrorMessage(err, failureMessage))
     return false
@@ -107,14 +107,14 @@ async function createUntitledFloatingFile(
     if (!fileInfo) {
       return false
     }
-    get().openFile(fileInfo, {
+    const opened = await get().openFile(fileInfo, {
       preview: false,
       targetGroupId: groupId,
       focusEditor: true,
       suppressActiveRuntimeFallback: true,
       newlyCreated: true
     })
-    return true
+    return Boolean(opened)
   } catch (err) {
     toast.error(extractIpcErrorMessage(err, failureMessage))
     return false

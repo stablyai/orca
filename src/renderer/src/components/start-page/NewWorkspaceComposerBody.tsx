@@ -352,7 +352,16 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
-        startPage={page.composerProps && { ...page.composerProps, Composer: StartPageComposer }}
+        startPage={
+          page.composerProps && {
+            ...page.composerProps,
+            quickOpen: page.composerProps.quickOpen && {
+              ...page.composerProps.quickOpen,
+              disabled: addingProject || submission.waiting
+            },
+            Composer: StartPageComposer
+          }
+        }
         onRepoChange={replacePendingAdd(cardProps.onRepoChange)}
         onProjectChange={replacePendingAdd(
           renderPage ? page.onProjectChange : cardProps.onProjectChange

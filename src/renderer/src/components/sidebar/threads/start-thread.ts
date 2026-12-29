@@ -37,6 +37,7 @@ import {
 } from '../../../../../shared/folder-workspaces/thread-home'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { holdEmptyWorkspaceDefaultSurfaceForLaunch } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { projectlessThreadHostId } from './projectless-thread-host'
 
 export type ThreadDestination = { id: string; hostId: ExecutionHostId } | null
@@ -56,6 +57,8 @@ type ThreadLaunchOptions = {
   agent?: TuiAgent | null
   /** What a plain terminal runs first. */
   terminalCommand?: string
+  /** With a null agent: opened in place of the terminal. */
+  quickTab?: 'terminal' | 'browser' | 'file'
   /** Where a thread without a project starts; absent follows the workspace in front. */
   projectlessHostId?: ExecutionHostId
   launch?: Pick<
@@ -223,6 +226,18 @@ export async function startThread(
         return false
       }
       options.onOpening?.()
+      if (options.quickTab && options.quickTab !== 'terminal') {
+        return openProjectlessTab(worktreeId, options.quickTab, () => {
+          const state = useAppStore.getState()
+          return (
+            !stale() &&
+            state.activeWorktreeId === worktreeId &&
+            state.activeView === 'terminal' &&
+            opensInThisWindow(worktreeId, host.id) &&
+            getResolvedExecutionHostIdForWorktree(state, worktreeId) === host.id
+          )
+        })
+      }
       const { activeGroupIdByWorktree } = useAppStore.getState()
       let opened = false
       await openNewTerminalTabInWorkspace(
@@ -336,4 +351,30 @@ async function discardUnusedThread(allocated: FolderWorkspace, hostId: Execution
     return
   }
   await appStoreActions.deleteFolderWorkspace(allocated.id, { executionHostId: hostId })
+}
+
+async function openProjectlessTab(
+  worktreeId: string,
+  tab: 'browser' | 'file',
+  isCurrentRequest: () => boolean
+): Promise<boolean> {
+  if (!isCurrentRequest()) {
+    return false
+  }
+  const release = holdEmptyWorkspaceDefaultSurfaceForLaunch(worktreeId)
+  try {
+    const state = useAppStore.getState()
+    const groupId =
+      state.activeGroupIdByWorktree[worktreeId] ?? state.ensureWorktreeRootGroup(worktreeId)
+    if (tab === 'file') {
+      return await state.openNewMarkdownInActiveWorkspace(groupId, { isCurrentRequest })
+    }
+    await state.openNewBrowserTabInActiveWorkspace(groupId, undefined, {
+      isCurrentRequest,
+      selectWorktree: false
+    })
+    return isCurrentRequest()
+  } finally {
+    release()
+  }
 }

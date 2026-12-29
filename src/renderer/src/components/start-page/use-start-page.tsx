@@ -308,6 +308,10 @@ export function useStartPage(args: StartPageArgs) {
   }
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
+        quickOpen:
+          noProject.offered && !noProject.blockedReason
+            ? { disabled: false, onOpen: placement.openQuickTab }
+            : undefined,
         draftScopeKey: taskBox.draftScopeKey,
         startsThread,
         threadListOnly: taskBox.threadListOnly,

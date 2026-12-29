@@ -36,6 +36,7 @@ import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import { ContactPicture, useStartPageContactChoices } from './start-page-contact-choices'
 import { StartPageNotices } from './StartPageNotices'
+import { StartPageQuickOpen } from './StartPageQuickOpen'
 import { StartPageAddButton } from './StartPageAddButton'
 import { useStartPageSourceMenu } from './use-start-page-source-menu'
 import './start-page.css'
@@ -134,6 +135,7 @@ export function StartPageComposer({
   contact,
   prompt,
   task,
+  quickOpen,
   command,
   modelPill,
   host,
@@ -375,8 +377,11 @@ export function StartPageComposer({
         )}
       </div>
       {sources.menu}
-      <div className="@container">
-        <div data-start-page-chips="" className="flex min-w-0 flex-wrap items-center gap-1 pl-2">
+      <div className="@container mt-2 flex items-start gap-2">
+        <div
+          data-start-page-chips=""
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-1 pl-2"
+        >
           {contact ? null : projectSection}
           {contact
             ? null
@@ -400,6 +405,9 @@ export function StartPageComposer({
                 )
               })}
         </div>
+        {!quickOpen ? null : (
+          <StartPageQuickOpen {...quickOpen} disabled={quickOpen.disabled || busy} />
+        )}
       </div>
       <StartPageNotices
         {...props}
