@@ -16,7 +16,11 @@ import type { LocalTriggerRef, LocalTriggerRole } from './message-trigger-refs'
 import type { OwnerPlaceRuntime } from './post-to-owner'
 
 export type LocalChatActionRuntime = OwnerPlaceRuntime & {
-  getExternalConversationSeam?: () => Pick<ExternalConversationSeam, 'replyTarget'> | null
+  parts: {
+    bots: {
+      getExternalConversationSeam?: () => Pick<ExternalConversationSeam, 'replyTarget'> | null
+    }
+  }
 }
 
 export type LocalActionContext = {

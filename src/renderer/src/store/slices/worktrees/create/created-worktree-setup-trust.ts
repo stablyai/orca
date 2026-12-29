@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
 import { confirmCreatedWorktreeSetupContent } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
+import { findHookRepo } from '@/runtime/repo-hooks/hook-owner-resolution'
 import { showHookSkippedWarningToast } from '@/runtime/repo-hooks/hook-script-confirmation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -39,6 +40,23 @@ export function reviewSetupTrustMismatch(
     { getState, repoId, hostId, worktreeId: result.worktree.id, target, context },
     mismatch.scriptContent
   )
+}
+
+/** The workspace is there without its setup, which could not be read to ask for approval. */
+export function warnSetupNotChecked(
+  state: Pick<AppState, 'repos' | 'projectGroups'>,
+  repoId: string,
+  hostId: ExecutionHostId | undefined
+): void {
+  showHookSkippedWarningToast({
+    // One warning per project, however many workspaces are being created.
+    id: `setup-not-checked:${hostId}:${repoId}`,
+    message: translate(
+      'worktree.setupTrust.checkFailed',
+      "Setup didn't run: Orca couldn't check the setup for {{repo}}.",
+      { repo: findHookRepo(state, repoId, hostId)?.displayName ?? '' }
+    )
+  })
 }
 
 type CreatedWorktreeSetupReview = {

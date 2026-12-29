@@ -95,9 +95,7 @@ async function assertCreatedPathUnchanged(
   if (
     !unchanged ||
     (kind === 'file' &&
-      getFileExplorerDeletionEditors(state, state.openFiles, path, context).some(
-        (file) => file.isDirty
-      ))
+      getFileExplorerDeletionEditors(state, path, context).some((file) => file.isDirty))
   ) {
     throw new Error(
       translate(

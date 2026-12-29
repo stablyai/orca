@@ -52,6 +52,11 @@ it("names a server's split workspace with its host to this window's main, and ba
 
   expect(call.mock.calls).toMatchObject([
     [{ kind: 'local' }, 'layout.apply', { command: { workspace: `${HOST}|${WS}` } }],
-    [{ kind: 'environment', environmentId: ENV }, 'layout.apply', { command: { workspace: WS } }]
+    [
+      { kind: 'environment', environmentId: ENV },
+      'layout.apply',
+      { command: { workspace: WS } },
+      {}
+    ]
   ])
 })
