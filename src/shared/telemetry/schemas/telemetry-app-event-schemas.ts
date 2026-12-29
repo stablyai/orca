@@ -154,6 +154,10 @@ export const appEventSchemas = {
   unified_sidebar_changed: lazyZodSchema(() =>
     z.object({ previous_mode: unifiedSidebarModeSchema, mode: unifiedSidebarModeSchema }).strict()
   ),
+  // New profiles start with a saved choice, so first_choice marks an existing user opting in.
+  new_agent_loader_changed: lazyZodSchema(() =>
+    z.object({ enabled: z.boolean(), first_choice: z.boolean().optional() }).strict()
+  ),
   unified_sidebar_threads_viewed: lazyZodSchema(() => z.object({}).strict()),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
   open_performance_summary: openPerformanceSummarySchema
