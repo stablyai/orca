@@ -71,6 +71,7 @@ const RATCHET_INPUTS = {
     'config/main-blocking-worker-entries.json',
     'config/scripts/static-analysis/process-boundaries/main-blocking-source-paths.mjs'
   ],
+  'check-method-missing-ratchet.mjs': ['src/', 'mobile/src/'],
   'check-mobile-react-compiler-hazard-ratchet.mjs': [
     'mobile/app/',
     'mobile/src/',
@@ -481,6 +482,7 @@ const PRODUCT_RATCHETS = new Set([
   'check-layout-writer-ratchets.mjs',
   'check-main-sync-spawn-ratchet.mjs',
   'check-memo-translate-subscription-ratchet.mjs',
+  'check-method-missing-ratchet.mjs',
   'check-raw-tab-list-read-ratchet.mjs',
   'check-recurring-timer-ratchet.mjs',
   'check-repo-host-read-ratchet.mjs',
