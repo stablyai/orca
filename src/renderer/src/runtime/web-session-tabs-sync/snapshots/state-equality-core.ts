@@ -1,9 +1,11 @@
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
+import { shallow } from '@/store/shallow'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusEvidenceObservedAt
 } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { agentSubagentsEqual } from '#shared/agent-status/contracts/agent-status-subagent-snapshot'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { mainAgentStatusEqual } from '../../../../../shared/agent-status/lifecycle/main-agent-status'
 import { programStatusFacetsEqual } from '../../../../../shared/program-status/facet'
@@ -52,6 +54,12 @@ export function agentStatusEntryEqual(
     a.updatedAt === b.updatedAt &&
     a.stateStartedAt === b.stateStartedAt &&
     a.turnStartedAt === b.turnStartedAt &&
+    a.personSentAt === b.personSentAt &&
+    a.promptInteractionDigest === b.promptInteractionDigest &&
+    shallow(a.mirroredSubmission, b.mirroredSubmission) &&
+    a.turnFaultId === b.turnFaultId &&
+    agentSubagentsEqual(a.subagents, b.subagents) &&
+    shallow(a.pendingPromptIds, b.pendingPromptIds) &&
     a.turnEndedAt === b.turnEndedAt &&
     a.turnEndDisposition === b.turnEndDisposition &&
     a.agentType === b.agentType &&

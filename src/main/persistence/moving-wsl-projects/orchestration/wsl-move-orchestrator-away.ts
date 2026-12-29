@@ -188,5 +188,5 @@ export function hostNotReady(
   if (typeof readiness === 'object') {
     return { hostFailed: readiness.failed }
   }
-  return awayRecheck && readiness === 'unverifiable' ? { unverified: true } : undefined
+  return (own || awayRecheck) && readiness === 'unverifiable' ? { unverified: true } : undefined
 }
