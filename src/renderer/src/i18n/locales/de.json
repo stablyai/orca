@@ -28538,7 +28538,6 @@
     "pathInstructions": "Ordner aus dem Repository auswählen oder einen beliebigen Pfad relativ zum Repository eingeben.",
     "retryLoad": "Vorlagen erneut laden",
     "fullCheckout": "Vollständiger Checkout",
-    "checkoutPreset": "Checkout-Vorlage",
     "search": "Vorlage suchen…",
     "noMatches": "Keine passenden Vorlagen.",
     "allFiles": "Alle Repository-Dateien",

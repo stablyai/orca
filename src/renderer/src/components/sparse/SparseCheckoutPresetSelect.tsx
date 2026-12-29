@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown, LoaderCircle, RefreshCcw } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { SparsePresetChooser } from './SparsePresetChooser'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -33,15 +32,12 @@ type SparseCheckoutPresetSelectProps = {
   selectedPresetId: string | null
   onSelectPreset: (preset: SparsePreset | null) => void
   disabled?: boolean
-  disabledReason?: string
-  onEditingChange?: (editing: boolean) => void
   /** Held by the form, so an unsaved draft outlives the popover this is in. */
   ownsSparseSave?: (draft: SparsePresetDraft, selected: string | null, savedId?: string) => boolean
   draft: SparsePresetDraft | null
   onDraftChange: (draft: SparsePresetDraft | null) => void
   onDraftStateChange?: (state: SparsePresetDraftState) => void
-  compact?: boolean
-  labelId?: string
+  labelId: string
 }
 
 export default function SparseCheckoutPresetSelect({
@@ -51,13 +47,10 @@ export default function SparseCheckoutPresetSelect({
   selectedPresetId,
   onSelectPreset,
   disabled = false,
-  disabledReason,
-  onEditingChange,
   draft,
   ownsSparseSave,
   onDraftChange: setDraft,
   onDraftStateChange,
-  compact = false,
   labelId
 }: SparseCheckoutPresetSelectProps): React.JSX.Element {
   const t = useTranslate()
@@ -92,14 +85,12 @@ export default function SparseCheckoutPresetSelect({
 
   useEffect(() => {
     onDraftStateChange?.(draftState)
-    onEditingChange?.(draftState === 'unsaved')
-  }, [draftState, onDraftStateChange, onEditingChange])
+  }, [draftState, onDraftStateChange])
   const dropUnchangedDraft = useLatestHandler(() => {
     if (draftState !== 'unsaved') {
       setDraft(null)
       onDraftStateChange?.('idle')
     }
-    onEditingChange?.(false)
   })
   useEffect(() => dropUnchangedDraft, [dropUnchangedDraft])
 
@@ -107,9 +98,8 @@ export default function SparseCheckoutPresetSelect({
     setDraft(null)
     setEditorOpen(false)
     onDraftStateChange?.('idle')
-    onEditingChange?.(false)
     triggerRef.current?.focus()
-  }, [onDraftStateChange, onEditingChange, setDraft])
+  }, [onDraftStateChange, setDraft])
 
   const dismissEditor = useCallback(() => {
     setEditorOpen(false)
@@ -286,23 +276,17 @@ export default function SparseCheckoutPresetSelect({
     [disabled, onSelectPreset, presetsLoaded, setDraft]
   )
 
-  const triggerLabel =
-    compact && disabled
-      ? (disabledReason ?? t('auto.components.NewWorkspaceComposerCard.localOnly', 'Local only'))
-      : isLoadingPresets
-        ? t('sparsePreset.loading', 'Loading presets...')
-        : hasPresetLoadError
-          ? t(
-              'auto.components.sparse.SparseCheckoutPresetSelect.a683a4bc8e',
-              'Retry loading presets'
-            )
-          : !presetsLoaded
-            ? t('auto.components.sparse.SparseCheckoutPresetSelect.16223dde6a', 'Load presets')
-            : selectedPreset
-              ? selectedPreset.name
-              : compact
-                ? t('sparsePreset.fullShort', 'Full')
-                : t('sparsePreset.fullCheckout', 'Full checkout')
+  const triggerLabel = disabled
+    ? t('auto.components.NewWorkspaceComposerCard.localOnly', 'Local only')
+    : isLoadingPresets
+      ? t('sparsePreset.loading', 'Loading presets...')
+      : hasPresetLoadError
+        ? t('auto.components.sparse.SparseCheckoutPresetSelect.a683a4bc8e', 'Retry loading presets')
+        : !presetsLoaded
+          ? t('auto.components.sparse.SparseCheckoutPresetSelect.16223dde6a', 'Load presets')
+          : selectedPreset
+            ? selectedPreset.name
+            : t('sparsePreset.fullShort', 'Full')
 
   const triggerIcon = isLoadingPresets ? (
     <LoaderCircle className="size-3.5 shrink-0 animate-spin opacity-60" />
@@ -329,41 +313,22 @@ export default function SparseCheckoutPresetSelect({
         }}
       >
         <PopoverTrigger asChild aria-haspopup="listbox">
-          {compact ? (
-            <button
-              ref={triggerRef}
-              type="button"
-              aria-haspopup="listbox"
-              aria-labelledby={disabled ? labelId : labelId ? `${labelId} ${valueId}` : valueId}
-              aria-describedby={disabled ? valueId : undefined}
-              aria-expanded={open}
-              aria-busy={isLoadingPresets}
-              disabled={disabled || isLoadingPresets}
-              className={`-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-70 ${!selectedPreset || disabled ? 'text-muted-foreground' : 'text-foreground'}`}
-            >
-              <span id={valueId} className="truncate">
-                {triggerLabel}
-              </span>
-              {disabled ? null : triggerIcon}
-            </button>
-          ) : (
-            <Button
-              ref={triggerRef}
-              type="button"
-              variant="outline"
-              role="combobox"
-              aria-haspopup="listbox"
-              aria-label={t('sparsePreset.checkoutPreset', 'Checkout preset')}
-              aria-expanded={open}
-              aria-busy={isLoadingPresets}
-              aria-disabled={Boolean(draft) || undefined}
-              disabled={disabled || isLoadingPresets}
-              className="w-full justify-between"
-            >
-              <span className="truncate">{triggerLabel}</span>
-              {triggerIcon}
-            </Button>
-          )}
+          <button
+            ref={triggerRef}
+            type="button"
+            aria-haspopup="listbox"
+            aria-labelledby={disabled ? labelId : `${labelId} ${valueId}`}
+            aria-describedby={disabled ? valueId : undefined}
+            aria-expanded={open}
+            aria-busy={isLoadingPresets}
+            disabled={disabled || isLoadingPresets}
+            className={`-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-70 ${!selectedPreset || disabled ? 'text-muted-foreground' : 'text-foreground'}`}
+          >
+            <span id={valueId} className="truncate">
+              {triggerLabel}
+            </span>
+            {disabled ? null : triggerIcon}
+          </button>
         </PopoverTrigger>
         <PopoverContent
           ref={contentRef}
@@ -415,7 +380,6 @@ export default function SparseCheckoutPresetSelect({
               onSelectFull={handleSelectOff}
               onEdit={startEditPreset}
               onNew={startNewPreset}
-              compact={compact}
             />
           )}
         </PopoverContent>
