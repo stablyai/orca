@@ -1,6 +1,7 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
 import type {
   GitLabAssignableUser,
   GitLabWorkItemDetails
@@ -11,6 +12,8 @@ type InlineCommentDraft = {
   filePath: string
   line: string
 }
+
+const inlineCommentDrafts = new KeyedEntityStore<InlineCommentDraft>()
 
 export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [details, setDetails] = useState<GitLabWorkItemDetails | null>(null)
@@ -42,10 +45,13 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [reviewerOptionsLoading, setReviewerOptionsLoading] = useState(false)
   const [reviewerUpdating, setReviewerUpdating] = useState(false)
   const [reviewerDraftId, setReviewerDraftId] = useState('')
-  const [inlineCommentDrafts, setInlineCommentDrafts] = useState<
-    ReadonlyMap<string, InlineCommentDraft>
-  >(() => new Map())
-  const inlineCommentDraft = detailsOwner ? inlineCommentDrafts.get(detailsOwner) : undefined
+  const inlineCommentDraft = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => inlineCommentDrafts.subscribeKey(detailsOwner ?? '', listener),
+      [detailsOwner]
+    ),
+    () => (detailsOwner ? inlineCommentDrafts.get(detailsOwner) : undefined)
+  )
   const inlineCommentFilePath = inlineCommentDraft?.filePath ?? ''
   const inlineCommentLine = inlineCommentDraft?.line ?? ''
   const setInlineCommentFilePath = useCallback(
@@ -53,26 +59,24 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
       if (!detailsOwner) {
         return
       }
-      setInlineCommentDrafts((current) => {
-        const next = new Map(current)
-        next.set(detailsOwner, { filePath, line: current.get(detailsOwner)?.line ?? '' })
-        return next
+      inlineCommentDrafts.set(detailsOwner, {
+        filePath,
+        line: inlineCommentDrafts.get(detailsOwner)?.line ?? ''
       })
     },
-    [detailsOwner, setInlineCommentDrafts]
+    [detailsOwner]
   )
   const setInlineCommentLine = useCallback(
     (line: string) => {
       if (!detailsOwner) {
         return
       }
-      setInlineCommentDrafts((current) => {
-        const next = new Map(current)
-        next.set(detailsOwner, { filePath: current.get(detailsOwner)?.filePath ?? '', line })
-        return next
+      inlineCommentDrafts.set(detailsOwner, {
+        filePath: inlineCommentDrafts.get(detailsOwner)?.filePath ?? '',
+        line
       })
     },
-    [detailsOwner, setInlineCommentDrafts]
+    [detailsOwner]
   )
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null)
   const [jobTraceById, setJobTraceById] = useState<Record<number, JobTraceState>>({})

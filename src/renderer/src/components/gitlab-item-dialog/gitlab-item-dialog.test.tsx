@@ -118,7 +118,7 @@ it('adds and removes a reviewer without touching the ones a teammate changed mea
 
 it('keeps an inline comment target when the item sheet closes and reopens', () => {
   const initialProps: { owner: string | null } = { owner: 'item-1' }
-  const { result, rerender } = renderHook(
+  const { result, rerender, unmount } = renderHook(
     ({ owner }: { owner: string | null }) => {
       const state = useGitLabItemDialogState(owner)
       useGitLabItemScopeResetEffect(owner, state)
@@ -153,4 +153,18 @@ it('keeps an inline comment target when the item sheet closes and reopens', () =
   expect(result.current.inlineCommentFilePath).toBe('src/other.ts')
   expect(result.current.inlineCommentLine).toBe('8')
   expect(result.current.inlineCommentBody).toBe('Review this too.')
+
+  unmount()
+  const reopened = renderHook(
+    ({ owner }: { owner: string | null }) => {
+      const state = useGitLabItemDialogState(owner)
+      useGitLabItemScopeResetEffect(owner, state)
+      return state
+    },
+    { initialProps }
+  )
+  expect(reopened.result.current.inlineCommentFilePath).toBe('src/example.ts')
+  expect(reopened.result.current.inlineCommentLine).toBe('3')
+  expect(reopened.result.current.inlineCommentBody).toBe('Keep this context.')
+  reopened.unmount()
 })
