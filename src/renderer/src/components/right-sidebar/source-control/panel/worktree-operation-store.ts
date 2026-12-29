@@ -90,6 +90,8 @@ export type WorktreeOperationRecord = {
   isContinuingRebase: boolean
   // null until probed; Git refuses a rebase over tracked changes unless this is on.
   rebaseAutoStash: RebaseAutoStashSetting
+  /** Orca's own rebase request, until it settles. HEAD detaches meanwhile, so it keeps the branch. */
+  runningRebase: { branch: string | null } | null
   rebaseStop: RebaseStopReading | null
   rebaseStopInspectFailure: RebaseStopInspectFailure | null
   // Orca started this rebase; once done it hides Pull/Sync/Fast-forward, never enables a force path.
@@ -144,6 +146,7 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
     isAbortingOperation: false,
     isContinuingRebase: false,
     rebaseAutoStash: null,
+    runningRebase: null,
     rebaseStop: null,
     rebaseStopInspectFailure: null,
     orcaRebase: null,

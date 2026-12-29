@@ -158,7 +158,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           compareBaseRef={compareBaseRef}
           headDisplay={gitIdentityDisplay}
           operationRow={
-            model.conflictOperation === 'unknown' ? null : (
+            model.conflictOperation === 'unknown' && !model.runningRebase ? null : (
               <SourceControlOperationRow model={model} worktreeId={currentWorktreeId} />
             )
           }

@@ -27,13 +27,18 @@ export type OperationRowProps = {
   detail?: string | null
   /** Extra tooltip lines: the detached HEAD, why there is no primary. */
   notes?: (string | null)[]
+  /** Read out after the status, so a stop that needs the user is announced. */
+  spokenNote?: string | null
+  /** Git is working now, not paused. */
+  running?: boolean
   primary: OperationRowPrimary | null
+  /** Null while Git runs. */
   abort: {
     unavailable: boolean
     busy: boolean
     reason?: string | null
     onAbort: () => void
-  }
+  } | null
   /** Identifies what Abort would abort (workspace, host, operation, step); a change disarms it. */
   abortTargetKey: string
 }
@@ -74,17 +79,23 @@ function useOperationCopy(operation: OperationRowOperation) {
 function OperationLabel({
   verb,
   branch,
-  detail
+  detail,
+  running
 }: {
   verb: string
   branch: string | null
   detail: string | null
+  running: boolean
 }): React.JSX.Element {
   const tail = detail ?? branch
   return (
     <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col">
       <span className="flex min-w-0 items-center gap-1.5">
-        <TriangleAlert className="size-3.5 shrink-0 text-status-warning-text" />
+        {running ? (
+          <LoadingSpinner className="size-3.5 shrink-0" />
+        ) : (
+          <TriangleAlert className="size-3.5 shrink-0 text-status-warning-text" />
+        )}
         <span className="truncate text-xs leading-4 font-medium text-status-warning-text">
           {verb}
         </span>
@@ -212,7 +223,7 @@ function AbortMenu({
   abortTargetKey
 }: {
   abortLabel: string
-  abort: OperationRowProps['abort']
+  abort: NonNullable<OperationRowProps['abort']>
   abortTargetKey: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -305,6 +316,8 @@ export function OperationRow({
   branch,
   detail = null,
   notes = NO_NOTES,
+  spokenNote = null,
+  running = false,
   primary,
   abort,
   abortTargetKey
@@ -324,11 +337,11 @@ export function OperationRow({
             tabIndex={0}
             className="flex min-w-0 flex-1 items-center rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
-            <OperationLabel verb={copy.verb} branch={branch} detail={detail} />
+            <OperationLabel verb={copy.verb} branch={branch} detail={detail} running={running} />
             {/* The row's one live copy, named by the status alone: the tooltip already describes the
                 trigger with every line, so repeating the notes here would read them twice. */}
             <span className="sr-only" role="status" aria-live="polite">
-              {statusText}
+              {spokenNote ? `${statusText}, ${spokenNote}` : statusText}
             </span>
           </span>
         </TooltipTrigger>
@@ -340,7 +353,9 @@ export function OperationRow({
       </Tooltip>
       <span className="flex shrink-0 items-center gap-0.5">
         {primary ? <PrimaryButton primary={primary} /> : null}
-        <AbortMenu abortLabel={copy.abortLabel} abort={abort} abortTargetKey={abortTargetKey} />
+        {abort ? (
+          <AbortMenu abortLabel={copy.abortLabel} abort={abort} abortTargetKey={abortTargetKey} />
+        ) : null}
       </span>
     </div>
   )

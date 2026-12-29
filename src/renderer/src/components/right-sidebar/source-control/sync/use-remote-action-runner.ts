@@ -119,6 +119,8 @@ export function useSourceControlRemoteActionRunner({
       const sequence = operationStore.getState().remoteActionSequence + 1
       operationStore.setState({ remoteActionSequence: sequence, remoteActionError: null })
       const targetIsActiveWorktree = target.worktreeId === activeWorktreeId
+      const runningRebase =
+        kind === 'rebase' && targetIsActiveWorktree ? { branch: branchName || null } : null
       const entries = targetIsActiveWorktree
         ? [...grouped.staged, ...grouped.unstaged, ...grouped.untracked]
         : []
@@ -212,6 +214,9 @@ export function useSourceControlRemoteActionRunner({
               if (!baseRef) {
                 return { status: 'skipped' }
               }
+              if (runningRebase) {
+                operationStore.setState({ runningRebase })
+              }
               const result = await rebaseFromBase(
                 target.worktreeId,
                 target.worktreePath,
@@ -270,6 +275,9 @@ export function useSourceControlRemoteActionRunner({
           }
         },
         () => {
+          if (runningRebase && operationStore.getState().runningRebase === runningRebase) {
+            operationStore.setState({ runningRebase: null })
+          }
           if (!options?.target) {
             refreshSourceControlAfterRemoteAction({
               worktreeId: target.worktreeId,

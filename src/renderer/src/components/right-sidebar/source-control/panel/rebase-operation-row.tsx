@@ -56,7 +56,8 @@ export function RebaseOperationRow({
   abortChoice = DEFAULT_ABORT_CHOICE
 }: {
   actions: BaseRebaseActions
-  paused: PausedRebase
+  /** Null while Orca's own rebase runs. */
+  paused: PausedRebase | null
   branch: string | null
   notes?: (string | null)[]
   ai: OperationRowAi
@@ -64,7 +65,20 @@ export function RebaseOperationRow({
   abortChoice?: AbortChoice
 }): React.JSX.Element {
   const t = useTranslate()
-  const conflict = useConflictPrimary(paused.unresolvedCount, ai)
+  const conflict = useConflictPrimary(paused?.unresolvedCount ?? 0, ai)
+  if (!paused) {
+    // No Abort: it would only wait for this run to end.
+    return (
+      <OperationRow
+        operation="rebase"
+        branch={branch}
+        running
+        primary={null}
+        abort={null}
+        abortTargetKey={abortTargetKey}
+      />
+    )
+  }
   const busy = actions.isAbortingRebase || !actions.hasGitOwner
   let primary: OperationRowPrimary | null = null
   let note: string | null = null
@@ -115,6 +129,14 @@ export function RebaseOperationRow({
         note,
         paused.continueState === 'unreadable' ? paused.inspectFailureMessage : null
       ]}
+      spokenNote={
+        conflict
+          ? t(
+              'auto.components.right.sidebar.SourceControl.unresolvedConflict',
+              'Unresolved conflict'
+            )
+          : null
+      }
       // While aborting, or without a Git owner, nothing can run; the primary waits rather than greying out.
       primary={busy ? null : primary}
       abort={abort}

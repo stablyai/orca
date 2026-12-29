@@ -43,6 +43,7 @@ export function useSourceControlWorktreeOperationState({
   const isAbortingOperation = useStore(operationView, (s) => s.isAbortingOperation)
   const isContinuingRebase = useStore(operationView, (s) => s.isContinuingRebase)
   const rebaseAutoStash = useStore(operationView, (s) => s.rebaseAutoStash)
+  const runningRebase = useStore(operationView, (s) => s.runningRebase)
   const rebaseStop = useStore(operationView, (s) => s.rebaseStop)
   const rebaseStopInspectFailure = useStore(operationView, (s) => s.rebaseStopInspectFailure)
   const orcaRebase = useStore(operationView, (s) => s.orcaRebase)
@@ -102,6 +103,7 @@ export function useSourceControlWorktreeOperationState({
     operationView,
     recordBranchSwitchOutcome,
     rebaseAutoStash,
+    runningRebase,
     rebaseStop,
     rebaseStopInspectFailure,
     orcaRebase,

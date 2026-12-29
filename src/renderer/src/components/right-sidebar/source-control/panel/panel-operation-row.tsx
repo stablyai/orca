@@ -20,7 +20,8 @@ export function SourceControlOperationRow({
   worktreeId: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const operation = model.conflictOperation
+  const { runningRebase } = model
+  const operation = runningRebase ? 'rebase' : model.conflictOperation
   const unresolvedCount = model.unresolvedConflictReviewEntries.length
   const recoveryBusy = model.isCheckingRecoveryAdmission || model.isResolvingConflictsWithAI
   const ai: OperationRowAi = model.sourceControlAiActionsVisible
@@ -68,10 +69,11 @@ export function SourceControlOperationRow({
     runIdentity ?? null
   ])
   if (operation === 'rebase') {
-    return model.baseRebaseState.kind === 'rebase_paused' ? (
+    const paused = model.baseRebaseState.kind === 'rebase_paused' ? model.baseRebaseState : null
+    return runningRebase || paused ? (
       <RebaseOperationRow
-        paused={model.baseRebaseState}
-        branch={model.rebaseStop?.branch ?? headBranch}
+        paused={runningRebase ? null : paused}
+        branch={runningRebase ? runningRebase.branch : (model.rebaseStop?.branch ?? headBranch)}
         notes={[detachedNote]}
         ai={ai}
         abortTargetKey={abortTargetKey}
