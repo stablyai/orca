@@ -26,10 +26,17 @@ type Verdict = {
   dataRootLocal?: boolean
   lockLocal?: boolean
   os?: 'linux-x64' | 'darwin-arm64'
+  /** This machine's ID; the lock's is in `lock`. */
+  machineId?: string
+  /** Seconds since the lock's last heartbeat by the file server's clock, and from acquiring to that heartbeat. */
+  silentFor?: number
+  beatAfter?: number
+  fuse?: boolean
   /** Replaces `stat`, e.g. to make the lock's mtime unreadable. */
   stat?: string
 }
 
+const TAKEN_AT_SECONDS = 1_767_225_600 // 2026-01-01T00:00:00Z
 const LONG_AGO_SECONDS = 1_000_000_000
 const FAR_FUTURE_SECONDS = 4_000_000_000
 const NAMED_LOCK = { pid: 4242, linuxPidNs: '[111]', bootId: 'boot-a' }
@@ -83,12 +90,26 @@ function relaunchAllowed(verdict: Verdict): string {
     utimesSync(lockPath, at, at)
   }
   const commands = guardCommands(verdict.os)
+  const define = (name: string): string => {
+    const definition = commands.find((command) => command.includes(`${name}() {`))
+    expect(definition).toBeDefined()
+    return definition!.replaceAll('/proc/sys/kernel/random/boot_id', join(root, 'boot_id'))
+  }
+  writeFileSync(join(root, 'boot_id'), 'boot-now\n')
+  const beat = TAKEN_AT_SECONDS + (verdict.beatAfter ?? 3_600)
+  const sharedDisk =
+    // The lock's times, and those of the file the guard writes to read the server's clock.
+    `stat() { case "$*" in "-f -c %t "*) echo ${verdict.fuse ? '65735546' : '6969'} ;; "-c %Y "*) echo ${beat} ;; ` +
+    `*orcad.lock) echo ${beat + 7_000} ;; *) echo ${beat + 7_000 + (verdict.silentFor ?? 3_600)} ;; esac; }; ` +
+    'date() { if [ "$2" = -d ] && ! command date -u -d @0 >/dev/null 2>&1; then command date -u -r "${3#@}" "$4"; else command date "$@"; fi; }; '
   const script =
+    `orcad_lmid=${verdict.machineId ?? ''}; orcad_pns='[222]'; orcad_lnode=box; orcad_data_boot=${JSON.stringify(join(root, 'boot-marker'))}; ` +
     `orcad_ns_probe=${verdict.probe}; orcad_is_local_fs=${verdict.dataRootLocal === false ? 0 : 1}; ` +
     `orcad_data_root_owned=${verdict.owned === false ? 0 : 1}; orcad_inst_lock=${JSON.stringify(lockPath)}; orcad_local_reboot=0; ` +
     `orcad_path_is_local() { return ${verdict.lockLocal === false ? 1 : 0}; }; orcad_rfile_ready() { return 1; }; ` +
     `orcad_inst_lock_dead() { return ${verdict.lockHolderDead === false ? 1 : 0}; }; ` +
-    `${verdict.stat ?? STAT_SHIM}${jstrDefinition(commands)} ${probeCase(commands)} printf "%s" "$orcad_local_reboot"`
+    `${verdict.stat ?? (verdict.lockLocal === false ? sharedDisk : STAT_SHIM)}${jstrDefinition(commands)} ` +
+    `${define('orcad_lock_here')} ${define('orcad_since_lock')} ${probeCase(commands)} printf "%s" "$orcad_local_reboot"`
   const result = spawnSync('/bin/sh', ['-c', script], { encoding: 'utf8' })
   expect(result.stderr).toBe('')
   return result.stdout
@@ -112,5 +133,52 @@ describeOnPosix('relaunch after an interrupted start in another boot or PID name
   it('waits out a lock young enough to be a live orcad still starting', () => {
     expect(relaunchAllowed({ probe: 'BAD_META', lock: NAMED_LOCK, youngLock: true })).toBe('0')
     expect(relaunchAllowed({ probe: 'MISSING_SOCK', lock: NAMED_LOCK, youngLock: true })).toBe('1')
+  })
+})
+
+describeOnPosix('relaunch on a disk other computers may share (NFS, SMB, an unknown type)', () => {
+  // Written by this host before a power cut: same machine ID and name, another boot.
+  const powerCut = {
+    probe: 'REFUSED',
+    dataRootLocal: false,
+    lockLocal: false,
+    machineId: 'machine-a',
+    lock: {
+      pid: 4242,
+      machineIdentity: 'machine-a',
+      host: 'box',
+      bootId: 'boot-before',
+      linuxPidNs: '[111]',
+      acquiredAt: '2026-01-01T00:00:00.000Z'
+    }
+  }
+  const lock = (change: Record<string, unknown>) => ({ lock: { ...powerCut.lock, ...change } })
+
+  it.each(['REFUSED', 'MISSING_SOCK'])('relaunches after a power cut when %s', (probe) => {
+    expect(relaunchAllowed({ ...powerCut, probe })).toBe('1')
+  })
+
+  it('judges the PID itself when the lock is from this very boot and PID namespace', () => {
+    const update = { ...powerCut, ...lock({ bootId: 'boot-now', linuxPidNs: '[222]' }) }
+    expect(relaunchAllowed({ ...update, silentFor: 0 })).toBe('1')
+    expect(relaunchAllowed({ ...update, silentFor: 0, lockHolderDead: false })).toBe('0')
+  })
+
+  const mayBeLive: [string, Partial<Verdict>][] = [
+    ['another computer of a cluster wrote it', lock({ machineIdentity: 'machine-b' })],
+    ['a clone with this machine ID and name still beats', { silentFor: 240 }],
+    ['a clone with this machine ID has another name', lock({ host: 'box-2' })],
+    ['its server never beat, as before heartbeats existed', { beatAfter: 0 }],
+    ['the disk does not say when the server last beat', { fuse: true }],
+    ['a sibling container wrote it, on the boot ID of the same host', lock({ bootId: 'boot-now' })],
+    ['this machine has no ID', { machineId: '' }],
+    ['the lock names no machine', lock({ machineIdentity: undefined })],
+    ['neither names a machine', { machineId: '', ...lock({ machineIdentity: undefined }) }],
+    ['the lock names no boot', lock({ bootId: undefined })],
+    ['the server still answers', { probe: 'BUSY' }],
+    ['the slot was last launched for another data folder or machine', { owned: false }]
+  ]
+  it.each(mayBeLive)('stays blocked when %s', (_why, change) => {
+    expect(relaunchAllowed({ ...powerCut, ...change })).toBe('0')
   })
 })

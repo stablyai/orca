@@ -1,8 +1,11 @@
 // A launch the slot guard refused spawned nothing and changed nothing; name which check refused.
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import { quotePosixShellUnlessPlain as quoted } from '#shared/shell/launch/shell-argument-quoting'
+import { ORCAD_LAUNCH_BLOCKED_FOLDER_KEY } from '../install/orcad-loopback-owner-gone-script'
 import {
   ORCAD_LAUNCH_BLOCKED_MARKER,
   ORCAD_LAUNCH_BLOCKED_REASON_KEY,
+  ORCAD_LAUNCH_BLOCKED_SLOT_KEY,
   ORCAD_LAUNCH_SPAWNED_MARKER
 } from '../install/orcad-remote-pid-marker'
 
@@ -24,6 +27,24 @@ export function orcadLaunchBlockedReason(error: unknown): string | null {
   const reason = lines.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? ''
   // The probe's answer is echoed as-is; keep the quoted reason to one short token.
   return reason.replace(/[^A-Za-z0-9_:=.-]/gu, '_').slice(0, 120) || 'unspecified'
+}
+
+/** The way out where a restart proves nothing; empty when a server may have answered or the guard named no folders. */
+function leftoverFilesAdvice(reason: string, error: unknown): string {
+  const cause = error instanceof OrcadLaunchBlockedError ? error.cause : error
+  const stdout = isSshCommandExitError(cause) ? cause.stdout : ''
+  const folder = (key: string): string => new RegExp(`^${key}=(/.*)$`, 'mu').exec(stdout)?.[1] ?? ''
+  const data = folder(ORCAD_LAUNCH_BLOCKED_FOLDER_KEY)
+  const slot = folder(ORCAD_LAUNCH_BLOCKED_SLOT_KEY)
+  if (!data || !slot || !/^[FU]:(CLEAN|REFUSED|MISSING_SOCK|BAD_META)(:|$)/u.test(reason)) {
+    return ''
+  }
+  return (
+    ' If the host has just restarted and this home folder is on a network drive, connect again after 5 minutes. ' +
+    'If that does not help, and no other computer or container using this home folder runs an Orca server, ' +
+    `run this on the host and connect again: rm -f ${quoted(`${data}/orcad.lock`)} ` +
+    `${quoted(`${data}/orca-runtime.json`)} ${quoted(`${slot}/.orcad-readiness`)} ${quoted(`${slot}/.orcad-pid`)}*`
+  )
 }
 
 // Guard codes (orcad-remote-pid-marker.ts); F: and U: carry the data-root probe's answer.
@@ -216,7 +237,8 @@ export class OrcadLaunchBlockedError extends Error {
     options?: { cause?: unknown; context?: OrcadLaunchBlockedContext; os?: string }
   ) {
     super(
-      describeOrcadLaunchBlocked(reason, retry, options?.context ?? 'launch', options?.os),
+      describeOrcadLaunchBlocked(reason, retry, options?.context ?? 'launch', options?.os) +
+        (retry ? '' : leftoverFilesAdvice(reason, options?.cause)),
       options
     )
     this.name = 'OrcadLaunchBlockedError'

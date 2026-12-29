@@ -60,12 +60,12 @@ export function posixDeadHolderSocketShellFunction(host: RemoteHostPlatform): st
     return []
   }
   return [
-    'orcad_jnum() { sed -n \'s/.*"\'"$1"\'"[[:space:]]*:[[:space:]]*\\([1-9][0-9]*\\).*/\\1/p\' "$2" 2>/dev/null | head -n 1; }; ' +
+    // `orcad_since_lock <epoch seconds>`: that moment is not before orcad.lock was taken.
+    'orcad_since_lock() { orcad_sl_at=$(orcad_jstr acquiredAt "$orcad_inst_lock"); case "$orcad_sl_at" in ????-??-??T??:??:??.*Z) ;; *) return 1 ;; esac; ' +
+      'orcad_sl_iso=$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%S 2>/dev/null) && [ -n "$orcad_sl_iso" ] && expr "$orcad_sl_iso" ">=" "${orcad_sl_at%.*}" >/dev/null; }; ' +
+      'orcad_jnum() { sed -n \'s/.*"\'"$1"\'"[[:space:]]*:[[:space:]]*\\([1-9][0-9]*\\).*/\\1/p\' "$2" 2>/dev/null | head -n 1; }; ' +
       'orcad_lk_sock_dead() { [ "${orcad_leg_probe:-$orcad_ns_probe}" = REFUSED ] || return 1; ' +
       'orcad_hs_pid=$(orcad_jnum pid "$orcad_inst_lock"); [ -n "$orcad_hs_pid" ] && [ "$orcad_hs_pid" = "$(orcad_jnum pid "$orcad_meta_file")" ] || return 1; ' +
-      'orcad_hs_at=$(orcad_jstr acquiredAt "$orcad_inst_lock"); orcad_hs_ms=$(orcad_jnum startedAt "$orcad_meta_file"); ' +
-      'case "$orcad_hs_at:$orcad_hs_ms" in ????-??-??T??:??:??.*Z:?????????????) ;; *) return 1 ;; esac; ' +
-      'orcad_hs_iso=$(date -u -d "@${orcad_hs_ms%???}" +%Y-%m-%dT%H:%M:%S 2>/dev/null) && [ -n "$orcad_hs_iso" ] && ' +
-      'expr "$orcad_hs_iso" ">=" "${orcad_hs_at%.*}" >/dev/null; };'
+      'orcad_hs_ms=$(orcad_jnum startedAt "$orcad_meta_file"); case "$orcad_hs_ms" in ?????????????) orcad_since_lock "${orcad_hs_ms%???}" ;; *) false ;; esac; };'
   ]
 }
