@@ -91,8 +91,26 @@ export function rankQuickOpenFilesWithHistory(
     ? recent.filter((item) => containsQuery(item.path) || isInitials(item.path))
     : recent
   const recentPaths = new Set(leading.map((item) => item.path))
-  return [...leading, ...ranked.filter((item) => !recentPaths.has(item.path))].slice(
-    0,
-    QUICK_OPEN_RESULT_LIMIT
-  )
+  const results = [...leading, ...ranked.filter((item) => !recentPaths.has(item.path))]
+  // An explicit relative path names one file. A bare filename still lets recent visits break ties.
+  if (leading.length && /[\\/]/.test(query)) {
+    const wanted = query
+      .trim()
+      .replaceAll('\\', '/')
+      .replace(/^(?:\.\/)+/, '')
+    let index = results.findIndex(({ path }) => path.replaceAll('\\', '/') === wanted)
+    if (index < 0 && NON_ASCII.test(wanted)) {
+      const composed = wanted.normalize('NFC')
+      const equivalent = results.findIndex(
+        ({ path }) => path.replaceAll('\\', '/').normalize('NFC') === composed
+      )
+      if (equivalent > 0 && hostFoldsUnicodeSpellings()) {
+        index = equivalent
+      }
+    }
+    if (index > 0) {
+      results.unshift(...results.splice(index, 1))
+    }
+  }
+  return results.slice(0, QUICK_OPEN_RESULT_LIMIT)
 }
