@@ -7,6 +7,7 @@ import {
   resolveComparisonBase
 } from '../../git/pr-diff-base/changed-sources.mjs'
 import { listTrackedFiles } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { checkWithReplyCache } from './check-older-host-reply-ratchet-cache.mjs'
 import { isReplyMap, replyMapMethods } from './rpc-reply-maps.mjs'
 
 const REPLY_TYPE = 'src/shared/rpc-contract/rpc-result-by-method'
@@ -78,7 +79,7 @@ function createHost(root, readBase, check) {
     const relative = basePath(file)
     return relative === undefined ? ts.sys.readFile(file) : readBase(relative)
   }
-  return {
+  const compiler = {
     ...host,
     readFile,
     fileExists: (file) =>
@@ -94,10 +95,11 @@ function createHost(root, readBase, check) {
     realpath: (file) => (basePath(file) === undefined ? host.realpath(file) : file),
     getSourceFile: (file, languageVersion) => {
       // Two copies of a `unique symbol` never match, so a brand becomes a plain string on both sides.
-      const text = readFile(file)?.replace(/\bunique symbol\b/g, `'brand'`)
+      const text = compiler.readFile(file)?.replace(/\bunique symbol\b/g, `'brand'`)
       return text === undefined ? undefined : ts.createSourceFile(file, text, languageVersion)
     }
   }
+  return compiler
 }
 
 /** Methods whose base reply no longer fits today's reply type, each with the compiler's reason. */
@@ -120,16 +122,19 @@ export function findRepliesOlderHostsBreak(root, base) {
     )
   }
   const check = checkSource(methods)
-  const program = ts.createProgram(
-    [path.posix.join(root, CHECK_FILE)],
-    COMPILER_OPTIONS,
-    createHost(root, read, check)
-  )
-  const source = program.getSourceFile(path.posix.join(root, CHECK_FILE))
-  return program.getSemanticDiagnostics(source).map((diagnostic) => {
-    const [, method] = /Now\['([\w.]+)'\]/.exec(check.slice(diagnostic.start)) ?? [null, CHECK_FILE]
-    const reason = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
-    return { method, reason: reason.replace(/import\("[^"]+"\)\./g, '') }
+  const host = createHost(root, read, check)
+  return checkWithReplyCache(root, host, import.meta.filename, () => {
+    const file = path.posix.join(root, CHECK_FILE)
+    const program = ts.createProgram([file], COMPILER_OPTIONS, host)
+    const source = program.getSourceFile(file)
+    return program.getSemanticDiagnostics(source).map((diagnostic) => {
+      const [, method] = /Now\['([\w.]+)'\]/.exec(check.slice(diagnostic.start)) ?? [
+        null,
+        CHECK_FILE
+      ]
+      const reason = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
+      return { method, reason: reason.replace(/import\("[^"]+"\)\./g, '') }
+    })
   })
 }
 

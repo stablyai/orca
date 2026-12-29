@@ -66,7 +66,8 @@ export default function PluginBytesCustomEditorSurface({
   onSave,
   reloadContent,
   viewStateKey,
-  viewStateOwner
+  viewStateOwner,
+  isVisible = true
 }: {
   editor: ActivePluginCustomEditor
   file: OpenFile
@@ -75,6 +76,7 @@ export default function PluginBytesCustomEditorSurface({
   reloadContent: (file: OpenFile) => void
   viewStateKey: string
   viewStateOwner: EditorTabViewStateOwner
+  isVisible?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [state, setState] = useState<BytesState>({ status: 'ok' })
@@ -197,6 +199,7 @@ export default function PluginBytesCustomEditorSurface({
           onSave={onSave}
           binaryDocument={bytesDocument}
           onBytesChange={onBytesChange}
+          visible={isVisible}
         />
       </div>
     </div>

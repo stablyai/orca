@@ -8,9 +8,10 @@ type Time = { date?: string; dateTime?: string; timeZone?: string }
 // A stored event (10:00 to 11:00 unless given), and the writes an update sends for it.
 function storedEvent({
   start = { dateTime: '2026-12-04T10:00:00Z' },
-  end = { dateTime: '2026-12-04T11:00:00Z' }
-}: { start?: Time; end?: Time } = {}) {
-  const original = { id: 'meeting', summary: 'Planning', start, end }
+  end = { dateTime: '2026-12-04T11:00:00Z' },
+  attendees = []
+}: { start?: Time; end?: Time; attendees?: { email: string }[] } = {}) {
+  const original = { id: 'meeting', summary: 'Planning', start, end, attendees }
   const writes: GoogleWrite[] = []
   const reads: string[] = []
   const unexpected = () => Promise.reject(new Error('Unexpected Google call'))
@@ -33,13 +34,33 @@ function storedEvent({
       return answer
     }
   }
-  const update = (fields: Record<string, string | boolean>) =>
+  const update = (fields: Record<string, string | boolean | string[]>) =>
     updateCalendarEvent(api, {
       ...CalendarUpdateParams.parse({ ref: 'meeting', ...fields }),
       now: Date.parse('2026-12-03T12:00:00Z')
     })
   return { writes, reads, update }
 }
+
+it('keeps the stored answer of a guest named in both --with and --without', async () => {
+  const guest = {
+    email: 'guest@example.test',
+    responseStatus: 'accepted',
+    optional: true,
+    comment: 'x'
+  }
+  const { writes, update } = storedEvent({ attendees: [guest, { email: 'out@example.test' }] })
+  await update({
+    title: 'Changed agenda',
+    with: ['"Lee, Sam" <GUEST@example.test>', 'new@example.test'],
+    without: ['guest@example.test', 'out@example.test']
+  })
+  expect(writes).toHaveLength(1)
+  expect(writes[0]?.json).toEqual({
+    summary: 'Changed agenda',
+    attendees: [guest, { email: 'new@example.test' }]
+  })
+})
 
 it('refuses conflicting end and duration before changing any event fields', async () => {
   const { writes, reads, update } = storedEvent()
@@ -69,6 +90,23 @@ it('refuses conflicting end and duration before changing any event fields', asyn
     expect(writes[0].json).toMatchObject({ end: { dateTime: expectedEnd } })
     expect(writes[0].json).not.toHaveProperty('summary')
   }
+})
+
+it.each([
+  ['a new length', { duration: '7h' }],
+  ["a local end in the start's zone", { end: '2027-01-10T16:00' }]
+])('%s keeps both zones of a flight', async (_edit, fields) => {
+  const { writes, update } = storedEvent({
+    start: { dateTime: '2027-01-10T09:00:00-05:00', timeZone: 'America/New_York' },
+    end: { dateTime: '2027-01-10T12:00:00-08:00', timeZone: 'America/Los_Angeles' }
+  })
+
+  await update(fields)
+
+  expect(writes[0].json).toMatchObject({
+    start: { dateTime: '2027-01-10T14:00:00.000Z', timeZone: 'America/New_York' },
+    end: { dateTime: '2027-01-10T21:00:00.000Z', timeZone: 'America/Los_Angeles' }
+  })
 })
 
 it.each([
