@@ -11,7 +11,7 @@ import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { readThreadMute, writeLinkFact } from './external-conversation-link-writes'
 import { leaveLineReplyId, leaveLineRowOutdated } from './external-conversation-leave-line-rows'
-import { localReplyAccount } from './local-reply-account'
+import { localReplyAccount } from './local-connector-replies'
 import { threadMuteSaving } from '../connector-cloud/connector-thread-mute-saves'
 import {
   allLinks,

@@ -4,8 +4,10 @@ import {
   wakeReplyDrainers,
   type ReplyDrainers
 } from '../external-conversations/connector-replies-filled'
-import { enqueueLocalPostRow } from '../external-conversations/local-connector-replies'
-import { localReplyAccount } from '../external-conversations/local-reply-account'
+import {
+  enqueueLocalPostRow,
+  localReplyAccount
+} from '../external-conversations/local-connector-replies'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 import type { OwnerPlaceTarget } from './admission'

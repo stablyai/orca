@@ -44,7 +44,7 @@ const BOT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const EXTERNAL_ID_PATTERN = /^[\x21-\x7e]{1,512}$/
 const BOT_ITEM_PATTERN = /^[1-9]\d{0,9}$/
 
-export function isConnectorSource(value: string): value is ConnectorSource {
+function isConnectorSource(value: string): value is ConnectorSource {
   return CONNECTOR_SOURCES.some((source) => source === value)
 }
 

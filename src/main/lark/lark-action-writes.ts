@@ -136,21 +136,23 @@ export function larkPostedRef(dest: ParsedLarkRef, sent: LarkMessageResult): str
 
 async function noteLarkPost(
   { stateStore }: LarkActionHost,
-  appId: string,
+  { appId }: ParsedLarkRef,
   target: ResolvedLarkDeliveryTarget,
-  sent: LarkMessageResult,
+  { threadId, chatId, messageId }: LarkMessageResult,
   text: string,
-  from?: string
+  { bot, sessionId: from }: LocalActionContext
 ): Promise<void> {
   // Where the group refuses topics, a reply carries no thread of its own.
-  const thread =
-    target.kind === 'reply'
-      ? stateStore.findThread(appId, { rootMessageId: target.replyId })?.threadId
-      : undefined
-  const containerId = sent.threadId ?? thread ?? sent.chatId
-  if (containerId && sent.messageId) {
-    const externalId = larkConversationExternalId(appId, containerId)
-    await noteConnectorPost({ source: 'lark', externalId }, { id: sent.messageId, text, from })
+  const rootMessageId = target.kind === 'reply' ? target.replyId : undefined
+  const containerId =
+    threadId ??
+    (rootMessageId && stateStore.findThread(appId, { rootMessageId })?.threadId) ??
+    chatId
+  if (containerId && messageId) {
+    await noteConnectorPost(
+      { source: 'lark', externalId: larkConversationExternalId(appId, containerId) },
+      { id: messageId, botId: bot.id, text, at: Date.now(), from }
+    )
   }
 }
 
@@ -203,7 +205,7 @@ export async function handleLarkPost(
         context.signal
       )
       recordLarkSentReply(sent.messageId, text.plain)
-      await noteLarkPost(host, dest.appId, target, sent, rawText, context.sessionId)
+      await noteLarkPost(host, dest, target, sent, text.plain, context)
       return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
     }
     const uploaded = await client.uploadFile({
@@ -247,7 +249,7 @@ export async function handleLarkPost(
       context.signal
     )
     recordLarkSentReply(cardSent.messageId, text.plain)
-    await noteLarkPost(host, dest.appId, target, cardSent, rawText, context.sessionId)
+    await noteLarkPost(host, dest, target, cardSent, text.plain, context)
     return { ok: true, result: { target: { ref: larkPostedRef(dest, cardSent), label } } }
   } catch (error) {
     const mapped =

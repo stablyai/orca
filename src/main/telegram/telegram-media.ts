@@ -339,6 +339,7 @@ export function buildTelegramStartInput(
       ...(routed.botRef.installationId ? { bindingId: routed.botRef.installationId } : {})
     },
     ...(images.length > 0 ? { images } : {}),
+    ...(routed.sentBefore?.length ? { sentBefore: routed.sentBefore } : {}),
     ...(routed.message.forward_origin || wordless ? { notAnAnswer: true as const } : {})
   }
 }

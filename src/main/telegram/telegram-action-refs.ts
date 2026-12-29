@@ -11,12 +11,11 @@ import {
   type LocalActionContext,
   type LocalChatActionRuntime
 } from '../local-connectors/chat-actions'
-import { noteConnectorPost } from '../external-conversations/connector-post-note'
 import {
-  isPrivateTelegramChatId,
   parseTelegramConversationExternalId,
   telegramConversationExternalId
 } from './telegram-addressing'
+import { noteTelegramPost } from './telegram-own-posts'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
@@ -225,7 +224,7 @@ export function telegramLinkProblem(host: TelegramActionHost | null, bot: Bot, i
 export async function sendTelegramActionPost(
   stateStore: Pick<
     TelegramHostService['stateStore'],
-    'findThreadByTopic' | 'findThreadByReply' | 'addMessageToThread'
+    'findThreadByTopic' | 'findThreadByReply' | 'addMessageToThread' | 'rememberPost'
   >,
   entry: { client: TelegramBotApiClient; label: string },
   dest: PostableTelegramRef,
@@ -276,30 +275,29 @@ export async function sendTelegramActionPost(
       disableWebPagePreview: true
     })
     const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
-    const { telegramBotId, chatId } = dest
     const chain =
       dest.kind === 'message'
-        ? stateStore.findThreadByReply(telegramBotId, chatId, dest.messageId)
+        ? stateStore.findThreadByReply(dest.telegramBotId, dest.chatId, dest.messageId)
         : null
     if (chain) {
       await stateStore
-        .addMessageToThread(telegramBotId, chain.conversationId, sent.message_id)
+        .addMessageToThread(dest.telegramBotId, chain.conversationId, sent.message_id)
         .catch(() => undefined)
     }
+    const { telegramBotId, chatId } = dest
     const ref = formatTelegramMessageRef(telegramBotId, chatId, sent.message_id, threadId)
     const kind = threadId === undefined ? 'dm' : 'topic'
-    // A group's posts belong to the reply chain or topic they went to, never to the whole group.
+    // A group's post belongs to its reply chain or topic, never to the whole group.
     const externalId =
       chain?.conversationId ??
-      (threadId !== undefined || isPrivateTelegramChatId(chatId)
-        ? telegramConversationExternalId({ telegramBotId, chatId, kind, threadId })
-        : null)
-    if (externalId) {
-      await noteConnectorPost(
-        { source: 'telegram', externalId },
-        { id: ref, text: rawText, from: context.sessionId }
-      )
-    }
+      telegramConversationExternalId({ telegramBotId, chatId, kind, threadId })
+    await noteTelegramPost(stateStore, externalId, sent.message_id, {
+      id: ref,
+      botId: context.bot.id,
+      text: plainFallback,
+      at: Date.now(),
+      from: context.sessionId
+    })
     return { ok: true, result: { target: { ref, label: entry.label } } }
   } catch (error) {
     return mapTelegramActionError(error, entry.label)

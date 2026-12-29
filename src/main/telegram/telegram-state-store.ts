@@ -12,6 +12,7 @@ import {
   removePendingStatusMessage,
   upsertPendingStatusMessage,
   type PersistedTelegramState,
+  type TelegramOwnPost,
   type TelegramBotRuntimeState,
   type TelegramPendingStatusMessage,
   type TelegramSeenPerson,
@@ -24,6 +25,7 @@ const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200
 const MAX_SEEN_PEOPLE_PER_BOT = 2_000
 const MAX_GROUPS_PER_BOT = 256
+const MAX_OWN_POSTS = 10
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export const defaultTelegramStatePath = (userDataPath?: string): string =>
@@ -247,6 +249,26 @@ export class TelegramStateStore {
     const migrated = migrateBotThreads(bot, oldChatId, newChatId)
     this.schedulePersist()
     return migrated
+  }
+
+  /** Keeps the bot's own posts in a private chat since the person last wrote there. */
+  async rememberPost(botId: string, chatId: number, post: TelegramOwnPost): Promise<void> {
+    await this.load()
+    const byChat = (this.ensureBot(botId).ownPosts ??= {})
+    const { posts, answer } = byChat[chatId] ?? { posts: [] }
+    byChat[chatId] = { posts: [...(answer ? [] : posts), post].slice(-MAX_OWN_POSTS) }
+    this.schedulePersist()
+  }
+
+  /** The posts a person's message is the next one after, in whatever topic; asked again, the same. */
+  postsBefore(botId: string, chatId: number, messageId: number): readonly TelegramOwnPost[] {
+    const last = this.state.bots[botId]?.ownPosts?.[chatId]
+    const posts = last?.posts.filter((post) => post.messageId < messageId) ?? []
+    if (last && !last.answer && posts.length > 0) {
+      last.answer = messageId
+      this.schedulePersist()
+    }
+    return last?.answer === messageId ? posts : []
   }
 
   getAnswerProgress = (telegramBotId: string, answerKey: string) =>

@@ -12,8 +12,9 @@ import {
   isLocalDirectDeliveryId,
   localOwnedTurnReplyProse,
   localReplyText,
-  noteOutboxPost
+  sentOutboxPost
 } from '../external-conversations/local-connector-replies'
+import { noteTelegramPost } from './telegram-own-posts'
 import {
   parseTelegramConversationExternalId,
   type TelegramConversationTarget
@@ -243,7 +244,7 @@ async function drainAnswer(
         parseTelegramDeliveryMessageId(fill.answerDeliveryId, target) ??
         parseTelegramDeliveryMessageId(first.deliveryId, target) ??
         progress.slot?.meta.replyToMessageId
-      await deliverTelegramAnswer({
+      const sent = await deliverTelegramAnswer({
         client: p.client,
         stateStore: p.stateStore,
         externalId,
@@ -265,6 +266,11 @@ async function drainAnswer(
             .catch(() => undefined)
         }
       })
+      const bot = p.getBot()
+      const post = bot && sentOutboxPost(first, bot.id, sentence)
+      if (post) {
+        await noteTelegramPost(p.stateStore, externalId, sent.at(-1)?.message_id, post)
+      }
     }
     progress.posted = true
     if (sentence) {
@@ -281,7 +287,6 @@ async function drainAnswer(
     await ack()
     clearAcks()
     notifyLocalLeaveLineTaken('telegram', externalId, fill.turnStartedAt)
-    await noteOutboxPost(first)
     return 'done'
   } catch (error) {
     console.warn('[telegram-bridge] reply delivery failed', error)

@@ -16,8 +16,7 @@ import {
 } from './external-conversation-turn-ends'
 import { conversationPane } from './external-conversation-types'
 import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
-import { localTurnReplyEntry } from './local-connector-replies'
-import { localReplyAccount } from './local-reply-account'
+import { localReplyAccount, localTurnReplyEntry } from './local-connector-replies'
 
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 30_000

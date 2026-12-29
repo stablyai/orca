@@ -44,15 +44,11 @@ export function automationRowMark(
   return automation.once ? 'deadline' : 'schedule'
 }
 
+const APP_MARKS = ['slack', 'telegram', 'lark'] as const
 /** A result note's mark where its automation isn't known; a post sent here has its app's. */
-export function automationResultMark(
-  note: Pick<AutomationResultNote, 'automationId' | 'outcome' | 'trigger'>
-): AutomationRowMark {
-  const app = note.automationId
-  if (note.outcome === 'sentHere' && (app === 'slack' || app === 'telegram' || app === 'lark')) {
-    return app
-  }
-  return note.trigger === 'schedule' ? 'schedule' : 'event'
+export function automationResultMark(note: AutomationResultNote): AutomationRowMark {
+  const app = APP_MARKS.find((mark) => note.outcome === 'sentHere' && mark === note.automationId)
+  return app ?? (note.trigger === 'schedule' ? 'schedule' : 'event')
 }
 
 /** A run's mark: its automation's, read from the event when an older host saved no rules. */

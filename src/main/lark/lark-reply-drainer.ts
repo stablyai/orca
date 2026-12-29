@@ -5,9 +5,11 @@ import {
   leaveLineOutdated,
   notifyLocalLeaveLineTaken
 } from '../external-conversations/external-conversation-leave-lines'
+import { noteConnectorPost } from '../external-conversations/connector-post-note'
 import {
   drainLocalReplies,
-  localReplyText
+  localReplyText,
+  sentOutboxPost
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
@@ -232,6 +234,11 @@ export class LarkReplyDrainer {
         this.deps.replyInThreadDisabled.has(`${appId}:${thread.chatId}`)
       ) {
         stateStore.upsertThread({ ...thread, unopened: undefined })
+      }
+      const botId = this.deps.getBotIdForApp?.(appId)
+      const sent = markdown !== null && botId && sentOutboxPost(row, botId, markdown)
+      if (sent) {
+        await noteConnectorPost({ source: 'lark', externalId }, sent)
       }
       return markdown !== null
     } finally {

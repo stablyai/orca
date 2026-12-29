@@ -232,7 +232,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   if (verb === 'post' && !scheduled && scoped.ok) {
     const { target: sent, queued } = scoped.result
     if (!queued && args.text && isRecord(sent) && typeof sent.ref === 'string') {
-      await noteSlackPost(bot.id, sent.ref, { text: args.text, from: sessionId })
+      const post = { botId: bot.id, text: args.text, at: Date.now(), from: sessionId }
+      await noteSlackPost(sent.ref, post)
     }
     // Before the bot's next command, so a reply right after it knows the answer is already posted.
     await noteBotRequestPost(runtime, sessionId, ref).catch((error: unknown) =>

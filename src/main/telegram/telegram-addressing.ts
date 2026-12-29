@@ -1,6 +1,7 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
+import type { SentPost } from '../external-conversations/external-conversation-types'
 import { escapeRegex } from '#shared/text/regex-escaping'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import type {
@@ -49,6 +50,7 @@ export type TelegramRoutedMessage = {
   isDm: boolean
   isNewThread: boolean
   context: ConnectorContextItem[]
+  sentBefore?: readonly SentPost[]
 }
 
 export type TelegramRoutedCallback = {
@@ -169,14 +171,6 @@ export function parseTelegramConversationExternalId(id: string): TelegramConvers
             ...(Number(topicRaw) ? { threadId: Number(topicRaw) } : {})
           }
         : null
-}
-
-/** The private chat a topic is part of, as the conversation outside its topics. */
-export function telegramDmOfTopic(id: string): string | null {
-  const topic = parseTelegramConversationExternalId(id)
-  return topic?.kind === 'topic' && isPrivateTelegramChatId(topic.chatId)
-    ? telegramConversationExternalId({ ...topic, kind: 'dm' })
-    : null
 }
 
 export function displayNameOf(u?: { first_name: string; last_name?: string; username?: string }) {

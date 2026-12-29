@@ -190,7 +190,8 @@ export class TelegramRouter {
         role: decision.role,
         isDm: true,
         isNewThread: false,
-        context: [...quotedTelegramContext(botRef, bot, msg), ...own.forwarded]
+        context: [...quotedTelegramContext(botRef, bot, msg), ...own.forwarded],
+        sentBefore: this.deps.stateStore.postsBefore(botId, msg.chat.id, msg.message_id)
       }
       return (await this.deps.answeredByTyping?.(routed)) ? IGNORE : routed
     }
