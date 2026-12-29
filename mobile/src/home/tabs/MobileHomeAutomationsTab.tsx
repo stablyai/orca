@@ -246,6 +246,7 @@ function useOptimisticEnabled(catalog: AutomationCatalog) {
       failure: null
     }
     await catalog.perform(
+      id,
       async (client) => {
         outcome.attempted = true
         try {

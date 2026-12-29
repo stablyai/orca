@@ -121,7 +121,7 @@ export function recordHomeTab(next: string): void {
 }
 
 /** Records the session this screen's page shows; the native route doesn't follow the page's own hops. */
-export function useRecordedPageSession(): (href: string) => void {
+export function useRecordedPageSession(): (href: string, trail?: readonly string[]) => void {
   const { key } = useRoute()
   useEffect(
     () => () => {
@@ -129,8 +129,8 @@ export function useRecordedPageSession(): (href: string) => void {
     },
     [key]
   )
-  return (href) => {
-    const session = pageSessionAfter(pageSessions.get(key) ?? null, href)
+  return (href, trail) => {
+    const session = pageSessionAfter(pageSessions.get(key) ?? null, href, trail)
     if (session === null) {
       pageSessions.delete(key)
     } else {
