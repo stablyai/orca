@@ -5006,7 +5006,8 @@
           "branch": "was {{branch}}",
           "mr": "was MR !{{number}}",
           "pr": "was PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "The setup script or its run setting was changed elsewhere. Check it, then create again."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Failed to upload dropped files.",
