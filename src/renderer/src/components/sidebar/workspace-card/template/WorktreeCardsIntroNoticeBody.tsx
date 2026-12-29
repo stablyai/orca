@@ -36,11 +36,11 @@ export function WorktreeCardsIntroNoticeBody(): React.JSX.Element | null {
     const finish = (showHint: boolean): void => {
       store().setWorktreeCardsMinimalDisplayIntroOpen(false)
       if (showHint) {
-        trackWorktreeCardsIntroAction('kept', 'v2', 'v2')
+        trackWorktreeCardsIntroAction('kept', 'v2', 'v2', identityScope === 'folder')
         store().setWorktreeCardsIntroKeptHintOpen(true)
         return
       }
-      trackWorktreeCardsIntroAction('dismissed', 'v2', 'v2')
+      trackWorktreeCardsIntroAction('dismissed', 'v2', 'v2', identityScope === 'folder')
       toast(
         t(
           'sidebar.worktreeCardsIntroNotice.minimalLaterToast',
