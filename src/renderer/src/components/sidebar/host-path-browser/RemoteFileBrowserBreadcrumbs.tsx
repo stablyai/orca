@@ -4,6 +4,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   driveBreadcrumbPath,
+  isUncBrowsePath,
   splitBrowsePath
 } from '../../../../../shared/file-access/host-browse-paths'
 import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
@@ -71,7 +72,7 @@ export function RemoteFileBrowserBreadcrumbs({
                 pathSegments.length === 0 && 'text-foreground font-medium'
               )}
             >
-              {browseParts.driveRoot.startsWith('\\\\')
+              {isUncBrowsePath(browseParts.driveRoot)
                 ? browseParts.driveRoot.replace(/[\\/]+$/, '')
                 : browseParts.driveRoot.slice(0, 2)}
             </button>

@@ -14,4 +14,14 @@ describe('Windows host browse paths', () => {
     expect(parentHostBrowsePath('\\\\server\\share\\folder', 'win32')).toBe('\\\\server\\share\\')
     expect(parentHostBrowsePath('\\\\server\\share\\', 'win32')).toBe('/')
   })
+
+  it('keeps the forward slashes SSH hosts report', () => {
+    expect(splitBrowsePath('//server/share/a/b', 'win32')).toEqual({
+      kind: 'drive',
+      driveRoot: '//server/share/',
+      segments: ['a', 'b']
+    })
+    expect(parentHostBrowsePath('//server/share/a', 'win32')).toBe('//server/share/')
+    expect(parentHostBrowsePath('//server/share', 'win32')).toBe('/')
+  })
 })
