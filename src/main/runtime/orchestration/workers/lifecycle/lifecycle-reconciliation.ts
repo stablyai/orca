@@ -279,7 +279,8 @@ function reconcileWorkerDoneMessage(
     dispatchId,
     outcome: outcome as WorkerReportOutcome,
     result,
-    observation: workerReportObservation(msg)
+    observation: workerReportObservation(msg),
+    continuesWorker: true
   })
   if (settlement.action === 'rejected') {
     return rejectLifecycleMessage(db, msg, settlement.code, settlement.reason, onLog)

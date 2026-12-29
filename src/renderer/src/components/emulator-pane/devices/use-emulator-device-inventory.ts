@@ -8,7 +8,7 @@ import {
 } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
-import { toSimulatorDeviceRows, type RawEmulatorDevice } from './emulator-device-row-mapping'
+import { toSimulatorDeviceRows } from './emulator-device-row-mapping'
 import { markSimulatorDeviceBooted } from './emulator-device-state'
 import { emulatorListDevicesErrorText } from '../session/emulator-pane-error-copy'
 import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
@@ -25,7 +25,7 @@ export function useEmulatorDeviceInventory(
   const loadDevices = useCallback(
     async (bootedTarget?: string | null) => {
       try {
-        const raw = await callRuntimeRpc<RawEmulatorDevice[]>(
+        const raw = await callRuntimeRpc(
           emulatorRuntimeTarget(worktreeId),
           'emulator.listDevices',
           {}

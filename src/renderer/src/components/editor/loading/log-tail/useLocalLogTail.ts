@@ -99,7 +99,8 @@ export function useLocalLogTail({
             const result = await window.api.fs.readLocalLogTail({
               filePath: session.filePath,
               fromByteOffset: session.decoder.nextByteOffset,
-              expectedIdentity: session.decoder.expectedIdentity
+              expectedIdentity: session.decoder.expectedIdentity,
+              expectedTail: session.decoder.expectedTail
             })
             if (session.closed) {
               return

@@ -55,8 +55,8 @@ async function run({
   const handlers = new Map()
   const registry = createSubscriptionRegistryDouble()
   const runtime = {
-    getRuntimeId: () => 'bench',
     parts: {
+      host: { getRuntimeId: () => 'bench' },
       input: { waitForTerminal: () => new Promise(noop) },
       output: {
         getPtyOutputSequence: () => 0,
@@ -65,6 +65,10 @@ async function run({
           listener = next
           return noop
         }
+      },
+      ptyHost: {
+        subscribeToPtyExit: () => noop,
+        getTerminalSize: () => ({ cols: 120, rows: 40 })
       },
       queries: { readTerminal: async () => ({ tail: [], truncated: false }) },
       views: {
@@ -105,11 +109,9 @@ async function run({
           seq,
           alternateScreen
         })
-      }
+      },
+      records: { resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }) }
     },
-    subscribeToPtyExit: () => noop,
-    resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }),
-    getTerminalSize: () => ({ cols: 120, rows: 40 }),
     ...registry
   }
   const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })

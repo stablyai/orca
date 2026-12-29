@@ -45,10 +45,17 @@ export function mapMspGoalStatus(raw: string): AgentJournalThreadGoalStatus {
   }
 }
 
-export function extractFirstDiffPath(patch: string): string | null {
-  const match = /^\+\+\+\s+(?:b\/)?([^\t\r\n]+)/m.exec(patch)
-  const candidate = match?.[1]?.trim()
+function extractDiffHeaderPath(patch: string, pattern: RegExp): string | null {
+  const candidate = pattern.exec(patch)?.[1]?.trim()
   return candidate && candidate !== '/dev/null' ? candidate : null
+}
+
+export function extractFirstDiffPath(patch: string): string | null {
+  return (
+    extractDiffHeaderPath(patch, /^\+\+\+\s+(?:b\/)?([^\t\r\n]+)/m) ??
+    // A removed `-- comment` line also starts with `--- `; only a file header has `+++ ` right after it.
+    extractDiffHeaderPath(patch, /^--- (?:a\/)?([^\t\r\n]+)(?:\t[^\n]*)?\r?\n\+\+\+ /m)
+  )
 }
 
 export function translateMspTodoList(

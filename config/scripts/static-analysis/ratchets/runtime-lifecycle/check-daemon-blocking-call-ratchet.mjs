@@ -1,5 +1,6 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
 import {
   countPerFile,
@@ -37,9 +38,21 @@ export function countBlockingCalls(rel, source) {
   return collector.collectUses(rel, source).count
 }
 
-export function collectDaemonBlockingCallCounts(root = process.cwd()) {
-  return countPerFile(readTrackedSources(root, SCAN_ROOTS, isScannedPath), (source, rel) =>
-    countBlockingCalls(rel, source)
+export function collectDaemonBlockingCallCounts(root = process.cwd(), { fresh = false } = {}) {
+  const sources = readTrackedSources(root, SCAN_ROOTS, isScannedPath)
+  const count = (source, rel) => countBlockingCalls(rel, source)
+  if (fresh || process.env.CI || process.env.ORCA_FILE_COUNTS_CACHE === '0') {
+    return countPerFile(sources, count)
+  }
+  return countPerFileCached(
+    root,
+    {
+      name: 'daemon-blocking-call-counts',
+      entry: import.meta.filename,
+      packages: ['typescript-api']
+    },
+    sources,
+    count
   )
 }
 
@@ -54,7 +67,7 @@ export function main(root = process.cwd(), arg = undefined) {
         '# This is a RATCHET: counts may only go DOWN.',
         '# Prune after removing calls: pnpm check:daemon-blocking-call-ratchet --prune'
       ],
-      collect: collectDaemonBlockingCallCounts,
+      collect: (cwd) => collectDaemonBlockingCallCounts(cwd, { fresh: arg === '--prune' }),
       unit: 'blocking call(s)',
       fix: [
         `Child processes: ${PROCESS_ADVICE}. File writes: ${WRITE_ADVICE}.`,

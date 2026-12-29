@@ -15,14 +15,16 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 
-type HomePermissionRuntime = Pick<
-  OrcaRuntimeService,
-  | 'bots'
-  | 'ensureStructuredAgentSessionHost'
-  | 'getExistingOrchestrationDbForReceipts'
-  | 'requireStore'
->
+type HomePermissionRuntime = Pick<OrcaRuntimeService, 'bots'> & {
+  parts: {
+    host: Pick<RuntimeHostPart, 'requireStore'>
+    orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDbForReceipts'>
+  }
+} & ChatHostRuntime
 
 const permissionSyncQueues = new Map<string, Promise<void>>()
 const defaultPassQueue = new Map<string, Promise<void>>()
@@ -75,7 +77,7 @@ async function applyBotPermission(
     ...(groupLookup.readable ? { activeGroupSessionIds: groupSessionIds } : {})
   }
   try {
-    const settings = bot.permissionMode ? null : runtime.requireStore().getSettings()
+    const settings = bot.permissionMode ? null : runtime.parts.host.requireStore().getSettings()
     const host: StructuredAgentSessionHost | null = followOnly
       ? getStructuredAgentSessionHost()
       : await (await import('../hosts/bot-structured-host')).requireStructuredHost(runtime)
