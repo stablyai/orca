@@ -251,12 +251,8 @@ describe('direct-grace head start across network changes', () => {
 
       readNetwork = async () => 'WIFI:192.168.5'
       nextDirect = 'connected'
-      // Relay answers slower than LAN, so a direct probe can confirm the faster path.
-      h.logical.sendRequest.mockImplementation(async () => {
-        // ast-grep-ignore: test-no-real-time-wait -- fake timers drive this 100 ms Relay round trip.
-        await new Promise((resolve) => setTimeout(resolve, 100))
-        return { id: 'rpc-1', ok: true, result: {}, _meta: { runtimeId: 'runtime-1' } }
-      })
+      // An unanswered Relay sample makes the direct path count as faster.
+      h.logical.sendRequest.mockRejectedValue(new Error('timeout'))
       h.supervisor.setForeground(true)
       // The failure cooldown still has ~45 s left here, so only a replayed arrival reaches LAN.
       await vi.advanceTimersByTimeAsync(15_000)
