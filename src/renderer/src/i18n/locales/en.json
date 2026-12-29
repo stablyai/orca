@@ -25665,7 +25665,8 @@
         "serverOff": "This server can't switch agents yet",
         "hostUnreachable": "Can't reach {{host}}, so agents can't be switched right now",
         "clearUnconfirmed": "Orca couldn't confirm the pending agent switch was cleared. Check the chat.",
-        "clearFailed": "The pending agent switch wasn't cleared."
+        "clearFailed": "The pending agent switch wasn't cleared.",
+        "saveFailed": "Couldn't save the agent switch. Try again."
       },
       "sharedHeld": {
         "waiting": "Waiting for {{owner}}’s computer",

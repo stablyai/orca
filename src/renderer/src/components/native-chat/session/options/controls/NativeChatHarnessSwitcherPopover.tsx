@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -294,7 +294,7 @@ function HarnessSwitcherBody({
     const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
     const switched = harnessSwitch.switchTo(agent)
     // Nothing staged: apply now, even before the chat can switch agents; the host clear still runs.
-    if (!harnessSwitch.pickedTargetSelection) {
+    if (!harnessSwitch.pickedTargetSelection && !harnessSwitch.clearingPick) {
       apply()
       lastSwitch.current = Promise.resolve(true)
       return
@@ -341,14 +341,7 @@ function HarnessSwitcherBody({
       footer={
         <>
           <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
-          {harnessSwitch.switchFailure ? (
-            <div
-              role="status"
-              className="shrink-0 border-t border-border px-2.5 py-1.5 text-xs text-destructive"
-            >
-              {harnessSwitch.switchFailure}
-            </div>
-          ) : lockReason ? (
+          {lockReason ? (
             <div
               role="status"
               className="shrink-0 border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
@@ -377,11 +370,6 @@ export function NativeChatHarnessSwitcherPopover(
   props: NativeChatHarnessSwitcherPopoverProps
 ): React.JSX.Element {
   const [paneAgent, setPaneAgent] = useState<Agent>()
-  const setPickerOpen = props.harnessSwitch.setPickerOpen
-  useLayoutEffect(() => {
-    setPickerOpen?.(true)
-    return () => setPickerOpen?.(false)
-  }, [setPickerOpen])
   return props.harnessSwitch.entries ? (
     <HarnessSwitcherBody
       {...props}

@@ -23,7 +23,7 @@ export async function setStructuredSessionStagedTarget(args: {
   sessionId: string
   fence: number | null | undefined
   targetSelection: StructuredAgentSessionTargetSelection | null
-}): Promise<{ ok: true } | { ok: false; failure: AgentSessionWriteFailure }> {
+}): Promise<AgentSessionWriteFailure | null> {
   try {
     // A saved pick's permission mode is any text; the host refuses one it does not know.
     const result = await callStructuredAgentSession<
@@ -41,17 +41,12 @@ export async function setStructuredSessionStagedTarget(args: {
       },
       targetSelection: args.targetSelection
     } satisfies RpcSendParamsExcept<'agentSession.setTargetSelection', 'targetSelection'>)
-    return result.ok
-      ? { ok: true }
-      : { ok: false, failure: agentSessionRefusalFailure(result.refusal) }
+    return result.ok ? null : agentSessionRefusalFailure(result.refusal)
   } catch (error) {
-    return {
-      ok: false,
-      failure: agentSessionThrownFailure(
-        error,
-        error instanceof RuntimeRpcCallError ? error.code : undefined
-      )
-    }
+    return agentSessionThrownFailure(
+      error,
+      error instanceof RuntimeRpcCallError ? error.code : undefined
+    )
   }
 }
 
@@ -70,10 +65,15 @@ export function pickedSwitchSummary(
 
 export type OptimisticHarnessSwitchState = {
   scopeKey: string
-  hostKey: string
+  hostId: string
   fromAgent: string
   target: NativeChatComposerTargetSelection | null
   pending: boolean
+  clearingPick?: {
+    previous?: NativeChatComposerTargetSelection
+    fence?: number | null
+    result: Promise<AgentSessionWriteFailure | null>
+  }
   settledHostBaseline?: StructuredAgentSessionTargetSelection | null
 }
 
