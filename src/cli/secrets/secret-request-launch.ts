@@ -104,6 +104,11 @@ export async function runWithSecret(
         resolve()
         return
       }
+      // A reader that quit (`| head`) fails our write: stop copying. Kept after return; buffered writes fail late.
+      to.on('error', () => {
+        finished = true
+        from.destroy()
+      })
       from.on('data', (chunk: Buffer) => {
         // Pause on a slow reader so output waits in the child, not in Orca's memory.
         if (!finished && !to.write(redactor.write(chunk))) {
