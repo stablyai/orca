@@ -10,8 +10,12 @@ import {
   getCodexPaneAccount,
   recordCodexPaneAccount
 } from '../../codex/configuration/homes/codex-pane-account-registry'
-import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
+import type {
+  CodexPaneAccountRecord,
+  CodexPaneHomeRoute
+} from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import { resolveCodexPaneLaunchAccount } from '../../codex/configuration/homes/codex-pane-launch-account'
+import { getSelectedCodexAccountIdForTarget } from '../../codex-accounts/account-management/runtime-selection'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { isHostCodexHomeForWsl, isWslCodexHomeForHost } from '../shell-startup/codex-home-wsl-env'
 import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
@@ -199,28 +203,45 @@ export function recordCodexPaneAccountForSpawn(args: {
   ptyId: string | undefined
   isDaemonHostSpawn: boolean
   isReattach: boolean
-  pinnedByResume: boolean
-  launchCodexHomePath: string | null
-  target: CodexAccountSelectionTarget
-  settings: GlobalSettings | undefined
+  account: CodexPaneAccountRecord | null
 }): void {
   if (!args.ptyId || !args.isDaemonHostSpawn || args.isReattach) {
     return
   }
-  const record = args.settings
-    ? resolveCodexPaneLaunchAccount({
-        pinnedByResume: args.pinnedByResume,
-        launchCodexHomePath: args.launchCodexHomePath,
-        systemCodexHomePath: getSystemCodexHomePath(),
-        settings: args.settings,
-        target: args.target
-      })
-    : null
-  if (!record) {
+  if (!args.account) {
     forgetCodexPaneAccount(args.ptyId)
     return
   }
-  recordCodexPaneAccount(args.ptyId, record)
+  recordCodexPaneAccount(args.ptyId, args.account)
+}
+
+export function selectedCodexAccountId(
+  settings: GlobalSettings | undefined,
+  target: CodexAccountSelectionTarget
+): string | null | undefined {
+  return settings && getSelectedCodexAccountIdForTarget(settings, target)
+}
+
+/** The account of the home a new terminal gets; null when a switch meanwhile leaves it unproven. */
+export function codexAccountOfLaunchHome(args: {
+  launchCodexHomePath: string | null
+  pinnedByResume: boolean
+  selectedBefore: string | null | undefined
+  target: CodexAccountSelectionTarget
+  settings: GlobalSettings | undefined
+}): CodexPaneAccountRecord | null {
+  if (!args.settings) {
+    return null
+  }
+  const selected = selectedCodexAccountId(args.settings, args.target)
+  return resolveCodexPaneLaunchAccount({
+    launchCodexHomePath: args.launchCodexHomePath,
+    systemCodexHomePath: getSystemCodexHomePath(),
+    settings: args.settings,
+    target: args.target,
+    unclaimedHomeAccountId:
+      !args.pinnedByResume && args.selectedBefore === selected ? selected : undefined
+  })
 }
 
 export function snapshotCodexPaneHomeRoutes(
