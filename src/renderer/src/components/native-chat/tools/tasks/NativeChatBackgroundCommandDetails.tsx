@@ -2,7 +2,6 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatCommandLanguage } from '../../../../../../shared/native-chat/tools/native-chat-command-language'
-import { nativeChatLooksLikeCommand } from '../../../../../../shared/native-chat/tools/native-chat-tidy-command'
 import { nativeChatFullCommand } from '../../../../../../shared/native-chat/tools/native-chat-tool-input-text'
 import { NativeChatHighlightedCode } from '../../markdown/code/NativeChatHighlightedCode'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
@@ -48,9 +47,8 @@ export function NativeChatBackgroundCommandDetails({
 }): React.JSX.Element {
   const t = useTranslate()
   const call = useNativeChatLaunchCall(block.parentToolUseId)
-  const launched = call ? nativeChatFullCommand(call.input) : null
-  // Without its launch call, a label can still be the command itself.
-  const command = launched ?? (nativeChatLooksLikeCommand(block.label) ? block.label : null)
+  // Only the launch call is exact: a label can be a description, or a command flattened and cut short.
+  const command = call ? nativeChatFullCommand(call.input) : null
   const language = (call && nativeChatCommandLanguage(call.name, call.input)) ?? 'bash'
   return (
     <>

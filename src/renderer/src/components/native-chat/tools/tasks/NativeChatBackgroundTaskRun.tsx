@@ -49,13 +49,16 @@ export function NativeChatBackgroundTaskRun({
     exitCode === null
       ? null
       : t('components.native-chat.tool.exitCode', 'exit {{value0}}', { value0: exitCode })
+  const badExit = exitCode !== null && exitCode !== 0
   const stateWords = working
     ? t('components.native-chat.eventRow.running', 'Running')
-    : failed
-      ? (exitWords ?? t('components.native-chat.eventRow.failed', 'Failed'))
-      : dotState === 'done'
-        ? null
-        : row.stateWords
+    : badExit
+      ? exitWords
+      : failed
+        ? t('components.native-chat.eventRow.failed', 'Failed')
+        : dotState === 'done'
+          ? null
+          : row.stateWords
   const facts = [row.tokens, row.duration].filter(Boolean).join(' · ')
   return (
     <div className="min-w-0 font-sans text-sm leading-relaxed text-chat-foreground-faint">
@@ -85,6 +88,8 @@ export function NativeChatBackgroundTaskRun({
         }
       >
         <span
+          // An opening row's button carries the whole name instead.
+          title={opens ? undefined : row.label}
           className={cn(
             'truncate',
             working ? 'relative text-muted-foreground' : 'text-chat-foreground'
@@ -94,7 +99,9 @@ export function NativeChatBackgroundTaskRun({
           {working ? <NativeChatLiveSweep words={name} /> : null}
         </span>
         {stateWords === null ? null : (
-          <span className={cn('ml-1 shrink-0', failed && 'text-destructive')}>{stateWords}</span>
+          <span className={cn('ml-1 shrink-0', (failed || badExit) && 'text-destructive')}>
+            {stateWords}
+          </span>
         )}
         {/* A narrow pane drops the time; the state is the news. */}
         {working && block.startedAt !== undefined ? (
