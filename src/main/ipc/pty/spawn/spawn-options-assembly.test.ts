@@ -119,7 +119,11 @@ it('resumes a Codex thread with the permission it has now, if Orca may still giv
   const id = '01a2c1ba-4a3c-7102-866c-dafe9f4464a8'
   const dir = await mkdtemp(join(tmpdir(), 'orca-codex-permission-'))
   const transcriptPath = join(dir, `rollout-2026-12-29T19-57-39-${id}.jsonl`)
-  const resumed = async (records: string[], agentPermissionDefault: 'full-access' | 'ask') => {
+  const resumed = async (
+    records: string[],
+    agentPermissionDefault: 'full-access' | 'ask',
+    codex = 'codex'
+  ) => {
     await writeFile(transcriptPath, `${records.join('\n')}\n`)
     const { launchCommand } = await assemble({
       args: {
@@ -128,7 +132,7 @@ it('resumes a Codex thread with the permission it has now, if Orca may still giv
         launchAgent: 'codex',
         resumeProviderSession: { key: 'session_id', id, transcriptPath }
       },
-      launchCommand: `codex resume ${id}`,
+      launchCommand: `${codex} resume ${id}`,
       getSettings: () => ({ ...getDefaultSettings(dir), agentPermissionDefault })
     })
     return launchCommand?.replaceAll(/['"]/g, '').replace(` resume ${id}`, '')
@@ -138,6 +142,10 @@ it('resumes a Codex thread with the permission it has now, if Orca may still giv
       'codex --dangerously-bypass-approvals-and-sandbox'
     )
     expect(await resumed([FULL_ACCESS], 'ask')).toBe('codex')
+    for (const option of ['-c ', '-c', '--config ', '--config=']) {
+      const sandboxed = `codex ${option}sandbox_mode=workspace-write`
+      expect(await resumed([FULL_ACCESS], 'full-access', sandboxed)).toBe(sandboxed)
+    }
     // Changed in Codex after its last turn.
     expect(await resumed([FULL_ACCESS, READ_ONLY], 'full-access')).toBe(
       'codex -a on-request -s read-only -c approvals_reviewer=user'

@@ -226,7 +226,10 @@ export function withCodexResumePermission(
     return command
   }
   const end = ends(subcommand)
-  const args = all.filter((_, index) => index < end && isWord(index))
+  const args = all
+    .filter((_, index) => index < end && isWord(index))
+    // `--config=sandbox_mode=…` and `-csandbox_mode=…` name one too.
+    .map((arg) => arg.replace(/^(?:-c=?|--config=)(?=.)/, ''))
   const namesApproval = args.some((arg) => CODEX_NAMES_APPROVAL.test(arg))
   if (
     args.some((arg) => CODEX_NAMES_SANDBOX.test(arg)) ||
