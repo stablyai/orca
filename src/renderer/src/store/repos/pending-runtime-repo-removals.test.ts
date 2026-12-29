@@ -7,7 +7,8 @@ import {
   isRuntimeHostUnreachableError,
   listPendingRuntimeRepoRemovals,
   recordPendingRuntimeRepoRemoval,
-  replayPendingRuntimeRepoRemovals
+  replayPendingRuntimeRepoRemovals,
+  runExclusiveForRuntimeEnvironment
 } from './pending-runtime-repo-removals'
 
 function statusProbeFailure(code: string, message: string): RuntimeRpcCallError {
@@ -109,9 +110,10 @@ describe('replayPendingRuntimeRepoRemovals', () => {
         checkedAt: 1_000,
         status: null
       })
-      await vi.waitFor(() => expect(calls).not.toEqual([]))
-      await new Promise((resolve) => setTimeout(resolve, 20))
+      // Queued behind the replay, so it has settled.
+      await runExclusiveForRuntimeEnvironment(environmentId, async () => {})
 
+      expect(calls).not.toEqual([])
       expect(calls.map(({ wake, background }) => ({ wake, background }))).toEqual(
         calls.map(() => ({ wake: undefined, background: true }))
       )
