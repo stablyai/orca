@@ -25,6 +25,7 @@ import {
 } from '@/lib/browser/guest/browser-page-deferred-attach'
 import { createBrowserPageWebviewLoadingHandlers } from './browser-page-webview-loading-handlers'
 import { createBrowserPageWebviewNavigationHandlers } from './browser-page-webview-navigation-handlers'
+import { createPendingHistoryVisit } from './browser-page-pending-history-visit'
 
 export function bindBrowserPageWebviewListeners({
   container,
@@ -163,7 +164,12 @@ export function bindBrowserPageWebviewListeners({
   }
   webview.addEventListener(BROWSER_GUEST_DISCARDED, restoreVisibleDiscard)
   webview.addEventListener('focus', dismissAddressBarSuggestions)
-  webview.addEventListener('did-start-navigation', handleDidStartNavigation)
+  const pendingVisit = createPendingHistoryVisit()
+  const handleNavigationStart = (event: Electron.DidStartNavigationEvent): void => {
+    pendingVisit.clearOnPageStart(event)
+    handleDidStartNavigation(event)
+  }
+  webview.addEventListener('did-start-navigation', handleNavigationStart)
   webview.addEventListener('did-redirect-navigation', handleDidRedirectNavigation)
   // Why: close find only on full 'did-navigate', not the shared handler, which also fires on SPA in-page hash/pushState changes.
   const handleFindCloseOnNavigate = (): void => {
@@ -185,13 +191,15 @@ export function bindBrowserPageWebviewListeners({
       .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserTabId)
   const unsubscribeMetadata = subscribeBrowserGuestMetadata(browserTabId, webview, (metadata) => {
     if (!metadata || metadata.kind === 'retired') {
+      pendingVisit.clear()
       return
     }
     const page = currentPage()
     if (!page) {
+      pendingVisit.clear()
       return
     }
-    const { kind, url, title, loading, canGoBack, canGoForward } = metadata
+    const { kind, url, title, loading, canGoBack, canGoForward, navigationRevision } = metadata
     if (metadata.loadError) {
       activeLoadFailureRef.current = metadata.loadError
     }
@@ -201,9 +209,16 @@ export function bindBrowserPageWebviewListeners({
       !metadata.loadError &&
       !metadata.hasCertificateFailure &&
       !browserGuestPreservesRequestedDocument(webview, url, page.url)
+    pendingVisit.keepOnlyRevision(navigationRevision)
+    if (kind === 'failure' || !presentDocument) {
+      pendingVisit.clear()
+    }
     let inPageVisit = false
     if (kind === 'navigation') {
       handleFullDidNavigate({ url })
+      if (presentDocument && !activeLoadFailureRef.current) {
+        pendingVisit.mark(navigationRevision)
+      }
     } else if (
       kind === 'in-page' ||
       (kind === 'snapshot' && loading && presentDocument && !activeLoadFailureRef.current)
@@ -212,11 +227,17 @@ export function bindBrowserPageWebviewListeners({
       inPageVisit = kind === 'in-page' && urlChanged && !metadata.replacedEntry
     }
     // An in-page route change can keep the same title and never send a title event.
-    if ((kind === 'title' || inPageVisit) && presentDocument && !activeLoadFailureRef.current) {
+    const canRecordHistory = presentDocument && !activeLoadFailureRef.current
+    if ((kind === 'title' || inPageVisit) && canRecordHistory) {
+      pendingVisit.clear()
       handleTitleUpdate({ title })
     }
     const settlement =
       kind === 'stop' || (kind === 'snapshot' && !loading) ? handleDidStopLoading() : null
+    const settledPendingVisit = !loading && settlement && pendingVisit.take(navigationRevision)
+    if (settledPendingVisit && canRecordHistory && settlement.loadError === null) {
+      handleTitleUpdate({ title })
+    }
     onUpdatePageStateRef.current(browserTabId, {
       ...settlement,
       ...(presentDocument && !activeLoadFailureRef.current
@@ -287,7 +308,7 @@ export function bindBrowserPageWebviewListeners({
     webview.removeEventListener(BROWSER_GUEST_LOST_DURING_DISCARD, guestRecovery.recoverRenderer)
     webview.removeEventListener(BROWSER_GUEST_DISCARDED, restoreVisibleDiscard)
     webview.removeEventListener('focus', dismissAddressBarSuggestions)
-    webview.removeEventListener('did-start-navigation', handleDidStartNavigation)
+    webview.removeEventListener('did-start-navigation', handleNavigationStart)
     webview.removeEventListener('did-redirect-navigation', handleDidRedirectNavigation)
     webview.removeEventListener('did-navigate', handleFindCloseOnNavigate)
     webview.removeEventListener('page-favicon-updated', handleFaviconUpdate)
