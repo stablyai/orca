@@ -1,5 +1,5 @@
 import { lstat, readFile, realpath, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve as resolvePath } from 'node:path'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
@@ -44,6 +44,8 @@ type ComparisonBudget = {
   bytes: number
   signal: AbortSignal
   worktreeRealPath: string
+  /** Absolute paths already reported as repositories. */
+  repositories: ReadonlySet<string>
 }
 
 /**
@@ -131,7 +133,8 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     entries: MAX_VISITED_ENTRIES,
     bytes: MAX_COMPARED_BYTES,
     signal,
-    worktreeRealPath: worktreeRealPath === 'unknown' ? args.worktreePath : worktreeRealPath
+    worktreeRealPath: worktreeRealPath === 'unknown' ? args.worktreePath : worktreeRealPath,
+    repositories: new Set(repositories.map((path) => resolvePath(args.worktreePath, path)))
   }
   const atRiskPaths = args.protectTrackedEdits ? [...hiddenEdits.paths] : []
   const compare = args.protectTrackedEdits ? listedPaths : [...hiddenEdits.paths, ...listedPaths]
@@ -175,10 +178,11 @@ export async function listIgnoredPaths(
     if (relativePath.endsWith('/')) {
       directories.push(relativePath)
     }
-    if (relativePath.length > 0 && !isRegenerablePath(relativePath)) {
+    if (relativePath && paths.length < MAX_LISTED_PATHS && !isRegenerablePath(relativePath)) {
       paths.push(relativePath)
     }
-    return paths.length >= MAX_LISTED_PATHS
+    // Files past their limit must not hide the folders listed after them.
+    return Math.min(paths.length, directories.length) >= MAX_LISTED_PATHS
   }
   let carry = ''
   try {
@@ -198,7 +202,7 @@ export async function listIgnoredPaths(
     if (!result.stoppedEarly && carry.length > 0) {
       addPath(carry)
     }
-    return { paths, directories, complete: !result.stoppedEarly }
+    return { paths, directories, complete: paths.length < MAX_LISTED_PATHS }
   } catch (error) {
     if (options.signal?.aborted) {
       throw error
@@ -228,6 +232,10 @@ async function readEntryVerdict(
     return 'saved'
   }
   if (info.isDirectory()) {
+    // Reported on its own, so its folder is at risk only for what else it holds.
+    if (budget.repositories.has(resolvePath(worktreeEntry))) {
+      return 'saved'
+    }
     return readDirectoryVerdict(worktreeEntry, mainEntry, budget)
   }
   return info.isFile() ? readFileVerdict(worktreeEntry, info.size, mainEntry, budget) : 'saved'

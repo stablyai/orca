@@ -35,7 +35,8 @@ export async function findUnsavedRepositories(
   const search = async (): Promise<void> => {
     const found = await findNestedRepositories(root, ignoredDirectories, signal)
     await forEachWithConcurrency(found, 4, async (path) => {
-      if (signal.aborted || (stopAtFirst && unsaved.length > 0)) {
+      signal.throwIfAborted()
+      if (stopAtFirst && unsaved.length > 0) {
         return
       }
       // A repository Git can't read may hold work; one the deadline cut off is not a hit.
@@ -60,12 +61,15 @@ async function holdsUnsavedWork(
   if (await prints('status', '--porcelain', '--untracked-files=normal', '--no-renames')) {
     return true
   }
+  signal.throwIfAborted()
   const newest = ['rev-list', '--ignore-missing', '--max-count=1']
   // Tools that pin a commit leave it only in FETCH_HEAD.
   const fetched = ['--remotes', '--glob=refs/prefetch/*', 'FETCH_HEAD']
   // A linked worktree leaves its branches and stashes in a repository that stays.
   const repository = await readSubmoduleRepository(cwd, wslDistro)
+  signal.throwIfAborted()
   const ownsRefs = repository !== null && isPathInsideOrEqual(await realpath(root), repository)
+  signal.throwIfAborted()
   return (
     (ownsRefs &&
       (await prints(...newest, '--exclude=refs/tags/*', '--glob=refs/*', '--not', ...fetched))) ||
@@ -83,16 +87,20 @@ async function findNestedRepositories(
   const repositories: string[] = []
   let unchecked = MAX_CHECKED_DIRECTORIES
   let level = [...ignoredDirectories]
-  for (let depth = 0; level.length > 0 && !signal.aborted; depth++) {
+  for (let depth = 0; level.length > 0; depth++) {
     level = level.slice(0, unchecked)
     unchecked -= level.length
     const children = await mapWithConcurrency(level, 16, async (directory) => {
+      signal.throwIfAborted()
       const path = join(root, directory, '.')
       // Removal unlinks a linked folder without touching the repository behind it.
-      if (signal.aborted || (await lstat(path).catch(() => null))?.isSymbolicLink()) {
+      if ((await lstat(path).catch(() => null))?.isSymbolicLink()) {
         return []
       }
-      if (await lstat(join(path, '.git')).catch(() => null)) {
+      signal.throwIfAborted()
+      const marker = await lstat(join(path, '.git')).catch(() => null)
+      signal.throwIfAborted()
+      if (marker) {
         repositories.push(directory)
         return []
       }

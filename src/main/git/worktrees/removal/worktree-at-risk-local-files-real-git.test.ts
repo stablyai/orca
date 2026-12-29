@@ -123,10 +123,9 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
     await expect(
       readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
     ).resolves.toEqual({
-      count: 5,
+      count: 4,
       samplePaths: paths.slice(0, 3),
-      // The folder around a repository stays listed when its name is not a build folder's.
-      paths: [...paths, 'scratch/'],
+      paths,
       repositories: paths,
       complete: true
     })

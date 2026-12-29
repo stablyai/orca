@@ -410,11 +410,18 @@ it.each(['vendor/parser', 'tools/parser'])(
 )
 
 it('still removes a clean checkout with more ignored files than the check lists', async () => {
-  await writeFile(join(repo, '.git', 'info', 'exclude'), '*.dat\n')
+  await writeFile(join(repo, '.git', 'info', 'exclude'), '*.dat\nvendor/\n')
   await Promise.all(
     Array.from({ length: 5_001 }, (_, index) => writeFile(join(worktree, `${index}.dat`), ''))
   )
   await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
+
+  // Git lists the files first, and they must not hide the folder after them.
+  const parser = join(worktree, 'vendor', 'parser')
+  await initRepo(parser)
+  await expect(assertWorktreeCleanForRemoval(worktree)).rejects.toMatchObject({
+    stdout: '?? vendor/parser/'
+  })
 })
 
 it('refuses to lose unpushed commits kept in a separate Git directory inside the checkout', async () => {
