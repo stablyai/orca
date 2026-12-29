@@ -138,7 +138,11 @@ async function publishLiveCodexSessionRestartNotices(
         return [
           {
             ptyId: scan.ptyId,
-            previousAccountLabel: launch.label,
+            // Main's record outranks what this window noted, so the name must fit its id.
+            previousAccountLabel:
+              stalePane.launchAccountId === args.previousAccountId
+                ? args.previousAccountLabel
+                : launch.label,
             nextAccountLabel: args.nextAccountLabel,
             previousAccountId: stalePane.launchAccountId,
             nextAccountId: stalePane.activeAccountId,
