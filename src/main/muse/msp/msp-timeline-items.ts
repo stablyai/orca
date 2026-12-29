@@ -53,11 +53,13 @@ export function extractFirstDiffPath(patch: string): string | null {
 
 export function translateMspTodoList(
   record: Record<string, unknown> | null,
-  openTurnId: string | null,
+  snapshotKey: string,
   join: ProviderTimelineJoin
 ): ProviderTimelineEvent[] {
-  const items = Array.isArray(record?.items) ? record.items : []
-  const steps = items.flatMap((entry) => {
+  if (!Array.isArray(record?.items)) {
+    return []
+  }
+  const steps = record.items.flatMap((entry) => {
     if (!isMspRecord(entry)) {
       return []
     }
@@ -65,20 +67,10 @@ export function translateMspTodoList(
     const status = typeof entry.status === 'string' ? mapMspTodoStatus(entry.status) : 'pending'
     return title ? [{ title, status }] : []
   })
-  if (steps.length === 0) {
-    return [
-      {
-        type: 'provider.frame',
-        frameKind: 'plan',
-        payload: { sessionUpdate: 'plan', entries: [] },
-        join
-      }
-    ]
-  }
   return [
     {
       type: 'item.update',
-      item: `muse-plan:${openTurnId ?? 'thread'}`,
+      item: `muse-plan:${snapshotKey}`,
       body: {
         kind: 'tool-call',
         name: 'update_steps',

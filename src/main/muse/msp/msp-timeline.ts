@@ -49,6 +49,7 @@ export class MuseMspTimeline {
   private readonly toolOutputBuffers = new Map<string, string>()
   private readonly fetchedPatches = new Set<string>()
   private readonly commandToClientId = new Map<string, string>()
+  private planSnapshotSeq = 0
 
   constructor(
     private readonly connection: MspConnection,
@@ -260,7 +261,9 @@ export class MuseMspTimeline {
       return this.handleContextUsage(record, at)
     }
     if (method === 'session/todoListChanged') {
-      return translateMspTodoList(record, this.openTurnId, this.join())
+      // Fresh key per snapshot so settled-tool guards never drop later todo updates or clears.
+      const snapshotKey = `${this.openTurnId ?? 'thread'}:${at}:${++this.planSnapshotSeq}`
+      return translateMspTodoList(record, snapshotKey, this.join())
     }
     if (method === 'session/goalChanged') {
       return translateMspGoalChanged(record, at, this.join())
