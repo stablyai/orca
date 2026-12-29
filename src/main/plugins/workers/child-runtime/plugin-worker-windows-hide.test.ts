@@ -249,4 +249,62 @@ describe('installPluginWorkerWindowsHideDefaults', () => {
     ])
     expect(bunSpawnSync).toHaveBeenCalledWith({ cmd: ['agy'], windowsHide: true })
   })
+
+  it.each(['spawn', 'spawnSync'] as const)(
+    'preserves inherited and non-enumerable options for Bun.%s without mutating the caller object',
+    (method) => {
+      const spy = vi.fn()
+      const fakeBun: Record<string, unknown> = { spawn: vi.fn(), spawnSync: vi.fn() }
+      fakeBun[method] = spy
+      installPluginWorkerWindowsHideDefaults({
+        platform: 'win32',
+        childProcessModule: {},
+        bunRuntime: fakeBun,
+        syncEsmExports: vi.fn()
+      })
+      const wrapped: unknown = fakeBun[method]
+      if (typeof wrapped !== 'function') {
+        throw new Error(`expected Bun.${method} to remain a function`)
+      }
+
+      const inherited: Record<string, unknown> = Object.create({
+        cmd: ['agy', 'usage'],
+        stdout: 'pipe'
+      })
+      Reflect.apply(wrapped, fakeBun, [inherited])
+      const inheritedCallArg: unknown = spy.mock.calls[0]?.[0]
+      expect(inheritedCallArg).toMatchObject({
+        cmd: ['agy', 'usage'],
+        stdout: 'pipe',
+        windowsHide: true
+      })
+      expect(inheritedCallArg).not.toBe(inherited)
+      expect('windowsHide' in inherited).toBe(false)
+
+      const inheritedFalse: Record<string, unknown> = Object.create({
+        cmd: ['agy', 'usage'],
+        windowsHide: false
+      })
+      Reflect.apply(wrapped, fakeBun, [inheritedFalse])
+      expect(spy.mock.calls[1]?.[0]).toBe(inheritedFalse)
+      expect(inheritedFalse.windowsHide).toBe(false)
+
+      const nonEnum: Record<string, unknown> = {}
+      Object.defineProperty(nonEnum, 'cmd', { value: ['agy', 'usage'], enumerable: false })
+      Reflect.apply(wrapped, fakeBun, [nonEnum])
+      const nonEnumCallArg = spy.mock.calls[2]?.[0]
+      expect(nonEnumCallArg).not.toBe(nonEnum)
+      expect(nonEnumCallArg.cmd).toEqual(['agy', 'usage'])
+      expect(nonEnumCallArg.windowsHide).toBe(true)
+      expect(Object.getOwnPropertyDescriptor(nonEnumCallArg, 'cmd')?.enumerable).toBe(false)
+      expect('windowsHide' in nonEnum).toBe(false)
+
+      const nonEnumFalse: Record<string, unknown> = {}
+      Object.defineProperty(nonEnumFalse, 'cmd', { value: ['agy', 'usage'], enumerable: false })
+      Object.defineProperty(nonEnumFalse, 'windowsHide', { value: false, enumerable: false })
+      Reflect.apply(wrapped, fakeBun, [nonEnumFalse])
+      expect(spy.mock.calls[3]?.[0]).toBe(nonEnumFalse)
+      expect(nonEnumFalse.windowsHide).toBe(false)
+    }
+  )
 })

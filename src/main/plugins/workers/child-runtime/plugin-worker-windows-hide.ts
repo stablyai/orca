@@ -23,7 +23,15 @@ function withDefaultWindowsHide(options: unknown): unknown {
   if (!isPlainOptionsObject(options) || options.windowsHide !== undefined) {
     return options
   }
-  return { ...options, windowsHide: true }
+  // Preserve prototype chain and non-enumerable own properties (e.g. Bun.spawn({ cmd }) options).
+  const descriptors = Object.getOwnPropertyDescriptors(options)
+  descriptors.windowsHide = {
+    value: true,
+    writable: true,
+    enumerable: true,
+    configurable: true
+  }
+  return Object.create(Object.getPrototypeOf(options), descriptors)
 }
 
 function withOptionsAt(args: readonly unknown[], index: number): unknown[] {
@@ -118,10 +126,10 @@ export function withBunSpawnWindowsHideArgs(args: readonly unknown[]): unknown[]
 }
 
 function withChildProcessSpawnWindowsHideArgs(args: readonly unknown[]): unknown[] {
-  if (args.length > 0 && isPlainOptionsObject(args[0]) && args[0].windowsHide === undefined) {
-    return [{ ...args[0], windowsHide: true }, ...args.slice(1)]
+  if (args.length === 0 || !isPlainOptionsObject(args[0])) {
+    return [...args]
   }
-  return [...args]
+  return [withDefaultWindowsHide(args[0]), ...args.slice(1)]
 }
 
 function wrapMethod(
