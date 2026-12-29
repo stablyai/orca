@@ -98,11 +98,15 @@ export async function finishNewProjectFromRepositories(
   const host = parseExecutionHostId(hostId)
   const runtimeEnvironmentId = host?.kind === 'runtime' ? host.environmentId : null
   await appStoreActions.fetchRepos({ runtimeEnvironmentId })
-  if (!existingRepoIds.has(repoId)) {
-    const { repos, projectHostSetups } = useAppStore.getState()
-    const hostRepos = repos.filter((repo) => getRepoExecutionHostId(repo) === hostId)
-    const folder = hostRepos.find((repo) => repo.id === repoId && isFolderRepo(repo))
-    const setup = folder && getProjectHostSetupForRepo(projectHostSetups, folder)
+  const { repos, projects, projectHostSetups } = useAppStore.getState()
+  const hostRepos = repos.filter((repo) => getRepoExecutionHostId(repo) === hostId)
+  const folder = hostRepos.find((repo) => repo.id === repoId && isFolderRepo(repo))
+  const setup = folder && getProjectHostSetupForRepo(projectHostSetups, folder)
+  // Another window can add and fill this project while the dialog is open; keep its members.
+  const hasMembers = projects.some(
+    (project) => project.id === setup?.projectId && project.members?.length
+  )
+  if (!existingRepoIds.has(repoId) && !hasMembers) {
     const gitIds = new Set(hostRepos.filter((repo) => !isFolderRepo(repo)).map((repo) => repo.id))
     const available = members.every((member) => !member.repoId || gitIds.has(member.repoId))
     const unique = new Map(members.map((member) => [member.repoId ?? member.sourcePath, member]))
