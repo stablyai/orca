@@ -17,6 +17,7 @@ import {
   TERMINAL_CONTROL_CHARACTER_PATTERN
 } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { isProxyAuthenticationError } from '../../network/system-proxy-pac-rules'
+import type { SignInReason } from '../../telemetry/account-sign-in-telemetry'
 import { agyLoginLink } from './antigravity-sign-in-url'
 
 export const SIGN_IN_FAILED = 'Google sign-in for Antigravity failed. Start sign-in again.'
@@ -170,76 +171,96 @@ function verificationFailureInfo(
   }
 }
 
-/** Structured failure details from a failed `agy login` or `agy acp --login`. */
-export function agyLoginFailureInfo(
-  output: string,
-  options?: { beforeLink?: boolean; truncated?: boolean; proxyFallbackReason?: string }
-): AgyLoginFailureInfo {
-  const verification = verificationFailureInfo(output, options)
-  if (verification) {
-    return verification
-  }
-  return { error: agyLoginFailure(output, options) }
+export type PlanResponse = 'single' | 'plan_multiple' | 'plan_unrecognized'
+type Failure = { info: AgyLoginFailureInfo; reason: SignInReason; refused?: boolean }
+type Options = {
+  beforeLink?: boolean
+  truncated?: boolean
+  proxyFallbackReason?: string
+  plan?: PlanResponse
 }
 
-export function agyLoginRefusal(output: string): string | null {
+function refusal(reason: SignInReason, error: string): Failure {
+  return { info: { error }, reason, refused: true }
+}
+
+function agyLoginFailureInfo(output: string, options?: Options): Failure {
+  const verification = verificationFailureInfo(output, options)
+  if (verification) {
+    return { info: verification, reason: 'verification_required', refused: true }
+  }
   if (output.includes('SUBSCRIPTION_REQUIRED')) {
-    return ANTIGRAVITY_SUBSCRIPTION_REQUIRED
+    return refusal('subscription_required', ANTIGRAVITY_SUBSCRIPTION_REQUIRED)
   }
   if (/unified Google session is active/i.test(output)) {
-    return 'Antigravity is signed in with a unified Google session. Run `agy login` in a terminal to sign in again.'
+    return refusal(
+      'unknown',
+      'Antigravity is signed in with a unified Google session. Run `agy login` in a terminal to sign in again.'
+    )
+  }
+  if (options?.plan === 'plan_multiple') {
+    return refusal(
+      'plan_multiple',
+      'This account has multiple plans. Orca can’t choose one for you.'
+    )
   }
   if (
-    /billing plan selection is required|select a plan(?:\s+for\b[^:\n]*)?:|enter plan number\s*\(/i.test(
-      output
-    )
+    options?.plan === 'plan_unrecognized' ||
+    (!options?.plan &&
+      /billing plan selection is required|select a plan(?:\s+for\b[^:\n]*)?:|enter plan number\s*\(/i.test(
+        output
+      ))
   ) {
-    return 'Antigravity needs a billing plan chosen for this account. Run `agy login` in a terminal to choose one, then try again.'
+    return refusal('plan_unrecognized', 'Orca couldn’t read the plan choices for this account.')
   }
   if (/onboarding failed|ineligible/i.test(output)) {
-    return ANTIGRAVITY_ACCOUNT_INELIGIBLE
+    return refusal('ineligible', ANTIGRAVITY_ACCOUNT_INELIGIBLE)
   }
   // agy 1.5.16: `couldn't log in: token exchange failed: oauth2: "invalid_grant" "Malformed auth code."`
   if (/invalid_grant/i.test(output)) {
-    return "Google didn't accept that code. Sign in again to get a new one."
+    return refusal(
+      'invalid_grant',
+      "Google didn't accept that code. Sign in again to get a new one."
+    )
   }
   if (/access_denied|denied access|cancelled/i.test(output)) {
-    return 'Google sign-in for Antigravity was not approved. Start sign-in again.'
-  }
-  return null
-}
-
-/** What a failed `agy login` or `agy acp --login` says, from its output. */
-export function agyLoginFailure(
-  output: string,
-  options?: { beforeLink?: boolean; truncated?: boolean; proxyFallbackReason?: string }
-): string {
-  const verification = verificationFailureInfo(output, options)
-  if (verification) {
-    return verification.error
-  }
-  const refusal = agyLoginRefusal(output)
-  if (refusal) {
-    return refusal
+    return refusal(
+      'oauth_denied',
+      'Google sign-in for Antigravity was not approved. Start sign-in again.'
+    )
   }
   if (isProxyAuthenticationError(output)) {
-    return 'Google sign-in for Antigravity failed: the network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.'
-  }
-  if (options?.beforeLink) {
-    const detail = agyPreLinkFailureDetail(output, options.truncated)
-    if (detail) {
-      return `Could not start Antigravity sign-in: ${detail}`
-    }
-  } else {
-    const detail = agyPostLinkFailureDetail(output, options?.truncated)
-    if (options?.proxyFallbackReason && detail && NETWORK_FAILURE_DETAIL_PATTERN.test(detail)) {
-      return options.proxyFallbackReason
-    }
-    if (detail) {
-      return `Google sign-in for Antigravity failed: ${detail.replace(/\.+$/, '')}. Start sign-in again.`
+    return {
+      reason: 'network',
+      info: {
+        error:
+          'Google sign-in for Antigravity failed: the network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.'
+      }
     }
   }
-  return SIGN_IN_FAILED
+  const detail = options?.beforeLink
+    ? agyPreLinkFailureDetail(output, options.truncated)
+    : agyPostLinkFailureDetail(output, options?.truncated)
+  const network = NETWORK_FAILURE_DETAIL_PATTERN.test(detail ?? output)
+  const reason = /no plan found for this account/i.test(output)
+    ? 'no_plan'
+    : network
+      ? 'network'
+      : 'unknown'
+  let error = SIGN_IN_FAILED
+  if (detail && options?.beforeLink) {
+    error = `Could not start Antigravity sign-in: ${detail}`
+  } else if (detail) {
+    error =
+      network && options?.proxyFallbackReason
+        ? options.proxyFallbackReason
+        : `Google sign-in for Antigravity failed: ${detail.replace(/\.+$/, '')}. Start sign-in again.`
+  }
+  return { reason, info: { error } }
+}
+
+export function agyLoginFailure(output: string, options?: Options): string {
+  return agyLoginFailureInfo(output, options).info.error
 }
 
 /** How one agy login run ended, null when it signed in. `exited`: agy ended with an exit code of
@@ -253,6 +274,6 @@ export type AgyLoginExit = null | {
 
 export const agyLoginExitFailureInfo = (
   exit: AgyLoginExit,
-  proxyFallbackReason?: string
-): AgyLoginFailureInfo | null =>
-  exit && agyLoginFailureInfo(exit.tail, { ...exit, proxyFallbackReason })
+  proxyFallbackReason?: string,
+  plan?: PlanResponse
+): Failure | null => exit && agyLoginFailureInfo(exit.tail, { ...exit, proxyFallbackReason, plan })
