@@ -12,11 +12,11 @@ const WEBHOOK_KEY = /orcawh_[\w-]+/g
 // goes with mixed case alone, as in the log redactor: at 20 characters, some have no digit.
 const KEYS: readonly [RegExp, string][] = [
   [
-    /(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{21,}[A-Za-z0-9])(?![A-Za-z0-9])/g,
+    /(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{36,}|ghs_\d{1,12}_eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}(?<!_)|github_pat_[A-Za-z0-9_]{21,}[A-Za-z0-9])(?![A-Za-z0-9])/g,
     '[GitHub token removed]'
   ],
   [
-    /(?<![A-Za-z0-9-])glpat-(?:[A-Za-z0-9_-]{19,}[A-Za-z0-9]|[A-Za-z0-9_-]{20})(?![A-Za-z0-9])/g,
+    /(?<![A-Za-z0-9-])glpat-(?:[A-Za-z0-9_-]{19,}[A-Za-z0-9]|[A-Za-z0-9_-]{20})(?:\.[A-Za-z0-9]{2}\.[A-Za-z0-9]{7,})?(?![A-Za-z0-9])/g,
     '[login token removed]'
   ],
   [
@@ -28,6 +28,8 @@ const KEYS: readonly [RegExp, string][] = [
     '[API key removed]'
   ]
 ]
+// Also with text joined on, such as `_backup`, which the shared list leaves.
+const XAI_OR_LINEAR_KEY = /(?<![A-Za-z0-9])(?:xai-|lin_api_)[A-Za-z0-9]{40,}/g
 // A JWT anywhere in its run of characters. The lookahead checks a run once, so long runs stay linear.
 const JWT =
   /(?<![\w-])(?=[\w-]+\.[\w-]{10,}\.[\w-]{10,}(?<!_))([\w-]*?)eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}(?<!_)/g
@@ -43,6 +45,13 @@ const KIND_MARKERS: Partial<Record<SecretKeyKind, string>> = {
 }
 const markerOf = (kind: SecretKeyKind): string =>
   KIND_MARKERS[kind] ?? (kind.endsWith('key') ? '[API key removed]' : '[login token removed]')
+// These need no digit. JWTs have their own rule above.
+const TAKEN_AS_FOUND: readonly SecretKeyKind[] = [
+  'aws-access-key-id',
+  'webhook-url',
+  'discord-bot-token',
+  'hugging-face-token'
+]
 const worded = (key: string): boolean => !/\d/.test(key) && !/^glpat-(?=.*[a-z]).*[A-Z]/.test(key)
 
 /** Call it on whole text, before it is formatted, cut or split. */
@@ -54,13 +63,16 @@ export function redactPostText(text: string): string {
   for (const [key, marker] of KEYS) {
     out = out.replace(key, (match) => (worded(match) ? match : marker))
   }
-  // After its own rules, which leave the emphasis around a key closed.
-  out = out.replace(JWT, '$1[login token removed]')
+  // After its own rules, which leave the emphasis around a key closed, and take a Bearer value whole.
+  out = out
+    .replace(JWT, '$1[login token removed]')
+    .replace(BEARER, '$1$2[login token removed]')
+    .replace(XAI_OR_LINEAR_KEY, (key) => (worded(key) ? key : '[API key removed]'))
   return replaceSecretKeys(
     out,
     markerOf,
-    (key, kind) => kind !== 'aws-access-key-id' && kind !== 'webhook-url' && worded(key)
-  ).replace(BEARER, '$1$2[login token removed]')
+    (key, kind) => kind === 'jwt' || (!TAKEN_AS_FOUND.includes(kind) && worded(key))
+  )
 }
 
 /** Every string in plain data, but not its ids, which answers are matched by. */

@@ -20,8 +20,11 @@ const ASSIGNMENT = new RegExp(
 )
 
 export function redactCodexCommand(text: string): string {
-  return replaceSecretKeys(text, () => '[REDACTED_SECRET]')
-    .replace(BEARER, 'Bearer [REDACTED_SECRET]')
+  // Bearer first: a marker inside its value would cut it short.
+  return replaceSecretKeys(
+    text.replace(BEARER, 'Bearer [REDACTED_SECRET]'),
+    () => '[REDACTED_SECRET]'
+  )
     .replace(SK_KEY, '[REDACTED_SECRET]')
     .replace(GITHUB_TOKEN, '[REDACTED_SECRET]')
     .replace(ASSIGNMENT, '$1$2$3[REDACTED_SECRET]')

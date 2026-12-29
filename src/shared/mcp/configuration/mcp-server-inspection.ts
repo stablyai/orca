@@ -16,6 +16,7 @@ const SENSITIVE_ENV_VALUE_PATTERN = new RegExp(
     '\\bgithub_pat_[A-Za-z0-9_]{20,}\\b',
     '\\bglpat-[A-Za-z0-9_-]{20,}',
     'xox[baprse]-[A-Za-z0-9-]{12,}',
+    '(?<![A-Za-z0-9_-])xai-[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])',
     '(?<![A-Za-z0-9])xapp-\\d-[A-Za-z0-9-]{10,}'
   ].join('|')
 )
