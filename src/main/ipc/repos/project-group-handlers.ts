@@ -22,7 +22,7 @@ import type {
   ProjectGroup
 } from '../../../shared/project/groups/project-group-types'
 import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   ProjectGroupCancelNestedScanArgs,
   ProjectGroupCreateArgs,
