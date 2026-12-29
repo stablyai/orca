@@ -5,6 +5,10 @@ import {
   structuredMailBatchSource,
   structuredMailSource
 } from '../../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
+import { structuredMailBatchMessage } from '../../runtime/orchestration/mailbox/structured-mail/structured-mail-batch'
+import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
+import { isConversationReport } from '../../external-conversations/external-conversation-turn-opener'
+import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import { botAnswerMailPayload } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-answer'
 import { botAnswerStaysInOrca } from '../../bots/requests/bot-answer-view'
@@ -231,33 +235,38 @@ describe('a turn whose final message reaches no one tells Hermes so', () => {
     }
   )
 
+  /** A bot's reply to the reader's thread ask, linked by thread alone. */
+  function threadOnlyAnswer(): MessageRow {
+    db = new OrchestrationDb(':memory:')
+    const request = db.botRequests.admitBotRequest({
+      rootKey: 'root',
+      fromBotId: 'reader',
+      toBotId: 'peer',
+      purpose: 'question',
+      depth: 1,
+      record: JSON.stringify({ askedInConversation: MAILBOX }),
+      message: { from: MAILBOX, to: 'term_bot', type: 'question', subject: 'Ready?' }
+    })
+    if (request.kind !== 'sent') {
+      throw new Error('Expected a new request')
+    }
+    const answer = db.messages.insertMessage({
+      from: 'term_bot',
+      to: MAILBOX,
+      type: 'status',
+      subject: 'Ready',
+      threadId: request.message.id
+    })
+    expect(answer.payload).toBeNull()
+    return answer
+  }
+
   it.each(['batch', 'member'])(
     'keeps the reply check for a thread-only answer in a %s notice',
     (shape) => {
-      db = new OrchestrationDb(':memory:')
-      const peer = 'term_bot'
-      const request = db.botRequests.admitBotRequest({
-        rootKey: 'root',
-        fromBotId: 'reader',
-        toBotId: 'peer',
-        purpose: 'question',
-        depth: 1,
-        record: JSON.stringify({ askedInConversation: MAILBOX }),
-        message: { from: MAILBOX, to: peer, type: 'question', subject: 'Ready?' }
-      })
-      if (request.kind !== 'sent') {
-        throw new Error('Expected a new request')
-      }
-      const answer = db.messages.insertMessage({
-        from: peer,
-        to: MAILBOX,
-        type: 'status',
-        subject: 'Ready',
-        threadId: request.message.id
-      })
-      expect(answer.payload).toBeNull()
+      const answer = threadOnlyAnswer()
       const batch = structuredMailBatchSource({
-        db,
+        db: db!,
         mailboxHandle: MAILBOX,
         sessionId: MAILBOX,
         dispatchId: null,
@@ -268,6 +277,71 @@ describe('a turn whose final message reaches no one tells Hermes so', () => {
       expect(promptMeta({ ...person, from }, HERMES_ACP_DIALECT)).toBeUndefined()
     }
   )
+
+  /** The card a chat with no linked thread gets for mail folded together. */
+  function foldedCard(rows: MessageRow[], mailboxHandle = MAILBOX): AgentJournalMessageItem {
+    const card = structuredMailBatchMessage({
+      db: db!,
+      mailboxHandle,
+      sessionId: MAILBOX,
+      dispatchId: null,
+      cliCommand: 'orca',
+      senderSnapshot: () => ({ name: 'sender', agent: null }),
+      conversationPlace: () => null,
+      members: rows.map((message) => ({ message, followUp: undefined }))
+    })
+    expect(orchestrationMailNotice(card?.from)?.messages).toHaveLength(rows.length)
+    expect(isConversationReport(card!)).toBe(false)
+    return card!
+  }
+
+  it.each([
+    ["a thread-only answer and another sender's status", 'term_worker', true, undefined],
+    ["a thread-only answer and its sender's own status", 'term_bot', true, undefined],
+    ['only statuses', 'term_worker', false, QUIET]
+  ])('reads a card folding %s', (_name, sender, answered, expected) => {
+    const answer = threadOnlyAnswer()
+    const status = (from: string) =>
+      db!.messages.insertMessage({ from, to: MAILBOX, type: 'status', subject: 'Working' })
+    const card = foldedCard([answered ? answer : status('term_bot'), status(sender)])
+    expect(promptMeta(card, HERMES_ACP_DIALECT)).toEqual(expected)
+  })
+
+  it.each([
+    ['reports from a worker its thread started and another worker', 'connector', undefined],
+    ['reports from workers Orca turns started', undefined, QUIET]
+  ] as const)('reads a card folding %s', (_name, turnSource, expected) => {
+    db = new OrchestrationDb(':memory:')
+    const run = db.runs.createRun({
+      objective: 'work',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: null
+    })
+    const report = (from: string, source?: 'connector') => {
+      const task = db!.tasks.createTask({ runId: run.id, spec: from })
+      const dispatch = db!.dispatches.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: from,
+        creator: {
+          kind: 'terminal',
+          handle: 'term_coordinator',
+          ...(source ? { turnSource: source } : {})
+        },
+        maxDepth: Number.MAX_SAFE_INTEGER
+      })
+      return db!.messages.insertMessage({
+        runId: run.id,
+        from,
+        to: `run:${run.id}`,
+        type: 'worker_done',
+        subject: 'Done',
+        payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' }),
+        senderDispatchId: dispatch.id
+      })
+    }
+    const card = foldedCard([report('term_a', turnSource), report('term_b')], `run:${run.id}`)
+    expect(promptMeta(card, HERMES_ACP_DIALECT)).toEqual(expected)
+  })
 
   it('sends nothing new to an agent that never asked for it', () => {
     expect(promptMeta(mail({ from: 'term_worker', type: 'status' }), GENERIC_ACP_DIALECT)).toBe(

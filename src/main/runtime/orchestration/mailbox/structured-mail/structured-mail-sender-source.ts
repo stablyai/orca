@@ -81,6 +81,8 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
   }
   const senders: AgentMessageSender[] = []
   const memberResolvers: (() => StructuredMailSourceResult)[] = []
+  // One such message keeps the whole card's reply check, though isConversationReport needs them all.
+  let someToConversation = false
   for (const group of groups.values()) {
     const address = group[0]!.message.from_handle
     const saved = readAnswerSenderSnapshot(group[0]!.message.answer_sender_snapshot)
@@ -170,6 +172,12 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
       return cached
     }
     const askAnswers = workerReports || group.every((_entry, index) => askAnswerAt(index))
+    someToConversation ||= group.some((_entry, index) => {
+      const lineage = accepted ? undefined : values[index]
+      const workerReport =
+        input.mailboxHandle.startsWith('run:') && lineage && reportsToConversation(lineage)
+      return workerReport || askAnswerAt(index)
+    })
     senders.push({
       ...sender,
       ...((accepted?.relation ?? relation) && agreed
@@ -284,7 +292,7 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
         ...senderIndexes.get(batchIndex)
       })),
       ...(input.itemOwner ? { itemOwner: input.itemOwner } : {}),
-      ...structuredMailReplyExpectation(input.batch, input.sessionId)
+      ...(someToConversation ? {} : structuredMailReplyExpectation(input.batch, input.sessionId))
     }
   }
   const resolvedMembers: (StructuredMailSourceResult | undefined)[] = []
