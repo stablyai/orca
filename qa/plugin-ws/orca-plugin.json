@@ -1,0 +1,13 @@
+{
+  "manifestVersion": 2,
+  "id": "qa-ws",
+  "name": "QA workspaces",
+  "version": "0.0.1",
+  "description": "Test plugin: lists workspaces and opens them and their files on request.",
+  "engines": { "orca": ">=1.4.300" },
+  "pluginApi": 1,
+  "execution": "trusted-worker",
+  "main": "worker.mjs",
+  "capabilities": [{ "kind": "workspace:read" }, { "kind": "workspace:write" }],
+  "contributes": { "commands": [{ "id": "noop", "title": "QA: nothing" }] }
+}
