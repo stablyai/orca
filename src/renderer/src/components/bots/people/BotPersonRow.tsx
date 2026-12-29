@@ -23,6 +23,7 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import {
   teamSharePersonName,
+  teamShareResendable,
   teamShareWaitingStatus,
   type TeamSharePerson
 } from '../team-share/bot-team-share-people'
@@ -45,22 +46,21 @@ export function WaitingPersonRow({
     destructive: true,
     onSelect: () => list.onRemove(person)
   }
-  const ask: PersonAction | null =
-    person.kind === 'invite'
+  const ask: PersonAction | null = teamShareResendable(person)
+    ? {
+        key: 'resend',
+        label: t('bots.teamShare.resendInvite', 'Resend invite'),
+        icon: <Mail />,
+        onSelect: () => list.onResend(person)
+      }
+    : declined
       ? {
-          key: 'resend',
-          label: t('bots.teamShare.resendInvite', 'Resend invite'),
-          icon: <Mail />,
-          onSelect: () => list.onResend(person)
+          key: 'share-again',
+          label: t('bots.teamShare.shareAgain', 'Share again'),
+          icon: <UserPlus />,
+          onSelect: () => void list.onShareAgain(person)
         }
-      : declined
-        ? {
-            key: 'share-again',
-            label: t('bots.teamShare.shareAgain', 'Share again'),
-            icon: <UserPlus />,
-            onSelect: () => void list.onShareAgain(person)
-          }
-        : null
+      : null
   return (
     <PersonRow
       rowKey={person.key}
