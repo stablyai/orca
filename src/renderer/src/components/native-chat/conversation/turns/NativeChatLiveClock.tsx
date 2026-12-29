@@ -51,6 +51,7 @@ export function nativeChatSharesPause(
 /** The live turn's newest step: the call running now, or none while it is quiet. */
 export type NativeChatLiveStep = {
   call: NativeChatToolCallBlock | undefined
+  previousPauseStart?: number
   /** This client's time for the step's start. */
   startedAt: number | null
   shownPauses: NativeChatShownPauses

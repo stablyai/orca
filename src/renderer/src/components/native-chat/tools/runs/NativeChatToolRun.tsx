@@ -126,10 +126,21 @@ export function NativeChatToolRun({
     ...subagentRows,
     ...backgroundTasks.map((task) => <NativeChatBackgroundTaskRun key={task.taskId} block={task} />)
   ]
-  const header = useMemo(
+  const fullHeader = useMemo(
     () => nativeChatToolRunHeader(blocks, { activeTurnIsWorking, trailing }),
     [activeTurnIsWorking, blocks, trailing]
   )
+  const step = fullHeader.live ? use(NativeChatLiveStepContext) : undefined
+  const pending = step?.previousPauseStart !== undefined ? step.call : undefined
+  const header = useMemo(() => {
+    if (open || !pending || fullHeader.callCount < 2 || !fullHeader.work.includes(pending)) {
+      return fullHeader
+    }
+    return nativeChatToolRunHeader(
+      blocks.filter((block) => block !== pending),
+      { activeTurnIsWorking, trailing }
+    )
+  }, [open, pending, fullHeader, blocks, activeTurnIsWorking, trailing])
   const {
     asks,
     work: headerBlocks,
@@ -145,7 +156,7 @@ export function NativeChatToolRun({
   // A lone command names itself instead of its count, running or finished.
   const loneCommand = useMemo(() => nativeChatLoneRunCommand(headerBlocks), [headerBlocks])
   // One reading of the live turn finds its running call; a run without that call has none.
-  const liveCall = live ? use(NativeChatLiveStepContext).call : undefined
+  const liveCall = step?.call
   const runningCall = liveCall && headerBlocks.includes(liveCall) ? liveCall : undefined
   const running = runningCall !== undefined
   const { ownWords, callLabel, callCommand, clock } = recomputeOn([t], () =>

@@ -7,6 +7,7 @@ import type {
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { useEffect, useMemo, useState } from 'react'
+import { isShellActivityToolCall } from '#shared/native-chat/tools/native-chat-tool-icon'
 import type { NativeChatLiveTail } from '#shared/native-chat/tools/native-chat-live-step'
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { NativeChatLiveStep, NativeChatShownPauses } from '../turns/NativeChatLiveClock'
@@ -152,7 +153,15 @@ export function useNativeChatTranscriptTail(
   return { ...tail, waitingFor, turnBars }
 }
 
-type SeenStep = { transcriptKey: string; key: string; startedAt: number }
+const COMMAND_DELAY_MS = 200
+
+type SeenStep = {
+  transcriptKey: string
+  key: string
+  startedAt: number
+  betweenCallsFor?: string
+  previousPauseStart?: number
+}
 
 type LiveStepSource = {
   transcriptKey: string
@@ -192,10 +201,23 @@ function seeStep(
     )?.observedAt
   }
   const now = Date.now()
-  if (hostStart === undefined || hostClockOffsetMs === undefined) {
-    return { transcriptKey, key, startedAt: now }
+  const startedAt =
+    hostStart === undefined || hostClockOffsetMs === undefined
+      ? now
+      : Math.min(now, hostStart + hostClockOffsetMs)
+  const step = { transcriptKey, key, startedAt }
+  if (tail.kind === 'quiet' && tail.afterTool && !heldUp && !tail.thoughts.length) {
+    return { ...step, betweenCallsFor: turnKey }
   }
-  return { transcriptKey, key, startedAt: Math.min(now, hostStart + hostClockOffsetMs) }
+  if (
+    tail.kind === 'running' &&
+    seen?.betweenCallsFor === turnKey &&
+    isShellActivityToolCall(tail.call) &&
+    now - startedAt < COMMAND_DELAY_MS
+  ) {
+    return { ...step, previousPauseStart: seen.startedAt }
+  }
+  return step
 }
 
 /** The live step and when it began. */
@@ -219,7 +241,22 @@ export function useNativeChatLiveStep(
   const held = tail.kind === 'quiet' && source.heldUp
   useEffect(() => write(held ? undefined : step), [write, held, step])
   const call = tail.kind === 'running' ? tail.call : undefined
-  const { startedAt } = step
+  // Keep the summary and Thinking line together until a command lasts long enough to show.
+  const { startedAt, previousPauseStart } = step
+  useEffect(() => {
+    if (previousPauseStart === undefined) {
+      return
+    }
+    const timer = window.setTimeout(
+      () => {
+        setSeen((current) =>
+          current === step ? { ...step, previousPauseStart: undefined } : current
+        )
+      },
+      startedAt + COMMAND_DELAY_MS - Date.now()
+    )
+    return () => window.clearTimeout(timer)
+  }, [previousPauseStart, startedAt, step])
   // What another visit showed says nothing about this one.
   const newVisit = () => ({ key: source.transcriptKey, shownPauses: new Map() })
   const [visit, setVisit] = useState<{ key: string; shownPauses: NativeChatShownPauses }>(newVisit)
@@ -236,7 +273,7 @@ export function useNativeChatLiveStep(
   }, [heldThoughtId, shownPauses])
   const inView = source.readCurrent !== false
   return useMemo(
-    () => ({ call, startedAt, shownPauses, inView }),
-    [call, startedAt, shownPauses, inView]
+    () => ({ call, previousPauseStart, startedAt, shownPauses, inView }),
+    [call, previousPauseStart, startedAt, shownPauses, inView]
   )
 }
