@@ -47,7 +47,7 @@ import {
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
 import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
-import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
+import { assertNewWorktreeFlagsApply, getAutomationSetupFlag } from './automation-setup-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { AUTOMATION_RUN_CANCEL_HANDLERS } from './automation-run-cancel-cli'
 import {
@@ -135,7 +135,10 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const sourceContext = getSourceContextFlag(flags)
     const workspaceMode =
       getWorkspaceModeFlag(flags) ?? (target.workspace ? 'existing' : 'new_per_run')
-    assertAutomationSetupMode(setupDecision, workspaceMode, flags)
+    const baseBranch = getBaseBranchFlag(flags) ?? undefined
+    assertNewWorktreeFlagsApply({ setupDecision, baseBranch }, workspaceMode, {
+      createFlags: flags
+    })
     // Built before the destination read so a contradictory flag still fails without a runtime call.
     const create = {
       name: getRequiredStringFlag(flags, 'name'),
@@ -149,7 +152,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       repo: target.repo,
       workspace: target.workspace,
       workspaceMode,
-      baseBranch: getBaseBranchFlag(flags) ?? undefined,
+      baseBranch,
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
@@ -208,9 +211,10 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       id
     )
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
-    assertAutomationSetupMode(
-      setupDecision,
-      updates.workspaceMode ?? (target.workspace ? 'existing' : current.workspaceMode)
+    assertNewWorktreeFlagsApply(
+      updates,
+      updates.workspaceMode ?? (target.workspace ? 'existing' : current.workspaceMode),
+      { isBot: current.bot !== undefined }
     )
     // The host takes the whole target, so the saved bot and the unchanged field go with the edit.
     const liveBot =
