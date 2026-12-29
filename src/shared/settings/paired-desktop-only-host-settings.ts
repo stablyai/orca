@@ -15,7 +15,9 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   // Selects host executables and env vars, so only a person at a paired desktop app may change them.
   'customAcpAgents',
   'customCliAgents',
-  // They pick the agents and models every bot on the shared list moves its chats to.
+  // They pick the agents and models bots on the shared list and workers move to.
   'sharedFallbackAgents',
-  'sharedFallbackEntries'
+  'sharedFallbackEntries',
+  'sharedWorkerFallbackAgents',
+  'sharedWorkerFallbackEntries'
 ]

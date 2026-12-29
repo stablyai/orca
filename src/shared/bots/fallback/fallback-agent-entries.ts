@@ -205,7 +205,8 @@ export function readFallbackEntries<A extends string>(
 
 type SharedFallbackEntriesSettings = SharedFallbackAgentsSettings
 
-/** The shared list a host acts on, with each entry's model and effort; empty means no fallback. */
+/** The shared bot-chat list a host acts on, with each entry's model and effort; empty means no
+ *  fallback. */
 export function readSharedFallbackEntries(
   settings: SharedFallbackEntriesSettings | null | undefined
 ): FallbackAgentEntry[]
@@ -224,23 +225,105 @@ export function readSharedFallbackEntries(
   )
 }
 
-/** What a settings write saves: entries win and name their agents for older hosts; agent names
- *  alone (an older client) clear the entries, so the names it wrote are what runs. Agent ids this
- *  build does not know are kept as written, so a newer host's list survives; readers drop them. */
-export function sharedFallbackSettingWrite(updates: SharedFallbackEntriesSettings): {
-  sharedFallbackAgents: string[]
-  sharedFallbackEntries: FallbackAgentEntry<string>[]
-} {
-  const list = updates.sharedFallbackEntries ?? updates.sharedFallbackAgents
-  const entries = normalizeFallbackEntryList(list, [
+/** Whether workers have their own saved list; until then they read the bot-chat list. */
+export function hasSavedWorkerFallbackList(
+  settings: SharedFallbackEntriesSettings | null | undefined
+): boolean {
+  return Array.isArray(settings?.sharedWorkerFallbackAgents)
+}
+
+/** The shared worker list a host acts on. A host that never saved one reads the bot-chat list, so
+ *  workers keep the order they had when both used one list. */
+export function readSharedWorkerFallbackEntries(
+  settings: SharedFallbackEntriesSettings | null | undefined
+): FallbackAgentEntry[]
+export function readSharedWorkerFallbackEntries<A extends string>(
+  settings: SharedFallbackEntriesSettings | null | undefined,
+  allowed: readonly A[]
+): FallbackAgentEntry<A>[]
+export function readSharedWorkerFallbackEntries(
+  settings: SharedFallbackEntriesSettings | null | undefined,
+  allowed: readonly string[] = FALLBACK_AGENT_CHOICES
+): FallbackAgentEntry<string>[] {
+  if (!hasSavedWorkerFallbackList(settings)) {
+    return readSharedFallbackEntries(settings, allowed)
+  }
+  return readFallbackEntries(
+    settings?.sharedWorkerFallbackAgents,
+    settings?.sharedWorkerFallbackEntries,
+    allowed
+  )
+}
+
+/** One list's write: entries win and name their agents for older hosts; agent names alone (an
+ *  older client) clear the entries, so the names it wrote are what runs. Agent ids this build does
+ *  not know are kept as written, so a newer host's list survives; readers drop them. */
+function fallbackListWrite(
+  agents: unknown,
+  entries: unknown
+): { agents: string[]; entries: FallbackAgentEntry<string>[] } {
+  const list = entries ?? agents
+  const normalized = normalizeFallbackEntryList(list, [
     ...FALLBACK_AGENT_CHOICES,
     ...unknownFallbackAgents(list)
   ])
   return {
-    sharedFallbackAgents: fallbackAgentsOfEntries(entries),
-    sharedFallbackEntries:
-      updates.sharedFallbackEntries && needsFallbackEntries(entries) ? entries : []
+    agents: fallbackAgentsOfEntries(normalized),
+    entries: entries && needsFallbackEntries(normalized) ? normalized : []
   }
+}
+
+/** What a bot-chat list write saves; see fallbackListWrite. */
+export function sharedFallbackSettingWrite(updates: SharedFallbackEntriesSettings): {
+  sharedFallbackAgents: string[]
+  sharedFallbackEntries: FallbackAgentEntry<string>[]
+} {
+  const { agents, entries } = fallbackListWrite(
+    updates.sharedFallbackAgents,
+    updates.sharedFallbackEntries
+  )
+  return { sharedFallbackAgents: agents, sharedFallbackEntries: entries }
+}
+
+/** What a worker list write saves; see fallbackListWrite. */
+export function sharedWorkerFallbackSettingWrite(updates: SharedFallbackEntriesSettings): {
+  sharedWorkerFallbackAgents: string[]
+  sharedWorkerFallbackEntries: FallbackAgentEntry<string>[]
+} {
+  const { agents, entries } = fallbackListWrite(
+    updates.sharedWorkerFallbackAgents ?? undefined,
+    updates.sharedWorkerFallbackEntries
+  )
+  return { sharedWorkerFallbackAgents: agents, sharedWorkerFallbackEntries: entries }
+}
+
+type SharedFallbackSettingsUpdate = {
+  sharedFallbackAgents?: string[]
+  sharedFallbackEntries?: FallbackAgentEntry<string>[]
+  sharedWorkerFallbackAgents?: string[]
+  sharedWorkerFallbackEntries?: unknown[]
+}
+
+/** What a host saves for a settings update touching either list. The first bot-chat write on a
+ *  host whose workers still read that list saves the old list as theirs, so the lists diverge
+ *  from there and neither write changes the other list. */
+export function sharedFallbackSettingsUpdate(
+  updates: SharedFallbackEntriesSettings,
+  current: SharedFallbackEntriesSettings
+): SharedFallbackSettingsUpdate {
+  const chat = 'sharedFallbackEntries' in updates || 'sharedFallbackAgents' in updates
+  const worker = 'sharedWorkerFallbackEntries' in updates || 'sharedWorkerFallbackAgents' in updates
+  const saved: SharedFallbackSettingsUpdate = {}
+  if (chat) {
+    Object.assign(saved, sharedFallbackSettingWrite(updates))
+  }
+  if (worker) {
+    Object.assign(saved, sharedWorkerFallbackSettingWrite(updates))
+  } else if (chat && !hasSavedWorkerFallbackList(current)) {
+    saved.sharedWorkerFallbackAgents = [...(current.sharedFallbackAgents ?? [])]
+    saved.sharedWorkerFallbackEntries = [...(current.sharedFallbackEntries ?? [])]
+  }
+  return saved
 }
 
 /** Whether any entry needs the entries field: a model, an effort or an agent listed twice. */

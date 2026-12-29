@@ -209,7 +209,7 @@ export type WrittenFallbackNames = { scope: string; stale: string; names: string
 export function pendingWrittenFallbackNames(
   written: WrittenFallbackNames | undefined,
   scope: string,
-  readNames: readonly string[]
+  readNames: readonly string[] | null
 ): WrittenFallbackNames | undefined {
   return written?.scope === scope && written.stale === JSON.stringify(readNames)
     ? written

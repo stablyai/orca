@@ -4,6 +4,8 @@ import {
   fallbackEntryTarget,
   fallbackModelRefusal,
   readSharedFallbackEntries,
+  readSharedWorkerFallbackEntries,
+  sharedFallbackSettingsUpdate,
   sharedFallbackSettingWrite
 } from './fallback-agent-entries'
 import { formatFallbackEntry, parseFallbackEntryList } from './fallback-agent-entry-spec'
@@ -77,6 +79,40 @@ it('keeps a newer host’s agent ids on a write, which readers then drop', () =>
     sharedFallbackAgents: ['future-agent', 'claude'],
     sharedFallbackEntries: entries
   })
+})
+
+it('starts workers on a copy of the bot-chat list, then keeps the two lists apart', () => {
+  type Saved = Parameters<typeof sharedFallbackSettingsUpdate>[1]
+  const save = (saved: Saved, updates: Saved): Saved => ({
+    ...saved,
+    ...sharedFallbackSettingsUpdate(updates, saved)
+  })
+  // A host that only had the one combined list.
+  let host: Saved = {
+    sharedFallbackAgents: ['codex', 'claude'],
+    sharedFallbackEntries: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }]
+  }
+  const combined = [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }]
+  expect(readSharedWorkerFallbackEntries(host)).toEqual(combined)
+
+  host = save(host, { sharedFallbackEntries: [{ agent: 'gemini' }] })
+  expect(readSharedFallbackEntries(host)).toEqual([{ agent: 'gemini' }])
+  expect(readSharedWorkerFallbackEntries(host)).toEqual(combined)
+
+  host = save(host, { sharedWorkerFallbackEntries: [{ agent: 'claude', model: 'sonnet' }] })
+  expect(readSharedWorkerFallbackEntries(host)).toEqual([{ agent: 'claude', model: 'sonnet' }])
+  expect(readSharedFallbackEntries(host)).toEqual([{ agent: 'gemini' }])
+
+  host = save(host, { sharedFallbackAgents: [] })
+  expect(readSharedFallbackEntries(host)).toEqual([])
+  expect(readSharedWorkerFallbackEntries(host)).toEqual([{ agent: 'claude', model: 'sonnet' }])
+
+  // A worker list saved first leaves the chat list as it was, and an empty one stays empty.
+  let fresh: Saved = { sharedFallbackAgents: ['codex'] }
+  fresh = save(fresh, { sharedWorkerFallbackEntries: [] })
+  expect(readSharedWorkerFallbackEntries(fresh)).toEqual([])
+  expect(readSharedFallbackEntries(fresh)).toEqual([{ agent: 'codex' }])
+  expect(readSharedWorkerFallbackEntries({})).toEqual([])
 })
 
 it('parses agent[:model[@effort]] and keeps ":" and "@" inside model ids', () => {
