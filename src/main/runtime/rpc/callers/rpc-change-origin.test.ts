@@ -24,8 +24,12 @@ describe('host provenance extraction, strict schemas, and boundary invariants', 
     const bB = makeTestBot({ id: 'b', folderWorkspaceId: 'wb', chatSessionId: 'sb' })
     const lookAround = { botOfLook: () => null }
     const rt = {
-      parts: { bots: { records: { enabled: () => true, list: () => [bA, bB] } } },
-      lookAround
+      parts: {
+        bots: {
+          lookAround,
+          records: { enabled: () => true, list: () => [bA, bB] }
+        }
+      }
     }
     const als = '11111111-1111-4111-8111-111111111111'
     const [wA, wB] = [folderWorkspaceKey('wa'), folderWorkspaceKey('wb')]
