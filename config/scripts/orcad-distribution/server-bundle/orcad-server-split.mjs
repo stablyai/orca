@@ -12,42 +12,38 @@ const CODE_NAMES = ORCAD_SERVER_CODE_FILENAMES.map((filename) => filename.replac
 const START_MODULES = new Set(
   JSON.parse(readFileSync(join(import.meta.dirname, 'orcad-server-start-modules.json'), 'utf8'))
 )
+// Every client loads these, so a file of their own would only make the first terminal wait.
+const CLIENT_PATHS = [
+  'src/main/runtime/rpc/methods/projects/repo.ts',
+  'src/main/runtime/rpc/methods/workspaces/worktree.ts',
+  'src/main/runtime/rpc/methods/terminal/terminal.ts',
+  'src/main/runtime/repositories/',
+  'src/main/runtime/terminal/',
+  'src/main/runtime/workspaces/',
+  'src/main/daemon/emulation/',
+  'src/main/git/repositories/discovery/',
+  'src/main/workspaces/catalog/',
+  'src/main/workspaces/creation/',
+  'src/main/repository-icons/',
+  'src/main/usage/cache/',
+  'src/packages/xterm/'
+]
+const CHAT_FOLDERS = [
+  'src/main/runtime/rpc/methods/structured-sessions/',
+  'src/main/runtime/agent-session/',
+  'src/main/native-chat/',
+  'src/main/github/pr-watch/'
+]
 const LIBRARY_FILES = {
   'orcad-server-agent-sdk': /[\\/]node_modules[\\/]@anthropic-ai[\\/]/,
   'orcad-server-chinese-text': /[\\/]node_modules[\\/]opencc-js[\\/]/
 }
+// The first HTTPS request of a server that trusts the system's certificates needs this.
+const START_LIBRARY = /[\\/]node_modules[\\/]undici[\\/]/
 const START_FILE = 'orcad-server-start'
 const FEATURES_FILE = 'orcad-server-features'
-// First match wins, so code that chats share with a connected client loads with the client.
-const SESSION_FILES = [
-  [
-    'orcad-server-client',
-    [
-      'src/main/runtime/rpc/methods/projects/repo.ts',
-      'src/main/runtime/rpc/methods/workspaces/worktree.ts',
-      'src/main/runtime/rpc/methods/terminal/terminal.ts',
-      'src/main/runtime/repositories/',
-      'src/main/runtime/terminal/',
-      'src/main/runtime/workspaces/',
-      'src/main/daemon/emulation/',
-      'src/main/git/repositories/discovery/',
-      'src/main/workspaces/catalog/',
-      'src/main/workspaces/creation/',
-      'src/main/repository-icons/',
-      'src/main/usage/cache/',
-      'src/packages/xterm/'
-    ]
-  ],
-  [
-    'orcad-server-chat',
-    [
-      'src/main/runtime/rpc/methods/structured-sessions/',
-      'src/main/runtime/agent-session/',
-      'src/main/native-chat/',
-      'src/main/github/pr-watch/'
-    ]
-  ]
-]
+const CHAT_FILE = 'orcad-server-chat'
+const SHARED_FILE = 'orcad-server-late-shared'
 const RUNTIME_FILE = 'orcad-server-module-runtime'
 
 function classifyModules(context, root, fileOf) {
@@ -83,14 +79,28 @@ function classifyModules(context, root, fileOf) {
   }
   place(START_FILE, [
     ...ids.filter((id) => info.get(id).isEntry),
-    ...lazyRoots.filter((id) => START_MODULES.has(path(id)))
-  ])
-  for (const [name, prefixes] of SESSION_FILES) {
-    place(
-      name,
-      lazyRoots.filter((id) => prefixes.some((prefix) => path(id).startsWith(prefix)))
+    ...lazyRoots.filter(
+      (id) =>
+        START_MODULES.has(path(id)) ||
+        START_LIBRARY.test(id) ||
+        CLIENT_PATHS.some((prefix) => path(id).startsWith(prefix))
     )
-  }
+  ])
+  const isChat = (id) => CHAT_FOLDERS.some((folder) => path(id).startsWith(folder))
+  const chat = closure(
+    lazyRoots.filter((id) => isChat(id) && !placed.has(id)),
+    placed
+  )
+  const features = closure(
+    lazyRoots.filter((id) => !isChat(id) && !placed.has(id)),
+    placed
+  )
+  // Without a file of its own, chat would load with the first use of any other feature.
+  place(
+    SHARED_FILE,
+    [...chat].filter((id) => features.has(id))
+  )
+  place(CHAT_FILE, [...chat])
   for (const [name, pattern] of Object.entries(LIBRARY_FILES)) {
     place(
       name,
@@ -201,6 +211,10 @@ export async function buildOrcadServerFiles({ root, entryPoint, outfile, options
     const expected = [ORCAD_SERVER_ENTRY_FILENAME, ...ORCAD_SERVER_CODE_FILENAMES].toSorted()
     if (built.join() !== expected.join()) {
       throw new Error(`The server was built as ${built}, not ${expected}`)
+    }
+    const moduleIds = output.flatMap((chunk) => chunk.moduleIds)
+    if (new Set(moduleIds).size !== moduleIds.length) {
+      throw new Error('The server has a module in two files')
     }
     const early = outputs[`${START_FILE}.js`].imports.filter(
       (file) => file in outputs && file !== `${RUNTIME_FILE}.js`

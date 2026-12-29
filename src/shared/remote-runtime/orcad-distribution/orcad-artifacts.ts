@@ -121,15 +121,18 @@ export const ORCAD_VERSION = '0.1.0'
 export const ORCAD_LAUNCHER_FILENAME = 'orcad.js'
 export const ORCAD_SERVER_ENTRY_FILENAME = 'orcad-server.js'
 export const ORCAD_BOOT_FILENAME = 'orcad-boot.js'
-/** The server's code: `start` loads with the entry, the others when something first needs them. */
-export const ORCAD_SERVER_CODE_FILENAMES = [
-  'orcad-server-module-runtime.js',
-  'orcad-server-start.js',
-  'orcad-server-client.js',
+/** Server code that loads when something first needs it. */
+export const ORCAD_SERVER_LATE_FILENAMES = [
+  'orcad-server-late-shared.js',
   'orcad-server-chat.js',
   'orcad-server-agent-sdk.js',
   'orcad-server-chinese-text.js',
   'orcad-server-features.js'
+] as const
+export const ORCAD_SERVER_CODE_FILENAMES = [
+  'orcad-server-module-runtime.js',
+  'orcad-server-start.js',
+  ...ORCAD_SERVER_LATE_FILENAMES
 ] as const
 /** Set by the launcher on the server it starts and stays attached to. */
 export const ORCAD_BUNDLED_LAUNCHER_ENV = 'ORCA_BUNDLED_LAUNCHER_CHANNEL'
