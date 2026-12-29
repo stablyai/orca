@@ -1,11 +1,10 @@
-import type {
-  AgentPickerDraft,
-  AgentPickerEntry
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { ComposerHostPairing } from '@/lib/workspace/creation/composer-host-pairing'
+import type { AgentPickerDraft } from '#shared/agent-launch/picker/agent-launch-picker'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type { DirectWorkItemSetupRequest } from '@/lib/workspace/creation/work-item/direct-work-item-setup'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
@@ -22,21 +21,19 @@ import type { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-
 export type ComposerAgentPick = {
   agent: TuiAgent | null
   surface?: AgentLaunchSurface
+  /** The owner of the launch inputs, even while the form is waiting for its project. */
+  target?: {
+    projectId: string | null
+    hostId?: string
+    repoId?: string
+    pairing?: ComposerHostPairing
+  }
   draft?: AgentPickerDraft
   launch?: ReturnType<typeof quickWorkspacePickerInputs>
 }
 
 export type ComposerModalData = {
-  recovery?: {
-    note: string
-    agent: TuiAgent | null
-    surface?: AgentLaunchSurface
-    draft?: AgentPickerDraft
-    entry?: AgentPickerEntry
-    /** The project and computer it was picked for. */
-    contextKey?: string
-    hostKey?: string
-  }
+  recovery?: ComposerAgentPick & { note: string }
   directSetup?: DirectWorkItemSetupRequest
   initialNote?: string
   /** The opening note was generated from the linked review, not typed. */
@@ -57,6 +54,9 @@ export type ComposerModalData = {
     places: Readonly<Record<string, string | null>>
     command: string
     projectless: boolean
+    /** The host picked for when there is no project. */
+    projectlessHostId?: ExecutionHostId
+    projectlessPairing?: ComposerHostPairing
     /** The bot or group it was written to, in place of a project and an agent. */
     contact?: StartPageContactPick
     choices?: ComposerChoices

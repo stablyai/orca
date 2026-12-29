@@ -37068,6 +37068,7 @@
     "openElsewhere": "That workspace is open in another window. Start the thread there.",
     "loading": "Wait for settings to load and try again.",
     "host": "Threads without a project are unavailable on this host. Start in an open workspace instead.",
+    "hostPending": "Wait for Orca to verify this host, then try again.",
     "homeError": "Could not start a thread without a project.",
     "noAgent": "Choose an available default agent in Settings to start a thread.",
     "moved": "Workspace host changed. Try again.",
@@ -37350,6 +37351,10 @@
     "showClosedIssues": "Show closed issues",
     "showClosedPullRequests": "Show merged and closed",
     "noTypedSources": "No issues or pull requests yet",
+    "hostNeedsProject": "Needs a project",
+    "hostChanged": "This host changed. Choose a host again before sending.",
+    "chooseDraftHost": "Choose a host for this draft before sending.",
+    "hostUnavailable": "This host is unavailable. Choose another host.",
     "hostUpdate": {
       "updateAndSend": "Update & send",
       "updateAndStart": "Update & start",

@@ -149,7 +149,6 @@ react-commit-cascade-telemetry.ts recordReactCommit
 react-commit-cascade-write-probe.ts StoreSetArgs
 recording-scenario.ts RpcRequestSender
 relay-delivery-window.ts readRelayFlowAttachOptions
-relayed-wsl-hosts.ts isRelayedWslMachineUnverified
 relayed-wsl-hosts.ts noteRelayedWslMachinesListed
 remote-owed-actions.ts isRemoteStopProof
 remote-server-last-seen-store.ts projectLastSeenWorkspaceSession
