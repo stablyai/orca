@@ -54,7 +54,13 @@ export async function admitClosingStructuredAgentSession(
   host: StructuredAgentSessionConversationLifetimeHost,
   sessionId: string,
   admit: (work: StructuredAgentSessionCloseWork) => boolean,
-  keepPersonInputAfter?: number
+  {
+    keepPersonInputAfter,
+    keepRestartWork
+  }: Pick<StructuredAgentSessionHostCloseOptions, 'keepPersonInputAfter'> & {
+    /** Refuse an unloaded chat's close that would dismiss its restart offer. */
+    keepRestartWork?: boolean
+  } = {}
 ): Promise<void> {
   const session = host.sessions.get(sessionId)
   const child = session?.child
@@ -90,7 +96,8 @@ export async function admitClosingStructuredAgentSession(
         // arrived and ended while this close waited for its lane.
         const newer =
           keepPersonInputAfter !== undefined && (await personSentAfter(reads, keepPersonInputAfter))
-        if (!(await restartWorkOpen(deps, sessionId, reads)) && stillUnloadedAndIdle()) {
+        const offerOpen = keepRestartWork && (await restartWorkOpen(deps, sessionId, reads))
+        if (!offerOpen && stillUnloadedAndIdle()) {
           state = newer ? 'busy' : 'idle'
         }
       } catch (error) {
