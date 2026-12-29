@@ -84,6 +84,7 @@ export function BotToolEditor({
   onSave,
   onCancel,
   onSavingChange,
+  onUnsavedChange,
   words,
   parsePaste,
   onSaveMany,
@@ -98,6 +99,8 @@ export function BotToolEditor({
   onSave: (input: BotToolInput) => Promise<void>
   onCancel: () => void
   onSavingChange?: (saving: boolean) => void
+  /** Whether closing now loses something entered here. */
+  onUnsavedChange?: (unsaved: boolean) => void
   words?: BotToolEditorWords
   /** The servers a paste names; one by default. */
   parsePaste?: (text: string) => BotToolServer[]
@@ -133,6 +136,9 @@ export function BotToolEditor({
     )
     emptySecret?.focus()
   }, [initial, saved])
+
+  const unsaved = touched || source.trim() !== ''
+  useEffect(() => onUnsavedChange?.(unsaved), [unsaved, onUnsavedChange])
 
   // A name already taken (before, or by an earlier try of this paste) is never added again.
   const picked =
