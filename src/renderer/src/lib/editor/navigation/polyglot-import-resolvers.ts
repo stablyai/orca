@@ -20,14 +20,16 @@ const PY_ABS_IMPORT = /^[^\S\r\n]*import\s+([^\n#]{1,512})/gm
 const JAVA_IMPORT =
   /^[^\S\r\n]*import\s+(static\s+)?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\.\*)?)\s*;/gm
 const CPP_LOCAL_INCLUDE = /^[^\S\r\n]*#\s*include\s*"([^"\n]{1,512})"/gm
-// Match strings, raw strings, and single-char literals first so comment markers inside them never swallow later `#include` lines.
+// Match strings, raw strings, and character literals first so comment markers inside them never swallow later `#include` lines.
+// Blank raw-string contents (preserving newlines) so embedded `#include` text is ignored; keep ordinary quoted strings intact for include targets.
 const CPP_NON_CODE =
-  /\b(?:u8|u|U|L)?R"([^\s()\\]{0,16})\([\s\S]*?(?:\)\1"|$)|"(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S][^'\n]*|[^'\\\n])'|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g
+  /(?<raw>\b(?:u8|u|U|L)?R"(?<delim>[^\s()\\]{0,16})\([\s\S]*?(?:\)\k<delim>"|$))|"(?:\\[\s\S]|[^"\\\n])*"?|(?:\b(?:u8|u|U|L)|(?<!\w))'(?:\\[\s\S]|[^'\\\n])+'|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g
 
 function blankCppComments(sourceText: string): string {
-  return sourceText.replace(CPP_NON_CODE, (match) =>
-    match.startsWith('/') ? match.replace(/[^\n]/g, ' ') : match
-  )
+  return sourceText.replace(CPP_NON_CODE, (match, ...args) => {
+    const groups = args.at(-1) as { raw?: string } | undefined
+    return match.startsWith('/') || groups?.raw !== undefined ? match.replace(/[^\n]/g, ' ') : match
+  })
 }
 
 const CPP_SOURCE_EXTS = new Set(['.c', '.cc', '.cpp', '.cxx'])

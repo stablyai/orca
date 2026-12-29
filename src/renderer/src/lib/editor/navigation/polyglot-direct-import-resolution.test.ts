@@ -93,6 +93,38 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
         (c) => c.includes('ignored-block') || c.includes('ignored-line')
       )
     ).toBe(false)
+
+    // Raw-string bodies must not emit fake `#include` directives (even enough to exhaust MAX_CPP_INCLUDES),
+    // and multi-character constants containing `"` must not swallow comment openers.
+    const rawStringAndMultiChar = findCppLocalSymbolCandidates(
+      [
+        'const char* text = R"tag(/*',
+        ...Array.from({ length: 16 }, () => '#include "net/ignored-raw.hpp"'),
+        '*/)tag";',
+        "int c = 'a\"'; /* comment",
+        '#include "net/ignored-after-multichar.hpp"',
+        '*/',
+        "int n = 1'000'000; /*",
+        '#include "net/ignored-after-digit-sep.hpp"',
+        '*/',
+        "int m = 0xAB'CD; /*",
+        '#include "net/ignored-after-hex-sep.hpp"',
+        '*/',
+        '#include "net/real.hpp"'
+      ].join('\n'),
+      'src/app.cpp',
+      'decodeFrame'
+    )
+    expect(rawStringAndMultiChar?.candidates).toContain('include/net/real.hpp')
+    expect(
+      rawStringAndMultiChar?.candidates.some(
+        (c) =>
+          c.includes('ignored-raw') ||
+          c.includes('ignored-after-multichar') ||
+          c.includes('ignored-after-digit-sep') ||
+          c.includes('ignored-after-hex-sep')
+      )
+    ).toBe(false)
   })
 
   it('resolves Java static imports of nested class members and doubly-nested wildcard imports without ripgrep', async () => {
