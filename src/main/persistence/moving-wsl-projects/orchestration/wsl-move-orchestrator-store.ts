@@ -38,7 +38,8 @@ const blockerSchema = lazyZodSchema(() =>
       .array(
         z.object({ sessionId: z.string(), workspaceId: z.string(), title: z.string().nullable() })
       )
-      .optional()
+      .optional(),
+    waitingIds: z.array(z.string()).optional()
   })
 )
 
@@ -71,7 +72,8 @@ const stateSchema = lazyZodSchema(() =>
       waits: z.number().int().nonnegative().optional(),
       retries: z.number().int().nonnegative().optional().catch(undefined),
       error: z.string().max(2_000).optional().catch(undefined),
-      detail: z.string().max(200).optional().catch(undefined)
+      detail: z.string().max(200).optional().catch(undefined),
+      hostSetup: z.literal(true).optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('parked'),
@@ -110,6 +112,15 @@ const recordSchema = lazyZodSchema(() =>
     state: stateSchema,
     attempts: z.number().int().nonnegative(),
     appVersion: z.string(),
+    failing: z
+      .object({
+        tries: z.number().int().nonnegative(),
+        since: z.number(),
+        last: z.number(),
+        hostSetup: z.literal(true).optional().catch(undefined)
+      })
+      .optional()
+      .catch(undefined),
     updatedAt: z.number(),
     // An answer this build can't read is dropped, never the record; the parked state still holds.
     answer: z

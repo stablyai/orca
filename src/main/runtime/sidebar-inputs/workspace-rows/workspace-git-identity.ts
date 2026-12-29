@@ -1,21 +1,21 @@
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   composeWorktreeHostIdentity,
   hostWorktreeTarget,
   type HostScopedWorktreeKey,
   type HostWorktreeTarget
-} from '../../../../shared/worktree/host-qualified-identity'
-import type { HOSTED_REVIEW_LINK_KEYS } from '../../../../shared/worktree/hosted-review/hosted-review-links'
+} from '#shared/worktree/host-qualified-identity'
+import type { HOSTED_REVIEW_LINK_KEYS } from '#shared/worktree/hosted-review/hosted-review-links'
 import {
   branchHostedReviewOwner,
   hostedReviewClearUpdates,
   type HostedReviewClearUpdates,
   type HostedReviewOwner
-} from '../../../../shared/worktree/hosted-review/hosted-review-branch-ownership'
+} from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import {
   getRepoHostIdentityForParts,
   type HostScopedRepoKey
-} from '../../../../shared/repository/repo-host-identity'
+} from '#shared/repository/repo-host-identity'
 
 type IdentityRow = Pick<
   Worktree,

@@ -35,6 +35,8 @@ const darkColors = {
   answerCardInset: '#1f1f1f',
   answerCardRow: '#3c3c3c',
   answerCardTextSecondary: '#cdcdcd',
+  // An empty field's words on that card: textMuted falls under 4.5:1 there.
+  answerCardPlaceholder: '#acacac',
   answerCardDestructiveText: '#ff8080',
   // An unfilled choice's edge on a card, 3:1 against it (WCAG 1.4.11), and the faint fill of the picked one.
   choiceBorder: 'rgba(255, 255, 255, 0.34)',
@@ -112,7 +114,7 @@ const darkColors = {
   gitDecorationAdded: '#81b88b',
   gitDecorationDeleted: '#c74e39',
   gitDecorationModified: '#e2c08d',
-  // GitHub's (Primer) diff colours, Kelvin's choice for every phone diff: row ground, line-number cell over it,
+  // GitHub's (Primer) diff colours, used by every phone diff: row ground, line-number cell over it,
   // the +/− sign, unchanged line numbers, and the blue "unchanged lines" fold band.
   diffAddedBg: 'rgba(46, 160, 67, 0.15)',
   diffDeletedBg: 'rgba(248, 81, 73, 0.13)',
@@ -167,6 +169,7 @@ const lightColors: MobilePalette = {
   answerCardInset: '#f5f5f5',
   answerCardRow: '#ececec',
   answerCardTextSecondary: '#404040',
+  answerCardPlaceholder: '#696969',
   answerCardDestructiveText: '#c10012',
   choiceBorder: 'rgba(0, 0, 0, 0.44)',
   choiceSelectedFill: 'rgba(20, 118, 56, 0.06)',
@@ -338,8 +341,6 @@ export const type = {
   /** Chat Markdown headings; `##` is detailTitle. */
   chatHeading1: { fontSize: 21, lineHeight: 27, fontWeight: '600', letterSpacing: -0.2 },
   chatHeading3: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
-  /** Who spoke, on a turn's header line; the status beside it is chatMeta. */
-  chatAuthor: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   footnote: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
   badge: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
   countBadge: { fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },

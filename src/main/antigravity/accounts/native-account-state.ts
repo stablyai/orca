@@ -1,6 +1,9 @@
 import { orderedAntigravityVault } from './native-account-order'
-import type { AntigravityAccountState } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type {
+  AntigravityAccountState,
+  AntigravityAccountSummary
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   parseAntigravityNativeCredential,
   resolveAntigravityLoginEmail,
@@ -17,6 +20,7 @@ import type {
   AntigravityAccountVault,
   VerifiedAntigravityLogin
 } from './native-account-store'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 /** A launch's restore failed. `holder`: the saved account agy's login holds, by evidence that is
  *  fresh and raised no dialog; null when there is none. */
@@ -219,6 +223,13 @@ export const antigravityLoginIsDead = (
   login: NonNullable<AntigravityAccountState['currentAccount']>
 ): boolean => !login.identityKnown && login.cannotRefresh === true && login.expiredAt !== undefined
 
+/** Stops the build when a new stored field, which may be a secret, would be sent. */
+type OnlySummaryFields<Sent> = {
+  [Field in keyof Sent]: Field extends keyof AntigravityAccountSummary ? unknown : never
+}
+type CurrentLogin = NonNullable<AntigravityAccountState['currentAccount']>
+type LoginAdds<Field extends keyof CurrentLogin> = AddedReplyField<CurrentLogin, Field>
+
 /** `unread`: agy is signed in, but which account isn't known without reading its login. */
 export function antigravityAccountState(
   vault: AntigravityAccountVault,
@@ -235,7 +246,7 @@ export function antigravityAccountState(
       ...summary
     } = account
     return {
-      ...summary,
+      ...(summary satisfies OnlySummaryFields<typeof summary>),
       email: resolveStoredAntigravityEmail(account)
     }
   })
@@ -250,7 +261,12 @@ export function antigravityAccountState(
     accounts,
     activeAccountId,
     selectedAccountId: vault.selectedAccountId,
-    ...(restoresSelectionAtLaunch ? { restoresSelectionAtLaunch: true as const } : {}),
+    ...(restoresSelectionAtLaunch
+      ? ({ restoresSelectionAtLaunch: true as const } satisfies AddedReplyField<
+          AntigravityAccountState,
+          'restoresSelectionAtLaunch'
+        >)
+      : {}),
     currentAccount:
       login === 'unread'
         ? { email: null, subject: null, authMethod: '', identityKnown: false, unread: true }
@@ -266,10 +282,10 @@ export function antigravityAccountState(
               ...(known.expiresAt === undefined
                 ? {}
                 : known.expiresAt <= now
-                  ? { expiredAt: known.expiresAt }
-                  : { expiresIn: known.expiresAt - now }),
+                  ? ({ expiredAt: known.expiresAt } satisfies LoginAdds<'expiredAt'>)
+                  : ({ expiresIn: known.expiresAt - now } satisfies LoginAdds<'expiresIn'>)),
               ...(known.expiresAt !== undefined && known.cannotRefresh
-                ? { cannotRefresh: true as const }
+                ? ({ cannotRefresh: true as const } satisfies LoginAdds<'cannotRefresh'>)
                 : {})
             }
           : null

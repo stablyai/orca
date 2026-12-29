@@ -6,11 +6,13 @@
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 
 /** Delay after failed attempt n; the attempt after the last delay parks if it fails. */
 export const WSL_MOVE_ORCHESTRATOR_BACKOFF_MS = [30 * 60_000, 6 * 60 * 60_000] as const
+/** A first pause that failed and was undone is often a passing clash with something just opened. */
+export const WSL_MOVE_ORCHESTRATOR_FIRST_UNDONE_RETRY_MS = 2 * 60_000
 export const WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS.length + 1
 /** Delay after the nth failure in a row that paused nothing; the last repeats, never parks. */
 export const WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS = [
@@ -30,11 +32,14 @@ export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS = 5 * 60_000
  */
 export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT =
   (24 * 60 * 60_000) / WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
+/** Uncounted checks after which offline projects come back: about 2.5 hours of the app running. */
+export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_HOLDS = 30
 /**
  * Refusals that say nothing about this move: the window could not be asked for its panes, or an
  * earlier move of the distro is still finishing (desktop rewrite, retention, recovery).
  */
-const UNCOUNTED_FAILURES = new Set(['wsl_move_window_unavailable', 'wsl_move_already_in_flight'])
+export const WSL_MOVE_WINDOW_UNAVAILABLE = 'wsl_move_window_unavailable'
+const UNCOUNTED_FAILURES = new Set([WSL_MOVE_WINDOW_UNAVAILABLE, 'wsl_move_already_in_flight'])
 
 /** The shortest a run of `retries` failures that paused nothing can have lasted. */
 function leastBackoffMs(retries: number): number {
@@ -93,11 +98,12 @@ function uncountedWait(
 
 export function failedAttempt(
   record: WslMoveOrchestratorRecord,
-  { reason, error, detail }: { reason: string; error?: string; detail?: string },
+  failure: { reason: string; error?: string; detail?: string; undone?: true },
   now: number,
   appVersion: string,
   paused: boolean
 ): WslMoveOrchestratorRecord {
+  const { reason, error, detail } = failure
   if (UNCOUNTED_FAILURES.has(reason)) {
     return uncountedWait(record, reason, now)
   }
@@ -142,7 +148,10 @@ export function failedAttempt(
       counted
     )
   }
-  const delay = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS[attempts - 1]
+  const delay =
+    attempts === 1 && failure.undone
+      ? WSL_MOVE_ORCHESTRATOR_FIRST_UNDONE_RETRY_MS
+      : WSL_MOVE_ORCHESTRATOR_BACKOFF_MS[attempts - 1]
   return withWslMoveOrchestratorState(
     record,
     { kind: 'backoff', nextAttemptAt: now + delay, reason, ...(detail ? { detail } : {}) },

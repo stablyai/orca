@@ -52,7 +52,7 @@ export type BrowserPageWebviewNavigationHandlers = {
   handleDidStartNavigation: (event: Electron.DidStartNavigationEvent) => void
   handleDidRedirectNavigation: (event: Electron.DidRedirectNavigationEvent) => void
   handleFullDidNavigate: (event: BrowserPageNavigateEvent) => void
-  handleDidNavigateInPage: (event: BrowserPageNavigateEvent) => void
+  handleDidNavigateInPage: (event: BrowserPageNavigateEvent) => boolean
   handleTitleUpdate: (event: { title?: string }) => void
   handleFaviconUpdate: (event: { favicons?: string[] }) => void
   handleAnnotationViewportMessage: (event: { message?: string }) => void
@@ -143,8 +143,8 @@ export function createBrowserPageWebviewNavigationHandlers({
     const urlChanged = lastKnownWebviewUrlRef.current !== normalizedBrowserModelUrl
     lastKnownWebviewUrlRef.current = normalizedBrowserModelUrl
     rememberLiveBrowserUrl(browserTabId, browserModelUrl)
-    // Why: don't overwrite in-progress typing (see above).
-    if (document.activeElement !== addressBarInputRef.current) {
+    // Same-URL history updates can arrive after blur while the bar still holds a draft.
+    if (urlChanged && document.activeElement !== addressBarInputRef.current) {
       setAddressBarValue(toDisplayUrl(browserModelUrl))
     }
     if (persistUrl && urlChanged) {
@@ -182,12 +182,14 @@ export function createBrowserPageWebviewNavigationHandlers({
     handleDidNavigate(event, true, preserveRecoveryError)
   }
 
-  const handleDidNavigateInPage = (event: { url?: string; isMainFrame?: boolean }): void => {
+  const handleDidNavigateInPage = (event: BrowserPageNavigateEvent): boolean => {
     const preserveRecoveryError =
       activeLoadFailureRef.current?.code === BROWSER_GUEST_RECOVERY_ERROR_CODE
-    if (handleDidNavigate(event, !preserveRecoveryError)) {
+    const urlChanged = handleDidNavigate(event, !preserveRecoveryError)
+    if (urlChanged) {
       visitPending = true
     }
+    return urlChanged
   }
 
   const handleTitleUpdate = (event: { title?: string }): void => {

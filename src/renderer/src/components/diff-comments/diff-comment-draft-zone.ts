@@ -1,20 +1,23 @@
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import { useCallback, useEffect, useRef } from 'react'
+import { flushSync } from 'react-dom'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { renderDiffCommentDraftCard } from './diff-comment-zone-card'
 import { remapDiffCommentDraft } from './diff-comment-draft-remap'
 import { useEditorScopedDraftProtection } from './active-diff-comment-drafts'
 import {
   captureDetachingDiffCommentSubmissions,
-  dismissQueuedDraftToast,
   runProtectedDiffCommentSubmit,
   useFailedDiffCommentSubmitQueue,
   type InFlightDiffCommentSubmission,
   type QueuedDiffCommentDraft
 } from './diff-comment-draft-submit'
+import { useUnmountedDiffCommentDrafts } from './diff-comment-unmounted-drafts'
 import {
   createDiffCommentDraftZoneEntry,
   resizeDiffCommentZone,
+  revealFocusedDiffCommentDraft,
+  showOpenedDiffCommentDraft,
   snapshotDiffCommentDraft,
   teardownDiffCommentDraftZone,
   type CarriedDiffCommentDraft,
@@ -23,6 +26,8 @@ import {
 } from './diff-comment-view-zone-entry'
 
 export type UseDiffCommentDraftZoneArgs = {
+  /** Names the diffed file; a half-typed note outlives its editor under this key. */
+  draftKey?: string
   editor: monacoEditor.ICodeEditor | null
   monacoModelIdentity?: string
   canOpenDraft?: boolean
@@ -35,7 +40,6 @@ export type UseDiffCommentDraftZoneArgs = {
 }
 
 type DiffCommentDraftZoneHandle = {
-  disposeDraftZone: (focusEditor?: boolean) => void
   isDraftOpen: () => boolean
   onAddCommentClickRef: React.RefObject<
     (args: { lineNumber: number; startLine?: number; top: number }) => void
@@ -43,6 +47,7 @@ type DiffCommentDraftZoneHandle = {
 }
 
 export function useDiffCommentDraftZone({
+  draftKey,
   editor,
   monacoModelIdentity,
   canOpenDraft = true,
@@ -90,19 +95,23 @@ export function useDiffCommentDraftZone({
 
   useEffect(() => {
     unmountedRef.current = false
-    const inFlight = inFlightSubmissionsRef.current
-    const failedQueue = failedSubmitQueueRef.current
     return () => {
       unmountedRef.current = true
-      inFlight.clear()
-      failedQueue.forEach(dismissQueuedDraftToast)
-      failedQueue.length = 0
     }
   }, [])
   useEffect(() => {
     onCreateCommentRef.current = onCreateComment
     onLegacyAddCommentClickRef.current = onAddCommentClick
   }, [onAddCommentClick, onCreateComment])
+  const keepUnmountedDraft = useUnmountedDiffCommentDrafts({
+    draftKey,
+    editor: canOpenDraft ? editor : null,
+    draftZoneRef,
+    pendingDraftRef,
+    inFlightSubmissionsRef,
+    failedSubmitQueueRef,
+    onCreateCommentRef
+  })
   const isDraftOpen = useCallback((): boolean => draftZoneRef.current !== null, [])
   const cancelReanchorFrame = useCallback((): void => {
     if (reanchorFrameRef.current !== null) {
@@ -126,6 +135,7 @@ export function useDiffCommentDraftZone({
   const reopenDraftRef = useRef<(pending: CarriedDiffCommentDraft) => boolean>(() => false)
   const { promoteNextFailedSubmit, restoreFailedSubmit } = useFailedDiffCommentSubmitQueue({
     unmountedRef,
+    keepUnmountedDraft,
     draftZoneRef,
     pendingDraftRef,
     failedSubmitQueueRef,
@@ -150,6 +160,7 @@ export function useDiffCommentDraftZone({
         ? remapDiffCommentDraft(requestedDraft, restore.baseLines, baseLines)
         : requestedDraft
       disposeDraftZone()
+      let cardWidth = 0
       editor.changeViewZones((accessor) => {
         const entry = createDiffCommentDraftZoneEntry(
           editor,
@@ -178,6 +189,12 @@ export function useDiffCommentDraftZone({
               // Monaco calls onDomNodeTop before unhiding the zone, so the card's first layout is the first focusable point.
               entry.delegate.focusDraft()
               resizeDiffCommentZone(editor, entry)
+              // Only typing scrolls: not a refresh, and not a pane that got narrower. A hidden card has no width.
+              const width = entry.domNode.firstElementChild?.clientWidth ?? 0
+              if (entry.body !== initialBody && (cardWidth === 0 || width === cardWidth)) {
+                revealFocusedDiffCommentDraft(entry)
+              }
+              cardWidth = width || cardWidth
             }
           },
           onCancel: () => {
@@ -262,18 +279,19 @@ export function useDiffCommentDraftZone({
       // A new anchor must cancel any frame that would move the card back.
       cancelReanchorFrame()
       pendingDraftRef.current = null
-      if (
-        !openDraft(
-          { lineNumber: args.lineNumber, startLine: args.startLine },
-          carriedBody,
-          current?.createComment ?? pending?.createComment
-        )
-      ) {
+      const createComment = current?.createComment ?? pending?.createComment
+      const target = { lineNumber: args.lineNumber, startLine: args.startLine }
+      // The card must exist before the next key is typed, so it can't wait for a render.
+      flushSync(() => openDraft(target, carriedBody, createComment))
+      const opened = draftZoneRef.current
+      if (editor && opened && opened !== current) {
+        showOpenedDiffCommentDraft(editor, opened)
+      } else {
         pendingDraftRef.current = pending
       }
       syncDraftProtection()
     },
-    [canOpenDraft, cancelReanchorFrame, openDraft, syncDraftProtection]
+    [canOpenDraft, cancelReanchorFrame, editor, openDraft, syncDraftProtection]
   )
 
   useEffect(() => {
@@ -323,5 +341,5 @@ export function useDiffCommentDraftZone({
     }
   }, [cancelReanchorFrame, disposeDraftZone, editor])
 
-  return { disposeDraftZone, isDraftOpen, onAddCommentClickRef }
+  return { isDraftOpen, onAddCommentClickRef }
 }

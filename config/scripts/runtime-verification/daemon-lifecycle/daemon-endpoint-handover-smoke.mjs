@@ -1,5 +1,6 @@
 // Race real daemons over a dead endpoint: loser cleanup must leave winner reachable at the canonical socket with its own token.
 // Unix only: Windows named pipes are not directory entries. Run: node config/scripts/runtime-verification/daemon-lifecycle/daemon-endpoint-handover-smoke.mjs
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { fork } from 'node:child_process'
 import { connect } from 'node:net'
 import { randomUUID } from 'node:crypto'

@@ -1,12 +1,12 @@
 import { StringDecoder } from 'node:string_decoder'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type { SshConnectionManager } from '../connection/ssh-connection-manager'
 import type { SshExecOptions } from '../connection/ssh-exec-options'
 import { powerShellCommand } from '../remote-exec/ssh-remote-powershell'
-import { quotePowerShellLiteral as powerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
-import type { FilesystemPathFlavor } from '../../../shared/file-access/filesystem-path-flavor'
-import { sortDirEntries } from '../../../shared/file-listing/file-name-sort'
-import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+import { quotePowerShellLiteral as powerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
+import { sortDirEntries } from '#shared/file-listing/file-name-sort'
+import { buildPosixStdoutFence } from '#shared/shell/launch/posix-stdout-fence'
 
 type RemoteDirEntry = {
   name: string
@@ -75,10 +75,13 @@ function browseWithPosixShell(
   conn: SshBrowseConnection,
   dirPath: string
 ): Promise<RemoteBrowseResult> {
+  const dir = shellEscape(dirPath)
+  // dash words every failed cd the same, so ls reports a missing folder apart from a locked one.
+  const reportMissing = `{ [ -e ${dir} ] || command ls -d ${dir} >/dev/null; }`
   // Bypass ls aliases and propagate listing failure; test -d follows valid directory symlinks unlike ls -p.
   return runBrowseCommand(
     conn,
-    `cd ${shellEscape(dirPath)} && pwd && ${POSIX_LIST_WITH_DIR_MARKERS}`,
+    `${reportMissing} && cd ${dir} && pwd && ${POSIX_LIST_WITH_DIR_MARKERS}`,
     'posix'
   )
 }

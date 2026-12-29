@@ -9,12 +9,12 @@ import {
 } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
 import { AT_REST_COMMANDS_READ_BUDGET_MS } from '../../../../../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import { foundAgentSessionRecord } from '../../../../agent-session/records/agent-session-record-founding'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { StructuredChatHost } from '../../../../session-tabs/chat/structured-chat-host-contract'
 
 /** A draft pick has no live session yet. Only the folder carries over to its catalog. */
 export async function readPickedAgentCommands(
   host: StructuredAgentSessionHost,
-  runtime: Pick<OrcaRuntimeService, 'resolveStructuredAgentAccountHome'>,
+  chatHost: Pick<StructuredChatHost, 'resolveStructuredAgentAccountHome'>,
   sessionId: string,
   { agent, permissionMode }: Pick<StructuredAgentSessionTargetSelection, 'agent' | 'permissionMode'>
 ): Promise<AgentSessionCommandsResult> {
@@ -23,8 +23,8 @@ export async function readPickedAgentCommands(
     return {}
   }
   if (record.provider === agent) {
-    const reply = await host.readCommands(sessionId, true)
-    return host.sessionAgent(sessionId) === agent ? reply : {}
+    const reply = await host.reads.readCommands(sessionId, true)
+    return host.reads.sessionAgent(sessionId) === agent ? reply : {}
   }
   const catalog = host.deps.agents.registration(agent)?.adapter.atRestCommands
   if (
@@ -37,9 +37,9 @@ export async function readPickedAgentCommands(
     return {}
   }
   const { location, launchDirectory } = record
-  let accountHome: Awaited<ReturnType<typeof runtime.resolveStructuredAgentAccountHome>>
+  let accountHome: Awaited<ReturnType<typeof chatHost.resolveStructuredAgentAccountHome>>
   try {
-    accountHome = await runtime.resolveStructuredAgentAccountHome(agent, 'catalog', {
+    accountHome = await chatHost.resolveStructuredAgentAccountHome(agent, 'catalog', {
       location,
       launchDirectory,
       permissionMode: queuedPickPermissionMode(

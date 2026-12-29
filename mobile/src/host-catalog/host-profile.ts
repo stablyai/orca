@@ -32,6 +32,12 @@ export type HostProfile = {
   lastConnected: number
   /** The phone's sign-in that brought this computer; it is there only with that one. Absent when paired by code. */
   openedBy?: string
+  /** Only on a page: the app says this one stays listed, which it knows from the account's list. */
+  keptByAccount?: true
+  /** Only on a page, in place of `openedBy`: which sign-in opened it stays in the app. */
+  openedByAccount?: true
+  /** Set by Disconnect; pairing again drops it. */
+  userDisconnected?: boolean
   /** Relay routing, joined from the overlay; only `setRelayRouting` and pairing write it. */
   relay?: MobileRelayEndpoint
 }
@@ -86,7 +92,8 @@ export const StoredHostProfileSchema = z.object({
   directEndpointOrigin: directEndpointOriginField,
   publicKeyB64: z.string().min(1),
   lastConnected: z.number().finite(),
-  openedBy: openedByField
+  openedBy: openedByField,
+  userDisconnected: salvagedOptional('userDisconnected', z.boolean()).optional()
 })
 
 export type StoredHostProfile = z.infer<typeof StoredHostProfileSchema>

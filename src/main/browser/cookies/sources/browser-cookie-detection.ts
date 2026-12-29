@@ -23,11 +23,23 @@ async function hasRegularFile(filePath: string): Promise<boolean> {
 export async function detectFirefox(options?: {
   requireCookies?: boolean
 }): Promise<DetectedBrowser | null> {
+  return selectFirefox(await scanFirefox(), options)
+}
+
+export type FirefoxScan = { browser: DetectedBrowser; hasCookies: boolean } | null
+
+export function selectFirefox(
+  scan: FirefoxScan,
+  options?: { requireCookies?: boolean }
+): DetectedBrowser | null {
+  return scan && (scan.hasCookies || options?.requireCookies === false) ? scan.browser : null
+}
+
+export async function scanFirefox(): Promise<FirefoxScan> {
   const folders = await discoverFirefoxProfiles()
   if (folders.length === 0) {
     return null
   }
-  const requireCookies = options?.requireCookies !== false
   const eligible: { profile: FirefoxProfileFolder; cookiesPath: string | null }[] = []
 
   // Keep only folders with Firefox cookies or history, probing in bounded batches.
@@ -53,20 +65,23 @@ export async function detectFirefox(options?: {
   }
 
   const withCookies = eligible.find((entry) => entry.cookiesPath !== null)
-  const selected = withCookies ?? (requireCookies ? undefined : eligible[0])
+  const selected = withCookies ?? eligible[0]
   if (!selected) {
     return null
   }
 
   return {
-    family: 'firefox',
-    label: 'Firefox',
-    cookiesPath: selected.cookiesPath ?? join(selected.profile.folder, 'cookies.sqlite'),
-    profiles: eligible.map(({ profile: { name, directory } }) => ({ name, directory })),
-    selectedProfile: selected.profile.directory,
-    profileFolders: new Map(
-      eligible.map(({ profile: { directory, folder } }) => [directory, folder])
-    )
+    hasCookies: withCookies !== undefined,
+    browser: {
+      family: 'firefox',
+      label: 'Firefox',
+      cookiesPath: selected.cookiesPath ?? join(selected.profile.folder, 'cookies.sqlite'),
+      profiles: eligible.map(({ profile: { name, directory } }) => ({ name, directory })),
+      selectedProfile: selected.profile.directory,
+      profileFolders: new Map(
+        eligible.map(({ profile: { directory, folder } }) => [directory, folder])
+      )
+    }
   }
 }
 
@@ -143,7 +158,7 @@ function pickPreferredEntry<T extends { profile: { directory: string } }>(
   return entries[0]
 }
 
-async function detectChromiumBrowser(
+export async function detectChromiumBrowser(
   browser: (typeof CHROMIUM_BROWSERS)[number],
   options?: { requireCookies?: boolean }
 ): Promise<DetectedBrowser | null> {
@@ -152,7 +167,11 @@ async function detectChromiumBrowser(
     return null
   }
   const requireCookies = options?.requireCookies !== false
-  const { profiles: candidates, preferredDirectories } = discoverChromiumProfiles(root)
+  const {
+    profiles: candidates,
+    preferredDirectories,
+    privacyDenied
+  } = await discoverChromiumProfiles(root)
   const probed = await Promise.all(
     candidates.map(async (profile) => {
       const profileDir = join(root, profile.directory)
@@ -180,7 +199,17 @@ async function detectChromiumBrowser(
     (entry) => entry.cookiesPath !== null || entry.hasLoginData || entry.hasOtherData
   )
   if (requireCookies ? withCookies.length === 0 : eligibleEntries.length === 0) {
-    return null
+    // Still offered, so choosing it says what macOS needs; left out, it would look uninstalled.
+    return privacyDenied
+      ? {
+          family: browser.family,
+          label: browser.label,
+          cookiesPath: join(root, candidates[0].directory, 'Cookies'),
+          profiles: candidates,
+          selectedProfile: candidates[0].directory,
+          privacyDenied
+        }
+      : null
   }
   const defaultEntry = pickPreferredEntry(
     withCookies.length > 0 ? withCookies : eligibleEntries,
@@ -197,42 +226,6 @@ async function detectChromiumBrowser(
     selectedProfile: defaultEntry.profile.directory,
     rootPath: root
   }
-}
-
-export async function detectInstalledBrowserByFamily(
-  family: string,
-  options?: { requireCookies?: boolean }
-): Promise<DetectedBrowser | null> {
-  if (family === 'firefox') {
-    return detectFirefox(options)
-  }
-  if (family === 'safari') {
-    return detectSafari()
-  }
-  const chromium = CHROMIUM_BROWSERS.find((browser) => browser.family === family)
-  return chromium ? detectChromiumBrowser(chromium, options) : null
-}
-
-export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
-  const detected: DetectedBrowser[] = []
-  for (const browser of CHROMIUM_BROWSERS) {
-    const found = await detectChromiumBrowser(browser)
-    if (found) {
-      detected.push(found)
-    }
-  }
-
-  const firefox = await detectFirefox()
-  if (firefox) {
-    detected.push(firefox)
-  }
-
-  const safari = await detectSafari()
-  if (safari) {
-    detected.push(safari)
-  }
-
-  return detected
 }
 
 export async function selectBrowserProfile(

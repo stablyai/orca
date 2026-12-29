@@ -23,16 +23,18 @@ it.each([
     const runtime = new OrcaRuntimeService()
     const writes: string[] = []
     let seq = 1
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: (_ptyId: string, data: string) => {
         writes.push(data)
         if (data.startsWith('\x1b[200~')) {
           if (dialog) {
-            queueMicrotask(() => runtime.onPtyData('pty-1', DIALOG, ++seq))
+            queueMicrotask(() => runtime.parts.ingestion.onPtyData('pty-1', DIALOG, ++seq))
           }
           if (input !== null) {
             // After the write returns, so it lands after the paste was recorded.
-            queueMicrotask(() => runtime.terminalRunFacts.recordInput('pty-1', 'driving', input))
+            queueMicrotask(() =>
+              runtime.parts.records.terminalRunFacts.recordInput('pty-1', 'driving', input)
+            )
           }
         }
         return true
@@ -42,24 +44,24 @@ it.each([
       getSize: () => ({ cols: 100, rows: 30 })
     })
     const { records } = runtime.parts
-    runtime.registerPty('pty-1', 'wt-1')
-    runtime.onPtyData('pty-1', COMPOSER, seq)
+    runtime.parts.registry.registerPty('pty-1', 'wt-1')
+    runtime.parts.ingestion.onPtyData('pty-1', COMPOSER, seq)
     records.issuePtyHandle(records.ptysById.get('pty-1')!)
     const [handle] = records.handles.keys()
     try {
       const hold = dialog ? 'agent-interactive-prompt' : 'terminal-input'
       if (prompt === 'restart continue') {
         const sent = await sendRestartContinuePrompt(
-          runtime,
+          runtime.parts.input,
           handle,
           'Continue.',
           'd-1:restart-continue'
         )
         expect(writes.includes('\r')).toBe(enter)
-        expect(sent).toEqual(enter ? true : { withheldFor: hold })
+        expect(sent).toEqual(enter ? 'unobserved' : { withheldFor: hold })
         return
       }
-      const sent = await runtime.sendTerminalAgentPrompt(
+      const sent = await runtime.parts.input.sendTerminalAgentPrompt(
         handle,
         'Carry out the task. '.repeat(100),
         {
@@ -75,7 +77,7 @@ it.each([
         enter ? { enteredAt: expect.any(Number) } : { withheldFor: hold }
       )
     } finally {
-      await runtime.onPtyExit('pty-1', 0)
+      await runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   }
 )

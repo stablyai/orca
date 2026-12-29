@@ -1,6 +1,8 @@
+import type { ReconnectFactsFor } from '../persistence/window-save-view'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeEnvIdOf } from '../runtime/workspace-layout/remote-server-overlay-drafts'
+import { registerBrowserHistoryEdits } from './browser-history-edits'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
 import { runWithDraftWriteWindow } from '../runtime/terminal/surface/window-layout-editor-drafts'
 import {
@@ -66,20 +68,33 @@ export function registerSessionHandlers(
   const isFenced = (hostId?: string | null): boolean =>
     isSessionPartitionFenced(store, runtime, hostId)
 
-  const noteSaved = (hostId: string | null | undefined, windowKey: string): void => {
+  const noteSaved = (
+    hostId: string | null | undefined,
+    windowKey: string,
+    save: WorkspaceSessionPatch
+  ): void => {
     const environmentId = runtimeEnvIdOf(hostId)
     if (environmentId) {
-      runtime.remoteServerLayouts?.partitions.overlay.noteSavedSession(environmentId, windowKey)
+      void runtime.parts.layout.remoteServerLayouts.partitions.overlay.noteSavedSession(
+        environmentId,
+        windowKey,
+        save.openFilesByWorktree !== undefined
+      )
     }
   }
 
-  const fencer = createWindowSessionFencer(runtime.windowOwnership, store)
+  const fencer = createWindowSessionFencer(runtime.parts.window.windowOwnership, store)
   registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated, ipc, resolveSender)
+  const historyEdits = registerBrowserHistoryEdits(
+    store,
+    ipc,
+    resolveSender,
+    isFenced,
+    (windowKey, rows) => void patchWindowSession(windowKey, () => rows, null)
+  )
 
-  const reconnectFactsFor =
-    typeof runtime.shutdownReconnectFactsFor === 'function'
-      ? runtime.shutdownReconnectFactsFor.bind(runtime)
-      : undefined
+  const reconnectFactsFor: ReconnectFactsFor = (session, partition) =>
+    runtime.parts.resume.shutdownReconnectFactsFor(session, partition)
   const sessionForMain = (
     args: WorkspaceSessionState,
     hostId: string | null | undefined,
@@ -128,7 +143,8 @@ export function registerSessionHandlers(
       const sender = resolveSender(event)
       const senderWindowKey = sender?.windowKey ?? null
       const stored = !senderWindowKey || isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
-      const own = stored && windowSessionWrite(hostId, args, stored)
+      const kept = historyEdits.withoutRemoved(args, senderWindowKey)
+      const own = stored && windowSessionWrite(hostId, kept, stored)
       if (!senderWindowKey || !stored || !own) {
         recordSessionWriteTrace({ op: 'set', hostId, outcome: 'skipped', sender })
         return { status: 'skipped' }
@@ -150,7 +166,7 @@ export function registerSessionHandlers(
       runWithDraftWriteWindow(senderWindowKey, () => {
         store.parts.sessionSnapshots.setWorkspaceSession(next, hostId)
       })
-      noteSaved(hostId, senderWindowKey)
+      noteSaved(hostId, senderWindowKey, own)
       recordSessionWriteTrace({
         op: 'set',
         hostId,
@@ -189,12 +205,13 @@ export function registerSessionHandlers(
     const partitionAdvance = textOnly ? undefined : whole.partitionAdvance
     if (Object.keys(save).length === 0 || isNoopWindowSessionPatch(stored, save)) {
       noteWindowSessionSaveUnchangedIfLoaded(hostId)
+      noteSaved(hostId, senderWindowKey, own)
       return { status: 'unchanged', ...(unkept ? { unkept } : {}) }
     }
     runWithDraftWriteWindow(senderWindowKey, () => {
       store.parts.sessionSnapshots.patchWorkspaceSession(save, hostId, written)
     })
-    noteSaved(hostId, senderWindowKey)
+    noteSaved(hostId, senderWindowKey, own)
     if (partitionAdvance) {
       advanceSavedPartitionForViewWrite({
         hostId: normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID,
@@ -220,7 +237,8 @@ export function registerSessionHandlers(
       }
       const stored = store.getWorkspaceSession(hostId)
       let rejectedForeign = false
-      const fencedPatch = fencer.fencePatch(stored, args, hostId, sender.windowKey, () => {
+      const kept = historyEdits.withoutRemoved(args, sender.windowKey)
+      const fencedPatch = fencer.fencePatch(stored, kept, hostId, sender.windowKey, () => {
         rejectedForeign = true
       })
       const result = patchWindowSession(
@@ -258,7 +276,7 @@ export function registerSessionHandlers(
       let rejectedForeign = false
       const fencedArgs = fencer.fenceEntriesPatch(
         storedBefore,
-        args,
+        { ...args, fields: historyEdits.withoutRemoved(args.fields, sender.windowKey) },
         hostId,
         sender.windowKey,
         () => {
