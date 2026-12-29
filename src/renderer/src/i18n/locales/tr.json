@@ -28780,7 +28780,7 @@
         "adding": "{{app}} ekleniyor…"
       },
       "line": {
-        "suno-cn": "Şarkı, şarkı sözü ve yapay zekâ müzik klipleri yazın",
+        "suno-cn": "Şarkı ve şarkı sözü yazın, yapay zekâ müzik klipleri oluşturun",
         "vercel": "Dağıtımları kontrol edin ve günlüklerini okuyun",
         "sentry": "Hataları ve arkalarındaki olayları inceleyin",
         "datadog": "Günlükleri, metrikleri ve monitörleri arayın",
