@@ -2,6 +2,7 @@
 // that bot; no workspace is made and the tracker is left alone.
 import { Github, Gitlab } from 'lucide-react'
 import React, { useMemo, useRef, useState } from 'react'
+import { GiteaIcon } from '@/components/icons/GiteaIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
@@ -43,7 +44,13 @@ import { useBotHostLabels } from '../hosts/use-bot-host-label'
 import { sendTaskToBot } from './send-task-to-bot'
 import { closeSendTaskToBot, type SendTaskToBotRequest } from './send-task-to-bot-open'
 
-const TRACKER_LOGOS = { github: Github, gitlab: Gitlab, linear: LinearIcon, jira: JiraIcon }
+const TRACKER_LOGOS = {
+  github: Github,
+  gitlab: Gitlab,
+  gitea: GiteaIcon,
+  linear: LinearIcon,
+  jira: JiraIcon
+}
 
 export function SendTaskToBotFlow({
   request
