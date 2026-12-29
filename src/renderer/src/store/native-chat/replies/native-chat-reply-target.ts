@@ -7,7 +7,10 @@ import { useMemo, useSyncExternalStore } from 'react'
 import * as z from 'zod'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import {
+  subscribeToNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   replyTargetDraftScopeKey,
   structuredAgentSessionIdOfDraftScope
@@ -145,7 +148,8 @@ export function setNativeChatReplyTarget(
   targets.delete(scopeKey)
   const savedScope = savedReplyScope(scopeKey)
   if (savedScope) {
-    writeNativeChatDraftCache(savedScope, JSON.stringify(target))
+    // At once, so another window's returning send already sees it.
+    updateNativeChatComposerDraft(savedScope, { text: JSON.stringify(target) }, 'immediate')
   } else {
     targets.set(scopeKey, owner && !target.owner ? { ...target, owner } : target)
   }
