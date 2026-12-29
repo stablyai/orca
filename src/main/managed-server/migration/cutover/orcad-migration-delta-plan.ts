@@ -18,6 +18,7 @@ import {
   collectOrcadMigrationSourceCatalog,
   collectProjectGroups
 } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-catalog'
+import { orcadSourceFolderWorkspaceIds } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-ownership'
 import { listOrcadMigrationCutoverChainForTarget } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import {
   createOrcadMigrationManifest,
@@ -87,7 +88,7 @@ export function orcadDeltaSourceStore(
     .filter((id) => !journaledIds.projectGroupIds.has(id))
   // New rows reference server-owned groups; exporting retained copies could overwrite newer server edits.
   const serverGroups = new Set([...ids.projectGroupIds, ...linkedGroups])
-  return orcadSourceStoreWithout(
+  const delta = orcadSourceStoreWithout(
     store,
     target,
     {
@@ -99,6 +100,34 @@ export function orcadDeltaSourceStore(
     },
     moved.at(-1)?.destinationEnvironmentId,
     new Set([...serverGroups].filter((id) => !journaledIds.projectGroupIds.has(id)))
+  )
+  const ownedFolders = sourceFolderIds(store, target)
+  const stillOwned = sourceFolderIds(delta, target)
+  for (const folder of delta.getFolderWorkspaces()) {
+    // Only the subtracted repos placed this folder on the host. Older journals left such folders out.
+    if (
+      ownedFolders.has(folder.id) &&
+      !stillOwned.has(folder.id) &&
+      (!journaled || journaledIds.folderWorkspaceIds.has(folder.id))
+    ) {
+      // The delta view is a copy; the profile's row stays as it is.
+      folder.connectionId = target.id
+    }
+  }
+  return delta
+}
+
+function sourceFolderIds(
+  store: Pick<Store, 'getFolderWorkspaces' | 'getProjectGroups' | 'getRepos'>,
+  target: SshTarget
+): Set<string> {
+  return orcadSourceFolderWorkspaceIds(
+    {
+      repos: store.getRepos(),
+      projectGroups: store.getProjectGroups(),
+      folderWorkspaces: store.getFolderWorkspaces()
+    },
+    target.id
   )
 }
 
