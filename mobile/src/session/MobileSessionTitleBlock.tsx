@@ -1,6 +1,8 @@
 import type { ReactNode, Ref } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
+import type { MobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { TailClippedText } from '../components/list/TailClippedText'
 import { StatusDot } from '../components/feedback/StatusDot'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -10,6 +12,7 @@ import { pressedStyle, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileForkMarkedName } from './fork/MobileForkMarkedName'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
+import { useMobileWorkerLabelPlace } from './tabs/mobile-worker-auto-close'
 import {
   isForkedChatTab,
   isPathTitle,
@@ -17,12 +20,41 @@ import {
 } from './tabs/mobile-session-tab-rows'
 import type { MobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 
+/** Keep this header choice off the shared row. Its botAvatar also protects Home from closing. */
+export function sessionTitleTabMark(
+  row: MobileSessionTabSummary,
+  botAvatar?: MobileBotAvatarSource
+) {
+  return botAvatar && row.tab.type === 'agent-session' ? (
+    <MobileBotAvatar avatar={botAvatar} size={16} />
+  ) : (
+    <MobileSessionTabMark row={row} size={16} />
+  )
+}
+
+function useSwipeTitle(
+  row: MobileSessionTabSummary | undefined,
+  botAvatar?: MobileBotAvatarSource
+) {
+  const worker = useMobileWorkerLabelPlace(
+    botAvatar && row?.tab.type === 'agent-session' ? row.tab : undefined
+  )
+  return (
+    row && {
+      title: row.title,
+      forked: isForkedChatTab(row.tab),
+      leading: sessionTitleTabMark(row, worker ? undefined : botAvatar)
+    }
+  )
+}
+
 /** The top bar's title: the open tab with its mark, and the workspace (or what's wrong with the connection) under it. */
 export function MobileSessionTitleBlock({
   ref,
   title,
   forked = false,
   leading,
+  swipeBotAvatar,
   subtitle,
   status,
   accessibilityLabel,
@@ -37,6 +69,7 @@ export function MobileSessionTitleBlock({
   forked?: boolean
   /** Before the title: the tab's mark, or a bot's avatar. */
   leading?: ReactNode
+  swipeBotAvatar?: MobileBotAvatarSource
   subtitle: string
   /** The connection's dot, shown only while something is wrong with it. */
   status: { state: ConnectionState; verdict?: ConnectionVerdict } | null
@@ -62,13 +95,9 @@ export function MobileSessionTitleBlock({
       </Text>
     </>
   )
-  const side = (row: MobileSessionTabSummary | undefined) =>
-    row && {
-      title: row.title,
-      forked: isForkedChatTab(row.tab),
-      leading: <MobileSessionTabMark row={row} size={16} />
-    }
-  const layers = [side(swipe?.previous), { title, forked, leading }, side(swipe?.next)]
+  const previous = useSwipeTitle(swipe?.previous, swipeBotAvatar)
+  const next = useSwipeTitle(swipe?.next, swipeBotAvatar)
+  const layers = [previous, { title, forked, leading }, next]
   // A button's label replaces the text in it, so whichever holds the outage names it too.
   // Reconnect is a sibling of the title action: screen readers drop a control nested in another.
   return (
