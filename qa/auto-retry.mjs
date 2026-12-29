@@ -48,5 +48,5 @@ async function one(name, { arm = null, loseQuestion = false, wantMove = true, ms
   }
   await step('quit', () => q.quitApp()); await q.killApp().catch(() => '')
 }
-const CASES = { long: () => one('1 normal automatic move', { ms: 420000 }),  normal: () => one('1 normal automatic move', {}), cut: () => one('2 the connection is cut once during the check', { arm: 'cut' }), stop: () => one('3 the distro is stopped during the check', { arm: 'stop', wantMove: false, ms: 420000, forceAway: true }), window: () => one("4 the window's first question gets lost", { loseQuestion: true }) }
+const CASES = { long: () => one('1 normal automatic move', { ms: 420000 }),  normal: () => one('1 normal automatic move', { forceAway: true }), cut: () => one('2 the connection is cut once during the check', { arm: 'cut' }), stop: () => one('3 the distro is stopped during the check', { arm: 'stop', wantMove: false, ms: 420000, forceAway: true }), window: () => one("4 the window's first question gets lost", { loseQuestion: true }) }
 export async function run(...names) { app(); if (!globalThis.PACKED_EXE) asPrerelease(); log('stand-in agent ' + q.buildAgent()); for (const n of names) try { await CASES[n]() } catch (e) { verdict(n, null, String(e.stack).slice(0, 700)); await q.shot('threw-' + n).catch(() => ''); await q.killApp().catch(() => '') } process.exit(0) }
