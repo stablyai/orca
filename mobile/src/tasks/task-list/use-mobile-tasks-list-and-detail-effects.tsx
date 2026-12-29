@@ -1,9 +1,8 @@
 import { githubTaskKey, taskItemIdentity } from '../item-detail/github-task-identity'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
-import { newIssueLinearTeam } from '../item-detail/mobile-tasks-reviewer-linear'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'
-import { useCallback, useLayoutEffect, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useEffect, useState } from 'react'
 import {
   linearComposerTeamListRead,
   linearTeamStateListRead
@@ -12,7 +11,6 @@ import {
 export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsModel) {
   const {
     actionItem,
-    activeLinearWorkspaceId,
     client,
     copiedLinkResetTimerRef,
     createSource,
@@ -20,7 +18,6 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     linearMetadataItem,
     selectedLinearWorkspaceId,
     setCreateRepoId,
-    setCreateTeamId,
     setLinearStates,
     setLinearStatesError,
     setLinearStatesLoading,
@@ -40,10 +37,6 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
   }, [])
 
   const [createTeamsRead, setCreateTeamsRead] = useState<'loading' | 'failed' | 'done'>('done')
-  const activeLinearWorkspaceIdRef = useRef(activeLinearWorkspaceId)
-  useLayoutEffect(() => {
-    activeLinearWorkspaceIdRef.current = activeLinearWorkspaceId
-  })
   const [createTeamsAttempt, setCreateTeamsAttempt] = useState(0)
   const retryCreateTeams = useCallback(() => setCreateTeamsAttempt((attempt) => attempt + 1), [])
 
@@ -71,15 +64,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
         // A failed read keeps the teams the screen already has.
         setCreateTeamsRead(accepted.accepted ? 'done' : 'failed')
         if (accepted.accepted) {
-          const teams = accepted.value
-          setLinearTeams(teams)
-          // Keep the team the sheet shows, so a later status read can't move the issue to another one.
-          const activeId = activeLinearWorkspaceIdRef.current
-          if (activeId) {
-            setCreateTeamId(
-              (current) => current ?? newIssueLinearTeam(teams, null, activeId)?.id ?? null
-            )
-          }
+          setLinearTeams(accepted.value)
         }
       })
       .catch(() => {
