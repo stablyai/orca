@@ -101,7 +101,7 @@ if __name__ == '__main__':
     end = __import__('time').time() + 60 * float(os.environ['MINUTES'])
     r = 0
     while __import__('time').time() < end:
-        for arm, passes in turns('node', arms).items():
+        for arm, passes in turns(os.environ.get('RT', 'node'), arms).items():
             out.append(dict(r=r, arm=arm, passes=passes))
         r += 1
         json.dump(out, open(path, 'w'))

@@ -11,13 +11,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-24.04, n: 1 }
-          - { runner: ubuntu-24.04, n: 2 }
-          - { runner: ubuntu-24.04, n: 3 }
-          - { runner: macos-15, n: 1 }
-          - { runner: macos-15, n: 2 }
-          - { runner: windows-2025, n: 1 }
-    name: node ${{ matrix.runner }} ${{ matrix.n }}
+          - { runner: ubuntu-24.04, n: 1, rt: node }
+          - { runner: ubuntu-24.04, n: 2, rt: node }
+          - { runner: macos-15, n: 1, rt: node }
+          - { runner: windows-2025, n: 1, rt: node }
+          - { runner: ubuntu-24.04, n: 3, rt: bun }
+          - { runner: ubuntu-24.04-arm, n: 1, rt: bun }
+    name: ${{ matrix.rt }} ${{ matrix.runner }} ${{ matrix.n }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     defaults: { run: { shell: bash } }
@@ -26,15 +26,19 @@ jobs:
       - uses: actions/checkout@v6
         with: { persist-credentials: false }
       - uses: ./.github/actions/install-node-dependencies
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
       - name: Build
         run: |
           set -euo pipefail
           PY=$(command -v python3 || command -v python); mkdir -p ~/w; pnpm build:packages
           git fetch -q --depth=1 origin 936d16c9b179710a104ad5d117e773a95efef05b 028ed5d535217ecd02554746c7445efb9042270c
-          for K in base fix lines options lazy parser; do
-            $PY lab/nodecost/parts.py $K; pnpm xterm build > /dev/null
+          for K in base fix cell; do
+            $PY lab/nodecost/parts.py ${K/cell/fix}; [ $K != cell ] || cp lab/nodecost/BufferLine.cell.txt src/packages/xterm/src/common/buffer/BufferLine.ts; pnpm xterm build > /dev/null
             cp lab/nodecost/bench.ts.txt bench.ts; cp lab/nodecost/work.ts.txt work.ts
-            pnpm exec esbuild bench.ts --bundle --platform=node --format=cjs --outfile="$HOME/w/node-$K.cjs" --log-level=error; rm bench.ts work.ts
+            pnpm exec esbuild bench.ts --bundle --platform=node --format=cjs --outfile="$HOME/w/node-$K.cjs" --log-level=error
+            [ ${{ matrix.rt }} != bun ] || pnpm exec bun build bench.ts --compile --minify --trim --aot --conditions=orca-source --define __ORCA_BUN_AOT__=true --no-compile-autoload-dotenv --no-compile-autoload-bunfig --no-compile-function-source --outfile "$HOME/w/aot-$K"
+            rm bench.ts work.ts
           done
           cp lab/nodecost/run.py ~/w/
       - uses: actions/setup-node@v6
@@ -43,8 +47,8 @@ jobs:
         run: |
           set -euo pipefail
           PY=$(command -v python3 || command -v python); cd ~/w; N='${{ matrix.runner }}-${{ matrix.n }}'
-          CLEAN=1 GCT=1 PASSES=16 MINUTES=45 $PY run.py 1 0 "clean-$N.json" base,same,fix,lines,options,lazy,parser
-          GCT=1 PASSES=18 MINUTES=45 $PY run.py 1 0 "shift-$N.json" base,same,baseLess,fix,fixMore
+          if [ ${{ matrix.rt }} = bun ]; then RT=bun PASSES=18 MINUTES=60 $PY run.py 1 0 "bun-$N.json" base,same,fix,cell
+          else CLEAN=1 GCT=1 PASSES=16 MINUTES=60 $PY run.py 1 0 "clean-$N.json" base,same,fix,cell; fi
       - if: always()
         uses: actions/upload-artifact@v7
         with:
