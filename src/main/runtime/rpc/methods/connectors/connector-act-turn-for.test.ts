@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -49,6 +49,7 @@ vi.mock('../../../../connector-cloud/connector-actions', () => ({ postConnectorA
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { whomBotTurnIsFor } from '../../../../bots/turns/bot-read-for'
 import { runningTurnOf } from '../../../../bots/turns/bot-turn-for'
+import { registerLocalChatActions } from '../../../../local-connectors/chat-actions'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
 
 const CHAT = '55555555-5555-4555-8555-555555555555'
@@ -456,6 +457,8 @@ describe('whom a turn is for, in its reads and its posts', () => {
     ],
     ['an asker in a chat of nobody', [NOBODY], { opens: fromDana }, 'someone_else']
   ]
+  /** Nobody named, though not known to be someone else: the owner's only on no thread. */
+  const NAMES_NOBODY = ['nobody named', 'a request of someone unnamed']
   const run = (chat: unknown[], { opens, joins, asks }: Turn, next?: unknown) => {
     if (next === undefined) {
       runningTurn(opens, true, joins)
@@ -496,6 +499,37 @@ describe('whom a turn is for, in its reads and its posts', () => {
       for (const next of continued) {
         run(chat, turn, next)
         expect(await said()).toEqual(says(after ? after.continued : read))
+      }
+    })
+
+    it.each(CASES)('%s, in a read this computer answers', async (who, chat, turn, read, after) => {
+      let whom: unknown
+      onTestFinished(
+        registerLocalChatActions({
+          source: 'lark',
+          places: async () => [],
+          capabilities: async () => null,
+          resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
+          act: async (_input, { readIsFor }) => {
+            whom = (await readIsFor()).kind
+            return { ok: true, result: {} }
+          }
+        })
+      )
+      const reads = async (said: Said) => {
+        await CONNECTOR_ACT_METHOD.handler(
+          { sessionId: CHAT, verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
+          context(CHAT)
+        )
+        const unnamed = thread !== null && NAMES_NOBODY.includes(who)
+        expect(whom === 'owner').toBe(said !== 'someone_else' && !unnamed)
+      }
+      journal.thread = thread
+      run(chat, turn)
+      await reads(read)
+      for (const next of continued) {
+        run(chat, turn, next)
+        await reads(after ? after.continued : read)
       }
     })
   })
