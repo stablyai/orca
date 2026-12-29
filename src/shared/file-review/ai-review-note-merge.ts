@@ -146,7 +146,7 @@ function withoutReviewer(
   note: DiffComment,
   reviewerId: string,
   kind: AiReviewNoteKind,
-  takenIds: ReadonlySet<string>
+  takenIds: Set<string>
 ): DiffComment | null {
   if (!isOpenReviewNote(note) || aiReviewNoteKind(note) !== kind) {
     return note
@@ -170,6 +170,8 @@ function withoutReviewer(
   while (takenIds.has(`${root}:${count}`)) {
     count++
   }
+  // Reserved so the next hand-over in the same pass picks a different id.
+  takenIds.add(`${root}:${count}`)
   const reviewerIds = [
     ...(tag.handOver?.reviewerIds ?? []).filter((id) => id !== next.reviewerId),
     next.reviewerId
@@ -199,7 +201,7 @@ function alsoEntry(note: ReviewNote): AiReviewAlsoFlagged {
 /** An unsent note without its primary finding: what other reviewers joined, handed over, or nothing. */
 export function withoutPrimaryFinding(
   note: DiffComment,
-  takenIds: ReadonlySet<string>
+  takenIds: Set<string>
 ): DiffComment | null {
   if (!hasAiReviewTag(note) || note.sentAt !== undefined) {
     return null

@@ -58,7 +58,7 @@ export function contributionKeys(note: DiffComment): string[] {
 function withoutDeliveredContributions(
   note: DiffComment,
   candidates: readonly DiffCommentDeliverySnapshot[],
-  takenIds: ReadonlySet<string>
+  takenIds: Set<string>
 ): DiffComment | null {
   const tag = note.aiReview
   if (!tag || note.sentAt !== undefined) {
@@ -126,7 +126,7 @@ export function createDeliveredCleanup(snapshots: readonly DiffCommentDeliverySn
     snapshots.filter((snapshot) => snapshot.aiReview),
     chainRoot
   )
-  const cleaned = (note: DiffComment, takenIds: ReadonlySet<string>): DiffComment | null => {
+  const cleaned = (note: DiffComment, takenIds: Set<string>): DiffComment | null => {
     const sameId = byId.get(note.id) ?? []
     const exact = sameId.find((snapshot) => matchesDeliveredDiffComment(note, snapshot))
     if (exact) {
@@ -167,7 +167,7 @@ export function withSentOwnFindingOnly(
   before: DiffComment,
   current: DiffComment,
   merged: DiffComment,
-  takenIds: ReadonlySet<string>
+  takenIds: Set<string>
 ): DiffComment[] {
   const tag = merged.aiReview
   if (before.aiReview || !tag?.also?.length || current.sentAt !== undefined || !merged.sentAt) {
