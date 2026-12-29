@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readlink, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readlink, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 import {
   assertParentContainedInRoot,
@@ -319,7 +319,7 @@ export class RawWorkspaceBackup {
       })
       return { hostPath: loc.hostPath, link }
     })
-    await this.writeLinkList()
+    await this.writeFileList()
     await removeDistroLinks(removals)
   }
 
@@ -339,17 +339,7 @@ export class RawWorkspaceBackup {
         this.entries.set(hostPath, { ...entry, target: link.target, modified: link.modified })
       }
     }
-    await this.writeLinkList()
-  }
-
-  /** For a person who has to put the links back by hand from a kept backup. */
-  private async writeLinkList(): Promise<void> {
-    const links = [...this.entries.values()].flatMap((entry) =>
-      entry.kind === 'symlink' && entry.preFingerprint === UNREADABLE_LINK_FINGERPRINT
-        ? [{ path: entry.hostPath, target: entry.target }]
-        : []
-    )
-    await writeFile(path.join(this.backupDir, 'linux-links.json'), JSON.stringify(links, null, 2))
+    await this.writeFileList()
   }
 
   /** Abort before `git restore` mutates disk if any newly backed-up path changed (stat or bytes). */
@@ -392,7 +382,8 @@ export class RawWorkspaceBackup {
     return rollbackBackupEntries([...this.entries.values()], assertFolderHolds)
   }
 
-  writeFileList(showPath: (hostPath: string) => string): Promise<void> {
+  /** Also written before a link is removed: where it led is stored nowhere else. */
+  writeFileList(showPath = (hostPath: string) => hostPath): Promise<void> {
     return writeBackupFileList(this.backupDir, [...this.entries.values()], showPath)
   }
 

@@ -46,6 +46,10 @@ const distro = vi.hoisted((): { calls: number; stopsAfter: number } => ({
 vi.mock('../../wsl/execution/wsl-runner', () => ({
   runWslProcess: async ({ script, args = [], input }: WslSpec) => {
     distro.calls++
+    // Nothing is left running after `spawnSync`, and macOS has no /proc to prove it.
+    if (script?.includes('/proc/') && distro.calls <= distro.stopsAfter) {
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    }
     const { status, stdout, stderr } = spawnSync(
       distro.calls > distro.stopsAfter ? 'false' : 'sh',
       ['-c', script ?? '', '--', ...args],

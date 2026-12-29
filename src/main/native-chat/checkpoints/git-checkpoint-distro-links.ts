@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { distroPathOf } from './git-checkpoint-path-containment'
 
@@ -11,6 +12,10 @@ export type DistroLink = {
 }
 
 const LINK_CALL_TIMEOUT_MS = 15_000
+const LINK_TIMEOUT_MS = 100
+const MAX_LINKS_PER_RUN = 240
+// BusyBox `xargs` allows 30 KB for the command, script included.
+const MAX_BYTES_PER_RUN = 20_000
 const LINK_OUTPUT_MAX_BYTES = 256 * 1024 * 1024
 
 // Each path is absolute, so it can't be taken for an option. The "x" keeps newlines at the end of a name.
@@ -44,11 +49,51 @@ for file do
 done`
 
 const REMOVE_SCRIPT = String.raw`${ENTER_PARENT}
+trap 'exit 255' HUP INT TERM
 while [ $# -gt 0 ]; do
   enter "$1" && leads_to "$2" && rm -f -- "$leaf" && [ ! -L "$leaf" ] || bad=1
   shift 2
 done
 exit $bad`
+
+// Ends every process with the tag in its command line, and succeeds only once none is left. A shell
+// that is told to end first waits for its running `rm`.
+const END_REMOVAL_SCRIPT = String.raw`
+read -r tag && [ -n "$tag" ] && [ -r /proc/self/cmdline ] || exit 1
+for round in 1 2 3 4 5 6 7 8 9 10; do
+  left=0
+  for process in /proc/[0-9]*; do
+    case "$( { tr '\0' ' ' <"$process/cmdline"; } 2>/dev/null)" in
+      *"$tag"*) left=1; kill "${'$'}{process#/proc/}" 2>/dev/null ;;
+    esac
+  done
+  [ $left = 0 ] && exit 0
+  sleep 1
+done
+exit 1`
+
+/** Failed removals, by tag, that may still be running in the distro: ending wsl.exe does not end them. */
+const unendedRemovals = new Map<string, string>()
+
+/** Throws without proof that no failed removal is running, since it would take away links put back by then. */
+async function endFailedRemovals(distro: string): Promise<void> {
+  for (const [tag, removalDistro] of unendedRemovals) {
+    if (removalDistro !== distro) {
+      continue
+    }
+    const { code } = await runWslProcess({
+      distro,
+      loginPath: 'none',
+      script: END_REMOVAL_SCRIPT,
+      input: `${tag}\n`,
+      timeoutMs: LINK_CALL_TIMEOUT_MS
+    })
+    if (code !== 0) {
+      throw new Error('The distro may still be removing Linux links.')
+    }
+    unendedRemovals.delete(tag)
+  }
+}
 
 // Without -T, a folder that appears at the path would get the link inside it.
 const CREATE_SCRIPT = String.raw`${ENTER_PARENT}
@@ -65,7 +110,8 @@ exit $bad`
 /** One call for all `records`, whose fields go through stdin and never into a command text. */
 async function runInDistro(
   script: string,
-  records: readonly { hostPath: string; fields?: readonly string[] }[]
+  records: readonly { hostPath: string; fields?: readonly string[] }[],
+  tag = 'sh'
 ): Promise<string> {
   const inDistro = records.map((record) => {
     const file = distroPathOf(record.hostPath)
@@ -78,15 +124,23 @@ async function runInDistro(
   if (!first || inDistro.some(({ distro }) => distro !== first.distro)) {
     throw new Error('Expected links of one distro.')
   }
+  await endFailedRemovals(first.distro)
   const perRecord = first.fields.length
+  const stdin = inDistro.map(({ fields }) => fields.map((field) => `${field}\0`).join(''))
+  const largest = stdin.reduce((bytes, record) => Math.max(bytes, Buffer.byteLength(record)), 1)
+  const perRun = Math.max(1, Math.min(MAX_LINKS_PER_RUN, Math.floor(MAX_BYTES_PER_RUN / largest)))
   const result = await runWslProcess({
     distro: first.distro,
     loginPath: 'none',
-    script: 'LC_ALL=C; export LC_ALL; exec xargs -0 -n "$1" sh -c "$2" sh',
+    script: 'LC_ALL=C; export LC_ALL; exec xargs -0 -n "$1" sh -c "$2" "$3"',
     // xargs may split a record that does not fit into one run; 255 makes it stop there.
-    args: [String(240 * perRecord), `[ $(($# % ${perRecord})) -eq 0 ] || exit 255\n${script}`],
-    input: inDistro.map(({ fields }) => fields.map((field) => `${field}\0`).join('')).join(''),
-    timeoutMs: LINK_CALL_TIMEOUT_MS,
+    args: [
+      String(perRun * perRecord),
+      `[ $(($# % ${perRecord})) -eq 0 ] || exit 255\n${script}`,
+      tag
+    ],
+    input: stdin.join(''),
+    timeoutMs: LINK_CALL_TIMEOUT_MS + LINK_TIMEOUT_MS * records.length,
     maxOutputBytes: LINK_OUTPUT_MAX_BYTES
   })
   if (result.code !== 0 || result.timedOut || result.outputTruncated) {
@@ -145,11 +199,17 @@ export type DistroLinkAt = { hostPath: string; link: Pick<DistroLink, 'target' |
 
 /** Removes only links that still lead to their `target`; throws if one was left. */
 export async function removeDistroLinks(links: readonly DistroLinkAt[]): Promise<void> {
-  if (links.length > 0) {
-    await runInDistro(
-      REMOVE_SCRIPT,
-      links.map(({ hostPath, link }) => ({ hostPath, fields: [link.target] }))
-    )
+  const distro = links[0] && distroPathOf(links[0].hostPath)?.distro
+  if (!distro) {
+    return
+  }
+  const tag = `orca-rewind-${randomUUID()}`
+  try {
+    const records = links.map(({ hostPath, link }) => ({ hostPath, fields: [link.target] }))
+    await runInDistro(REMOVE_SCRIPT, records, tag)
+  } catch (error) {
+    unendedRemovals.set(tag, distro)
+    throw error
   }
 }
 
