@@ -1,5 +1,6 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { parseBotAvatar } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
 import {
@@ -15,6 +16,7 @@ import {
 } from '#shared/rpc-contract/bots-team-shares-params'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
+import { renewedTeamShareId } from '../../../../../bots/team-share/team-offers'
 import { endBotShare } from '../../../../../bots/team-share/end-bot-share'
 import { sendBotInviteEmail } from '../../../../../bots/team-share/bot-invite-email'
 
@@ -98,11 +100,9 @@ export const BOT_TEAM_SHARES_METHODS = [
       // A declined account is asked again under a new share id: its old one is never offered again.
       if (saved && invite?.kind === 'account' && invite.declinedAt !== undefined) {
         const { records } = context.runtime.parts.bots
-        const renewedId = randomUUID()
-        const origin = records.shareRoles.originOf(shareId)
-        if (origin) {
-          await records.shareRoles.save({ [renewedId]: origin })
-        }
+        const renewedId = isTeamShareId(shareId)
+          ? renewedTeamShareId(records.shareRoles.teamOf(botId), invite.accountId)
+          : randomUUID()
         const bot = await records.update(botId, (current) => ({
           shares: [
             ...withBotShareRenewed(current.shares ?? [], shareId, () => ({
@@ -128,17 +128,9 @@ export const BOT_TEAM_SHARES_METHODS = [
     params: BotTeamSharesRemove,
     handler: async ({ botId, shareId }, context) => {
       sharerOnly(context)
-      const { records } = context.runtime.parts.bots
-      const origin = records.shareRoles.originOf(shareId)
-      const saved = records.list().find((entry) => entry.id === botId)
-      if (origin && saved?.shares?.some((share) => share.shareId === shareId)) {
-        if (!origin.byHandBefore) {
-          throw new InvalidArgumentError('They have this bot because everyone on the team has it.')
-        }
-        // The access by hand goes; the team's stays.
-        const { byHandBefore: _byHand, ...fromTeam } = origin
-        await records.shareRoles.save({ [shareId]: fromTeam })
-        return { bot: saved }
+      const team = context.runtime.parts.bots.records.shareRoles.teamOf(botId)
+      if (team && isTeamShareId(shareId)) {
+        throw new InvalidArgumentError('They have this bot because everyone on the team has it.')
       }
       const bot = await endBotShare(context.runtime, botId, shareId)
       console.info('[bots] person removed from the share list', {
@@ -155,14 +147,14 @@ export const BOT_TEAM_SHARES_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotTeamSharesEveryone,
-    // `on` turns it on or off; `refresh` reads the team first. everyone: null when there is no team.
-    handler: async ({ botId, on, refresh }, context) => {
+    // `on` turns it on, for `team`, or off; `refresh` reads the team first. everyone: null with no team.
+    handler: async ({ botId, on, team, refresh }, context) => {
       sharerOnly(context)
-      const { botTeamEveryone: team } = context.runtime
-      if (on !== undefined) {
-        await team?.set(botId, on)
+      const { botTeamEveryone } = context.runtime
+      if (on === false || (on && team)) {
+        await botTeamEveryone?.set(botId, on && team ? team : null)
       }
-      return { everyone: (await team?.view(botId, refresh === true)) ?? null }
+      return { everyone: (await botTeamEveryone?.view(botId, refresh === true)) ?? null }
     }
   })
 ]

@@ -1,253 +1,195 @@
-// "Everyone on the team": keeps each switched-on bot's shares in step with the team's list. Which bots
-// are on, for which team and when it was last read is in a file of its own, beside the shares' roles.
+// "Everyone on the team": the owner's switch, and the regular read of the team behind it. What a person
+// may do is worked out from the saved list on every call (BotShareRoles); this keeps that list new.
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { isDeepStrictEqual } from 'node:util'
-import { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
+import { isTeamShareId, teamShareIdPrefix, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
-import type { BotShareOrigin } from '#shared/bots/sharing/bot-share-role'
-import { BOT_MAX_SHARES, type BotShare } from '#shared/bots/sharing/bot-team-shares'
-import { isFileMissing } from '#shared/errors/errno-code'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 import type { BotController } from '../core/bot-controller'
-import type { TeamListRead } from './team-list-read'
-import { wantedShares, type TeamNow, type WantedShares } from './team-share-plan'
+import type { TeamLists } from './team-list-read'
+import { offeredTeamShares, teamInOrder } from './team-offers'
 
 export const TEAM_READ_EVERY_MS = 5 * 60 * 1000
-/** Without a read for this long, the team's people wait for the next one. */
-export const TEAM_UNREAD_PAUSE_MS = 60 * 60 * 1000
+/** "Not on that team" ends the sharing only when it still stands after this long. */
+export const NOT_ON_TEAM_ENDS_MS = 60 * 60 * 1000
+const PAUSED_CLOSES_EVERY_MS = 60 * 1000
 
-const SwitchedOn = lazyZodSchema(() =>
-  z.object({
-    orgId: z.string().min(1),
-    teamName: z.string(),
-    /** The bot's owner; another account signed in here says nothing about their team. */
-    ownerId: z.string().min(1),
-    readAt: z.number(),
-    leftOut: z.number().catch(0),
-    paused: z.boolean().catch(false)
-  })
-)
-type SwitchedOn = z.infer<typeof SwitchedOn>
-const SwitchFile = lazyZodSchema(() =>
-  z.object({ v: z.literal(1), bots: z.record(z.string(), SwitchedOn) })
-)
+/** Which team the owner saw when they pressed the switch. */
+type SeenTeam = Pick<BotTeam, 'orgId' | 'ownerId'>
 
 export type BotTeamEveryoneDeps = {
-  file: string
   records: Pick<BotController, 'list' | 'update' | 'shareRoles'>
   /** The signed-in account and the team active in its Orca; null signed out or on no team. */
-  activeTeam: () => { orgId: string; teamName: string } | null
-  account: () => string | null
-  readTeam: (orgId: string) => Promise<TeamListRead>
+  activeTeam: () => (SeenTeam & Pick<BotTeam, 'teamName'>) | null
+  lists: Pick<TeamLists, 'read' | 'known'>
   /** Ends one share as the owner's Remove does. */
   endShare: (botId: string, shareId: string) => Promise<unknown>
   sharingOn: () => boolean
-  now?: () => number
 }
 
-type TeamReader = (orgId: string, ownerId: string) => Promise<TeamListRead>
+type SharePerson = { botId: string; shareId: string; accountId: string }
 
 export class BotTeamEveryone {
   private tail: Promise<unknown> = Promise.resolve()
-  private timer: ReturnType<typeof setInterval> | null = null
-  private readonly now: () => number
+  private syncing: Promise<void> | null = null
+  private timers: ReturnType<typeof setInterval>[] = []
 
-  constructor(private readonly deps: BotTeamEveryoneDeps) {
-    this.now = deps.now ?? Date.now
-  }
+  constructor(private readonly deps: BotTeamEveryoneDeps) {}
 
   start(): void {
-    this.timer = setInterval(() => this.syncSoon(), TEAM_READ_EVERY_MS)
-    this.timer.unref?.()
-    this.syncSoon()
+    const sync = () => void this.sync().catch(warn)
+    // Calls are refused at the hour by themselves; this closes what is still open.
+    const close = () => this.deps.records.shareRoles.endPaused()
+    this.timers = [
+      setInterval(sync, TEAM_READ_EVERY_MS),
+      setInterval(close, PAUSED_CLOSES_EVERY_MS)
+    ]
+    this.timers.forEach((timer) => timer.unref?.())
+    sync()
   }
 
   stop(): void {
-    if (this.timer) {
-      clearInterval(this.timer)
-      this.timer = null
-    }
-  }
-
-  syncSoon(): void {
-    this.sync().catch((error: unknown) =>
-      console.warn('[bots] could not keep the bots’ teams in step', error)
-    )
+    this.timers.splice(0).forEach(clearInterval)
   }
 
   /** The row as last known; with `refresh`, after a read of the team. Null when there is no team. */
   async view(botId: string, refresh: boolean): Promise<BotTeamEveryoneView | null> {
-    if (refresh && this.load()[botId]) {
-      await this.serialize(() => this.syncBot(botId, this.reader()))
+    const { shareRoles } = this.deps.records
+    if (refresh && shareRoles.teamOf(botId)) {
+      await this.sync()
     }
-    const on = this.load()[botId]
-    const shares = this.bot(botId).shares ?? []
-    const fromTeam = shares
-      .map(({ shareId }) => shareId)
-      .filter((shareId) => this.originOf(shareId))
-    const people = {
-      teamShareIds: fromTeam.filter((shareId) => !this.originOf(shareId)?.byHandBefore),
-      byHandToo: fromTeam.filter((shareId) => this.originOf(shareId)?.byHandBefore)
-    }
-    if (on) {
-      const { teamName, leftOut, paused } = on
-      return { teamName, on: true, ...people, tooMany: false, leftOut, paused }
-    }
-    const team = this.deps.activeTeam()
-    const ownerId = this.deps.account()
-    if (!team || !ownerId) {
+    const on = shareRoles.teamOf(botId)
+    const team = on ?? this.deps.activeTeam()
+    if (!team) {
       return null
     }
-    const read = refresh ? await this.reader()(team.orgId, ownerId) : null
+    const { orgId, ownerId, teamName } = team
+    const read = on
+      ? undefined
+      : refresh
+        ? await this.deps.lists.read(orgId, ownerId)
+        : this.deps.lists.known(orgId, ownerId)
     if (read?.kind === 'not-on-it') {
       return null
     }
-    const tooMany =
-      read?.kind === 'team' && this.wanted(shares, { ...team, people: read.people }).leftOut > 0
-    return { teamName: team.teamName, on: false, ...people, tooMany, leftOut: 0, paused: false }
+    const shares = this.bot(botId).shares ?? []
+    const people = on?.people ?? (read?.kind === 'team' ? read.people : null)
+    const leftOut = people && offeredTeamShares(shares, { ...NO_ENTRY, ...team, people }).leftOut
+    return {
+      orgId,
+      ownerId,
+      teamName,
+      on: on !== undefined,
+      leftOut,
+      paused: on !== undefined && shareRoles.isPaused(botId),
+      teamShareIds: shares
+        .filter((share) => isTeamShareId(share.shareId) && !('declinedAt' in share))
+        .map((share) => share.shareId)
+    }
   }
 
-  async set(botId: string, on: boolean): Promise<void> {
-    await this.serialize(async () => {
-      if (on === (this.load()[botId] !== undefined)) {
-        return
+  /** On, for the team the owner saw; off, for whichever has it. Happened once this returns. */
+  set(botId: string, seen: SeenTeam | null): Promise<void> {
+    return this.serialize(async () => {
+      const { shareRoles } = this.deps.records
+      if (seen && !shareRoles.teamOf(botId)) {
+        const read = await this.deps.lists.read(seen.orgId, seen.ownerId)
+        const active = this.deps.activeTeam()
+        if (active?.orgId !== seen.orgId || active.ownerId !== seen.ownerId) {
+          throw new Error('Your team changed. Look again and try once more.')
+        }
+        if (read.kind !== 'team') {
+          throw new Error('Couldn’t read who is on the team. Try again.')
+        }
+        const people = teamInOrder([], read.people)
+        const team: BotTeam = { ...active, key: randomUUID(), readAt: read.at, people }
+        if (offeredTeamShares(this.bot(botId).shares ?? [], team).leftOut > 0) {
+          throw new Error(`${active.teamName} has too many people.`)
+        }
+        await shareRoles.saveTeams(new Map([[botId, team]]))
+      } else if (!seen) {
+        await shareRoles.saveTeams(new Map([[botId, null]]))
+        await this.dropLeftovers(this.bot(botId))
       }
-      if (!on) {
-        await this.turnOff(botId)
-        return
-      }
-      const active = this.deps.activeTeam()
-      const ownerId = this.deps.account()
-      const read = active && ownerId ? await this.reader()(active.orgId, ownerId) : null
-      if (!active || !ownerId || read?.kind !== 'team') {
-        throw new Error('Couldn’t read who is on the team. Try again.')
-      }
-      const team = { orgId: active.orgId, people: read.people }
-      if (this.wanted(this.bot(botId).shares ?? [], team).leftOut > 0) {
-        throw new Error(`${active.teamName} has too many people.`)
-      }
-      // Saved first: a share from the team with no switch behind it is ended by the next sync.
-      const entry = { ...active, ownerId, readAt: this.now(), leftOut: 0, paused: false }
-      await this.save({ ...this.load(), [botId]: entry })
-      await this.apply(botId, team)
     })
   }
 
-  async sync(): Promise<void> {
-    await this.serialize(async () => {
-      const reader = this.reader()
-      for (const bot of this.deps.records.list()) {
-        await this.syncBot(bot.id, reader).catch((error: unknown) =>
-          console.warn('[bots] could not keep a bot’s team in step', { botId: bot.id }, error)
-        )
-      }
+  /** Reads the teams and saves them once; a second ask while one runs waits for that one. */
+  sync(): Promise<void> {
+    this.syncing ??= this.serialize(() => this.syncNow()).finally(() => {
+      this.syncing = null
     })
+    return this.syncing
   }
 
-  private async syncBot(botId: string, readTeam: TeamReader): Promise<void> {
+  private async syncNow(): Promise<void> {
+    const { shareRoles } = this.deps.records
     // Off, sharing keeps everything as it is stored.
     if (!this.deps.sharingOn()) {
       return
     }
-    const on = this.load()[botId]
-    const read = on ? await readTeam(on.orgId, on.ownerId) : null
-    if (!on || read?.kind === 'not-on-it') {
-      await this.turnOff(botId)
-    } else if (read?.kind === 'team') {
-      const leftOut = await this.apply(botId, { orgId: on.orgId, people: read.people })
-      const entry = { ...on, leftOut, readAt: this.now(), paused: false }
-      await this.save({ ...this.load(), [botId]: entry })
-    } else if (this.now() - on.readAt > TEAM_UNREAD_PAUSE_MS) {
-      await this.apply(botId, 'paused')
-      await this.save({ ...this.load(), [botId]: { ...on, paused: true } })
-    }
-  }
-
-  private async turnOff(botId: string): Promise<void> {
-    const { [botId]: on, ...rest } = this.load()
-    if (on) {
-      await this.save(rest)
-    }
-    await this.apply(botId, 'off')
-  }
-
-  /** Reads each team once, however many bots are shared with it. */
-  private reader(): TeamReader {
-    const reads = new Map<string, Promise<TeamListRead>>()
-    return async (orgId, ownerId) => {
-      if (this.deps.account() !== ownerId) {
-        return { kind: 'unread' }
+    const changes = new Map<string, BotTeam | null>()
+    for (const { id } of this.deps.records.list()) {
+      const team = shareRoles.teamOf(id)
+      const read = team && (await this.deps.lists.read(team.orgId, team.ownerId))
+      if (team && read?.kind === 'team') {
+        const { notOnItSince: _since, ...rest } = team
+        changes.set(id, { ...rest, readAt: read.at, people: teamInOrder(team.people, read.people) })
+      } else if (team && read?.kind === 'not-on-it') {
+        const since = team.notOnItSince ?? read.at
+        const ends = read.at - since >= NOT_ON_TEAM_ENDS_MS
+        changes.set(id, ends ? null : { ...team, notOnItSince: since })
       }
-      const reading = reads.get(orgId) ?? this.deps.readTeam(orgId)
-      reads.set(orgId, reading)
-      const read = await reading
-      // Another account signed in meanwhile: the answer may be about them.
-      if (this.deps.account() !== ownerId) {
-        return { kind: 'unread' }
-      }
-      return read.kind === 'team'
-        ? { ...read, people: read.people.filter((person) => person.accountId !== ownerId) }
-        : read
+    }
+    if (changes.size > 0) {
+      await shareRoles.saveTeams(changes)
+    }
+    for (const bot of this.deps.records.list()) {
+      await this.dropLeftovers(bot)
     }
   }
 
-  /** The one place that changes who has the bot: the difference to `wantedShares`. Answers whom it
-   *  has no room for. */
-  private async apply(botId: string, team: TeamNow): Promise<number> {
-    const { records, endShare } = this.deps
-    const before = this.bot(botId).shares ?? []
-    const { shares, origins, leftOut } = this.wanted(before, team)
-    // Roles first, so nobody has the bot without theirs for a moment.
-    await this.saveOrigins([...origins])
-    const kept = new Set(shares.map((share) => share.shareId))
-    for (const { shareId } of before.filter((share) => !kept.has(share.shareId))) {
-      await endShare(botId, shareId)
-    }
-    const had = new Set(before.map((share) => share.shareId))
-    const added = shares.filter((share) => !had.has(share.shareId))
-    const joined = new Map(
-      shares.filter((share) => !before.includes(share)).map((share) => [share.shareId, share])
-    )
-    if (joined.size > 0) {
-      // On the list as it is by now: the owner may have changed it meanwhile.
-      await records.update(botId, ({ shares: saved = [] }) => {
-        const next = saved.map((share) => joined.get(share.shareId) ?? share)
-        const accounts = new Set(next.map((share) => share.kind === 'account' && share.accountId))
-        const free = added.filter(
-          (share) => share.kind === 'account' && !accounts.has(share.accountId)
-        )
-        return { shares: [...next, ...free].slice(0, BOT_MAX_SHARES) }
+  /** Whether the share is one this person of the team would get by answering. */
+  offers({ botId, shareId, accountId }: SharePerson): boolean {
+    return this.offerOf(this.deps.records.list().find((bot) => bot.id === botId), shareId, accountId) !== undefined
+  }
+
+  /** The person answers: from now on the share is theirs, as one made by hand is. */
+  async answered({ botId, shareId, accountId }: SharePerson): Promise<void> {
+    if (this.offers({ botId, shareId, accountId })) {
+      await this.deps.records.update(botId, (saved) => {
+        const offer = this.offerOf({ ...saved, id: botId }, shareId, accountId)
+        return offer ? { shares: [...(saved.shares ?? []), offer] } : null
       })
     }
-    await this.saveOrigins(
-      before.flatMap(({ shareId }) => (origins.has(shareId) ? [] : [[shareId, null]]))
-    )
-    return leftOut
   }
 
-  private async saveOrigins(origins: [string, BotShareOrigin | null][]): Promise<void> {
-    const changed = origins.filter(
-      ([shareId, origin]) => !isDeepStrictEqual(this.originOf(shareId) ?? null, origin)
+  private offerOf(bot: Pick<Bot, 'id' | 'shares'> | undefined, shareId: string, accountId: string) {
+    const team = bot && this.deps.records.shareRoles.teamOf(bot.id)
+    return (
+      team &&
+      offeredTeamShares(bot.shares ?? [], team).offered.find(
+        (offer) => offer.shareId === shareId && offer.accountId === accountId
+      )
     )
-    if (changed.length > 0) {
-      await this.deps.records.shareRoles.save(Object.fromEntries(changed))
+  }
+
+  /** Ends the shares a team gave that it gives no more: they give nothing already, so one that fails
+   *  or is cut short is ended by the next read. */
+  private async dropLeftovers(bot: Bot): Promise<void> {
+    const { shareRoles } = this.deps.records
+    if (!shareRoles.readable()) {
+      return
     }
-  }
-
-  private wanted(shares: readonly BotShare[], team: TeamNow): WantedShares {
-    return wantedShares(
-      shares,
-      (shareId) => this.originOf(shareId),
-      team,
-      () => ({ shareId: randomUUID(), addedAt: this.now() })
-    )
-  }
-
-  private originOf(shareId: string): BotShareOrigin | undefined {
-    return this.deps.records.shareRoles.originOf(shareId)
+    const team = shareRoles.teamOf(bot.id)
+    for (const share of bot.shares ?? []) {
+      const given =
+        share.kind === 'account' &&
+        team?.people.some(({ accountId }) => accountId === share.accountId) &&
+        share.shareId.startsWith(teamShareIdPrefix(team.key))
+      if (isTeamShareId(share.shareId) && !given) {
+        await this.deps.endShare(bot.id, share.shareId).catch(warn)
+      }
+    }
   }
 
   private bot(botId: string): Bot {
@@ -258,33 +200,15 @@ export class BotTeamEveryone {
     return bot
   }
 
-  private load(): Record<string, SwitchedOn> {
-    let text: string
-    try {
-      text = readFileSync(this.deps.file, 'utf8')
-    } catch (error) {
-      if (isFileMissing(error)) {
-        return {}
-      }
-      throw error
-    }
-    try {
-      return SwitchFile.parse(JSON.parse(text)).bots
-    } catch (error) {
-      console.error('[bots] could not read which bots the team has; none has one now:', error)
-      return {}
-    }
-  }
-
-  private async save(bots: Record<string, SwitchedOn>): Promise<void> {
-    await writeSecureFileAsync(this.deps.file, JSON.stringify({ v: 1, bots }, null, 2), {
-      durable: true
-    })
-  }
-
   private serialize<T>(work: () => Promise<T>): Promise<T> {
     const run = this.tail.then(work)
     this.tail = run.catch(() => {})
     return run
   }
+}
+
+const NO_ENTRY = { key: '', readAt: 0 }
+
+function warn(error: unknown): void {
+  console.warn('[bots] could not keep a bot’s team in step', error)
 }

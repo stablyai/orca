@@ -29,7 +29,13 @@ export const BotTeamSharesRemove = lazyZodSchema(() =>
 
 /** "Everyone on the team": reads it, or with `on` turns it on or off. */
 export const BotTeamSharesEveryone = lazyZodSchema(() =>
-  z.object({ botId: BotId, on: z.boolean().optional(), refresh: z.boolean().optional() })
+  z.object({
+    botId: BotId,
+    on: z.boolean().optional(),
+    /** The team the owner saw beside the switch; needed to turn it on. */
+    team: z.object({ orgId: z.string().min(1), ownerId: z.string().min(1) }).optional(),
+    refresh: z.boolean().optional()
+  })
 )
 
 /** Sends an invite's email again. */
