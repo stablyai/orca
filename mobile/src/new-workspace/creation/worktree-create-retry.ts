@@ -53,6 +53,7 @@ export type WorktreeCreateResult =
       setupTrustMismatch?: SetupTrustMismatch
       /** What the agent started without, as it was sent. */
       promptNotSent?: string
+      promptUnconfirmed?: true
     }
   /** `replayed`: the refusal answered a resend after a lost reply; `outcomeUnknown`: host could not confirm the prior attempt. */
   | { error: string; replayed?: true; outcomeUnknown?: true }
@@ -164,6 +165,7 @@ export async function createWorktreeWithNameRetry(
           ...(created.structuredTabId ? { structuredTabId: created.structuredTabId } : {}),
           ...(created.warning ? { warning: created.warning } : {}),
           ...(created.setupTrustMismatch ? { setupTrustMismatch: created.setupTrustMismatch } : {}),
+          ...(created.promptUnconfirmed ? { promptUnconfirmed: true as const } : {}),
           ...(created.promptNotSent && args.agentLaunch?.prompt
             ? { promptNotSent: args.agentLaunch.prompt.text }
             : {})
@@ -282,11 +284,12 @@ function readCreateResult(
   warning?: string
   setupTrustMismatch?: SetupTrustMismatch
   promptNotSent?: true
+  promptUnconfirmed?: true
 } | null {
   if (launch) {
     const operation = launch.replay ? agentLaunchReplayRun : agentLaunchRun
     const result = operation.interpret(response)
-    const outcome = readAgentLaunchCreateOutcome(result)
+    const outcome = readAgentLaunchCreateOutcome(result, sentPrompt)
     const setupTrustMismatch = readSetupTrustMismatch(result)
     return outcome && setupTrustMismatch ? { ...outcome, setupTrustMismatch } : outcome
   }

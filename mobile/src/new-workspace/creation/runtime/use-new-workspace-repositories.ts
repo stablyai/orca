@@ -22,6 +22,8 @@ import {
   getNewWorkspaceDialogEligibleRepos,
   resolveNewWorkspaceDialogRepoId
 } from '../../../../../src/shared/new-workspace/new-workspace-dialog-repo'
+import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
+import { routeExecutionHostOf } from '../../../worktree/row-presentation/host-list-highlight'
 import { pickerRepos } from '../../../../../src/shared/project/catalog/hidden-projects'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 
@@ -71,6 +73,7 @@ export function useNewWorkspaceRepositories(args: {
   serverClients?: ReadonlyMap<ExecutionHostId, RpcClient>
   hostId?: string
   visible: boolean
+  preferLast?: boolean
   /** Picked once it is listed, in place of the last visited repo. */
   initialRepo?: { id: string; executionHostId: ExecutionHostId }
   /** Desktop's configured default host for new worktrees; null/undefined keeps Automatic behavior. */
@@ -81,6 +84,7 @@ export function useNewWorkspaceRepositories(args: {
   selectedRepo: MobileWorkspaceRepo | null
   /** True once a repo is picked, or repo discovery settled with nothing left to auto-select. */
   selectionSettled: boolean
+  lastVisit: ReturnType<typeof useLastVisitedWorktreeRepoId>['visit']
   setSelectedRepo: (repo: MobileWorkspaceRepo | null) => void
   /** Keep the user's target through late default-host replies and gaps in its listing. */
   lockAutoSelection: () => void
@@ -117,9 +121,11 @@ export function useNewWorkspaceRepositories(args: {
   // Outlives `admitted`: a project the host already had hidden stays pickable once its row lists.
   const [admittedId, setAdmittedId] = useState<string | null>(null)
   const [pickedRepo, setPickedRepo] = useState<MobileWorkspaceRepo | null>(null)
+  const [selectionLocked, setSelectionLocked] = useState(false)
   const selectionLockRef = useRef<'user' | 'fallback' | null>(null)
   const lockAutoSelection = useCallback(() => {
     selectionLockRef.current = 'user'
+    setSelectionLocked(true)
   }, [])
   const lockWith = useCallback(
     <Args extends unknown[]>(fn: (...args: Args) => void) =>
@@ -168,6 +174,7 @@ export function useNewWorkspaceRepositories(args: {
       ? [...listed, admitted]
       : listed
   }, [admitted, desktopRepos, serverClients, serverRepos])
+  const lastVisit = args.preferLast && !selectionLocked ? lastVisitedRepo.visit : null
   const initialRepoId = initialRepo?.id
   const initialRepoHost = initialRepo?.executionHostId
   // Opened for one host's folder: every picker offers only that host, whose store holds the folder.
@@ -223,6 +230,24 @@ export function useNewWorkspaceRepositories(args: {
     if (!lastVisitedRepo.loaded || repos.length === 0) {
       return
     }
+    // A relayed project can arrive after the desktop's list. Never substitute a same-id twin.
+    if (lastVisit && !selectionLockRef.current) {
+      const repoId = getRepoIdFromWorktreeId(lastVisit.worktreeId)
+      const previous = repos.find((repo) => {
+        const host = getRepoExecutionHostId(repo)
+        return (
+          repo.id === repoId &&
+          routeExecutionHostOf(host) === lastVisit.executionHost &&
+          (!normalizedDefaultHostId || canonicalExecutionHostId(host) === normalizedDefaultHostId)
+        )
+      })
+      if (previous) {
+        if (previous !== selectedRepo) {
+          setPickedRepo(previous)
+        }
+        return
+      }
+    }
     const needsDefaultHostUpgrade =
       selectedRepo != null &&
       selectionLockRef.current == null &&
@@ -252,6 +277,7 @@ export function useNewWorkspaceRepositories(args: {
   }, [
     initialMatch,
     initialRepoId,
+    lastVisit,
     lastVisitedRepo.loaded,
     lastVisitedRepo.repoId,
     normalizedDefaultHostId,
@@ -308,6 +334,7 @@ export function useNewWorkspaceRepositories(args: {
     allRepos,
     selectedRepo,
     selectionSettled,
+    lastVisit,
     setSelectedRepo,
     lockAutoSelection,
     lockWith,

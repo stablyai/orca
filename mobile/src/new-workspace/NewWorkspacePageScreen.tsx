@@ -44,7 +44,12 @@ export function NewWorkspacePageScreen() {
       onThreadStarted={(thread, executionHost) =>
         router.replace(workspaceRouteHref(startedThreadSessionRoute(hostId, thread), executionHost))
       }
-      onClose={() => router.back()}
+      onClose={(reason) => {
+        // A successful launch replaces this route. Back would pop the page under it too.
+        if (reason === 'cancel') {
+          router.back()
+        }
+      }}
     />
   )
 }

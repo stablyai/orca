@@ -6,6 +6,7 @@ import type { HostNotificationSettings } from '../../notifications/notification-
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { HostChatNamingSettings } from '../../settings/host-chat-naming-settings'
 import type { ReportedHostOwnedSettings } from '../../settings/host-owned-settings'
+import type { UnifiedSidebarView } from '../../settings/unified-sidebar-view'
 import type { SourceControlAiActionDefaults } from '../../source-control/ai/recipes/source-control-ai-actions'
 import type { SourceControlAiPrCreationDefaults } from '../../source-control/ai/settings/source-control-ai-settings-types'
 import type { VoiceSettings } from '../../speech/speech-types'
@@ -103,6 +104,7 @@ export type RuntimeClientSettings = Pick<
   /** Where a phone's Linear account setup goes (the "New projects open on" host); the phone reads it once
    *  when setup starts so a later change cannot move the key. Absent on older hosts. */
   trackerAccountHost: ExecutionHostId
+  newChatsStartIn: UnifiedSidebarView['newChatsStartIn']
 } & ReportedHostOwnedSettings &
   Pick<GlobalSettings, ClientReadableSettingKey>
 

@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/host-list-highlight'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileWorkspaceRepo } from '../creation/forms/new-worktree-modal-types'
 import type { useNewWorkspaceAgentSelection } from '../creation/runtime/use-new-workspace-agent-selection'
@@ -11,7 +12,7 @@ import type { LauncherPickerBack } from './launcher-navigation'
 import type { StartedThread } from './start-launcher-thread'
 import { useLauncherBots } from './use-launcher-bots'
 import { useLauncherModels } from './use-launcher-models'
-import { useLauncherPlace } from './use-launcher-place'
+import { useLauncherPlace, type useLauncherRows } from './use-launcher-place'
 import { useLauncherThreadStart } from './use-launcher-thread-start'
 
 /** Who does the work and where, beyond a new workspace on its agent's default model. */
@@ -20,7 +21,7 @@ export function useLauncher(args: {
   /** The project's own computer. */
   client: RpcClient | null
   desktopClient: RpcClient | null
-  hostCapabilities: readonly string[] | undefined
+  catalog: ReturnType<typeof useLauncherRows>
   serverClients: ReadonlyMap<ExecutionHostId, RpcClient> | undefined
   hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
   executionHostId: ExecutionHostId
@@ -29,8 +30,7 @@ export function useLauncher(args: {
   agentSelection: ReturnType<typeof useNewWorkspaceAgentSelection>
   /** False in a folder's form, which makes that folder's worktrees and nothing else. */
   startsThreads: boolean
-  /** False while a project group is picked: it always makes its own workspace. */
-  offersPlaces: boolean
+  lastVisit: LastVisitedWorktreeOnHost | null
   desktopRows: readonly Worktree[] | undefined
   repo: MobileWorkspaceRepo | null
   hasSource: boolean
@@ -45,15 +45,9 @@ export function useLauncher(args: {
   const t = useMobileTranslation()
   const { client, desktopClient, hostId, repo, repoServer, startsThreads } = args
   const placement = useLauncherPlace({
-    enabled: startsThreads && args.offersPlaces,
-    desktopClient,
-    hostId,
-    hostCapabilities: args.hostCapabilities,
-    repoServer,
-    desktopRows: args.desktopRows,
-    repo,
-    hasSource: args.hasSource,
-    browsing: args.open === 'place'
+    catalog: args.catalog,
+    lastVisit: args.open === 'form' ? args.lastVisit : null,
+    hasSource: args.hasSource
   })
   const { place } = placement
   const models = useLauncherModels({

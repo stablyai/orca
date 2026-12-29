@@ -122,23 +122,22 @@ export function useLauncherPickerRows(args: {
           ...bots.map(botRow)
         ]
       : []),
-    ...models.lists.flatMap(({ entry, models: listed }): LauncherSheetItem[] => {
-      const agent = agentById.get(entry.agent)
-      return agent
-        ? [
-            { kind: 'header', key: `header:${entry.agent}`, title: entry.label },
-            agentRow(
-              agent,
-              listed.length > 0
-                ? t('newWorkspace.launcher.defaultModel', 'Default model')
-                : undefined
-            ),
-            // Older ones wait for a search, as in a chat.
-            ...listed
-              .filter((model) => !model.hidden && !model.isLegacy)
-              .map((model) => modelRow(agent, model.id, model.label))
-          ]
-        : []
+    ...agents.flatMap((agent): LauncherSheetItem[] => {
+      if (agent.id === '__blank__') {
+        return []
+      }
+      const listed = models.lists.find(({ entry }) => entry.agent === agent.id)?.models ?? []
+      return [
+        { kind: 'header', key: `header:${agent.id}`, title: agent.label },
+        agentRow(
+          agent,
+          listed.length > 0 ? t('newWorkspace.launcher.defaultModel', 'Default model') : undefined
+        ),
+        // Older ones wait for a search, as in a chat.
+        ...listed
+          .filter((model) => !model.hidden && !model.isLegacy)
+          .map((model) => modelRow(agent, model.id, model.label))
+      ]
     }),
     ...(blank
       ? [

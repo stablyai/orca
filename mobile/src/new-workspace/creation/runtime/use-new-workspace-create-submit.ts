@@ -1,4 +1,5 @@
 import type { RepoChoices } from '../workspace-create-params'
+import { routeExecutionHostOf } from '../../../worktree/row-presentation/host-list-highlight'
 import { settingsRead } from '../../../settings/mobile-settings-read-operations'
 import { createdWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
@@ -216,7 +217,12 @@ export function useNewWorkspaceCreateSubmit(args: {
       const setupRepo =
         createRepoId === selectedRepo.id
           ? selectedRepo
-          : args.repos.find((repo) => repo.id === createRepoId)
+          : args.repos.find(
+              (repo) =>
+                repo.id === createRepoId &&
+                routeExecutionHostOf(getRepoExecutionHostId(repo)) ===
+                  routeExecutionHostOf(getRepoExecutionHostId(selectedRepo))
+            )
       if (!setupRepo) {
         args.setError(createCopy.projectUnavailableOnHostMessage())
         return
@@ -290,17 +296,17 @@ export function useNewWorkspaceCreateSubmit(args: {
           })
       if ('error' in result) {
         // Refused on a resend after a lost reply: the first send may have created it.
-        showCreateError(result.replayed === true, result.error)
+        showCreateError(result.replayed === true || result.outcomeUnknown === true, result.error)
         return
       }
       outcome = 'created'
       if (presenting()) {
         triggerSuccess()
       }
-      const { setupTrustMismatch: mismatch, promptNotSent, ...made } = result
+      const { setupTrustMismatch: mismatch, promptNotSent, promptUnconfirmed, ...made } = result
       const kept = promptNotSent
         ? await keepUnsentPrompt(args.hostId, made, prompt && promptNotSent)
-        : { started: made, handedOver: true }
+        : { started: made, handedOver: !promptUnconfirmed }
       const created = kept.started
       if (kept.handedOver && args.prompt && createdWithAgentId) {
         args.onPromptSent?.(args.prompt)

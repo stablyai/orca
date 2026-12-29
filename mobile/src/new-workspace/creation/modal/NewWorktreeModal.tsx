@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -33,6 +33,7 @@ import { launcherBoxState } from '../../launcher/launcher-box-state'
 import { LauncherDictationScope, useLauncherDictation } from '../../launcher/launcher-dictation'
 import { closeLauncherTop, launcherNavigation } from '../../launcher/launcher-navigation'
 import { LauncherSheets } from '../../launcher/LauncherSheets'
+import { useLauncherRows } from '../../launcher/use-launcher-place'
 import { useLauncher } from '../../launcher/use-launcher'
 import { useLauncherDraft } from '../../launcher/use-launcher-draft'
 
@@ -62,16 +63,43 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     hostLabelById,
     existingWorktrees,
     openExternalUrl,
-    onCreated,
-    onClose,
     folderLaunch
   } = props
+  const dismissed = useRef(false)
+  useLayoutEffect(() => {
+    dismissed.current = false
+    return () => {
+      dismissed.current = true
+    }
+  }, [])
+  function cancel() {
+    if (!dismissed.current) {
+      dismissed.current = true
+      props.onClose('cancel')
+    }
+  }
+  function onClose() {
+    if (!dismissed.current) {
+      props.onClose('started')
+    }
+  }
+  const onCreated: NewWorktreeModalProps['onCreated'] = (...args) => {
+    // The folder owns its pending submission even after its form closes.
+    if (!dismissed.current || folderLaunch) {
+      dismissed.current = true
+      props.onCreated(...args)
+    }
+  }
+  const { note, setNote, prompt, setPrompt, clearSentPrompt } = useLauncherDraft(hostId, visible)
+  const [preferLast, setPreferLast] = useState(false)
+  const startsThreads = !folderLaunch && props.onThreadStarted !== undefined
   const desktopDefaultHost = useDesktopDefaultWorktreeHost(hostId)
   const repoCatalog = useNewWorkspaceRepositories({
     client: desktopClient,
     serverClients,
     hostId,
     visible,
+    preferLast: startsThreads && preferLast && !note.trim() && !prompt.trim(),
     defaultWorktreeHostId: desktopDefaultHost.defaultWorktreeHostId,
     initialRepo: folderLaunch && {
       id: folderLaunch.repoId,
@@ -101,7 +129,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const group = groupPick.selected
   const formHost = resolveFormHost({ group, selectedRepo, serverClients, desktopClient })
   const { repoServer, client } = formHost
-  const { note, setNote, prompt, setPrompt, clearSentPrompt } = useLauncherDraft(hostId, visible)
   const [error, setError] = useState('')
   const dictation = useLauncherDictation({
     client: desktopClient,
@@ -111,7 +138,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     setError
   })
   const { menu, setMenu, menuAnchors } = useLauncherMenu()
-  const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId, repoServer)
+  const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId, repoServer, setPreferLast)
   desktopDefaultHost.observeDesktopRuntime(!repoServer, runtime)
   const repoRuntime = useNewWorktreeRuntimeCapabilities(client, visible)
   // The desktop's own run target is named for the desktop, whichever host the picked repo is on.
@@ -130,11 +157,21 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     client,
     selectedRepo: group ? null : selectedRepo
   })
+  const catalog = useLauncherRows({
+    enabled: startsThreads && !group && groupPick.pickedName == null,
+    desktopClient,
+    hostId,
+    hostCapabilities: props.hostCapabilities,
+    repoServer,
+    desktopRows: existingWorktrees,
+    repo: selectedRepo,
+    browsing: (menu ?? navigation.drawerView) === 'place'
+  })
   const { composer, hasManualSource, selectedRepoIsGit } = useNewWorkspaceComposerState({
     client,
     visible,
     selectedRepo,
-    existingWorktrees,
+    existingWorktrees: catalog.rows,
     group,
     folderLaunch,
     lockAutoSelection,
@@ -149,13 +186,13 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     ...formHost,
     hostId,
     desktopClient,
-    hostCapabilities: props.hostCapabilities,
+    catalog,
     serverClients,
     hostLabelById,
     savedModelLists: repoRuntime.savedModelLists,
     agentSelection,
-    startsThreads: !folderLaunch && props.onThreadStarted !== undefined,
-    offersPlaces: !group && groupPick.pickedName == null,
+    startsThreads,
+    lastVisit: dictation.busy ? null : repoCatalog.lastVisit,
     desktopRows: existingWorktrees,
     repo: selectedRepo,
     hasSource: hasManualSource,
@@ -165,15 +202,18 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     onPromptSent: clearSentPrompt,
     setError,
     onStarted: (thread, executionHost) => {
-      onClose()
-      props.onThreadStarted?.(thread, executionHost)
+      if (!dismissed.current) {
+        onClose()
+        dismissed.current = true
+        props.onThreadStarted?.(thread, executionHost)
+      }
     }
   })
   const { models, placement, bots, threadStart, agentBack } = launcher
   const { existingWorktreePaths, retiredWorktreeNames } = useTakenWorkspaceNames(
     client,
     selectedRepo?.id,
-    existingWorktrees
+    catalog.rows
   )
   const selection = useWorkspaceRepos(
     client,
@@ -315,8 +355,13 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     lockWith,
     error,
     setError,
-    openView: views.openView,
-    openSource: () => views.openSource('form'),
+    openView: (view) => {
+      if (view === 'details' || view === 'agent') {
+        lockAutoSelection()
+      }
+      views.openView(view)
+    },
+    openSource: lockWith(() => views.openSource('form')),
     clearSource: views.clearSource,
     pickRepo: (repo) => selectRepo(repo, true),
     submit: () => {
@@ -340,7 +385,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           agentBack,
           closeSource: views.closeSource,
           closeSetupTrust: createSubmit.closeSetupTrust,
-          closeForm: sendingTask ? null : onClose
+          closeForm: sendingTask ? null : cancel
         })
       }
     >
@@ -373,7 +418,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           sendingTask={sendingTask}
           menuOpen={menu !== null}
           listening={dictation.busy}
-          onClose={onClose}
+          onClose={cancel}
         >
           {(below) => (
             <LauncherBox

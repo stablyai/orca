@@ -103,8 +103,8 @@ export async function startLauncherThread(args: ThreadStartArgs): Promise<Launch
       }
     }
     const { paneKey } = launchedAgentOpens(launched.result)
-    const outcome = readAgentLaunchCreateOutcome(launched.result) ?? { worktreeId }
-    const unsent = launched.promptDelivered === false
+    const outcome = readAgentLaunchCreateOutcome(launched.result, Boolean(text)) ?? { worktreeId }
+    const unsent = outcome.promptNotSent
     const kept = unsent
       ? await keepUnsentPrompt(args.hostId, outcome, text)
       : { started: outcome, handedOver: false }
@@ -112,7 +112,8 @@ export async function startLauncherThread(args: ThreadStartArgs): Promise<Launch
     return {
       kind: 'started',
       // An undelivered one stays in the launcher unless that chat durably took it as its draft.
-      promptSent: launched.promptDelivered === true || kept.handedOver,
+      promptSent:
+        (launched.promptDelivered === true && !outcome.promptUnconfirmed) || kept.handedOver,
       thread: {
         worktreeId,
         name: args.name,

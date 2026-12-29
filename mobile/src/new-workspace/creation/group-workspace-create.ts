@@ -37,6 +37,7 @@ export type GroupWorkspaceCreateResult =
       warning?: string
       structuredTabId?: string
       promptNotSent?: true
+      promptUnconfirmed?: true
     }
   | { error: string; uncertain: boolean }
 
@@ -76,7 +77,7 @@ export async function createGroupWorkspace(args: {
           { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
         )
       )
-      const outcome = readAgentLaunchCreateOutcome(reply)
+      const outcome = readAgentLaunchCreateOutcome(reply, Boolean(args.prompt))
       if (!outcome) {
         return {
           error: translate(

@@ -10,14 +10,15 @@ import {
 } from '../../host-screen/catalog/host-list-queries'
 import { useHostQuery } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/host-list-highlight'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileWorkspaceRepo } from '../creation/forms/new-worktree-modal-types'
 import { launcherPlaces } from './launcher-places'
 
 const NO_ROWS: readonly Worktree[] = []
 
-/** Where the launcher starts: a new workspace unless the user picks one that is there, for that project only. */
-export function useLauncherPlace(args: {
+/** A workspace choice belongs to one project on one computer. */
+export function useLauncherRows(args: {
   /** False where only a new workspace can be made: a folder's form, or a project group. */
   enabled: boolean
   desktopClient: RpcClient | null
@@ -27,8 +28,6 @@ export function useLauncherPlace(args: {
   repoServer: ExecutionHostId | undefined
   desktopRows: readonly Worktree[] | undefined
   repo: MobileWorkspaceRepo | null
-  /** A picked issue, PR or branch always starts a new workspace. */
-  hasSource: boolean
   /** The list of places is open. */
   browsing: boolean
 }) {
@@ -50,10 +49,37 @@ export function useLauncherPlace(args: {
         (args.browsing || picked?.projectKey === projectKey || found !== projectKey)
     }
   )
-  const rows = repoServer ? (servers.data?.worktrees ?? NO_ROWS) : desktopRows
+  const rows = useMemo(
+    () =>
+      repoServer
+        ? (servers.data?.worktrees.filter((row) => row.hostId === repoServer) ?? NO_ROWS)
+        : desktopRows,
+    [desktopRows, repoServer, servers.data?.worktrees]
+  )
   const places = useMemo(() => (enabled ? launcherPlaces(rows, repo) : []), [enabled, repo, rows])
   if (repoServer && servers.isFetchedAfterMount && places.length > 0 && found !== projectKey) {
     setFound(projectKey)
+  }
+  return { rows, places, projectKey, picked, setPicked, enabled, repoServer }
+}
+
+export function useLauncherPlace(args: {
+  catalog: ReturnType<typeof useLauncherRows>
+  lastVisit: LastVisitedWorktreeOnHost | null
+  hasSource: boolean
+}) {
+  const { places, projectKey, picked, setPicked, enabled, repoServer } = args.catalog
+  const visited = args.lastVisit
+  // Pin the exact visit once. Activity or removal must never redirect the task to a different row.
+  if (
+    !picked &&
+    enabled &&
+    !args.hasSource &&
+    visited &&
+    visited.executionHost === repoServer &&
+    places.some((row) => row.worktreeId === visited.worktreeId)
+  ) {
+    setPicked({ projectKey, worktreeId: visited.worktreeId })
   }
   if (args.hasSource && picked) {
     // Dropped rather than hidden, so clearing the source later doesn't bring it back.

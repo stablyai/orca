@@ -69,7 +69,7 @@ export type NewWorktreeModalProps = {
   ) => void
   /** Set where a thread can also start in a workspace that is there, or with a bot. */
   onThreadStarted?: (thread: StartedThread, executionHost?: ExecutionHostId) => void
-  onClose: () => void
+  onClose: (reason: 'cancel' | 'started') => void
   folderLaunch?: NewWorktreeFolderLaunch
 }
 

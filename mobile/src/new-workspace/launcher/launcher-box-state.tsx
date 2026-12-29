@@ -20,12 +20,10 @@ function launcherCanSubmit(args: LauncherBoxArgs): boolean {
   if (bots.bot) {
     return args.reachable.desktop && !bots.away
   }
-  if (placement.missing || bots.missing) {
+  if (!args.reachable.project || placement.missing || bots.missing) {
     return false
   }
-  return placement.place
-    ? args.reachable.project && agentSelection.canCreateWithAgent && !args.sshBlocked
-    : args.canCreate
+  return placement.place ? agentSelection.canCreateWithAgent && !args.sshBlocked : args.canCreate
 }
 
 function launcherAgentButton(

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   createdWorkspaceWarning,
   type CreatedWorkspaceWarning
@@ -128,12 +128,14 @@ export function useGroupWorkspaceCreate(args: {
   ) => void
   onClose: () => void
 }) {
+  const inFlight = useRef(false)
   const [creating, setCreating] = useState(false)
   async function create(): Promise<void> {
     const { group } = args
-    if (!group || creating) {
+    if (!group || inFlight.current) {
       return
     }
+    inFlight.current = true
     setCreating(true)
     args.setError('')
     try {
@@ -153,10 +155,10 @@ export function useGroupWorkspaceCreate(args: {
         return
       }
       triggerSuccess()
-      const { promptNotSent, ...made } = result
+      const { promptNotSent, promptUnconfirmed, ...made } = result
       const kept = promptNotSent
         ? await keepUnsentPrompt(args.hostId, made, args.prompt)
-        : { started: made, handedOver: true }
+        : { started: made, handedOver: !promptUnconfirmed }
       const created = kept.started
       if (kept.handedOver && args.prompt && args.agent !== '__blank__') {
         args.onPromptSent(args.prompt)
@@ -169,6 +171,7 @@ export function useGroupWorkspaceCreate(args: {
         group.host.executionHost
       )
     } finally {
+      inFlight.current = false
       setCreating(false)
     }
   }

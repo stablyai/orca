@@ -18,6 +18,7 @@ import {
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { agentSessionRowId } from '../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
+import { translate } from '../../i18n/mobile-i18n'
 import type { WorkspaceCreateParams } from '../../new-workspace/creation/workspace-create-params'
 
 // False identifies older hosts without agent.launch.
@@ -60,6 +61,7 @@ export type AgentLaunchCreateOutcome = {
   warning?: string
   /** The agent started without the prompt it was given; the caller still owns the text. */
   promptNotSent?: true
+  promptUnconfirmed?: true
 }
 
 export function agentLaunchCreateParams(
@@ -118,7 +120,10 @@ export function agentLaunchExistingParams(args: {
 }
 
 // The host publishes and activates its chosen surface before replying; navigate to the workspace without racing that snapshot.
-export function readAgentLaunchCreateOutcome(result: unknown): AgentLaunchCreateOutcome | null {
+export function readAgentLaunchCreateOutcome(
+  result: unknown,
+  submitted = false
+): AgentLaunchCreateOutcome | null {
   if (!result || typeof result !== 'object' || !('worktreeId' in result)) {
     return null
   }
@@ -127,25 +132,44 @@ export function readAgentLaunchCreateOutcome(result: unknown): AgentLaunchCreate
     return null
   }
   const structuredTabId = readStructuredLaunchTabId(result)
-  const warning = readAgentLaunchNotice(result)
+  const delivery = submittedPromptOutcome(result)
+  const unconfirmed = submitted && delivery === 'unconfirmed'
+  const warning = [
+    unconfirmed &&
+      translate(
+        'session.newTabAgentHostLaunch.promptUnconfirmed',
+        "The agent started, but couldn't confirm the prompt was sent."
+      ),
+    readAgentLaunchNotice(result)
+  ]
+    .filter(Boolean)
+    .join(' ')
   return {
     worktreeId,
     ...(structuredTabId ? { structuredTabId } : {}),
     ...(warning ? { warning } : {}),
-    ...(readsPromptNotSent(result) ? { promptNotSent: true as const } : {})
+    ...(unconfirmed ? { promptUnconfirmed: true as const } : {}),
+    ...(delivery === 'not-delivered' ? { promptNotSent: true as const } : {})
   }
 }
 
-function readsPromptNotSent(result: object): boolean {
+function submittedPromptOutcome(result: object): 'sent' | 'not-delivered' | 'unconfirmed' {
   const prompt = 'prompt' in result ? result.prompt : undefined
-  return (
+  if (
     typeof prompt === 'object' &&
     prompt !== null &&
     'delivery' in prompt &&
     prompt.delivery === 'submit' &&
-    'outcome' in prompt &&
-    prompt.outcome === 'not-delivered'
-  )
+    'outcome' in prompt
+  ) {
+    if (prompt.outcome === 'journaled' || prompt.outcome === 'handed-to-terminal') {
+      return 'sent'
+    }
+    if (prompt.outcome === 'not-delivered') {
+      return 'not-delivered'
+    }
+  }
+  return 'unconfirmed'
 }
 
 function readStructuredLaunchTabId(source: unknown): string | undefined {

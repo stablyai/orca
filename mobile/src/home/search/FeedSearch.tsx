@@ -1,5 +1,13 @@
 import { Plus } from 'lucide-react-native'
-import { useState, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react'
+import {
+  useState,
+  useCallback,
+  useMemo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode
+} from 'react'
 import { Keyboard, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -49,7 +57,12 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
   if (startOpen && !hasBots) {
     setStartOpen(false)
   }
-  const openingRef = useRef(false)
+  const openingRef = useRef<symbol | null>(null)
+  useLayoutEffect(() => {
+    return () => {
+      openingRef.current = null
+    }
+  }, [props.active, hasBots])
   const formsLackBots = () =>
     clients
       .getAllClients()
@@ -72,10 +85,14 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
     if (openingRef.current) {
       return
     }
-    openingRef.current = true
+    const opening = Symbol()
+    openingRef.current = opening
     // Only connected computers are offered in the launcher; an offline one's old page can't open.
     const lackBots = await savedFormsLackBots(data.connectedHosts.map(({ id }) => id))
-    openingRef.current = false
+    if (openingRef.current !== opening) {
+      return
+    }
+    openingRef.current = null
     if (lackBots) {
       setStartOpen(true)
     } else {
@@ -191,7 +208,10 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
               onPress: () => void openNew(),
               ...(hasBots
                 ? {
-                    onLongPress: () => setStartOpen(true),
+                    onLongPress: () => {
+                      openingRef.current = null
+                      setStartOpen(true)
+                    },
                     accessibilityHint: t('home.start.hold', 'Hold for bots')
                   }
                 : {}),

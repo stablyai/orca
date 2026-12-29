@@ -11,6 +11,8 @@ export type NewWorktreeRuntimeSettings = {
   defaultTuiAgent?: TuiAgent | 'blank' | null
   defaultWorktreeHostId?: ExecutionHostId | null
   disabledTuiAgents?: TuiAgent[]
+  /** Where the desktop's + starts a chat; absent on older hosts, which start a new workspace. */
+  newChatsStartIn?: 'last' | 'new'
 }
 
 export type NewWorktreeAgentOption = {

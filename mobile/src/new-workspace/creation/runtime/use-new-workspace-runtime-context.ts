@@ -1,5 +1,5 @@
 import { optionalSettingsRead } from '../../../settings/mobile-settings-read-operations'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type { RpcAcceptedResult } from '../../../transport/rpc/rpc-accepted-result'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -54,7 +54,8 @@ export function useNewWorkspaceRuntimeContext(
   client: RpcClient | null,
   visible: boolean,
   hostId?: string,
-  serverId?: string
+  serverId?: string,
+  setDesktopStartsInLastWorkspace?: (last: boolean) => void
 ): {
   runtimeSettings: NewWorktreeRuntimeSettings | null
   defaultWorktreeHostId: NewWorktreeRuntimeSettings['defaultWorktreeHostId']
@@ -65,6 +66,8 @@ export function useNewWorkspaceRuntimeContext(
   availableProviders: TaskProvider[]
   jiraConnection: MobileJiraConnection
 } {
+  // The paired desktop owns this preference even when its default project is on a server.
+  const desktopRead = useRef(0)
   // Owned by the selected host, not the client object, which is rebuilt when any server's relay
   // changes. A fresh owner per selection keeps A -> B -> A from reviving the first A's callbacks.
   const [context, setContext] = useState<OwnedRuntimeContext>(() => ({
@@ -123,6 +126,7 @@ export function useNewWorkspaceRuntimeContext(
         taskLinearStatusRead.request(client)
       ])
       const jiraProbe = Promise.allSettled([jiraConnectionStatusProbe.request(client)])
+      const desktopRequest = serverId ? null : ++desktopRead.current
       const defaultHostReadToken =
         !serverId && hostId ? beginDefaultWorktreeHostRead(hostId) : undefined
       // Publish an accepted defaultWorktreeHostId as soon as settings settles while keeping runtimeSettings batched with UI state.
@@ -136,6 +140,9 @@ export function useNewWorkspaceRuntimeContext(
                 visibleTaskProviders?: unknown
               })
             : null
+          if (desktopRequest === desktopRead.current && settingsResult.accepted) {
+            setDesktopStartsInLastWorkspace?.(value?.newChatsStartIn === 'last')
+          }
           // Refresh the per-host cache from an accepted desktop reply even if repoServer switched mid-open.
           if (!serverId && hostId && settingsResult.accepted) {
             writeCachedDefaultWorktreeHost(
@@ -201,7 +208,16 @@ export function useNewWorkspaceRuntimeContext(
     return () => {
       stale = true
     }
-  }, [visible, client, hostId, serverId, publish, setRuntimeSettings, setTrustedOrcaHooks])
+  }, [
+    visible,
+    client,
+    hostId,
+    serverId,
+    publish,
+    setRuntimeSettings,
+    setTrustedOrcaHooks,
+    setDesktopStartsInLastWorkspace
+  ])
 
   return {
     runtimeSettings,

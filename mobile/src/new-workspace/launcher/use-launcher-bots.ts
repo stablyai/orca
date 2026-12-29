@@ -100,7 +100,7 @@ const listings = (
   let nextRefreshAt = Infinity
   for (const result of results) {
     const delay = result.data?.needsYouChangeInMs
-    if (result.fetchStatus === 'idle' && delay !== undefined) {
+    if (result.isSuccess && result.fetchStatus === 'idle' && delay !== undefined) {
       nextRefreshAt = Math.min(nextRefreshAt, result.dataUpdatedAt + Math.max(delay, 0) + 1000)
     }
   }
@@ -109,7 +109,7 @@ const listings = (
       ? results
           .flatMap((result, index) => {
             const delay = result.data?.needsYouChangeInMs
-            if (result.fetchStatus !== 'idle' || delay === undefined) {
+            if (!result.isSuccess || result.fetchStatus !== 'idle' || delay === undefined) {
               return []
             }
             return result.dataUpdatedAt + Math.max(delay, 0) + 1000 <= nextRefreshAt ? [index] : []
@@ -141,7 +141,7 @@ export function useLauncherBots(args: {
   const { enabled, hostId, serverClients, hostLabelById, rows } = args
   const inputs = useMemo(() => {
     const servers: ExecutionHostId[] = [LOCAL_EXECUTION_HOST_ID, ...(serverClients?.keys() ?? [])]
-    return servers.map((server) => ({ server }))
+    return servers.map((server: ExecutionHostId) => ({ server }))
   }, [serverClients])
   const [picked, setPicked] = useState<LauncherBot | null>(null)
   const serversKey = inputs.map(({ server }) => server).join('\n')
