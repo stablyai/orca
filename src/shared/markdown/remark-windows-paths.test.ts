@@ -78,4 +78,5 @@ it('keeps the separator before a dotfile in a relative Windows path', () => {
     'apps\\web\\.env.local',
     'open'
   ])
+  expect(drawn('v1\\.2\\.3-beta.1')).toEqual(['v1.2.3-beta.1'])
 })

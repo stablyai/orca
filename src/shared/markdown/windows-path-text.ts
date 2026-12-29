@@ -84,7 +84,9 @@ export function windowsPathLength(before: string, text: string, inDestination = 
     const file = RELATIVE_FILE.exec(text)?.[0]
     if (file && RELATIVE_PATH_ESCAPE.test(file)) {
       const names = file.slice(1, file.lastIndexOf('.')).split('\\')
-      return names.every(isRelativeWindowsName) ? file.length : 0
+      // Only dots after every backslash is more likely escaped text: `v1\.2\.3-beta.1`.
+      const hasPlainName = names.some((name) => !name.startsWith('.'))
+      return hasPlainName && names.every(isRelativeWindowsName) ? file.length : 0
     }
   }
   return KEPT.exec(path)?.[0].length ?? 0
