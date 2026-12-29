@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createNativeChatPtySessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
+import { createNativeChatPtySessionOptions } from '#shared/native-chat/input/session-options/native-chat-pty-session-options'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as terminalData from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
