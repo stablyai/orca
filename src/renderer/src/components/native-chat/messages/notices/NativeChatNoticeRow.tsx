@@ -1,3 +1,4 @@
+import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
@@ -36,8 +37,6 @@ import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-cha
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
-import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
-import { useCardBot } from '@/lib/bot-catalog'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import {
   BOT_CONTEXT_NOTE_COPY,
@@ -89,31 +88,6 @@ function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
   )
 }
 
-function BotContextRow({
-  note: { botId, changed },
-  timestamp
-}: {
-  note: NonNullable<NativeChatTextBlock['botContext']>
-  timestamp: number | null
-}): React.JSX.Element {
-  const canOpen = botMemberReason(useCardBot(botId).bot) === null
-  const text = changed.map((change) => BOT_CONTEXT_WORDS[change]()).join(' · ')
-  return (
-    <NativeChatEventRow
-      icon={<Notebook aria-hidden className="size-3.5" />}
-      label={text}
-      timestamp={timestamp}
-      onOpen={
-        canOpen
-          ? () => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)
-          : undefined
-      }
-    >
-      {text}
-    </NativeChatEventRow>
-  )
-}
-
 export function NativeChatNoticeRow({
   block,
   messageId,
@@ -135,6 +109,7 @@ export function NativeChatNoticeRow({
   const t = useTranslate()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const orcaStopView = useNativeChatOrcaStopView()
+  const memberReason = useChatMemberReason()
 
   if (block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return <NativeChatGoalCheckNotice text={block.text} />
@@ -195,7 +170,22 @@ export function NativeChatNoticeRow({
     return <BotTurnedOffLine block={block} />
   }
   if (block.botContext) {
-    return <BotContextRow note={block.botContext} timestamp={timestamp} />
+    const { botId, changed } = block.botContext
+    const text = changed.map((change) => BOT_CONTEXT_WORDS[change]()).join(' · ')
+    return (
+      <NativeChatEventRow
+        icon={<Notebook aria-hidden className="size-3.5" />}
+        label={text}
+        timestamp={timestamp}
+        onOpen={
+          memberReason
+            ? undefined
+            : () => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)
+        }
+      >
+        {text}
+      </NativeChatEventRow>
+    )
   }
   if (look.kind === 'host-status') {
     return <NativeChatHostStatusLine presentation={look.presentation} tone={block.tone} />

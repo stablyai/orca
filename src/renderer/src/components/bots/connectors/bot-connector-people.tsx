@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import { BotConnectorMemberReason } from '@/lib/bots/settings/bot-connector-page'
+import React, { useContext, useState } from 'react'
 import { UserRound, Users, X } from 'lucide-react'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
@@ -163,7 +164,8 @@ export function BotPeopleChips({
   roleMeta?: (memberId: string) => { color?: number; deleted?: boolean } | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const [showAll, setShowAll] = useState(false)
+  // A Member's page has its buttons off, so it lists everybody.
+  const [showAll, setShowAll] = useState(useContext(BotConnectorMemberReason) !== null)
   const { visible: shown, hiddenCount: hidden } = visibleWithOverflow(
     members,
     showAll ? members.length : CHIP_LIMIT

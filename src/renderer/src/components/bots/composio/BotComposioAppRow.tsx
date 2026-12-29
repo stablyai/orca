@@ -1,7 +1,6 @@
 // An app the bot signed in to through Composio, as a row of its connectors. Composio holds the
 // sign-in and anyone who can ask the bot can use the app, so the row has no people of its own.
-import { BotConnectorMemberReason } from '@/lib/bots/settings/bot-connector-page'
-import React, { useContext } from 'react'
+import React from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
@@ -152,7 +151,6 @@ export function BotComposioAppRow({
       run(() => disconnectComposioApp(bot, connection.id))
     }
   }
-  const viewOnly = useContext(BotConnectorMemberReason) !== null
   const via = t('bots.composio.viaComposio', 'via Composio')
   const problemFace = useComposioProblemFace(bot, problem ?? 'unread')
   return (
@@ -198,9 +196,7 @@ export function BotComposioAppRow({
           }
         ]}
       />
-      {!problem && working && !viewOnly ? (
-        <BotConnectorSection>{signInPicker}</BotConnectorSection>
-      ) : null}
+      {!problem && working ? <BotConnectorSection>{signInPicker}</BotConnectorSection> : null}
     </BotConnectorRowFrame>
   )
 }

@@ -1,7 +1,6 @@
+import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useTranslate } from '@/i18n/use-translate'
 import { Brain } from 'lucide-react'
-import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
-import { useCardBot } from '@/lib/bot-catalog'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import {
   BOT_MEMORY_UPDATED_COPY as COPY,
@@ -53,7 +52,7 @@ export function NativeChatMemoryUpdatedRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const summary = botMemoryUpdatedSummary(note, t)
-  const canOpen = botMemberReason(useCardBot(note.botId).bot) === null
+  const memberReason = useChatMemberReason()
   return (
     <NativeChatEventRow
       icon={<Brain aria-hidden className="size-3.5" />}
@@ -68,7 +67,7 @@ export function NativeChatMemoryUpdatedRow({
           {note.otherChanges > 0 ? (
             <p>{t('components.native-chat.memoryUpdated.indexChanged', COPY.indexChanged)}</p>
           ) : null}
-          {canOpen ? (
+          {memberReason ? null : (
             <button
               type="button"
               onClick={() => openBotSettings(note.botId, 'memory')}
@@ -76,7 +75,7 @@ export function NativeChatMemoryUpdatedRow({
             >
               {t('components.native-chat.memoryUpdated.openMemory', COPY.openMemory)}
             </button>
-          ) : null}
+          )}
         </div>
       }
     >

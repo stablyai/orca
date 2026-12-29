@@ -114,3 +114,10 @@ export type UseFileExplorerTreeResult = {
   /** Called when a restored snapshot's recheck settles unverified, so its owner can recover at once. */
   subscribeRestoreSettled: (listener: () => void) => () => void
 }
+
+/** Whether this person may change the file: menus and keys ask here. */
+export function canWriteFileExplorerNode(
+  node: Pick<TreeNode, 'outsideProject' | 'operationOwner'>
+): boolean {
+  return !node.outsideProject && !fileExplorerOwnerReadOnly(node.operationOwner)
+}

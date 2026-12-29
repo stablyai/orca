@@ -1,3 +1,4 @@
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { MoveToBotFolder } from '../../folders/BotFolderMenu'
 import React from 'react'
@@ -21,10 +22,8 @@ import {
   ContextMenuItem,
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
-import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
-import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import {
   getSidebarWorkspaceMarkerWindowKey,
@@ -54,7 +53,7 @@ function BotSidebarRowMenuItems({
   hostId,
   isUnread,
   actionsDisabled = false,
-  blockedReason = null,
+  blockedReason,
   onRename,
   menuHeader = null,
   menuItems,
@@ -65,7 +64,6 @@ function BotSidebarRowMenuItems({
   hostId: ExecutionHostId
   isUnread: boolean
   actionsDisabled?: boolean
-  /** Why these are off, on hover; null leaves them as `actionsDisabled` says. */
   blockedReason?: string | null
   onRename: () => void
   menuHeader?: React.ReactNode
@@ -75,45 +73,23 @@ function BotSidebarRowMenuItems({
   const t = useTranslate()
   const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
   const toggleUnread = (): void => setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
-  const renameLabel = t('bots.row.rename', 'Rename')
-  const unreadLabel = isUnread
-    ? t('bots.row.markRead', 'Mark Read')
-    : t('bots.row.markUnread', 'Mark Unread')
   return (
     <>
       {menuHeader}
-      <MenuItemBlockedReason
-        reason={blockedReason}
-        label={renameLabel}
-        side="right"
-        render={(blocked) => (
-          <ContextMenuItem
-            {...blocked}
-            disabled={actionsDisabled || blocked.disabled}
-            onSelect={onRename}
-          >
-            <Pencil className="size-3.5" />
-            {renameLabel}
-          </ContextMenuItem>
-        )}
-      />
+      <ContextMenuItem disabled={actionsDisabled} blockedReason={blockedReason} onSelect={onRename}>
+        <Pencil className="size-3.5" />
+        {t('bots.row.rename', 'Rename')}
+      </ContextMenuItem>
       <MoveToBotFolder keys={[entryKey]} />
       {menuItems}
-      <MenuItemBlockedReason
-        reason={blockedReason}
-        label={unreadLabel}
-        side="right"
-        render={(blocked) => (
-          <ContextMenuItem
-            {...blocked}
-            disabled={actionsDisabled || blocked.disabled}
-            onSelect={toggleUnread}
-          >
-            {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
-            {unreadLabel}
-          </ContextMenuItem>
-        )}
-      />
+      <ContextMenuItem
+        disabled={actionsDisabled}
+        blockedReason={blockedReason}
+        onSelect={toggleUnread}
+      >
+        {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
+        {isUnread ? t('bots.row.markRead', 'Mark Read') : t('bots.row.markUnread', 'Mark Unread')}
+      </ContextMenuItem>
       <BotNotificationMuteMenuItem workspaceId={workspaceId} />
       {menuFooter}
     </>

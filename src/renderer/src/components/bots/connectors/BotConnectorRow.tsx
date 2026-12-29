@@ -1,3 +1,4 @@
+import { BotMemberLimited } from '../BotMemberLimited'
 import React, { useContext, useId, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -41,8 +42,16 @@ export {
  * after the ⋯ menu when there are `actions` (connectors).
  */
 export function BotConnectorRowFrame(allProps: BotConnectorRowFrameProps): React.JSX.Element {
-  const viewOnly = useContext(BotConnectorMemberReason) !== null
-  const props = viewOnly ? { ...allProps, fix: null, trailing: null, actions: undefined } : allProps
+  const memberReason = useContext(BotConnectorMemberReason)
+  const props = memberReason
+    ? {
+        ...allProps,
+        fix: null,
+        trailing: null,
+        actions: undefined,
+        children: <BotMemberLimited reason={memberReason}>{allProps.children}</BotMemberLimited>
+      }
+    : allProps
   const rowKey = useContext(BotConnectorRowKey)
   const page = useContext(BotConnectorPageShown)
   return rowKey !== null && page !== undefined ? (

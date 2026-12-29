@@ -6,7 +6,6 @@ import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCardBot } from '@/lib/bot-catalog'
-import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
@@ -172,10 +171,8 @@ function OfferCard({
       />
     </div>
   )
-  // Linear and GitHub sign in as the owner; a Member adds none.
-  const ownerOnly =
-    botMemberReason(bot) !== null ||
-    (bot.shareViewer && (offer.source === 'linear' || offer.source === 'github'))
+  // Linear and GitHub sign in as the owner.
+  const ownerOnly = bot.shareViewer && (offer.source === 'linear' || offer.source === 'github')
   const footer = ownerOnly ? (
     connected ? undefined : (
       <NativeChatOfferActions offer={answering} />

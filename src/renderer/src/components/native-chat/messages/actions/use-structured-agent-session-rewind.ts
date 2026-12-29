@@ -97,5 +97,5 @@ export function useStructuredAgentSessionRewind(
         : rewind.surface,
     [rewind.surface, memberReason]
   )
-  return { ...rewind, surface }
+  return { ...rewind, surface, memberReason }
 }

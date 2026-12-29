@@ -331,7 +331,7 @@ function RightSidebarInner(): React.JSX.Element {
       >
         <div
           data-right-sidebar-panel-column=""
-          className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden"
+          className="relative flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden"
           {...seamBand}
         >
           {activityBarPosition === 'top' ? (

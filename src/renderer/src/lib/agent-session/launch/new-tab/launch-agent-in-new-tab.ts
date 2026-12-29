@@ -1,3 +1,4 @@
+import { startsAsMemberChat } from './member-chat-launch'
 import { refuseAgentTabLaunch, refuseUnavailableAgentTabLaunch } from './launch-agent-tab-refusal'
 import {
   launchNewTabPromptThroughHost,
@@ -48,6 +49,9 @@ export function launchAgentInNewTabWithOutcome(
   notifyFailure = true
 ): AgentTabLaunchOutcome {
   const notify = () => notifyAgentLaunchFailure(args.agent)
+  if (startsAsMemberChat(args.worktreeId, args.agent)) {
+    return { refused: { delivered: true, failureNotified: true } }
+  }
   try {
     return openAgentInNewTab(args, notifyFailure, notify)
   } catch {

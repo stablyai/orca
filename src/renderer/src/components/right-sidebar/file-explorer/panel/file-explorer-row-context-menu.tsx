@@ -1,6 +1,5 @@
-import { fileExplorerOwnerReadOnly } from '@/lib/files/explorer/file-explorer-types'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
-import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
+import { canWriteFileExplorerNode } from '@/lib/files/explorer/file-explorer-types'
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import React, { useCallback } from 'react'
 import {
@@ -152,8 +151,7 @@ function FileExplorerRowActions({
   const memberReason = useWorkspaceMemberReason(activeWorktreeId)
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
   // Why: only opened files save outside projects; main refuses tree edits under an outside folder link.
-  const writesBlocked =
-    node.outsideProject === true || fileExplorerOwnerReadOnly(node.operationOwner)
+  const writesBlocked = !canWriteFileExplorerNode(node)
   const handleOpenInOrcaBrowser = useCallback(() => {
     if (!activeWorktreeId) {
       return
@@ -177,31 +175,22 @@ function FileExplorerRowActions({
 
   return (
     <>
-      <FileWriteItem
-        label={t('auto.components.right.sidebar.FileExplorerRow.37c875d827', 'New File')}
-        reason={memberReason}
+      <ContextMenuItem
         disabled={writesBlocked}
-        render={(blocked) => (
-          <ContextMenuItem {...blocked} onSelect={() => onStartNew('file', targetDir, targetDepth)}>
-            <FilePlus />
-            {t('auto.components.right.sidebar.FileExplorerRow.37c875d827', 'New File')}
-          </ContextMenuItem>
-        )}
-      />
-      <FileWriteItem
-        label={t('auto.components.right.sidebar.FileExplorerRow.f61af83316', 'New Folder')}
-        reason={memberReason}
+        blockedReason={memberReason}
+        onSelect={() => onStartNew('file', targetDir, targetDepth)}
+      >
+        <FilePlus />
+        {t('auto.components.right.sidebar.FileExplorerRow.37c875d827', 'New File')}
+      </ContextMenuItem>
+      <ContextMenuItem
         disabled={writesBlocked}
-        render={(blocked) => (
-          <ContextMenuItem
-            {...blocked}
-            onSelect={() => onStartNew('folder', targetDir, targetDepth)}
-          >
-            <FolderPlus />
-            {t('auto.components.right.sidebar.FileExplorerRow.f61af83316', 'New Folder')}
-          </ContextMenuItem>
-        )}
-      />
+        blockedReason={memberReason}
+        onSelect={() => onStartNew('folder', targetDir, targetDepth)}
+      >
+        <FolderPlus />
+        {t('auto.components.right.sidebar.FileExplorerRow.f61af83316', 'New Folder')}
+      </ContextMenuItem>
       <ContextMenuSeparator />
       {showCopyFileAction && (
         <ContextMenuItem onSelect={handleCopyFile}>
@@ -228,17 +217,14 @@ function FileExplorerRowActions({
         ) : null}
       </ContextMenuItem>
       {!node.isDirectory && (
-        <FileWriteItem
-          label={t('auto.components.right.sidebar.FileExplorerRow.0fec99bfd7', 'Duplicate')}
-          reason={memberReason}
+        <ContextMenuItem
           disabled={writesBlocked}
-          render={(blocked) => (
-            <ContextMenuItem {...blocked} onSelect={() => onDuplicate(node)}>
-              <Files />
-              {t('auto.components.right.sidebar.FileExplorerRow.0fec99bfd7', 'Duplicate')}
-            </ContextMenuItem>
-          )}
-        />
+          blockedReason={memberReason}
+          onSelect={() => onDuplicate(node)}
+        >
+          <Files />
+          {t('auto.components.right.sidebar.FileExplorerRow.0fec99bfd7', 'Duplicate')}
+        </ContextMenuItem>
       )}
       {canAddAsProject && (
         <ContextMenuItem onSelect={onAddFolderAsProject}>
@@ -312,49 +298,27 @@ function FileExplorerRowActions({
         {revealBlocked ? <LocalOnlyMenuHint /> : null}
       </ContextMenuItem>
       <ContextMenuSeparator />
-      <FileWriteItem
-        label={t('auto.components.right.sidebar.FileExplorerRow.fc747429bf', 'Rename')}
-        reason={memberReason}
+      <ContextMenuItem
         disabled={writesBlocked}
-        render={(blocked) => (
-          <ContextMenuItem {...blocked} onSelect={() => onStartRename(node)}>
-            <Pencil />
-            {t('auto.components.right.sidebar.FileExplorerRow.fc747429bf', 'Rename')}
-            <ContextMenuShortcut>
-              {isMac ? '↩' : t('auto.components.right.sidebar.FileExplorerRow.a06551beee', 'Enter')}
-            </ContextMenuShortcut>
-          </ContextMenuItem>
-        )}
-      />
-      <FileWriteItem
-        label={t('auto.components.right.sidebar.FileExplorerRow.addc01145f', 'Delete')}
-        reason={memberReason}
+        blockedReason={memberReason}
+        onSelect={() => onStartRename(node)}
+      >
+        <Pencil />
+        {t('auto.components.right.sidebar.FileExplorerRow.fc747429bf', 'Rename')}
+        <ContextMenuShortcut>
+          {isMac ? '↩' : t('auto.components.right.sidebar.FileExplorerRow.a06551beee', 'Enter')}
+        </ContextMenuShortcut>
+      </ContextMenuItem>
+      <ContextMenuItem
+        variant="destructive"
         disabled={writesBlocked}
-        render={(blocked) => (
-          <ContextMenuItem variant="destructive" {...blocked} onSelect={onRequestDelete}>
-            <Trash2 />
-            {t('auto.components.right.sidebar.FileExplorerRow.addc01145f', 'Delete')}
-            <ContextMenuShortcut>{deleteShortcutLabel}</ContextMenuShortcut>
-          </ContextMenuItem>
-        )}
-      />
+        blockedReason={memberReason}
+        onSelect={onRequestDelete}
+      >
+        <Trash2 />
+        {t('auto.components.right.sidebar.FileExplorerRow.addc01145f', 'Delete')}
+        <ContextMenuShortcut>{deleteShortcutLabel}</ContextMenuShortcut>
+      </ContextMenuItem>
     </>
-  )
-}
-
-/** An item that changes files: off with the reason for a Member, plainly off where files are only read. */
-function FileWriteItem({
-  disabled,
-  render,
-  ...blocked
-}: Omit<React.ComponentProps<typeof MenuItemBlockedReason>, 'side'> & {
-  disabled: boolean
-}): React.JSX.Element {
-  return (
-    <MenuItemBlockedReason
-      {...blocked}
-      side="right"
-      render={(state) => render({ ...state, disabled: disabled || state.disabled })}
-    />
   )
 }

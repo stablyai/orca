@@ -4,8 +4,6 @@ import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
-import { useCardBot } from '@/lib/bot-catalog'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import type { BotImportDone } from '../../../../shared/bots/create/bot-import-cards'
 import { NativeChatCardAvatar, NativeChatCardFrame } from './NativeChatCardFrame'
@@ -31,7 +29,6 @@ function opener(entry: Created, botId: string): (() => void) | null {
 
 export function NativeChatImportDoneCard({ done }: { done: BotImportDone }): React.JSX.Element {
   const t = useTranslate()
-  const canOpen = botMemberReason(useCardBot(done.botId).bot) === null
   return (
     <NativeChatCardFrame
       avatar={
@@ -48,7 +45,7 @@ export function NativeChatImportDoneCard({ done }: { done: BotImportDone }): Rea
       {done.created.length ? (
         <div className="mt-2 space-y-1">
           {done.created.map((entry) => {
-            const open = canOpen ? opener(entry, done.botId) : null
+            const open = opener(entry, done.botId)
             return (
               <div
                 key={`${entry.kind}:${entry.what}`}

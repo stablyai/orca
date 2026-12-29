@@ -1,3 +1,6 @@
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import { useSharedBotOnHost } from '@/lib/bots/use-bot-member-limit'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { workflowAgentViewId } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -76,7 +79,8 @@ export function NativeChatStructuredSessionStatus(props: {
       : null,
     ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY
   )
-  const ownerActionsAvailable = target.kind === 'local' || pairedOwnerActions
+  const memberReason = botMemberReason(useSharedBotOnHost(getRuntimeTargetHostId(target)))
+  const ownerActionsAvailable = target.kind === 'local' || (pairedOwnerActions && !memberReason)
   const expandedHere = expanded?.sessionId === props.sessionId && expanded.expanded
   const childViews = useMemo(
     () => (finishedRuns?.length ? [...(children ?? []), ...finishedRuns] : children),

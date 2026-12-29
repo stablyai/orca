@@ -1,4 +1,3 @@
-import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
@@ -43,7 +42,6 @@ type SortableTabContextMenuProps = {
   onCloseToLeft: (tabId: string) => void
   onCloseSplitPane?: () => void
   onRenameOpen: () => void
-  /** Why the title is off, on hover. */
   renameBlockedReason?: string | null
   onSetTabColor: (tabId: string, color: string | null) => void
   onTogglePin: () => void
@@ -74,7 +72,7 @@ export function SortableTabContextMenu({
   onCloseOthers,
   onCloseSplitPane,
   onRenameOpen,
-  renameBlockedReason = null,
+  renameBlockedReason,
   onSetTabColor,
   onTogglePin,
   canToggleViewMode = false,
@@ -84,7 +82,6 @@ export function SortableTabContextMenu({
   nativeChat
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const renameLabel = t('auto.components.tab.bar.SortableTabContextMenu.2f697b3c31', 'Change Title')
   const keybindings = useAppStoreKey('keybindings')
   const splitRightShortcut = formatShortcutLabel('terminal.splitRight', keybindings)
   const splitDownShortcut = formatShortcutLabel('terminal.splitDown', keybindings)
@@ -177,18 +174,11 @@ export function SortableTabContextMenu({
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
       <ContextMenuSeparator />
       {closable ? (
-        <MenuItemBlockedReason
-          reason={renameBlockedReason}
-          label={renameLabel}
-          side="right"
-          render={(blocked) => (
-            <ContextMenuItem {...blocked} onSelect={onRenameOpen}>
-              <Pencil className="size-3.5" />
-              {renameLabel}
-              {renameShortcut ? <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut> : null}
-            </ContextMenuItem>
-          )}
-        />
+        <ContextMenuItem blockedReason={renameBlockedReason} onSelect={onRenameOpen}>
+          <Pencil className="size-3.5" />
+          {t('auto.components.tab.bar.SortableTabContextMenu.2f697b3c31', 'Change Title')}
+          {renameShortcut ? <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut> : null}
+        </ContextMenuItem>
       ) : null}
       <TabColorPickerRow
         selectedColor={tab.color}

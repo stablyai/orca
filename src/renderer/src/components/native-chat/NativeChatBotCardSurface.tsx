@@ -1,3 +1,5 @@
+import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
+import { BotMemberLimited } from '../bots/BotMemberLimited'
 import { ComposioSetupChatCard } from '../bots/composio/ComposioSetupChatCard'
 import { GoogleSetupChatCard } from '../bots/google/setup-cards/GoogleSetupChatCard'
 import type {
@@ -70,6 +72,14 @@ function drawCard<K extends NativeChatBlockBotCardKind>(
   return draw(card.value, context)
 }
 
+/** The cards that only show something, or ask the person who reads them. */
+const READ_OR_ANSWERED: ReadonlySet<NativeChatBlockBotCardKind> = new Set([
+  'memoryUpdated',
+  'botRequest',
+  'sentFiles',
+  'sentSessionRequest'
+])
+
 export function NativeChatBotBlockCardSurface({
   card,
   context
@@ -77,7 +87,12 @@ export function NativeChatBotBlockCardSurface({
   card: NativeChatBlockBotCard
   context: NativeChatBotCardContext
 }): React.JSX.Element {
-  return drawCard(card, context)
+  const reason = useChatMemberReason()
+  return (
+    <BotMemberLimited reason={READ_OR_ANSWERED.has(card.kind) ? null : reason}>
+      {drawCard(card, context)}
+    </BotMemberLimited>
+  )
 }
 
 export function NativeChatMessageBotCardSurface({
@@ -87,8 +102,13 @@ export function NativeChatMessageBotCardSurface({
   card: NativeChatMessageBotCard
   timestamp: number | null
 }): React.JSX.Element {
+  const reason = useChatMemberReason()
   switch (card.kind) {
     case 'toolAdded':
-      return <NativeChatToolAddedCard added={card.value} timestamp={timestamp} />
+      return (
+        <BotMemberLimited reason={reason}>
+          <NativeChatToolAddedCard added={card.value} timestamp={timestamp} />
+        </BotMemberLimited>
+      )
   }
 }
