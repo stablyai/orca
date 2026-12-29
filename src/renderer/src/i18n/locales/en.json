@@ -37105,7 +37105,29 @@
     "showMore": "Show more",
     "moreInHistory": "{{count}} more in Session History",
     "limited": "Limited",
-    "unconfirmed": "Unconfirmed"
+    "unconfirmed": "Unconfirmed",
+    "snooze": {
+      "until": "Snooze until",
+      "time": "Time",
+      "pickLater": "Pick a later time",
+      "untilTime": "Snooze until {{time}}",
+      "action": "Snooze thread",
+      "menu": "Snooze",
+      "pick": "Pick a time…",
+      "forHours_one": "{{count}} hour",
+      "forHours_other": "{{count}} hours",
+      "tomorrow": "Tomorrow",
+      "nextWeek": "Next week",
+      "now": "now",
+      "inMinutes": "in {{minutes}}m",
+      "inHours": "in {{hours}}h",
+      "inDays": "in {{days}}d",
+      "wake": "Wake thread",
+      "woke": "Woke",
+      "section": "Snoozed",
+      "wokeFrom": "Woke from snooze",
+      "quarterHour": "15 minutes"
+    }
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",
