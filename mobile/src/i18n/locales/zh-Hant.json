@@ -2406,6 +2406,9 @@
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
+      "reasoning": "推理",
+      "thought": "已思考",
+      "thoughtForDuration": "思考了 {{duration}}",
       "botRuns": {
         "today": "今天",
         "yesterday": "昨天",
