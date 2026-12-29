@@ -23,15 +23,45 @@ function withDefaultWindowsHide(options: unknown): unknown {
   if (!isPlainOptionsObject(options) || options.windowsHide !== undefined) {
     return options
   }
-  // Preserve prototype chain and non-enumerable own properties (e.g. Bun.spawn({ cmd }) options).
-  const descriptors = Object.getOwnPropertyDescriptors(options)
-  descriptors.windowsHide = {
-    value: true,
-    writable: true,
-    enumerable: true,
-    configurable: true
-  }
-  return Object.create(Object.getPrototypeOf(options), descriptors)
+  const ownWindowsHide = Object.getOwnPropertyDescriptor(options, 'windowsHide')
+  // Preserve getter receivers (e.g. private fields), prototype chain, and non-enumerable keys
+  // without mutating the caller; use an extensible shell when invariants forbid shadowing.
+  const wrapDirectly =
+    Object.isExtensible(options) && (ownWindowsHide === undefined || ownWindowsHide.configurable)
+  const proxyTarget: object = wrapDirectly
+    ? options
+    : Object.create(Reflect.getPrototypeOf(options))
+  const proxy: Record<string, unknown> = new Proxy(proxyTarget, {
+    get(_target, prop, receiver): unknown {
+      if (prop === 'windowsHide') {
+        return true
+      }
+      return Reflect.get(options, prop, receiver === proxy ? options : receiver)
+    },
+    has(_target, prop): boolean {
+      return prop === 'windowsHide' || Reflect.has(options, prop)
+    },
+    ownKeys(): (string | symbol)[] {
+      const keys = Reflect.ownKeys(options)
+      return keys.includes('windowsHide') ? keys : [...keys, 'windowsHide']
+    },
+    getOwnPropertyDescriptor(_target, prop): PropertyDescriptor | undefined {
+      if (prop === 'windowsHide') {
+        return { value: true, writable: true, enumerable: true, configurable: true }
+      }
+      const descriptor = Reflect.getOwnPropertyDescriptor(options, prop)
+      if (!descriptor) {
+        return undefined
+      }
+      return !wrapDirectly && !descriptor.configurable
+        ? { ...descriptor, configurable: true }
+        : descriptor
+    },
+    getPrototypeOf(): object | null {
+      return Reflect.getPrototypeOf(options)
+    }
+  }) as Record<string, unknown>
+  return proxy
 }
 
 function withOptionsAt(args: readonly unknown[], index: number): unknown[] {

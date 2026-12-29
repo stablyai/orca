@@ -1,3 +1,4 @@
+import childProcess from 'node:child_process'
 import { promisify } from 'node:util'
 import { describe, expect, it, vi } from 'vitest'
 import {
@@ -307,4 +308,134 @@ describe('installPluginWorkerWindowsHideDefaults', () => {
       expect(nonEnumFalse.windowsHide).toBe(false)
     }
   )
+
+  it('preserves getter receivers for private fields on real Node spawnSync and Bun spawn/spawnSync', () => {
+    class OwnCwdOptions {
+      #cwd: string
+      constructor(cwd: string) {
+        this.#cwd = cwd
+        Object.defineProperty(this, 'cwd', {
+          enumerable: true,
+          configurable: true,
+          get(this: OwnCwdOptions) {
+            return this.#cwd
+          }
+        })
+      }
+    }
+    class ProtoCwdOptions {
+      #cwd: string
+      constructor(cwd: string) {
+        this.#cwd = cwd
+      }
+      get cwd(): string {
+        return this.#cwd
+      }
+    }
+    class BunOwnCmdOptions {
+      #cmd: string[]
+      constructor(cmd: string[]) {
+        this.#cmd = cmd
+        Object.defineProperty(this, 'cmd', {
+          enumerable: true,
+          configurable: true,
+          get(this: BunOwnCmdOptions) {
+            return this.#cmd
+          }
+        })
+      }
+    }
+    class BunProtoCmdOptions {
+      #cmd: string[]
+      constructor(cmd: string[]) {
+        this.#cmd = cmd
+      }
+      get cmd(): string[] {
+        return this.#cmd
+      }
+    }
+    class ExplicitFalseGetterOptions {
+      #windowsHide: boolean
+      #cmd: string[]
+      constructor(cmd: string[], windowsHide: boolean) {
+        this.#cmd = cmd
+        this.#windowsHide = windowsHide
+      }
+      get cmd(): string[] {
+        return this.#cmd
+      }
+      get windowsHide(): boolean {
+        return this.#windowsHide
+      }
+    }
+
+    const fakeCp = { ...childProcess }
+    const bunSpawn = vi.fn()
+    const bunSpawnSync = vi.fn()
+    const fakeBun: Record<string, unknown> = { spawn: bunSpawn, spawnSync: bunSpawnSync }
+    installPluginWorkerWindowsHideDefaults({
+      platform: 'win32',
+      childProcessModule: fakeCp,
+      bunRuntime: fakeBun,
+      syncEsmExports: vi.fn()
+    })
+
+    const cwd = process.cwd()
+    for (const opts of [
+      new OwnCwdOptions(cwd),
+      new ProtoCwdOptions(cwd),
+      Object.freeze(new OwnCwdOptions(cwd))
+    ]) {
+      const directResult = fakeCp.spawnSync(
+        process.execPath,
+        ['-e', 'process.stdout.write(process.cwd())'],
+        opts as childProcess.SpawnSyncOptions
+      )
+      expect(directResult.status).toBe(0)
+      expect(directResult.stdout.toString('utf8')).toBe(cwd)
+      expect('windowsHide' in opts).toBe(false)
+    }
+
+    const wrappedBunSpawn = fakeBun.spawn as (...args: unknown[]) => unknown
+    const wrappedBunSpawnSync = fakeBun.spawnSync as (...args: unknown[]) => unknown
+    const cmd = ['agy', 'usage']
+    for (const [spy, wrappedFn] of [
+      [bunSpawn, wrappedBunSpawn],
+      [bunSpawnSync, wrappedBunSpawnSync]
+    ] as const) {
+      for (const opts of [
+        new BunOwnCmdOptions(cmd),
+        new BunProtoCmdOptions(cmd),
+        Object.freeze(new BunOwnCmdOptions(cmd))
+      ]) {
+        Reflect.apply(wrappedFn, fakeBun, [opts])
+        const received = spy.mock.lastCall?.[0] as Record<string, unknown>
+        expect(received).not.toBe(opts)
+        expect(received.cmd).toBe(cmd)
+        expect(received.windowsHide).toBe(true)
+        expect(Object.getPrototypeOf(received)).toBe(Object.getPrototypeOf(opts))
+        expect('windowsHide' in opts).toBe(false)
+      }
+
+      const explicitFalse = new ExplicitFalseGetterOptions(cmd, false)
+      Reflect.apply(wrappedFn, fakeBun, [explicitFalse])
+      expect(spy.mock.lastCall?.[0]).toBe(explicitFalse)
+      expect(explicitFalse.windowsHide).toBe(false)
+
+      const nonConfigurableUndefined = Object.defineProperties(
+        {},
+        {
+          cmd: { value: cmd, enumerable: false, configurable: false },
+          windowsHide: { value: undefined, enumerable: false, configurable: false }
+        }
+      ) as Record<string, unknown>
+      Reflect.apply(wrappedFn, fakeBun, [nonConfigurableUndefined])
+      const nonConfigReceived = spy.mock.lastCall?.[0] as Record<string, unknown>
+      expect(nonConfigReceived).not.toBe(nonConfigurableUndefined)
+      expect(nonConfigReceived.cmd).toBe(cmd)
+      expect(nonConfigReceived.windowsHide).toBe(true)
+      expect(Object.getOwnPropertyDescriptor(nonConfigReceived, 'cmd')?.enumerable).toBe(false)
+      expect(nonConfigurableUndefined.windowsHide).toBeUndefined()
+    }
+  })
 })
