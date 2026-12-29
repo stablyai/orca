@@ -73,10 +73,17 @@ export class RelayRecoveryFailureCount {
   }
 
   recordAfterConnection(connectedAt: number | null, now: number): number {
+    const stable = connectedAt != null && now - connectedAt >= this.stableConnectionMs
     this.staleDial = this.handoffs.takeStaleDial()
-    return this.staleDial
-      ? this.count
-      : this.record(connectedAt != null && now - connectedAt >= this.stableConnectionMs)
+    if (!this.staleDial) {
+      return this.record(stable)
+    }
+    // A stale dial counts nothing, but a stable session it ended still outlived the old streak.
+    if (stable) {
+      this.attachTimeoutRedialSpent = this.goingAwayRedialSpent = false
+      this.update(0)
+    }
+    return this.count
   }
 
   // A restarted streak redials now, which covers every handoff reported before it.

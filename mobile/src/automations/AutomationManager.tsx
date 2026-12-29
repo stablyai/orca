@@ -161,6 +161,7 @@ export function AutomationManager(props: {
   }
   function toggle(selected: MobileAutomationRow, enabled: boolean) {
     void catalog.perform(
+      selected.automation.id,
       async (client) =>
         automationUpdateWrite.interpret(
           await automationUpdateWrite.request(
@@ -183,6 +184,7 @@ export function AutomationManager(props: {
   }
   function edit(selected: MobileAutomationRow, section?: AutomationEditorSection) {
     void catalog.perform(
+      selected.automation.id,
       async (client) =>
         automationShowRead.interpret(
           await automationShowRead.request(client, automationOwnedBy(selected), ACTION_OPTIONS)
@@ -198,6 +200,7 @@ export function AutomationManager(props: {
     let accepted = false
     const visit = detailVisit()
     await catalog.perform(
+      selected.automation.id,
       async (client) =>
         automationRunWrite.interpret(
           await automationRunWrite.request(client, automationOwnedBy(selected), ACTION_OPTIONS)
@@ -211,6 +214,7 @@ export function AutomationManager(props: {
   }
   function remove(selected: MobileAutomationRow) {
     void catalog.perform(
+      selected.automation.id,
       async (client) =>
         automationDeleteWrite.interpret(
           await automationDeleteWrite.request(client, automationOwnedBy(selected), ACTION_OPTIONS)
@@ -227,6 +231,7 @@ export function AutomationManager(props: {
   function save(draft: AutomationDraft, original: AutomationDraft, targets: AutomationTargets) {
     const editing = editor?.row
     void catalog.perform(
+      editing?.automation.id ?? null,
       async (client, current) => {
         if (editing) {
           const prepared = await setupConsent.prepare(client, draft, targets, current, original)
@@ -282,10 +287,10 @@ export function AutomationManager(props: {
   const pending = !!onLeave && !!props.startOnAutomation && !missing && !opened && !openedRun
   const loadFailed = catalog.error !== null && (!catalog.loaded || (pending && !runsTab))
   const barHeight = runsTab ? runFilters.barHeight : listSearch.barHeight
-  const notes = (failedLoad: boolean) => (
+  const notes = (failedLoad: boolean, error = catalog.error) => (
     <AutomationCatalogNotes
       connected={catalog.connected}
-      error={catalog.error}
+      error={error}
       hostOutdated={catalog.hostOutdated}
       failedLoad={failedLoad}
       onRetry={disabled ? null : () => void catalog.refresh(true)}
@@ -351,7 +356,7 @@ export function AutomationManager(props: {
         executionHost={props.executionHost}
         connected={catalog.connected}
         history={history}
-        notes={notes(false)}
+        notes={notes(false, catalog.errorFor(openedRun.run.automationId))}
         toast={toast.message}
       />
     </View>
@@ -377,7 +382,7 @@ export function AutomationManager(props: {
         contentContainerStyle={styles.grouped}
         keyboardShouldPersistTaps="handled"
       >
-        {notes(false)}
+        {notes(false, catalog.errorFor(row.automation.id))}
         <AutomationDetail
           row={row}
           client={props.client}
