@@ -271,7 +271,10 @@ export function useFileExplorerKeys(opts: {
         const deletableNodes = targetNodes.filter(canWriteFileExplorerNode)
         if (deletableNodes.length > 0) {
           e.preventDefault()
-          requestDeleteAllRef.current(deletableNodes)
+          // Focus goes on to the next row, so a held key would delete file after file.
+          if (!e.repeat) {
+            requestDeleteAllRef.current(deletableNodes)
+          }
         }
         return
       }
