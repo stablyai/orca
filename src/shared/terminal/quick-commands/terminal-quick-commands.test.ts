@@ -387,6 +387,26 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
   expect(command).toBe(expected)
 })
 
+it('keeps the lines of a script with a here-document, and the text in it', () => {
+  const run = (appendEnter: boolean, takesBracketedPaste?: boolean) =>
+    flattenTerminalQuickCommand(
+      {
+        id: 'id',
+        label: 'Label',
+        command: "cat > a.sh <<-'END'; cat <<B # two\n\t# it's kept\n\tEND\nb\nB\nsh a.sh # run it",
+        appendEnter
+      },
+      'darwin',
+      undefined,
+      takesBracketedPaste
+    ).command
+  const script = "cat > a.sh <<-'END'; cat <<B \n\t# it's kept\n\tEND\nb\nB\nsh a.sh "
+  expect(run(true)).toBe(script)
+  expect(run(false, true)).toBe(script)
+  // Typed line by line, an insert would run.
+  expect(run(false)).not.toContain('\n')
+})
+
 it('strips a trailing `#` comment only when the shell supports `#` comments', () => {
   const run = (hostPlatform: NodeJS.Platform | undefined, shellFamily?: AgentStartupShell) =>
     flattenTerminalQuickCommand(

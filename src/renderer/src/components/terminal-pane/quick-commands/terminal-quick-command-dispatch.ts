@@ -40,14 +40,11 @@ export function sendTerminalQuickCommandToPane({
     return false
   }
 
+  const { bracketedPasteMode } = pane.terminal.modes
   const sent = transport.sendInput(
     buildTerminalQuickCommandInput(
-      flattenTerminalQuickCommand(
-        command,
-        hostPlatform,
-        shellFamily,
-        pane.terminal.modes.bracketedPasteMode
-      )
+      flattenTerminalQuickCommand(command, hostPlatform, shellFamily, bracketedPasteMode),
+      bracketedPasteMode
     ),
     'driving'
   )

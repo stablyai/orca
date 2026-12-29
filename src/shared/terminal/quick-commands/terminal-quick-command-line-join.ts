@@ -48,12 +48,16 @@ const BEFORE_ARRAY_RE =
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[^"`])*"/g
 
+// `<<EOF`, `<<-'EOF'` or `<<\EOF`, but not `<<<`.
+const HERE_DOCUMENT_START_RE = /<<(?<!<<<)(?!<)(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\?([\w.-]+))/y
+
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 // A line break inside `${name:-text}` is text too.
 const HOLDS_TEXT = new Set([...QUOTES, '{', '"${'])
 
 /**
- * The innermost quote, array, `case` or bracket still open at the end of each line.
+ * The innermost quote, array, `case` or bracket still open at the end of each line, or `<<` where the
+ * next line is the text of a here-document.
  * With `commentStarts`, also records where each line's `#` comment starts and skips the comment.
  */
 function findOpenSyntax(
@@ -64,7 +68,11 @@ function findOpenSyntax(
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
   let recordedStarts = commentStarts
+  let hereDocumentEnd = -1
   return lines.map((line, lineIndex) => {
+    if (lineIndex <= hereDocumentEnd) {
+      return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
+    }
     const arrayStarts = new Set(
       Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
     )
@@ -135,6 +143,10 @@ function findOpenSyntax(
       ) {
         open.push('[[')
         index += 1
+      } else if (char === '<' && !(inside === '(' && open.at(-2) === '(')) {
+        // Inside `((`, `<<` shifts a number. A second here-document starts below the first.
+        const after = Math.max(lineIndex, hereDocumentEnd)
+        hereDocumentEnd = findHereDocumentEnd(lines, after, line, index) ?? hereDocumentEnd
       } else if (char === '(') {
         // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed `(` above.
         open.push(inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : '(')
@@ -142,8 +154,46 @@ function findOpenSyntax(
         open.pop()
       }
     }
-    return open.at(-1)
+    return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
   })
+}
+
+/** The line below `after` that ends the here-document which starts at `index`; undefined when none does. */
+function findHereDocumentEnd(
+  lines: string[],
+  after: number,
+  line: string,
+  index: number
+): number | undefined {
+  HERE_DOCUMENT_START_RE.lastIndex = index
+  const start = HERE_DOCUMENT_START_RE.exec(line)
+  const word = start?.[2] ?? start?.[3] ?? start?.[4]
+  const end = lines.findIndex(
+    (text, at) => at > after && (start?.[1] ? text.replace(/^\t+/, '') : text) === word
+  )
+  return end === -1 ? undefined : end
+}
+
+/**
+ * The script without its comments, if it has a here-document: that reads the lines below it, so it has
+ * no form on one line. Null for all other scripts.
+ */
+export function readHereDocumentScript(
+  lines: string[],
+  hostPlatform: NodeJS.Platform | undefined,
+  shellFamily?: AgentStartupShell
+): string | null {
+  const isPosixHost = isPosixShell(hostPlatform, shellFamily)
+  return isPosixHost && findOpenSyntax(lines, undefined, true).includes('<<')
+    ? stripHashComments(lines, false, true).join('\n')
+    : null
+}
+
+function isPosixShell(
+  hostPlatform: NodeJS.Platform | undefined,
+  shellFamily?: AgentStartupShell
+): boolean {
+  return hostPlatform !== undefined && (hostPlatform !== 'win32' || shellFamily === 'posix')
 }
 
 /** PowerShell also reads curly quotes as quotes. Keeps every index. */
@@ -357,8 +407,7 @@ export function joinShellLines(
   // Only strip trailing `#` comments when the shell grammar is known: cmd.exe has no `#` comments,
   // Git Bash / WSL use POSIX rules, and PowerShell escapes with `` ` `` instead of `\`.
   const isPowerShell = hostPlatform === 'win32' && shellFamily === 'powershell'
-  const isPosixHost =
-    hostPlatform !== undefined && (hostPlatform !== 'win32' || shellFamily === 'posix')
+  const isPosixHost = isPosixShell(hostPlatform, shellFamily)
   const script = isPowerShell
     ? stripHashComments(rawLines, true).join('\n')
     : (isPosixHost ? stripHashComments(rawLines, false, keepQuotedLineBreaks) : rawLines)
