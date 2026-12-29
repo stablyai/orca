@@ -3,8 +3,10 @@ import {
   agentSessionFailureFact,
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { providerDetailLine } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
+  readCodexErrorAdditionalDetails,
   readCodexErrorInfo,
   readCodexTurnId,
   readCodexTurnStatus
@@ -27,8 +29,26 @@ import type { CodexFrameRow } from './codex-frame-row-write'
 type ErrorInfo = { error: string; status?: number }
 type TerminalSignature = { code?: string; message?: string; status?: number }
 type FailureEvidence =
-  | { phase: 'retry'; info: ErrorInfo; text: string }
+  | { phase: 'retry'; info: ErrorInfo; text: string; serverDetail?: string }
   | { phase: 'terminal'; signature: TerminalSignature }
+
+const STREAM_CLOSED =
+  'stream disconnected before completion: stream closed before response.completed'
+
+function terminalDetail(
+  text: string | undefined,
+  info: ReturnType<typeof readCodexErrorInfo>,
+  previous: FailureEvidence | undefined
+) {
+  const earlier =
+    text === STREAM_CLOSED &&
+    previous?.phase === 'retry' &&
+    (info?.error === 'other' || info?.error === 'responseStreamDisconnected') &&
+    info.status === undefined
+      ? previous.serverDetail
+      : undefined
+  return providerDiagnostic(earlier ? `${text}\nEarlier retry: ${earlier}` : (text ?? ''), 'log')
+}
 
 function digest(value: string): string {
   return createHash('sha256').update(value).digest('hex')
@@ -177,11 +197,24 @@ export class CodexTurnFailures {
     if (!key || !info || info.error === 'other' || text === undefined) {
       return
     }
+    // Transport fallback can replace a service error with a run of statusless disconnects.
+    const status = errorStatus(payload)
+    const previous = this.evidence.get(key)
+    let serverDetail: string | undefined
+    if (info.error === 'responseStreamDisconnected') {
+      const details = readCodexErrorAdditionalDetails(payload)
+      if (status !== undefined && status >= 500 && status < 600 && details) {
+        serverDetail = providerDetailLine(details)
+      } else if (status === undefined && text === STREAM_CLOSED && previous?.phase === 'retry') {
+        serverDetail = previous.serverDetail
+      }
+    }
     this.remember(key, {
       phase: 'retry',
+      serverDetail,
       info: {
         error: info.error.length <= 128 ? info.error : 'other',
-        status: errorStatus(payload)
+        status
       },
       text: digest(text)
     })
@@ -214,7 +247,7 @@ export class CodexTurnFailures {
       // Sign-in advice must not quote provider text; the bounded frame retains diagnostics.
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
-    const detail = providerDiagnostic(text ?? '', 'log')
+    const detail = terminalDetail(text, info, previous)
     switch (info?.error ?? 'other') {
       case 'modelNotFound': {
         const model = rejectedModel(payload) ?? this.deps.model?.(threadId) ?? ''

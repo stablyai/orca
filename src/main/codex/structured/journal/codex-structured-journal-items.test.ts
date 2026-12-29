@@ -422,3 +422,36 @@ it.each(['on its start', 'in a piece without a start'])(
     })
   }
 )
+
+it('keeps the earlier HTTP failure when Codex exhausts stream retries in just that turn', () => {
+  const { send, rows, translator } = textTurnRecorder()
+  const disconnect =
+    'stream disconnected before completion: stream closed before response.completed'
+  const cause =
+    'unexpected status 503 Service Unavailable: Audio processing is temporarily unavailable.'
+  const retry = (status: number | null, additionalDetails: string) =>
+    send('error', {
+      willRetry: true,
+      error: {
+        message: 'Reconnecting...',
+        additionalDetails,
+        codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: status } }
+      }
+    })
+  retry(503, `${cause} password=example`)
+  retry(null, disconnect)
+  const error = { message: disconnect, codexErrorInfo: 'other' }
+  send('error', { willRetry: false, error })
+  send('turn/completed', { turn: { id: 'turn-1', status: 'failed', error } })
+  send('turn/started', { turnId: 'turn-2', turn: { id: 'turn-2' } })
+  send('turn/completed', { turnId: 'turn-2', turn: { id: 'turn-2', status: 'failed', error } })
+  translator.dispose()
+  const details = [...rows.values()]
+    .map((row) => JSON.parse(row).failure)
+    .filter((failure) => failure?.kind === 'providerResponseFailed')
+    .map((failure) => failure.detail.text)
+  expect(details).toEqual([
+    `${disconnect}\nEarlier retry: ${cause} password=[redacted]`,
+    disconnect
+  ])
+})
