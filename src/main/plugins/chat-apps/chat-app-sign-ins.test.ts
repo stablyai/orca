@@ -29,9 +29,10 @@ it('gives a login only to the window that waits for it, and only once', async ()
   const first = signIns.begin(INPUT, 'Scout')!.signIn
   expect(signIns.read('bot-1', first)).toMatchObject({ step: { qr: 'code-1', leftMs: 0 } })
   const asked = given().ask([{ key: 'digits', title: 'Digits' }])
-  const { ask } = signIns.read('bot-1', first) as { ask: { id: string } }
+  const now = signIns.read('bot-1', first)
+  const ask = now.status === 'signing-in' && now.ask ? now.ask.id : ''
   signIns.read('bot-1', first, { ask: 'an older question', typed: { digits: '1' } })
-  signIns.read('bot-1', first, { ask: ask.id, typed: { digits: '22', other: 'x' } })
+  signIns.read('bot-1', first, { ask, typed: { digits: '22', other: 'x' } })
   expect(await asked).toEqual({ digits: '22' })
 
   // The window was opened anew, so the first scan is for nobody.
@@ -57,7 +58,7 @@ it('makes who signed in the owner of a new account, and never of one that has an
   const login = { token: 'scanned' }
   const claim = await keeper.connectListed({ ...INPUT, login }, undefined, MAYA)
   expect(claim).toMatchObject({ status: 'claimed', owner: MAYA })
-  const { accountId } = claim as { accountId: string }
+  const accountId = claim.status === 'claimed' ? claim.accountId : ''
   const again = { ...INPUT, login: { token: 'second' } }
   expect(await keeper.connectListed(again, accountId, { id: 'ben' })).toMatchObject({
     status: 'claimed',

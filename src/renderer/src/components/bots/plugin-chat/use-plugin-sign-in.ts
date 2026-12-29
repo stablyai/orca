@@ -21,34 +21,30 @@ export function usePluginSignIn(
     if (!signIn) {
       return undefined
     }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let alive = true
-    let reading = false
     // One at a time, so that no older news comes after the one an answer brought.
+    let isBusy = false
     const read = async (): Promise<void> => {
-      clearTimeout(timer)
-      if (reading) {
+      if (isBusy) {
         return
       }
-      reading = true
+      isBusy = true
       const { answer } = line.current
       line.current.answer = undefined
       const news = await calls.signIn({ botId, signIn, ...(answer ? { answer } : {}) })
-      reading = false
       if (news.ok) {
         tell(news.value)
+        // Once it is over there is nothing more to read.
+        isBusy = news.value.status !== 'signing-in'
       } else {
         line.current.answer = line.current.answer ?? answer
-      }
-      if (alive && !(news.ok && news.value.status !== 'signing-in')) {
-        timer = setTimeout(() => void read(), news.ok && line.current.answer ? 0 : POLL_MS)
+        isBusy = false
       }
     }
+    const timer = setInterval(() => void read(), POLL_MS)
     line.current = { readNow: () => void read() }
     void read()
     return () => {
-      alive = false
-      clearTimeout(timer)
+      clearInterval(timer)
       void calls.stopSignIn({ botId, signIn })
     }
   }, [botId, calls, signIn])
