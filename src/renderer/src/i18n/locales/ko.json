@@ -33751,7 +33751,7 @@
         "waiting": "{{name}}(으)로 바꾸려면 Slack에서 승인해야 합니다.",
         "replyAs": "내 답글 게시자"
       },
-      "mentionLine": "채널이나 DM에서 <code>@{{name}}</code>을(를) 멘션하세요.",
+      "mentionLine": "채널이나 DM에서 <code>@{{name}}</code>을(를) 멘션하세요",
       "reconnect": {
         "expiredTitle": "Slack 토큰 만료됨",
         "whyMine": "컴퓨터마다 자체 Slack 토큰을 보관합니다. Slack이 {{email}}의 토큰을 더 이상 허용하지 않습니다.",
@@ -33834,10 +33834,7 @@
       },
       "owner": {
         "onComputer": "컴퓨터에서 Slack을 연결하세요",
-        "theirs": "{{owner}} 님의 Slack 계정이 아직 연결되지 않았습니다.",
-        "unnamed": "소유자의 Slack 계정이 아직 연결되지 않았습니다.",
-        "line": "{{name}}이(가) 아직 {{place}}에서 나를 알아보지 못합니다",
-        "button": "Slack 계정 연결"
+        "why": "{{name}}이(가) 여기에서 나를 알아볼 수 있습니다."
       }
     },
     "whoCanAsk": {

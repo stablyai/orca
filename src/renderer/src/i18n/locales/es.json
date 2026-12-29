@@ -34403,7 +34403,7 @@
         "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack.",
         "replyAs": "Tus respuestas se publican como"
       },
-      "mentionLine": "Menciona a <code>@{{name}}</code> en un canal o mensaje directo.",
+      "mentionLine": "Menciona a <code>@{{name}}</code> en un canal o mensaje directo",
       "reconnect": {
         "expiredTitle": "El token de Slack caducó",
         "whyMine": "Cada equipo guarda su propio token de Slack. Slack dejó de aceptar el que usa {{email}}.",
@@ -34486,10 +34486,7 @@
       },
       "owner": {
         "onComputer": "Vincula Slack en tu ordenador",
-        "theirs": "La cuenta de Slack de {{owner}} aún no está vinculada.",
-        "unnamed": "La cuenta de Slack del propietario aún no está vinculada.",
-        "line": "{{name}} aún no te reconoce en {{place}}",
-        "button": "Vincular cuenta de Slack"
+        "why": "Para que {{name}} te reconozca aquí."
       }
     },
     "whoCanAsk": {

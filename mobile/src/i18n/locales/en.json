@@ -8840,7 +8840,6 @@
         "updatePermissions": "Update Slack permissions…"
       },
       "mentionLinePlain": "Mention @{{name}} in a channel or DM.",
-      "replies": "Replies",
       "postAs": {
         "title": "Post as",
         "changeOn": "Change it on {{host}}",

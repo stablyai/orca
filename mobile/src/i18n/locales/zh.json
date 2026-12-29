@@ -9280,7 +9280,6 @@
         "updatePermissions": "更新 Slack 权限…"
       },
       "mentionLinePlain": "在频道或私信中提及 @{{name}}",
-      "replies": "回复",
       "postAs": {
         "title": "发布身份",
         "changeOn": "在 {{host}} 上更改",

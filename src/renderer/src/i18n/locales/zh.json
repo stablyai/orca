@@ -35048,10 +35048,7 @@
       },
       "owner": {
         "onComputer": "请在电脑上关联 Slack",
-        "theirs": "{{owner}} 的 Slack 账户尚未关联。",
-        "unnamed": "所有者的 Slack 账户尚未关联。",
-        "line": "{{name}} 在 {{place}} 中还认不出你",
-        "button": "关联 Slack 账户"
+        "why": "让 {{name}} 在这里认出你。"
       }
     },
     "page": {

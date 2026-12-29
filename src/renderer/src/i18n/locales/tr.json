@@ -34220,7 +34220,7 @@
         "waiting": "{{name}} adına gönderim yapabilmek için Slack’te onay gerekiyor.",
         "replyAs": "Yanıtlarınızda görünen ad"
       },
-      "mentionLine": "Bir kanalda veya doğrudan mesajda <code>@{{name}}</code> yazarak bottan bahsedin.",
+      "mentionLine": "Bir kanalda veya doğrudan mesajda <code>@{{name}}</code> yazarak bottan bahsedin",
       "reconnect": {
         "expiredTitle": "Slack belirtecinin süresi doldu",
         "whyMine": "Her bilgisayar kendi Slack belirtecini saklar. Slack artık {{email}} hesabının kullandığı belirteci kabul etmiyor.",
@@ -34303,10 +34303,7 @@
       },
       "owner": {
         "onComputer": "Slack’i bilgisayarınızda bağlayın",
-        "theirs": "{{owner}} adlı kişinin Slack hesabı henüz bağlı değil.",
-        "unnamed": "Bot sahibinin Slack hesabı henüz bağlı değil.",
-        "line": "{{name}} sizi {{place}} içinde henüz tanımıyor",
-        "button": "Slack hesabını bağla"
+        "why": "{{name}} burada sizi tanısın diye."
       }
     },
     "whoCanAsk": {

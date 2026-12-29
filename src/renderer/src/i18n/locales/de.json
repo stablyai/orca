@@ -33501,7 +33501,7 @@
         "waiting": "Für den Wechsel zu {{name}} ist eine Genehmigung in Slack nötig.",
         "replyAs": "Deine Antworten erscheinen als"
       },
-      "mentionLine": "Erwähne <code>@{{name}}</code> in einem Kanal oder einer DM.",
+      "mentionLine": "Erwähne <code>@{{name}}</code> in einem Kanal oder einer DM",
       "reconnect": {
         "expiredTitle": "Slack-Token abgelaufen",
         "whyMine": "Jeder Computer hat sein eigenes Slack-Token. Slack akzeptiert das von {{email}} verwendete nicht mehr.",
@@ -33584,10 +33584,7 @@
       },
       "owner": {
         "onComputer": "Verknüpfe Slack auf deinem Computer",
-        "theirs": "Das Slack-Konto von {{owner}} ist noch nicht verknüpft.",
-        "unnamed": "Das Slack-Konto des Eigentümers ist noch nicht verknüpft.",
-        "line": "{{name}} erkennt dich in {{place}} noch nicht",
-        "button": "Slack-Konto verknüpfen"
+        "why": "Damit {{name}} dich hier erkennt."
       }
     },
     "whoCanAsk": {

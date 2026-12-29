@@ -65,7 +65,7 @@ export function BotConnectorPageRow({
     }
     sawDefaultOpen.current = defaultOpen
   }, [defaultOpen, page, rowKey])
-  const { actions, name } = props
+  const { actions, name, pageLine } = props
   const nameText = typeof name === 'string' ? name : botConnectorTitleText(name)
   return (
     <div
@@ -82,13 +82,13 @@ export function BotConnectorPageRow({
             ref={backButton}
             variant="ghost"
             size="xs"
-            className="-ml-1.5 self-start"
+            className={cn('self-start', pageLine ? 'ml-1.5' : '-ml-1.5')}
             onClick={() => openBotConnectorPage(null)}
           >
             <ChevronLeft />
             {t('settings.bots.connectors', 'Connectors')}
           </Button>
-          <div className="flex items-start gap-3 pt-3 pb-1">
+          <div className={cn('flex items-start gap-3 pt-3', pageLine ? 'pr-1.5 pl-3' : 'pb-1')}>
             <span className="shrink-0 *:size-10!">
               {props.logo ?? (
                 <span className="flex items-center justify-center rounded-lg bg-muted">
@@ -97,14 +97,27 @@ export function BotConnectorPageRow({
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <h2 className="line-clamp-2 text-base leading-5 font-semibold break-words">
+              <h2
+                title={nameText}
+                className={cn(
+                  'text-base leading-5 font-semibold break-words',
+                  pageLine ? 'truncate' : 'line-clamp-2'
+                )}
+              >
                 {nameText}
               </h2>
               {props.wrapDescription ? null : (
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">{props.description}</p>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                  {pageLine ?? props.description}
+                </p>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+            <div
+              className={cn(
+                'flex shrink-0 items-center gap-1.5',
+                pageLine ? '-mt-1 self-start' : 'pt-0.5'
+              )}
+            >
               {props.notice}
               <RowFixOrStatus
                 props={props.status?.listOnly ? { ...props, status: null } : props}

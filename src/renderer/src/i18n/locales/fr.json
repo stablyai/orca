@@ -35638,7 +35638,7 @@
         "waiting": "Passer à {{name}} nécessite une approbation dans Slack.",
         "replyAs": "Vos réponses au nom de"
       },
-      "mentionLine": "Mentionnez <code>@{{name}}</code> dans un canal ou un message privé.",
+      "mentionLine": "Mentionnez <code>@{{name}}</code> dans un canal ou un message privé",
       "reconnect": {
         "expiredTitle": "Jeton Slack expiré",
         "whyMine": "Chaque ordinateur conserve son propre jeton Slack. Slack n’accepte plus celui qu’utilise {{email}}.",
@@ -35721,10 +35721,7 @@
       },
       "owner": {
         "onComputer": "Associez Slack sur votre ordinateur",
-        "theirs": "Le compte Slack de {{owner}} n’est pas encore associé.",
-        "unnamed": "Le compte Slack du propriétaire n’est pas encore associé.",
-        "line": "{{name}} ne vous reconnaît pas encore dans {{place}}",
-        "button": "Associer le compte Slack"
+        "why": "Pour que {{name}} vous reconnaisse ici."
       }
     },
     "whoCanAsk": {

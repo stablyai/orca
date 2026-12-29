@@ -10132,7 +10132,6 @@
         "updatePermissions": "Mettre à jour les autorisations Slack…"
       },
       "mentionLinePlain": "Mentionnez @{{name}} dans un canal ou un DM.",
-      "replies": "Réponses",
       "postAs": {
         "title": "Publier en tant que",
         "changeOn": "Modifiez-le sur {{host}}",

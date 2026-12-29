@@ -1,9 +1,8 @@
-// "Your replies post as … <Name> ⌄": who a message typed at the bot's computer
-// posts as in its Slack threads. The picker shows each choice as the Slack post it makes. Right after
-// install the pick applies at once; later, a change waits on whoever set the bot's Slack up approving
-// it in Slack, and the row keeps the old choice until then.
+// "Your replies post as … <Computer> ⌄", for a bot set to its computer's name: who a message typed there
+// posts as in its Slack threads. The picker shows each choice as the Slack post it makes. Going back waits
+// on whoever set the bot's Slack up approving it in Slack, and the row stays until then.
 import React, { useState } from 'react'
-import { Check, ChevronDown, Laptop } from 'lucide-react'
+import { Check, ChevronDown, Laptop, Reply } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -36,36 +35,15 @@ const SAMPLE_TIME = new Date(2026, 0, 1, 9, 41)
 /** What a choice posts under: the person's name and Slack photo, or the computer's name. */
 type Poster = { name: string; avatar: React.ReactNode }
 
-export function BotSlackPostAs({
-  bot,
-  slack,
-  setupState,
-  className
-}: {
-  bot: Bot
-  slack: Installed
-  /** The after-install pick's install link state: its pick applies at once. */
-  setupState?: string
-  /** E.g. the card's inset, to line up under its Who can ask rows. */
-  className?: string
-}): React.JSX.Element | null {
+export function BotSlackPostAs({ bot, slack }: { bot: Bot; slack: Installed }): React.JSX.Element {
   const t = useTranslate()
   const hostLabel = useBotHostLabel(bot.hostId)
   const hostAccount = useBotHostOrcaAccount(bot.hostId)
   const [open, setOpen] = useState(false)
-  // The panel's pick, before it is sent for approval; null once it matches what is posted as.
-  const [asked, setAsked] = useState<SlackPostAs | null>(null)
-  // The dialog's pick, shown while it applies.
-  const [applying, setApplying] = useState<SlackPostAs | null>(null)
+  // Picked here, before it is sent for approval.
+  const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
-  if (!slack.postAs) {
-    return null
-  }
-  const current = applying ?? slack.postAs
-  const waiting = [asked, slack.postAsPending].find(
-    (choice): choice is SlackPostAs =>
-      choice !== undefined && choice !== null && choice !== slack.postAs
-  )
+  const waiting = asked || slack.postAsPending === 'person'
   const calls = botSlackCalls(bot.hostId)
   const teamId = slack.teamId
 
@@ -99,8 +77,8 @@ export function BotSlackPostAs({
     toast.error(botSlackErrorMessage(result, hostLabel))
   }
 
-  const requestApproval = async (choice: SlackPostAs): Promise<string | null> => {
-    const result = await calls.setPostAs({ botId: bot.id, teamId, postAs: choice })
+  const requestApproval = async (): Promise<string | null> => {
+    const result = await calls.setPostAs({ botId: bot.id, teamId, postAs: 'person' })
     if (!result.ok) {
       failed(result)
       return null
@@ -110,36 +88,15 @@ export function BotSlackPostAs({
 
   const pick = async (choice: SlackPostAs): Promise<void> => {
     setOpen(false)
-    if (setupState !== undefined) {
-      if (choice === current) {
-        return
-      }
-      setApplying(choice)
-      const result = await calls.setPostAs({ botId: bot.id, teamId, postAs: choice, setupState })
-      if (!result.ok) {
-        setApplying(null)
-        failed(result)
-        return
-      }
-      // The install link is no longer the newest: this pick, too, waits on approval.
-      if (result.value && 'authorizeUrl' in result.value) {
-        setApplying(null)
-        setAsked(choice)
-        return
-      }
-      await refreshBotSlack(bot)
-      setApplying(null)
-      return
-    }
-    if (choice === slack.postAs) {
+    if (choice === 'person') {
+      setAsked(true)
+    } else {
       await cancel()
-      return
     }
-    setAsked(choice)
   }
 
   const cancel = async (): Promise<void> => {
-    setAsked(null)
+    setAsked(false)
     if (slack.postAsPending) {
       const result = await calls.setPostAs({ botId: bot.id, teamId, cancel: true })
       if (!result.ok) {
@@ -150,15 +107,21 @@ export function BotSlackPostAs({
   }
 
   return (
-    <div className={cn('text-xs leading-5 text-muted-foreground', className)}>
+    <div
+      data-inset-row=""
+      className="flex min-h-11 flex-col justify-center px-3 py-2 text-xs leading-5 text-muted-foreground"
+    >
       <Popover open={open} onOpenChange={setOpen}>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-5.5 shrink-0 items-center justify-center">
+            <Reply className="size-4" aria-hidden />
+          </span>
           <span className="min-w-0 text-[13px] font-medium text-foreground [overflow-wrap:anywhere]">
             {caption}
           </span>
           {/* Only the room the caption leaves: a long name is cut before the caption wraps. */}
           <span className="flex min-w-20 flex-1 justify-end">
-            <PickerName caption={caption} name={posters[current].name} />
+            <PickerName caption={caption} name={computer.name} />
           </span>
         </div>
         <PopoverContent align="end" className="w-72">
@@ -171,7 +134,7 @@ export function BotSlackPostAs({
               <SlackPostPreview
                 key={choice}
                 poster={posters[choice]}
-                checked={choice === (waiting ?? current)}
+                checked={choice === (waiting ? 'person' : 'computer')}
                 onPick={() => void pick(choice)}
               />
             ))}
@@ -179,22 +142,22 @@ export function BotSlackPostAs({
         </PopoverContent>
       </Popover>
       {waiting ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-8">
           <p className="w-full">
             {slack.installerName
               ? t(
                   'bots.slack.postAs.waitingOn',
                   'Switching to {{name}} needs {{installer}} to approve in Slack.',
-                  { name: posters[waiting].name, installer: slack.installerName }
+                  { name: person.name, installer: slack.installerName }
                 )
               : t('bots.slack.postAs.waiting', 'Switching to {{name}} needs approval in Slack.', {
-                  name: posters[waiting].name
+                  name: person.name
                 })}
           </p>
           <ConnectorPageBrowserPicker
-            key={`${teamId}:${waiting}`}
+            key={teamId}
             bot={bot}
-            getUrl={() => requestApproval(waiting)}
+            getUrl={requestApproval}
             service="Slack"
             label={t('bots.slack.postAs.approve', 'Approve in Slack')}
             choices={connectorBrowserChoices('cloud', { hostId: bot.hostId })}
@@ -215,7 +178,7 @@ export function BotSlackPostAs({
   )
 }
 
-/** The name at the row's end, as the picker's trigger: plain text, dotted underline, a small chevron. */
+/** The name at the row's end, as the picker's trigger: plain text and a small chevron. */
 function PickerName({ caption, name }: { caption: string; name: string }): React.JSX.Element {
   return (
     <PopoverTrigger asChild>
@@ -224,8 +187,8 @@ function PickerName({ caption, name }: { caption: string; name: string }): React
         aria-label={`${caption} ${name}`}
         className="inline-flex min-w-0 items-center gap-1 rounded-sm text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        <span className="truncate underline decoration-dotted underline-offset-2">{name}</span>
-        <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+        <span className="truncate">{name}</span>
+        <ChevronDown className="-mr-0.5 size-3.5 shrink-0 text-muted-foreground" />
       </button>
     </PopoverTrigger>
   )

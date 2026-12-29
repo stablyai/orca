@@ -2,6 +2,7 @@
 // name), the owner, the people added (✕ on hover), and Add people last.
 import React from 'react'
 import { Loader2, Plus, TriangleAlert, X } from 'lucide-react'
+import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,10 +31,13 @@ const memberName = (member: BotMember): string => member.name || member.id
 
 export function BotWhoCanAskInsetList({
   bot,
-  service
+  service,
+  ownerRows
 }: {
   bot: Bot
   service: BotWhoCanAskService
+  /** Rows of its own for the owner; the texts around the card then line up with those inside it. */
+  ownerRows?: (owner: string) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const list = useBotWhoCanAsk(bot, service)
@@ -41,8 +45,9 @@ export function BotWhoCanAskInsetList({
   const addDisabled = service.outsiders === null || capped || saving
   const roleInfo = (member: BotMember) =>
     member.kind === 'role' ? service.roleMeta?.(member.id) : undefined
+  const noteClass = cn('mt-2 text-xs leading-5 text-muted-foreground', ownerRows && 'px-3')
   return (
-    <AskSection>
+    <AskSection aligned={ownerRows !== undefined}>
       {list.requestsWaitOnSignIn ? (
         <OrcaCloudSignInLine
           className="mb-2"
@@ -50,7 +55,7 @@ export function BotWhoCanAskInsetList({
           onSignedIn={refreshAccessRequests}
         />
       ) : null}
-      <AskRows>
+      <AskRows aligned={ownerRows !== undefined}>
         {requests.map((request) => {
           const { id, avatarUrl } = request.requester
           const person = accessRequestPerson(request)
@@ -79,7 +84,7 @@ export function BotWhoCanAskInsetList({
             </div>
           )
         })}
-        <OwnerRow owner={list.owner} />
+        {ownerRows ? ownerRows(list.owner) : <WhoCanAskOwnerRow owner={list.owner} />}
         {listed.map((member) => {
           const isDeletedRole = member.kind === 'role' && roleInfo(member)?.deleted === true
           const tag =
@@ -209,13 +214,9 @@ export function BotWhoCanAskInsetList({
         ) : null}
       </AskRows>
       {scopeNote ? (
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">{scopeNote}</p>
+        <p className={noteClass}>{scopeNote}</p>
       ) : (
-        <BotAccessControlLine
-          bot={bot}
-          others={listed.map(memberName)}
-          className="mt-2 text-xs leading-5 text-muted-foreground"
-        />
+        <BotAccessControlLine bot={bot} others={listed.map(memberName)} className={noteClass} />
       )}
       {save.kind === 'failed' ? (
         <div
@@ -233,35 +234,61 @@ export function BotWhoCanAskInsetList({
   )
 }
 
-function AskSection({ children }: { children: React.ReactNode }) {
+function AskSection({ children, aligned }: { children: React.ReactNode; aligned?: boolean }) {
   const t = useTranslate()
   // On the connector's own page the list is one of its cards.
   const paged = useBotConnectorPaged()
+  const title = t('bots.whoCanAsk.caption', 'Who can ask')
   return (
-    <div className={paged ? 'mt-3.5' : undefined}>
-      <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
+    <div className={paged ? (aligned ? 'mt-5' : 'mt-3.5') : undefined}>
+      {aligned ? (
+        <h3 className="mb-2 px-3 text-xs leading-4 font-medium text-muted-foreground">{title}</h3>
+      ) : (
+        <BotConnectorCaption title={title} />
+      )}
       {children}
     </div>
   )
 }
 
-function AskRows({ children }: { children: React.ReactNode }) {
+function AskRows({ children, aligned }: { children: React.ReactNode; aligned?: boolean }) {
   const paged = useBotConnectorPaged()
   return (
-    <SettingsInsetGroup className={paged ? '*:border *:border-border *:bg-card' : undefined}>
+    <SettingsInsetGroup
+      className={cn(
+        paged && '*:border *:border-border *:bg-card',
+        aligned && '[&_[data-inset-row]+[data-inset-row]]:before:left-11!'
+      )}
+    >
       {children}
     </SettingsInsetGroup>
   )
 }
 
-function OwnerRow({ owner }: { owner: string }) {
+export function WhoCanAskOwnerRow({
+  owner,
+  picture,
+  note
+}: {
+  owner: string
+  /** Their account here, drawn in place of the person icon. */
+  picture?: { url: string | null | undefined }
+  note?: string
+}) {
   const t = useTranslate()
   return (
     <div data-inset-row="" className={ROW}>
       <span className="size-5.5 shrink-0">
-        <BotOwnerAvatar />
+        {picture ? (
+          <ConnectorAvatar avatarUrl={picture.url} name={owner} className="size-full" />
+        ) : (
+          <BotOwnerAvatar />
+        )}
       </span>
-      <span className="min-w-0 flex-1 truncate font-medium">{owner}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{owner}</span>
+        {note ? <span className="block text-xs text-muted-foreground">{note}</span> : null}
+      </span>
       <span className="shrink-0 text-xs text-muted-foreground">
         {t('bots.whoCanAsk.owner', 'Owner')}
       </span>
@@ -273,7 +300,7 @@ export function WhoCanAskInset({ owner }: { owner: string }) {
   return (
     <AskSection>
       <AskRows>
-        <OwnerRow owner={owner} />
+        <WhoCanAskOwnerRow owner={owner} />
       </AskRows>
     </AskSection>
   )

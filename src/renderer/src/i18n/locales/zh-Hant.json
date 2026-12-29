@@ -33573,7 +33573,7 @@
         "waiting": "切換為 {{name}} 需要在 Slack 中獲得核准。",
         "replyAs": "你的回覆發布身分"
       },
-      "mentionLine": "在頻道或私訊中提及 <code>@{{name}}</code>。",
+      "mentionLine": "在頻道或私訊中提及 <code>@{{name}}</code>",
       "reconnect": {
         "expiredTitle": "Slack 權杖已過期",
         "whyMine": "每台電腦各自保存自己的 Slack 權杖。Slack 已不再接受 {{email}} 使用的權杖。",
@@ -33656,10 +33656,7 @@
       },
       "owner": {
         "onComputer": "請在電腦上連結 Slack",
-        "theirs": "{{owner}} 的 Slack 帳戶尚未連結。",
-        "unnamed": "擁有者的 Slack 帳戶尚未連結。",
-        "line": "{{name}} 在 {{place}} 中還不認得你",
-        "button": "連結 Slack 帳戶"
+        "why": "讓 {{name}} 在這裡認得你。"
       }
     },
     "automations": {

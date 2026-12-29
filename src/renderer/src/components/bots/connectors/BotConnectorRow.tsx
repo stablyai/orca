@@ -49,7 +49,7 @@ export function BotConnectorRowFrame(allProps: BotConnectorRowFrameProps): React
         ...allProps,
         fix: null,
         trailing: null,
-        actions: undefined,
+        actions: allProps.actions?.note ? { note: allProps.actions.note } : undefined,
         children: <BotMemberLimited reason={memberReason}>{allProps.children}</BotMemberLimited>
       }
     : allProps
@@ -149,6 +149,8 @@ export function BotConnectorRow(props: {
   connector: Pick<BotConnector, 'id' | 'Icon'>
   name: string | BotConnectorTitle
   description: React.ReactNode
+  pageLine?: BotConnectorRowFrameProps['pageLine']
+  note?: BotConnectorActions['note']
   /** Null while all is well: a row shows a status only when something needs the owner. */
   status: BotConnectorStatus | null
   checking?: boolean
@@ -181,6 +183,7 @@ export function BotConnectorRow(props: {
       logo={<BotAppBrandLogo app={props.connector} />}
       name={props.name}
       description={props.description}
+      pageLine={props.pageLine}
       status={props.status}
       checking={props.checking}
       fix={props.fix}
@@ -197,6 +200,7 @@ export function BotConnectorRow(props: {
         ) : null
       }
       actions={{
+        note: props.note,
         add,
         addAccount: props.addAccount,
         extra: props.extra,

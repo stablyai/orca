@@ -9326,7 +9326,6 @@
         "updatePermissions": "更新 Slack 權限…"
       },
       "mentionLinePlain": "在頻道或私訊中提及 @{{name}}。",
-      "replies": "回覆",
       "postAs": {
         "title": "發布身分",
         "changeOn": "在 {{host}} 上更改",

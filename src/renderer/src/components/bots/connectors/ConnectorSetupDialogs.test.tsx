@@ -6,6 +6,12 @@ import { makeBot } from '../../automations/automations-page-fixtures'
 import type { GoogleHostView } from '../google/google-connect-client'
 // Loaded up front, so the lazy dialog never waits on a slow import.
 import '../google/GoogleHostChoiceDialog'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
+import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contract'
+import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
+import { BotSlackSection } from '../slack/BotSlackSection'
+import { BotSlackSetupDialog } from '../slack/BotSlackSetupDialog'
 import { useConnectorSetup } from './ConnectorSetupDialogs'
 
 const google = vi.hoisted(() => {
@@ -66,4 +72,69 @@ it('opens the host choice only for the latest Connect Google read', async () => 
   await act(async () => second(noApp))
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+const inSlack: Extract<ConnectorBotSlackState, { state: 'installed' }> = {
+  state: 'installed',
+  teamId: 'T1',
+  teamName: 'Acme',
+  appId: 'A1',
+  botUserId: 'UB',
+  installerUserId: 'U-ben',
+  installerName: 'Ben Park',
+  postAs: 'person',
+  computerName: 'Studio Mac'
+}
+const scout = { ...makeBot(), slack: { appId: 'A1', teamId: 'T1' } }
+const LINK = { name: 'Link your Slack account' }
+const REPLIES = { name: 'Your replies post as Studio Mac' }
+
+function stubSlack(slack: ConnectorBotSlackState): void {
+  const answer = async () => ({ ok: true, value: slack })
+  vi.stubGlobal(
+    'api',
+    withBotConnectorRuntime({
+      ...window.api,
+      botSlack: { state: answer, members: async () => ({ ok: false, error: 'test' }) }
+    })
+  )
+  publishBots([scout])
+}
+
+// The cloud says needsOwner only while it offers the link: without it a Link button would lead nowhere.
+it('asks the owner to link Slack only while linking is offered', () => {
+  stubSlack(inSlack)
+  const { rerender } = render(<BotSlackSection bot={scout} slack={inSlack} />, {
+    wrapper: ConfirmationDialogProvider
+  })
+  expect(screen.queryByRole('button', LINK)).toBeNull()
+  expect(screen.getByText('You')).toBeTruthy()
+
+  rerender(<BotSlackSection bot={scout} slack={{ ...inSlack, needsOwner: true }} />)
+  expect(screen.getByRole('button', LINK)).toBeTruthy()
+})
+
+it('shows who replies post as only until a bot is back from the computer name', () => {
+  stubSlack(inSlack)
+  const computer = { ...inSlack, postAs: 'computer' as const }
+  const { rerender } = render(<BotSlackSection bot={scout} slack={computer} />, {
+    wrapper: ConfirmationDialogProvider
+  })
+  expect(screen.getByRole('button', REPLIES)).toBeTruthy()
+
+  rerender(<BotSlackSection bot={scout} slack={{ ...computer, postAsPending: 'person' }} />)
+  expect(screen.getByRole('button', REPLIES)).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Approve in Slack/ })).toBeTruthy()
+
+  rerender(<BotSlackSection bot={scout} slack={inSlack} />)
+  expect(screen.queryByText('Your replies post as')).toBeNull()
+})
+
+it('ends a new Slack setup without asking who replies post as', async () => {
+  stubSlack({ ...inSlack, needsOwner: true })
+  render(<BotSlackSetupDialog bot={scout} teamId="T1" open onOpenChange={() => {}} />, {
+    wrapper: ConfirmationDialogProvider
+  })
+  expect(await screen.findByRole('button', LINK)).toBeTruthy()
+  expect(screen.queryByText('Your replies post as')).toBeNull()
 })

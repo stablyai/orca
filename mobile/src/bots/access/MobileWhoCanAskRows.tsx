@@ -89,14 +89,31 @@ export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
   )
 }
 
-/** The owner, first among who can ask: You, or by name to a teammate. */
-export function MobileWhoCanAskOwnerRow({ bot }: { bot: Pick<Bot, 'shareViewer'> }) {
+/** The owner, first among who can ask: their account there, else You, or by name to a teammate. */
+export function MobileWhoCanAskOwnerRow({
+  bot,
+  account
+}: {
+  bot: Pick<Bot, 'shareViewer'>
+  account?: { name: string; avatarUrl?: string | null }
+}) {
   const t = useMobileTranslation()
   const owner = t('bots.settings.owner', 'Owner')
-  const name = bot.shareViewer ? bot.shareViewer.ownerName : t('bots.settings.you', 'You')
+  const name =
+    account?.name || (bot.shareViewer ? bot.shareViewer.ownerName : t('bots.settings.you', 'You'))
   return (
     <ListRow
-      leading={<MobilePersonFace id="" name="" mark={UserRound} />}
+      leading={
+        account?.name ? (
+          <MobilePersonFace
+            id={account.name}
+            name={account.name}
+            picture={account.avatarUrl ?? undefined}
+          />
+        ) : (
+          <MobilePersonFace id="" name="" mark={UserRound} />
+        )
+      }
       title={name || owner}
       value={name ? owner : undefined}
     />

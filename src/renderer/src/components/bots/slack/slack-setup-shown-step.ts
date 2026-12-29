@@ -4,7 +4,6 @@ import { slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-
 import type { Bot } from '../../../../../shared/bot-types'
 import { slackOrcaShown } from '../../../../../shared/bots/slack-orca-setup'
 import type { ConnectorBotSlackStateResponse } from '../../../../../shared/connector-bot-slack-contract'
-import { slackInstallState } from './slack-install-link'
 import type { BotSlackSetupStep } from './slack-setup-step'
 
 export function slackSetupShownStep(
@@ -27,8 +26,7 @@ export function slackSetupShownStep(
     return step
   }
   if (outcome.installed) {
-    const setupState = step.link ? slackInstallState(step.link.authorizeUrl) : null
-    return { kind: 'installed', teamId: step.teamId, ...(setupState ? { setupState } : {}) }
+    return { kind: 'installed', teamId: step.teamId }
   }
   if (outcome.otherUser) {
     return { kind: 'other-user', teamId: step.teamId }

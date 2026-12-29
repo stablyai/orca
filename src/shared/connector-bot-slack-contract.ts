@@ -169,6 +169,10 @@ export function slackAppMessagesUrl(appId: string, teamId: string): string {
 
 export type SlackPostAs = 'person' | 'computer'
 
+/** Only a bot already set to the computer's name still shows the choice, to go back from it. */
+export const slackPostsAsComputer = (slack: ConnectorBotSlackState): boolean =>
+  slack.state === 'installed' && slack.postAs === 'computer'
+
 // POST `${bots}/<id>/slack/post-as`: applied at once (the setup's own pick, naming its install link's
 // state), or an install link whoever set the bot up approves to apply it. `cancel` answers nothing.
 export type ConnectorBotSlackPostAsRequest =

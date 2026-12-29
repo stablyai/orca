@@ -7876,7 +7876,6 @@
         "updatePermissions": "Slack 권한 업데이트…"
       },
       "mentionLinePlain": "채널이나 DM에서 @{{name}}을(를) 멘션하세요.",
-      "replies": "답글",
       "postAs": {
         "title": "게시 이름",
         "changeOn": "{{host}}에서 변경하세요",

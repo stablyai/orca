@@ -9923,7 +9923,6 @@
         "updatePermissions": "Slack の権限を更新…"
       },
       "mentionLinePlain": "チャンネルや DM で @{{name}} をメンションしてください。",
-      "replies": "返信",
       "postAs": {
         "title": "投稿者",
         "changeOn": "{{host}} で変更してください",

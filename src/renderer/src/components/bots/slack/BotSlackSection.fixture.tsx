@@ -1,5 +1,5 @@
 // The Slack connector's section in the Connectors panel (350 and 280 px) and the after-install
-// dialog: Who can ask as one list, and who messages typed in Orca show as.
+// dialog: Who can ask as one list, with the replies row of a bot set to its computer's name.
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
@@ -47,19 +47,21 @@ const installed = (fields: Record<string, unknown> = {}) => ({
   botUserId: 'UB',
   installerUserId: 'U-alice',
   installerName: 'Alice',
-  postAs: 'person',
+  postAs: 'computer',
   computerName: 'Work Mac',
   ...fields
 })
 
-function host(bot: Bot, options: { requests?: boolean; photo?: boolean } = {}): void {
+function host(bot: Bot, options: { requests?: boolean } = {}): void {
   stub({ linearLinked: false, composio: false })
   serveCachedAvatars()
-  const poster = options.photo === false ? { name: 'Alice' } : { name: 'Alice', avatarUrl: PHOTO }
   publishBots([bot])
   Reflect.set(window.api, 'botSlack', {
     members: async () => ({ ok: false, error: 'fixture' }),
-    state: async () => ({ ok: true, value: installed({ poster }) }),
+    state: async () => ({
+      ok: true,
+      value: installed({ poster: { name: 'Alice', avatarUrl: PHOTO } })
+    }),
     setPostAs: async () => ({
       ok: true,
       value: { appId: 'A1', authorizeUrl: 'https://slack.com/oauth/v2/authorize?state=fixture' }
@@ -94,16 +96,10 @@ function host(bot: Bot, options: { requests?: boolean; photo?: boolean } = {}): 
   void refreshAccessRequests()
 }
 
-const openRow = () =>
-  clickWhenShown(
-    (button) =>
-      button.getAttribute('aria-expanded') === 'false' &&
-      button.getAttribute('aria-controls') !== null &&
-      button.textContent?.startsWith('Slack') === true
-  )
+const openRow = () => clickWhenShown((button) => button.textContent?.startsWith('Slack') === true)
 const openPicker = async () => {
   await settle(300)
-  await clickWhenShown((button) => button.textContent?.trim() === 'Alice')
+  await clickWhenShown((button) => button.textContent?.trim() === 'Work Mac')
   await settle(100)
   await Promise.all(
     [...document.querySelectorAll<HTMLImageElement>('[role="radio"] img')].map((img) =>
@@ -111,7 +107,7 @@ const openPicker = async () => {
     )
   )
 }
-const pickComputer = async () => {
+const pickPerson = async () => {
   await openPicker()
   await settle(200)
   const option = document.querySelector<HTMLElement>('[role="radio"][aria-checked="false"]')
@@ -135,25 +131,19 @@ export const panel350OnlyYou = panel(350, builder)
 export const panel350OnePerson = panel(350, shared)
 export const panel350Request = panel(350, builder, undefined, true)
 export const panel350Picker = panel(350, builder, openPicker)
-export const panel350Approval = panel(350, builder, pickComputer)
+export const panel350Approval = panel(350, builder, pickPerson)
 export const panel280OnlyYou = panel(280, builder)
 export const panel280OnePerson = panel(280, shared)
 export const panel280Request = panel(280, builder, undefined, true)
 export const panel280Picker = panel(280, builder, openPicker)
-export const panel280Approval = panel(280, builder, pickComputer)
+export const panel280Approval = panel(280, builder, pickPerson)
 
-const dialog = (interact?: () => Promise<void>, photo = true) =>
-  defineFixture({
-    width: 1100,
-    setup: () => host(builder, { photo }),
-    render: () => (
-      <ConfirmationDialogProvider>
-        <BotSlackSetupDialog bot={builder} teamId="T1" open onOpenChange={() => {}} />
-      </ConfirmationDialogProvider>
-    ),
-    ...(interact ? { interact } : {})
-  })
-
-export const afterInstall = dialog()
-export const afterInstallPicker = dialog(openPicker)
-export const afterInstallPickerNoPhoto = dialog(openPicker, false)
+export const afterInstall = defineFixture({
+  width: 1100,
+  setup: () => host(builder),
+  render: () => (
+    <ConfirmationDialogProvider>
+      <BotSlackSetupDialog bot={builder} teamId="T1" open onOpenChange={() => {}} />
+    </ConfirmationDialogProvider>
+  )
+})

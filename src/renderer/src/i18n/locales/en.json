@@ -32263,7 +32263,7 @@
         "waiting": "Switching to {{name}} needs approval in Slack.",
         "replyAs": "Your replies post as"
       },
-      "mentionLine": "Mention <code>@{{name}}</code> in a channel or DM.",
+      "mentionLine": "Mention <code>@{{name}}</code> in a channel or DM",
       "reconnect": {
         "expiredTitle": "Slack token expired",
         "whyMine": "Each computer keeps its own Slack token. Slack stopped accepting the one {{email}} uses.",
@@ -32346,10 +32346,7 @@
       },
       "owner": {
         "onComputer": "Link Slack on your computer",
-        "theirs": "{{owner}}’s Slack account is not linked yet.",
-        "unnamed": "The owner’s Slack account is not linked yet.",
-        "line": "{{name}} doesn’t recognize you in {{place}} yet",
-        "button": "Link Slack account"
+        "why": "So {{name}} knows it is you here."
       }
     },
     "whoCanAsk": {

@@ -33786,7 +33786,7 @@
         "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。",
         "replyAs": "あなたの返信の投稿者名"
       },
-      "mentionLine": "チャンネルまたは DM で <code>@{{name}}</code> にメンションしてください。",
+      "mentionLine": "チャンネルまたは DM で <code>@{{name}}</code> にメンションしてください",
       "reconnect": {
         "expiredTitle": "Slack のトークンの有効期限が切れました",
         "whyMine": "Slack のトークンはコンピュータごとに保持されます。{{email}} が使用しているトークンを Slack が受け付けなくなりました。",
@@ -33869,10 +33869,7 @@
       },
       "owner": {
         "onComputer": "パソコンで Slack を連携してください",
-        "theirs": "{{owner}} さんの Slack アカウントはまだ連携されていません。",
-        "unnamed": "オーナーの Slack アカウントはまだ連携されていません。",
-        "line": "{{name}} はまだ {{place}} であなたを認識できません",
-        "button": "Slack アカウントを連携"
+        "why": "ここで {{name}} があなたを認識します。"
       }
     },
     "whoCanAsk": {

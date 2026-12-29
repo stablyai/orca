@@ -21,14 +21,19 @@ import {
   stub
 } from '../connectors/bot-connectors-host-fixture'
 import { BotSlackSetupDialog } from './BotSlackSetupDialog'
-import { SlackOwnerNote } from './SlackOwnerNote'
+import { SlackOwnerRow } from './SlackOwnerRow'
 
-const scout: Bot = { ...empty, id: 'bot-scout', slack: { appId: 'A1', teamId: 'T1' } }
+const scout: Bot = {
+  ...empty,
+  id: 'bot-scout',
+  name: 'Scout',
+  slack: { appId: 'A1', teamId: 'T1' }
+}
 const shared: Bot = {
   ...scout,
   shareViewer: { accountId: 'ben', ownerName: 'Maya', teammates: [] }
 }
-const installed: ConnectorBotSlackState = {
+const installed: Extract<ConnectorBotSlackState, { state: 'installed' }> = {
   state: 'installed',
   teamId: 'T1',
   teamName: 'Acme',
@@ -37,20 +42,19 @@ const installed: ConnectorBotSlackState = {
   installerUserId: 'U-ben',
   installerName: 'Ben Park',
   postAs: 'person',
-  poster: { name: 'Ben Park' },
   computerName: 'Studio Mac',
   needsOwner: true
 }
 
 type Trip = 'waiting' | 'linked' | 'failed'
-function host(bot: Bot, trip: Trip = 'waiting'): void {
+function host(bot: Bot, trip: Trip = 'waiting', slack: ConnectorBotSlackState = installed): void {
   stub({ linearLinked: false, composio: false, bots: [bot] })
   closeAccountLink()
   openBotConnectorPage(null)
   const identity = { userId: 'U-maya', name: 'Maya Chen', handle: 'maya' }
   Reflect.set(window.api, 'botSlack', {
     members: async () => ({ ok: false, error: 'fixture' }),
-    state: async () => ({ ok: true, value: installed }),
+    state: async () => ({ ok: true, value: slack }),
     ownerSignInOffered: async () => ({ ok: true }),
     connect: () =>
       trip === 'waiting'
@@ -68,11 +72,11 @@ function host(bot: Bot, trip: Trip = 'waiting'): void {
   publishBots([bot])
 }
 
-const page = (bot: Bot) =>
+const page = (bot: Bot, slack?: ConnectorBotSlackState, width = 360) =>
   defineFixture({
-    width: 400,
-    setup: () => host(bot),
-    render: () => <Panel bot={bot} width={360} />,
+    width: width + 40,
+    setup: () => host(bot, undefined, slack),
+    render: () => <Panel bot={bot} width={width} />,
     interact: async () => {
       await clickWhenShown((button) => button.textContent?.startsWith('Slack') === true)
       await settle(300)
@@ -80,6 +84,52 @@ const page = (bot: Bot) =>
   })
 export const ownerPage = page(scout)
 export const teammatePage = page(shared)
+
+// Every state its own bot: the panel keeps a bot's Slack by its id.
+const { needsOwner: _, ...offered } = installed
+const linked = { ...offered, poster: { name: 'Maya Chen' } }
+const computer: ConnectorBotSlackState = { ...linked, postAs: 'computer' }
+/** The cloud doesn't offer linking: the owner is You, as on every connector. */
+export const notOfferedPage = page({ ...scout, id: 'bot-not-offered' }, offered)
+export const linkedPage = page({ ...scout, id: 'bot-linked' }, linked)
+export const computerPage = page({ ...scout, id: 'bot-computer' }, computer)
+export const computerWaitingPage = page(
+  { ...scout, id: 'bot-computer-waiting' },
+  { ...computer, postAsPending: 'person' }
+)
+export const teammateLinkedPage = page({ ...shared, id: 'bot-shared-linked' }, linked)
+export const teammateComputerPage = page({ ...shared, id: 'bot-shared-computer' }, computer)
+
+const longNames = { teamName: 'Northwind International Logistics', installerName: 'Ben Park' }
+const longBot: Bot = { ...scout, name: 'Quarterly Reliability Assistant' }
+export const longLinkPage = page(
+  { ...longBot, id: 'bot-long' },
+  { ...installed, ...longNames },
+  280
+)
+export const longComputerNarrowPage = page(
+  { ...longBot, id: 'bot-long-computer' },
+  {
+    ...computer,
+    ...longNames,
+    poster: { name: 'Alexandria Montgomery-Featherstone' },
+    computerName: 'Alexandria’s Studio Display Mac'
+  },
+  280
+)
+export const manyPeoplePage = page(
+  {
+    ...scout,
+    id: 'bot-many',
+    members: Array.from({ length: 50 }, (_member, index) => ({
+      id: `U-${index}`,
+      name: `Teammate ${index + 1}`,
+      source: 'slack',
+      workspaceId: 'T1'
+    }))
+  },
+  linked
+)
 /** A paired browser window, whose sign-in couldn't come back to the computer. */
 export const webPage = defineFixture({
   ...ownerPage,
@@ -113,7 +163,7 @@ const signIn = (source: 'slack' | 'teams', trip?: Trip, fromPage = false) =>
     },
     render: () => (
       <>
-        {fromPage ? <SlackOwnerNote bot={scout} slack={installed} /> : null}
+        {fromPage ? <SlackOwnerRow bot={scout} slack={installed} owner="You" /> : null}
         <AccountLinkMount />
       </>
     ),

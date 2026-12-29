@@ -154,7 +154,7 @@ export function botSlackCalls(hostId: ExecutionHostId) {
       call(hostId, 'bots.slack.members', args),
     setPostAs: (
       args:
-        | { botId: string; teamId: string; postAs: SlackPostAs; setupState?: string }
+        | { botId: string; teamId: string; postAs: SlackPostAs }
         | { botId: string; teamId: string; cancel: true }
     ) => call(hostId, 'bots.slack.setPostAs', args)
   }

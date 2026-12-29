@@ -34254,7 +34254,7 @@
         "waiting": "Mudar para {{name}} exige aprovação no Slack.",
         "replyAs": "Suas respostas saem como"
       },
-      "mentionLine": "Mencione <code>@{{name}}</code> em um canal ou DM.",
+      "mentionLine": "Mencione <code>@{{name}}</code> em um canal ou DM",
       "connect": {
         "linked": "Slack vinculado."
       },
@@ -34294,10 +34294,7 @@
       },
       "owner": {
         "onComputer": "Vincule o Slack no seu computador",
-        "theirs": "A conta do Slack de {{owner}} ainda não está vinculada.",
-        "unnamed": "A conta do Slack do proprietário ainda não está vinculada.",
-        "line": "{{name}} ainda não reconhece você em {{place}}",
-        "button": "Vincular conta do Slack"
+        "why": "Para {{name}} reconhecer você aqui."
       }
     },
     "groups": {
