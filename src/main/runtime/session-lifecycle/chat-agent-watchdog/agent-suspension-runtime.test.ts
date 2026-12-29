@@ -90,7 +90,7 @@ async function terminalViewPane(
     incarnationId: 'inc-1',
     agentLaunchAuthority: { launchToken: 'tok-1', launchAgent: 'claude' }
   })
-  const handle = host.getTerminalHandleForPaneKey(makePaneKey('tab-1', LEAF))
+  const handle = host.parts.records.getTerminalHandleForPaneKey(makePaneKey('tab-1', LEAF))
   if (!handle) {
     throw new Error('the pane has no terminal handle')
   }

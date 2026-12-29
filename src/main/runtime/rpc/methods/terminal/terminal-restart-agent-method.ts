@@ -61,14 +61,14 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     handler: async (params, { runtime }): Promise<{ restart: PaneAgentRestartResult }> => {
       // A pane its window keeps after the shell's verified exit still restarts there. The terminal is taken with
       // the pane, before any await: the restart is for this one, not whatever runs there once it acts.
-      const livePaneKey = runtime.getLiveTerminalPaneKey(params.terminal)
+      const livePaneKey = runtime.parts.records.getLiveTerminalPaneKey(params.terminal)
       const livePtyId = livePaneKey
-        ? runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId
+        ? runtime.parts.records.resolveLiveLeafForHandle(params.terminal)?.ptyId
         : null
       const paneKey =
         livePaneKey ??
         (runtime.parts.registry.getTerminalLivenessVerdict(params.terminal)?.status === 'exited'
-          ? runtime.getTerminalPaneKey(params.terminal)
+          ? runtime.parts.records.getTerminalPaneKey(params.terminal)
           : null)
       const expectedTerminal: PaneAgentRestartTerminal | null = livePaneKey
         ? livePtyId
@@ -98,7 +98,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
       }
       let windowId: number | null = null
       try {
-        windowId = runtime.graphAuthority.requireLiveWindowId()
+        windowId = runtime.parts.window.graphAuthority.requireLiveWindowId()
       } catch {
         // A serve host has no window: it restarts the pane itself.
       }
