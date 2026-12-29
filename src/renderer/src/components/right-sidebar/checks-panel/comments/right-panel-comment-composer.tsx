@@ -192,6 +192,19 @@ export function RightPanelCommentComposer({
         textarea.selectionEnd,
         action
       )
+      if (uploading) {
+        // Edit each upload's line on its own: an edit that spans its `![Uploading …]()` label drops the image.
+        const lines = imageDisplayValue.split('\n')
+        const nextLines = next.value.split('\n')
+        const added = nextLines.length - lines.length
+        for (let index = lines.length - 1; index > 0; index--) {
+          if (lines[index].includes('…]()') || lines[index - 1].includes('…]()')) {
+            changeImageBody(
+              [...lines.slice(0, index), ...nextLines.slice(index + added)].join('\n')
+            )
+          }
+        }
+      }
       changeImageBody(next.value)
       scheduleRightPanelCommentFocusTimer(selectionTimerRef, () => {
         if (!textarea.isConnected) {
@@ -201,7 +214,7 @@ export function RightPanelCommentComposer({
         textarea.setSelectionRange(next.selectionStart, next.selectionEnd)
       })
     },
-    [imageDisplayValue, changeImageBody]
+    [imageDisplayValue, changeImageBody, uploading]
   )
 
   const submit = useCallback(async () => {
