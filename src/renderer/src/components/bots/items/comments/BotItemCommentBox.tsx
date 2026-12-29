@@ -320,7 +320,7 @@ function BotItemCommentField({
     dismissPicker: picker.dismiss,
     interrupt: undefined,
     send: offline ? () => {} : () => send(),
-    setActiveSuggestion: picker.navigateSuggestion,
+    setActiveSuggestion: mentions.navigateSuggestion,
     setDraft,
     setCaret
   })

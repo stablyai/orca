@@ -4685,6 +4685,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Indicadores e pulsos continuam se movendo sem despertar a janela inteira a cada quadro. Isso usa menos CPU e bateria enquanto os agentes trabalham. Reinicie para aplicar.",
+        "killSwitched": "Pausadas pelo Orca para todos os usuários devido a um problema conhecido.",
+        "paused": "Pausadas nesta versão após falhas gráficas. Desative e reative a opção para tentar novamente.",
+        "active": "Ativas nesta sessão.",
+        "restartBanner": "Reinicie o Orca para aplicar a alteração.",
+        "restartNow": "Reiniciar agora",
+        "title": "Animações nativas",
+        "description": "Usa menos CPU e bateria para indicadores e outras animações de carregamento.",
+        "kw": {
+          "spinner": "indicador",
+          "animation": "animação",
+          "battery": "bateria",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
         "description": "Threads e espaços de trabalho compartilham uma única lista na barra lateral, e Novo abre uma página inicial em vez da caixa de diálogo de criação. Substitui a seção Threads. O histórico de threads fica neste computador.",
@@ -18937,7 +18953,8 @@
         "a26a48252e": "Propriedades de exibição",
         "5d2d835467": "Ordenação",
         "5659da12fc": "Agrupamento",
-        "9c57663908": "Visualização",
+        "9c57663908": "Ver",
+        "viewNoun": "Visualização",
         "af377b13b1": "Visualização de {{value0}}",
         "d47248df4d": "Modo de visualização do Linear",
         "f397d513e3": "Voltar",
@@ -19567,9 +19584,6 @@
           },
           "FeatureWallBody": {
             "25ec5356d6": "Configuração"
-          },
-          "FeatureWallPreview": {
-            "a666384798": "Também neste fluxo de trabalho"
           },
           "FeatureWallTourPanel": {
             "af7d622f6f": "Opcional"
@@ -25597,7 +25611,7 @@
         "restoreFilesDescription": "Desfaz edições de arquivos feitas pelo agente e manualmente desde este turno.",
         "checkingSnapshot": "Verificando snapshot de arquivos...",
         "folderUnverified": "O Orca não conseguiu verificar para onde esta unidade leva. Nada foi alterado. Tente novamente. Se isso continuar acontecendo, reinicie ou atualize o Orca.",
-        "folderChanged": "O Orca não consegue confirmar que esta letra de unidade ainda leva à pasta em que o snapshot foi criado. Nada foi alterado.",
+        "folderChanged": "O Orca não consegue confirmar que este caminho ainda leva à pasta em que o snapshot foi criado. Nada foi alterado.",
         "checkpointUnavailable": "O snapshot de arquivos desta mensagem não está mais disponível. Nada foi alterado.",
         "workspaceBusy": "Outro chat está ativo neste espaço de trabalho. Pare-o primeiro para reverter arquivos ou mantenha as alterações nos arquivos.",
         "gitIndexLocked": "O Git está ocupado neste espaço de trabalho (.git/index.lock está bloqueado). Aguarde a outra operação do Git terminar e tente novamente.",
@@ -25607,7 +25621,7 @@
         "unavailableCaptureFailed": "Não foi possível salvar o snapshot de arquivos para esta mensagem.",
         "unavailableNoCheckpoint": "Nenhum snapshot de arquivos foi salvo para esta mensagem.",
         "unavailableFolderUnverified": "O Orca não conseguiu verificar para onde esta unidade leva. Tente novamente. Se isso continuar acontecendo, reinicie ou atualize o Orca.",
-        "unavailableFolderChanged": "O Orca não consegue confirmar que esta letra de unidade ainda leva à pasta em que o snapshot foi criado.",
+        "unavailableFolderChanged": "O Orca não consegue confirmar que este caminho ainda leva à pasta em que o snapshot foi criado.",
         "unavailableExpired": "O snapshot de arquivos desta mensagem não está mais disponível.",
         "filesRestoreFailedAfterRewind": "O chat foi revertido, mas não foi possível restaurar os arquivos do espaço de trabalho. As alterações nos arquivos em disco foram mantidas.",
         "filesKeptAfterRewind": "Alguns arquivos foram mantidos porque o Orca não conseguiu determinar se eles já existiam antes desta mensagem.",
@@ -25686,7 +25700,6 @@
         "paused": "Objetivo pausado",
         "blocked": "Objetivo bloqueado",
         "limited": "Objetivo limitado",
-        "attachmentsUnsupported": "Remova os anexos antes de definir um objetivo.",
         "checks_one": "{{count}} verificação",
         "checks_other": "{{count}} verificações",
         "checks_many": "{{count}} verificações",
@@ -30564,6 +30577,11 @@
       "title": "Reiniciar o Orca no modo gráfico seguro?",
       "message": "O processo gráfico do Orca falhou repetidamente.",
       "detail": "O modo gráfico seguro desativa a aceleração por hardware e o WebGL nesta versão do Orca. Terminais e conteúdo 3D podem ser renderizados mais lentamente. \"Continuar executando\" não altera as configurações gráficas."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Reiniciar",
+      "title": "Reiniciar o Orca sem as animações nativas?",
+      "detail": "As animações nativas são experimentais e podem ser a causa. Elas permanecem desativadas a partir da próxima inicialização até que o Orca seja atualizado ou você as reative nas Configurações."
     }
   },
   "localBuild": {
@@ -31060,6 +31078,7 @@
     "contactBot": "Bot",
     "reasoning": "Raciocínio",
     "openInTerminal": "Abrir no terminal",
+    "terminalIgnoresModel": "{{agent}} usa o próprio modelo no terminal. Sua escolha se aplica aos chats.",
     "bots": "Bots",
     "models": "Modelos",
     "searchBotsAndModels": "Buscar bots e modelos",
@@ -31854,44 +31873,6 @@
         "name": "Entregue com IA",
         "description": "Deixe a IA preparar rascunhos de commits e PRs para você."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Orquestração de espaços de trabalho em paralelo"
-      },
-      "tile02": {
-        "title": "Terminal do nível do Ghostty"
-      },
-      "tile03": {
-        "title": "GitHub e Linear, integração nativa"
-      },
-      "tile04": {
-        "title": "Agentes de CLI compatíveis"
-      },
-      "tile05": {
-        "title": "Navegador integrado + Modo de design"
-      },
-      "tile06": {
-        "title": "Espaços de trabalho remotos"
-      },
-      "tile07": {
-        "title": "Editor Monaco, arraste para o agente"
-      },
-      "tile08": {
-        "title": "Revisão em linha, de volta ao agente"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Feito para o teclado"
-      },
-      "tile11": {
-        "title": "Monitoramento de uso e limites de taxa"
-      },
-      "tile12": {
-        "title": "PDFs, imagens, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -32303,7 +32284,7 @@
       "telegram": "Converse com o bot em grupos do Telegram, tópicos de fórum e mensagens diretas.",
       "lark": "Converse com o bot em grupos e mensagens diretas do Feishu ou Lark.",
       "title": "Conectores",
-      "teams": "Converse com o assistente em canais, threads e mensagens diretas do Microsoft Teams."
+      "teams": "Converse com o bot em canais, threads e mensagens diretas do Microsoft Teams."
     },
     "files": {
       "tab": "Arquivos"
@@ -34241,6 +34222,9 @@
       "orca": {
         "only": "Conectar apenas {{name}}",
         "already": "{{workspace}} já tem o Orca no Slack. Clique em Permitir no Slack para adicionar {{name}}.",
+        "first": "Aprove o Orca no Slack para adicionar {{name}}. Você só precisa fazer isso uma vez.",
+        "unopened": "Aprove o Orca no Slack para adicionar {{name}}.",
+        "declined": "O Orca não foi aprovado no Slack.",
         "waitingDetail": "Conclua no Slack. Se um admin precisar aprovar o Orca, volte aqui depois da aprovação.",
         "continue": "Continuar no Slack",
         "adding": "Adicionando {{name}} ao Slack…",
@@ -36220,14 +36204,10 @@
       }
     },
     "workIntro": {
-      "title": "Agentes worker e acompanhamento de tarefas agora são opcionais",
-      "body": "Seus bots também podem fazer o trabalho sozinhos e manter tarefas e perguntas apenas no chat.",
-      "openSettings": "Abrir configurações",
-      "keep": "Manter como está",
-      "exampleRequest": "Corrigir o bug de login",
-      "exampleTask": "Encontrar e corrigir a causa",
-      "exampleWorker": "Correção de login",
-      "exampleQuestion": "Abandonar o Node 18?"
+      "eyebrow": "Novidade em Bots",
+      "title": "Os agentes worker dos bots agora são opcionais",
+      "body": "Seus bots podem cuidar do código sozinhos. O acompanhamento de tarefas também é opcional.",
+      "openSettings": "Abrir configurações"
     },
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
@@ -36519,8 +36499,12 @@
         "rateLimited": "Muitas tentativas. Espere um minuto e tente novamente.",
         "signedOut": "Entre no Orca Cloud para conectar o Microsoft Teams.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
-        "unknownBot": "O Orca Cloud não conhece este assistente. Tente de novo em um minuto.",
-        "otherHost": "Este assistente pertence a outro computador. Conecte-o lá."
+        "unknownBot": "O Orca Cloud não conhece este bot. Tente de novo em um minuto.",
+        "otherHost": "Este bot pertence a outro computador. Conecte-o lá.",
+        "ownerSetsUp": "Por enquanto, só o proprietário deste bot pode configurá-lo no Teams.",
+        "signInBusy": "Outra pessoa está fazendo login no computador do proprietário deste bot. Tente de novo em alguns minutos.",
+        "ownerUpdates": "O proprietário deste bot precisa atualizar o Orca primeiro.",
+        "signInReplaced": "Seu login terminou porque outro começou para um bot deste proprietário. Tente de novo em alguns minutos."
       },
       "status": {
         "attention": "Precisa de atenção",
@@ -36561,7 +36545,7 @@
       },
       "itsMe": {
         "title": "Conecte sua conta da Microsoft",
-        "why": "para que seus assistentes reconheçam você no Teams",
+        "why": "para que seus bots reconheçam você no Teams",
         "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “It’s me”. Ela será vinculada à sua conta do Orca.",
         "again": "Cada “It’s me” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
         "goBack": "Volte ao Teams e pergunte de novo.",
@@ -36578,6 +36562,12 @@
       "unreadable": {
         "team": "{{name}} não consegue ler mensagens anteriores em {{team}}. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo.",
         "unnamed": "{{name}} não consegue ler mensagens anteriores em uma equipe. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo."
+      },
+      "owner": {
+        "signIn": "Entre na Microsoft uma vez para que {{name}} possa responder.",
+        "hasTo": "{{owner}} precisa entrar na Microsoft uma vez.",
+        "ask": "Peça a {{owner}} para entrar na Microsoft uma vez. Até lá, {{name}} não pode responder no Teams.",
+        "unnamed": "O proprietário deste bot precisa entrar na Microsoft uma vez. Até lá, {{name}} não pode responder no Teams."
       }
     }
   },
