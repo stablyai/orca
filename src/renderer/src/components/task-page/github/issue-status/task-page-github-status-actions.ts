@@ -1,12 +1,12 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type {
   GitHubIssueCloseReason,
   GitHubIssueUpdate
-} from '../../../../../../shared/work-items/issue-mutation-types'
+} from '#shared/work-items/issue-mutation-types'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 export type TaskPageGitHubCloseAction =
   | { stateReason: Exclude<GitHubIssueCloseReason, 'duplicate'> }

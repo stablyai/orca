@@ -9,8 +9,8 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
-import type { PluginDeclarativeEventArg } from '../../../../../shared/plugins/declarative/plugin-declarative-messages'
+import type { PluginDeclarativeProps } from '#shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginDeclarativeEventArg } from '#shared/plugins/declarative/plugin-declarative-messages'
 import { usePluginDeclarativeHostValue } from './plugin-declarative-host-value'
 
 /** A press on one of Orca's own controls, which may grant the panel one user gesture. */

@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import {
   readBotHostIds,
@@ -11,7 +11,7 @@ import { BotAvatar } from '../avatars/BotAvatar'
 import {
   botMentionServerHost,
   resolveBotMentionTargetHost
-} from '../../../../../shared/bots/chats/bot-mention-targets'
+} from '#shared/bots/chats/bot-mention-targets'
 import { usePairedServerClientHosts } from '../hosts/use-paired-server-client-mentions'
 
 const listedHosts = (): string => readBotHostIds().filter(readBotHostListed).join('\n')

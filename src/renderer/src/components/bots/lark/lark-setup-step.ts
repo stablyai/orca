@@ -7,7 +7,7 @@ import {
   type ConnectorLarkAppStatus,
   type ConnectorLarkQrStartResult,
   type LarkRegion
-} from '../../../../../shared/connector-bot-lark-contract'
+} from '#shared/connector-bot-lark-contract'
 
 export type LarkAppAlreadyLinkedError = {
   code: typeof LARK_SETUP_ERR.appAlreadyLinked

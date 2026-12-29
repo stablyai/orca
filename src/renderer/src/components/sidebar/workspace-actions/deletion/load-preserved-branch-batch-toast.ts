@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
 
 export async function showLazyPreservedBranchBatchToast(
   workspaceCount: number,

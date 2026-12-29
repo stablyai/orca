@@ -1,17 +1,14 @@
-import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import {
   getPreparedQuickOpenFiles,
   isQuickOpenQueryTooLarge
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getTabEntryOmniboxPlaceholder } from './tab-create-entry-copy'
-import {
-  DEFAULT_SEARCH_ENGINE,
-  type SearchEngine
-} from '../../../../../shared/browser/navigation/browser-url'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { DEFAULT_SEARCH_ENGINE, type SearchEngine } from '#shared/browser/navigation/browser-url'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   findExistingFileMatches,
   isLikelyNewFileIntent,

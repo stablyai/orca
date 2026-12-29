@@ -6,8 +6,8 @@ import {
   mergeHiddenCharacterRemovals,
   stripHiddenPromptCharacters,
   type HiddenCharacterRemoval
-} from '../../../../../../shared/text/prompt-hidden-characters'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+} from '#shared/text/prompt-hidden-characters'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Per draft scope: the editor, the paste hooks and the composer's notice each reach it by scope.
 const removals = new Map<string, HiddenCharacterRemoval>()

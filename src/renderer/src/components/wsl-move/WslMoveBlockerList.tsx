@@ -2,10 +2,7 @@ import React from 'react'
 import { CircleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import type {
-  WslMoveBlocker,
-  WslMoveRowRef
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveBlocker, WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-blocker-copy'
 
 /** One blocker kind, with the projects it names that the user can leave out of the move. */

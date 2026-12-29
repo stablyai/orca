@@ -1,7 +1,7 @@
 // Only words in the fade window become elements; newly mounted ones fade in by CSS.
 
 import type { Element, ElementContent, Root } from 'hast'
-import { SPACELESS_SCRIPT_RANGES } from '../../../../shared/native-chat/transcript/row-content/native-chat-text-reveal'
+import { SPACELESS_SCRIPT_RANGES } from '#shared/native-chat/transcript/row-content/native-chat-text-reveal'
 
 /** Elements whose renderers read their text, or that are faded in as a whole. */
 const UNSPLIT_TAGS = new Set(['a', 'code', 'pre', 'kbd', 'svg', 'math'])

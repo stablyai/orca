@@ -1,5 +1,5 @@
 import React from 'react'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import {
   WorktreeCardDetailSection,
@@ -7,7 +7,7 @@ import {
 } from './WorktreeCardDetailSection'
 import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
 import { useTranslate } from '@/i18n/use-translate'
-import type { CliWorkspaceProvenance } from '../../../../../../shared/worktree/types'
+import type { CliWorkspaceProvenance } from '#shared/worktree/types'
 import { WorktreeCardCliDetailSection } from './WorktreeCardCliDetailSection'
 
 export function WorktreeCardBotDetailSection({

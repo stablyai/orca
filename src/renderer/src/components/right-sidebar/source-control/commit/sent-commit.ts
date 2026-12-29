@@ -1,5 +1,5 @@
-import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
-import type { GitStatusResult } from '../../../../../../shared/git/status/git-status-types'
+import type { GitHistoryItem } from '#shared/git/history/git-history-types'
+import type { GitStatusResult } from '#shared/git/status/git-status-types'
 
 export type SentCommit = {
   message: string

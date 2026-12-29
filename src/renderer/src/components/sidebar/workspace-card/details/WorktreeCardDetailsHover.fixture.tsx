@@ -9,9 +9,9 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-meta-types'
-import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
 import { makeWorktree } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 
 const noop = (): void => {}
 

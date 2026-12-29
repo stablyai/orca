@@ -6,13 +6,10 @@ import { pendingRuntimeRepoCatalogFetch } from '@/store/repos/repo-catalog-fenci
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isHostIdentityContinued } from '@/runtime/rpc/environment-revisions/host-identity-fence'
 import { isRemovedRuntimeHostId } from '@/store/host-catalog/removed-runtime-host-rows'

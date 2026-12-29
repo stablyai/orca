@@ -4,7 +4,7 @@ import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ah
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 type AutomationProjectHostMenuProps = {
   sources: readonly Repo[]

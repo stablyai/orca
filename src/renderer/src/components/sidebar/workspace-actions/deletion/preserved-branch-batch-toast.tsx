@@ -3,15 +3,15 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { mapWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { Button } from '../../../ui/button'
 import {
   preservedBranchCleanupKey,
   type PreservedBranchCleanup
-} from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import type { PreservedBranchForceDeleteFailure } from '../../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
-import type { ForceDeleteWorktreeBranchResult } from '../../../../../../shared/worktree/create-types'
+} from '#shared/git/branches/preserved-branch-cleanup'
+import type { PreservedBranchForceDeleteFailure } from '#shared/git/branches/preserved-branch-force-delete-refusal'
+import type { ForceDeleteWorktreeBranchResult } from '#shared/worktree/create-types'
 import {
   PreservedBranchFailureList,
   type PreservedBranchFailureEntry

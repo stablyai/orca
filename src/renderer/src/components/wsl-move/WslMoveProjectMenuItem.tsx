@@ -2,8 +2,8 @@ import React from 'react'
 import { FolderInput } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import {
   OfflineWslFolderWorkspace,
   OfflineWslRepo,

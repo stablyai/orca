@@ -3,11 +3,11 @@
 import {
   buildLocaleLowercaseIndex,
   type LocaleLowercaseIndex
-} from '../../../../../../shared/locale-lowercase-index'
+} from '#shared/locale-lowercase-index'
 import {
   AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS,
   truncateOutlinePreview
-} from '../../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
+} from '#shared/agent-session/view/messages/agent-session-conversation-outline'
 import { getIntlLocale } from '@/i18n/i18n'
 import type { NativeChatRailItem } from './native-chat-message-rail-items'
 

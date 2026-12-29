@@ -5,8 +5,8 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
 import {
@@ -14,7 +14,7 @@ import {
   crossHostBotMentionToken,
   deriveBotMentionHostBadge,
   orderActiveHostMentionBots
-} from '../../../../../shared/bots/chats/bot-mention-targets'
+} from '#shared/bots/chats/bot-mention-targets'
 import { usePairedServerClientHosts } from '../hosts/use-paired-server-client-mentions'
 import {
   NativeChatBotChatTitleContext,

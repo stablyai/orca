@@ -1,5 +1,5 @@
 import React from 'react'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getRuntimeRepoBaseRefDefault,
   searchRuntimeRepoBaseRefs
@@ -8,7 +8,7 @@ import { isRuntimeRepoRefSearchQueryWithinLimit } from '@/runtime/source-control
 import {
   isWslDistroStoppedRefusal,
   wslNotRunningRefusalDistro
-} from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 const SEARCH_LIMIT = 30
 const LAST_KNOWN_MAX_REPOS = 64

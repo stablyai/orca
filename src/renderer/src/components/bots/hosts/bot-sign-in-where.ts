@@ -9,7 +9,7 @@ import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { hasWslHostRuntimeEnvironment } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { selectBotComputerLabel } from './use-bot-host-label'
 

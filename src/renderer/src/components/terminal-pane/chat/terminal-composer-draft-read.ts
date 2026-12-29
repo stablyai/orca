@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
-import { readTerminalCursorLineContext } from '../../../../../shared/terminal/input/terminal-cursor-line-context'
-import { readTerminalComposerTypedText } from '../../../../../shared/terminal/input/terminal-composer-draft'
+import { readTerminalCursorLineContext } from '#shared/terminal/input/terminal-cursor-line-context'
+import { readTerminalComposerTypedText } from '#shared/terminal/input/terminal-composer-draft'
 
 type DraftReadCache = { revision: number; key: string; value: string | null | undefined }
 

@@ -1,6 +1,6 @@
-import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
+import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '#shared/agent-status/title/agent-title-status'
 import { useAppStore } from '@/store/index'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   createAgentInterruptInference,
   type AgentInterruptInference
@@ -10,11 +10,11 @@ import {
   type AgentQuestionAnsweredInference
 } from '../../agent-status/input-inference/agent-question-answered-inference'
 import { routeQuestionAnsweredInference } from '../../agent-status/input-inference/agent-question-inference-route'
-import type { AgentInterruptInputIntent } from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
+import type { AgentInterruptInputIntent } from '#shared/agent-status/lifecycle/agent-interrupt-intent'
 import { markTerminalBracketedPasteInterrupted } from '../../input/paste/terminal-bracketed-paste'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
 import { dismissRetainedProgramResult } from '@/lib/program-status/result-retention'
-import { isRetainedProgramResult } from '../../../../../../shared/program-status/program-status-row'
+import { isRetainedProgramResult } from '#shared/program-status/program-status-row'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneAgentIdentitySession } from './pane-agent-identity-session'

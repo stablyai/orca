@@ -26,14 +26,14 @@ import {
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportPresetId } from '#shared/browser/workspaces/browser-workspace-types'
 import { useBrowserPageAgentViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
-} from '../../../../../../shared/browser/site-settings/browser-site-display'
-import type { BrowserPageZoomDirection } from '../../../../../../shared/browser/site-settings/browser-page-zoom'
-import { BROWSER_VIEWPORT_PRESETS } from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
+} from '#shared/browser/site-settings/browser-site-display'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
+import { BROWSER_VIEWPORT_PRESETS } from '#shared/browser/guest-lifecycle/browser-viewport-presets'
 import { browserViewportPresetLabel } from '../viewport/browser-viewport-preset-label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BrowserChromeOverflowMenuProps } from './browser-chrome-toolbar'

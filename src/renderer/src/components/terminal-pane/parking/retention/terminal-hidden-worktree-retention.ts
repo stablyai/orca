@@ -1,6 +1,6 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
-import { PTY_SESSION_ID_SEPARATOR } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
+import { PTY_SESSION_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { isPanePtyOfWorktree } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { terminalProviderHasAuthoritativeSnapshot } from '../../../terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import {
@@ -9,7 +9,7 @@ import {
   type ColdParkRetainCandidate,
   type TerminalColdParkPolicyOverrides
 } from '@/store/terminals/parking/terminal-hidden-view-parking'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
 
 // Budget hidden worktrees by count and absolute TTL: measured pane heap grows with scrollback. Last-active exempts only the cap; unrestorable live tabs must remain mounted, and scrollback depth is unbounded, so force-park may free nothing.

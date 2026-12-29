@@ -1,4 +1,4 @@
-import { joinHostBrowsePath } from '../../../../../shared/file-access/host-browse-paths'
+import { joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import { useCallback, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react'
 import {
   decideEnterAction,
@@ -10,7 +10,7 @@ import {
 import { stepRemoteFileBrowserHighlight } from './remote-file-browser-highlight'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { PreviewState } from './remote-file-browser-path-preview-resolver'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
 export type RemoteFileBrowserFilterKeyCommandsArgs = {
   loading: boolean

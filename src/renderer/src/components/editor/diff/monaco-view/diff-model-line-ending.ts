@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect } from 'react'
 import type { IDisposable, editor } from 'monaco-editor'
-import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
 import {
   keepsEditorDefaultLineEnding,
   trackNewModelLineEnding

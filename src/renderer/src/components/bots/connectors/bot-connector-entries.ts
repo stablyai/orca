@@ -2,7 +2,7 @@
 // and the bot page's Connectors tab list these rows; Needs you and the tab count the ones that need the owner.
 import { useMemo } from 'react'
 import { readIMessageSupported, useIMessageSupported } from './bot-connectors'
-import type { IMessageCard } from '../../../../../shared/connector-imessage-contract'
+import type { IMessageCard } from '#shared/connector-imessage-contract'
 import { imessageState } from '@/lib/bot-imessage-state'
 import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -14,11 +14,11 @@ import { readBotLinear, useBotLinear } from '@/lib/bot-linear-state'
 import { readBotSlack, useBotSlack } from '@/lib/bot-slack-state'
 import { readBotTeams, useBotTeams, type BotTeamsView } from '@/lib/bot-teams-state'
 import { readBotTelegram, useBotTelegram, type BotTelegramView } from '@/lib/bot-telegram-state'
-import { botTeamsCompanies, type Bot } from '../../../../../shared/bot-types'
+import { botTeamsCompanies, type Bot } from '#shared/bot-types'
 import {
   botConnectorEntries as sharedBotConnectorEntries,
   type BotConnectorEntry
-} from '../../../../../shared/bots/connectors/bot-connector-entries'
+} from '#shared/bots/connectors/bot-connector-entries'
 import type { BotGitHubView } from '@/lib/bot-github-state'
 import type { BotLinearView } from '@/lib/bot-linear-state'
 import type { BotSlackView } from '@/lib/bot-slack-state'
@@ -45,7 +45,7 @@ import { translate } from '@/i18n/i18n'
 export type {
   BotConnectorEntry,
   ComposioProblem
-} from '../../../../../shared/bots/connectors/bot-connector-entries'
+} from '#shared/bots/connectors/bot-connector-entries'
 
 /** What the list is built from: the stores each connector's row reads. */
 export type BotConnectorSources = {

@@ -1,10 +1,10 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import type { Bot } from '#shared/bot-types'
 import { botGroupMentionToken } from '#shared/bots/groups/bot-group-reply-address'
-import { botGroupSingleRecipient } from '../../../../../shared/bots/groups/bot-group-mentions'
+import { botGroupSingleRecipient } from '#shared/bots/groups/bot-group-mentions'
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   readNativeChatDraftCache,

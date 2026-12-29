@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { visibleWithOverflow } from '../../../../../shared/list-overflow'
+import { visibleWithOverflow } from '#shared/list-overflow'
 
 const VISIBLE_COMPUTER_LIMIT = 6
 

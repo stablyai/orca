@@ -1,6 +1,6 @@
-import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { foldSearchText } from '#shared/locale-lowercase-index'
-import { isSshConfigSourcedTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-target-source'
+import { isSshConfigSourcedTarget } from '#shared/remote-runtime/ssh/ssh-target-source'
 
 export type SshTargetGroupId = 'ssh-config' | 'manual'
 

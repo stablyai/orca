@@ -1,4 +1,4 @@
-import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 
 /** The connection that carries a forward: an SSH session, or a paired server's own connection. */
 export type PortForwardOwner =

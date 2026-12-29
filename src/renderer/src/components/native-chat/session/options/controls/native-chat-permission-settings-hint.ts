@@ -1,4 +1,4 @@
-import { isAgentChatPermissionMode } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isAgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 
 /** What an Own pill's hint can truthfully add when it names no mode: that the agent reported a mode
  *  by a name Orca has no label for, or just whose settings apply. Null once a mode is named. A missing report never

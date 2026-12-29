@@ -1,6 +1,6 @@
 import { Info } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { NativeChatNoticeLook } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
+import type { NativeChatNoticeLook } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 
 export function NativeChatPermissionNextMessageRow({

@@ -6,7 +6,7 @@ import {
   quickOpenTextMatcher,
   rankQuickOpenFiles,
   QUICK_OPEN_RESULT_LIMIT
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 type ListedPaths = {
   exact: ReadonlySet<string>

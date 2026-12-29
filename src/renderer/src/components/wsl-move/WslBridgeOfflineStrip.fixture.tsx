@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
 import { WslBridgeOfflineWorkspaceStrip } from './WslBridgeOfflineWorkspaceStrip'

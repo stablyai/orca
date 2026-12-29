@@ -6,7 +6,7 @@ import { X } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useTranslate } from '@/i18n/use-translate'
-import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 
 type ManageSessionsRowProps = {
   session: PtyManagementSession

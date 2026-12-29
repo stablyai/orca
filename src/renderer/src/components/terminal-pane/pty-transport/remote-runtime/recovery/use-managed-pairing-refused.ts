@@ -1,4 +1,4 @@
-import { getOrcadSshDeployment } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { getOrcadSshDeployment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 
 /** Only a managed SSH server can pair this desktop again. */

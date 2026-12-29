@@ -3,7 +3,7 @@ import type {
   BrowserDataImportCategoryResults,
   BrowserImportCategory,
   BrowserImportCategoryStatus
-} from '../../../../../shared/browser/import/browser-data-import-types'
+} from '#shared/browser/import/browser-data-import-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { BROWSER_IMPORT_CATEGORY_ORDER } from '@/lib/browser/cookies/browser-data-import-model'
 

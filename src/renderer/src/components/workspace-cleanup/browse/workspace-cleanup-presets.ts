@@ -5,12 +5,12 @@ import {
   WORKSPACE_CLEANUP_IDLE_MS,
   type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { getWorkspaceCleanupGitState } from '../candidate-evidence/workspace-cleanup-git-state'
 
 export const WORKSPACE_CLEANUP_PRESETS = ['all', 'merged', 'idle', 'clean', 'changed'] as const

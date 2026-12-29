@@ -4,17 +4,9 @@ import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { botErrorMessage, botFailureMessage } from '../core/bot-presentation'
 import { changed, subscribe } from '@/lib/bots/settings/bot-tools-revision'
-import type {
-  BotOwnTool,
-  BotToolInput,
-  BotToolDetails,
-  BotToolContext
-} from '../../../../../shared/bot-tools'
+import type { BotOwnTool, BotToolInput, BotToolDetails, BotToolContext } from '#shared/bot-tools'
 import { translate } from '@/i18n/i18n'
-import {
-  botToolAddressRefusalText,
-  type BotToolSignInProgress
-} from '../../../../../shared/bot-tool-sign-in'
+import { botToolAddressRefusalText, type BotToolSignInProgress } from '#shared/bot-tool-sign-in'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   createKeyedOwnedLoopbacks,
@@ -23,8 +15,8 @@ import {
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { isMcpServerTypedFailureCode } from '../../../../../shared/mcp-servers/mcp-servers'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isMcpServerTypedFailureCode } from '#shared/mcp-servers/mcp-servers'
 import {
   begin,
   botToolSignInFailure,

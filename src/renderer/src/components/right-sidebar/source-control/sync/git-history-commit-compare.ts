@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { readGitCommandFailureMessage } from '../commit/git-command-failure-message'
-import type { GitCommitCompareResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
+import type { GitCommitCompareResult } from '#shared/git/diff/git-diff-compare-types'
+import type { GitHistoryItem } from '#shared/git/history/git-history-types'
 
 type PendingCommitCompare = { read: Promise<GitCommitCompareResult>; startedAt: number }
 

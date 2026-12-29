@@ -7,8 +7,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   needsWorkspaceCleanupRemovalApproval,
   type WorkspaceCleanupCandidate
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { WorkspaceCleanupDialogHeader } from '../dialog/workspace-cleanup-dialog-header'
 import { WorkspaceCleanupRunRowLabel } from './run/workspace-cleanup-run-row-label'
 import { formatWorkspaceCleanupRelativeTime } from '../candidate-list/workspace-cleanup-relative-time'

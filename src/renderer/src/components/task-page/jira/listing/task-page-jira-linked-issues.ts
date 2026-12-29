@@ -1,13 +1,13 @@
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import type { LinkedJiraIssueRef } from '@/lib/work-items/jira/jira-issue-workspace-attachment'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { readLinkedTaskIssuesWithLimit } from '../../linked-issues/read-linked-task-issues'
 import { createTaskPageJiraLoadFailureState } from './task-page-jira-load-state'
 import { translate } from '@/i18n/i18n'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 export async function readLinkedJiraIssues(
   refs: readonly LinkedJiraIssueRef[],

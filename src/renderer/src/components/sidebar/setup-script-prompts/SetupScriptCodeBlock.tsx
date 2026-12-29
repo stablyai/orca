@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { countScriptLines } from '@/components/script-editor/rows/script-textarea-rows'
-import { shownRowCount } from '../../../../../shared/list-overflow'
+import { shownRowCount } from '#shared/list-overflow'
 
 export const SETUP_SCRIPT_COLLAPSED_LINES = 5
 const LINE_HEIGHT_PX = 20

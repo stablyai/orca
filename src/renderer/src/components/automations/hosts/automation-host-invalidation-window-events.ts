@@ -5,7 +5,7 @@ import {
   automationsChangedWindowDetail,
   type AutomationsChangedWindowDetail
 } from '@/components/automations/events/automations-changed-window-event'
-import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import type { StableAutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
 import type { AutomationAuthorityChangeEvent } from './automation-host-invalidation'
 
 export function toAutomationAuthorityChangeEvent(

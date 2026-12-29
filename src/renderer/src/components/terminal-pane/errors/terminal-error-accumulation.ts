@@ -1,6 +1,6 @@
-import { flattenRetainedSlice } from '../../../../../shared/text/flatten-retained-slice'
-import { isTerminalResourceLimitError } from '../../../../../shared/terminal/pty/lifecycle/terminal-spawn-resource-error'
-import { withoutTerminalHostCapCounts } from '../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+import { flattenRetainedSlice } from '#shared/text/flatten-retained-slice'
+import { isTerminalResourceLimitError } from '#shared/terminal/pty/lifecycle/terminal-spawn-resource-error'
+import { withoutTerminalHostCapCounts } from '#shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import {
   isSshReconnectOwnedTerminalError,
   type TerminalPaneErrorCode,

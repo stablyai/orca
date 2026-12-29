@@ -1,6 +1,6 @@
 import { startsTitlePromptCacheCountdown } from '@/components/terminal-pane/agent-status/agent-idle-edge'
-import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
-import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
+import type { AgentIdleEdgeMeta } from '#shared/terminal/output/terminal-output-side-effects'
+import type { NotificationWorkspaceOwner } from '#shared/notifications/notification-source'
 import { useAppStore } from '@/store/index'
 import {
   AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS,

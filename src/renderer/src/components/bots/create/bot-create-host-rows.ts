@@ -1,8 +1,8 @@
 // How New bot's Computer list shows each host: its group, its right-side text, and its fix.
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { hostPlatformDisplayName } from '../../../../../shared/execution-host/host-platform-label'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { hostPlatformDisplayName } from '#shared/execution-host/host-platform-label'
 import { botCreateHostBlockedHint, type BotCreateHost } from './bot-create-hosts'
 
 /** `reconnecting` is `reconnect` in progress. */

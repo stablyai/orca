@@ -5,7 +5,7 @@ import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { readMcpServerList } from '@/runtime/mcp-servers/mcp-servers-client'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }

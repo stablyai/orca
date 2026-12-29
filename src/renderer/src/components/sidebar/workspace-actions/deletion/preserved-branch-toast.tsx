@@ -2,11 +2,8 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import type {
-  PreservedWorktreeBranch,
-  RemoveWorktreeResult
-} from '../../../../../../shared/worktree/create-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { PreservedWorktreeBranch, RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { Worktree } from '#shared/worktree/types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'

@@ -1,4 +1,4 @@
-import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
+import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
 import type { BrowserAddressBarSuggestion } from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
 
 export type BrowserHistoryClearRange = 'hour' | 'today' | 'all'

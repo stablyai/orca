@@ -1,14 +1,14 @@
 import type {
   AgentSessionMcpServer,
   AgentSessionMcpSignIn
-} from '../../../../../shared/agent-session/options/protocol/agent-session-mcp'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
 import {
   agentSessionMcpServerDisplayName,
   agentSessionMcpShownStatus
-} from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
+} from '#shared/agent-session/view/agent-session-mcp-server-presentation'
 import { urlHost } from '@/components/settings/mcp-servers/mcp-server-words'
 import type { Translate } from '@/i18n/use-translate'
-import type { AgentSessionMcpPanelState } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
+import type { AgentSessionMcpPanelState } from '#shared/agent-session/view/use-agent-session-mcp-panel'
 
 export const isTrayAtRest = (state: AgentSessionMcpPanelState): boolean =>
   state.result?.status === 'not-running' ||

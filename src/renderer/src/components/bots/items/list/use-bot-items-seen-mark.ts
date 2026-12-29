@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { noteBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { botItemEventId, parseBotItemEventId } from '../../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
 import { openedMarks, openedMarkByRead, sharedBotItemsOpenedMark } from './bot-items-kept-cache'
 import type { BotItemsRead } from './use-bot-items'
 

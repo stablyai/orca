@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 
 export type RemoteBrowserFrameLayoutMetadata = Pick<
   BrowserScreencastFrameMetadata,

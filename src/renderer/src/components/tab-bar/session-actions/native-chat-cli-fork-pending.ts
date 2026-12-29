@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import type { ExecutionHostScope } from '../../../../../shared/execution-host/execution-host'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { ExecutionHostScope } from '#shared/execution-host/execution-host'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type NativeChatCliForkPendingIdentity = {
   executionHostScope: ExecutionHostScope

@@ -3,11 +3,11 @@ import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   slackAppMessagesUrl,
   type ConnectorBotSlackState
-} from '../../../../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 
 /** Opens the installed app's direct messages in Slack, so the first message is one click away.
  *  Nothing while the app isn't installed. */

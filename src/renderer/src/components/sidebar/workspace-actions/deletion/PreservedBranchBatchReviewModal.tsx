@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { PreservedBranchBatchReviewDialog } from './PreservedBranchBatchReviewDialog'
 import {

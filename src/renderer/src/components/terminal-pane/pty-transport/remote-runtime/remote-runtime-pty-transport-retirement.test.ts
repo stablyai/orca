@@ -2,9 +2,9 @@ import {
   decodeTerminalStreamFrame,
   decodeTerminalStreamJson,
   TerminalStreamOpcode
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   createRemoteRuntimeTransportMocks,
   readyHostSessionInventoryResponse

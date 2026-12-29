@@ -1,9 +1,9 @@
 import { useAppStore } from '@/store/index'
 import { resolveLocalPaneShellTarget } from '@/lib/agent-session/accounts/local-pane-shell-target'
 import { resolveWorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { resolveTerminalStartupCwd } from '../../../../../shared/shell/launch/terminal-startup-cwd'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import { resolvePaneProjectRuntime } from '../pty-connection/host-ownership/pane-project-runtime'
 import { resolveTerminalPaneOwnerContext } from './terminal-pane-owner-context'
 

@@ -11,7 +11,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { openBotFollowUpsChangeDialog } from './bot-follow-ups-change-dialog-state'
-import { resolveWorkspaceAgent } from '../../../../../shared/bots/work/workspace-agent-resolution'
+import { resolveWorkspaceAgent } from '#shared/bots/work/workspace-agent-resolution'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const knownEmpty = () => isBotHostListingHydrated() && readKnownNoBot()

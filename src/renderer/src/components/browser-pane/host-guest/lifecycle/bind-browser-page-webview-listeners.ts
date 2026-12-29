@@ -3,10 +3,10 @@ import {
   browserGuestPreservesRequestedDocument,
   subscribeBrowserGuestMetadata
 } from '@/lib/browser/guest/browser-guest-metadata-cache'
-import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
+import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
 import { publishNativeChatVisualGuestTheme } from '@/components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
-import { normalizeBrowserGuestSrc } from '../../../../../../shared/browser/extensions/browser-extension-url'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import { normalizeBrowserGuestSrc } from '#shared/browser/extensions/browser-extension-url'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import { parkBrowserPageViewport } from '@/lib/browser/guest/browser-page-viewport'
 import { subscribeBrowserSystemResume } from '../recovery/browser-system-resume'
 import {

@@ -15,11 +15,7 @@ import {
   LINEAR_EDIT_MENU_ITEM_WITH_ICON_CLASS,
   LINEAR_ESTIMATE_PRESETS
 } from '@/components/task-page/linear/item-drawer/linear-item-drawer-edit-controls'
-import type {
-  LinearLabel,
-  LinearMember,
-  LinearWorkflowState
-} from '../../../../../../shared/linear/workspace-types'
+import type { LinearLabel, LinearMember, LinearWorkflowState } from '#shared/linear/workspace-types'
 
 export function LinearStateMenu({
   states,

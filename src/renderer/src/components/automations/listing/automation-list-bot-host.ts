@@ -1,4 +1,4 @@
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { automationPausedBot } from '#shared/automations/automation-paused-bot'
 import type { Bot } from '#shared/bot-types'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'

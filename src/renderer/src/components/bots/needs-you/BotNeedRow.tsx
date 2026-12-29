@@ -6,7 +6,7 @@ import { ChevronRight, CircleAlert, CircleHelp, Shield, UserPlus } from 'lucide-
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import { openBotAutomation } from '../automations/bot-automation-open'
 import { BotItemNumberColumn } from '../items/list/BotItemNumberColumn'
@@ -16,7 +16,7 @@ import {
   BOT_ITEM_ROW_HOVER_ACTIONS
 } from '../items/list/bot-item-row-hover-actions'
 import { useNeedsYouRowCommit } from './use-needs-you-focus'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { BotItemRowFace } from '../items/list/BotItemRowFace'
 
 /** The bot an ask is from, in a group's merged Needs you; the rows under it show its face. */

@@ -6,17 +6,13 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
-import {
-  maySetUpBotTools,
-  type BotOwnTool,
-  type BotToolDetails
-} from '../../../../../shared/bot-tools'
+import { maySetUpBotTools, type BotOwnTool, type BotToolDetails } from '#shared/bot-tools'
 import {
   botToolDraftInput,
   draftFromServer,
   type SecretDraft
-} from '../../../../../shared/bots/tools/bot-tool-draft'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/bots/tools/bot-tool-draft'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { BotConnectorFix } from '../connectors/bot-connector-row-parts'
 import { botToolErrorMessage, readBotToolDetails, saveBotTool } from './bot-tools-client'
 import { BotToolSecretRows } from './BotToolSecretRows'

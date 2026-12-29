@@ -5,7 +5,7 @@ import type {
   WslMoveBlocker,
   WslMoveBlockerKind,
   WslMoveBlockingChat
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 
 export function wslMoveBlockerTitle(
   { kind, ids: { length: n }, chats }: WslMoveBlocker,

@@ -14,12 +14,12 @@ import {
   type GitHubRuntimeHost
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
-import { buildFixBrokenChecksPrompt } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { buildFixBrokenChecksPrompt } from '#shared/source-control/checks/pr-checks-fix-prompt'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import {
   codeHostErrorText,

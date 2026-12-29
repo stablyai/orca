@@ -11,7 +11,7 @@ import {
   translateHostAccessLinkError,
   translateRemotePairingEndpointKind
 } from '@/lib/remote-pairing/remote-pairing-copy'
-import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import type { ParseHostAccessLinkResult } from '#shared/remote-runtime/pairing/remote-pairing-address'
 import {
   applySshHostInput,
   shouldRevealPastedJumpHost

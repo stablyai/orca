@@ -5,7 +5,7 @@ import { unified } from 'unified'
 import {
   isMarkdownCarouselLanguage,
   parseMarkdownImageCarousel
-} from '../../../../../../shared/markdown/markdown-carousel'
+} from '#shared/markdown/markdown-carousel'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
 import { getLocalImageSrcCacheKey, loadLocalImageSrc } from '../../document-images/useLocalImageSrc'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'

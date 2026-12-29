@@ -4,15 +4,15 @@ import type {
   ChatAgentMemory,
   MemorySnapshot,
   WorktreeMemory
-} from '../../../../../../shared/diagnostics/process-stats-types'
+} from '#shared/diagnostics/process-stats-types'
 import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type {
   MergeContext,
   UnifiedProjectGroup,
   UnifiedSessionRow
 } from './resource-usage-merge-types'
-import type { PtyListedSession as DaemonSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyListedSession as DaemonSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import { buildResourceSessionBindingIndex } from './resource-session-bindings'
 import {
   resolveResourceFolderWorkspace,

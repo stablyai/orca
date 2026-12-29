@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { getProviderAccountScope, type ProviderHostScope } from './provider-account-scope'
 
 function createEnvironmentNameSelector(environmentId: string | null) {

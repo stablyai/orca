@@ -3,8 +3,8 @@
  * automatic start would really follow the Add. Stage 2 must be on, the user opted in, and the
  * distro must never have answered the move prompt (Not now or Don't ask again).
  */
-import type { WslMoveOrchestratorRecord } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveOrchestratorAnswerOf } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 
 /** Mirrors main: the Add takes back a Remove's or a release's decline, never an answer. */
 function freeAfterAdd(record: WslMoveOrchestratorRecord | undefined): boolean {

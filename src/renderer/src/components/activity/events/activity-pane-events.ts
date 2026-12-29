@@ -1,12 +1,12 @@
 import { isHistoricalActivityState } from './activity-event-state'
-import type { AgentStateHistoryEntry } from '../../../../../shared/agent-status/lifecycle/agent-state-history'
+import type { AgentStateHistoryEntry } from '#shared/agent-status/lifecycle/agent-state-history'
 import type {
   AgentStatusEntry,
   AgentStatusState as ActivityEventState
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { ActivityEvent, ActivityLiveAgentState } from '../threads/activity-thread-types'
 
 import { EVENTS_PER_PANE_CAP } from './activity-event-cap'

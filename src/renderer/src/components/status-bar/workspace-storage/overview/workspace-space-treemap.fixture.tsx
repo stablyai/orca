@@ -1,9 +1,9 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   WorkspaceSpaceItem,
   WorkspaceSpaceWorktree
-} from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { WorkspaceSpaceTreemap } from './workspace-space-treemap'
 import { WorkspaceSpaceBreakdownList } from './workspace-space-breakdown-list'
 import { getWorkspaceSpaceWorktreeIdentity } from '../manager/workspace-space-delete-selection'

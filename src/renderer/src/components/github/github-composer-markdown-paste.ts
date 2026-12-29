@@ -14,8 +14,8 @@ import { ORDERED_LIST_MARKER_PATTERN } from '@/components/editor/rich-markdown/l
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
-import { isClipboardTextTooLargeError } from '../../../../shared/clipboard/clipboard-text'
-import { splitTableCells } from '../../../../shared/markdown/markdown-plain-text'
+import { isClipboardTextTooLargeError } from '#shared/clipboard/clipboard-text'
+import { splitTableCells } from '#shared/markdown/markdown-plain-text'
 
 // A list, heading, quote, fence, table or <details> at the start of a line, or a link anywhere.
 const MARKDOWN =

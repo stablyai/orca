@@ -14,8 +14,8 @@ import {
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
-import { browserExtensionHostWarning } from '../../../../../shared/browser/extensions/browser-extension-permission-warnings'
-import type { BrowserExtensionInstallPromptRequest } from '../../../../../shared/browser/extensions/browser-extension-webstore'
+import { browserExtensionHostWarning } from '#shared/browser/extensions/browser-extension-permission-warnings'
+import type { BrowserExtensionInstallPromptRequest } from '#shared/browser/extensions/browser-extension-webstore'
 import {
   browserExtensionUnsupportedFeatureLabels,
   describeBrowserExtensionAccess

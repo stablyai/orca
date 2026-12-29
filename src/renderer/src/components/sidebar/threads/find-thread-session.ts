@@ -3,10 +3,10 @@ import {
   isAiVaultSessionResumableContent,
   type AiVaultAgent,
   type AiVaultSession
-} from '../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { DEFAULT_AI_VAULT_SCAN_LIMIT } from '../../../../../shared/ai-vault/scanning/ai-vault-session-depth'
-import { AI_VAULT_TITLE_FIT } from '../../../../../shared/ai-vault/search/ai-vault-search-title-match'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { DEFAULT_AI_VAULT_SCAN_LIMIT } from '#shared/ai-vault/scanning/ai-vault-session-depth'
+import { AI_VAULT_TITLE_FIT } from '#shared/ai-vault/search/ai-vault-search-title-match'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   aiVaultSearchHitToSession,
   canResumeAiVaultSearchHit

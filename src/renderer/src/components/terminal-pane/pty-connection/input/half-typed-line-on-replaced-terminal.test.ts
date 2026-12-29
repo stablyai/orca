@@ -3,8 +3,8 @@ import {
   TerminalStreamOpcode,
   decodeTerminalStreamFrame,
   decodeTerminalStreamText
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { createRemoteRuntimeTransportMocks } from '../../pty-transport/remote/remote-runtime-pty-transport-test-harness'
 import { SSH_SESSION_EXPIRED_ERROR } from '../../pty-transport/host-ownership/ssh-session-gone-verdict'
 import type { MultiplexSubscriptionCallbacks } from '../../pty-transport/remote/remote-runtime-pty-transport-stream-fixtures'

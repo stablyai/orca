@@ -1,4 +1,4 @@
-import type { ContextualTourId } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+import type { ContextualTourId } from '#shared/feature-education/contextual-tours/contextual-tours'
 import { useAppStore } from '@/store'
 import { isTourHeldByStartPage } from './start-page-tour-gate'
 

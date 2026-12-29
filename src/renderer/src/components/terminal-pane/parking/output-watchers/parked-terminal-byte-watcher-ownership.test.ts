@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { createGlobalSettingsFixture } from '../../../../../../shared/settings/global-settings-test-fixture'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import { startParkedTerminalByteWatcher } from './parked-terminal-byte-watcher'
 import {
   enqueueTerminalSideEffectBatch,

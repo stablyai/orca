@@ -1,10 +1,10 @@
 /** Qualify row IDs by incarnation-free host stableKey so colliding authorities stay distinct and re-pairs preserve React identity/selection. Freshness uses incarnation-bearing ownerKey separately. */
 
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
-import { findAutomationRepo } from '../../../../../shared/automations/ownership/automation-repo-target'
-import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
-import type { StableAutomationCatalogRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationUsageSummary } from '#shared/automations/history/automation-usage-summary'
+import { findAutomationRepo } from '#shared/automations/ownership/automation-repo-target'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import type { StableAutomationCatalogRef } from '#shared/automations/ownership/automation-owner-ref'
 import {
   getRepoExecutionHostId,
   getConnectionExecutionHostId,
@@ -12,21 +12,21 @@ import {
   toSshExecutionHostId,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   resolveQualifiedFolderWorkspaceResult,
   type QualifiedFolderHostState
-} from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
 import {
   createRepoRowExecutionHostLookup,
   resolveWorktreeExecutionHost
-} from '../../../../../shared/execution-host/worktree-execution-host-resolution'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/worktree-execution-host-resolution'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
-import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 
 export type AutomationListRow = {
   /** Authority-qualified and incarnation-free; see the module note. */

@@ -1,8 +1,8 @@
 // Share query ranking between create-menu actions and agent launch options.
 
-import { foldDottedI } from '../../../../../shared/palette-match/normalized-text'
-import { lowerQuickOpenText } from '../../../../../shared/quick-open/quick-open-path-search'
-import { foldWhitespace } from '../../../../../shared/text/whitespace-folding'
+import { foldDottedI } from '#shared/palette-match/normalized-text'
+import { lowerQuickOpenText } from '#shared/quick-open/quick-open-path-search'
+import { foldWhitespace } from '#shared/text/whitespace-folding'
 
 export type QueryTokenMatch = {
   allTokensMatched: boolean

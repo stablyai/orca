@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type {
   BrowserScreencastDriverResult,
   BrowserScreencastPointer
-} from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import type { RemoteBrowserScreencastEvents } from './remote-browser-screencast-subscription'
 import { createStreamedBrowserAgentCursor } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 

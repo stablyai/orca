@@ -1,6 +1,6 @@
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
-import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 
 export function isActivityFilterFocusShortcut(
   event: Pick<

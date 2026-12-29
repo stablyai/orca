@@ -2,12 +2,12 @@ import { shouldContainCoverThumbnail } from '#shared/file-preview/image-thumbnai
 import {
   readRasterImageDimensions,
   type RasterImageDimensions
-} from '../../../../../../shared/file-preview/raster-image-dimensions'
+} from '#shared/file-preview/raster-image-dimensions'
 import {
   isKnownRasterImageMimeType,
   isRasterImagePreviewDimensions,
   RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
-} from '../../../../../../shared/file-preview/raster-image-preview-limits'
+} from '#shared/file-preview/raster-image-preview-limits'
 
 export { shouldContainCoverThumbnail }
 

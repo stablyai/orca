@@ -8,8 +8,8 @@ import {
   useRepoLabelsBySlug,
   useRepoAssigneesBySlug
 } from '@/lib/work-items/github/useGitHubSlugMetadata'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
-import { resolveGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { resolveGitHubLabelColor } from '#shared/github/work-items/label-colors'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import {
   getTaskPageGitHubDuplicateCandidates,
@@ -20,7 +20,7 @@ import {
 import {
   parseGitHubItemRepository as parseOwnerRepoFromItemUrl,
   resolveGitHubItemUrlRepository
-} from '../../../../../shared/github/work-items/work-item-target'
+} from '#shared/github/work-items/work-item-target'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'

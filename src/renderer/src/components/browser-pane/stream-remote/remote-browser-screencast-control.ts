@@ -2,14 +2,14 @@ import {
   encodeBrowserScreencastAck,
   encodeBrowserScreencastUpdateViewport,
   readBrowserScreencastFrameSeq
-} from '../../../../../shared/browser/screencast/browser-screencast-protocol'
+} from '#shared/browser/screencast/browser-screencast-protocol'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RemoteBrowserDialogPage } from './remote-browser-javascript-dialog'
 import { remoteBrowserStreamUnsupportedError } from './remote-browser-stream-errors'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const ACK_COALESCE_FRAMES = 2
 const ACK_COALESCE_MS = 32

@@ -1,7 +1,7 @@
 import {
   decodeBrowserScreencastFrame,
   type BrowserScreencastFrameMetadata
-} from '../../../../../shared/browser/screencast/browser-screencast-protocol'
+} from '#shared/browser/screencast/browser-screencast-protocol'
 import { decodeRemoteBrowserFrameUrl } from './remote-browser-page-input-model'
 import type { RemoteBrowserStreamToken } from './remote-browser-stream-tokens'
 

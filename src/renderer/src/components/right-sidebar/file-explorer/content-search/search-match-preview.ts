@@ -1,4 +1,4 @@
-import type { SearchMatch } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchMatch } from '#shared/file-search/code-search-types'
 
 /** Lines whose text up to the match end fits a 220px sidebar keep their start. */
 const FULL_PREFIX_MAX_CHARS = 26
