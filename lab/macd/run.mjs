@@ -258,8 +258,8 @@ function assets() {
   pack('not-jit', helper(NEW))
   return dir
 }
-async function bundleProof(fixed = false) {
-  const proof = join(LAB, fixed ? 'proof-fixed.cjs' : 'proof.cjs')
+async function bundleProof(fixed = false, slow = false) {
+  const proof = join(LAB, fixed ? 'proof-fixed.cjs' : slow ? 'proof-slow.cjs' : 'proof.cjs')
   await build({
     entryPoints: [
       join(root, 'config/scripts/runtime-verification/macos-launchd-daemon/launchd-daemon-proof.ts')
@@ -268,8 +268,21 @@ async function bundleProof(fixed = false) {
     platform: 'node',
     format: 'cjs',
     external: ['electron'],
-    plugins: fixed
-      ? [{ name: 'fixed', setup: (b) => b.onLoad({ filter: /macos-daemon-launchd\.ts$/ }, (a) => ({ contents: readFileSync(a.path.replace('.ts', '.fixed.ts'), 'utf8'), resolveDir: join(a.path, '..'), loader: 'ts' })) }]
+    plugins: slow
+      ? [
+          {
+            name: 'slow',
+            setup: (b) =>
+              b.onLoad({ filter: /macos-daemon-launchd\.ts$/ }, (a) => ({
+                contents: readFileSync(fixed ? a.path.replace('.ts', '.fixed.ts') : a.path, 'utf8').replace(
+                  "'/bin/launchctl'",
+                  JSON.stringify(join(LAB, 'launchctl'))
+                ),
+                resolveDir: join(a.path, '..'),
+                loader: 'ts'
+              }))
+          }
+        ]
       : [],
     outfile: proof,
     logLevel: 'error'
@@ -376,17 +389,20 @@ if (what === 'identity') {
       }
     }
   } else if (what === 'slowctl') {
-    say(all('/usr/bin/clang', ['-O2', '-o', join(LAB, 'hold'), 'lab/macd/hold.c']) || 'hold built')
+    say(all('/bin/cp', ['lab/macd/slow-launchctl.sh', join(LAB, 'launchctl')]) || 'stand-in ready')
     const rows = []
     for (const fixed of [false, true]) {
       process.env.FIXED = fixed ? '1' : '0'
-      const o = phase(fixed ? await bundleProof(true) : proof, 'slowctl')
+      const o = phase(await bundleProof(fixed, true), 'slowctl')
       for (const l of o.match(/^SLOW .*$/gm) ?? []) {
         say(l)
         rows.push(JSON.parse(l.slice(5)))
       }
     }
     const after = rows.filter((r) => r.fixed)
+    const told = (r) => (/never/.test(r.what) ? 'never sent' : /no answer/.test(r.what) ? 'reached launchd 0' : 'late bootstrap')
+    const idle = rows.filter((r) => !r.held.some((l) => l.startsWith(told(r))))
+    verdict(rows.length === 40 && !idle.length, 'every row met the hang it is named after', idle.map((r) => `${r.what}, ${r.runtime} ${r.round}`).join('; '))
     const bad = (f) => after.filter(f).map((r) => `${r.what}, ${r.runtime} ${r.round}`).join('; ')
     verdict(after.length === 30 && !bad((r) => r.failedMs || !r.terminal), 'fixed: every start gives a working terminal service', bad((r) => r.failedMs || !r.terminal))
     verdict(after.length === 30 && !bad((r) => r.readyMs > 55_000), 'fixed: within 55 s, before the 60 s limit', `slowest ${Math.max(...after.map((r) => r.readyMs ?? 0))} ms`)

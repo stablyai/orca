@@ -1,6 +1,5 @@
-// What a start does when `launchctl bootstrap` hangs. lab/macd/hold.c stops the real launchctl from outside.
-import { spawn } from 'node:child_process'
-import { readFileSync, rmSync } from 'node:fs'
+// What a start does when `launchctl bootstrap` hangs. lab/macd/slow-launchctl.sh stands in for launchctl.
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getLastMacDaemonForkReason } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-fork-reason'
@@ -8,11 +7,11 @@ import { fallbacks, freshProfile, launch, prepareCopy, profile, selectRuntime, s
 import { isAlive, launchdService, run, runtimeOf } from './macos-process-inspection'
 
 const HOLDS = {
-  'never reaches launchd': ['14000', '0', '0', '0'],
-  'never reaches launchd, first try only': ['14000', '0', '1', '0'],
-  'reaches launchd, no answer': ['14000', '8', '0', '0'],
-  'launchd starts it 1 s after the limit': ['14000', '0', '1', '11000'],
-  'launchd starts it 4 s after the limit': ['14000', '0', '1', '14000']
+  'never reaches launchd': 'never 0 0',
+  'never reaches launchd, first try only': 'never 1 0',
+  'reaches launchd, no answer': 'reached 0 0',
+  'launchd starts it 1 s after the limit': 'late 1 11',
+  'launchd starts it 4 s after the limit': 'late 1 14'
 } as const
 
 function daemons(): string[] {
@@ -35,8 +34,9 @@ export async function proveSlowLaunchctl(): Promise<void> {
         }
         fallbacks.length = 0
         const log = join(profile.userData, 'hold.txt')
-        const holder = spawn(join(process.env.LAB ?? '', 'hold'), [args[0], args[1], log, args[2], args[3]], { stdio: 'ignore' })
-        await delay(500)
+        const conf = join(process.env.LAB ?? '', 'launchctl.conf')
+        writeFileSync(conf, `${args} ${log}
+`)
         const row: Record<string, unknown> = { fixed: process.env.FIXED === '1', what, runtime, round }
         const startedAt = performance.now()
         let session: Awaited<ReturnType<typeof launch>>['session'] | undefined
@@ -61,9 +61,9 @@ export async function proveSlowLaunchctl(): Promise<void> {
         row.sameStillServes = session
           ? isAlive(session.pid) && (await session.shell('t', 'echo $((6*7))')) === '42'
           : null
-        holder.kill('SIGKILL')
+        rmSync(conf, { force: true })
         try {
-          row.held = readFileSync(log, 'utf8').trim().split('\n').map((l) => l.replace(/^\d+ /, ''))
+          row.held = readFileSync(log, 'utf8').trim().split('\n')
         } catch {
           row.held = []
         }

@@ -161,7 +161,9 @@ export async function plantBrokenJitCopy(kind: 'exits' | 'hangs'): Promise<void>
 }
 
 export function selectRuntime(runtime: Runtime): void {
-  setStagedBunAotHelperResolver(() => (runtime === 'bun-jit' ? '/selected' : null))
+  setStagedBunAotHelperResolver((helper) =>
+    runtime === 'bun-jit' && helper !== 'macos-daemon' ? '/selected' : null
+  )
 }
 
 export async function launch(): Promise<{ session: Session; readyMs: number }> {

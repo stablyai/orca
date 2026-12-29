@@ -97,3 +97,8 @@ SLOWCTL   Added before any run, for the proposed fix (ask launchd after a launch
           one daemon runs and it is the same one; a Bun that never ran is not counted as failed.
           Harness fault, run 52407936417: STARTFAIL stopped before any test, because the withdrawn v1.4.325 can no longer be downloaded. It now
           runs on v1.4.326 alone, whose terminal service code is identical, with six natural rounds instead of three. Bars unchanged.
+          Harness faults, SLOWCTL run 52408369518: launchctl ends within 5-70 ms, so stopping it from outside mostly came too late and the cases "reached
+          launchd" and "1 s / 4 s after the limit" were hardly tested; and the pretend switch also gave Bun to the forked fallback, which the
+          published policy keeps off, so the one FAIL per Mac counted a Bun path that does not exist. Now a stand-in for launchctl hangs in the
+          named way, a new check fails any row whose hang did not happen, and the switch answers only for the launchd daemon. Bars unchanged; all
+          of SLOWCTL is rerun and both runs are reported.
