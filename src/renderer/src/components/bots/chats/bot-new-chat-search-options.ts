@@ -16,16 +16,27 @@ function searchAliases(label: string): string[] {
   return [normalized, normalized.replace(/[\s_-]+/g, '')]
 }
 
-/** A bot home's side chats as + menu search results, so typing an agent's name finds the side chat
- *  on it as typing it finds the agent in any other workspace. */
+/** A bot home's chats as + menu search results. Side chats always show; the Home Chat only when
+ *  `includeHomeChat` is on, since it starts a fresh Home rather than a side chat. */
 export function buildBotNewChatSearchOptions(
   bot: Bot,
   agents: readonly BotNewChatAgent[],
   commandOverrides: Partial<Record<TuiAgent, string>> = {},
-  t: Translate = translate
+  t: Translate = translate,
+  includeHomeChat = false
 ): TabAgentLaunchOption[] {
+  const homeLabel = t('bots.newHomeChat.action', 'New Home Chat')
+  const home: TabAgentLaunchOption | null = includeHomeChat
+    ? {
+        agent: bot.agent,
+        id: `${BOT_CHAT_OPTION_ID_PREFIX}home`,
+        label: homeLabel,
+        aliases: searchAliases(homeLabel),
+        botChat: { bot, agent: bot.agent, home: true }
+      }
+    : null
   const sideChatAliases = searchAliases(t('bots.sideChats', 'Side chats'))
-  return agents.map(({ agent, unavailable }): TabAgentLaunchOption => {
+  const sideChats = agents.map(({ agent, unavailable }): TabAgentLaunchOption => {
     const label = botAgentLabel(agent)
     // The agent's own names and command, as in other workspaces, plus the section's words.
     const agentAliases = buildTabAgentLaunchOptions([agent], commandOverrides)[0]?.aliases ?? []
@@ -38,4 +49,5 @@ export function buildBotNewChatSearchOptions(
       botChat: { bot, agent }
     }
   })
+  return home ? [home, ...sideChats] : sideChats
 }

@@ -6,7 +6,7 @@ import {
   type AgentPickerInventorySource
 } from '../../agent/agent-picker-inventory-source'
 import { buildBotNewChatSearchOptions } from '../../bots/chats/bot-new-chat-search-options'
-import { botNewChatLaunch } from '../../bots/chats/use-bot-new-chat-launch'
+import { botNewChatLaunch, useNewBotHomeChat } from '../../bots/chats/use-bot-new-chat-launch'
 import type { BotNewChatAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -61,6 +61,11 @@ function BotChatPickerEntry({
 }): React.JSX.Element {
   const t = useTranslate()
   const { startSideChat } = botNewChatLaunch(bot, props.worktreeId)
+  const newHomeChat = useNewBotHomeChat(bot, props.worktreeId)
+  const showNewHomeChat = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showNewHomeChatEntry === true
+  )
   // The offered agents are a new array on every parent render; keep them until what
   // they say changes, so only a real inventory or availability change rebuilds the options.
   const agentsKey = agents
@@ -71,14 +76,18 @@ function BotChatPickerEntry({
     setOffered({ key: agentsKey, agents })
   }
   const agentOptions = useMemo(
-    () => buildBotNewChatSearchOptions(bot, offered.agents, overrides, t),
-    [bot, offered.agents, overrides, t]
+    () => buildBotNewChatSearchOptions(bot, offered.agents, overrides, t, showNewHomeChat),
+    [bot, offered.agents, overrides, t, showNewHomeChat]
   )
   const launch = (option: TabAgentLaunchOption): boolean | void | Promise<boolean> => {
     if (!option.botChat) {
       return onLaunchAgentOption?.(option)
     }
-    startSideChat(option.botChat.agent)
+    if (option.botChat.home) {
+      void newHomeChat()
+    } else {
+      startSideChat(option.botChat.agent)
+    }
     return true
   }
   return <TabBarCreateEntry {...props} agentOptions={agentOptions} onLaunchAgentOption={launch} />

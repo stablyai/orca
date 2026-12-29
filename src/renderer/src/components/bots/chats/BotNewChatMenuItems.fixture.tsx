@@ -12,6 +12,7 @@ import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmat
 import { OpenAgentSettingsMenuItem } from '../../agent/launch-menu/OpenAgentSettingsMenuItem'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { botHomeOffers } from '../../../../../shared/bots/settings/bot-agent-choices'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { BotNewChatMenuItems } from './BotNewChatMenuItems'
 
 const bot: Bot = {
@@ -77,12 +78,23 @@ const model: NewTabAgentMenuModel = {
 
 function menuCase(
   width: number,
-  options: { bot?: Bot; offers?: ReturnType<typeof botHomeOffers> } = {}
+  options: {
+    bot?: Bot
+    offers?: ReturnType<typeof botHomeOffers>
+    showNewHomeChat?: boolean
+  } = {}
 ) {
   const targetBot = options.bot ?? bot
   const targetOffers = options.offers ?? botHomeOffers(targetBot, model, null)
   return defineFixture({
     width: width + 40,
+    ...(options.showNewHomeChat
+      ? {
+          store: {
+            settings: { ...getDefaultSettings('/home/fixture'), showNewHomeChatEntry: true }
+          }
+        }
+      : {}),
     render: () => (
       <ConfirmationDialogProvider>
         <div className="h-[460px] bg-background p-3">
@@ -108,3 +120,4 @@ const longNameBot: Bot = {
 export const narrow = menuCase(260)
 export const wide = menuCase(420)
 export const longNameNarrow = menuCase(236, { bot: longNameBot })
+export const newHomeChatEntry = menuCase(420, { showNewHomeChat: true })

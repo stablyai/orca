@@ -265,6 +265,21 @@ describe('a Home Chat for each person', () => {
     expect(rig!.store.getConversation(ALICE_HOME)?.conversationName).not.toBe('Alice’s Home')
   })
 
+  it('leaves the old Home in place when creating its replacement fails', async () => {
+    const { chats, bot, failCreates } = await setup()
+    failCreates()
+    await expect(chats.reset('bot-1', 'owner')).rejects.toThrow('agent_unavailable')
+    expect(bot().chatSessionId).toBe(HOST_TEST_SESSION)
+  })
+
+  it('leaves the old Home in place when saving its replacement fails', async () => {
+    const { chats, bot, failHomeSaves } = await setup()
+    failHomeSaves()
+    await expect(chats.reset('bot-1', ALICE)).rejects.toThrow('bot_store_write_failed')
+    expect(botHome(bot(), ALICE)).toBe(ALICE_HOME)
+    expect(botHome(bot(), BO)).toBe(BO_HOME)
+  })
+
   // The record as stored, not as reads title it.
   const raw = (sessionId: string) => {
     const selected = rig!.store.selectWritableRecord(sessionId)
@@ -299,5 +314,16 @@ describe('whose Home New Home Chat resets', () => {
     expect(of({ caller: 'owner-home', callerBot: bot })).toBe('owner')
     expect(() => of({ caller: 'alice-side', callerBot: bot })).toThrow('own Home Chat')
     expect(of({})).toBe('owner')
+  })
+
+  it('refuses a reset when the calling chat belongs to another bot', () => {
+    expect(() => of({ caller: 'other-bot-home', callerBot: { id: 'bot-2' } })).toThrow(
+      'own Home Chat'
+    )
+  })
+
+  it('scopes a teammate share to their Home, and their view of the owner workspace to the owner', () => {
+    expect(of({ scope: ALICE, caller: 'owner-home', callerBot: bot })).toEqual(ALICE)
+    expect(of({ scope: { ...ALICE, viewsOwnerList: true }, caller: 'alice-side' })).toBe('owner')
   })
 })

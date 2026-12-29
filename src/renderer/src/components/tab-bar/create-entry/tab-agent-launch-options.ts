@@ -31,8 +31,8 @@ export type TabAgentLaunchOption = {
   preset?: AgentPickerSetupIdentity
   pickerEntry?: AgentPickerEntry
   reason?: string
-  /** In a bot's home: a side chat with that bot on `agent`, not a bare agent. */
-  botChat?: { bot: Bot; agent: BotAgent }
+  /** In a bot's home: a side chat with that bot on `agent`, or its fresh Home Chat, not a bare agent. */
+  botChat?: { bot: Bot; agent: BotAgent; home?: boolean }
 }
 
 /** Ids of a bot home's chat results; a pinned one that drops out keeps Enter from moving on. */

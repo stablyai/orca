@@ -47,6 +47,7 @@ import { NativeChatCompactionNotice } from './NativeChatCompactionNotice'
 import { NativeChatHostStatusLine } from './NativeChatHostStatusLine'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
+import { BotHomeSafetyStopRecovery } from '@/components/bots/home-chat/BotHomeSafetyStopRecovery'
 import {
   isNativeChatFailureRowResolved,
   isNativeChatSetupFailureKind,
@@ -373,6 +374,7 @@ export function NativeChatNoticeRow({
         ) : null}
       </div>
       <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} />
+      <BotHomeSafetyStopRecovery failureKind={block.failure?.kind} rowId={messageId} />
       {resolved ? null : <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />}
       {details}
     </div>

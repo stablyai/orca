@@ -48,6 +48,9 @@ export function isAgentSessionSetupFailureKind(kind: string | undefined): boolea
   return kind !== undefined && SETUP_FAILURE_KINDS.has(kind)
 }
 
+/** A provider safety stop: no setup step fixes it, but a later successful turn still resolves its row. */
+export const AGENT_SESSION_SAFETY_STOP_FAILURE_KIND = 'providerSafetyStopped'
+
 function showsModelAnswering(item: AgentJournalRenderItem): boolean {
   const { body } = item
   return (
@@ -56,8 +59,8 @@ function showsModelAnswering(item: AgentJournalRenderItem): boolean {
   )
 }
 
-/** Setup failure rows, and sent messages when asked, after the latest turn that succeeded or is
- *  getting an answer, which resolved every one before it. */
+/** Setup and safety-stop failure rows, and sent messages when asked, after the latest turn that
+ *  succeeded or is getting an answer, which resolved every one before it. */
 export function agentSessionUnresolvedFailureRows(
   items: readonly AgentJournalRenderItem[],
   options: { sentMessages: boolean }
@@ -84,11 +87,17 @@ export function agentSessionUnresolvedFailureRows(
       failedSetup = false
     }
     answered ||= showsModelAnswering(item)
-    const setupFailure =
-      body.kind === 'status' &&
-      isAgentSessionSetupFailureKind(readWholeAgentSessionFailureFact(body.failure)?.kind)
+    const failureKind =
+      body.kind === 'status' ? readWholeAgentSessionFailureFact(body.failure)?.kind : undefined
+    const setupFailure = isAgentSessionSetupFailureKind(failureKind)
+    // Tracked unresolved like a setup row, without making the turn read as a setup failure.
+    const safetyStopFailure = failureKind === AGENT_SESSION_SAFETY_STOP_FAILURE_KIND
     failedSetup ||= setupFailure
-    if (setupFailure || (options.sentMessages && body.kind === 'message' && body.role === 'user')) {
+    if (
+      setupFailure ||
+      safetyStopFailure ||
+      (options.sentMessages && body.kind === 'message' && body.role === 'user')
+    ) {
       rows.push(item.itemId)
     }
   }

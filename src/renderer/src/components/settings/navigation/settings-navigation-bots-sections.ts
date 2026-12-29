@@ -65,6 +65,17 @@ export function buildBotsPageSettingsSections({
           ),
           keywords: botsSearchKeywords()
         },
+        {
+          title: translate(
+            'settings.bots.showNewHomeChatEntry',
+            'Show “New Home Chat” in a bot’s + menu'
+          ),
+          description: translate(
+            'settings.bots.showNewHomeChatEntryDescription',
+            'Adds a way to start a fresh Home Chat that keeps the bot’s soul and memory.'
+          ),
+          keywords: botsSearchKeywords()
+        },
         ...BOT_WORK_SWITCHES.map(({ key }) => ({
           ...botWorkChoiceCopy(key, translate),
           keywords: botsSearchKeywords()
