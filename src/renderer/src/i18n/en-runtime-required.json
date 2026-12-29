@@ -1367,7 +1367,7 @@
           "devLauncherOnly": "Development mode uses a generated launcher for validation only.",
           "differentLauncher": "{{path}} points to a different launcher.",
           "launcherMissing": "The bundled CLI launcher is missing from this Orca build.",
-          "macTemporaryCopy": "macOS runs Orca from a temporary copy. Move Orca out of its folder in Finder and back, then open it again.",
+          "macTemporaryCopy": "macOS is running Orca from a temporary copy, so this is not available.",
           "noWslDistro": "No WSL distribution is available.",
           "notOrcaLauncherScript": "{{path}} exists but is not an Orca launcher script.",
           "notOrcaSymlink": "{{path}} exists but is not an Orca symlink.",

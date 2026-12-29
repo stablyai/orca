@@ -78,7 +78,7 @@ export class CliInstaller {
     const launcherPath = isTemporaryCopy ? null : await this.resolveLauncherPath()
     if (!launcherPath) {
       const detail = isTemporaryCopy
-        ? 'macOS runs Orca from a temporary copy. Move Orca out of its folder in Finder and back, then open it again.'
+        ? 'macOS is running Orca from a temporary copy, so this is not available.'
         : this.appImage.hasUnverifiedRuntime
           ? 'Orca could not verify the inherited AppImage runtime identity, so CLI registration is unavailable.'
           : this.appImage.isInUse
