@@ -27,8 +27,7 @@ import type {
   TerminalDocumentDisposable,
   TerminalDocumentTerminal,
   TerminalDocumentTheme,
-  TerminalDocumentWebglAddon,
-  TerminalInitialOscLink
+  TerminalDocumentWebglAddon
 } from './document-terminal-shape'
 import type { TerminalMouseGesture } from './surface-input/mouse-click-drag'
 import type { TerminalTouchState } from './surface-input/surface-touch-gestures'
@@ -56,8 +55,6 @@ export type TerminalDocumentState = {
   // The desktop's Scrollback Rows and Word Separator settings, as the host reported them.
   scrollbackRows: number
   wordSeparator: string
-  initialOscLinks: TerminalInitialOscLink[]
-  initialOscLinkRowOffset: number
   lastEmittedModes: TerminalDocumentModes
   everReady: boolean
   // Encoding is proven by 1006/1016, RIS or live tracking enable, never guessed from replay.
@@ -88,6 +85,7 @@ export type TerminalDocumentState = {
   writeQueue: TerminalWriteQueueEntry[]
   writeQueueHead: number
   writesDraining: boolean
+  replayingLinks?: boolean
   afterDrainCallbacks: (() => void)[]
   ready: boolean
   smoothScrollOffsetY: number
@@ -100,7 +98,6 @@ export type TerminalDocumentState = {
   edgeScrollDir: number
   edgeScrollClientX: number
   edgeScrollClientY: number
-  initialOscLinkEvictionReady: boolean
   selectionOverlay: HTMLElement | null
   handleStart: HTMLElement | null
   handleEnd: HTMLElement | null
@@ -186,8 +183,6 @@ function createTerminalDocumentState(): TerminalDocumentState {
     terminalMinimumContrastRatio: 3,
     scrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
     wordSeparator: TERMINAL_DEFAULT_WORD_SEPARATOR,
-    initialOscLinks: [],
-    initialOscLinkRowOffset: 0,
     lastEmittedModes: {
       bracketedPasteMode: false,
       altScreen: false,
@@ -233,7 +228,6 @@ function createTerminalDocumentState(): TerminalDocumentState {
     edgeScrollDir: 0,
     edgeScrollClientX: 0,
     edgeScrollClientY: 0,
-    initialOscLinkEvictionReady: false,
     selectionOverlay: null,
     handleStart: null,
     handleEnd: null,

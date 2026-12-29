@@ -76,6 +76,7 @@ export function resetWriteQueue(scope: TerminalDocumentScope) {
     runtime.offset = 0
     runtime.frameStart = null
   }
+  scope.replayingLinks = false
   scope.writeQueue = []
   scope.writeQueueHead = 0
 }
@@ -120,7 +121,9 @@ export function normalizeStatusDotPresentation(scope: TerminalDocumentScope, dat
 }
 
 export function enqueueWrite(scope: TerminalDocumentScope, data: string) {
-  scope.writeQueue.push(normalizeStatusDotPresentation(scope, data))
+  const normalized = normalizeStatusDotPresentation(scope, data)
+  scope.writeQueue.push(normalized)
+  return normalized
 }
 
 export function enqueueWriteBoundary(scope: TerminalDocumentScope, callback: () => void) {

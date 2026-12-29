@@ -1,11 +1,13 @@
-import { cellColToStringIndex, getLineText } from '../viewport/cell-geometry'
 import { viewportToCell } from '../viewport/viewport-cell'
 import type { TerminalDocumentScope } from '../document-scope'
 import type {
+  LegacyLink,
+  TerminalDocumentCell,
   TerminalDocumentLine,
-  TerminalInitialOscLink,
+  TerminalDocumentTerminal,
   TerminalOscLinkService
 } from '../document-terminal-shape'
+import type { TerminalOscLinkRange } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
 import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
 import { classifyTerminalOscLinkTarget } from '../../../../../src/shared/terminal/links/terminal-osc-link-target'
 
@@ -28,6 +30,24 @@ export function oscLinkService(scope: TerminalDocumentScope): TerminalOscLinkSer
   }
 }
 
+// A shifted suffix can land next to unrelated text that completes the old label.
+function movedLinkIsIntact(line: TerminalDocumentLine, link: LegacyLink, start: number): boolean {
+  for (let offset = 0; offset < link.width; offset++) {
+    const attrs = line.getCell?.(start + offset)?.extended
+    if (attrs?.urlId) {
+      continue
+    }
+    let tag = attrs?.payload
+    while (tag && tag.legacyLink !== link) {
+      tag = tag.next
+    }
+    if (tag?.offset !== offset) {
+      return false
+    }
+  }
+  return true
+}
+
 export function oscLinkAtViewportPoint(
   scope: TerminalDocumentScope,
   clientX: number,
@@ -42,41 +62,25 @@ export function oscLinkAtViewportPoint(
     if (!line) {
       return null
     }
-    const urlId = oscLinkIdAtCell(line, cell.col)
-    if (!urlId) {
-      return initialOscLinkAtCell(scope, cell.row, cell.col)
+    const attrs = line.getCell?.(cell.col)?.extended
+    if (attrs?.urlId) {
+      const uri = attrs.urlData?.uri ?? oscLinkService(scope)?.getLinkData?.(attrs.urlId)?.uri
+      return terminalOscLinkTarget(uri)
     }
-    const svc = oscLinkService(scope)
-    if (!svc || !svc.getLinkData) {
-      return initialOscLinkAtCell(scope, cell.row, cell.col)
+    for (let tag = attrs?.payload; tag?.legacyLink; tag = tag.next) {
+      const link = tag.legacyLink
+      const start = cell.col - tag.offset
+      const end = start + link.width
+      if (
+        start >= 0 &&
+        end <= line.length &&
+        line.translateToString(false, start, end) === link.label &&
+        (start === link.startCol || movedLinkIsIntact(line, link, start))
+      ) {
+        return terminalOscLinkTarget(link.uri)
+      }
     }
-    const data = svc.getLinkData(urlId)
-    const uri = data && data.uri
-    return terminalOscLinkTarget(uri)
-  } catch {
-    return null
-  }
-}
-
-export function initialOscLinkAtCell(scope: TerminalDocumentScope, row: number, col: number) {
-  for (let i = 0; i < scope.initialOscLinks.length; i++) {
-    const link = scope.initialOscLinks[i]
-    if (!link || typeof link.uri !== 'string') {
-      continue
-    }
-    if (link.row < scope.initialOscLinkRowOffset) {
-      continue
-    }
-    const shiftedRow = link.row - scope.initialOscLinkRowOffset
-    if (
-      shiftedRow === row &&
-      col >= link.startCol &&
-      col < link.endCol &&
-      initialOscLinkTextStillMatches(scope, link, shiftedRow)
-    ) {
-      return terminalOscLinkTarget(link.uri)
-    }
-  }
+  } catch {}
   return null
 }
 
@@ -98,50 +102,209 @@ export function terminalOscLinkTarget(uri: unknown): TerminalOscLinkTarget | nul
   return fileTap ? { kind: 'file', fileTap } : null
 }
 
-export function captureInitialOscLinkTexts(scope: TerminalDocumentScope) {
-  if (!Array.isArray(scope.initialOscLinks)) {
-    return
+// On an unopened probe only, stamp each printed code point with its ordinal in the RGB field.
+function traceReplay(probe: TerminalDocumentTerminal, replay: string): number {
+  const { unicode } = probe
+  const base = probe._core?.unicodeService?._providers?.[unicode.activeVersion]
+  const input = probe._core?._inputHandler
+  const getPen = input?.getAttrData?.bind(input)
+  if (!base || !getPen || !probe.parser) {
+    return 0
   }
-  for (let i = 0; i < scope.initialOscLinks.length; i++) {
-    const link = scope.initialOscLinks[i]
-    if (!link || typeof link.text === 'string') {
-      continue
-    }
-    link.text = initialOscLinkTextAtRow(scope, link, link.row)
-  }
-}
-
-export function initialOscLinkTextStillMatches(
-  scope: TerminalDocumentScope,
-  link: TerminalInitialOscLink,
-  row: number
-) {
-  if (typeof link.text !== 'string') {
+  // REP and DECALN synthesize cells without a stable print ordinal across different grids.
+  let synthetic = false
+  const markSynthetic = () => {
+    synthetic = true
     return false
   }
-  return link.text.length > 0 && initialOscLinkTextAtRow(scope, link, row) === link.text
+  probe.parser.registerCsiHandler({ final: 'b' }, markSynthetic)
+  probe.parser.registerEscHandler({ intermediates: '#', final: '8' }, markSynthetic)
+  let ordinal = 0
+  unicode.register({
+    version: 'orca-replay-trace',
+    wcwidth: (code) => base.wcwidth(code),
+    charProperties(code, preceding) {
+      const pen = getPen()
+      pen.fg = (pen.fg & ~0x03ffffff) | 0x03000000 | ++ordinal
+      return base.charProperties(code, preceding)
+    }
+  })
+  unicode.activeVersion = 'orca-replay-trace'
+  let parsed = false
+  probe.write(replay, () => {
+    parsed = true
+  })
+  probe._core?._writeBuffer?.flushSyncAttempt?.()
+  return parsed && !synthetic && ordinal <= 0xffffff ? ordinal : 0
 }
 
-export function initialOscLinkTextAtRow(
-  scope: TerminalDocumentScope,
-  link: TerminalInitialOscLink,
-  row: number
-) {
-  try {
-    const lineText = getLineText(scope, row)
-    const start = cellColToStringIndex(scope, row, link.startCol)
-    const end = cellColToStringIndex(scope, row, link.endCol)
-    return lineText.slice(start, end)
-  } catch {
-    return ''
+function printNumber(cell: TerminalDocumentCell | undefined): number {
+  return cell?.isFgRGB?.() && cell.getChars?.() ? (cell.getFgColor?.() ?? 0) : 0
+}
+
+// A resized replay can move an "Open" onto a different "Open". Follow the original print.
+export function matchingLegacyLinks(
+  source: TerminalDocumentTerminal,
+  target: TerminalDocumentTerminal,
+  term: TerminalDocumentTerminal,
+  replay: string,
+  links: TerminalOscLinkRange[]
+): TerminalOscLinkRange[] {
+  if (
+    source.unicode.activeVersion !== term.unicode.activeVersion ||
+    target.unicode.activeVersion !== term.unicode.activeVersion
+  ) {
+    return []
   }
+  const count = traceReplay(source, replay)
+  if (!count || count !== traceReplay(target, replay)) {
+    return []
+  }
+  const before = source.buffer.active
+  const after = target.buffer.active
+  const live = term.buffer.active
+  if (before.type !== live.type || after.type !== live.type || after.length !== live.length) {
+    return []
+  }
+
+  // One-based positions, with zero for missing and -1 for ambiguous prints.
+  const positions = new Int32Array(count + 1)
+  const resizedCell = after.getNullCell?.()
+  for (let row = 0; row < after.length; row++) {
+    const line = after.getLine(row)
+    if (!line?.getCell) {
+      continue
+    }
+    for (let col = 0; col < term.cols; col++) {
+      const id = printNumber(line.getCell(col, resizedCell))
+      if (id && id <= count) {
+        positions[id] = positions[id] ? -1 : row * term.cols + col + 1
+      }
+    }
+  }
+
+  const originalCell = before.getNullCell?.()
+  const liveCell = live.getNullCell?.()
+  const matches: TerminalOscLinkRange[] = []
+  for (const link of links) {
+    if (link.row < 0 || link.row >= before.length || link.startCol >= link.endCol) {
+      continue
+    }
+    const from = before.getLine(link.row)
+    if (!from?.getCell || link.startCol < 0 || link.endCol > source.cols) {
+      continue
+    }
+    const width = link.endCol - link.startCol
+    let index = -1
+    for (let i = 0; i < width; i++) {
+      const id = printNumber(from.getCell(link.startCol + i, originalCell))
+      if (id) {
+        index = (positions[id] ?? 0) - 1 - i
+        break
+      }
+    }
+    const row = Math.floor(index / term.cols)
+    const startCol = index % term.cols
+    if (index < 0 || startCol + width > term.cols) {
+      continue
+    }
+    const to = after.getLine(row)
+    const line = live.getLine(row)
+    if (!to?.getCell || !line?.getCell) {
+      continue
+    }
+    let i = 0
+    for (; i < width; i++) {
+      const a = from.getCell(link.startCol + i, originalCell)
+      const b = to.getCell(startCol + i, resizedCell)
+      const cell = line.getCell(startCol + i, liveCell)
+      if (!a || !b || !cell || (a.extended?.urlId && !cell.extended?.urlId)) {
+        break
+      }
+      const chars = a.getChars?.()
+      const cellWidth = a.getWidth?.()
+      if (
+        chars !== b.getChars?.() ||
+        chars !== cell.getChars?.() ||
+        cellWidth !== b.getWidth?.() ||
+        cellWidth !== cell.getWidth?.() ||
+        (chars && positions[printNumber(a)] !== index + i + 1)
+      ) {
+        break
+      }
+    }
+    if (i === width) {
+      matches.push({ row, startCol, endCol: startCol + width, uri: link.uri })
+    }
+  }
+  return matches
 }
 
-export function oscLinkIdAtCell(line: TerminalDocumentLine, col: number) {
-  try {
-    const bufCell = line.getCell!(col)
-    return bufCell && bufCell.extended && bufCell.extended.urlId ? bufCell.extended.urlId : 0
-  } catch {
-    return 0
+// Older hosts can send separate ranges without OSC 8. Keep them on the original cells through reflow and recycling.
+export function attachLegacyOscLinks(
+  term: TerminalDocumentTerminal,
+  links: TerminalOscLinkRange[],
+  validate?: () => TerminalOscLinkRange[]
+) {
+  const buffer = term.buffer.active
+  const scratch = buffer.getNullCell?.()
+  if (
+    validate &&
+    links.some(({ row, startCol, endCol, uri }) => {
+      if (row < 0 || startCol < 0 || endCol <= startCol) {
+        return false
+      }
+      if (row >= buffer.length || endCol > term.cols) {
+        return true
+      }
+      const line = buffer.getLine(row)
+      for (let col = startCol; col < endCol; col++) {
+        if (line?.getCell?.(col, scratch)?.extended?.urlData?.uri !== uri) {
+          return true
+        }
+      }
+      return false
+    })
+  ) {
+    links = validate()
+  }
+  // Prepend in reverse to preserve the host's priority for overlapping ranges.
+  for (let i = links.length - 1; i >= 0; i--) {
+    const { row, startCol, endCol, uri } = links[i]!
+    if (row < 0 || row >= buffer.length || startCol < 0) {
+      continue
+    }
+    const line = buffer.getLine(row)
+    if (!line?.getCell || !line.setCell) {
+      continue
+    }
+    const end = Math.min(line.length, endCol)
+    let legacyLink: LegacyLink | undefined
+    for (let col = startCol; col < end; col++) {
+      const cell = line.getCell(col, scratch)
+      const attrs = cell?.extended
+      if (
+        !cell?.updateExtended ||
+        !attrs?.clone ||
+        attrs.urlId ||
+        (attrs.payload && !attrs.payload.legacyLink)
+      ) {
+        continue
+      }
+      legacyLink ??= {
+        uri,
+        startCol,
+        label: line.translateToString(false, startCol, end),
+        width: end - startCol
+      }
+      if (!legacyLink.label) {
+        break
+      }
+      // A surviving suffix can match another label after an edit. Keep its original offset.
+      cell.extended = attrs.clone()
+      cell.extended.payload = { legacyLink, offset: col - startCol, next: attrs.payload }
+      cell.updateExtended()
+      line.setCell(col, cell)
+    }
   }
 }

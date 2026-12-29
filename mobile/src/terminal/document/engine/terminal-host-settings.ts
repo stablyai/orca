@@ -32,7 +32,21 @@ export function applyTerminalHostSettings(
   // The guarded live terminal and an empty pre-ready one; an outgoing terminal mid-swap keeps its rows.
   for (const term of [scope.term, scope.provisionalTerm]) {
     if (term) {
+      // A scrollback-only resize resets xterm's scroll region and right-margin wrap on both screens.
+      const buffers = term._core?.buffers
+      const saved = [buffers?.normal, buffers?.alt].map((buffer) => {
+        if (buffer) {
+          const { scrollTop, scrollBottom, x, savedX } = buffer
+          return { buffer, margins: { scrollTop, scrollBottom, x, savedX } }
+        }
+        return undefined
+      })
       term.options.scrollback = scrollbackRows
+      for (const state of saved) {
+        if (state) {
+          Object.assign(state.buffer, state.margins)
+        }
+      }
     }
   }
 }
