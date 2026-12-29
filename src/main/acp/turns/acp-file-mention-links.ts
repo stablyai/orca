@@ -10,8 +10,13 @@ import type { ContentBlock } from '../generated/acp-protocol.generated'
 const TRAILING_PUNCTUATION = /(?<![.,;:!?)\]}`"'*])[.,;:!?)\]}`"'*]+$/
 const MAX_PROSE_SCAN_CHARS = 1024
 const MAX_PROSE_CUTS = 16
+// Probing every possible literal in a compact list costs up to n² lookups.
+const MAX_LIST_SUFFIXES = 4
 const LIST_SEPARATOR = /[,;\u3001\uFF0C\uFF1B\uFF64]/u
-const NEXT_FILE_MENTION = new RegExp(`${LIST_SEPARATOR.source}@`, 'u')
+const LIST_PART = new RegExp(
+  `${NATIVE_CHAT_QUOTED_FILE_REFERENCE.source}|${LIST_SEPARATOR.source}(?=@)`,
+  'gu'
+)
 const QUOTED_FILE = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
 
 /** The real path of a file inside `realRoot`, null if it exists but cannot be linked; symlinks and `..` cannot leave it. */
@@ -60,53 +65,73 @@ export async function acpFileMentionLinks(
     return []
   }
   const links = new Map<string, ContentBlock>()
-  const link = async (path: string, bare: boolean): Promise<void> => {
+  const checked = new Map<string, string | null | undefined>()
+  const link = async (path: string, bare: boolean): Promise<number> => {
     // Punctuation after a mention belongs to the sentence unless the name itself exists.
     const trimmed = path.replace(TRAILING_PUNCTUATION, '')
     const candidates = new Set([path, trimmed])
     if (bare) {
       // Each mark is its own piece: a name may end inside a run, as in `報告（草稿）。`.
-      const pieces = splitAtProseUrlTerminators(trimmed.slice(0, MAX_PROSE_SCAN_CHARS)).flatMap(
-        (piece, index) => (index % 2 === 1 ? [...piece] : [piece])
+      const scanned = trimmed.slice(0, MAX_PROSE_SCAN_CHARS)
+      const pieces = splitAtProseUrlTerminators(scanned).flatMap((piece, index) =>
+        index % 2 === 1 ? [...piece] : [piece]
       )
-      // Longest first, so a shorter file never wins over a longer name that exists.
+      const cuts: string[] = []
       for (let end = Math.min(pieces.length - 1, MAX_PROSE_CUTS); end > 0; end--) {
-        const cut = pieces.slice(0, end).join('')
+        cuts.push(pieces.slice(0, end).join(''))
+      }
+      // Preserve the prose cuts, then try both sides of each ASCII list separator.
+      for (const { index } of scanned.matchAll(/[,;](?=@)/g)) {
+        if (cuts.length + 2 > MAX_PROSE_CUTS) {
+          break
+        }
+        cuts.push(scanned.slice(0, index), scanned.slice(0, index + 1))
+      }
+      for (const cut of cuts) {
         candidates.add(cut).add(cut.replace(TRAILING_PUNCTUATION, ''))
       }
     }
-    let matched = 0
-    for (const name of candidates) {
-      const target = await fileInside(realRoot, name, maxBytes)
+    // A literal punctuation suffix wins over the trimmed name, e.g. `@a!,@b`.
+    for (const name of [...candidates].sort((a, b) => b.length - a.length)) {
+      if (!checked.has(name)) {
+        checked.set(name, await fileInside(realRoot, name, maxBytes))
+      }
+      const target = checked.get(name)
       if (target && !links.has(target)) {
         links.set(target, { type: 'resource_link', uri: pathToFileURL(target).href, name })
       }
       if (target !== undefined) {
-        matched = name.length
-        break
+        return name.length
       }
     }
-    if (!bare || matched === path.length) {
-      return
-    }
-    // Try each remaining run as a single filename before splitting at its first separator.
-    const rest = path.slice(matched)
-    const next = NEXT_FILE_MENTION.exec(rest)
-    if (!next) {
-      return
-    }
-    if (!matched && next.index > 0) {
-      await link(rest.slice(0, next.index), true)
-    }
-    const suffix = rest.slice(next.index + 1)
-    for (const part of nativeChatTextAttachmentParts(suffix, true, () => true)) {
-      if (part.path) {
-        await link(part.path, part.text === `@${part.path}`)
-      }
-    }
+    return 0
   }
   for (const [token, path] of mentions) {
-    await link(path, token === `@${path}`)
+    const bare = token === `@${path}`
+    if (!bare || !path.includes('@')) {
+      await link(path, bare)
+      continue
+    }
+    const ends = [...token.matchAll(LIST_PART)]
+      .filter((part) => !part[0].startsWith('@'))
+      .map((part) => part.index)
+    ends.push(token.length)
+    for (let i = 0; i < ends.length; i++) {
+      const start = i === 0 ? 0 : ends[i - 1] + 1
+      // On long lists check the original literal, then individual names to bound suffix probes.
+      const end = i === 0 || ends.length <= MAX_LIST_SUFFIXES ? token.length : ends[i]
+      const [part] = nativeChatTextAttachmentParts(token.slice(start, end), true, () => true)
+      if (!part?.path) {
+        continue
+      }
+      const matched = await link(part.path, part.text === `@${part.path}`)
+      if (!matched && start + part.text.length > ends[i]) {
+        await link(token.slice(start + 1, ends[i]), true)
+      }
+      while (i + 1 < ends.length && start + matched > ends[i]) {
+        i++
+      }
+    }
   }
   return [...links.values()]
 }

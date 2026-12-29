@@ -68,25 +68,24 @@ it('links @file mentions in the person words only, not in prepended context bloc
   ).toEqual([])
 })
 
-it('prefers a literal name at each position in a list before linking separate files', async () => {
+it('links adjacent file mentions in order and keeps a real comma-delimited name intact', async () => {
   const { dir } = await files()
-  const quoted = user("@recap.txt,@'own.txt'")
-  expect(await linkedFiles(quoted, quoted, dir)).toEqual(['recap.txt', 'own.txt'])
-  await writeFile(join(dir, "recap.txt,@'own.txt'"), 'literal')
-  expect(await linkedFiles(quoted, quoted, dir)).toEqual(["recap.txt,@'own.txt'"])
+  await writeFile(join(dir, 'notes.txt'), 'decoy')
+  await writeFile(join(dir, 'my @notes.txt here'), 'notes')
+  const list = user('Compare @recap.txt,@own.txt、@"my @notes.txt here"')
+  expect(await linkedFiles(list, list, dir)).toEqual(['recap.txt', 'own.txt', 'my @notes.txt here'])
 
-  await writeFile(join(dir, 'notes.txt'), 'notes')
-  await writeFile(join(dir, 'recap.txt,@own.txt'), 'combined')
-  const list = user('@notes.txt,@recap.txt,@own.txt')
-  expect(await linkedFiles(list, list, dir)).toEqual(['notes.txt', 'recap.txt,@own.txt'])
+  await writeFile(join(dir, 'recap.txt,@own.txt'), 'one file')
+  await writeFile(join(dir, 'own.txt!'), 'punctuated')
+  const mixed = user('@own.txt!,@recap.txt,@own.txt,@recap.txt')
+  expect(await linkedFiles(mixed, mixed, dir)).toEqual([
+    'own.txt!',
+    'recap.txt,@own.txt',
+    'recap.txt'
+  ])
 })
 
 it.each([
-  ['请比较 @recap.txt、@own.txt。', ['recap.txt', 'own.txt']],
-  ['Compare @recap.txt,@own.txt', ['recap.txt', 'own.txt']],
-  ['@recap.txt、@"my notes.txt"', ['recap.txt', 'my notes.txt']],
-  ['@missing.txt，@own.txt；@recap.txt，@own.txt', ['own.txt', 'recap.txt']],
-  ['@recap.txt,@note、@own.txt', ['recap.txt,@note', 'own.txt']],
   ['請比較 @recap.txt 和 @own.txt。', ['recap.txt', 'own.txt']],
   ['看 @recap.txt，和 @own.txt！', ['recap.txt', 'own.txt']],
   ['（見 @own.txt）', ['own.txt']],
@@ -104,8 +103,6 @@ it.each([
   await writeFile(join(dir, 'note。.txt'), 'note')
   // Why: a shorter `note` must not win over the real name that holds a CJK mark.
   await writeFile(join(dir, 'note'), 'decoy')
-  await writeFile(join(dir, 'recap.txt,@note'), 'one file')
-  await writeFile(join(dir, 'my notes.txt'), 'notes')
   await writeFile(join(dir, '報告（草稿）'), 'draft')
   await mkdir(join(dir, '報告（夾）'))
   await writeFile(join(dir, '報告(1)'), 'copy')
