@@ -1,5 +1,5 @@
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import type { Repo } from '../../shared/repository/repo-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {

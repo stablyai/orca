@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
 const GROUP_SELECTOR_NOTE =
   '--group takes a group id or name from `orca project group list`; id:<id> and name:<name> force one kind. A name shared by several groups is refused.'

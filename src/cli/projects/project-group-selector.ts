@@ -1,5 +1,5 @@
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 const LIST_HINT = 'Run `orca project group list` to see group ids and names.'

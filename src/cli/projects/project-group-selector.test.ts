@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createProjectGroup } from '../../shared/project/groups/project-groups'
+import { createProjectGroup } from '#shared/project/groups/project-groups'
 import { findProjectGroup } from './project-group-selector'
 
 function group(id: string, name: string) {
