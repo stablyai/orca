@@ -79,7 +79,6 @@ export async function getSubmoduleStatus(
       if (
         index !== undefined &&
         rangeEntries[index].status === 'modified' &&
-        entry.area === 'unstaged' &&
         entry.status === 'modified' &&
         entry.conflictStatus !== 'unresolved' &&
         !entry.submodule
