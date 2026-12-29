@@ -50,7 +50,7 @@ export function runtimeBotItemQuestionOrigin(
     enabled: () =>
       runtime.parts.host.requireStore().getSettings().experimentalSlackQuestionCards === true,
     linkOfChat: async (botId, chatId) => {
-      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       const live = bot ? await botChatTakingMail(runtime, bot, chatId) : null
       const store = runtime.parts.host.requireStore()
       return live ? (findLinkForSession(store, live.sessionId)?.link ?? null) : null
@@ -73,7 +73,7 @@ export function runtimeBotItemQuestionOrigin(
     reply: (body, proceed) => runtime.getConnectorCloud()?.reply(body, proceed) ?? null,
     signedOut: () => orcaCloudNeedsSignIn(runtime.getConnectorCloud()?.status()),
     note: async (botId, chatId, noteId, text) => {
-      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       if (bot) {
         await writeStructuredAgentSessionOrcaNote(
           await requireStructuredHost(runtime),
@@ -133,9 +133,9 @@ export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSl
     hostId: resolveBotItemRuntimeHostId,
     cloudFeatures: () => runtime.getConnectorCloud()?.cloudFeatures() ?? null,
     hasActiveHello: () => runtime.getConnectorCloud()?.hasActiveHello() === true,
-    bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
+    bot: (botId) => runtime.parts.bots.records.list().find((entry) => entry.id === botId),
     linkOfChat: async (botId, chatId) => {
-      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       if (!bot) {
         return null
       }

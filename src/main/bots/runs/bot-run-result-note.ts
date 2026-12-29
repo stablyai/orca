@@ -139,7 +139,7 @@ export function runtimeNoteToChat(
           return
         }
         try {
-          runtime.bots.homeResults.delivered(bot.id, sessionId, {
+          runtime.parts.bots.records.homeResults.delivered(bot.id, sessionId, {
             cursor,
             at: note.at,
             outcome: note.outcome

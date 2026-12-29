@@ -52,7 +52,10 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
         ctx.callerScope
       )
       if (ctx.callerScope?.kind !== 'bot-share') {
-        const botId = ctx.runtime.bots.homeResults.read(params.sessionId, params.observedCursor)
+        const botId = ctx.runtime.parts.bots.records.homeResults.read(
+          params.sessionId,
+          params.observedCursor
+        )
         if (botId) {
           ctx.runtime.notifyBotsChanged({ kinds: ['bot'], botIds: [botId] })
         }

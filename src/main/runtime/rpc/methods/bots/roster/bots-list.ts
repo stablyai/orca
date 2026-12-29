@@ -29,11 +29,11 @@ export const BOT_LIST_METHOD = defineMethod({
   // null with a window (an older host omits it, so the CLI can't tell which).
   handler: async (_params, context) => {
     const { runtime } = context
-    const listing = runtime.bots.listing()
+    const listing = runtime.parts.bots.records.listing()
     const share = botShareScopedView(context)
     const scope = botShareScopeOf(context)
     const legacy = needsLegacyBotCounts(context)
-    const workChoiceDefaults = runtime.bots.workChoices(null)
+    const workChoiceDefaults = runtime.parts.bots.records.workChoices(null)
     if (share && scope) {
       // None of this host's own state; the teammate's own Needs you count.
       return {
@@ -51,7 +51,7 @@ export const BOT_LIST_METHOD = defineMethod({
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
       bots: listing.bots.map((bot) => ({
         ...bot,
-        unreadHomeResult: runtime.bots.homeResults.forOwner(bot),
+        unreadHomeResult: runtime.parts.bots.records.homeResults.forOwner(bot),
         workChoiceDefaults,
         itemsSeen: itemsSeenForViewer(viewer, bot),
         itemActivityMarks: bot.itemActivityMarks ?? {}

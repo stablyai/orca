@@ -10,14 +10,16 @@ import { botOfSession } from './bot-session-tabs'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 type BotMailRuntime = {
-  bots: Pick<BotController, 'list'>
-  parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  parts: {
+    bots: { records: Pick<BotController, 'list'> }
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+  }
 }
 
 /** Whether `sessionId` is one of a paused bot's own chats: its mail waits unread until the bot is
  *  resumed. Workers running in the bot's home keep taking theirs. */
 export function pausedBotChatHoldsMail(runtime: BotMailRuntime, sessionId: string): boolean {
-  if (!botOfSession(runtime.bots, sessionId)?.paused) {
+  if (!botOfSession(runtime.parts.bots.records, sessionId)?.paused) {
     return false
   }
   const store = readAgentSessionRecordStore()
@@ -39,7 +41,7 @@ export function releaseHeldBotMail(
   if (!store) {
     return
   }
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const db = runtime.parts.orchestration.getOrchestrationDb()
   for (const record of store.listRecords()) {
     if (
