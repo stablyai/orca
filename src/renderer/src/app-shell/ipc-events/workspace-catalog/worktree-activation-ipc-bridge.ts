@@ -3,6 +3,7 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import * as tabReveal from '@/app-shell/window-ownership/window-ownership-tab-reveal'
+import { selectRevealedTabInWorktree } from '@/lib/workspace/ownership/select-revealed-tab'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import type { WorktreeEventRuntime } from './worktree-event-runtime'
@@ -25,7 +26,7 @@ export function registerWorktreeActivationIpcBridge(
         request
       if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
         appStoreActions.setActiveView('terminal')
-        if (tabReveal.selectRevealedTabInWorktree(worktreeId, tabId, request.leafId)) {
+        if (selectRevealedTabInWorktree(worktreeId, tabId, request.leafId)) {
           return
         }
       }
