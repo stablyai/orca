@@ -11,7 +11,18 @@ import { finishDesktopRuntime } from './desktop-runtime-shutdown'
 it('keeps the last bot memory row on disk when the desktop core stops', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'orca-memory-'))
   const files = botMemoryHistoryFiles(() => folder)
-  const history = createBotMemoryHistory(files)
+  const pending = Promise.withResolvers<void>()
+  const history = createBotMemoryHistory({
+    ...files,
+    async write(botId, text) {
+      await pending.promise
+      await files.write(botId, text)
+    }
+  })
+  const historySettled = () => {
+    pending.resolve()
+    return history.settled()
+  }
   try {
     void history.append(
       'scout',
@@ -22,11 +33,12 @@ it('keeps the last bot memory row on disk when the desktop core stops', async ()
       }
     )
     await finishDesktopRuntime({
-      bots: { memory: { historySettled: history.settled } },
+      bots: { memory: { historySettled } },
       disposeSkillUploadSessions: async () => {}
     })
     expect(await files.read('scout')).toContain('Remember the blue folder')
   } finally {
+    pending.resolve()
     await history.settled()
     await rm(folder, { recursive: true, force: true })
   }
