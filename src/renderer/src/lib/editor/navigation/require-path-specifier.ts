@@ -14,25 +14,15 @@ export function extractRequirePathAtColumn(
   family: 'ruby' | 'php'
 ): { specifier: string; startColumn: number; endColumn: number } | null {
   const pattern = family === 'ruby' ? RUBY_REQUIRE_RELATIVE_PATH : PHP_REQUIRE_PATH
-  const matcher = new RegExp(pattern.source, pattern.flags)
-  for (
-    let match = matcher.exec(lineText);
-    match && match.index < column;
-    match = matcher.exec(lineText)
-  ) {
-    if (
-      family === 'php' &&
-      (/(?:(?<!-)->|::|\$)$/.test(lineText.slice(0, match.index).trimEnd()) ||
-        isPhpCommentOrStringAt(lineText, match.index))
-    ) {
-      matcher.lastIndex = match.index + 1
-      continue
-    }
+  for (const match of lineText.matchAll(pattern)) {
     const raw = match[3]
     const startColumn = match.index + match[0].length - raw.length
     const endColumn = startColumn + raw.length
     if (column < startColumn || column > endColumn) {
       continue
+    }
+    if (family === 'php' && isPhpCommentOrStringAt(lineText, match.index)) {
+      return null
     }
     const specifier = toFileRelativeSpecifier(raw, Boolean(match[1]))
     return specifier ? { specifier, startColumn, endColumn } : null
