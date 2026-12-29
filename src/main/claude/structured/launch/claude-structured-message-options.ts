@@ -84,10 +84,14 @@ export async function applyClaudeMessageOptions(
     (await claudeTakesFlagSettings(session))
   throwIfSignalAborted(signal)
   const ultracode = takesFlagSettings ? options.ultracode : undefined
-  if (options.effort === 'ultracode' && ultracode === undefined) {
-    // An older client turned it on as the level; a setting held from before would turn it back off.
+  // An older client turned it on as the level; a setting held from before would turn it back off.
+  if (
+    options.effort === 'ultracode' &&
+    ultracode === undefined &&
     session.options.delete('ultracode')
+  ) {
     session.appliedInputOptions.delete('ultracode')
+    session.appliedInputOptions.delete('effort')
   }
   // Before the level, whose write repeats it.
   if (
