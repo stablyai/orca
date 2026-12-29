@@ -33,11 +33,13 @@ it('signs a failed install’s tools out before removing the bot, even when the 
   vi.spyOn(composio, 'composioBotsOf').mockReturnValue(composioBots)
   vi.spyOn(composioBots, 'forget').mockImplementation(async () => void steps.push('composio'))
   vi.spyOn(tools, 'forgetDeletedBotTools').mockImplementation(async () => void steps.push('tools'))
-  vi.spyOn(runtime.bots, 'discardUnfinished').mockImplementation(async (_id, _pending, before) => {
-    await before?.(bot)
-    steps.push('removed')
-    return { deleted: true }
-  })
+  vi.spyOn(runtime.parts.bots.records, 'discardUnfinished').mockImplementation(
+    async (_id, _pending, before) => {
+      await before?.(bot)
+      steps.push('removed')
+      return { deleted: true }
+    }
+  )
 
   await botShareCreateDeps(runtime).bots.discardUnfinished('bot-1')
 
