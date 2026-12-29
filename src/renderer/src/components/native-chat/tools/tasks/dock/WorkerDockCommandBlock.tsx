@@ -182,12 +182,12 @@ function useCommandCopy(onCopy: () => Promise<boolean>) {
       return
     }
     window.clearTimeout(reset.current ?? undefined)
-    const idle = kind === 'revoked'
-    setCopyState((p) => ({ kind: idle ? 'idle' : kind, seq: p.seq + (idle ? 0 : 1) }))
-    if (!idle) {
+    const nextKind: CopyState['kind'] = kind === 'revoked' ? 'idle' : kind
+    setCopyState((p) => ({ kind: nextKind, seq: p.seq + (nextKind === 'idle' ? 0 : 1) }))
+    if (nextKind !== 'idle') {
       reset.current = window.setTimeout(
         () => setCopyState((p) => ({ kind: 'idle', seq: p.seq })),
-        kind === 'copied' ? 1500 : 3000
+        nextKind === 'copied' ? 1500 : 3000
       )
     }
   }, [onCopy])
