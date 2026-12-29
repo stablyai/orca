@@ -154,8 +154,7 @@ describe('HttpBridge sessions left on the server', () => {
       id: affected,
       error: {
         code: -32000,
-        message:
-          'The MCP response stream ended before a reply. The server may have run the request.'
+        message: 'The MCP connection closed.'
       }
     })
     expect(await ask('ping')).toHaveProperty('result')

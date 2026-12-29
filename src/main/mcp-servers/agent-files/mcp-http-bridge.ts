@@ -22,8 +22,7 @@ import {
 
 export type { Connect, UpstreamTransport } from './mcp-http-bridge-protocol'
 
-const INCOMPLETE_RESPONSE =
-  'The MCP response stream ended before a reply. The server may have run the request.'
+const CONNECTION_CLOSED = 'The MCP connection closed.'
 
 /**
  * stdio to a Streamable HTTP server. When a send fails (Orca restarted, so its relay moved and its
@@ -132,7 +131,7 @@ export class HttpBridge {
     upstream.onmessage = (message) => this.fromServer(upstream, message)
     // Transient GET SSE or sibling POST errors fire onerror without closing healthy in-flight POSTs.
     upstream.onerror = () => {}
-    upstream.onclose = () => this.failPendingFor(upstream, new Error('The MCP connection closed.'))
+    upstream.onclose = () => this.failPendingFor(upstream, new Error(CONNECTION_CLOSED))
     await upstream.start()
     return upstream
   }
@@ -219,7 +218,7 @@ export class HttpBridge {
         onUnresumableResponseEnd: () => {
           if (this.pending.get(message.id) === pending && pending.upstream === upstream) {
             this.pending.delete(message.id)
-            this.sendError(message.id, INCOMPLETE_RESPONSE)
+            this.sendError(message.id, CONNECTION_CLOSED)
           }
         }
       })
@@ -256,7 +255,7 @@ export class HttpBridge {
     }
     const current = this.upstream
     if (!current) {
-      this.fail(message, new Error('The MCP connection closed.'))
+      this.fail(message, new Error(CONNECTION_CLOSED))
       return
     }
     const sentOn = this.generation
@@ -283,7 +282,7 @@ export class HttpBridge {
       }
       await this.reopening
       if (this.closed || !this.upstream) {
-        throw new Error('The MCP connection closed.')
+        throw new Error(CONNECTION_CLOSED)
       }
       await this.sendOver(this.upstream, message)
     } catch (error) {
@@ -368,7 +367,7 @@ export class HttpBridge {
           const reply = this.replies.get(id)
           if (reply?.upstream === upstream) {
             this.replies.delete(id)
-            reply.reject(new Error(INCOMPLETE_RESPONSE))
+            reply.reject(new Error(CONNECTION_CLOSED))
           }
         }
       }
