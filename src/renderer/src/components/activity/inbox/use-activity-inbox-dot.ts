@@ -35,6 +35,7 @@ import { hiddenActivityRows, isHiddenBot, shownOwnerMessage } from './activity-s
 import { MESSAGE_SOURCE_KEYS } from './activity-inbox-message-source'
 
 const pickFields = <T>(fields: T): T => fields
+const getAppStoreState = (): AppState => useAppStore.getState()
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
 function createAgentAttentionSelector() {
@@ -165,6 +166,7 @@ export type ActivityInboxAttention = {
   checkBotKeys: string
   /** The counted bots with an item re-marked unread, as one key; empty for none. */
   unreadMarkBotKeys: string
+  isShownMessage: ((hosted: HostedOwnerMessage) => boolean) | null
 }
 
 // One-off measurements use the same sources as the dot without subscribing to them.
@@ -239,27 +241,22 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
       ),
     [botsEnabled, newsBotKeys, unreadMarkBotKeys, hiddenSources, allBots, loud]
   )
-  return {
-    hasActivity: agents || (botsEnabled && access) || news.lit,
-    checkBotKeys: news.checkBotKeys,
-    unreadMarkBotKeys: botsEnabled ? unreadMarkBotKeys : ''
-  }
-}
-
-export function useShownOwnerMessage(): ((hosted: HostedOwnerMessage) => boolean) | null {
-  const hiddenSources = useAppStoreKey('activityInboxHiddenSources')
-  const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
-  const botsEnabled = useAppStore(selectBotsEnabled)
-  const catalog = useAppStoreFieldsWhen(
+  const messageCatalog = useAppStoreFieldsWhen(
     hiddenSources.length > 0,
     MESSAGE_SOURCE_KEYS,
     pickFields,
     null
   )
-  return useMemo(
+  const isShownMessage = useMemo(
     () =>
-      catalog &&
-      shownOwnerMessage(useAppStore.getState(), botsEnabled ? allBots : [], hiddenSources),
-    [catalog, botsEnabled, allBots, hiddenSources]
+      messageCatalog &&
+      shownOwnerMessage(getAppStoreState(), botsEnabled ? allBots : [], hiddenSources),
+    [messageCatalog, botsEnabled, allBots, hiddenSources]
   )
+  return {
+    hasActivity: agents || (botsEnabled && access) || news.lit,
+    checkBotKeys: news.checkBotKeys,
+    unreadMarkBotKeys: botsEnabled ? unreadMarkBotKeys : '',
+    isShownMessage
+  }
 }

@@ -5,8 +5,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import {
   setActivityInboxLoudBotKeys,
-  useActivityInboxAttention,
-  useShownOwnerMessage
+  useActivityInboxAttention
 } from '@/components/activity/inbox/use-activity-inbox-dot'
 import { useHasOwnerMessages } from '@/lib/owner-messages/owner-messages'
 import { preloadActivityInbox } from '@/components/sidebar/sidebar-activity-body'
@@ -92,7 +91,7 @@ const ActivityRailDot = React.memo(function ActivityRailDot({
   const t = useTranslate()
   const attention = useActivityInboxAttention()
   const { checkBotKeys, unreadMarkBotKeys } = attention
-  const messages = useHasOwnerMessages(useShownOwnerMessage())
+  const messages = useHasOwnerMessages(attention.isShownMessage)
   const hasActivity = attention.hasActivity || messages
   return (
     <>
