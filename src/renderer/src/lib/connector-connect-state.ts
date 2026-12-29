@@ -207,7 +207,7 @@ async function startTrip(
     loopback?.cancel()
     // Cancelled before the host had begun it, which it then did; a newer start replaces it by itself.
     if (trip.view.status !== 'waiting') {
-      void calls.cancel()
+      void calls.cancel(started.value.tripId)
     }
     return
   }

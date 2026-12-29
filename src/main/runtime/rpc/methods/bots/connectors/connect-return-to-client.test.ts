@@ -148,6 +148,26 @@ it('sends a second start only once a slow first one is answered, so the newest r
   })
 })
 
+it('ends a named trip only while no newer one took its place', async () => {
+  const start = async () => {
+    const started = await call('bots.connect.start', {
+      source: 'github',
+      switchAccount: false,
+      returnTo: 'client'
+    })
+    return started.ok ? started.value.tripId : ''
+  }
+  const redeem = () => call('bots.connect.redeem', { source: 'github', result: RESULT })
+  fake.forced.set(REDEEM, { status: 200, body: LINKED })
+  const older = await start()
+  await start()
+  await call('bots.connect.cancel', { source: 'github', tripId: older })
+  expect(await redeem()).toEqual({ ok: true, value: LINKED })
+
+  await call('bots.connect.cancel', { source: 'github', tripId: await start() })
+  expect(await redeem()).toEqual({ ok: false, error: 'expired' })
+})
+
 it.each(['loopback', 'client'] as const)(
   'keeps no login of a trip cancelled or replaced while it was redeemed (%s)',
   async (way) => {

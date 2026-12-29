@@ -351,7 +351,8 @@ export type ConnectorTripCalls = {
   ) => Promise<BotSlackResult<ConnectorTripStart>>
   /** One slice of waiting for the trip's end. */
   wait: (tripId: string) => Promise<ConnectorTripWait>
-  cancel: () => Promise<unknown>
+  /** With a trip, ends that one alone. */
+  cancel: (tripId?: string) => Promise<unknown>
   redeem: (result: string) => Promise<BotSlackResult<ConnectorLinkedAccount>>
 }
 
@@ -414,10 +415,10 @@ export function connectorTripCalls(
         { tripId },
         { timeoutMs: TRIP_WAIT_TIMEOUT_MS, ...scope }
       ),
-    cancel: () =>
+    cancel: (tripId) =>
       (scope
-        ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source }, scope)
-        : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source })
+        ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source, tripId }, scope)
+        : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source, tripId })
       ).catch(() => {}),
     redeem: (result) => call(hostId, 'bots.connect.redeem', { source, result }, undefined, scope),
     ...own

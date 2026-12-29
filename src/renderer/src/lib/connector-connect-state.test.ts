@@ -614,9 +614,13 @@ it('leaves another window’s paired sign-in alone when an idle window closes', 
 
 it('ends a sign-in cancelled before the computer had begun it, and opens no page for it', async () => {
   const started = Promise.withResolvers<object>()
+  const ended: unknown[] = []
   const asked: string[] = []
-  rpc.mockImplementation(async (_target, method) => {
+  rpc.mockImplementation(async (_target, method, params) => {
     asked.push(method)
+    if (method === 'bots.connect.cancel') {
+      ended.push(params.tripId)
+    }
     return method === 'bots.connect.start' ? started.promise : {}
   })
   const start = startConnectorConnect('local', 'slack', { destination: 'regular', owner: 'a' })
@@ -626,5 +630,7 @@ it('ends a sign-in cancelled before the computer had begun it, and opens no page
   started.resolve({ ok: true, value: { tripId: 'late', authorizeUrl: url } })
   await start
   expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel', 'bots.connect.cancel'])
+  // By its own id, so another window's newer sign-in goes on.
+  expect(ended).toEqual([undefined, 'late'])
   expect(openUrl).not.toHaveBeenCalled()
 })

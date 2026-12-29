@@ -12,6 +12,7 @@ import {
   redeemConnectorFallback
 } from '../../../../../connector-cloud/connector-connect'
 import {
+  isNewestConnectorTrip,
   startConnectorTrip,
   waitConnectorTrip
 } from '../../../../../connector-cloud/connector-connect-trips'
@@ -144,9 +145,14 @@ export const BOT_CONNECT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectCancel,
-    handler: async ({ source }, context): Promise<RpcResultByMethod['bots.connect.cancel']> => {
+    handler: async (
+      { source, tripId },
+      context
+    ): Promise<RpcResultByMethod['bots.connect.cancel']> => {
       assertConnectSourceAllowed(source, context)
-      cancelConnectorConnect(source)
+      if (tripId === undefined || isNewestConnectorTrip(tripId)) {
+        cancelConnectorConnect(source)
+      }
       return { cancelled: true }
     }
   }),

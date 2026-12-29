@@ -179,7 +179,13 @@ export const BotTeamsLinkMe = lazyZodSchema(() =>
   ConnectReturn.extend({ pressed: z.string().min(1).max(1_024) })
 )
 export const ConnectorConnectWait = lazyZodSchema(() => z.object({ tripId: z.uuid() }))
-export const ConnectorConnectCancel = lazyZodSchema(() => z.object({ source: TripSource }))
+export const ConnectorConnectCancel = lazyZodSchema(() =>
+  z.object({
+    source: TripSource,
+    /** Ends that trip alone, not one another window began since. */
+    tripId: z.uuid().optional()
+  })
+)
 /** The "Open Orca" fallback's result, from orca://<source>/link; the host checks its shape. */
 export const ConnectorConnectRedeemParams = lazyZodSchema(() =>
   z.object({
