@@ -3,10 +3,13 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { getRemoteFileArgs } from '@/runtime/files/runtime-file-routing'
 import type { WorktreeFileChangeEventDetail } from '@/runtime/files/watching/worktree-file-change-event'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathForComparison
+} from '#shared/file-access/cross-platform-path'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import { filesystemPathToFileUri } from '../../../../../shared/file-links/file-uri-path'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { resolveImageAbsolutePath } from '../markdown/link-routing/markdown-preview-links'
 import {
   isBrowserAttachmentFileToken,
@@ -111,6 +114,34 @@ export function getLocalImageCacheKey(
     rootPath ?? '',
     absolutePath
   ].join('\0')
+}
+
+export function localImageCacheKeyMatchesPath(
+  key: string,
+  matchesPath: (normalizedPath: string) => boolean
+): boolean {
+  const absolutePathSeparator = key.lastIndexOf('\0')
+  const absolutePath = key.slice(absolutePathSeparator + 1)
+  if (absolutePath && matchesPath(normalizeRuntimePathForComparison(absolutePath))) {
+    return true
+  }
+
+  const rootPathSeparator = key.lastIndexOf('\0', absolutePathSeparator - 1)
+  if (rootPathSeparator === absolutePathSeparator - 1) {
+    return false
+  }
+
+  // Six-field canonical attachment keys end with the document path and attachment path.
+  let separator = -1
+  for (let field = 0; field < 6; field += 1) {
+    separator = key.indexOf('\0', separator + 1)
+    if (separator === -1) {
+      return false
+    }
+  }
+
+  const rootPath = key.slice(rootPathSeparator + 1, absolutePathSeparator)
+  return matchesPath(normalizeRuntimePathForComparison(rootPath))
 }
 
 /** Hosts can share a path. A runtime's changes name no SSH connection, so there its environment decides. */
