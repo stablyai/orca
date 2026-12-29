@@ -10,7 +10,11 @@ import type {
   BotTelegramLink,
   BotWakeConnectionField
 } from '../../../shared/bot-types'
-import { botShareUsable, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
+import {
+  botShareJoined,
+  botShareUsable,
+  type BotShare
+} from '../../../shared/bots/sharing/bot-team-shares'
 import {
   botAccountDisplayName,
   botHome,
@@ -112,6 +116,8 @@ export function botShareListedBots(
       avatarRevision: bot.avatarRevision,
       avatarRevisionEpoch: bot.avatarRevisionEpoch,
       paused: bot.paused,
+      codeWork: bot.codeWork,
+      questions: bot.questions,
       createdAt: bot.createdAt,
       updatedAt: bot.updatedAt,
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
@@ -207,7 +213,7 @@ type BotShareViewerTeammate = NonNullable<Bot['shareViewer']>['teammates'][numbe
  *  is set), with their Home once opened. A pending invite never reaches them. */
 function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
   return (bot.shares ?? []).flatMap((share) =>
-    share.kind === 'account' && botShareUsable(share) && share.acceptedAt !== undefined
+    share.kind === 'account' && botShareJoined(share)
       ? [
           {
             accountId: share.accountId,

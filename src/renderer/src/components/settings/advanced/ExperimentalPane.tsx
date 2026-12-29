@@ -3,6 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
+  animationOffloadSettingAvailable,
   bunAotRuntimeSettingAvailable,
   getExperimentalSearchEntry,
   macTerminalHostIdentitySettingAvailable,
@@ -14,8 +15,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
+import { AnimationOffloadExperimentalSetting } from './AnimationOffloadExperimentalSetting'
 import { AgentHibernationExperimentalSetting } from './AgentHibernationExperimentalSetting'
 import { PetExperimentalSetting } from './PetExperimentalSetting'
+import { UnifiedSidebarExperimentalSetting } from './UnifiedSidebarExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
 import { HostExperimentalSetting } from './HostExperimentalSetting'
 import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
@@ -46,6 +49,9 @@ export function ExperimentalPane({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
+  const showUnifiedSidebar = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().unifiedSidebar
+  ])
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
@@ -67,6 +73,10 @@ export function ExperimentalPane({
       <SettingsGroup>
         {showAgentDashboard ? (
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showUnifiedSidebar ? (
+          <UnifiedSidebarExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         {showPet ? (
@@ -95,6 +105,13 @@ export function ExperimentalPane({
 
         {bunAotRuntimeSettingAvailable() ? (
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {animationOffloadSettingAvailable() ? (
+          <AnimationOffloadExperimentalSetting
+            settings={settings}
+            updateSettings={updateSettings}
+          />
         ) : null}
 
         {showMacTerminalHostIdentity ? (

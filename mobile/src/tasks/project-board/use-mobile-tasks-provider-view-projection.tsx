@@ -1,4 +1,5 @@
 import type { PickerProjectionModel } from './use-mobile-tasks-picker-projection'
+import type { ProjectBoard } from './use-project-board'
 import { jiraSiteLabel } from '../providers/jira/jira-mobile-connection'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { PickerOption } from '../../components/sheets/PickerModal'
@@ -12,9 +13,19 @@ import {
   groupSortedLinearIssues
 } from '../item-detail/mobile-tasks-reviewer-linear'
 
-export function useMobileTasksProviderViewProjection(model: PickerProjectionModel) {
-  const t = useMobileTranslation()
-  const colors = useMobileColors()
+export function useMobileTasksProviderViewProjection(
+  model: PickerProjectionModel,
+  board: Pick<
+    ProjectBoard,
+    | 'activeGitHubProject'
+    | 'githubProjectPickerSearch'
+    | 'githubProjectSearch'
+    | 'githubProjectSettings'
+    | 'githubProjectTable'
+    | 'githubProjects'
+    | 'setAppliedGithubProjectSearch'
+  >
+) {
   const {
     activeGitHubProject,
     githubProjectPickerSearch,
@@ -22,6 +33,11 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
     githubProjectSettings,
     githubProjectTable,
     githubProjects,
+    setAppliedGithubProjectSearch
+  } = board
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const {
     hostedRepos,
     items,
     linearDisplayProperties,
@@ -34,7 +50,6 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
     persistRepoSelection,
     selectedLinearTeamIds,
     selectedLinearWorkspaceId,
-    setAppliedGithubProjectSearch,
     setSelectedRepoIds,
     effectiveRepoIds
   } = model

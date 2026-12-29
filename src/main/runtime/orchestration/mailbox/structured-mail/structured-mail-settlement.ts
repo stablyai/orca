@@ -1,5 +1,4 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
@@ -21,7 +20,6 @@ export async function settleStructuredMailSends(input: {
   db: OrchestrationDb
   mailboxHandle: string
   host: Pick<StructuredMailboxPointerHost, 'observe' | 'observeMail' | 'withdraw' | 'wakeQueue'>
-  cliCommand: OrchestrationCliCommand
   owed: (sessionId: string, messageIds: readonly string[]) => QueuedMessageOwed
   repoint?: (row: StructuredMailSendRow) => boolean
   /** Whether a send the chat still holds as waiting is overdue, so in doubt; and, after the settle,

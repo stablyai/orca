@@ -80,6 +80,7 @@ jobs:
         !/*/
         /.github/actions/
         /config/
+        !/config/reliability-gates.jsonc
         /mobile/pnpm-lock.yaml
         /native/
         /resources/build/icon.ico
@@ -114,6 +115,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y python3 python3-gi gir1.2-atspi-2.0 at-spi2-core
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: node
       - wait: [full-source, linux-apt]
       - name: Verify native computer helpers
@@ -172,6 +174,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential python3 python3-gi gir1.2-atspi-2.0 gedit at-spi2-core xvfb xclip xdotool
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: electron
       - wait: linux-e2e-apt
       - run: pnpm verify:computer-native
@@ -195,6 +198,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: electron
       - run: pnpm verify:computer-native
       - run: pnpm build:cli
