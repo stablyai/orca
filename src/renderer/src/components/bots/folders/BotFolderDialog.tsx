@@ -9,6 +9,7 @@ import {
   DialogTitle,
   DialogFooter
 } from '@/components/ui/dialog'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotFolderIconPicker } from './BotFolderIconPicker'
@@ -128,6 +129,7 @@ export function BotFolderDialog({
         size="confirm"
         scrollable
         busy={saving}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => adding && chosen.length > 0)}
         onOpenAutoFocus={(event) => {
           // The closing menu takes the name's autofocus back; the first control here is the icon button.
           const nameField =
