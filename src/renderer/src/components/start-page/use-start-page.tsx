@@ -125,11 +125,16 @@ function useStartPageInputs({
   // A project group's create cannot pass a plain terminal command, and offers no existing workspaces.
   const showsCommand = noProject.selected || contacts.picked !== null || !projectGroupId
   const terminalCommand = agent === null && showsCommand ? command.trim() : ''
+  // Contacts hide Run on. Keep the chat choice for when the contact is cleared.
+  const useChatHost = contacts.picked === null
   const placement = useStartPagePlacement({
     enabled: taskBox !== undefined,
     projectless: noProject.selected,
-    projectlessHostId: noProject.blockedReason ? null : noProject.hostId,
-    projectlessPairing: noProject.projectlessPairing,
+    projectlessHostId: useChatHost ? noProject.threadHostId : noProject.defaultChatHost,
+    projectlessPairing:
+      useChatHost && noProject.threadHostId === noProject.draftHostId
+        ? noProject.projectlessPairing
+        : undefined,
     cardProps,
     startsWorkspace: asksForNewWorkspace(modalData),
     started: hasTask || terminalCommand !== '',
@@ -329,7 +334,7 @@ export function useStartPage(args: StartPageArgs) {
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
         quickOpen:
-          noProject.offered && !noProject.blockedReason
+          noProject.offered && placement.canOpenQuickTab
             ? { disabled: false, onOpen: placement.openQuickTab }
             : undefined,
         draftScopeKey: taskBox.draftScopeKey,
