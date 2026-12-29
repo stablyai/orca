@@ -104,7 +104,7 @@ export function AgentLaunchChoiceEditor({
       patch
     })
     // Another client may have changed this text since it was read, so send only an edited one.
-    const edited = raw === userArgs ? undefined : raw
+    const edited = draft === null && raw === userArgs ? undefined : raw
     setDraft(edited ?? null)
     write(
       JSON.stringify([patch, raw]),

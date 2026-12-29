@@ -17,11 +17,6 @@ import {
   AGENT_LAUNCH_SETTINGS_CAPABILITY,
   AGENT_LAUNCH_CHOICES_CAPABILITY
 } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import {
-  getKeyedSerializedQueueTail,
-  runKeyedSerializedOperation
-} from '#shared/concurrency/keyed-serialized-operations'
-import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 
@@ -228,37 +223,10 @@ export async function readHostAgentLaunchDefaults(
   return settings ? { settings, structuredKnown: true } : null
 }
 
-const pendingWrites = new Map<string, Promise<void>>()
-
-/** Settles once the launch settings writes under way for this host have. */
-export function hostAgentLaunchSettingsWritten(environmentId: string): Promise<void> {
-  return getKeyedSerializedQueueTail(pendingWrites, environmentId)
-}
-
-/** Writes from anywhere in this window reach a host in the order they were asked for.
- *  `stillWanted` skips the write if the host's settings no longer match what was decided on. */
-export function mutateHostAgentLaunchSettings(
-  requested: AgentLaunchSettingsOwner,
-  mutation: AgentLaunchSettingsMutation,
-  stillWanted?: (current: AgentLaunchSettings) => boolean
-): Promise<AgentLaunchSettings> {
-  // Pinned now, so a host paired again meanwhile refuses what was queued for the old pairing.
-  const owner = {
-    ...requested,
-    pairingRevision: captureRuntimeEnvironmentRequestRevision(
-      requested.environmentId,
-      requested.pairingRevision
-    )
-  }
-  return runKeyedSerializedOperation(pendingWrites, owner.environmentId, async () => {
-    const current = stillWanted ? await readHostAgentLaunchSettings(owner) : null
-    return current && !stillWanted?.(current) ? current : sendMutation(owner, mutation)
-  })
-}
-
-async function sendMutation(
+export async function mutateHostAgentLaunchSettings(
   owner: AgentLaunchSettingsOwner,
-  mutation: AgentLaunchSettingsMutation
+  mutation: AgentLaunchSettingsMutation,
+  signal?: AbortSignal
 ): Promise<AgentLaunchSettings> {
   if (
     !(await runtimeEnvironmentSupportsCapability(
@@ -307,14 +275,16 @@ async function sendMutation(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.mutateAgentLaunch',
     mutation,
-    { expectedEnvironmentPairingRevision: owner.pairingRevision, timeoutMs: 15_000 }
+    { expectedEnvironmentPairingRevision: owner.pairingRevision, signal, timeoutMs: 15_000 }
   )
-  for (const [key, entry] of inFlightLaunchSettingsReads) {
-    if (entry.environmentId === owner.environmentId) {
-      inFlightLaunchSettingsReads.delete(key)
+  if (!signal?.aborted) {
+    for (const [key, entry] of inFlightLaunchSettingsReads) {
+      if (entry.environmentId === owner.environmentId) {
+        inFlightLaunchSettingsReads.delete(key)
+      }
     }
+    settingsListeners.forEach((listener) => listener(owner, mutation))
   }
-  settingsListeners.forEach((listener) => listener(owner, mutation))
   return result.settings
 }
 

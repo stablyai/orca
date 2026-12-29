@@ -47,7 +47,7 @@ export function useAgentPermissionOverrideNotice() {
     before: Permissions,
     after: Permissions,
     mutation: AgentLaunchSettingsMutation,
-    follow: (select: SelectPermissionOverrides, agents: TuiAgent[]) => Promise<void>
+    follow: (select: SelectPermissionOverrides) => Promise<void>
   ): void => {
     const global =
       mutation.type === 'permission' &&
@@ -85,9 +85,8 @@ export function useAgentPermissionOverrideNotice() {
     }
     active.current = after
     const mode = modeLabel(after.default)
-    // The click decides; leaving the page or losing the notice later doesn't undo it.
     const select: SelectPermissionOverrides = (current) =>
-      current?.default === after.default
+      mounted.current && active.current === after && current?.default === after.default
         ? retained.filter((agent) => current.overrides[agent] === after.overrides[agent])
         : []
     const more = (count: number) =>
@@ -145,9 +144,7 @@ export function useAgentPermissionOverrideNotice() {
                   mode
                 }),
                 onClick: () => {
-                  void Promise.resolve(
-                    active.current === after ? follow(select, retained) : undefined
-                  )
+                  void Promise.resolve(select(after).length ? follow(select) : undefined)
                     .catch(() => {})
                     .finally(() => {
                       if (active.current === after) {
