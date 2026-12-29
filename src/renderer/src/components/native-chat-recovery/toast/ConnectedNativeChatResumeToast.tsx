@@ -101,6 +101,14 @@ export function ConnectedNativeChatResumeToast({
       : activateAiVaultStructuredSession(session))
   }
 
+  // The store drops a dismissal that meets another, so the report sends its own one at a time.
+  const lastDismissal = useRef<Promise<void>>(undefined)
+  const dismiss = (sessionIds?: readonly string[]): void => {
+    lastDismissal.current = Promise.resolve(lastDismissal.current).then(() =>
+      store.dismissNativeChatRestartOffer(sessionIds)
+    )
+  }
+
   // The wrapper always renders, so its size is observed from the first paint.
   return (
     <div
@@ -117,13 +125,13 @@ export function ConnectedNativeChatResumeToast({
           nameFor={nameFor}
           onResume={(ids) => void store.continueNativeChatRestartOffer(ids)}
           onOpen={onOpen}
-          onDismiss={remote ? undefined : (id) => void store.dismissNativeChatRestartOffer([id])}
+          onDismiss={remote ? undefined : (id) => dismiss([id])}
           onDismissAll={
             remote
               ? undefined
               : () => {
                   close()
-                  void store.dismissNativeChatRestartOffer()
+                  dismiss()
                 }
           }
           onClose={close}
