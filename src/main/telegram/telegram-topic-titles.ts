@@ -20,6 +20,8 @@ type AutomaticTopic = {
   /** Aborted once the topic is no longer Orca's to name, so a waiting rename can't land. */
   ended: AbortController
   name?: string
+  /** The title whose rename last failed. */
+  failed?: string
   renaming?: true
 }
 
@@ -39,6 +41,10 @@ export class TelegramTopicTitles {
   /** A private chat's topic was created or edited; only a name Telegram chose is Orca's to change. */
   noteTopic(telegramBotId: string, msg: TelegramMessage, mayAsk: boolean): void {
     if (!msg.forum_topic_created && !msg.forum_topic_edited?.name) {
+      return
+    }
+    // An update still being read after a disconnect must not bring its topic back.
+    if (!this.deps.getClient(telegramBotId)) {
       return
     }
     const externalId = telegramConversationExternalId({
@@ -61,20 +67,28 @@ export class TelegramTopicTitles {
   watch(): () => void {
     const { chat } = this.deps.host()
     return chat
-      ? watchChatNames(chat, () => [...this.topics.keys()].forEach((id) => this.sync(id)))
+      ? watchChatNames(chat, () => [...this.topics.keys()].forEach((id) => this.follow(id)))
       : () => {}
   }
 
-  /** Renames in the background; a failure is tried again at the next title or message. */
+  /** A message arrived in the topic, so a title that failed is worth asking for again. */
   sync(externalId: string): void {
+    const topic = this.topics.get(externalId)
+    if (topic) {
+      topic.failed = undefined
+    }
+    this.follow(externalId)
+  }
+
+  /** Renames in the background. Any chat's name change lands here, so a failed title is not retried. */
+  private follow(externalId: string): void {
     const topic = this.topics.get(externalId)
     if (topic && this.expired(topic)) {
       this.end(externalId)
     } else if (topic && !topic.renaming) {
-      topic.renaming = true
-      void this.rename(externalId, topic)
-        .catch((error: unknown) => console.warn('[telegram-topic-titles]', error))
-        .finally(() => delete topic.renaming)
+      void this.rename(externalId, topic).catch((error: unknown) =>
+        console.warn('[telegram-topic-titles]', error)
+      )
     }
   }
 
@@ -97,33 +111,38 @@ export class TelegramTopicTitles {
   /** One request at a time per topic, so an older title never lands last. */
   private async rename(externalId: string, topic: AutomaticTopic): Promise<void> {
     const target = parseTelegramConversationExternalId(externalId)
-    let failed: string | undefined
-    while (!topic.ended.signal.aborted && !this.expired(topic)) {
-      const name = this.title(externalId)
-      const client = target && this.deps.getClient(target.telegramBotId)
-      if (!client || !target.threadId || !name || name === topic.name || name === failed) {
-        return
-      }
-      try {
-        await client.editForumTopic({
-          chatId: target.chatId,
-          messageThreadId: target.threadId,
-          name,
-          signal: topic.ended.signal,
-          timeoutMs: RENAME_TIMEOUT_MS
-        })
-        topic.name = name
-      } catch (error) {
-        if (topic.ended.signal.aborted) {
+    topic.renaming = true
+    try {
+      while (!topic.ended.signal.aborted && !this.expired(topic)) {
+        const name = this.title(externalId)
+        const client = target && this.deps.getClient(target.telegramBotId)
+        if (!client || !target.threadId || !name || name === topic.name || name === topic.failed) {
           return
         }
-        // Telegram refused this name (or already shows it), so asking again changes nothing.
-        if (error instanceof TelegramApiError && (error.errorCode ?? error.httpStatus) === 400) {
+        try {
+          await client.editForumTopic({
+            chatId: target.chatId,
+            messageThreadId: target.threadId,
+            name,
+            signal: topic.ended.signal,
+            timeoutMs: RENAME_TIMEOUT_MS
+          })
           topic.name = name
+        } catch (error) {
+          if (topic.ended.signal.aborted) {
+            return
+          }
+          if (error instanceof TelegramApiError && /not[ _]modified/i.test(error.description)) {
+            topic.name = name
+            continue
+          }
+          topic.failed = name
+          console.warn('[telegram-topic-titles]', error)
         }
-        failed = name
-        console.warn('[telegram-topic-titles]', error)
       }
+    } finally {
+      // Cleared as the loop ends, not a tick later, so a title published right after is not missed.
+      topic.renaming = undefined
     }
   }
 

@@ -94,15 +94,7 @@ describe('Telegram private topic titles', () => {
       now: () => nowMs
     })
     await host.start()
-    await host.attachBot({
-      telegramBotId: '800101',
-      botToken: TOKEN,
-      botUsername: 'scout_topics_bot',
-      botId: 'bot-scout',
-      ownerUserId: String(OWNER),
-      canReadAllGroupMessages: true,
-      updatedAt: '2026-12-09T00:00:00.000Z'
-    })
+    await attach()
   })
 
   afterEach(async () => {
@@ -113,6 +105,16 @@ describe('Telegram private topic titles', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
+  const attach = () =>
+    host.attachBot({
+      telegramBotId: '800101',
+      botToken: TOKEN,
+      botUsername: 'scout_topics_bot',
+      botId: 'bot-scout',
+      ownerUserId: String(OWNER),
+      canReadAllGroupMessages: true,
+      updatedAt: '2026-12-09T00:00:00.000Z'
+    })
   const push = (message: Partial<TelegramMessage>) =>
     fake.pushUpdate(TOKEN, {
       message: {
@@ -265,6 +267,60 @@ describe('Telegram private topic titles', () => {
         [OWNER, 77, 'Login page fix']
       ])
     )
+  })
+
+  it('asks again for a refused title only with the next message, and never for one already shown', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const refuseNext = (description: string) =>
+      fake.injectNextError(TOKEN, 'editForumTopic', { status: 400, errorCode: 400, description })
+    createTopic(77, true)
+    await ask(77)
+    refuseNext('Bad Request: not enough rights to manage topics')
+    nameChat(topicId(77), 'Login page fix')
+    expect(await settleWithProbe()).toEqual([[OWNER, 77, 'Login page fix']])
+    nameChat('another-chat', 'Other')
+    nameChat(topicId(999), 'Probe 2')
+    await vi.waitFor(() => expect(renames()).toContainEqual([OWNER, 999, 'Probe 2']))
+    expect(renames().filter(([, threadId]) => threadId === 77)).toHaveLength(1)
+
+    refuseNext('Bad Request: TOPIC_NOT_MODIFIED')
+    push({ ...inTopic(77), text: 'try again' })
+    await vi.waitFor(() =>
+      expect(renames().filter(([, threadId]) => threadId === 77)).toHaveLength(2)
+    )
+    push({ ...inTopic(77), text: 'and again' })
+    push({ ...inTopic(998), text: 'after it' })
+    await vi.waitFor(() => expect(started).toContain(topicId(998)))
+    nameChat(topicId(999), 'Probe 3')
+    await vi.waitFor(() => expect(renames()).toContainEqual([OWNER, 999, 'Probe 3']))
+    expect(renames().filter(([, threadId]) => threadId === 77)).toHaveLength(2)
+  })
+
+  it('does not follow a topic whose creation was still being read when the bot disconnected', async () => {
+    let finishReading = () => {}
+    const recordPerson = host.stateStore.recordPerson.bind(host.stateStore)
+    const reading = vi
+      .spyOn(host.stateStore, 'recordPerson')
+      .mockImplementationOnce(async (...args) => {
+        await new Promise<void>((resolve) => (finishReading = resolve))
+        return recordPerson(...args)
+      })
+    createTopic(77, true)
+    await vi.waitFor(() => expect(reading).toHaveBeenCalledOnce())
+    const detached = host.detachBot('800101')
+    finishReading()
+    await detached
+
+    const canceled = vi.fn()
+    holdRenames = canceled
+    push({ ...inTopic(77), forum_topic_edited: { name: 'My own name' } })
+    started.push(topicId(77))
+    await attach()
+    nameChat(topicId(77), 'Orca title')
+    await ask(998)
+    expect(canceled).not.toHaveBeenCalled()
+    holdRenames = null
+    expect(await settleWithProbe()).toEqual([])
   })
 
   it("fits Telegram's 128 characters without splitting an emoji", async () => {
