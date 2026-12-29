@@ -707,8 +707,8 @@
       "open": "Paramètres de la barre latérale",
       "intro": {
         "title": "Une barre latérale à votre image",
-        "body": "N’affichez que les sections que vous utilisez : Projets, Bots ou la nouvelle vue Fils.",
-        "bodyWithoutThreads": "N’affichez que les sections que vous utilisez : Projets ou Bots.",
+        "body": "N’affichez que les sections que vous utilisez. Essayez la nouvelle vue Fils.",
+        "bodyWithoutThreads": "N’affichez que les sections que vous utilisez.",
         "notNow": "Pas maintenant",
         "preview": "Essayer",
         "previewTitle": "Choisissez vos sections",
@@ -3156,6 +3156,16 @@
           "projects": "projets",
           "archive": "archiver"
         }
+      },
+      "newAgentLoader": {
+        "title": "Nouvel indicateur d’agent",
+        "description": "Affiche des points animés au lieu d’un anneau qui tourne pendant qu’un agent travaille.",
+        "kw": {
+          "loader": "indicateur",
+          "spinner": "spinner",
+          "animation": "animation",
+          "working": "en cours"
+        }
       }
     },
     "recoverServer": {
@@ -4989,7 +4999,6 @@
         "9b11cd233f": "MR !{{value0}} fermée",
         "60c13320c4": "Commentaire en ligne ajouté",
         "ffdd9a78e1": "Les refs de diff de la MR sont indisponibles pour les commentaires en ligne.",
-        "00d0d25825": "Le fichier, la ligne et le commentaire sont requis.",
         "ceaf7c30c7": "L'id de reviewer est indisponible pour cet utilisateur GitLab.",
         "f7cb495a12": "{{value0}} relancé",
         "98718490e4": "Le titre de la MR est requis.",
@@ -6882,38 +6891,10 @@
             "unreachable": "Ce terminal s'exécute encore sur l'hôte avec une ancienne version d'Orca. Reconnexion en cours…"
           },
           "linkOpenHints": {
-            "fileMac": "⌘+clic pour ouvrir, ou ⇧⌘+clic pour l'application par défaut",
-            "fileMacActions": "Cliquez pour les actions, ⌘+clic pour ouvrir, ou ⇧⌘+clic pour l'application par défaut",
-            "fileOther": "Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour l'application par défaut",
-            "fileOtherActions": "Cliquez pour les actions, Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour l'application par défaut",
-            "handleMac": "⌘+clic pour changer de terminal",
-            "handleMacActions": "Cliquez pour les actions ou ⌘+clic pour changer de terminal",
-            "handleOther": "Ctrl+clic pour changer de terminal",
-            "handleOtherActions": "Cliquez pour les actions ou Ctrl+clic pour changer de terminal",
-            "orcaFileMac": "⌘+clic pour ouvrir dans Orca",
-            "orcaFileMacActions": "Cliquez pour les actions ou ⌘+clic pour ouvrir dans Orca",
-            "orcaFileOther": "Ctrl+clic pour ouvrir dans Orca",
-            "orcaFileOtherActions": "Cliquez pour les actions ou Ctrl+clic pour ouvrir dans Orca",
-            "urlInvertOrcaMac": "⌘+clic pour ouvrir, ou ⇧⌘+clic pour ouvrir dans Orca",
-            "urlInvertOrcaMacActions": "Cliquez pour les actions, ⌘+clic pour ouvrir, ou ⇧⌘+clic pour ouvrir dans Orca",
-            "urlInvertOrcaOther": "Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour ouvrir dans Orca",
-            "urlInvertOrcaOtherActions": "Cliquez pour les actions, Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour ouvrir dans Orca",
             "urlOrcaOnlyMac": "⇧⌘+clic pour ouvrir dans Orca",
             "urlOrcaOnlyOther": "Maj+Ctrl+clic pour ouvrir dans Orca",
-            "urlSystemMac": "⌘+clic pour ouvrir, ou ⇧⌘+clic pour le navigateur système",
-            "urlSystemMacActions": "Cliquez pour les actions, ⌘+clic pour ouvrir, ou ⇧⌘+clic pour le navigateur système",
             "urlSystemOnlyMac": "⇧⌘+clic pour le navigateur système",
-            "urlSystemOnlyOther": "Maj+Ctrl+clic pour le navigateur système",
-            "urlSystemOther": "Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour le navigateur système",
-            "urlSystemOtherActions": "Cliquez pour les actions, Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour le navigateur système",
-            "worktreeFinderMac": "⌘+clic pour changer d'espace de travail, ou ⇧⌘+clic pour ouvrir dans le Finder",
-            "worktreeFinderMacActions": "Cliquez pour les actions, ⌘+clic pour changer d'espace de travail, ou ⇧⌘+clic pour ouvrir dans le Finder",
-            "worktreeFolderOther": "Ctrl+clic pour changer d'espace de travail, ou Maj+Ctrl+clic pour ouvrir le dossier",
-            "worktreeFolderOtherActions": "Cliquez pour les actions, Ctrl+clic pour changer d'espace de travail, ou Maj+Ctrl+clic pour ouvrir le dossier",
-            "worktreeMac": "⌘+clic pour changer d'espace de travail",
-            "worktreeMacActions": "Cliquez pour les actions ou ⌘+clic pour changer d'espace de travail",
-            "worktreeOther": "Ctrl+clic pour changer d'espace de travail",
-            "worktreeOtherActions": "Cliquez pour les actions ou Ctrl+clic pour changer d'espace de travail"
+            "urlSystemOnlyOther": "Maj+Ctrl+clic pour le navigateur système"
           },
           "pasteErrors": {
             "imagePasteFailed": "Échec du collage de l'image : {{detail}}",
@@ -24532,7 +24513,9 @@
         "toggleBaselineUnknown": "La valeur actuelle est inconnue ; utilisez plutôt l’action « Basculer ».",
         "afterStartOnly": "Cette option n’est disponible qu’après le démarrage de la session.",
         "valueRequired": "Cette option nécessite une valeur.",
-        "toggleValueKnown": "Cette option a une valeur connue ; choisissez « Activé » ou « Désactivé »."
+        "toggleValueKnown": "Cette option a une valeur connue ; choisissez « Activé » ou « Désactivé ».",
+        "unsentTerminalText": "Le terminal contient du texte non envoyé qui serait effacé. Envoyez-le ou effacez-le, puis modifiez l’effort.",
+        "unreadableTerminalInput": "Modifier l’effort ici pourrait effacer du texte non envoyé dans le terminal. Modifiez-le plutôt dans le terminal."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Décrivez l’objectif après /goal.",
@@ -27140,6 +27123,15 @@
           "body": "Utilisez l’onglet sur le bord de la barre pour activer ou désactiver le masquage automatique. Après la visite, pointez le bord gauche de la fenêtre pour afficher la barre masquée.",
           "action": "Terminé"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "Choisissez la vue de votre barre latérale",
+          "threads": "Liste d'agents à plat",
+          "workspaces": "Agents regroupés par worktree git",
+          "example": "Exemple",
+          "done": "Terminé"
+        }
       }
     },
     "dictation": {
@@ -27736,7 +27728,7 @@
       "fullPageView": "Cette page n’a pas de ligne dans la barre latérale",
       "archived": "Les espaces de travail archivés ne sont pas listés dans la barre latérale",
       "botsOff": "Ce bot ne figure pas dans la liste, car les bots sont masqués dans la barre latérale",
-      "projectsHidden": "Affichez la section Projets pour voir cet espace de travail",
+      "projectsHidden": "Affichez la section {{section}} pour voir cet espace de travail",
       "botHidden": "Ce bot est en pause et masqué par les options des bots",
       "renameBotPage": "La page d’un bot ou d’un groupe n’est pas un worktree. Pour le renommer, utilisez Renommer dans le menu de sa ligne.",
       "renameUnlisted": "Cet espace de travail n’est pas listé dans la barre latérale pour le moment, il ne peut donc pas y être renommé."
@@ -31191,7 +31183,8 @@
       "title": "Avant que ces projets puissent être déplacés",
       "inProjects": "Dans {{names}}",
       "skipOne": "Ignorer {{name}}",
-      "skipMany": "Ignorer {{n}} projets"
+      "skipMany": "Ignorer {{n}} projets",
+      "usableUntilRestart": "Vous pouvez utiliser ces projets jusqu’au redémarrage d’Orca. Une fois ce travail terminé, choisissez à nouveau Déplacer."
     },
     "repair": {
       "action": "Réparer",
@@ -37696,6 +37689,14 @@
     "stopUnconfirmed": "Impossible de confirmer l’arrêt de l’agent. Réessayez de supprimer le fil.",
     "closeError": "Impossible de fermer le fil.",
     "deleteError": "Impossible de supprimer le fil.",
+    "deleteMenu": "Supprimer le fil",
+    "deleteCountMenu": "Supprimer {{count}} fils",
+    "deleteCount": "Supprimer {{count}} fils",
+    "deleteCountTitle": "Supprimer {{count}} fils ?",
+    "deleteWorkspace": "Les onglets seront fermés, les tâches en cours arrêtées et les messages non envoyés supprimés. Les sessions enregistrées seront conservées.",
+    "filesKept": "Les fichiers créés ici sont conservés.",
+    "showFiles": "Afficher les fichiers",
+    "filesStayOnHost": "Les fichiers sur {{hosts}} sont conservés.",
     "doneError": "Impossible d’enregistrer l’état du fil.",
     "closed": "Fermé",
     "open": "Ouvert",

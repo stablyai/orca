@@ -147,6 +147,7 @@ export function installMainWindowAgentStatusListeners(
       evidenceObservedAt,
       stateStartedAt,
       turnStartedAt,
+      personSentAt,
       turnEndedAt,
       turnEndDisposition,
       launchToken,
@@ -250,6 +251,7 @@ export function installMainWindowAgentStatusListeners(
       ...(evidenceObservedAt !== undefined ? { evidenceObservedAt } : {}),
       stateStartedAt,
       ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
+      ...(personSentAt !== undefined ? { personSentAt } : {}),
       ...pickHostTurnEnd({ turnEndedAt, turnEndDisposition }),
       ...(providerSession ? { providerSession } : {}),
       ...(publishedOrcaSessionId(agentIdentity) !== undefined
