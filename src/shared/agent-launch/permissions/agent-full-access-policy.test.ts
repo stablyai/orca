@@ -19,12 +19,12 @@ const AGENTS = Object.keys(TUI_AGENT_CONFIG).filter(isTuiAgent)
 /** Orca quotes each token, which would hide a two-word flag from a plain text search. */
 const unquoted = (text: string | undefined) => (text ?? '').replaceAll("'", '').replaceAll('"', '')
 
-function launch(
+function startupPlan(
   agent: TuiAgent,
   permission: AgentPermissionChoice,
   extra: { args?: string; command?: string; prompt?: string } = {}
 ) {
-  const plan = buildAgentStartupPlan({
+  return buildAgentStartupPlan({
     ...resolveAgentStartupPlanInputs({
       agent,
       settings: {
@@ -39,8 +39,12 @@ function launch(
     prompt: extra.prompt ?? '',
     allowEmptyPromptLaunch: true
   })
+}
+
+function launch(...args: Parameters<typeof startupPlan>) {
+  const plan = startupPlan(...args)
   if (!plan) {
-    throw new Error(`no plan for ${agent}`)
+    throw new Error(`no plan for ${args[0]}`)
   }
   return plan
 }
@@ -49,8 +53,16 @@ describe('a team that blocks full access', () => {
   beforeEach(() => setAgentFullAccessPolicy(() => true))
   afterEach(() => setAgentFullAccessPolicy(() => false))
 
-  it('starts every agent without its bypass flag or variable', () => {
+  it('does not offer a terminal launch for Gemini App even with a command override', () => {
+    expect(startupPlan('gemini-app', 'full-access', { command: 'gemini --yolo' })).toBeNull()
+  })
+
+  it('starts every terminal agent without its bypass flag or variable', () => {
     for (const agent of AGENTS) {
+      if (agent === 'gemini-app') {
+        expect(startupPlan(agent, 'full-access')).toBeNull()
+        continue
+      }
       const plan = launch(agent, 'full-access')
       const bypass = YOLO_TUI_AGENT_ARGS[agent]
       if (bypass) {

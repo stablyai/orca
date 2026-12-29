@@ -87,6 +87,9 @@ export function automationDraftSurface(
   settings: GlobalSettings | null,
   chatSupported: boolean | null
 ): 'chat' | 'terminal' {
+  if (draft.agentId === 'gemini-app') {
+    return 'chat'
+  }
   return (
     draft.surface ??
     (chatSupported !== false && nativeChatPreferenceFor(settings, draft.agentId)

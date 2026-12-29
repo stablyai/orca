@@ -41,6 +41,7 @@ export function buildSwiftCliHelper({ nativeDir, executable, argv, minimumMacOSV
 }
 
 const DEV_SWIFT_CLI_HELPERS = [
+  ['gemini-app-macos', 'orca-gemini-app', 'Gemini App Tasks unavailable'],
   [
     'keyboard-layout-macos',
     'orca-keyboard-layout',

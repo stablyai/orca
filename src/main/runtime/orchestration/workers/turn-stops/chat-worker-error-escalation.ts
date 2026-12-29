@@ -42,7 +42,7 @@ import {
 import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
-type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
+type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string; paneKey?: string }
 
 /** The open Dispatch this session works, as a chat assignee or as a structured worker. */
 export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): ChatWorkerDispatch[] {
@@ -59,7 +59,7 @@ export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): Ch
   const dispatch =
     worker && db.dispatchLookup.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
   if (worker && dispatch && !found.some((entry) => entry.dispatch.id === dispatch.id)) {
-    found.push({ dispatch, from: worker.handle })
+    found.push({ dispatch, from: worker.handle, paneKey: worker.paneKey })
   }
   return found
 }

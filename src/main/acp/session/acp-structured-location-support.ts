@@ -6,6 +6,7 @@ import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { probeLocalPid, type AcpLocalPidProbe } from '../timeline/acp-local-pid-probe'
 
 export type AcpStructuredLocationSpec = {
+  agent?: string
   managedRuntime?: Pick<ManagedRuntime, 'pin'>
   hostBackend?: object
 }
@@ -16,6 +17,8 @@ export function supportsAcpStructuredLocation(
   hasWindowsProcessStartTimeProof?: () => boolean
 ): boolean {
   return (
+    (spec.agent !== 'gemini-app' ||
+      (process.platform === 'darwin' && process.type === 'browser')) &&
     supportsSupervisedProviderChildLocation(location, hasWindowsProcessStartTimeProof) &&
     // Without a release Orca can install here, only the host's own program can serve the chat.
     (!spec.managedRuntime || spec.managedRuntime.pin() !== null || spec.hostBackend !== undefined)

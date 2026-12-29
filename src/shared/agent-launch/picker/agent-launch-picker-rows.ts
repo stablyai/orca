@@ -36,7 +36,10 @@ export function orderAgentLaunchPickerAgents(
   disabled?: Iterable<unknown> | null
 ): TuiAgent[] {
   const enabled = filterEnabledTuiAgents(detected, disabled)
-  const ordered = TUI_AGENT_AUTO_PICK_ORDER.filter((agent) => enabled.includes(agent))
+  const ordered: TuiAgent[] = TUI_AGENT_AUTO_PICK_ORDER.filter((agent) => enabled.includes(agent))
+  if (enabled.includes('gemini-app')) {
+    ordered.push('gemini-app')
+  }
   return defaultAgent && defaultAgent !== 'blank' && ordered.includes(defaultAgent)
     ? [defaultAgent, ...ordered.filter((agent) => agent !== defaultAgent)]
     : ordered
@@ -102,7 +105,10 @@ export function buildNewTabAgentMenuRows(args: {
 }): NewTabAgentMenuRow[] {
   const { settings } = args
   const defaultAgent = settings?.defaultTuiAgent
-  const installed = filterEnabledTuiAgents(args.detectedOnHost ?? [], settings?.disabledTuiAgents)
+  const installed = filterEnabledTuiAgents<TuiAgent>(
+    (args.detectedOnHost ?? []).filter((agent) => agent !== 'gemini-app'),
+    settings?.disabledTuiAgents
+  )
   if (args.hostChatAnswer('claude') === 'no-chats') {
     return orderAgentLaunchPickerAgents(defaultAgent, installed).map((agent) => ({
       kind: 'terminal',
@@ -124,6 +130,16 @@ export function buildNewTabAgentMenuRows(args: {
     ['missing', 'installable'].includes(args.chatProgram(agent))
   const chatToo = new Set<TuiAgent>()
   for (const agent of chatAgents) {
+    if (agent === 'gemini-app') {
+      if (
+        args.hostPlatform === 'darwin' &&
+        args.hostChatAnswer(agent) === 'yes' &&
+        chatProgramInstalled(args.chatProgram(agent))
+      ) {
+        runnable.push(agent)
+      }
+      continue
+    }
     // A refused chat-only install is not this host's agent, so the install-first fallback stays.
     const chatOnly =
       args.includeChatOnlyInstalled === true &&
