@@ -171,7 +171,11 @@ export function renderMobileTasksProjectComments(model: ProjectRowSheetModel) {
                   />
                 ) : (
                   <>
-                    <MobileMarkdown content={comment.body} autoLoadRemoteImages />
+                    <MobileMarkdown
+                      content={comment.body}
+                      autoLoadRemoteImages
+                      imageUrls={comment.bodyImageUrls}
+                    />
                     {renderCommentReactions(styles, comment)}
                     {SHOW_MOBILE_COMMENT_THREAD_TOOLS ? (
                       <>

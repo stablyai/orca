@@ -102,7 +102,7 @@ export function pairedBotAddressArgument(bot: { id: string; name: string }): str
   return safeName ? botAddressArgument(bot.name) : `${BOT_ADDRESS_PREFIX}${bot.id}`
 }
 
-/** What a bot is for, from SOUL.md: its first paragraph, cut at a word near the cap. */
+/** What a bot is for, from SOUL.md: its description, cut at a word near the cap. */
 export function soulSpecialty(soul: string | null): string | null {
   const description = soul ? soulDescription(soul) : null
   // Whole characters, so a cut never splits one.
