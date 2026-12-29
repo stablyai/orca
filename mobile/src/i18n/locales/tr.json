@@ -1116,7 +1116,6 @@
       "clear": "Hedefi temizle",
       "expand": "Hedefin tamamını göster",
       "collapse": "Hedefin tamamını gizle",
-      "attachmentsUnsupported": "Hedef belirlemeden önce ekleri kaldırın.",
       "pause": "Duraklat",
       "resume": "Devam et",
       "checks_one": "{{count}} denetim",

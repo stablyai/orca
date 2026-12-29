@@ -19713,8 +19713,6 @@
           "912e136cd9": "보내기",
           "a743da52ff": "세부 정보 확장",
           "a41fb5376e": "세부 정보 축소",
-          "5ae84475cc": "닫기",
-          "b06e13fcf7": "에이전트 닫기",
           "0272969e28": "이 에이전트에게 보내기",
           "justNow": "방금",
           "timeAgo": "{{duration}} 전",
@@ -23207,7 +23205,6 @@
         "paused": "목표 일시 중지됨",
         "blocked": "목표 차단됨",
         "limited": "목표 제한됨",
-        "attachmentsUnsupported": "목표를 설정하기 전에 첨부 파일을 제거하세요.",
         "checks_one": "확인 {{count}}회",
         "checks_other": "확인 {{count}}회",
         "last-check": "마지막 목표 확인",
@@ -26234,6 +26231,12 @@
         "addedCount_one": "파일 {{count}}개 추가됨",
         "addedCount_other": "파일 {{count}}개 추가됨",
         "moreFailures": "…외 {{count}}개"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "닫기",
+        "closeAgent": "에이전트 닫기"
       }
     }
   },
@@ -30603,6 +30606,7 @@
     "contactBot": "봇",
     "reasoning": "추론",
     "openInTerminal": "터미널에서 열기",
+    "terminalIgnoresModel": "{{agent}}은(는) 터미널에서 자체 모델을 사용합니다. 선택한 모델은 채팅에 적용됩니다.",
     "bots": "봇",
     "models": "모델",
     "searchBotsAndModels": "봇 및 모델 검색",
@@ -31798,7 +31802,7 @@
       "telegram": "Telegram 그룹, 포럼 토픽 및 다이렉트 메시지에서 봇과 채팅하세요.",
       "lark": "Feishu 또는 Lark 그룹 및 다이렉트 메시지에서 봇과 채팅하세요.",
       "title": "커넥터",
-      "teams": "Microsoft Teams 채널, 스레드, 다이렉트 메시지에서 어시스턴트와 채팅하세요."
+      "teams": "Microsoft Teams 채널, 스레드, 다이렉트 메시지에서 봇과 채팅하세요."
     },
     "files": {
       "tab": "파일"
@@ -35958,8 +35962,12 @@
         "rateLimited": "시도 횟수가 너무 많습니다. 1분 뒤에 다시 시도하세요.",
         "signedOut": "Microsoft Teams를 연결하려면 Orca Cloud에 로그인하세요.",
         "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
-        "unknownBot": "Orca Cloud에서 이 어시스턴트를 찾을 수 없습니다. 1분 후 다시 시도하세요.",
-        "otherHost": "이 어시스턴트는 다른 컴퓨터에 속해 있습니다. 그 컴퓨터에서 연결하세요."
+        "unknownBot": "Orca Cloud에서 이 봇을 찾을 수 없습니다. 1분 후 다시 시도하세요.",
+        "otherHost": "이 봇은 다른 컴퓨터에 속해 있습니다. 그 컴퓨터에서 연결하세요.",
+        "ownerSetsUp": "지금은 이 봇의 소유자만 Teams에서 설정할 수 있습니다.",
+        "signInBusy": "이 봇 소유자의 컴퓨터에서 다른 사람이 로그인하고 있습니다. 몇 분 후에 다시 시도하세요.",
+        "ownerUpdates": "먼저 이 봇의 소유자가 Orca를 업데이트해야 합니다.",
+        "signInReplaced": "이 소유자의 봇을 위한 다른 로그인이 시작되어 내 로그인이 종료되었습니다. 몇 분 후에 다시 시도하세요."
       },
       "status": {
         "attention": "확인 필요",
@@ -36000,7 +36008,7 @@
       },
       "itsMe": {
         "title": "Microsoft 계정 연결",
-        "why": "어시스턴트가 Teams에서 나를 알아볼 수 있도록",
+        "why": "봇이 Teams에서 나를 알아볼 수 있도록",
         "which": "“It’s me”를 누른 회사의 Teams에서 사용하는 계정으로 로그인하세요. Orca 계정에 연결됩니다.",
         "again": "“It’s me”는 한 번만, 10분 동안 쓸 수 있습니다. Teams에서 다시 누르세요.",
         "goBack": "Teams로 돌아가 다시 요청하세요.",
@@ -36017,6 +36025,12 @@
       "unreadable": {
         "team": "{{name}}이(가) {{team}}의 이전 메시지를 읽을 수 없습니다. 팀 소유자가 {{name}}을(를) 팀에서 제거하고 다시 추가하면 해결됩니다.",
         "unnamed": "{{name}}이(가) 한 팀의 이전 메시지를 읽을 수 없습니다. 팀 소유자가 {{name}}을(를) 팀에서 제거하고 다시 추가하면 해결됩니다."
+      },
+      "owner": {
+        "signIn": "{{name}}이(가) 답할 수 있도록 Microsoft에 한 번 로그인하세요.",
+        "hasTo": "{{owner}} 님이 Microsoft에 한 번 로그인해야 합니다.",
+        "ask": "{{owner}} 님에게 Microsoft에 한 번 로그인해 달라고 요청하세요. 그때까지 {{name}}은(는) Teams에서 답할 수 없습니다.",
+        "unnamed": "이 봇의 소유자가 Microsoft에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) Teams에서 답할 수 없습니다."
       }
     }
   },
