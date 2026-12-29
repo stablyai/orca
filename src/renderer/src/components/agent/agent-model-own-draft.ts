@@ -62,15 +62,18 @@ export function switchSurface(
     return draft
   }
   const shown = agentPickerPanelArguments(entry, draft).choices
+  // The draft's own values win: a terminal shows a chat-only level as the plain one it runs.
   const { model, ...options } =
-    parseStructuredLaunchSeedOptions({ ...shown.options, model: shown.model }) ?? {}
+    parseStructuredLaunchSeedOptions({
+      ...shown.options,
+      model: draft.choices.model ?? shown.model
+    }) ?? {}
   return {
     ...draft,
     surface,
     choices: {
       ...draft.choices,
       ...(model ? { model } : {}),
-      // The draft's own values win: a terminal shows a chat-only level as the plain one it runs.
       options: { ...options, ...draft.choices.options }
     }
   }
