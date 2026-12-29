@@ -4687,7 +4687,8 @@
       "composerCreateHandoff": {
         "reopen": "Erneut öffnen",
         "preparationTimedOut": "Zeitüberschreitung bei der Vorbereitung des Worktrees.",
-        "needsInput": "Der Worktree wurde nicht erstellt, da weitere Angaben erforderlich sind."
+        "needsInput": "Der Worktree wurde nicht erstellt, da weitere Angaben erforderlich sind.",
+        "needsSetupChoice": "Für {{project}} wurde kein Arbeitsbereich erstellt. Wähle das Projekt erneut aus und entscheide, ob seine Einrichtung ausgeführt werden soll."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Dateien werden ausgecheckt… {{percent}}%",

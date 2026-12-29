@@ -22,6 +22,7 @@ import {
 } from './web-session-close-intent'
 import type { WebSessionIntentOwner } from '../identity/web-session-intent-owner'
 import { acceptReplayedWebSessionTabsSnapshot } from '../state'
+import { redrawAfterKeptClose } from './frame-drawn-user-close'
 
 /** Bounded so a host that keeps failing the close hands the tab back instead of hiding it forever. */
 export const MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS = 3
@@ -126,6 +127,7 @@ function changeHeldIntents(
   }
   for (const worktreeId of revealedWorktreeIds) {
     acceptReplayedWebSessionTabsSnapshot(environmentId, worktreeId)
+    redrawAfterKeptClose(environmentId, worktreeId)
   }
 }
 
