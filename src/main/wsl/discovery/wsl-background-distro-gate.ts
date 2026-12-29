@@ -281,10 +281,11 @@ async function readConfirmingRunning(
 /**
  * Without probing: the last confirmed list names `distro` and was probed after any stop settled.
  * `maxAgeMs` also bounds the list's age, for stops nothing reports (e.g. WSL's own idle stop).
+ * `answeredWithinMs` bounds it from the answer, so a slow wsl.exe doesn't age its own list.
  */
 export function wasWslDistroLastSeenRunningSettled(
   distro: string,
-  options: { maxAgeMs?: number } = {}
+  options: { maxAgeMs?: number; answeredWithinMs?: number } = {}
 ): boolean {
   const observation = peekConfirmedRunningWslDistrosObservation()
   return (
@@ -292,6 +293,8 @@ export function wasWslDistroLastSeenRunningSettled(
     observation.probeStartedAt >= confirmedWslRunningFloor(distro) &&
     (options.maxAgeMs === undefined ||
       performance.now() - observation.probeStartedAt <= options.maxAgeMs) &&
+    (options.answeredWithinMs === undefined ||
+      performance.now() - observation.answeredAt <= options.answeredWithinMs) &&
     observation.distros.some((candidate) => distroKey(candidate) === distroKey(distro))
   )
 }
