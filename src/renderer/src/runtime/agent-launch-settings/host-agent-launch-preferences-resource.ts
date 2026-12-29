@@ -148,6 +148,11 @@ export function resource(owner: AgentLaunchSettingsOwner): Resource {
 }
 export function acquire(entry: Resource, listener: () => void, observe: boolean): () => void {
   entry.holders.add(listener)
+  // A shortcut observer can outlive a failed first read. Let the next launch ask again.
+  if (!observe && !entry.controller && entry.answer === null && entry.snapshot === 'inherited') {
+    entry.snapshot = null
+    publish(entry)
+  }
   if (!entry.controller && (observe || entry.snapshot === null)) {
     refresh(entry)
   }

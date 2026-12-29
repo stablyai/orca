@@ -28,6 +28,7 @@ export function createWebUiNativeWindowApi() {
     markPlainTextContextMenuTarget: () => {},
     setTerminalInputFocused: () => {},
     setFloatingFocus: () => {},
+    setAgentShortcutContext: () => {},
     setShortcutRecorderFocused: () => {},
     setSandboxedFrameFocused: () => {},
     onRichMarkdownContextCommand: () => noopUnsubscribe,

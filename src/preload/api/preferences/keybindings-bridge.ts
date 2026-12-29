@@ -11,10 +11,6 @@ export const keybindingsApi = {
     bindings: string[] | null
   }): Promise<KeybindingFileSnapshot> => ipcRenderer.invoke('keybindings:setAction', args),
   reload: (): Promise<KeybindingFileSnapshot> => ipcRenderer.invoke('keybindings:reload'),
-  setUnavailableActionIds: (args: {
-    actionIds: readonly KeybindingActionId[]
-  }): Promise<KeybindingFileSnapshot | null> =>
-    ipcRenderer.invoke('keybindings:setUnavailableActionIds', args),
   openFile: (): Promise<KeybindingFileSnapshot> => ipcRenderer.invoke('keybindings:openFile'),
   revealFile: (): Promise<KeybindingFileSnapshot> => ipcRenderer.invoke('keybindings:revealFile'),
   onChanged: (callback: (snapshot: KeybindingFileSnapshot) => void): (() => void) => {

@@ -6,7 +6,6 @@ export const KEYBINDINGS_IPC_CHANNELS = [
   'keybindings:ensureFile',
   'keybindings:setAction',
   'keybindings:reload',
-  'keybindings:setUnavailableActionIds',
   'keybindings:openFile',
   'keybindings:revealFile'
 ] as const
