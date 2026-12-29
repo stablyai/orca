@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Recheck localized source edits with the mobile pass cache on main
+run-name: Measure desktop and mobile edits with independent cache versions
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Reference cache on two worktrees on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Per-surface cache on two worktrees on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -39,7 +39,7 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 1ef4c3a36d2c24ee03d4dcbd6c502b8ee3d8b37c
+          ref: 3ed23922baa734fb91abdc73bd3b20dd4b6f99ea
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -50,7 +50,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 1ef4c3a36d2c24ee03d4dcbd6c502b8ee3d8b37c
+          test "$(git rev-parse HEAD)" = 3ed23922baa734fb91abdc73bd3b20dd4b6f99ea
           test "$(git rev-parse HEAD~1)" = be06ccd47e3b1da6aa33702b88c52348a4fcb2c2
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
@@ -248,7 +248,19 @@ jobs:
            const moved=await messages(peer)
            assert.ok(moved[1].join('\n').includes('components/NewLocation.tsx:2:'))
            assert.ok(!moved[1].join('\n').includes(filename))
-           console.log('PASS',process.versions.bun?'Bun':'Node','64 prefixes, 2 worktrees, 1 changed part, escaped text, raw HTML error, move, corruption, CI and opt-out')
+           const versionOne=snap()
+           const phone=path.join(peer,'phone')
+           fs.mkdirSync(phone)
+           fs.writeFileSync(path.join(phone,'screen.tsx'),'t("phone.title", "Start")')
+           const phoneRefs=await scan(peer,['phone'])
+           assert.equal(phoneRefs.length,1)
+           assert.equal(phoneRefs[0].key,'phone.title')
+           const versionTwo=snap()
+           assert.equal(versionTwo.size,versionOne.size+1)
+           for(const [f,v]of versionOne)assert.equal(versionTwo.get(f),v)
+           assert.deepEqual(await messages(peer),moved)
+           assert.deepEqual(snap(),versionTwo)
+           console.log('PASS','independent source groups',process.versions.bun?'Bun':'Node','64 prefixes, 2 worktrees, 1 changed part, escaped text, raw HTML error, move, corruption, CI and opt-out')
           }finally{fs.rmSync(temp,{recursive:true,force:true})}
           PROBE
           cat > "$RUNDIR/driver.mjs" <<'PROBE'
@@ -327,11 +339,19 @@ jobs:
               content='\n'.join(l for l in p.stdout.splitlines()if not l.startswith("{'kind':")).strip()
               assert content,(kind,label)
               current=snapshot(kind)
-              assert len(current)==(64 if kind=='after'else 1),(kind,len(current))
+              expected=1 if kind=='before' else 64 if i==0 and name=='desktop-local' else 128
+              assert len(current)==expected,(kind,name,i,len(current),expected)
+              if kind=='after':
+               versions={f.split('-',1)[1]for f in current}
+               assert len(versions)==expected//64
+               if i==0 and name=='desktop-local':desktop_version=next(iter(versions))
               changed=[f for f,v in current.items()if old.get(f)!=v]
               if file is None or i in (1,2):assert not changed,(i,kind,name,len(changed))
               if file is not None and i>2:assert len(changed)==1,(i,kind,name,len(changed))
               if file is not None and i==0:assert changed
+              if kind=='after' and changed:
+               assert all((f.split('-',1)[1]==desktop_version)==(name=='desktop-local')for f in changed)
+               if i==0:assert len(changed)==64
               print('PARTS',kind,label,len(changed),'changed of',len(current),flush=True)
               print('PROOF',kind,label,repr(content[-173:]),flush=True)
               assert evidence.setdefault(label,content)==content,(kind,label,repr(evidence[label][-250:]),repr(content[-250:]))
