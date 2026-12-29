@@ -34688,6 +34688,8 @@
       "accountChecking": "Checking…",
       "noHome": "Can’t open {{name}}’s soul and memory here. They stay in its folder at {{path}}.",
       "unreadOffline": "{{file}} opens once {{host}} is back.",
+      "includeRecentChats": "Include recent chats in prompts",
+      "includeRecentChatsHint": "Add titles and reply excerpts from other chats active in the last 48 hours.",
       "itemsStale": {
         "days": "{{days}} days",
         "never": "Never",

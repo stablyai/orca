@@ -7,6 +7,7 @@ import {
   Brain,
   Eye,
   Laptop,
+  MessagesSquare,
   Moon,
   Plug,
   Server,
@@ -296,6 +297,10 @@ export function BotSettingsRoot({
   const deleteBot = useDeleteBot(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
+  const recentChatsLabel = t(
+    'bots.settingsView.includeRecentChats',
+    'Include recent chats in prompts'
+  )
   const sharingOffered = useTeamSharingOffered()
   const [sharingCopy, setSharingCopy] = useState(false)
   const picture = useBotPictureSetting(bot, update)
@@ -381,6 +386,24 @@ export function BotSettingsRoot({
       <SettingsInsetGroup>
         <BotWorkChoiceRows bot={bot} update={update} />
         <BotItemsSettingsGroup bot={bot} update={update} />
+        {bot.shareViewer ? null : (
+          <SettingsInsetRow
+            icon={<MessagesSquare />}
+            title={recentChatsLabel}
+            detail={t(
+              'bots.settingsView.includeRecentChatsHint',
+              'Add titles and reply excerpts from other chats active in the last 48 hours.'
+            )}
+            wrapDetail
+            end={
+              <BotSettingsSwitch
+                aria-label={recentChatsLabel}
+                checked={bot.includeRecentChats !== false}
+                onCheckedChange={(checked) => void update({ includeRecentChats: checked })}
+              />
+            }
+          />
+        )}
       </SettingsInsetGroup>
       <SettingsInsetGroup>
         <BotProjectBindingGroup bot={bot} update={update} />

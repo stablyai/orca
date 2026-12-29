@@ -37,8 +37,8 @@ export type BotTurnNoteSources = {
     scope: BotActiveWorkScope,
     turn: BotActiveWorkTurn
   ) => Promise<BotActiveWorkSection>
-  /** The agent, for who typed a turn's message (`botMessageTypist`). */
-  bot: (botId: string) => Pick<Bot, 'shares'> | null
+  /** The bot's current chat preference and who can type a turn's message. */
+  bot: (botId: string) => Pick<Bot, 'shares' | 'includeRecentChats'> | null
   /** How the bot works now, the host's default included. */
   choices: (botId: string) => BotWorkChoices
   /** Routes idle items to the chat they belong to; undefined while the chat records can't say. */
@@ -92,7 +92,8 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
       const [chats, work] = await Promise.all([
-        botTurnScope(audience).ownerChats
+        // Out of scope (undefined), not an empty list (null), which would announce a clear.
+        botTurnScope(audience).ownerChats && sources.bot(botId)?.includeRecentChats !== false
           ? withTimeout(
               sources.recentChats(botId, sessionId, agent),
               BOT_WORK_NOTE_TIMEOUT_MS,
