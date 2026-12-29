@@ -12,15 +12,18 @@ export function GitLabUpdatedTime({ at }: { at: string | null | undefined }): Re
     return <span className="text-xs text-muted-foreground" />
   }
 
+  const exactTime = uiDateTimeFormat(EXACT_TIME, locale).format(timestamp)
+
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span className="min-w-0 truncate text-xs text-muted-foreground">
           <RelativeTimeLabel at={at} />
+          <span className="sr-only">{exactTime}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
-        {uiDateTimeFormat(EXACT_TIME, locale).format(timestamp)}
+        {exactTime}
       </TooltipContent>
     </Tooltip>
   )
