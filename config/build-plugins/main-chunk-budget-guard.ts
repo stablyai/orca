@@ -7,7 +7,8 @@ import {
 import { assertIsolatedLazyChunks } from './main-chunk-lazy-root-guard'
 import {
   assertDeferredPluginAndBackendReadyIsolation,
-  collectChunkClosure
+  collectChunkClosure,
+  describeStartupImports
 } from './main-chunk-isolation-guard'
 import {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
@@ -318,15 +319,17 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
 
       if (options.minify !== 'dce-only') {
         const startupBytes = closureBytes(backendStartup)
-        if (startupBytes > BACKEND_MAIN_STARTUP_BUDGET) {
+        const withBrowser = new Set([...backendStartup, ...browserStartup])
+        const browserBytes = closureBytes(withBrowser)
+        if (
+          startupBytes > BACKEND_MAIN_STARTUP_BUDGET ||
+          browserBytes > BACKEND_BROWSER_STARTUP_BUDGET
+        ) {
+          const imports = describeStartupImports(withBrowser, (id) => this.getModuleInfo(id))
           throw new Error(
-            `[main-chunk-budget-guard] backend-mode main startup is ${startupBytes} bytes (budget ${BACKEND_MAIN_STARTUP_BUDGET})`
-          )
-        }
-        const browserBytes = closureBytes(new Set([...backendStartup, ...browserStartup]))
-        if (browserBytes > BACKEND_BROWSER_STARTUP_BUDGET) {
-          throw new Error(
-            `[main-chunk-budget-guard] backend-mode main startup with browser is ${browserBytes} bytes (budget ${BACKEND_BROWSER_STARTUP_BUDGET})`
+            `[main-chunk-budget-guard] backend-mode main startup is ${startupBytes} bytes (budget ${BACKEND_MAIN_STARTUP_BUDGET}), ` +
+              `with browser ${browserBytes} bytes (budget ${BACKEND_BROWSER_STARTUP_BUDGET}). ${imports}` +
+              ' Check new static imports from startup or the browser. Defer them with import() or update the roots in main-chunk-classification-rules.ts.'
           )
         }
         for (const [workerName, budgetBytes] of [

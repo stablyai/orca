@@ -105,10 +105,24 @@ export const BACKEND_BROWSER_ROOT_SUFFIXES = [
   '/src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts',
   '/src/main/browser/extensions/profile-sessions/browser-extension-page-readiness.ts',
   '/src/main/browser/extensions/web-store/browser-extension-webstore-bridge-host.ts',
-  '/src/main/ipc/browser/browser-session-profile-ipc.ts'
+  '/src/main/ipc/browser/browser-session-profile-ipc.ts',
+  '/src/main/ipc/browser/browser-passwords-core-ipc.ts',
+  '/src/main/ipc/browser/browser-passwords-entry-ipc.ts',
+  '/src/main/ipc/browser/browser-grab-ipc.ts',
+  '/src/main/ipc/browser/browser-dictation-ipc.ts',
+  '/src/main/ipc/browser/browser-extension-context-menu.ts',
+  '/src/main/browser/sessions/profiles/browser-profile-owned-stores.ts',
+  '/src/main/browser/sessions/profiles/browser-session-profile-retirement.ts'
 ] as const
 
 export const BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES = [
+  '/src/main/ipc/doc-preview-grant-ipc.ts',
+  '/src/main/browser/document-preview/doc-preview-visual.ts',
+  '/src/main/browser/cookies/refresh/browser-cookie-import-record.ts',
+  '/src/main/browser/cookies/session-restore/browser-session-cookie-clear.ts',
+  '/src/main/ipc/browser/browser-passwords-import-ipc.ts',
+  '/src/main/browser/document-preview/doc-preview-file-reader.ts',
+  '/src/main/browser/document-preview/doc-preview-ranged-read.ts',
   '/src/main/browser/desktop-browser-bridge/desktop-browser-bridge-executor.ts',
   '/src/main/browser/desktop-browser-bridge/desktop-browser-bridge-renderer-scope.ts',
   '/src/main/browser/desktop-browser-bridge/remote-cli-driven-workspaces.ts',
