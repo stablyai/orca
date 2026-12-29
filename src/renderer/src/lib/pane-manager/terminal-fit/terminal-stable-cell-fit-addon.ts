@@ -7,6 +7,10 @@ import { terminalGridSizeForBox } from './terminal-grid-size-for-box'
 export class StableCellFitAddon extends FitAddon {
   private stableCellTerminal: Terminal | null = null
 
+  constructor(private readonly measureAsWebgl: () => boolean = () => false) {
+    super()
+  }
+
   public override activate(terminal: Terminal): void {
     this.stableCellTerminal = terminal
     super.activate(terminal)
@@ -18,7 +22,7 @@ export class StableCellFitAddon extends FitAddon {
     if (!terminal?.element || !parent) {
       return undefined
     }
-    const cell = readTerminalStableCellSize(terminal)
+    const cell = readTerminalStableCellSize(terminal, { asWebgl: this.measureAsWebgl() })
     if (!cell) {
       return undefined
     }
