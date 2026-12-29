@@ -8,7 +8,8 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
+import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../main/native-chat/conversation-files/native-chat-scratch-env'
 import { toWslCallerPath } from '../hosts/wsl-caller-distro'
 
 const SCREENSHOT_TTL_MS = 24 * 60 * 60 * 1000
@@ -17,6 +18,33 @@ const SCREENSHOT_CLEANUP_MARKER = '.last-cleanup'
 const SCREENSHOT_FILE_SUFFIX = /-(screenshot\.(png|jpg|img)|page\.pdf)$/
 
 export type CliScreenshotTempDir = { envVar: string; dirName: string }
+
+export function writeCliScreenshot(
+  dir: CliScreenshotTempDir,
+  requestId: string,
+  data: string,
+  extension: 'png' | 'jpg' | 'img'
+): { path: string; expiresAt?: string } {
+  const scratch = process.env[NATIVE_CHAT_SCRATCH_DIR_ENV]
+  if (!process.env[dir.envVar] && scratch && isAbsolute(scratch)) {
+    try {
+      // Chat cleanup owns these captures. Don't run the shared temp folder's 24-hour sweep here.
+      const root = resolve(scratch)
+      checkDirectory(root, true)
+      const folder = join(root, dir.dirName)
+      if (!lstatSync(folder, { throwIfNoEntry: false })) {
+        mkdirSync(folder, { mode: 0o700 })
+      }
+      checkDirectory(folder, true)
+      const path = join(folder, `${safeCliFileStem(requestId)}-screenshot.${extension}`)
+      writeFileSync(path, Buffer.from(data, 'base64'), { flag: 'wx', mode: 0o600 })
+      return { path: toWslCallerPath(path) }
+    } catch {
+      // Missing, unsafe or unwritable scratch storage must not lose the capture.
+    }
+  }
+  return writeCliScreenshotTempFile(dir, requestId, data, extension)
+}
 
 /** Saves a base64 capture (screenshot or PDF) where the CLI runs, so the agent can open the file. */
 export function writeCliScreenshotTempFile(
@@ -40,15 +68,22 @@ export function writeCliScreenshotTempFile(
 function screenshotTempDir(dir: CliScreenshotTempDir): string {
   const outputDir = process.env[dir.envVar] || join(tmpdir(), dir.dirName)
   mkdirSync(outputDir, { recursive: true, mode: 0o700 })
+  checkDirectory(outputDir)
+  chmodSync(outputDir, 0o700)
+  return outputDir
+}
+
+function checkDirectory(outputDir: string, rejectSharedWrites = false): void {
   const stat = lstatSync(outputDir)
   if (!stat.isDirectory() || stat.isSymbolicLink()) {
     throw new Error(`Unsafe screenshot temp path: ${outputDir}`)
   }
+  if (rejectSharedWrites && process.platform !== 'win32' && (stat.mode & 0o022) !== 0) {
+    throw new Error(`Screenshot directory is writable by other users: ${outputDir}`)
+  }
   if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) {
     throw new Error(`Screenshot temp path is not owned by the current user: ${outputDir}`)
   }
-  chmodSync(outputDir, 0o700)
-  return outputDir
 }
 
 function cleanupExpiredScreenshots(outputDir: string): void {

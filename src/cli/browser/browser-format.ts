@@ -1,6 +1,9 @@
 import { readBrowserActionEffects } from '../../shared/browser/automation/browser-action-effects'
 import { formatBrowserPasskeyRequest } from '../../shared/browser/prompts/browser-passkey-request'
-import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-file'
+import {
+  writeCliScreenshot,
+  writeCliScreenshotTempFile
+} from '../screenshots/cli-screenshot-temp-file'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatBrowserAnnotationsAsMarkdown } from '../../shared/browser/annotations/browser-annotation-output'
 import type {
@@ -115,7 +118,7 @@ export function saveBrowserScreenshot(
   if (!data) {
     return { ...response, result }
   }
-  const saved = writeCliScreenshotTempFile(
+  const saved = writeCliScreenshot(
     BROWSER_SCREENSHOT_TEMP_DIR,
     response.id,
     data,
