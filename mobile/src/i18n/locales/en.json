@@ -1081,6 +1081,7 @@
       "unpinnedOne": "Unpinned {{name}}",
       "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back.",
       "allBots": "All bots",
+      "showPaused": "Show paused bots",
       "viewAll": "View all",
       "viewAllNeedsYou": "View all {{title}}, {{asks}}, {{bots}}",
       "searchNeedsYou": "Search needs you"
