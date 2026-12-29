@@ -104,6 +104,18 @@ export function shouldUseTerminalWebgl(pane: ManagedPaneInternal): boolean {
   return getTerminalWebglAutoDecision().allowWebgl
 }
 
+/** Hidden panes give up WebGL but keep its grid, so fits must not use the leftover DOM cell width. */
+export function isPaneWebglParkedWhileHidden(pane: ManagedPaneInternal): boolean {
+  return (
+    pane.webglAttachmentDeferred &&
+    !pane.webglAddon &&
+    pane.gpuRenderingEnabled &&
+    !pane.webglDisabledAfterContextLoss &&
+    !pane.webglAttachFailedSinceRecovery &&
+    shouldUseTerminalWebgl(pane)
+  )
+}
+
 function refreshTerminalAfterWebglAttach(pane: ManagedPaneInternal): void {
   try {
     // New WebGL canvases are empty; repaint immediately so resume/reparent/settings do not look frozen until output.
