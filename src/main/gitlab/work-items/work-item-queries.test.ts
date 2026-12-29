@@ -32,7 +32,7 @@ describe('GitLab work items', () => {
         throw new Error('Unknown GitLab host')
       }
       const reply = (body: unknown) => ({ stdout: JSON.stringify(body), stderr: '' })
-      switch (args.at(-1)?.split('?')[0]) {
+      switch (args.at(-1)?.split('?')[0] ?? '') {
         case 'projects/team%2Fapp/merge_requests/42':
           return reply({
             iid: 42,
