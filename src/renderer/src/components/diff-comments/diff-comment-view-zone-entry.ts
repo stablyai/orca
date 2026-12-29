@@ -2,6 +2,7 @@ import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { COMBINED_DIFF_VIEWPORT_SELECTOR } from '../editor/combined-diff/scroll-viewport/combined-diff-viewport'
+import { remapDiffCommentDraft } from './diff-comment-draft-remap'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { wasNoteBoxLeftInUse } from './note-edit-focus'
 
@@ -24,6 +25,7 @@ export type DraftZoneEntry = {
   marginDomNode: HTMLElement
   delegate: DraftZoneDelegate
   root: Root
+  renderCard?: () => void
   draft: { lineNumber: number; startLine?: number }
   // The model lines `draft` was placed on; a refresh maps the draft through the edit from these.
   baseLines: string[]
@@ -240,6 +242,19 @@ export function createDiffCommentDraftZoneEntry(
       disposeMarginMouseDownStopper()
     }
   }
+}
+
+/** Moves an open note with its text after an outside update, in the same card so typing goes on. */
+export function reanchorDiffCommentDraft(entry: DraftZoneEntry): void {
+  const lines = entry.editor.getModel()?.getLinesContent()
+  if (!lines) {
+    return
+  }
+  entry.draft = remapDiffCommentDraft(entry.draft, entry.baseLines, lines)
+  entry.baseLines = lines
+  entry.delegate.afterLineNumber = entry.draft.lineNumber
+  entry.editor.changeViewZones((accessor) => accessor.layoutZone(entry.zoneId))
+  entry.renderCard?.()
 }
 
 export function snapshotDiffCommentDraft(entry: DraftZoneEntry): CarriedDiffCommentDraft {

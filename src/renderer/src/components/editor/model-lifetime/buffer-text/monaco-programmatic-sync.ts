@@ -1,3 +1,5 @@
+import type { editor, IDisposable } from 'monaco-editor'
+
 const programmaticContentSyncDepthByModelKey = new Map<string, number>()
 
 export function beginProgrammaticContentSync(modelKey: string): void {
@@ -34,6 +36,19 @@ export function withProgrammaticContentSync(
 
 export function isProgrammaticContentSyncInFlight(modelKey: string): boolean {
   return (programmaticContentSyncDepthByModelKey.get(modelKey) ?? 0) > 0
+}
+
+/** Calls `listener` once text from outside, not typing, is in the editor's model. */
+export function onProgrammaticContentChange(
+  editorInstance: editor.ICodeEditor,
+  listener: () => void
+): IDisposable {
+  return editorInstance.onDidChangeModelContent(() => {
+    const model = editorInstance.getModel()
+    if (model && isProgrammaticContentSyncInFlight(model.uri.toString())) {
+      listener()
+    }
+  })
 }
 
 export function shouldIgnoreMonacoContentChange(args: {

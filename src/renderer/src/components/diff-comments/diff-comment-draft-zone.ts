@@ -2,7 +2,11 @@ import type { GitHubImageIntake } from '@/components/github/use-github-image-upl
 import { useCallback, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import type { editor as monacoEditor } from 'monaco-editor'
-import { renderDiffCommentDraftCard } from './diff-comment-zone-card'
+import { onProgrammaticContentChange } from '../editor/model-lifetime/buffer-text/monaco-programmatic-sync'
+import {
+  renderDiffCommentDraftCard,
+  type DiffCommentDraftCardContext
+} from './diff-comment-zone-card'
 import { remapDiffCommentDraft } from './diff-comment-draft-remap'
 import { useEditorScopedDraftProtection } from './active-diff-comment-drafts'
 import {
@@ -15,6 +19,7 @@ import {
 import { useUnmountedDiffCommentDrafts } from './diff-comment-unmounted-drafts'
 import {
   createDiffCommentDraftZoneEntry,
+  reanchorDiffCommentDraft,
   resizeDiffCommentZone,
   revealFocusedDiffCommentDraft,
   showOpenedDiffCommentDraft,
@@ -174,7 +179,7 @@ export function useDiffCommentDraftZone({
         draftZoneRef.current = entry
         syncDraftProtection(editor.getDomNode?.() ?? null)
 
-        renderDiffCommentDraftCard(entry.root, draft, {
+        const card: DiffCommentDraftCardContext = {
           imageUploadAddress,
           placeholder: draftPlaceholder,
           submitLabel: draftSubmitLabel,
@@ -210,8 +215,8 @@ export function useDiffCommentDraftZone({
             }
             return runProtectedDiffCommentSubmit({
               entry,
-              lineNumber: draft.lineNumber,
-              startLine: draft.startLine,
+              lineNumber: entry.draft.lineNumber,
+              startLine: entry.draft.startLine,
               body,
               createComment,
               inFlightSubmissions: inFlightSubmissionsRef.current,
@@ -223,7 +228,9 @@ export function useDiffCommentDraftZone({
               syncDraftProtection
             })
           }
-        })
+        }
+        entry.renderCard = () => renderDiffCommentDraftCard(entry.root, entry.draft, card)
+        entry.renderCard()
       })
       // The re-anchor frame drops its draft only after a card actually mounts.
       return draftZoneRef.current !== null
@@ -325,6 +332,18 @@ export function useDiffCommentDraftZone({
     }
     return undefined
   }, [cancelReanchorFrame, canOpenDraft, editor, scheduleReanchor])
+
+  useEffect(() => {
+    if (!editor) {
+      return
+    }
+    const outsideText = onProgrammaticContentChange(editor, () => {
+      if (draftZoneRef.current) {
+        reanchorDiffCommentDraft(draftZoneRef.current)
+      }
+    })
+    return () => outsideText.dispose()
+  }, [editor])
 
   useEffect(() => {
     if (!editor) {
