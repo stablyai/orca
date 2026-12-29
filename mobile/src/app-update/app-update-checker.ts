@@ -83,7 +83,7 @@ export type AppUpdateCheckerDeps = {
   clearTimer: (handle: TimerHandle) => void
   subscribeForeground: (onForeground: () => void) => () => void
   loadPreferences: () => Promise<AppUpdatePreferences>
-  saveCheck: (checkedAt: number, latest: KnownAppUpdate | null) => Promise<void>
+  saveCheck: (checkedAt: number | null, latest: KnownAppUpdate | null) => Promise<void>
   saveDismissedVersion: (version: string) => Promise<void>
 }
 
@@ -146,7 +146,7 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
       nextDueAt = dueImmediately ? 0 : checkedAt + APP_UPDATE_CHECK_INTERVAL_MS
       loadedDone = true
       publish()
-      if (incompatibleLatest && checkedAt !== null) {
+      if (incompatibleLatest) {
         return deps.saveCheck(checkedAt, null).catch(() => {})
       }
       return undefined

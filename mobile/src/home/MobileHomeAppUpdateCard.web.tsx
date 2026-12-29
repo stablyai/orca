@@ -58,6 +58,7 @@ function OfferedWebAppUpdateCard(props: {
   }
   return (
     <AppUpdateCard
+      key={updateKey}
       onPress={() => {
         void computers
           .act({ action: 'open-update', version: updateKey })
@@ -71,9 +72,12 @@ function OfferedWebAppUpdateCard(props: {
             }
           })
       }}
-      onDismiss={() => {
-        void computers.act({ action: 'dismiss-update', version: updateKey }).catch(() => undefined)
-      }}
+      onDismiss={() =>
+        computers
+          .act({ action: 'dismiss-update', version: updateKey })
+          .then((result) => result.done)
+          .catch(() => false)
+      }
       onHeightChange={onHeightChange}
     />
   )

@@ -30,7 +30,7 @@ const SWIPE_TAP_GUARD_MS = 300
 
 export function AppUpdateCard(props: {
   onPress: () => void
-  onDismiss: () => void
+  onDismiss: () => boolean | Promise<boolean> | void
   onHeightChange?: (height: number) => void
 }) {
   const { onDismiss, onHeightChange, onPress } = props
@@ -58,12 +58,14 @@ export function AppUpdateCard(props: {
   useEffect(() => {
     reduced.value = reduceMotion
   }, [reduced, reduceMotion])
-  useEffect(
-    () => () => {
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
       cancelAnimation(translateX)
-    },
-    [translateX]
-  )
+    }
+  }, [translateX])
 
   const swipingRef = useRef(false)
   const dragEndedAtRef = useRef(0)
@@ -77,6 +79,39 @@ export function AppUpdateCard(props: {
       swipingRef.current = false
     }
   }, [])
+
+  const restoreCard = useCallback(() => {
+    if (!mountedRef.current) {
+      return
+    }
+    exiting.value = false
+    const duration = reduced.value ? 0 : SWIPE_DURATION_MS
+    translateX.value = withTiming(0, { duration, reduceMotion: ReduceMotion.Never })
+  }, [exiting, reduced, translateX])
+
+  const commitDismiss = useCallback(() => {
+    try {
+      const result = onDismiss()
+      if (result === false) {
+        restoreCard()
+        return
+      }
+      if (typeof result === 'object' && result !== null) {
+        void result.then(
+          (dismissed) => {
+            if (dismissed === false) {
+              restoreCard()
+            }
+          },
+          () => {
+            restoreCard()
+          }
+        )
+      }
+    } catch {
+      restoreCard()
+    }
+  }, [onDismiss, restoreCard])
 
   const pan = useMemo(
     () =>
@@ -92,15 +127,19 @@ export function AppUpdateCard(props: {
           }
           translateX.value = event.translationX
         })
-        .onEnd((event) => {
+        .onEnd((event, success) => {
           if (exiting.value) {
+            return
+          }
+          const duration = reduced.value ? 0 : SWIPE_DURATION_MS
+          if (!success) {
+            translateX.value = withTiming(0, { duration, reduceMotion: ReduceMotion.Never })
             return
           }
           const pastDistance = Math.abs(event.translationX) > width.value * SWIPE_DISMISS_RATIO
           const flicked =
             Math.abs(event.velocityX) > SWIPE_FLICK_VELOCITY &&
             event.translationX * event.velocityX > 0
-          const duration = reduced.value ? 0 : SWIPE_DURATION_MS
           if (pastDistance || flicked) {
             exiting.value = true
             const direction = Math.sign(event.translationX || event.velocityX) || 1
@@ -110,7 +149,9 @@ export function AppUpdateCard(props: {
               (finished) => {
                 'worklet'
                 if (finished) {
-                  runOnJS(onDismiss)()
+                  runOnJS(commitDismiss)()
+                } else {
+                  runOnJS(restoreCard)()
                 }
               }
             )
@@ -121,7 +162,7 @@ export function AppUpdateCard(props: {
         .onFinalize(() => {
           runOnJS(markSwipeEnd)()
         }),
-    [exiting, markSwipeEnd, markSwipeStart, onDismiss, reduced, translateX, width]
+    [commitDismiss, exiting, markSwipeEnd, markSwipeStart, reduced, restoreCard, translateX, width]
   )
 
   const swipeStyle = useAnimatedStyle(
@@ -145,7 +186,7 @@ export function AppUpdateCard(props: {
 
   return (
     <View
-      onAccessibilityEscape={onDismiss}
+      onAccessibilityEscape={commitDismiss}
       onLayout={(event) => {
         width.value = event.nativeEvent.layout.width
         onHeightChange?.(event.nativeEvent.layout.height)
@@ -163,7 +204,7 @@ export function AppUpdateCard(props: {
               accessibilityActions={[{ name: 'dismiss', label: dismissLabel }]}
               onAccessibilityAction={(event) => {
                 if (event.nativeEvent.actionName === 'dismiss') {
-                  onDismiss()
+                  commitDismiss()
                 }
               }}
               style={({ pressed }) => [styles.cardMain, pressed && styles.cardPressed]}

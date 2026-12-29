@@ -33,6 +33,7 @@ export function MobileHomeAppUpdateCard(props: {
   const dismissKey = appUpdateDismissKey(available)
   return (
     <AppUpdateCard
+      key={dismissKey}
       onPress={() => {
         void openAppUpdate(available.url).then((opened) => {
           if (!opened) {

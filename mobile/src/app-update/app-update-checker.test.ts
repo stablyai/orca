@@ -221,7 +221,7 @@ describe('createAppUpdateChecker', () => {
         clearTimer: () => {},
         subscribeForeground: () => () => {},
         loadPreferences: async () => stored,
-        saveCheck: async (checkedAt, latest: KnownAppUpdate | null) => {
+        saveCheck: async (checkedAt: number | null, latest: KnownAppUpdate | null) => {
           stored = { ...stored, lastCheckedAt: checkedAt, latest }
         },
         saveDismissedVersion: async (version) => {
@@ -269,7 +269,7 @@ describe('createAppUpdateChecker', () => {
       },
       dismissedVersion: null
     }
-    const saveCheck = vi.fn(async (checkedAt: number, latest: KnownAppUpdate | null) => {
+    const saveCheck = vi.fn(async (checkedAt: number | null, latest: KnownAppUpdate | null) => {
       stored = { ...stored, lastCheckedAt: checkedAt, latest }
     })
     const checker = createAppUpdateChecker({
@@ -297,6 +297,41 @@ describe('createAppUpdateChecker', () => {
     expect(await checker.checkNow()).toBe('failed')
     expect(undismissedAppUpdate(checker.getSnapshot())).toBeNull()
     stop()
+
+    // Also clear incompatible cached releases when lastCheckedAt is missing/malformed.
+    let partialStored: AppUpdatePreferences = {
+      lastCheckedAt: null,
+      latest: {
+        version: '0.0.88',
+        url: 'https://github.com/stablyai/orca/releases/tag/android-v0.0.88'
+      },
+      dismissedVersion: null
+    }
+    const savePartialCheck = vi.fn(
+      async (checkedAt: number | null, latest: KnownAppUpdate | null) => {
+        partialStored = { ...partialStored, lastCheckedAt: checkedAt, latest }
+      }
+    )
+    const partialChecker = createAppUpdateChecker({
+      source: createPlayStoreUpdateSource(async () => {
+        throw new Error('play unavailable')
+      }, 51),
+      installedVersion: '0.0.87',
+      installedVersionCode: 51,
+      now: () => 10_000,
+      setTimer: () => fakeTimerHandle(),
+      clearTimer: () => {},
+      subscribeForeground: () => () => {},
+      loadPreferences: async () => partialStored,
+      saveCheck: savePartialCheck,
+      saveDismissedVersion: async () => {}
+    })
+
+    const stopPartial = partialChecker.start()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(savePartialCheck).toHaveBeenCalledWith(null, null)
+    expect(partialStored.latest).toBeNull()
+    stopPartial()
   })
 
   it('ignores and clears a cached Play update on a non-Play semantic-version channel', async () => {
@@ -305,7 +340,7 @@ describe('createAppUpdateChecker', () => {
       latest: { version: '', versionCode: 52, url: GOOGLE_PLAY_LISTING_URL },
       dismissedVersion: null
     }
-    const saveCheck = vi.fn(async (checkedAt: number, latest: KnownAppUpdate | null) => {
+    const saveCheck = vi.fn(async (checkedAt: number | null, latest: KnownAppUpdate | null) => {
       stored = { ...stored, lastCheckedAt: checkedAt, latest }
     })
     const checker = createAppUpdateChecker({

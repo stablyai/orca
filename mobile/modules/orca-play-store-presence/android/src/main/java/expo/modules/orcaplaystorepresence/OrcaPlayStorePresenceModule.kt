@@ -2,6 +2,7 @@ package expo.modules.orcaplaystorepresence
 
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.install.model.UpdateAvailability
 import expo.modules.kotlin.Promise
@@ -9,11 +10,30 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 private const val PLAY_STORE_PACKAGE = "com.android.vending"
+private const val PLAY_UPDATE_STALE_MS = 15_000L
+private const val MAX_UNRESOLVED_PLAY_TASKS = 3
 
 class OrcaPlayStorePresenceModule : Module() {
   private val playUpdateLock = Any()
-  private var playUpdateInFlight = false
+  private var nextPlayUpdateGeneration = 0L
+  private var playUpdateInFlightGeneration = 0L
+  private var playUpdateStartedAtMs = 0L
+  private var unresolvedPlayUpdateTasks = 0
   private var pendingPlayUpdatePromise: Promise? = null
+
+  private fun finishPlayUpdateTask(generation: Long): Promise? =
+    synchronized(playUpdateLock) {
+      unresolvedPlayUpdateTasks = (unresolvedPlayUpdateTasks - 1).coerceAtLeast(0)
+      if (generation != playUpdateInFlightGeneration) {
+        null
+      } else {
+        playUpdateInFlightGeneration = 0L
+        playUpdateStartedAtMs = 0L
+        val target = pendingPlayUpdatePromise
+        pendingPlayUpdatePromise = null
+        target
+      }
+    }
 
   private fun requestAvailablePlayUpdateVersionCode(promise: Promise) {
     val context = appContext.reactContext
@@ -21,14 +41,27 @@ class OrcaPlayStorePresenceModule : Module() {
       promise.reject("ERR_PLAY_UPDATE", "The app is not active.", null)
       return
     }
+    val nowMs = SystemClock.elapsedRealtime()
     val superseded: Promise?
-    val shouldStart: Boolean
+    var startedGeneration = 0L
+    var capReached = false
     synchronized(playUpdateLock) {
+      val activeIsFresh =
+        playUpdateInFlightGeneration != 0L && (nowMs - playUpdateStartedAtMs) < PLAY_UPDATE_STALE_MS
       superseded = pendingPlayUpdatePromise
-      pendingPlayUpdatePromise = promise
-      shouldStart = !playUpdateInFlight
-      if (shouldStart) {
-        playUpdateInFlight = true
+      if (activeIsFresh) {
+        pendingPlayUpdatePromise = promise
+      } else if (unresolvedPlayUpdateTasks >= MAX_UNRESOLVED_PLAY_TASKS) {
+        pendingPlayUpdatePromise = null
+        playUpdateInFlightGeneration = 0L
+        playUpdateStartedAtMs = 0L
+        capReached = true
+      } else {
+        startedGeneration = ++nextPlayUpdateGeneration
+        playUpdateInFlightGeneration = startedGeneration
+        playUpdateStartedAtMs = nowMs
+        unresolvedPlayUpdateTasks += 1
+        pendingPlayUpdatePromise = promise
       }
     }
     superseded?.reject(
@@ -36,21 +69,17 @@ class OrcaPlayStorePresenceModule : Module() {
       "Superseded by a newer Play update check.",
       null
     )
-    if (!shouldStart) {
+    if (capReached) {
+      promise.reject("ERR_PLAY_UPDATE", "Play update check already saturated.", null)
+      return
+    }
+    val taskGeneration = startedGeneration
+    if (taskGeneration == 0L) {
       return
     }
     try {
       AppUpdateManagerFactory.create(context).appUpdateInfo.addOnCompleteListener { task ->
-        val current =
-          synchronized(playUpdateLock) {
-            playUpdateInFlight = false
-            val target = pendingPlayUpdatePromise
-            pendingPlayUpdatePromise = null
-            target
-          }
-        if (current == null) {
-          return@addOnCompleteListener
-        }
+        val current = finishPlayUpdateTask(taskGeneration) ?: return@addOnCompleteListener
         if (task.isSuccessful) {
           val info = task.result
           val available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
@@ -61,14 +90,7 @@ class OrcaPlayStorePresenceModule : Module() {
         }
       }
     } catch (error: Throwable) {
-      val current =
-        synchronized(playUpdateLock) {
-          playUpdateInFlight = false
-          val target = pendingPlayUpdatePromise
-          pendingPlayUpdatePromise = null
-          target
-        }
-      current?.reject("ERR_PLAY_UPDATE", error.message, error)
+      finishPlayUpdateTask(taskGeneration)?.reject("ERR_PLAY_UPDATE", error.message, error)
     }
   }
 
@@ -77,7 +99,9 @@ class OrcaPlayStorePresenceModule : Module() {
 
     OnDestroy {
       synchronized(playUpdateLock) {
-        playUpdateInFlight = false
+        playUpdateInFlightGeneration = 0L
+        playUpdateStartedAtMs = 0L
+        unresolvedPlayUpdateTasks = 0
         pendingPlayUpdatePromise = null
       }
     }
