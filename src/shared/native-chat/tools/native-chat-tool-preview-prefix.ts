@@ -29,10 +29,9 @@ export function collapsedToolInputPrefix(input: string): string {
 }
 
 /** Strip login-shell wrappers only when the entire remainder is one quoted shell word. Pipelines/unpaired quotes stay literal.
- * Run before clipping: the closing quote proves the wrapper and would be lost from a bounded prefix.
- * Why: the shell path is one word (escaped spaces, or a Windows drive path); `docker exec web /bin/sh` is not a wrapper. */
+ * Run before clipping: the closing quote proves the wrapper and would be lost from a bounded prefix. */
 const LOGIN_SHELL_PREFIX =
-  /^\s*(?:[A-Za-z]:\\[^'"\r\n/]*\\|(?:\\.|[^\s'"\\])*[\\/])?(?:ba|z|k|da|fi)?sh(?:\.exe)?\s+-[a-zA-Z]*c\s+(?=['"])/
+  /^\s*(?:((?:[a-zA-Z]:[\\/]|\\\\(?:\?\\[a-zA-Z]:\\)?)(?:[^:'"\r\n|;&<>$`]|\$(?=[\\/]))*[\\/])|(?:\\[ \t]?|[^\s'"\\|;&<>$`(){}])*[\\/])?(?:ba|z|k|da|fi)?sh(\.exe)?\s+-[a-zA-Z]*c\s+(?=['"])/
 const DOUBLE_QUOTED_RUN = /[^"\\]+/y
 const DOUBLE_QUOTE_ESCAPABLE = '$`"\\\n'
 // Characters a POSIX argv join leaves bare; anything else bare is shell syntax, not a word.
@@ -40,7 +39,19 @@ const PLAIN_WORD_CHAR = /[\w@%+=:,./\]-]/
 
 export function unwrapLoginShellCommand(command: string): string {
   const prefix = LOGIN_SHELL_PREFIX.exec(command)
-  const words = prefix ? posixShellWords(command.slice(prefix[0].length).trimEnd()) : null
+  if (!prefix) {
+    return command
+  }
+  // Only a Windows executable can have a bare space here. Keep launchers and their arguments.
+  const directory = prefix[1]
+  if (
+    directory &&
+    /[^\\]\s/.test(directory) &&
+    (!prefix[2] || /\.(?:exe|cmd|bat|com)\s|\s(?:[\\/.~]|-\S|[\w=]+\s\w)/i.test(directory))
+  ) {
+    return command
+  }
+  const words = posixShellWords(command.slice(prefix[0].length).trimEnd())
   return words?.length === 1 ? words[0]! : command
 }
 
