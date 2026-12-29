@@ -58,7 +58,7 @@ export function StartPageProjectPicker({
 }: PickerProps) {
   const t = useTranslate()
   const { ref, size } = useElementSize<HTMLFieldSetElement>()
-  const trigger = useRef<HTMLButtonElement>(null)
+  const openSearchRef = useRef<(() => void) | null>(null)
   const shortcuts = useCreateShortcuts()
   const modifiers = useShortcutKeyDetails('workspace.selectByIndex').keys.slice(0, -1)
   const width = size?.width ?? 0
@@ -99,14 +99,14 @@ export function StartPageProjectPicker({
     picker.onValueSelected?.()
   }
   const handleShortcut = useLatestHandler((action: StartPageProjectShortcut) => {
-    const button = trigger.current
-    if (!button || disabled) {
+    if (!openSearchRef.current || disabled) {
       return false
     }
-    if (action === 'search') {
-      if (button.getAttribute('aria-expanded') !== 'true') {
-        button.click()
+    if (action === 'search' || action === 'chat-then-search') {
+      if (action === 'chat-then-search') {
+        onChat?.()
       }
+      openSearchRef.current()
     } else if (action === 'chat') {
       if (!onChat) {
         return false
@@ -205,7 +205,7 @@ export function StartPageProjectPicker({
         })}
         <ProjectCombobox
           {...picker}
-          menuTriggerRef={trigger}
+          openSearchRef={openSearchRef}
           menuTrigger={{
             recentIds: projects?.recentIds,
             onChat: onChat ? chat : undefined,

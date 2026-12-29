@@ -1,5 +1,4 @@
-import { useMemo, useState } from 'react'
-import { useAppStateView } from '@/store/retained-views/app-state-view'
+import { useMemo } from 'react'
 import { useRuntimeStatusesView } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
@@ -24,8 +23,7 @@ import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/proje
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { appStoreActions } from '@/store/actions'
 import type { ComposerChoices } from '../composer-choices'
-import { useComposerProjectOptions } from './use-composer-project-options'
-import { startPageProjectOrder } from '@/lib/workspace/creation/start-page-project-order'
+import { useComposerProjectOptions, useStartPageProjects } from './use-composer-project-options'
 
 /** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
 export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
@@ -189,14 +187,11 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     hosts: hostOptions,
     settings
   })
-  const view = useAppStateView()
-  // Snapshot only the ranking. Opening or creating other workspaces must not shuffle a draft's chips.
-  const [order] = useState(() =>
-    draftScopeKey
-      ? startPageProjectOrder(view.getState(), projectPicker.listed, seedActiveRepoId)
-      : null
+  const projectChips = useStartPageProjects(
+    Boolean(draftScopeKey),
+    projectPicker.listed,
+    seedActiveRepoId
   )
-  const projectChips = useMemo(() => order?.(projectPicker.listed), [order, projectPicker])
 
   const resolvedInitialWorkspaceTarget = useMemo(() => {
     if (initialWorkspaceTarget || initialRepoId || !projectWindowClaim) {

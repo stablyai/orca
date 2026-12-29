@@ -1,4 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { useAppStateView } from '@/store/retained-views/app-state-view'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { startPageProjectOrder } from '@/lib/workspace/creation/start-page-project-order'
 import {
   getRepoHostIdentity,
   getRepoHostIdentityForParts
@@ -56,6 +59,38 @@ export function useComposerProjectOptions(
     }
     return { projectRows, listed, forSelection }
   }, [eligibleRepos, groupingSettings, hosts, projectGroups, projectHostSetups, projects])
+}
+
+/** Finish ranking once startup history arrives. Later workspace visits wait for the next opening. */
+export function useStartPageProjects(
+  enabled: boolean,
+  listed: readonly NewWorkspaceProjectOption[],
+  seedRepoId: string | null
+) {
+  const view = useAppStateView()
+  const [opening] = useState(() => {
+    if (!enabled) {
+      return null
+    }
+    const state = view.getState()
+    return {
+      order: startPageProjectOrder(state, listed, seedRepoId),
+      refresh: state.startupWorktreeRefreshCompleted
+        ? null
+        : () => startPageProjectOrder(view.getState(), listed, seedRepoId)
+    }
+  })
+  const ready = useAppStoreKeyWhen(
+    Boolean(opening?.refresh),
+    'startupWorktreeRefreshCompleted',
+    Boolean,
+    false
+  )
+  const order = useMemo(
+    () => (ready && opening?.refresh ? opening.refresh() : opening?.order),
+    [opening, ready]
+  )
+  return useMemo(() => order?.(listed), [order, listed])
 }
 
 /** The composer's Run on rows, keeping one row per combined checkout on a host. */

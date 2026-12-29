@@ -1,5 +1,5 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Search, Check } from 'lucide-react'
 import { isWithinAddProjectMenu } from '@/components/sidebar/project-admission/menu/add-project-menu-dom'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -28,7 +28,7 @@ type ProjectComboboxProps = {
   value: string | null
   onValueChange: (projectId: string) => void
   onValueSelected?: () => void
-  menuTriggerRef?: React.RefObject<HTMLButtonElement | null>
+  openSearchRef?: React.Ref<() => void>
   menuTrigger?: {
     label: string
     searchHint: React.ReactNode
@@ -68,7 +68,7 @@ export default function ProjectCombobox({
   onValueChange,
   onValueSelected,
   menuTrigger,
-  menuTriggerRef,
+  openSearchRef,
   onAddProject,
   onManageProjects,
   addProjectMenu,
@@ -82,6 +82,7 @@ export default function ProjectCombobox({
   const [cascadeOpen, setCascadeOpen] = useState(false)
   const [cascadeAutoFocus, setCascadeAutoFocus] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const searchInMenu = Boolean(menuTrigger)
   const onChat = menuTrigger?.onChat
   const openState = useState(false)
@@ -118,6 +119,16 @@ export default function ProjectCombobox({
     listId,
     setListNode
   } = useTypeAheadCombobox(deriveRowKeys, { openState, nonDefaultKeys: NON_DEFAULT_PROJECT_KEYS })
+
+  useImperativeHandle(
+    openSearchRef,
+    () => () => {
+      setCascadeOpen(false)
+      setOpen(true)
+      inputRef.current?.focus()
+    },
+    [inputRef, setOpen]
+  )
 
   const close = useCallback((): void => {
     setCascadeOpen(false)
@@ -201,7 +212,7 @@ export default function ProjectCombobox({
           return
         }
         close()
-        menuTriggerRef?.current?.focus()
+        menuTriggerRef.current?.focus()
         return
       }
       if (event.key === 'Backspace' && !searchInMenu && committed && selected) {
@@ -219,7 +230,6 @@ export default function ProjectCombobox({
       commit,
       committed,
       moveArm,
-      menuTriggerRef,
       open,
       query,
       searchInMenu,

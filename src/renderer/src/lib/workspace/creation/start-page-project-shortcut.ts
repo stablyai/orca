@@ -7,15 +7,17 @@ import {
   type StartPageState
 } from '@/store/slices/ui/start-page-state'
 
-export type StartPageProjectShortcut = 'search' | 'chat' | 1 | 2 | 3
+type NewAction = 'search' | 'chat'
+type PendingAction = NewAction | 'chat-then-search'
+export type StartPageProjectShortcut = PendingAction | 1 | 2 | 3
 type Handler = (action: StartPageProjectShortcut) => boolean
 const pickers = new Map<string, Handler>()
 // The second New can arrive before a lazy-loaded composer mounts. Only that opening may claim it.
-const pending = new WeakMap<StartPageState, StartPageProjectShortcut>()
+const pending = new WeakMap<StartPageState, PendingAction>()
 
 export function requestStartPageProjectShortcut(
   page: StartPageState | undefined,
-  action: StartPageProjectShortcut
+  action: NewAction | 1 | 2 | 3
 ): boolean {
   if (!page || page.handingOver || page.data.lockProject) {
     return false
@@ -24,11 +26,19 @@ export function requestStartPageProjectShortcut(
   if (handle) {
     return handle(action)
   }
+  // Digits belong to workspace navigation until the visible project slots are known.
+  if (typeof action === 'number') {
+    return false
+  }
   const { resumed } = currentStartPage(page).draft.resume
   if (isPlainRecord(resumed) && resumed.contact) {
     return false
   }
-  pending.set(page, action)
+  const previous = pending.get(page)
+  pending.set(
+    page,
+    action === 'search' && previous && previous !== 'search' ? 'chat-then-search' : action
+  )
   return true
 }
 
