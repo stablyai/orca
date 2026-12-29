@@ -341,13 +341,13 @@ async function look() {
     await click(/not now/i)
     await click(/got it/i)
     await p.getByText('master', { exact: true }).first().click({ timeout: 4000 }).catch(() => say('LOOK no workspace row'))
-    for (const s of [6, 12, 20, 30, 40, 50, 60, 75]) {
+    for (const s of [30, 45, 50, 55, 60, 65, 70, 75]) {
       await delay(Math.max(0, t + s * 1000 - Date.now()))
       await shot('waiting')
     }
     say(`LOOK ${runtime}: shells ${living()}, services ${JSON.stringify(m.daemons())}`)
     let way = 'the button in the window'
-    if (!(await click(/^restart daemon$/i))) {
+    if (!(await click(/^restart (daemon|service)$/i))) {
       way = 'Settings, Terminal, Manage Sessions'
       await p.keyboard.press('Meta+,')
       await delay(2000)
@@ -366,9 +366,10 @@ async function look() {
       if (!(await click(/^restart$/i, box))) {
         break
       }
-      await delay(2000)
+      await delay(1000)
       await shot('after Restart was confirmed')
-      await until(async () => !(await p.getByText('Restarting…').count()), 60_000, 250)
+      await until(async () => !(await p.getByText('Restarting…').count()), 90_000, 250)
+      say(`LOOK ${runtime}: answer ${i + 1} settled ${Date.now() - pressed} ms after the first press`)
     }
     await shot('done')
     say(`LOOK ${runtime}: Restart took ${Date.now() - pressed} ms, frozen service gone: ${!alive(d.pid)}, now ${JSON.stringify(m.daemons())}, marker ${markers() || 'none'}`)
