@@ -4,7 +4,8 @@ import { pollLarkQrSession, startLarkQrSession } from './lark-setup-service'
 
 const wire = vi.hoisted(() => {
   const asked: string[] = []
-  return { asked, redirects: new Set<unknown>(), begun: '', polls: [] as [number, object][] }
+  const polls: [number, object][] = []
+  return { asked, redirects: new Set<unknown>(), begun: '', polls }
 })
 vi.mock('../network/main-session-fetch', () => ({
   mainSessionFetch: async (address: string, init: RequestInit) => {
