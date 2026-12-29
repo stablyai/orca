@@ -330,6 +330,15 @@ export function initializeAppProviderOwnerScope(pidPath: string | null): Promise
   return initialScopeProbe
 }
 
+/** Overlapping probes can finish in any order; a timed-out one must not hide the same manager's acceptance. */
+function cacheAppProviderScope(
+  scope: ProviderOwnerScopeRuntime,
+  other: ProviderOwnerScopeRuntime | null
+): void {
+  const otherAccepted = other?.managerRuntimeDir === scope.managerRuntimeDir && other.oomContinue
+  cachedAppProviderScope = { ...scope, oomContinue: scope.oomContinue || otherAccepted }
+}
+
 /** Populate the cached app-side provider scope asynchronously; a failed standalone probe never clobbers a valid daemon scope. */
 async function populateAppProviderOwnerScope(pidPath: string | null): Promise<void> {
   if (pidPath) {
@@ -343,7 +352,7 @@ async function populateAppProviderOwnerScope(pidPath: string | null): Promise<vo
       }
     })
     if (daemonBacked) {
-      cachedAppProviderScope = daemonBacked
+      cacheAppProviderScope(daemonBacked, cachedAppProviderScope)
       return
     }
   }
@@ -354,7 +363,7 @@ async function populateAppProviderOwnerScope(pidPath: string | null): Promise<vo
     standaloneScopeProbeInFlight = null
   })
   const standalone = await standaloneScopeProbeInFlight
-  if (standalone && !cachedAppProviderScope) {
-    cachedAppProviderScope = standalone
+  if (standalone) {
+    cacheAppProviderScope(cachedAppProviderScope ?? standalone, standalone)
   }
 }
