@@ -1,6 +1,38 @@
 import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { NormalizedWorkspacePortProbe } from './local-workspace-port-scan-state'
 
+const pathListFlags = new Set(['-cp', '-classpath', '--classpath', '--class-path', '--module-path'])
+const inlineCodeFlags = new Set(['-e', '--eval'])
+const dashCInlineCodeExecutables = new Set([
+  'sh',
+  'bash',
+  'zsh',
+  'dash',
+  'ash',
+  'ksh',
+  'fish',
+  'ruby',
+  'perl'
+])
+
+function executableBasename(arg0: string | undefined): string {
+  if (!arg0) {
+    return ''
+  }
+  const slash = arg0.lastIndexOf('/')
+  return (slash !== -1 ? arg0.slice(slash + 1) : arg0).toLowerCase()
+}
+
+function isDashCInlineCodeExecutable(arg0: string | undefined): boolean {
+  const name = executableBasename(arg0)
+  return dashCInlineCodeExecutables.has(name) || /^python(?:\d+(?:\.\d+)*)?$/.test(name)
+}
+
+function isJavaExecutable(arg0: string | undefined): boolean {
+  const name = executableBasename(arg0)
+  return name === 'java' || name === 'javaw'
+}
+
 type IndexedProbe = { probe: NormalizedWorkspacePortProbe; order: number }
 type PathNode = {
   singleSymbol?: number
@@ -160,12 +192,65 @@ export class WorkspacePortPathIndex {
     return best?.probe
   }
 
+  private findLinuxArgv(command: string): NormalizedWorkspacePortProbe | undefined {
+    const slash = getChild(this.root, pathSymbolAt('/', 0))
+    let best: IndexedProbe | undefined
+    const matchPath = (path: string): void => {
+      let node = path.startsWith('/') ? slash : undefined
+      let i = 0
+      while (node) {
+        while (path[i] === '/' && path[i + 1] === '/') {
+          i++
+        }
+        i++
+        if (node.value && (i === path.length || path[i] === '/')) {
+          best = preferredProbe(best, node.value)
+        }
+        node = i < path.length ? getChild(node, pathSymbolAt(path, i)) : undefined
+      }
+    }
+
+    const args = command.split('\0')
+    const allowDashCInlineCode = isDashCInlineCodeExecutable(args[0])
+    const allowDashPModulePath = isJavaExecutable(args[0])
+    const isInlineCodeFlag = (flag: string | undefined): boolean =>
+      flag !== undefined && (inlineCodeFlags.has(flag) || (allowDashCInlineCode && flag === '-c'))
+    const isPathListFlag = (flag: string | undefined): boolean =>
+      flag !== undefined && (pathListFlags.has(flag) || (allowDashPModulePath && flag === '-p'))
+    for (const [i, arg] of args.entries()) {
+      if (!arg.includes('/')) {
+        continue
+      }
+      const previous = args[i - 1]
+      const assignment = isInlineCodeFlag(previous) ? null : arg.match(/^(-[^=]*|[A-Za-z_]\w*)=/)
+      const value = assignment ? arg.slice(assignment[0].length) : arg
+      const flag = assignment?.[1] ?? previous
+      if (isPathListFlag(flag) || /^(?:CLASSPATH|PYTHONPATH|NODE_PATH)=/.test(arg)) {
+        for (const path of value.split(':')) {
+          matchPath(path)
+        }
+      } else if (isInlineCodeFlag(flag) || (/[(;\n]/.test(value) && !value.startsWith('/'))) {
+        // Only a quote immediately before a slash opens a path, so stray apostrophes can't hide it.
+        const paths = /'(\/[^']*)'|"(\/[^"]*)"|(?:^|[\s(=,;])(\/[^\s"'(),;]*)/g
+        for (const match of value.matchAll(paths)) {
+          matchPath(match[1] ?? match[2] ?? match[3])
+        }
+      } else {
+        matchPath(value)
+      }
+    }
+    return best?.probe
+  }
+
   findCommand(commandLine: string): NormalizedWorkspacePortProbe | undefined {
     if (
       commandLine.length === 0 ||
       (this.root.singleChild === undefined && !this.root.children?.size)
     ) {
       return undefined
+    }
+    if (process.platform === 'linux' && commandLine.includes('\0')) {
+      return this.findLinuxArgv(commandLine)
     }
     this.prepareCommandMatches()
     const windows = process.platform === 'win32'

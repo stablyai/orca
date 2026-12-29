@@ -267,11 +267,10 @@ async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
     readTextIfAvailable(`/proc/${pid}/cmdline`),
     readlink(`/proc/${pid}/cwd`).catch(() => undefined)
   ])
-  return {
-    processName: comm?.trim() || undefined,
-    commandLine: cmdline?.split('\u0000').join(' ').trim() || undefined,
-    cwd
-  }
+  const processName = comm?.trim() || undefined
+  // Node may replace argv with a single NUL-padded display title.
+  const title = processName === 'node' && cmdline?.match(/^([^/\0]+)\0+$/)?.[1].trim()
+  return { processName, commandLine: title || cmdline || undefined, cwd }
 }
 
 async function readTextIfAvailable(filePath: string): Promise<string | undefined> {
