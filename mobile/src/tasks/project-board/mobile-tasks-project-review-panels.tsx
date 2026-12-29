@@ -1,4 +1,4 @@
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectRowSheetModel } from './project-row-sheet-model'
 import { isBrokenCheck } from '../../../../src/shared/source-control/checks/pr-checks-fix-prompt'
 import { SHOW_MOBILE_PROJECT_REVIEW_PANELS } from '../task-list/mobile-tasks-options'
 import {
@@ -14,7 +14,7 @@ import { Check, ExternalLink } from 'lucide-react-native'
 import { TextField } from '../../components/composer-input/TextField'
 import { openExternalLink } from '../../platform/external-links/external-link'
 
-export function renderMobileTasksProjectReviewPanels(model: ConnectionPresentationModel) {
+export function renderMobileTasksProjectReviewPanels(model: ProjectRowSheetModel) {
   const {
     colors,
     styles,

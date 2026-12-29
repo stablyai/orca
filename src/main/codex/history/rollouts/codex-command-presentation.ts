@@ -5,7 +5,9 @@ const BEARER = new RegExp(
   `${BOUNDARY}[Bb][Ee][Aa][Rr][Ee][Rr][ \\t]+[A-Za-z0-9._~+/-]{16,}=*`,
   'gu'
 )
-const AWS_ID = new RegExp(`${BOUNDARY}AKIA[0-9A-Z]{16}${END_BOUNDARY}`, 'gu')
+const SK_KEY =
+  /(?<![A-Za-z0-9-])sk-(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}/g
+const AWS_ID = new RegExp(`${BOUNDARY}(?:AKIA|ASIA)[0-9A-Z]{16}${END_BOUNDARY}`, 'gu')
 const ASSIGNMENT = new RegExp(
   `${BOUNDARY}(api[_-]?key|token|secret|password)${END_BOUNDARY}(\\p{White_Space}*[:=]\\p{White_Space}*)(["']?)[^\\p{White_Space}"']{8,}`,
   'giu'
@@ -14,7 +16,7 @@ const ASSIGNMENT = new RegExp(
 export function redactCodexCommand(text: string): string {
   return text
     .replace(BEARER, 'Bearer [REDACTED_SECRET]')
-    .replace(/sk-[A-Za-z0-9]{20,}/g, '[REDACTED_SECRET]')
+    .replace(SK_KEY, '[REDACTED_SECRET]')
     .replace(AWS_ID, '[REDACTED_SECRET]')
     .replace(ASSIGNMENT, '$1$2$3[REDACTED_SECRET]')
 }

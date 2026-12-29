@@ -3,7 +3,7 @@ import { access } from 'node:fs/promises'
 import {
   isWindowsGitBashShell,
   resolveAvailableWindowsTerminalShell
-} from '../../../shared/shell/launch/windows-terminal-shell'
+} from '#shared/shell/launch/windows-terminal-shell'
 import { clearGitForWindowsLauncherMemo } from './git-bash-launcher'
 import {
   classifyWindowsGitBashShellRequest,

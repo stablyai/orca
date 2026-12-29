@@ -3,8 +3,8 @@ import { mainSessionFetch } from '../../network/main-session-fetch'
 import type {
   FeedbackImageAttachment,
   FeedbackRequestFailure
-} from '../../../shared/feedback/feedback-submit-contract'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/feedback/feedback-submit-contract'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Main-process HTTP avoids CORS preflights rejected by feedback when packaged renderers use file origins.
 export const FEEDBACK_API_URL = 'https://orca.dev/v1/feedback'

@@ -1,4 +1,4 @@
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentMailDeps } from './agent-mail-contract'
 import type { MailPointerRepointScheduler } from './notifications/mail-pointer-repoint-scheduler'
 import {
@@ -73,16 +73,15 @@ export class RestoredMail {
       return
     }
     try {
-      const mailboxes = new Set([
-        ...db.inbox.getUndeliveredUnreadMailboxHandles(),
-        ...db.structuredMailSends.getStructuredMailSendMailboxes()
-      ])
+      const settling = new Set(db.structuredMailSends.getStructuredMailSendMailboxes())
+      const mailboxes = new Set([...db.inbox.getUndeliveredUnreadMailboxHandles(), ...settling])
       this.redrive.start(
         [...mailboxes].filter(
           (mailbox) =>
             // A terminal's mail and routing did not change with the chat host.
             chatMayHoldMailbox(mailbox) && (!onlyChat || onlyChat(this.chatOf(mailbox)?.sessionId))
-        )
+        ),
+        settling
       )
     } catch (error) {
       console.warn('[orchestration] restored chat mail was not redriven', error)

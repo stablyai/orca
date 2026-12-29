@@ -112,7 +112,7 @@ export function SkillInstallManagementDialogContent({
               versionId={selectedKey === group.key ? versionId : ''}
               busy={busy}
               confirmRemove={selectedKey === group.key && confirmRemove}
-              installActive={installActive}
+              installActive={selectedKey === group.key && installActive}
               editedWarning={selectedKey === group.key && destructiveConflict}
               bundleResult={selectedKey === group.key ? bundleResult : null}
               result={selectedKey === group.key ? result : null}

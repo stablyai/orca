@@ -1,18 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import { BotItemsStore } from './bot-items-store'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
 import type { LivePrCheckResult } from './bot-item-close-guard'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots-items-write-methods'
-import type * as WriteSupport from '../../runtime/rpc/methods/bots-items-write-support'
-import type * as CloseActsFor from '../../runtime/rpc/methods/bots-items-close-acts-for'
+import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots/items/write-methods'
+import type * as WriteSupport from '../../runtime/rpc/methods/bots/items/write-support'
+import type * as CloseActsFor from '../../runtime/rpc/methods/bots/items/close-acts-for'
 
 const BOT = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' } as const
 
-vi.mock('../../runtime/rpc/methods/bots-items-write-support', async (actual) => ({
+vi.mock('../../runtime/rpc/methods/bots/items/write-support', async (actual) => ({
   ...(await actual<typeof WriteSupport>()),
   writerOf: () => ({
     bot: { id: BOT.botId },
@@ -23,7 +23,7 @@ vi.mock('../../runtime/rpc/methods/bots-items-write-support', async (actual) => 
   writeResult: async (_ctx: unknown, outcome: unknown) => outcome
 }))
 
-vi.mock('../../runtime/rpc/methods/bots-items-close-acts-for', async (actual) => ({
+vi.mock('../../runtime/rpc/methods/bots/items/close-acts-for', async (actual) => ({
   ...(await actual<typeof CloseActsFor>()),
   closingChatActsFor: async () => [{ kind: 'owner' }]
 }))
@@ -95,8 +95,14 @@ describe('bot item close guard', () => {
     const refreshPr = vi.fn(options.refreshPr ?? (async () => null))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise real BotItemLinkJoin with in-memory DB.
     const workRuntime = {
-      getOrchestrationDb: () => db,
-      getOrchestrationFleetAgentStatusSnapshot: () => []
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          getOrchestrationFleetAgentStatusSnapshot: () => []
+        },
+        host: { getAgentStatusSnapshotFn: null },
+        agents: { checkTerminalAgentPresence: async () => null }
+      }
     } as unknown as BotWorkRuntime
     const listAutomations = vi.fn(() => automations)
     const join = new BotItemLinkJoin(workRuntime, () => cache, listAutomations)
@@ -130,15 +136,23 @@ describe('bot item close guard', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only access these runtime fields.
     const context = {
       runtime: {
-        botItems,
-        getOrchestrationDb: () => db,
-        bots: { list: () => [{ id: BOT.botId, name: 'Builder' }] },
-        showAutomation: (id: string) => {
-          const found = automations.find((a) => a.id === id)
-          if (!found) {
-            throw new Error('not found')
+        parts: {
+          bots: {
+            botItems,
+            records: { list: () => [{ id: BOT.botId, name: 'Builder' }] }
+          },
+          orchestration: { getOrchestrationDb: () => db },
+          commands: {
+            automations: {
+              show: (id: string) => {
+                const found = automations.find((a) => a.id === id)
+                if (!found) {
+                  throw new Error('not found')
+                }
+                return found
+              }
+            }
           }
-          return found
         }
       }
     } as unknown as Parameters<typeof doneMethod.handler>[1]

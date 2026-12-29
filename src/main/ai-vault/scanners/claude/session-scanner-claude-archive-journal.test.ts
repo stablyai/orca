@@ -67,6 +67,43 @@ describe('Claude archives with an Orca journal row', () => {
     }
   }
 
+  it('keeps saved Claude turns until the native transcript has its own turns', async () => {
+    const roots = isolatedScanRoots(root)
+    const path = join(roots.claudeProjectsDir, ownBucket, `${id}.jsonl`)
+    const record = makeRecord({
+      sessionId: 'chat',
+      provider: 'claude',
+      workspaceId: `repo::${cwd}`,
+      launchDirectory: cwd,
+      handle: { transport: 'claude-sdk', agent: 'claude', nativeId: id }
+    })
+    seedJournalDb(roots.orcaJournalDbPath, [
+      {
+        record,
+        lastActivityAt: 1_775_000_020_000,
+        lastSequence: 10,
+        messages: [{ itemId: 'm1', ordinal: 1, role: 'user', text: 'Saved turn' }]
+      }
+    ])
+    const title = { type: 'custom-title', sessionId: id, customTitle: 'Renamed' }
+    await writeJsonlFile(path, [title])
+    expect((await scanAiVaultSessions(roots)).sessions).toMatchObject([
+      { title: 'Renamed', messageCount: 1, previewMessages: [{ text: 'Saved turn' }] }
+    ])
+    await writeJsonlFile(path, [
+      title,
+      {
+        type: 'user',
+        sessionId: id,
+        cwd,
+        message: { role: 'user', content: 'Native turn' }
+      }
+    ])
+    expect((await scanAiVaultSessions(roots)).sessions).toMatchObject([
+      { filePath: path, messageCount: 1, previewMessages: [{ text: 'Native turn' }] }
+    ])
+  })
+
   it.each([
     { name: 'archived in its own bucket', copies: { [`first/${ownBucket}`]: true }, listed: false },
     { name: 'archived in a moved bucket', copies: { 'first/moved': true }, listed: false },

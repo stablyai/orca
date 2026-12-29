@@ -1,5 +1,5 @@
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionRunDaemon } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRunDaemon } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import {
   KeptProviderRelayEndedError,
   KeptProviderRelayUnreachableError,

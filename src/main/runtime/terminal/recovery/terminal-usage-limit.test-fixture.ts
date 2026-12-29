@@ -11,11 +11,15 @@ import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic
 import { TerminalUsageLimit } from './terminal-usage-limit'
 import { coldCases, type restartCases } from './terminal-usage-limit-restart-cases.test-fixture'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import type { StatusRowMutationListener } from '../../../agent-hooks/server/rows/status-subscribers'
+import {
+  AgentTransitionDetector,
+  type AgentPaneChange
+} from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticTerminalRuntime } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export const PANE_KEY = 'tab-1:leaf-1'
+export const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
 export const PTY_ID = 'pty-1'
 export const NOW = Date.UTC(2026, 11, 8, 18, 0, 0)
 
@@ -108,7 +112,12 @@ export function holdOpening(
     const failed = vi.spyOn(runtime.parts.workers, 'failActiveDispatchOnExit')
     let drag: Promise<string | null> | undefined
     controller.stopAndWait = (...args) => {
-      drag = runtime.pendingPaneMove(pane.pty.worktreeId, tabId, leafId, pane.pty.ptyId)
+      drag = runtime.parts.restarts.pendingPaneMove(
+        pane.pty.worktreeId,
+        tabId,
+        leafId,
+        pane.pty.ptyId
+      )
       return stop(...args)
     }
     return async () => {
@@ -131,7 +140,7 @@ export function holdOpening(
     await vi.advanceTimersByTimeAsync(scenario === 'opening past deadline' ? 91_000 : 0)
     opening.resolve(ptyId)
     expect(exits).toEqual([])
-    const dispatch = runtime.paneRestartDispatchId(pane.paneKey)
+    const dispatch = runtime.parts.recovery.paneRestartDispatchId(pane.paneKey)
     if (dispatch) {
       expect(runtime.parts.recovery.terminalWorkerRestartResume.isHeld(dispatch)).toBe(false)
     }
@@ -179,17 +188,17 @@ export function restartMover(
     runtime.parts.orchestration.orchestrationDbPath = vi.fn(() => file)
   }
   const mover = new AutomaticPaneMover({
-    paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
-    capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
+    paneRestartDispatchId: (key) => runtime.parts.recovery.paneRestartDispatchId(key),
+    capturePaneRestartWorker: (p) => runtime.parts.recovery.capturePaneRestartWorker(p),
     isSwitchingEnabled: () => true,
     continuesAfterUsageLimit: () => true,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
+    restartAgentPaneInPlace: (...args) => runtime.parts.restarts.restartAgentPaneInPlace(...args)
   })
   const openAt = (step: (typeof coldCases)[number][0]) => {
     if (scenario === step) {
-      runtime.getExistingOrchestrationDbForReceipts()
+      runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
     }
   }
   return { mover, openAt }
@@ -281,4 +290,63 @@ export function observeTerminalLimit(
     trigger.observe(movedToDone({ paneKey }))
   }
   return () => trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)
+}
+
+export const makeCompletedTurn = (prompt: string) =>
+  makeRow({
+    prompt,
+    mainAgent: { state: 'done', stateStartedAt: NOW },
+    stateStartedAt: NOW,
+    turnStartedAt: NOW - 10,
+    turnEndedAt: NOW
+  })
+
+export const makeEarlyLimit = () =>
+  makeRow({
+    turnStartedAt: NOW,
+    turnEndedAt: NOW,
+    turnEndDisposition: 'identified',
+    observation: {
+      origin: 'hook',
+      kind: 'transition',
+      boundary: true,
+      observedAt: NOW,
+      authorityId: 'test',
+      incarnation: 1,
+      revision: 1
+    }
+  })
+
+export async function observeLimitThenMove(
+  row: AgentStatusIpcPayload,
+  trigger: TerminalUsageLimit,
+  observeWorker: (change: AgentPaneChange) => void
+) {
+  const detector = new AgentTransitionDetector({
+    resolveTabWorktreeId: () => 'wt-1',
+    subscribeToPtyExit: () => () => {},
+    now: () => NOW
+  })
+  let emit!: StatusRowMutationListener
+  detector.attach({
+    getStatusSnapshot: () => [],
+    getStatusSnapshotForPane: (key) => (key === row.paneKey ? [row] : []),
+    subscribeStatusRowMutations: (listener) => {
+      emit = listener
+      return () => {}
+    }
+  })
+  detector.subscribe((change) => {
+    trigger.observe(change)
+    observeWorker(change)
+  })
+  emit({ before: null, after: { paneKey: row.paneKey } })
+  await trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  const before = { paneKey: row.paneKey }
+  row.paneKey = row.paneKey.replace('tab-1:', 'tab-2:')
+  emit({ before, after: { paneKey: row.paneKey } })
+  trigger.reconcileHydratedPane(row.paneKey)
+  await trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
+  await new Promise<void>((resolve) => setImmediate(resolve))
 }

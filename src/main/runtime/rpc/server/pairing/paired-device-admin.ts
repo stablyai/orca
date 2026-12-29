@@ -1,7 +1,8 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type {
   PairingListDevicesResult,
   PairingRevokeDeviceResult
-} from '../../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+} from '#shared/remote-runtime/pairing/pairing-device-admin-contract'
 import type { RemovedPhoneSignOut } from '../../../../phone-account-access/signed-in-phones'
 import type { AccountPhoneSessions } from './account-phone-sessions'
 import { isPairedMobileDevice, isSupersededMobileTokenRow, type DeviceEntry } from './device-entry'
@@ -34,7 +35,12 @@ export class PairedDeviceAdmin {
           scope,
           pairedAt,
           lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null,
-          ...(accountPhone ? { signedIn: true } : {})
+          ...(accountPhone
+            ? ({ signedIn: true } satisfies AddedReplyField<
+                PairingListDevicesResult['devices'][number],
+                'signedIn'
+              >)
+            : {})
         }))
     }
   }

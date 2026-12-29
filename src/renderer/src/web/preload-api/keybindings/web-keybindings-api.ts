@@ -12,7 +12,9 @@ import {
 import {
   getKeybindingResetBindings,
   keybindingConflictBlocksSave,
-  resolveKeybindingOverrides
+  omitRivalKeybindingOverrides,
+  resolveKeybindingOverrides,
+  resolveStoredKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
 import { normalizeKeybindingArrayForAction } from '../../../../../shared/keybindings/normalization'
 import type {
@@ -133,17 +135,22 @@ export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
     diagnostics
   )
   const platformOverrides = normalizeWebPlatformOverrides(document.platforms, diagnostics)
-  const conflictIgnoredActionIds = readConflictIgnoredActionIds(
-    readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
-  )
+  const settings = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
+  const conflictIgnoredActionIds = readConflictIgnoredActionIds(settings)
   snapshotConflictIgnoredKey = conflictIgnoredActionIds.join()
   const overrides = removeConflictingWebOverrides(
     platform,
-    resolveKeybindingOverrides(
+    resolveStoredKeybindingOverrides(
       platform,
-      { ...commonOverrides, ...platformOverrides[platform] },
+      omitRivalKeybindingOverrides(
+        platform,
+        { ...commonOverrides, ...platformOverrides[platform] },
+        diagnostics,
+        conflictIgnoredActionIds
+      ),
       getWebDefaultOverrides(),
-      WEB_INACTIVE_ACTION_IDS
+      WEB_INACTIVE_ACTION_IDS,
+      getUnavailableKeybindingActionIds(settings)
     ),
     diagnostics,
     conflictIgnoredActionIds
@@ -205,7 +212,13 @@ export function writeWebKeybindingAction(
     ),
     { includeMainProcessInterception: true, ignoredActionIds: WEB_INACTIVE_ACTION_IDS }
   ).find((conflict) =>
-    keybindingConflictBlocksSave(conflict, actionId, platform, currentSnapshot.overrides)
+    keybindingConflictBlocksSave(
+      conflict,
+      actionId,
+      platform,
+      currentSnapshot.overrides,
+      getUnavailableKeybindingActionIds(readJson(SETTINGS_STORAGE_KEY, {}))
+    )
   )
   if (blockingConflict) {
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, platform))
