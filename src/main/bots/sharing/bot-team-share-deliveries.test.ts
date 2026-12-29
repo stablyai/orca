@@ -274,7 +274,7 @@ describe('a changed share list', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset the handler reads.
     const context = { runtime } as unknown as RpcContext
     const emails = ['dora@example.com']
-    const answer = await add.handler({ botId: 'bot-1', emails } as never, context)
+    const answer = await add.handler({ botId: 'bot-1', emails }, context)
     const marked = [{ email: 'dora@example.com', emailedAt: expect.any(Number) }]
     expect(answer).toMatchObject({ bot: { shares: marked } })
     await harness.bots.sharesSaved()
