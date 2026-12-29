@@ -12,7 +12,11 @@ import type { ComposerGroups } from '../composer-groups'
 /** Set while the base is still the parent's branch as prefilled; any pick drops it. */
 export type ParentBranchPrefill = 'undecided' | 'kept'
 
-type ComposerBase = { branch: string | undefined; parentPrefill?: ParentBranchPrefill }
+type ComposerBase = {
+  branch: string | undefined
+  parentPrefill?: ParentBranchPrefill
+  isRestored?: boolean
+}
 
 type ParentProject = {
   hostId: ExecutionHostId
@@ -53,9 +57,15 @@ export async function resolveParentBranchBase(
 export function useComposerBaseBranch(
   groups: Pick<ComposerGroups, 'composerTargetStore' | 'runtimeTargetSelection'>
 ) {
-  const { initialBaseBranch, initialBaseBranchStartPoint, initialRepoId, initialWorkspaceTarget } =
-    groups.composerTargetStore
-  const { selectedEphemeralVmRecipeId, selectedRepo } = groups.runtimeTargetSelection
+  const {
+    initialBaseBranch,
+    initialBaseBranchStartPoint,
+    initialChoices,
+    initialRepoId,
+    initialWorkspaceTarget
+  } = groups.composerTargetStore
+  const { isRestoredStartPoint, selectedEphemeralVmRecipeId, selectedRepo } =
+    groups.runtimeTargetSelection
   const repoId = selectedRepo?.id
   const hostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : undefined
   const pinnedBase = selectedRepo?.worktreeBaseRef
@@ -68,7 +78,7 @@ export function useComposerBaseBranch(
 
   const [base, setBase] = useState<ComposerBase>(() => {
     if (!initialBaseBranch || initialBaseBranchStartPoint !== 'parent-branch') {
-      return { branch: initialBaseBranch }
+      return { branch: initialBaseBranch, isRestored: initialChoices !== undefined }
     }
     return onParentProject && pinnedBase
       ? decideParentBranchBase(initialBaseBranch, pinnedBase)
@@ -76,8 +86,12 @@ export function useComposerBaseBranch(
   })
   const setBaseBranch = useCallback((branch: string | undefined): void => setBase({ branch }), [])
 
-  const { branch: baseBranch, parentPrefill: parentBranchPrefill } =
-    base.parentPrefill && !onParentProject ? { branch: undefined } : base
+  const isElsewhere = base.isRestored
+    ? !isRestoredStartPoint
+    : base.parentPrefill !== undefined && !onParentProject
+  const { branch: baseBranch, parentPrefill: parentBranchPrefill }: ComposerBase = isElsewhere
+    ? { branch: undefined }
+    : base
   const undecidedParentBranch = parentBranchPrefill === 'undecided' ? baseBranch : undefined
 
   useEffect(() => {

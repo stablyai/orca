@@ -1,4 +1,5 @@
 import { isPlainRecord } from '../../shared/validation/plain-record'
+import { noteMovedGroup, readMovedGroups, type MovedGroups } from '../local-connectors/moved-groups'
 
 // Serialization/validation helpers for ~/.orca/telegram/state.json.
 export const TELEGRAM_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -51,6 +52,7 @@ export type TelegramBotRuntimeState = {
   seenPeople: Record<string, TelegramSeenPerson>
   seenMessages: Record<string, number>
   knownGroupChatIds: number[]
+  movedGroups: MovedGroups
   sentAnswers: Record<string, TelegramSentAnswerProgress>
   pendingStatusMessages?: TelegramPendingStatusMessage[]
 }
@@ -60,6 +62,8 @@ export type PersistedTelegramState = {
   bots: Record<string, TelegramBotRuntimeState>
 }
 
+const isGroupId = (id: string): boolean => /^-[1-9]\d{0,15}$/.test(id)
+
 export function emptyTelegramBotState(): TelegramBotRuntimeState {
   return {
     updateOffset: 0,
@@ -67,6 +71,7 @@ export function emptyTelegramBotState(): TelegramBotRuntimeState {
     seenPeople: {},
     seenMessages: {},
     knownGroupChatIds: [],
+    movedGroups: [],
     sentAnswers: {}
   }
 }
@@ -105,6 +110,7 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
       knownGroupChatIds: Array.isArray(entry.knownGroupChatIds)
         ? entry.knownGroupChatIds.filter((v): v is number => typeof v === 'number')
         : [],
+      movedGroups: readMovedGroups(entry.movedGroups, isGroupId),
       sentAnswers: parseSentAnswers(entry.sentAnswers),
       ...(pendingStatusMessages.length > 0 ? { pendingStatusMessages } : {})
     }
@@ -257,11 +263,15 @@ export function removePendingStatusMessage(
   return true
 }
 
+/** Null when the move is told again, or too late: then all stays as it is. */
 export function migrateBotThreads(
   bot: TelegramBotRuntimeState,
   oldChatId: number,
   newChatId: number
-): { oldConversationId: string; newConversationId: string }[] {
+): { oldConversationId: string; newConversationId: string }[] | null {
+  if (!noteMovedGroup(bot.movedGroups, String(oldChatId), String(newChatId))) {
+    return null
+  }
   const migrated: { oldConversationId: string; newConversationId: string }[] = []
   const nextThreads: Record<string, TelegramTrackedThread> = {}
   const oldToken = `:${oldChatId}:`
