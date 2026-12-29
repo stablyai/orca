@@ -39,6 +39,10 @@ const gitHistoryBranchRangeSchema = z.looseObject({
 // items is read unguarded; salvage individual malformed rows instead of discarding the whole history.
 export const gitHistoryResultSchema = z.looseObject({
   items: salvagingArray(gitHistoryItemSchema),
+  currentRef: salvagedOptional(
+    'currentRef',
+    z.looseObject({ revision: salvagedOptional('revision', z.string()) })
+  ),
   hasMore: salvagedOptional('hasMore', z.boolean()),
   // Older hosts ignore branchOnly and skip, so these echoes are how a client knows they applied.
   branch: salvagedOptional('branch', gitHistoryBranchRangeSchema),

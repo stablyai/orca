@@ -265,7 +265,7 @@ function createRichMarkdownHighlightPlugin({
         })
         controller.syncNow(true)
         // ReactNodeView portals mount asynchronously after initial view creation.
-        controller.scheduleSync(true)
+        controller.scheduleSync(false)
         return {
           update: (view, prevState) => {
             if (view.state.doc !== prevState.doc) {

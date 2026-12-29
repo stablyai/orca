@@ -25,6 +25,7 @@ import {
   TerminalResolvePane,
   TerminalSetPaneTitle
 } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const TERMINAL_QUERY_METHODS = [
   defineMethod({
@@ -45,7 +46,8 @@ export const TERMINAL_QUERY_METHODS = [
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
         includeVisualLayouts: params.includeVisualLayouts,
         // A teammate lists their own terminals in their agent's Home, the host's everywhere else.
-        takes: (filedIn) => callerTakesTabList(runtime.bots.list(), filedIn, callerScope),
+        takes: (filedIn) =>
+          callerTakesTabList(runtime.parts.bots.records.list(), filedIn, callerScope),
         alternateScreenGridPreviews: includePreview
       })
       if (includePreview && !params.includeAttention) {
@@ -108,7 +110,11 @@ export const TERMINAL_QUERY_METHODS = [
       { runtime, callerScope }
     ): Promise<{ orcaSessionId: OrcaSessionAddress | null }> => {
       // The caller's own list in the workspace: a teammate's sleeping pane is saved in theirs.
-      const { list } = resolveTabListTarget(runtime.bots.list(), params.worktreeId, callerScope)
+      const { list } = resolveTabListTarget(
+        runtime.parts.bots.records.list(),
+        params.worktreeId,
+        callerScope
+      )
       // Re-read on each look: the pane may wake or sleep while the worker answers.
       const id = await agentHookServer.resolvePaneAgentId(
         params.paneKey,
@@ -125,7 +131,7 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalRecoverPane,
-    handler: async (params, { runtime }) => ({
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['terminal.recoverPane']> => ({
       terminal: await runtime.parts.queries.terminalPaneRecovery.recover(
         params.paneKey,
         params.worktreeId,
@@ -151,7 +157,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      identity: runtime.resolveTerminalIdentity(params.terminal)
+      identity: runtime.parts.records.resolveTerminalIdentity(params.terminal)
     })
   }),
   defineMethod({
@@ -199,7 +205,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      isRunningAgent: await runtime.isTerminalRunningAgent(params.terminal)
+      isRunningAgent: await runtime.parts.agents.isTerminalRunningAgent(params.terminal)
     })
   }),
   defineMethod({
@@ -209,7 +215,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalAgentStatus,
     handler: async (params, { runtime }) => ({
-      agentStatus: await runtime.getTerminalAgentStatus(params.terminal, {
+      agentStatus: await runtime.parts.agents.getTerminalAgentStatus(params.terminal, {
         retryForegroundWrappers: params.retryForegroundWrappers
       })
     })

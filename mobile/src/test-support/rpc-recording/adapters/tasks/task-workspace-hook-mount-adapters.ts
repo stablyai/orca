@@ -4,6 +4,7 @@ import type * as UseMobileTasksWorkspaceSparseActionsModule from '../../../../ta
 import type { MountAdapter } from '../../scenarios/recording-scenario'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import { observableModel, projectObservable } from '../../react-mounting/observable-model'
+import { observeWorkspaceForm } from '../../react-mounting/observable-workspace-form'
 import type { operationModuleLoader } from '../../module-mounting/operation-module-loader'
 
 const REPO = 'repo-1'
@@ -33,6 +34,7 @@ export function taskWorkspaceHookMountAdapters(
         workspaceSshState: null,
         workspaceSshConnecting: false
       })
+      observeWorkspaceForm(model)
       let actions: ReturnType<typeof useSsh>
       const hook = hookMount(() => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder supplies only the members the hook reads.
@@ -90,9 +92,8 @@ export function taskWorkspaceHookMountAdapters(
         workspaceCreateDraft: { key: 'linear:1' },
         workspaceCreateTargetRepo: { id: REPO, displayName: 'Repo' },
         workspaceSparseCheckoutAvailable: true,
-        workspaceSparseReloadKey: 0,
         workspaceBaseBranchQuery: '',
-        showWorkspaceBaseBranchPicker: false,
+        workspaceShowBaseBranchPicker: false,
         workspaceSparsePresets: [],
         workspaceSparsePresetsLoaded: false,
         workspaceSparsePresetsLoading: false,
@@ -103,6 +104,7 @@ export function taskWorkspaceHookMountAdapters(
         workspaceBaseBranchLoading: false,
         workspaceBaseBranchError: ''
       })
+      observeWorkspaceForm(model)
       const hook = hookMount(() => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder supplies only the members the hook reads.
         useEffects(model as unknown as Parameters<typeof useEffects>[0])
@@ -113,7 +115,7 @@ export function taskWorkspaceHookMountAdapters(
             return hook.mount()
           }
           if (name === 'branch-query') {
-            model.showWorkspaceBaseBranchPicker = true
+            model.workspaceShowBaseBranchPicker = true
             model.workspaceBaseBranchQuery = String(args.query ?? 'main')
             return hook.update()
           }
@@ -153,8 +155,9 @@ export function taskWorkspaceHookMountAdapters(
         workspaceSparseSaving: false,
         workspaceSshState: null,
         workspaceSshConnecting: false,
-        showWorkspaceSparsePicker: false
+        workspaceShowSparsePicker: false
       })
+      observeWorkspaceForm(model)
       let actions: ReturnType<typeof useSparse>
       const hook = hookMount(() => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder supplies only the members the hook reads.

@@ -125,7 +125,6 @@ one-link-burst-streams.test-fixtures.ts openBurst
 opencode-inline-config.ts openCodeDisabledBackgroundCompactionConfig
 operation-mutations.ts operationMutation
 orca-runtime-layout-owner-start-fixture.ts OTHER_WORKTREE_ID
-orcad-command-startup.ts setOrcadBeforeStartHook
 orcad-migration-destination-fake.ts storeBackedOrcadMigrationDestination
 orcad-release-archive.ts cleanupStaleOrcadStagingDirs
 orcad-source-dormant-state.ts emptyDormantPayload
@@ -214,7 +213,6 @@ testing-host.ts MockHostError
 testing-panel.ts StoredValue
 testing-plugin-data.ts MockPluginData
 use-mcp-host-workspaces.ts useMcpHostWorkspacesLoading
-use-native-chat-media-viewer-focus.ts nominateNativeChatMediaViewerReplacement
 use-phone-bot-item-question-steps.ts useBotItemHeldAnswers
 vitest-recording-scheduler.ts reactActQueuePrimed
 vitest-recording-scheduler.ts vitestRecordingScheduler

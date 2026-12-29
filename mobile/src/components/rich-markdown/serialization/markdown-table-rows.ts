@@ -60,8 +60,8 @@ export function escapeTableCell(cell: string): string {
 
 /** The dashed row under a header, which is what makes the line above it a table rather than text. */
 export function isTableSeparator(header: string, line: string): boolean {
-  // A row opening `- ` is a list item, which GFM reads before a table.
-  if (!header.includes('|') || /^\s*-\s/.test(line)) {
+  // A row opening `- ` is a list item, which GFM reads before a table; an indented header is code or prose.
+  if (!header.includes('|') || /^(?: {4}| {0,3}\t)/.test(header) || /^\s*-\s/.test(line)) {
     return false
   }
   const cells = splitTableRow(line)

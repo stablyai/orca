@@ -32,9 +32,7 @@ export function createSleptAgentControls(deps: AgentResumeDeps) {
     getPty: ptyOfPane,
     isGraphReady,
     processes: {
-      readLaunchedAgentForeground: (...args) => agents.readLaunchedAgentForeground(...args),
-      parts: { output },
-      launchedAgentHostProvesAgent: (ptyId) => agents.launchedAgentHostProvesAgent(ptyId),
+      parts: { agents, output },
       readStartedAt: (...process) => records.terminalRunFacts.readProcessStartedAt(...process)
     },
     readAgentRows: (paneKey) => host.inputs.getAgentProviderSessionRowsForPane?.(paneKey) ?? [],
