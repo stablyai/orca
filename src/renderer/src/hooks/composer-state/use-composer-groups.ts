@@ -279,6 +279,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     workspaceIdentityState,
     asyncComposerState,
     setupAgentStartupPolicy,
+    setupScript,
     sparseCheckout,
     multipleCreateReset,
     quickSubmitPreparation

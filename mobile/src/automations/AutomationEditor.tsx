@@ -83,7 +83,7 @@ export function AutomationEditor(props: {
       ? requested
       : undefined
   const leave = useAutomationLeaveGuard(draft, original, props.leaveGuard, form.discard, present)
-  const selectTargetDraft = useAutomationTargetDrafts()
+  const selectTargetDraft = useAutomationTargetDrafts(original)
   const pager = useOptionPager<'advanced'>()
   const initialized = useRef(false)
   // Kept across projects, whose agents are only known once detected.
