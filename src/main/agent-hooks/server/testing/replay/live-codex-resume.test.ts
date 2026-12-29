@@ -99,6 +99,13 @@ function sharedRollout() {
 
 const savedPath = () => server.getStatusSnapshot()[0].providerSession?.transcriptPath
 
+it('keeps the hook path when an ID-only launch arrives late', async () => {
+  const { b } = sharedRollout()
+  await hook('UserPromptSubmit', { prompt: 'hello', transcript_path: b })
+  relaunch(1)
+  expect(savedPath()).toBe(b)
+})
+
 it('keeps the launch account through system hooks and an Orca restart', async () => {
   const { system, b } = sharedRollout()
   relaunch(1, b)
@@ -166,9 +173,10 @@ it('keeps children started before the first parent hook after a mid-turn restart
 
 it('reads the parent approval setting immediately when its old account link disappears', async () => {
   const { system, b } = sharedRollout()
+  writeFileSync(system, '{"type":"turn_context","payload":{"approvals_reviewer":"auto_review"}}\n')
   await hook('UserPromptSubmit', { prompt: 'hello', transcript_path: b })
   rmSync(join(userDataPath, 'codex-accounts', 'b', 'home', 'sessions'))
-  writeFileSync(system, '{"type":"turn_context","payload":{"approvals_reviewer":"auto_review"}}\n')
+  await hook('PreToolUse', { tool_name: 'shell', transcript_path: b })
   await hook('PermissionRequest', { tool_name: 'shell', transcript_path: system })
   expect(server.getStatusSnapshot()[0].state).toBe('working')
 })

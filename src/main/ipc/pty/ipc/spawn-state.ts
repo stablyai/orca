@@ -6,7 +6,10 @@ import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/run
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
+import type {
+  CodexPaneAccountRecord,
+  CodexPaneHomeRoute
+} from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type {
   AntigravityTerminalAccountNotice,
@@ -108,6 +111,7 @@ export type PtyIpcSpawnState = {
   terminalMcp?: TerminalMcpPaneLaunch | null
   env: Record<string, string> | undefined
   selectedCodexHomePath: string | null
+  codexLaunchAccount: CodexPaneAccountRecord | null
   spawnEnv: Record<string, string> | undefined
   spawnOptions: PtySpawnOptions
   applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
@@ -194,6 +198,7 @@ export function createPtyIpcSpawnState(
     launchCommand: undefined,
     env: undefined,
     selectedCodexHomePath: null,
+    codexLaunchAccount: null,
     spawnEnv: undefined,
     spawnOptions: { cols: args.cols, rows: args.rows },
     combinedEnvToDelete: undefined,
