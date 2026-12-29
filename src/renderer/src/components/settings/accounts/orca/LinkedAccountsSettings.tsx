@@ -1,6 +1,5 @@
 // Linked accounts for a host's Orca account: this computer's, or a paired server's (`hostName`).
 import { toast } from 'sonner'
-import { botTeamsCompanies, type Bot } from '#shared/bot-types'
 import { Button } from '@/components/ui/button'
 import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { translate } from '@/i18n/i18n'
@@ -12,7 +11,7 @@ import { connectorLinksCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
 import { refreshBotGitHub } from '@/lib/bot-github-state'
 import { refreshBotLinear } from '@/lib/bot-linear-state'
-import { refreshBotTeams } from '@/lib/bot-teams-state'
+import { refreshHostBotTeams } from '@/lib/bot-teams-state'
 import {
   cancelConnectorConnect,
   startConnectorConnect,
@@ -55,18 +54,10 @@ function linksErrorMessage(code: string, hostName: string | null): string {
 }
 
 /** A link or unlink changes what the source's own settings show too. */
-function refreshSource(
-  hostId: ExecutionHostId,
-  source: ConnectorLinkSource,
-  bots: readonly Bot[]
-): Promise<unknown> {
+function refreshSource(hostId: ExecutionHostId, source: ConnectorLinkSource): Promise<unknown> {
   // A company's bots answer nobody until their owner is linked there.
   if (source === 'teams') {
-    return Promise.all(
-      bots
-        .filter((bot) => botTeamsCompanies(bot).length > 0)
-        .map(({ id }) => refreshBotTeams({ hostId, id }))
-    )
+    return refreshHostBotTeams(hostId)
   }
   if (source === 'linear') {
     return refreshBotLinear(hostId)
@@ -120,7 +111,7 @@ function LinkedAccountsSection({
 }: LinkedAccountsProps): React.JSX.Element | null {
   const t = useTranslate()
   const view = useConnectorLinks(hostId)
-  // Read only for what a Teams link needs.
+  // They name the companies of Teams links, and are read for nothing else.
   const bots = useHostBots(
     hostId,
     view.status === 'ready' && view.links.some(({ source }) => source === 'teams')
@@ -182,7 +173,7 @@ function LinkedAccountsSection({
     if (!result.ok && result.error !== 'not_linked') {
       toast.error(linksErrorMessage(result.error, hostName))
     }
-    await Promise.all([refreshConnectorLinks(hostId), refreshSource(hostId, entry.source, bots)])
+    await Promise.all([refreshConnectorLinks(hostId), refreshSource(hostId, entry.source)])
   }
 
   const showDiscord = discordLinkAllowed || view.links.some((entry) => entry.source === 'discord')

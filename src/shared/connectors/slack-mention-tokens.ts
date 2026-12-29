@@ -40,9 +40,19 @@ export type SlackPeopleScan = {
   people: ChatPeople | null
 }
 
-/** `known` with this name; the same map while it isn't new. */
-const withName = (known: SlackPeople | null, id: string, name: string): SlackPeople =>
-  known?.get(id) === name ? known : new Map([...(known ?? []), [id, name]])
+/** Adds names to `known`, which a rendered chat may be using: copied, once, only when one is new. */
+function namesAfter(known: SlackPeople | null) {
+  let updated: Map<string, string> | null = null
+  return {
+    add: (id: string, name: string): void => {
+      if ((updated ?? known)?.get(id) !== name) {
+        updated ??= new Map(known ?? [])
+        updated.set(id, name)
+      }
+    },
+    names: (): SlackPeople | null => updated ?? known
+  }
+}
 
 /** The people a chat knows: the askers on its messages; null when none. Given the scan of an
  *  earlier array of the same chat, reads only messages added since (and the last, which may still be
@@ -54,17 +64,20 @@ export function scanSlackPeople(
   const grows =
     previous !== null && messages[0] === previous.first && messages.length >= previous.scanned
   const known = grows ? previous.people : null
-  let slack = known?.slack ?? null
-  let teams = known?.teams ?? null
+  const inSlack = namesAfter(known?.slack ?? null)
+  const inTeams = namesAfter(known?.teams ?? null)
+  let fromTeams = false
   for (let i = grows ? Math.max(previous.scanned - 1, 0) : 0; i < messages.length; i++) {
     const asker = messages[i]!.asker
+    fromTeams ||= asker?.source === 'teams'
     if (asker?.name && TAGGED_SOURCES.has(asker.source)) {
-      slack = withName(slack, asker.userId, asker.name)
-    }
-    if (asker?.source === 'teams') {
-      teams = asker.name ? withName(teams, asker.userId, asker.name) : (teams ?? NOBODY)
+      inSlack.add(asker.userId, asker.name)
+    } else if (asker?.name && asker.source === 'teams') {
+      inTeams.add(asker.userId, asker.name)
     }
   }
+  const slack = inSlack.names()
+  const teams = inTeams.names() ?? (fromTeams ? NOBODY : null)
   const same = slack === (known?.slack ?? null) && teams === (known?.teams ?? null)
   return {
     first: messages[0],

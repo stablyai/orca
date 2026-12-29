@@ -14,10 +14,7 @@ import {
   showSlackCodeEscapes,
   SLACK_MENTION_HREF
 } from '../../../../shared/connectors/slack-message-markup'
-import {
-  showSlackMentionTokens,
-  type ChatPeople
-} from '../../../../shared/connectors/slack-mention-tokens'
+import { showSlackMentionTokens, type ChatPeople } from '#shared/connectors/slack-mention-tokens'
 
 /** Room member names whose `@Name` mentions render as chips in this chat's messages. */
 export const NativeChatMentionNamesContext = createContext<readonly string[] | null>(null)
