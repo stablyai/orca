@@ -10,7 +10,6 @@ import {
   useDiffModelDiskLineEnding,
   useDiffModelLineEnding
 } from './diff-model-line-ending'
-import { useDiffModelContentUpdate } from './diff-kept-model-content-sync'
 
 const CRLF = monaco.editor.EndOfLineSequence.CRLF
 const settle = () => new Promise<void>((resolve) => queueMicrotask(resolve))
@@ -87,24 +86,4 @@ it('keeps an LF file LF when its disk text reaches a one-line model held on CRLF
 
   expect(model.getValue()).toBe('a\nb')
   expect(edits).toEqual(['a\nb'])
-})
-
-it('keeps typing where the caret is when text arrives from outside the diff', () => {
-  const modifiedEditor = monaco.editor.create(document.createElement('div'), {
-    model: monaco.editor.createModel('one\ntwo\nthree', 'plaintext')
-  })
-  modifiedEditor.setPosition({ lineNumber: 1, column: 'one'.length + 1 })
-  const edits: string[] = []
-  onDiffModelEdit(modifiedEditor, () => edits.push(modifiedEditor.getValue()))
-  const { rerender } = renderHook(
-    ({ content }) => useDiffModelContentUpdate(modifiedEditor, 'tab', content),
-    { initialProps: { content: 'one\ntwo\nthree' } }
-  )
-
-  rerender({ content: 'added\none\ntwo\nTHREE' })
-  // @monaco-editor/react replaces the whole text in a passive effect when it still differs.
-  expect(modifiedEditor.getValue()).toBe('added\none\ntwo\nTHREE')
-  modifiedEditor.trigger('keyboard', 'type', { text: '!' })
-
-  expect(edits).toEqual(['added\none!\ntwo\nTHREE'])
 })

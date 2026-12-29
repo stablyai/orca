@@ -53,6 +53,7 @@ function showOutsideText(
   beginProgrammaticContentSync(key)
   try {
     syncContentUpdate(modifiedEditor, text)
+    restoreDiffLeadingCharacter(model, text)
   } finally {
     endProgrammaticContentSync(key)
   }
