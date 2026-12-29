@@ -37,6 +37,8 @@ export class ProviderRelay {
   stdoutEnded = false
   /** Orca stopped this agent (a chat's close, idle stop, lost output, shutdown), not its own exit. */
   closeRequested = false
+  /** A client asked for a close, even one that found the agent already ended. */
+  clientClosed = false
   private disposed = false
   private readonly stdoutPipe: ProviderRelayStdoutPipe
   private exitAnnounced = false
