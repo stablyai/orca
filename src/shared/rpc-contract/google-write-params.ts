@@ -17,7 +17,7 @@ export const GmailDraftParams = lazyZodSchema(() =>
     cc: People,
     bcc: People,
     subject: z.string().max(998).optional(),
-    body: Text.optional(),
+    body: Text.optional(),\n    html: Text.optional(),
     replyTo: GoogleRef.optional(),
     replyAll: z.boolean().optional(),
     forward: GoogleRef.optional(),
