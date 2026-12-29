@@ -109,7 +109,10 @@ export async function generateCommitMessage(input: {
           basePrompt: buildCommitMessagePrompt(context, '', diffBudget),
           branch: context.branch ?? '(detached)',
           stagedFiles: context.stagedSummary,
-          stagedPatch: truncateDiffForPrompt(context.stagedPatch, diffBudget),
+          stagedPatch:
+            diffBudget === undefined
+              ? context.stagedPatch
+              : truncateDiffForPrompt(context.stagedPatch, diffBudget),
           linkedIssue: formatLinkedIssueTemplateValue(context.linkedIssue)
         })
       : buildCommitMessagePrompt(context, params.customPrompt ?? '', diffBudget)
@@ -158,7 +161,10 @@ export async function generatePullRequestFields(input: {
           currentBody: context.currentBody,
           commitSummary: context.commitSummary,
           changedFiles: context.changeSummary,
-          patch: truncateDiffForPrompt(context.patch, diffBudget),
+          patch:
+            diffBudget === undefined
+              ? context.patch
+              : truncateDiffForPrompt(context.patch, diffBudget),
           linkedIssue: formatLinkedIssueTemplateValue(context.linkedIssue)
         })
       : buildPullRequestFieldsPrompt(context, params.customPrompt ?? '', diffBudget)
