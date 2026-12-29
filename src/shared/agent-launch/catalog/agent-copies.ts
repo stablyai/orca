@@ -254,7 +254,8 @@ function withSlot<V, K extends string>(
 export function applyAgentCopyFromOptions<T extends AgentCopySettings>(
   agent: TuiAgent,
   settings: T,
-  options: Readonly<Record<string, unknown>> | null | undefined
+  options: Readonly<Record<string, unknown>> | null | undefined,
+  restoringTab = false
 ): T {
   const id = agentCopyIdFromOptions(options)
   if (!id) {
@@ -264,7 +265,7 @@ export function applyAgentCopyFromOptions<T extends AgentCopySettings>(
   if (!copy || copy.agent !== agent) {
     throw new Error(`Unknown agent copy "${id}"`)
   }
-  if (copy.disabled) {
+  if (copy.disabled && !restoringTab) {
     throw new Error(AGENT_COPY_DISABLED_MESSAGE)
   }
   return applyAgentCopy(settings, copy)

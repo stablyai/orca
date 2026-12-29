@@ -24,6 +24,7 @@ const TerminalCreation = lazyZodSchema(() =>
     shellOverride: z.string().min(1).optional(),
     startupCwd: z.string().min(1).optional(),
     forceHostRuntime: z.literal(true).optional(),
+    launchAgentCopy: z.string().min(1).optional().catch(undefined),
     launchAgent: z
       .custom<TuiAgent>((value) => typeof value === 'string' && isTuiAgent(value))
       .optional()

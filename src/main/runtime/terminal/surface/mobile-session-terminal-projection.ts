@@ -111,6 +111,7 @@ export function buildHeadlessMobileSessionTerminalTabs(
               : {}),
             ...(ptyId ? { ptyId } : {}),
             ...(tab.startupCwd ? { startupCwd: tab.startupCwd } : {}),
+            ...(tabWide && tab.launchAgentCopy ? { launchAgentCopy: tab.launchAgentCopy } : {}),
             ...(tabWide && tab.launchAgent ? { launchAgent: tab.launchAgent } : {}),
             ...(layout ? { parentLayout: cloneTerminalLayoutSnapshot(layout) } : {}),
             ...(tab.color != null ? { color: tab.color } : {}),

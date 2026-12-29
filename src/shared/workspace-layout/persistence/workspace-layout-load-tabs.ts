@@ -12,7 +12,8 @@ const TERMINAL_CREATION_FIELDS = [
   'shellOverride',
   'forceHostRuntime',
   'startupCwd',
-  'launchAgent'
+  'launchAgent',
+  'launchAgentCopy'
 ] as const satisfies readonly (keyof LayoutTerminalCreation)[]
 
 function contentFields(entry: Tab) {

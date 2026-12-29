@@ -200,7 +200,11 @@ export function setTabProps(
   }
   const next: LayoutTab =
     command.clearLaunchAgent && tab.kind === 'terminal'
-      ? { ...tab, ...props, terminal: omitStoredFields(tab.terminal, ['launchAgent']) }
+      ? {
+          ...tab,
+          ...props,
+          terminal: omitStoredFields(tab.terminal, ['launchAgent', 'launchAgentCopy'])
+        }
       : { ...tab, ...props }
   let updated = {
     ...workspace,

@@ -173,7 +173,11 @@ export function createTerminalTabPresentationActions(
         if (!currentTab?.launchAgent) {
           return s
         }
-        const { launchAgent: _launchAgent, ...tabWithoutLaunchAgent } = currentTab
+        const {
+          launchAgent: _launchAgent,
+          launchAgentCopy: _copy,
+          ...tabWithoutLaunchAgent
+        } = currentTab
         void _launchAgent
         const nextTabs = [...tabs]
         nextTabs[tabIndex] = tabWithoutLaunchAgent

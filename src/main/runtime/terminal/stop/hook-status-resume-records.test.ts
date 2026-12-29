@@ -1,3 +1,4 @@
+import { terminalTabSchema } from '#shared/workspace-session/workspace-session-schema'
 import { resolveAgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
 import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 import { sleepingAgentSessionRecordSchema } from '#shared/workspace-session/workspace-session-sleeping-agents'
@@ -241,4 +242,46 @@ it('restores the same terminal copy after its process and launch note are gone',
   expect(restored?.launchConfig).toMatchObject({ agentCopy: 'claude.gateway' })
   settings.agentCopies = []
   expect(resume).toThrow('Unknown agent copy "claude.gateway"')
+})
+
+it('starts a saved copy tab without a provider session and refuses a missing copy', async () => {
+  const first = setupLayoutOwnerRuntime()
+  const pane = { worktreeId: WORKTREE_ID, tabId: 'tab-a', leafId }
+  const launch = {
+    ...pane,
+    launchAgent: 'claude' as const,
+    launchAgentCopy: 'claude.gateway',
+    viewMode: 'terminal' as const,
+    viewer: 'none' as const
+  }
+  await first.runtime.parts.tabEdits.mainLayoutLaunchTabs.publish(launch)
+  const saved = first.session()
+  const tab = terminalTabSchema.parse(
+    JSON.parse(JSON.stringify(saved.tabsByWorktree[WORKTREE_ID][0]))
+  )
+  const restore = (deleted: boolean) => {
+    const { runtime, store, spawn } = setupLayoutOwnerRuntime()
+    const copy = {
+      id: 'claude.gateway',
+      name: 'Gateway',
+      agent: 'claude',
+      args: '--verbose',
+      env: { GATEWAY: 'yes' },
+      disabled: true
+    }
+    Object.assign(store, { getSettings: () => ({ agentCopies: deleted ? [] : [copy] }) })
+    store.parts.sessionSnapshots.setWorkspaceSession({
+      ...saved,
+      tabsByWorktree: { [WORKTREE_ID]: [tab] }
+    })
+    return { started: runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane), spawn }
+  }
+  const { started, spawn } = restore(false)
+  await started
+  expect(spawn.mock.calls[0]?.[0]).toMatchObject({
+    command: expect.stringContaining('--verbose'),
+    env: expect.objectContaining({ GATEWAY: 'yes' }),
+    launchConfig: expect.objectContaining({ agentCopy: 'claude.gateway' })
+  })
+  await expect(restore(true).started).rejects.toThrow('Unknown agent copy "claude.gateway"')
 })

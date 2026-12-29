@@ -39,7 +39,12 @@ export type LayoutLaunchAgent = NonNullable<TerminalTab['launchAgent']>
 
 export type LayoutTerminalCreation = Pick<
   TerminalTab,
-  'defaultTitle' | 'shellOverride' | 'forceHostRuntime' | 'startupCwd' | 'launchAgent'
+  | 'defaultTitle'
+  | 'shellOverride'
+  | 'forceHostRuntime'
+  | 'startupCwd'
+  | 'launchAgent'
+  | 'launchAgentCopy'
 >
 
 export type LayoutTerminalTab = LayoutTabFields & {

@@ -60,9 +60,13 @@ export async function startPendingTerminal(
     try {
       workspace = await resolveLaunchScope()
       agentStartup = await launches().resolveMobileSessionTerminalCommand(workspace, {
-        agent: fallbackLaunchAgent
+        agent: fallbackLaunchAgent,
+        restoreAgentCopy: tab.launchAgentCopy
       })
-    } catch {
+    } catch (error) {
+      if (tab.launchAgentCopy) {
+        throw error
+      }
       // Disabled/unresolvable agents fall back to a tappable shell; runtime repair errors still refuse rather than hide failure under an agent icon.
       if (workspace) {
         launches().resolveAgentLaunchRuntime(workspace, fallbackLaunchAgent)

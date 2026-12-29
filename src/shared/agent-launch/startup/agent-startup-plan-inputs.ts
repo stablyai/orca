@@ -59,6 +59,7 @@ export function resolveAgentStartupPlanInputs(args: {
   /** `AgentLaunchPreferences.listedEfforts`, which admitted the requested effort. */
   listedEfforts?: readonly string[]
   sessionOptionsYieldToAgentArgs?: boolean
+  restoringTab?: boolean
   /** Orca types into this launch after start (worker, automation, handoff), not a user. */
   suppressStartupUpdatePrompt?: boolean
 }): AgentStartupPlanInputs {
@@ -66,7 +67,7 @@ export function resolveAgentStartupPlanInputs(args: {
   const agentCopy = agentCopyIdFromOptions(sessionOptions)
   const settings = agentLaunchPermissionSettings(
     agent,
-    applyAgentCopyFromOptions(agent, args.settings, sessionOptions),
+    applyAgentCopyFromOptions(agent, args.settings, sessionOptions, args.restoringTab),
     sessionOptions
   )
   const shell =

@@ -71,7 +71,10 @@ export class MainLayoutLaunchTabs {
         viewMode: request.viewMode,
         ...(placement?.groupId ? { groupId: placement.groupId } : {}),
         ...(placement?.afterTabId ? { afterTabId: placement.afterTabId } : {}),
-        creation: { launchAgent: request.launchAgent }
+        creation: {
+          launchAgent: request.launchAgent,
+          ...(request.launchAgentCopy ? { launchAgentCopy: request.launchAgentCopy } : {})
+        }
       })
       .then((reply) => {
         if (!reply.ok) {

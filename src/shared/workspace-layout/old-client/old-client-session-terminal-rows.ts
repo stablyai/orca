@@ -106,6 +106,9 @@ export function terminalRows(
       leafId,
       ...(leaf?.ptyId ? { ptyId: leaf.ptyId } : {}),
       ...(leaf?.incarnationId ? { incarnationId: leaf.incarnationId } : {}),
+      ...(tabWide && tab.terminal.launchAgentCopy
+        ? { launchAgentCopy: tab.terminal.launchAgentCopy }
+        : {}),
       ...(tabWide && tab.terminal.launchAgent ? { launchAgent: tab.terminal.launchAgent } : {}),
       ...(tab.terminal.startupCwd ? { startupCwd: tab.terminal.startupCwd } : {}),
       parentLayout,
