@@ -302,6 +302,7 @@ export class RuntimeBrowserScreencasts {
         format: active.format,
         tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
         ...(subscriber.frameCredit ? { frameAck: true as const } : {}),
+        ...(params.positionedWheel === 1 ? { positionedWheel: true as const } : {}),
         ...(binaryControlRegistered ? { binaryControl: true as const } : {}),
         ...(subscriber.pointerEvents ? { pointer: active.pointer() } : {}),
         ...(subscriber.contextMenus ? { contextMenus: true as const } : {})

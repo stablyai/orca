@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { CollapsePresence } from '@/components/ui/collapse'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { Loader2 } from 'lucide-react'
 import type {
   DocPreviewFileFailure,
@@ -290,6 +292,7 @@ export function HtmlDocPreview({
           onRenderProcessGone,
           onNavigated: syncHistory,
           onDocumentCommitted: (event) => {
+            appStoreActions.invalidateBrowserPageAnnotationGeometry(previewId)
             setBlockedRequests(null)
             setCommittedUrl(event.url)
             locationRestore.onDocumentCommitted(event.url)
@@ -399,26 +402,48 @@ export function HtmlDocPreview({
         shareControl={buildDocPreviewShareControl(filePath, grant?.location ?? null)}
       />
       {isUnavailable ? null : (
-        <DocPreviewNoticeStrips
-          downloadBlocked={downloadBlocked}
-          assetFailures={assetFailures}
-          blockedRequests={blockedRequests}
-          onOpenExternally={() =>
-            openDocPreviewExternally(
-              resolveCommittedDocPreviewDocument(previewDocument, grant, committedUrl)
-            )
-          }
-        />
+        <RecoverableRenderErrorBoundary
+          boundaryId="doc-preview.notices"
+          surface="overlay"
+          compact
+          resetKey={grantId}
+        >
+          <DocPreviewNoticeStrips
+            downloadBlocked={downloadBlocked}
+            assetFailures={assetFailures}
+            blockedRequests={blockedRequests}
+            onOpenExternally={() =>
+              openDocPreviewExternally(
+                resolveCommittedDocPreviewDocument(previewDocument, grant, committedUrl)
+              )
+            }
+          />
+        </RecoverableRenderErrorBoundary>
       )}
-      {accessRequests.length > 0 && !isUnavailable ? (
-        <DocPreviewDirectoryAccessBanner
-          requests={accessRequests}
-          busy={accessRequestBusy}
-          worktreeRoot={grant?.location.requestBase ?? worktreeRoot}
-          onDismiss={dismissDirectoryAccess}
-          onAllow={allowDirectoryAccess}
-        />
-      ) : null}
+      {!isUnavailable && (
+        <RecoverableRenderErrorBoundary
+          boundaryId="doc-preview.directory-access"
+          surface="overlay"
+          compact
+          resetKey={grantId}
+        >
+          <CollapsePresence
+            key={grantId}
+            className="shrink-0"
+            value={accessRequests.length ? accessRequests : null}
+          >
+            {(requests) => (
+              <DocPreviewDirectoryAccessBanner
+                requests={requests}
+                busy={accessRequestBusy}
+                worktreeRoot={grant?.location.requestBase ?? worktreeRoot}
+                onDismiss={dismissDirectoryAccess}
+                onAllow={allowDirectoryAccess}
+              />
+            )}
+          </CollapsePresence>
+        </RecoverableRenderErrorBoundary>
+      )}
       <div className="relative flex min-h-0 flex-1 overflow-hidden" ref={containerRef}>
         <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
         <BrowserGuestAnnotateOverlays

@@ -1,6 +1,7 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
 import { parseBotAvatar } from '#shared/bot-avatar'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { Bot } from '#shared/bot-types'
 import {
   withBotShareInvites,
@@ -39,7 +40,7 @@ async function emailInvites(
   bot: Bot,
   invites: readonly { shareId: string; email: string }[]
 ): Promise<{ bot: Bot; emailed: string[] }> {
-  const cloud = context.runtime.getConnectorCloud()
+  const cloud = context.runtime.parts.bots.getConnectorCloud()
   const account = cloud?.signedInAccount() ?? null
   const pressedAt = Date.now()
   const limit = AbortSignal.timeout(PRESS_LIMIT_MS)
@@ -52,7 +53,7 @@ async function emailInvites(
   let marked = bot
   for (const invite of invites) {
     // Read again before each: a send takes seconds, and by now it may be removed or answered.
-    const share = context.runtime.bots
+    const share = context.runtime.parts.bots.records
       .list()
       .find((entry) => entry.id === bot.id)
       ?.shares?.find((entry) => entry.shareId === invite.shareId)
@@ -72,12 +73,17 @@ async function emailInvites(
       ...(mascot ? { mascot } : {}),
       requestId: `${invite.shareId}-${pressedAt}`
     }
-    if (await sendBotInviteEmail(context.runtime.botCloudAuth, email, limit)) {
+    if (await sendBotInviteEmail(context.runtime.parts.bots.botCloudAuth, email, limit)) {
       const at = Date.now()
-      marked = await context.runtime.bots.update(bot.id, (saved) => ({
+      emailed.push(invite.shareId)
+      const mark = context.runtime.parts.bots.records.update(bot.id, (saved) => ({
         shares: withBotSharesEmailed(saved.shares ?? [], new Set([invite.shareId]), at)
       }))
-      emailed.push(invite.shareId)
+      // The email is out either way: a refused or slow write neither fails the press nor stops the rest.
+      marked = await waitForPromiseWithSignal(mark, limit).catch(() => {
+        console.warn('[bots] invite email sent', { step: 'mark', reason: 'not-saved-in-time' })
+        return marked
+      })
     }
   }
   return { bot: marked, emailed }
@@ -94,7 +100,7 @@ export const BOT_TEAM_SHARES_METHODS = [
     handler: async ({ botId, emails }, context) => {
       sharerOnly(context)
       const minted = new Set<string>()
-      const saved = await context.runtime.bots.update(botId, (current) => ({
+      const saved = await context.runtime.parts.bots.records.update(botId, (current) => ({
         shares: withBotShareInvites(current.shares ?? [], emails, () => {
           const shareId = randomUUID()
           minted.add(shareId)
@@ -120,11 +126,11 @@ export const BOT_TEAM_SHARES_METHODS = [
     params: BotTeamSharesResend,
     handler: async ({ botId, shareId }, context) => {
       sharerOnly(context)
-      const saved = context.runtime.bots.list().find((entry) => entry.id === botId)
+      const saved = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       const invite = saved?.shares?.find((share) => share.shareId === shareId)
       // A declined account is asked again under a new share id: its old one is never offered again.
       if (saved && invite?.kind === 'account' && invite.declinedAt !== undefined) {
-        const bot = await context.runtime.bots.update(botId, (current) => ({
+        const bot = await context.runtime.parts.bots.records.update(botId, (current) => ({
           shares: [
             ...withBotShareRenewed(current.shares ?? [], shareId, () => ({
               shareId: randomUUID(),
@@ -151,8 +157,8 @@ export const BOT_TEAM_SHARES_METHODS = [
       sharerOnly(context)
       const bot = await removeBotShare(
         {
-          update: (id, edit) => context.runtime.bots.update(id, edit),
-          devices: context.runtime.botShareDevices,
+          update: (id, edit) => context.runtime.parts.bots.records.update(id, edit),
+          devices: context.runtime.parts.host.botShareDevices,
           automations: {
             list: () => context.runtime.listAutomationsForScope().automations,
             pause: async (ids) => {

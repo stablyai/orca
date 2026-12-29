@@ -61,14 +61,40 @@ function effortChoice(effort: string, description?: string | null): AgentSession
   }
 }
 
+function mergeEffortChoices(
+  variants: readonly string[],
+  described: NonNullable<MspModelCatalogEntry['reasoningEffortVariants']>
+): AgentSessionOptionChoice[] {
+  if (described.length === 0) {
+    return variants.filter((tier) => VALID_EFFORTS.has(tier)).map((tier) => effortChoice(tier))
+  }
+  const describedByEffort = new Map<string, (typeof described)[number]>()
+  for (const variant of described) {
+    if (!describedByEffort.has(variant.effort)) {
+      describedByEffort.set(variant.effort, variant)
+    }
+  }
+  const seen = new Set<string>()
+  const efforts: AgentSessionOptionChoice[] = []
+  for (const tier of variants) {
+    if (!VALID_EFFORTS.has(tier) || seen.has(tier)) {
+      continue
+    }
+    seen.add(tier)
+    efforts.push(effortChoice(tier, describedByEffort.get(tier)?.description))
+  }
+  for (const variant of described) {
+    if (seen.has(variant.effort)) {
+      continue
+    }
+    seen.add(variant.effort)
+    efforts.push(effortChoice(variant.effort, variant.description))
+  }
+  return efforts
+}
+
 export function mapMuseModelCatalogEntry(entry: MspModelCatalogEntry): AgentSessionModelOption {
-  const described = entry.reasoningEffortVariants ?? []
-  const efforts: AgentSessionOptionChoice[] =
-    described.length > 0
-      ? described.map((variant) => effortChoice(variant.effort, variant.description))
-      : (entry.variants ?? [])
-          .filter((tier) => VALID_EFFORTS.has(tier))
-          .map((tier) => effortChoice(tier))
+  const efforts = mergeEffortChoices(entry.variants ?? [], entry.reasoningEffortVariants ?? [])
   return {
     id: entry.modelId,
     label: entry.displayLabel || entry.modelId,

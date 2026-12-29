@@ -29,11 +29,11 @@ export const BOT_LIST_METHOD = defineMethod({
   // null with a window (an older host omits it, so the CLI can't tell which).
   handler: async (_params, context) => {
     const { runtime } = context
-    const listing = runtime.bots.listing()
+    const listing = runtime.parts.bots.records.listing()
     const share = botShareScopedView(context)
     const scope = botShareScopeOf(context)
     const legacy = needsLegacyBotCounts(context)
-    const workChoiceDefaults = runtime.bots.workChoices(null)
+    const workChoiceDefaults = runtime.parts.bots.records.workChoices(null)
     if (share && scope) {
       // None of this host's own state; the teammate's own Needs you count.
       return {
@@ -45,7 +45,7 @@ export const BOT_LIST_METHOD = defineMethod({
     const ui = runtime.parts.commands.getUIState()
     const viewer = itemsViewerOf(context)
     const webhooks = runtime.getWebhooks()
-    const signInServer = orcaSignInServer(runtime)
+    const signInServer = orcaSignInServer(runtime.parts.host)
     return {
       ...listing,
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
@@ -61,7 +61,7 @@ export const BOT_LIST_METHOD = defineMethod({
       workIntro: await decideBotWorkIntro(runtime, listing.bots),
       ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
       ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
-      ...(runtime.getConnectorCloud()?.botListFacts() ?? {
+      ...(runtime.parts.bots.getConnectorCloud()?.botListFacts() ?? {
         threadReplies: false,
         githubEvents2: false,
         githubWorkflows: false,

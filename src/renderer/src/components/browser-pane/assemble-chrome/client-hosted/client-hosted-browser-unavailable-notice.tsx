@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { readBrowserClientHostId } from '@/runtime/browser/client-hosting/browser-client-host-identity'
 import { ensureBrowserClientHostOnRuntimeContact } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import {
@@ -14,6 +15,7 @@ import {
 import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/runtime-browser-placement'
 import { runtimeAdvertisesBrowserClientHosting } from '#shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { useAnswersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
 import { ClientHostedBrowserHostRowPane } from './client-hosted-browser-host-row-pane'
 
@@ -37,11 +39,14 @@ export function ClientHostedBrowserUnavailableNotice({
   const [retrying, setRetrying] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsId = useId()
+  // A teammate's pages stay on their own computer: the host refuses to open one on itself.
+  const teammateDevice = useAnswersAsTeammateDevice(runtimeEnvironmentId)
   // Why: a runtime known to have no browser of its own (orcad) cannot take the page back.
-  const runtimeCanHostPage = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) => {
+  const runtimeHasBrowser = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) => {
     const capabilities = entry?.status?.capabilities
     return !capabilities || capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
   })
+  const runtimeCanHostPage = runtimeHasBrowser && !teammateDevice
   const desktopCanHostPage = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) =>
     runtimeAdvertisesBrowserClientHosting(entry?.status?.capabilities)
   )
@@ -66,8 +71,14 @@ export function ClientHostedBrowserUnavailableNotice({
     }
   }, [mayHostHere, restored, runtimeEnvironmentId, statusListed])
   const teammateName = useViewedTeammateName(worktreeId)
-  // The page lives on another computer (a viewed teammate's, or ours behind a browserless server); say so.
-  if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {
+  // A restart replaces every desktop ID. Only this desktop remembers which pages it placed.
+  const restoredHandle = useAppStoreEntry(
+    'remoteBrowserPageHandlesByPageId',
+    restored || placementHostClientId === null ? browserPageId : null,
+    (handle) => (handle?.environmentId === runtimeEnvironmentId ? handle : undefined)
+  )
+  const elsewhere = onOtherDesktop || (teammateDevice && restoredHandle?.restoredFromSession)
+  if (elsewhere && !restoredHandle?.placedHere && (teammateName !== null || !runtimeCanHostPage)) {
     return (
       <ClientHostedBrowserHostRowPane
         row={{ url: reopenUrl, hostAbsent: false, hostDeviceName: null }}
@@ -75,12 +86,16 @@ export function ClientHostedBrowserUnavailableNotice({
       />
     )
   }
-  // The page belongs on this desktop, so only its connection is gone.
-  const connectionLost =
-    (serverUnreachable || (!runtimeCanHostPage && desktopCanHostPage)) &&
+  const canRetry =
     mayHostHere &&
     ownHostClientId !== null &&
-    teammateName === null
+    (serverUnreachable ||
+      (!runtimeCanHostPage && desktopCanHostPage) ||
+      (teammateDevice &&
+        !statusListed &&
+        (placementHostClientId !== null || restoredHandle?.placedHere)))
+  // A teammate page can be unavailable even when the host connection is healthy.
+  const connectionLost = canRetry && !teammateDevice
   const retry = (): void => {
     setRetrying(true)
     void onRetry().finally(() => setRetrying(false))
@@ -98,7 +113,7 @@ export function ClientHostedBrowserUnavailableNotice({
               ? t('browser.clientHosted.runsOnServerTitle', 'This tab runs on your server')
               : t('browser.clientHosted.noBrowserTitle', 'Can’t open this tab here')}
         </div>
-        {connectionLost || !runtimeCanHostPage ? (
+        {!teammateDevice && (connectionLost || !runtimeHasBrowser) ? (
           <div className="mt-1 text-[13px] leading-5 text-muted-foreground">
             {connectionLost
               ? t(
@@ -108,7 +123,7 @@ export function ClientHostedBrowserUnavailableNotice({
               : t('browser.clientHosted.noBrowserBody', 'This server has no browser.')}
           </div>
         ) : null}
-        {connectionLost ? (
+        {canRetry ? (
           <Button size="sm" className="mt-4" disabled={retrying} onClick={retry}>
             {retrying ? <Loader2 className="animate-spin" /> : null}
             {t('browser.loadFailure.retry', 'Retry')}

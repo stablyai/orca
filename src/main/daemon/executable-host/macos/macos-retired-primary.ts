@@ -5,6 +5,7 @@ import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-proces
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-start-time'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import { DaemonStartError } from '../../launch/daemon-start-error'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
@@ -16,7 +17,11 @@ import {
   recoverRetiredMacDaemonJob
 } from './macos-retired-daemon-recovery'
 
-export class RetiredMacPrimaryBlockedError extends Error {}
+export class RetiredMacPrimaryBlockedError extends DaemonStartError {
+  constructor(message: string) {
+    super('launchd_slot_busy', message)
+  }
+}
 
 export type RetiredMacPrimary = {
   protocol: number

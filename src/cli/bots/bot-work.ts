@@ -13,7 +13,7 @@ import { readWorktreePsAcrossServers } from '../workspaces/worktree-ps-fleet'
 import { agentStateWords, worktreePsOpenAgent } from '../workspaces/worktree-ps-format'
 import { printResult } from '../output/command-result-output'
 import { callerChat } from '../automations/automation-caller-chat'
-import { callBots, findBot } from './bot'
+import { callBots, findBot } from './bot-client'
 
 type WorkspacesUnder = Pick<BotWorkListResult, 'workspaces'> & {
   /** The computers those workspaces were read from, and the ones that didn't answer. */
