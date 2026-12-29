@@ -28,14 +28,15 @@ export async function run({ tag = 'pv', w = 'w91224' } = {}) {
     return s
   }
   const pages = () => js(`return Object.entries(g().browserPagesByWorkspace||{}).flatMap(([k,v])=>v.map(p=>[p.id,p.url,p.worktreeId,p.browserRuntimeEnvironmentId??null,p.loadError??null]))`).catch(String)
+  let oldId = null
   async function openAll(when) {
     // the selected workspace is the project's own, as in the issue
     log(`${when}: selected ` + J(await js(`const w=Object.values(g().worktreesByRepo).flat().find(x=>x.path.replace(/\\\\/g,'/').endsWith('/'+A.w+'/cw'));if(!w)return 'NO WORKSPACE';g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(5000);return [w.id,w.path,w.hostId??null,g().activeWorktreeId]`, { w })))
     const s = ask('state'); if (!s) return
     log(`${when}: focused, as the plugin sees it ${J(s.focused)}`); const rows = s.workspaces.filter((x) => x.path.replaceAll('\\', '/').includes(`/${w}/cw`)); log(`${when}: workspace.list ${J(rows, 3000)}`)
     const folder = await js(`return (g().folderWorkspaces||[]).map(f=>[f.id,f.name,f.folderPath,f.executionHostId??null])`); log(`${when}: folder workspaces ${J(folder)}; plugin's list of them ${J(s.workspaces.filter((x) => /folder|fwx|grp/.test(J(x))), 2000)}; ORCA_CLI_COMMAND in the plugin ${s.cliCommand}`); const fid = Array.isArray(folder) && folder.find((f) => f[1] === 'fwx')?.[0]
-    const id = s.focused?.workspaceId ?? rows[0]?.id, path = rows.find((x) => x.id === id)?.path
-    for (const [name, worktree] of Object.entries({ 'id:<id>': id && `id:${id}`, 'bare id': id, 'path:<path>': path && `path:${path}`, active: 'active', 'no --worktree': undefined, 'folder:<id>': fid && `folder:${String(fid).replace(/^folder:/, '')}` })) {
+    const id = s.focused?.workspaceId ?? rows[0]?.id, path = rows.find((x) => x.id === id)?.path, after = when.startsWith('after'); if (!after) oldId = id; log(`${when}: id before the move ${oldId}`)
+    for (const [name, worktree] of Object.entries({ 'id:<id>': id && `id:${id}`, 'bare id': id, 'path:<path>': path && `path:${path}`, active: 'active', ...(after ? { 'bare id from before the move': oldId, 'id:<id from before the move>': oldId && `id:${oldId}`, 'path:/home': `path:/home/u/${w}/cw` } : {}), 'no --worktree': undefined, 'folder:<id>': fid && `folder:${String(fid).replace(/^folder:/, '')}` })) {
       if (!worktree && name !== 'no --worktree') { log(`${name}: SKIPPED, no value`); continue }
       const a = ask('open', { worktree, ...(dev || !s.cliCommand ? { cli: dev ?? cli } : {}) }); if (!a) continue
       let body = null; try { body = JSON.parse(a.stdout) } catch {}
