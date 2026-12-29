@@ -8,7 +8,7 @@ import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { parseBotAddress } from '#shared/bot-roster'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
-import { readActingSender } from './bot-recipient'
+import { readActingSender, type ActingSender } from './bot-recipient'
 import { askedInConversation } from './bot-request-record'
 import { mayNameSession } from './session-recipient'
 
@@ -40,19 +40,7 @@ export async function peerMailSendingAskers(
     return { recordAsk: NOTHING_RECORDED }
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
-  const acting = await readActingSender(
-    runtime,
-    db,
-    sessionCallerOf(orchestrationCaller)?.sessionId,
-    {
-      sender: orchestrationCallerIdentity(runtime, {
-        handle: caller.address,
-        paneKey: caller.paneKey,
-        session: orchestrationCaller
-      })
-    },
-    null
-  )
+  const acting = await callerActsIn(runtime, orchestrationCaller, caller)
   if (!acting) {
     return { recordAsk: NOTHING_RECORDED }
   }
@@ -96,3 +84,24 @@ export async function peerMailSendingAskers(
     }
   }
 }
+
+/** The chat a caller acts in and its turn; a bot's worker acts in the chat that started it. */
+export const callerActsIn = (
+  runtime: OrcaRuntimeService,
+  orchestrationCaller: OrchestrationEntryCaller | undefined,
+  caller: { address: string; paneKey: string | null },
+  claimedSession?: string
+): Promise<ActingSender | null> =>
+  readActingSender(
+    runtime,
+    runtime.parts.orchestration.getOrchestrationDb(),
+    sessionCallerOf(orchestrationCaller)?.sessionId ?? claimedSession,
+    {
+      sender: orchestrationCallerIdentity(runtime, {
+        handle: caller.address,
+        paneKey: caller.paneKey,
+        session: orchestrationCaller
+      })
+    },
+    null
+  )

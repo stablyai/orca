@@ -158,7 +158,7 @@ export function recordLarkSendOutcome(
 export async function runLarkOutboxSend(ctx: {
   appId: string
   send: () => Promise<boolean>
-  cleanup: () => Promise<void>
+  cleanup: (refused: unknown) => Promise<void>
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
 }): Promise<boolean> {
   try {
@@ -178,7 +178,7 @@ export async function runLarkOutboxSend(ctx: {
       code: error instanceof LarkApiError ? error.code : null,
       error
     })
-    await ctx.cleanup()
+    await ctx.cleanup(error)
     return true
   }
 }
