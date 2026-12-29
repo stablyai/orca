@@ -46,24 +46,27 @@ export function classifyNativeChatStructuredSubmission(
   text: string,
   pickedModeSkill: boolean,
   transport: NativeChatStructuredComposerTransport
-): { hostCommand: boolean; interactionPrefix: AgentSessionInteractionCommand | null } {
+): {
+  hostCommand: boolean
+  interactionPrefix: AgentSessionInteractionCommand | null
+  runsCommand: boolean
+} {
   const parsed =
     !pickedModeSkill && transport.optionSnapshot.some((entry) => entry.id === 'interactionMode')
       ? parseAgentSessionInteractionCommand(agent, text)
       : null
-  return {
-    interactionPrefix: parsed !== null && parsed.prompt !== '' ? parsed : null,
-    hostCommand:
-      !pickedModeSkill &&
-      isStructuredAgentSessionHostCommand(
-        text,
-        transport.threadGoal !== undefined,
-        agent,
-        transport.optionSnapshot,
-        transport.mcpPanel !== undefined,
-        transport
-      )
-  }
+  const interactionPrefix = parsed !== null && parsed.prompt !== '' ? parsed : null
+  const hostCommand =
+    !pickedModeSkill &&
+    isStructuredAgentSessionHostCommand(
+      text,
+      transport.threadGoal !== undefined,
+      agent,
+      transport.optionSnapshot,
+      transport.mcpPanel !== undefined,
+      transport
+    )
+  return { hostCommand, interactionPrefix, runsCommand: hostCommand || interactionPrefix !== null }
 }
 
 export function nativeChatStructuredSendFailureNotice(

@@ -112,12 +112,8 @@ export function useNativeChatStructuredComposerSend({
       const submittedText = text
       text = projectNativeChatPastedText(text, submitted.pastedTextFiles)
       const pickedModeSkill = promptHasInteractionModeSkill(agent, text, submitted.document)
-      const { hostCommand, interactionPrefix } = classifyNativeChatStructuredSubmission(
-        agent,
-        text,
-        pickedModeSkill,
-        structuredTransport
-      )
+      const { hostCommand, interactionPrefix, runsCommand } =
+        classifyNativeChatStructuredSubmission(agent, text, pickedModeSkill, structuredTransport)
       if (interactionPrefix && pendingModeScopeRef.current === draftScopeKey) {
         return false
       }
@@ -149,10 +145,7 @@ export function useNativeChatStructuredComposerSend({
       if (items.length) {
         const checked = await checkItems?.(
           items,
-          hostCommand ||
-            interactionPrefix !== null ||
-            submittedText !== submitted.text ||
-            classifySend(text) === 'command',
+          runsCommand || submittedText !== submitted.text || classifySend(text) === 'command',
           structuredTransport,
           () => readNativeChatComposerDraft(draftScopeKey) === submitted
         )
