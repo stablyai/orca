@@ -10,6 +10,7 @@ import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { handleLarkAttach } from './lark-action-attach'
 import { LarkApiError } from './lark-http-transport'
 import { LarkRestClient, type LarkListedMessage } from './lark-rest-client'
+import { tellNamesakesApart } from '#shared/bots/access/bot-people-found'
 import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
@@ -122,6 +123,7 @@ function makeFakeRig(overrides: Record<string, unknown> = {}) {
         }
       }
     }),
+    authedPost: vi.fn(async () => ({})),
     authedPut: vi.fn(async () => ({})),
     ...overrides
   }
@@ -135,7 +137,7 @@ function makeFakeRig(overrides: Record<string, unknown> = {}) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context providing the runtime fields larkChatActions reads.
   const context = {
     bot: TEST_BOT,
-    runtime: { larkHost: host },
+    runtime: { parts: { bots: { larkHost: host } } },
     wakingTarget: null
   } as unknown as LocalActionContext
   return { client, host, context, stateStore }
@@ -407,7 +409,7 @@ describe('Feishu / Lark local actions', () => {
       { kind: 'chat', appId: APP_ID, chatId: CHAT_ID },
       'Ops Group',
       { filePath, text: 'Here is the report', postId: 'upload-503' },
-      { bot, runtime: {}, wakingTarget: null }
+      { bot, runtime: { parts: { bots: {} } }, wakingTarget: null }
     )
 
     expect(client.lastErrors()).toMatchObject([{ path: '/open-apis/im/v1/files', httpStatus: 503 }])
@@ -486,6 +488,47 @@ describe('Feishu / Lark local actions', () => {
     if (!commentTimeout.ok) {
       expect(commentTimeout.message).not.toContain('Nothing sent')
     }
+  })
+
+  it('offers a colleague nobody has met to Who can ask, never as someone to message', async () => {
+    const { host, context } = makeFakeRig({
+      authedGet: vi.fn(async (path: string) => ({
+        data: path.endsWith('/scopes')
+          ? {
+              scopes: ['directory:employee:search', 'directory:employee.base.name.name:read'].map(
+                (scope_name) => ({ scope_name, grant_status: 1, scope_type: 'tenant' })
+              )
+            }
+          : { users: [], has_more: false }
+      })),
+      authedPost: vi.fn(async () => ({
+        data: {
+          employees: [
+            { base_info: { employee_id: 'ou_priya', name: { name: { default_value: 'Priya' } } } }
+          ]
+        }
+      }))
+    })
+
+    const candidates = await listLarkCandidatePeople(host, APP_ID, [], 'Priya')
+    expect(candidates.people).toEqual([{ openId: 'ou_priya', name: 'Priya' }])
+
+    const found = await larkChatActions.act({ verb: 'find', ref: 'Priya', args: {} }, context)
+    expect(found).toMatchObject({ ok: true, result: { matches: [] } })
+  })
+
+  it('tells namesakes apart, whoever of them is found, ticked or can already ask', () => {
+    const one = { id: 'ou_old_111111', name: 'priya ' }
+    const other = { id: 'ou_new_222222', name: 'Priya' }
+    expect(tellNamesakesApart([other], [one, other])).toEqual([
+      { ...other, name: 'Priya (ou_…222222)' }
+    ])
+    const saved = { ...one, name: 'Priya (ou_…111111)' }
+    expect(tellNamesakesApart([saved, other], [saved, other]).map(({ name }) => name)).toEqual([
+      'Priya (ou_…111111)',
+      'Priya (ou_…222222)'
+    ])
+    expect(tellNamesakesApart([other], [other])).toEqual([other])
   })
 
   it('marks the Lark directory incomplete when the app has no REST client', async () => {

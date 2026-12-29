@@ -1,15 +1,15 @@
 ---
 name: orca-chat-visuals
-description: Show a chart, diagram, table, report or mockup inline in this Orca chat as an HTML
+description: Show a chart, diagram, table, report or mockup in this Orca chat as a standalone HTML
   page. Use when a visual would help the user understand your answer. Only available when the
   ORCA_CHAT_SCRATCH_DIR environment variable is set.
 user-invocable: false
 ---
 
-# Inline visuals in an Orca chat
+# Visuals in an Orca chat
 
-Orca can show an HTML page inside your reply. Use one whenever a visual would make the answer
-clearer.
+Orca can show a standalone HTML page with your reply, and people also open that page on its own in a
+browser, so give it normal page padding. Use one whenever a visual would make the answer clearer.
 
 ## Writing the page
 
@@ -36,9 +36,7 @@ clearer.
 - `<audio>` and `<video>` elements can't load media here, even from `data:` URLs. To share a
   recording, save it as its own file in the `ORCA_CHAT_SCRATCH_DIR` folder (in the workspace only
   if the user wants it in the project) and give its path in your reply instead.
-- Don't size anything to the viewport height (`100vh`); Orca fits the frame to your content.
-- The page is as wide as your reply. Don't add a max-width or centering to `html`, `body` or the
-  outermost element, and don't wrap the page in an outer card or border.
+- Don't size anything to the viewport height (`100vh`).
 - If a box needs its own background (a mock of a screen, a panel that must stand apart), give it at
   least 16px of padding and `var(--radius)` corners.
 - Use Orca's theme variables for surfaces, text, and controls; pair hover `--accent` with

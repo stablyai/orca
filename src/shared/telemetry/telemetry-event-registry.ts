@@ -41,6 +41,7 @@ import {
   daemonPtyCwdDenialCaptureSchema,
   daemonPtyCwdVerdictSchema,
   daemonStartFailedSchema,
+  macDaemonStartSchema,
   mainThreadHangDetectedSchema,
   profileStateAuthoritySelectedSchema,
   remoteOutboundBudgetCloseSchema,
@@ -54,6 +55,7 @@ import {
   rustNativeDaemonLaunchSchema,
   slowProcessStartSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
+import { animationOffloadEventSchemas } from './schemas/telemetry-animation-offload-event-schemas'
 import {
   bunAotRuntimeHealthSchema,
   bunAotRuntimeLifecycleSchema
@@ -189,9 +191,11 @@ export const eventSchemas = {
   slow_process_start: slowProcessStartSchema,
   bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
   bun_aot_runtime_health: bunAotRuntimeHealthSchema,
+  ...animationOffloadEventSchemas,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,
+  mac_daemon_start: macDaemonStartSchema,
   daemon_async_io_health: daemonAsyncIoHealthSchema,
   daemon_pty_cwd_denied: daemonPtyCwdVerdictSchema,
   daemon_pty_cwd_readable: daemonPtyCwdVerdictSchema,

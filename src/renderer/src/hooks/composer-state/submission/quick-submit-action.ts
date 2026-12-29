@@ -48,7 +48,7 @@ export function useQuickSubmitAction(
     selectedTargetNeedsVisibleHost,
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
-  const { agentPrompt, linkedWorkItem, name, taskSourceContext } = groups.sourceContextState
+  const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
   const {
     baseBranch,
     linkedGitLabMR,
@@ -57,7 +57,13 @@ export function useQuickSubmitAction(
     parentWorktreeId,
     sourceIntentBlocksCreate
   } = groups.workspaceIdentityState
-  const { revealSetupChoice, setCreateError, setCreating } = groups.asyncComposerState
+  const {
+    lastAutoNoteRef,
+    setCreateError,
+    setCreating,
+    smartSourceSelectionRef,
+    stopForSetupChoice
+  } = groups.asyncComposerState
   const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
     groups.derivedComposerState
   const { decision: setupDecision, needsChoice } = groups.setupScript
@@ -134,7 +140,7 @@ export function useQuickSubmitAction(
 
       if (needsChoice) {
         // The Run/Skip choice lives in Advanced; reveal it rather than refuse silently.
-        revealSetupChoice()
+        stopForSetupChoice()
         return
       }
 
@@ -151,6 +157,8 @@ export function useQuickSubmitAction(
           ?.projectId ??
         null
       const memberDraft = getComposerMemberDraft(draftScopeKey, activeProjectId)
+      const source = smartSourceSelectionRef.current
+      const initialNoteIsAuto = note === lastAutoNoteRef.current
 
       setCreating(true)
       const startPageDraft = options?.startPageDraft
@@ -159,6 +167,7 @@ export function useQuickSubmitAction(
           repoId,
           workspaceRunContext,
           name: workspaceNameSeed,
+          nameWasGenerated: !name.trim() && workspaceNameSeed === fallbackCreatureName,
           ...(parsedLinkedIssueNumber != null ? { linkedIssue: parsedLinkedIssueNumber } : {}),
           ...(effectiveLinkedPR != null ? { linkedPR: effectiveLinkedPR } : {}),
           setupDecision: setupDecision ?? 'inherit',
@@ -214,6 +223,9 @@ export function useQuickSubmitAction(
                 }
               : {}),
             linkedWorkItem,
+            initialGitHubWorkItem: source?.kind === 'github-pr' ? source.item : null,
+            initialNote: note,
+            initialNoteIsAuto,
             taskSourceContext,
             telemetrySource,
             ...(agentPrompt ? { initialPrompt: agentPrompt } : {})
@@ -272,10 +284,12 @@ export function useQuickSubmitAction(
       isInFront,
       isProjectGroupTarget,
       isSubmissionCancelled,
+      lastAutoNoteRef,
       linkedGitLabMR,
       linkedPR,
       linkedWorkItem,
       name,
+      note,
       onCreated,
       parentBranchPrefill,
       parentWorktreeId,
@@ -287,11 +301,12 @@ export function useQuickSubmitAction(
       selectedRepoRequiresConnection,
       selectedTargetNeedsVisibleHost,
       selectedWorkspaceTarget,
-      revealSetupChoice,
+      stopForSetupChoice,
       setCreateError,
       setCreating,
       setupDecision,
       showProjectRequiredError,
+      smartSourceSelectionRef,
       sourceIntentBlocksCreate,
       sparseError,
       submitFolderTarget,

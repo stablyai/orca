@@ -263,6 +263,14 @@ export async function runCleanupScenario(args: {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
   const runtime = {
     parts: {
+      bots: {},
+      host: {
+        readStoreInstallationId: async () => undefined,
+        getLocalProvider: () => ({
+          listProcesses: () => Promise.resolve([]),
+          inspectProcess: async (ptyId: string) => terminalsByPtyId.get(ptyId)?.inspect()
+        })
+      },
       orchestration: { getExistingOrchestrationDb: () => db },
       queries: {
         listTerminals: () =>
@@ -297,11 +305,7 @@ export async function runCleanupScenario(args: {
     },
     onClientEvent: () => () => {},
     listConnectedClientSessions: () => [],
-    registerSubscriptionCleanup: () => {},
-    getLocalProvider: () => ({
-      listProcesses: () => Promise.resolve([]),
-      inspectProcess: async (ptyId: string) => terminalsByPtyId.get(ptyId)?.inspect()
-    })
+    registerSubscriptionCleanup: () => {}
   } as unknown as OrcaRuntimeService
 
   if (args.trigger) {

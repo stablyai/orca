@@ -2,12 +2,12 @@ import { EventEmitter } from 'node:events'
 import type { Worker } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as RuntimeIpcHost from '../backend-desktop/runtime-ipc-host'
-import { UtilityWorkerHost } from './utility-worker-host'
 import {
   UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
   UtilityWorkerRelayBudget
 } from './utility-worker-relay-budget'
 import type { UtilityWorkerHostRequest } from './utility-worker-host-protocol'
+import { UtilityWorkerHost } from './utility-worker-host'
 
 const electronMock = await vi.hoisted(async () => {
   const { EventEmitter } = await import('node:events')
@@ -319,6 +319,61 @@ describe('UtilityWorkerHost slow startup', () => {
       vi.advanceTimersByTime(1)
       host.spawn(reader)
       expect(electronMock.children).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('UtilityWorkerHost replacement', () => {
+  it('moves new workers off a host whose threads stopped starting, and lets its healthy worker finish', async () => {
+    vi.useFakeTimers()
+    try {
+      const { children, portPairs } = electronMock
+      const host = new UtilityWorkerHost(
+        'test host',
+        () => 'entry.js',
+        () => {
+          throw new Error('unexpected in-process worker')
+        }
+      )
+      const spawn = () => host.spawn({ filename: 'reader.js', name: 'orca-journal-sql-reader' })
+      const answer = (worker: number, data: unknown) => portPairs[worker]!.port1.postMessage(data)
+
+      const healthy = spawn()
+      children[0]!.emit('message', { type: 'ready' })
+      answer(0, { type: 'loaded' })
+      const replies: unknown[] = []
+      healthy.on('message', (message) => replies.push(message))
+
+      const failures: unknown[] = []
+      spawn().on('error', (error) => failures.push(error))
+      answer(1, {
+        type: 'error',
+        error: { name: 'Error', message: 'EINVAL', code: 'ERR_WORKER_INIT_FAILED' }
+      })
+      expect(failures).toHaveLength(1)
+
+      // The replacement never answers this worker, not even its terminate.
+      const silent = spawn()
+      expect(children).toHaveLength(2)
+      children[1]!.emit('message', { type: 'ready' })
+      vi.advanceTimersByTime(10_000)
+      const silentExit = silent.terminate()
+      spawn()
+      expect(children).toHaveLength(3)
+      children[2]!.emit('message', { type: 'ready' })
+      vi.advanceTimersByTime(2_000)
+      expect(children[1]!.killed).toBe(true)
+      await silentExit
+
+      answer(0, { type: 'json-message', json: '"still here"', more: false })
+      expect(replies).toEqual(['still here'])
+      expect(children[0]!.killed).toBe(false)
+      const healthyExit = healthy.terminate()
+      vi.advanceTimersByTime(2_000)
+      expect(children[0]!.killed).toBe(true)
+      await healthyExit
     } finally {
       vi.useRealTimers()
     }

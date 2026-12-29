@@ -6,8 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       handlers.set(channel, handler)
@@ -402,6 +401,7 @@ describe('a window save', () => {
     expect(viewed).toEqual(own)
 
     // Orphaned owned editor file ID without any openFilesByWorktree row still drops on patch.
+    await closeTestStores()
     const store = freshStore()
     registerSessionHandlers(store, SESSION_RUNTIME, ipcMain)
     await invoke('session:patch-entries', {

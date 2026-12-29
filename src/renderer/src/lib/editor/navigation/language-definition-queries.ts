@@ -145,6 +145,7 @@ export const RUST_DEFINITIONS = `
   (macro_invocation) @import
   (macro_definition) @import
   (struct_item (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
+  (enum_variant (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
   (enum_variant name: (identifier) @outline_name)
 `
 
@@ -163,20 +164,52 @@ export const JAVA_DEFINITIONS = `
   (enum_constant name: (identifier) @outline_name)
 `
 
+// Queries cannot recurse, so names are found under up to four scopes (`app::ui::Panel::Impl::draw`).
+function cppQualified(name: string, maxScopes = 4): string {
+  const patterns: string[] = []
+  for (let depth = 0, pattern = name; depth < maxScopes; depth += 1) {
+    pattern = `(qualified_identifier name: ${pattern})`
+    patterns.push(pattern)
+  }
+  return `[${patterns.join(' ')}]`
+}
+
+function cppNestedFunction(name: string): string {
+  const innermost = `(qualified_identifier
+    scope: [(namespace_identifier) @_scope (template_type name: (type_identifier) @_scope)]
+    name: ${name})`
+  return `(function_declarator declarator: ${cppQualified(innermost, 3)})`
+}
+
 export const CPP_DEFINITIONS = `
   (function_declarator declarator: (identifier) @name)
   (function_declarator declarator: (field_identifier) @name)
   (function_declarator declarator: (operator_name) @name)
   (function_declarator declarator: (qualified_identifier name: (identifier) @name))
-  (function_declarator declarator: (qualified_identifier name: (operator_name) @name))
+  (${cppNestedFunction('(identifier) @name')} (#not-eq? @_scope @name))
+  ; A constructor as a target would hide the class that F12 on the type should open.
+  (${cppNestedFunction('(identifier) @outline_name')} (#eq? @_scope @outline_name))
+  (function_declarator declarator: ${cppQualified('(operator_name) @name')})
   (function_declarator declarator: (destructor_name) @outline_name)
-  (function_declarator declarator: (qualified_identifier name: (destructor_name) @outline_name))
+  (function_declarator declarator: ${cppQualified('(destructor_name) @outline_name')})
   (class_specifier name: (type_identifier) @name)
   (struct_specifier name: (type_identifier) @name)
   (enum_specifier name: (type_identifier) @name)
+  (class_specifier name: ${cppQualified('(type_identifier) @name')} body: (_))
+  (struct_specifier name: ${cppQualified('(type_identifier) @name')} body: (_))
   (enumerator name: (identifier) @outline_name)
   (union_specifier name: (type_identifier) @name body: (_))
   (type_definition declarator: (type_identifier) @name)
+  (type_definition declarator: (pointer_declarator declarator: (type_identifier) @name))
+  (type_definition declarator: (pointer_declarator declarator: (pointer_declarator declarator: (type_identifier) @name)))
+  (type_definition declarator: (array_declarator declarator: (type_identifier) @name))
+  (type_definition declarator: (array_declarator declarator: (array_declarator declarator: (type_identifier) @name)))
+  (type_definition declarator: (reference_declarator (type_identifier) @name))
+  ; What follows must end the name: in "typedef int __aligned(8) reg_t;" the macro parses as the function.
+  (type_definition declarator: (function_declarator declarator: (type_identifier) @name) . [";" "," (attribute_specifier) (comment)])
+  (type_definition declarator: (function_declarator declarator: (parenthesized_declarator (pointer_declarator declarator: (type_identifier) @name))))
+  (type_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (type_identifier) @name)) . [";" "," (attribute_specifier) (comment)])
+  (type_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (parenthesized_declarator (pointer_declarator declarator: (type_identifier) @name)))))
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)
   (namespace_definition name: (nested_namespace_specifier) @outline_name)

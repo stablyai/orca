@@ -33,7 +33,7 @@ export function resolveCheckMailAudience(
   if (!sessionId) {
     return null
   }
-  const seam = runtime.getExternalConversationSeam()
+  const seam = runtime.parts.bots.getExternalConversationSeam()
   if (!seam) {
     return null
   }

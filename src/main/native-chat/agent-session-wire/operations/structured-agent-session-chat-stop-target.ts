@@ -9,8 +9,8 @@ import { structuredAgentSessionStoppedTurnId } from '../termination/structured-a
 import type { AgentSessionTurnContext } from './structured-agent-session-turns'
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 
-/** close joins shutdown; starting ends startup; interrupt reaches live work; withdraw only settles queued sends. */
-export type ChatStopReach = 'close' | 'starting' | 'interrupt' | 'withdraw'
+/** close joins shutdown; starting ends startup; interrupt reaches live work; withdraw only settles queued sends; kept ends an agent not reattached yet. */
+export type ChatStopReach = 'close' | 'starting' | 'interrupt' | 'withdraw' | 'kept'
 
 export type ChatStopTarget = {
   reach: ChatStopReach
@@ -36,9 +36,25 @@ export async function captureChatStopTarget(
     stoppedPrePrompt?: boolean
     stoppedSend?: boolean
     withdrawsContinue?: boolean
+    keptAgentRuns?: boolean
   }
 ): Promise<ChatStopTarget | null> {
   const { child, turnId } = input
+  // Its turn is not this app's live work yet, so the checks below would call this Stop late.
+  const keptTurn =
+    !child && input.keptAgentRuns ? await ctx.journal.reads.runningTurn({ root: true }) : null
+  if (keptTurn && (turnId === undefined || turnId === keptTurn.turnId)) {
+    return {
+      reach: 'kept',
+      child,
+      turnId: keptTurn.turnId,
+      named: turnId !== undefined,
+      turnScope: { kind: 'turn', turnItemId: keptTurn.item.itemId },
+      eventTurnId: keptTurn.turnId,
+      queued: false,
+      marks: true
+    }
+  }
   const reached = await stopReachesUnrecordedWork(ctx, turnId)
   if (reached === 'late') {
     return null

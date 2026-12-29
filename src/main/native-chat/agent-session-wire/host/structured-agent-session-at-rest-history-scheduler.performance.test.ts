@@ -75,6 +75,7 @@ it('reveal and subscribe return the saved journal while the provider transcript 
     sessions,
     serialize,
     runtimeState: { startFlights: { has: () => false } },
+    conversationDelivery: { keptOpens: { shown: () => {} } },
     conversation: async () => session
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reveal and subscribe read only these fields.

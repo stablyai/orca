@@ -26,6 +26,8 @@ export type AgentLaunchPickerPopupBodyProps = {
   variant: DropdownProps['variant']
   modelPicker?: boolean
   initialQuery: string
+  /** Keeps what is typed before the agents are known, for the picker that replaces this menu. */
+  onPendingQueryChange?: (query: string) => void
   searchInputRef: DropdownProps['searchInputRef']
   defaultAgent: DropdownProps['defaultAgent']
   onSetDefault: MenuProps['onSetDefault']
@@ -115,6 +117,7 @@ export default function AgentLaunchPickerPopupBody(
       entries={props.pendingEntries ?? entries}
       agent={agent}
       initialQuery={initialQuery}
+      onQueryChange={props.onPendingQueryChange}
       searchInputRef={searchInputRef}
       choices={choices}
       onSelectBlankTerminal={props.onSelectBlankTerminal}
