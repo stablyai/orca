@@ -65,9 +65,11 @@ export async function confinedFolderWatch(
   const started = confined ? await folderIdentity(confined.realRoot) : null
   const ended = new AbortController()
   const end = (): void => ended.abort(new Error('path_not_found'))
-  context.signal?.addEventListener('abort', () => ended.abort(context.signal?.reason), {
-    once: true
-  })
+  const cancel = (): void => ended.abort(context.signal?.reason)
+  context.signal?.addEventListener('abort', cancel, { once: true })
+  if (context.signal?.aborted) {
+    cancel()
+  }
   if (!confined || !started) {
     end()
   }

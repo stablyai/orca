@@ -258,14 +258,16 @@ export async function finishBotToolSignInAttempt(
   return pending.view
 }
 
-/** Ends the attempt unless its code is already being exchanged; answers how it stands. */
+/** Ends the attempt unless its code is already being exchanged (`evenExchanging`: then too); answers
+ *  how it stands. */
 export function cancelBotToolSignInAttempt(
   owner: string,
-  flowId: string
+  flowId: string,
+  { evenExchanging = false } = {}
 ): BotToolSignInAttemptView {
   const pending = own(owner, flowId)
   const { state } = pending.view
-  if (state !== 'done' && state !== 'failed' && !pending.flow.completing) {
+  if (state !== 'done' && state !== 'failed' && (evenExchanging || !pending.flow.completing)) {
     pending.flow.controller.abort(new BotToolSignInError('cancelled'))
   }
   return pending.view

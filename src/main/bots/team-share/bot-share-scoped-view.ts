@@ -105,7 +105,8 @@ function botShareViewerRole(
   ownerName: string | null
 ): Pick<NonNullable<Bot['shareViewer']>, 'role' | 'admins'> {
   const { shareRoles } = runtime.parts.bots.records
-  const role = shareRoles.roleOf(actingShareScopeOf(scope) ?? scope)
+  const viewer = actingShareScopeOf(scope)
+  const role = viewer ? shareRoles.roleOf(viewer) : undefined
   return {
     ...(role ? { role } : {}),
     ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {})
@@ -156,7 +157,7 @@ export function botShareScopedView(
     'bots.github.state': (state) => botShareGitHubState(state, sharedBot()),
     'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
-    'bots.lark.state': (state) => botShareLarkState(state, scope.botId),
+    'bots.lark.state': (state) => botShareLarkState(state, scope.botId, scope.member !== true),
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),

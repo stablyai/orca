@@ -265,9 +265,12 @@ const larkApp = (app: ConnectorLarkAppStatus): ConnectorLarkAppStatus => ({
 
 export function botShareLarkState(
   state: ConnectorLarkState,
-  sharedBotId: string
+  sharedBotId: string,
+  /** Whoever sends an app its pairing code becomes its owner, so a Member never gets it. */
+  mayPair: boolean
 ): ConnectorLarkState {
-  return { apps: state.apps.filter((app) => app.botId === sharedBotId).map(larkApp) }
+  const apps = state.apps.filter((app) => app.botId === sharedBotId).map(larkApp)
+  return { apps: mayPair ? apps : apps.map((app) => ({ ...app, pairingCode: undefined })) }
 }
 
 const ERROR_CODES: ReadonlySet<string> = new Set([

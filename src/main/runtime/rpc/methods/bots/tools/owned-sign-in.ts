@@ -71,7 +71,9 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
             ? { callerLoopbackPort: params.callerLoopbackPort }
             : undefined
         )
-        endSignInWithAccess(context, () => cancelBotToolSignInAttempt(owner, attempt.flowId))
+        endSignInWithAccess(context, () =>
+          cancelBotToolSignInAttempt(owner, attempt.flowId, { evenExchanging: true })
+        )
         return attempt
       })
     }

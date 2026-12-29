@@ -18,6 +18,7 @@ import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runt
 import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { OWNER_VIEW_ACCOUNT } from '#shared/workspace/identity/person-workspace-key'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
@@ -97,9 +98,9 @@ async function matesComputer(r: Rig, { worksInWorkspaces = true } = {}) {
     ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
     ...(worksInWorkspaces ? [BOTS_SHARE_WORKSPACES_CAPABILITY] : [])
   ])
-  const call = (method: string, params: unknown = {}) =>
+  const call = (method: string, params: unknown = {}, teammateView?: { accountId: string }) =>
     sendRemoteRuntimeRequestOnSocket(
-      connection,
+      { ...connection, credential: { ...connection.credential, teammateView } },
       method,
       params,
       10_000,
@@ -211,6 +212,15 @@ describe('a team Member', () => {
     )
     expect(await mate.call('agentSession.delete', { sessionId: O })).toMatchObject(refusedAsMember)
     expect(await rewind(O)).toMatchObject(refusedAsMember)
+    const envelope = {
+      sessionId: O,
+      clientOperationId: 'clear-1',
+      expectedRuntimeFence: 1,
+      payloadFingerprint: 'a'.repeat(64)
+    }
+    expect(
+      await mate.call('agentSession.conversationCommand', { envelope, command: 'clear' })
+    ).toMatchObject(refusedAsMember)
     expect(await rewind(B, true)).toMatchObject(refusedAsMember)
     // Their own pass the gate; the rig's chats have no provider conversation to rename or rewind.
     expect(await rewind(B)).not.toMatchObject(refusedAsMember)
@@ -248,6 +258,46 @@ describe('a team Member', () => {
     expect(JSON.parse(record).askers).toEqual([
       expect.objectContaining({ kind: 'person', userId: TEAMMATE.accountId, role: 'member' })
     ])
+  })
+
+  it('looks at somebody else’s workspace without starting over or closing anything there', async () => {
+    const r = await rig()
+    await saveTeam(r, team('member'))
+    const mate = await matesComputer(r)
+    const inOwnersView = (method: string, params: object) =>
+      mate.call(method, params, { accountId: OWNER_VIEW_ACCOUNT })
+    const worktree = `id:${r.home}`
+    const ownersHome = () => r.runtime.parts.bots.records.list()[0]?.chatSessionId
+    const before = ownersHome()
+    expect(await inOwnersView('bots.chat.reset', { botId: TEAMMATE.botId })).toMatchObject(
+      refusedAsMember
+    )
+    expect(ownersHome()).toBe(before)
+    expect(
+      await inOwnersView('session.tabs.close', { worktree, tabId: `agent-session:${O}` })
+    ).toMatchObject(refusedAsMember)
+    expect(await inOwnersView('bots.list', {})).toMatchObject({
+      result: { bots: [{ shareViewer: { role: 'member' } }] }
+    })
+  })
+
+  it('reads no image a chat names by a path on the computer', async () => {
+    const r = await rig()
+    const outside = mkdtempSync(join(tmpdir(), 'team-member-image-'))
+    cleanups.push(() => rmSync(outside, { recursive: true, force: true }))
+    const src = join(outside, 'private.png')
+    writeFileSync(
+      src,
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64'
+      )
+    )
+    const mate = await matesComputer(r)
+    const read = () => mate.call('agentSession.readVisualImage', { sessionId: B, src })
+    expect(await read()).toMatchObject({ result: { ok: true } })
+    await saveTeam(r, team('member'))
+    expect(await read()).toMatchObject({ result: { ok: false } })
   })
 
   it('reads no file through a link that leads out of the folder', async () => {
@@ -385,13 +435,24 @@ describe('where a share’s role is kept', () => {
     const r = await rig()
     await saveTeam(r, team('admin'))
     writeFileSync(file(), '{"v":1,"tea')
-    const damaged = again(r)
+    let now = NOW
+    const damaged = new BotShareRoles({
+      file,
+      bots: () => r.runtime.parts.bots.records.list(),
+      now: () => now,
+      changed: () => {}
+    })
     expect(damaged.accessOf(TEAMMATE)).toBe('member')
     await expect(damaged.saveTeams(new Map([[TEAMMATE.botId, null]]))).rejects.toThrow(
       'refusing to overwrite'
     )
     await throughTheTeam(r)
     expect(damaged.accessOf(TEAMMATE)).toBe('paused')
+    // One that was only locked or is put right counts again without a restart.
+    const repaired = { v: 1, teams: { [TEAMMATE.botId]: team('admin') } }
+    writeFileSync(file(), JSON.stringify(repaired))
+    now += 60_000
+    expect(damaged.accessOf(TEAMMATE)).toBe('full')
   })
 
   it('ends a sign-in whose person is made a Member while it is still starting', async () => {
@@ -411,7 +472,7 @@ it('marks no method for Members that writes files, git or settings, or drives a 
   )
   expect(
     marked.filter((name) =>
-      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!(workerDock(Read|Subscribe|Result)|peerMail(Deliver|Pull|Ack|Return))$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams)\.(?!state|status|offered|list|problems|connections|eventsStatus))/.test(
+      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!(workerDock(Read|Subscribe|Result)|peerMail(Deliver|Pull|Ack|Return))$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams)\.(?!state|status|offered|list|problems|cancelProblems|connections|eventsStatus))/.test(
         name
       )
     )

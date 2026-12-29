@@ -26,6 +26,7 @@ import {
   type ConnectorSource
 } from '#shared/connectors/external-conversation-link'
 import { botOfSession } from '../chats/bot-session-tabs'
+import { resolveItem } from '../../runtime/rpc/methods/bots/items/write-support'
 import { webhookAgentOf } from '../../runtime/rpc/methods/bots/composio/composio-ingress'
 import {
   admitBotShareCall,
@@ -198,6 +199,8 @@ const NamedChats = lazyZodSchema(() =>
   })
 )
 
+const NamedItem = lazyZodSchema(() => z.looseObject({ item: z.string() }))
+
 /** Every chat a call names; one named in a way this can't read counts as no chat of the agent's. */
 function chatsNamed(params: unknown): string[] {
   const named = NamedChats.safeParse(params)
@@ -214,6 +217,7 @@ function chatsNamed(params: unknown): string[] {
 
 /** On a Member's own chats only: an Admin does these to anybody's. */
 const MEMBERS_OWN_CHAT: ReadonlySet<string> = new Set([
+  'agentSession.conversationCommand',
   'agentSession.rename',
   'agentSession.delete',
   'agentSession.rewind'
@@ -226,6 +230,14 @@ const restoresFiles = (params: unknown): boolean =>
   'restoreFiles' in params &&
   params.restoreFiles === true
 
+async function namesItemOf(context: RpcContext, botId: string, params: unknown): Promise<boolean> {
+  const { item } = NamedItem.safeParse(params).data ?? {}
+  return (
+    item !== undefined &&
+    (await resolveItem(context.runtime.parts.bots.botItems.store(), item)).ownerBotId === botId
+  )
+}
+
 /** A Member's call, past its mark, runs held to the agent's own chats and Home, where a full
  *  teammate's runs as the owner's: by the method's `share` rule, else by the chat and workspace it
  *  names, and one that names neither is refused. */
@@ -234,16 +246,28 @@ async function holdMemberCall(
   scope: BotShareCallerScope,
   { method, params }: Admitted
 ): Promise<{ params: unknown } | { refusal: BotShareRefusal }> {
-  if (method.share !== 'not-shared') {
+  // Someone else's Home and tabs are theirs to start over, close and arrange.
+  const views = scope.viewedBy !== undefined || scope.viewsOwnerList === true
+  if (
+    views &&
+    (writesNamedTabList(method.name) ||
+      method.name === 'session.tabs.close' ||
+      method.name === 'bots.chat.reset')
+  ) {
+    return { refusal: 'member_refused' }
+  }
+  const chats = chatsNamed(params)
+  // A chat's method may name the agent's Home or an item instead, before there is a chat.
+  const beforeChat =
+    method.share !== 'not-shared' && method.share.kind === 'chat' && chats.length === 0
+  if (method.share !== 'not-shared' && !beforeChat) {
     return admitBotShareCall(context.runtime, scope, method.share, params)
   }
   if (teammateMethodClass(method.name) !== 'scoped') {
     return { params }
   }
-  // Someone else's tabs are theirs to close and arrange.
-  const views = scope.viewedBy !== undefined || scope.viewsOwnerList === true
-  if (views && (writesNamedTabList(method.name) || method.name === 'session.tabs.close')) {
-    return { refusal: 'method_not_found' }
+  if (beforeChat && (await namesItemOf(context, scope.botId, params))) {
+    return { params }
   }
   const named = namedWorktree(params)
   const home = context.runtime.parts.bots.records.list().find((bot) => bot.id === scope.botId)
@@ -253,7 +277,6 @@ async function holdMemberCall(
   ) {
     return { refusal: 'method_not_found' }
   }
-  const chats = chatsNamed(params)
   for (const sessionId of chats) {
     const chat = { kind: 'chat' as const, sessionId: () => sessionId }
     const refusal = await refuseBotShareCall(context.runtime, scope, chat, params)
