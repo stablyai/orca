@@ -28313,7 +28313,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} は新しいアカウントに移動されませんでした",
-      "description": "{{workspace}} のプロンプトに未送信のテキストがある可能性があります。"
+      "description": "{{workspace}} のプロンプトに未送信のテキストがある可能性があります。",
+      "descriptionUnnamed": "プロンプトに未送信のテキストがある可能性があります。"
     },
     "wslAccountNotApplied": {
       "title": "{{distro}} ではアカウントの選択が適用されていません",

@@ -28950,7 +28950,8 @@
     },
     "heldForUnsentText": {
       "title": "{{agent}} yeni hesaba taşınmadı",
-      "description": "{{workspace}} içindeki isteminde gönderilmemiş metin olabilir."
+      "description": "{{workspace}} içindeki isteminde gönderilmemiş metin olabilir.",
+      "descriptionUnnamed": "İsteminde gönderilmemiş metin olabilir."
     },
     "directory": {
       "active": "Etkin",
