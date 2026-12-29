@@ -58,7 +58,12 @@ export function useMobileTasksProjectMetadataActions(model: ProjectRowEditorsMod
         )
         return
       }
-      const syncTaskLists = captureProjectBoardTaskSync()
+      const type = projectRowType(row)
+      const repo = findProjectRowRepo(row, activeGitHubProjectHost)
+      const mutatedItem = type
+        ? projectRowTaskItem(row, repo, type, activeGitHubProjectHost)
+        : undefined
+      const syncTaskLists = captureProjectBoardTaskSync(mutatedItem, repo?.id)
       setProjectMutating(true)
       try {
         const reply = await githubProjectIssueUpdate.request(
@@ -79,15 +84,6 @@ export function useMobileTasksProjectMetadataActions(model: ProjectRowEditorsMod
               translate('tasks.projectBoard.updateGitHubItemFailed', 'Failed to update GitHub item')
           )
         }
-        const type = projectRowType(row)
-        const mutatedItem = type
-          ? projectRowTaskItem(
-              row,
-              findProjectRowRepo(row, activeGitHubProjectHost),
-              type,
-              activeGitHubProjectHost
-            )
-          : undefined
         syncTaskLists(mutatedItem ? { mutatedItem } : undefined)
         const applyContentUpdate = (candidate: GitHubProjectRow): GitHubProjectRow => {
           const labels = new Map(candidate.content.labels.map((label) => [label.name, label]))

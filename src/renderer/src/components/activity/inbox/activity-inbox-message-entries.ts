@@ -7,6 +7,7 @@ import type { Bot } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
@@ -61,7 +62,12 @@ export function buildMessageEntries(
     return []
   }
   const threadByPane = new Map(
-    threads.map((thread) => [paneOnHost(thread.worktree.hostId, thread.paneKey), thread])
+    threads.map((thread) => {
+      // A workspace a paired server reaches over SSH sends its messages through that server.
+      const owner = thread.worktree.runtimeOwnerEnvironmentId
+      const hostId = owner ? toRuntimeExecutionHostId(owner) : thread.worktree.hostId
+      return [paneOnHost(hostId, thread.paneKey), thread]
+    })
   )
   return messages.map((hosted) => {
     const { message, host } = hosted

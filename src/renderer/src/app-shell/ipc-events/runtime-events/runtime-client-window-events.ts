@@ -1,3 +1,4 @@
+import { announceHeldTerminal } from '@/lib/provider-accounts/restart-typing-hold'
 import { hostAgentAvailabilityChanged } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
@@ -59,6 +60,13 @@ export function emitRuntimeClientWindowEvent(
   }
   if (event.type === 'terminalAgentAttention') {
     wakeSessionMirrorsForAgentAttention(environmentId)
+    return true
+  }
+  if (event.type === 'agentHeldForUnsentText') {
+    announceHeldTerminal(event, {
+      hostId: toRuntimeExecutionHostId(environmentId),
+      noticeId: event.noticeId
+    })
     return true
   }
   if (event.type === 'workspaceCleanupRunFinished') {
