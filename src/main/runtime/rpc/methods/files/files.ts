@@ -68,9 +68,12 @@ export const FILE_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none' }
     },
     params: FilePathSearch,
-    handler: async (params, { runtime, signal, clientKind, requestId }) => {
+    handler: async (params, { runtime, signal, clientKind, requestId, connectionId }) => {
       if (params.mode !== 'quick-open') {
-        return runtime.searchMobileFilePaths(params.worktree, params.query, params.limit)
+        return runtime.searchMobileFilePaths(params.worktree, params.query, params.limit, {
+          signal,
+          connectionId
+        })
       }
       const result = await runtime.searchQuickOpenFilePaths(
         params.worktree,
@@ -361,7 +364,7 @@ export const FILE_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: FileUnwatch,
     handler: async (params, { runtime }) => {
-      await runtime.cleanupSubscriptionAndWait(params.subscriptionId)
+      await runtime.parts.events.subscriptions.cleanupAndWait(params.subscriptionId)
       return { unsubscribed: true }
     }
   })

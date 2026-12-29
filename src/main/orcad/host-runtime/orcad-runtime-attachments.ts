@@ -156,7 +156,7 @@ export async function maintainOrcadOrchestrationDbAtQuit(
 ): Promise<void> {
   const { maintainOrchestrationDbAtQuit } =
     await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
-  await maintainOrchestrationDbAtQuit(runtime, { convert: false })
+  await maintainOrchestrationDbAtQuit(runtime.parts.orchestration, { convert: false })
 }
 
 export function sweepOrcadWorktreeTrash(store: Store, signal: AbortSignal): void {
@@ -180,8 +180,8 @@ export function registerOrcadRuntimeShutdownSteps(
   // Run after RPC stops and before final profile flush; capture live agent resume records for restarts.
   registerCleanup(() => persistLocalQuitResumeRecords(runtime.parts.resume, store))
   // Run after RPC stops; later dismissal records save synchronously until exit.
-  registerCleanup(() => runtime.closeNotificationDismissals())
+  registerCleanup(() => runtime.parts.events.mobileNotifications.closeDismissals())
   // Stop recovery retries before final profile flush.
-  registerCleanup(() => runtime.stopRestoredMailRedrive())
+  registerCleanup(() => runtime.parts.mail.stopRestoredMailRedrive())
   registerCleanup(() => runtime.parts.workers.stopLegacyWorkerTerminalRecovery())
 }

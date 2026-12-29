@@ -31,6 +31,7 @@ function activityEdges(slot: NativeChatTranscriptSlot | undefined): NativeChatAc
     slot?.kind !== 'message' ||
     !slot.drawsMessage ||
     slot.folded ||
+    slot.webhookSetupCard ||
     slot.receipt !== undefined ||
     slot.workRun !== undefined
   ) {

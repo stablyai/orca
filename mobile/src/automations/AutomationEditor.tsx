@@ -83,9 +83,11 @@ export function AutomationEditor(props: {
       ? requested
       : undefined
   const leave = useAutomationLeaveGuard(draft, original, props.leaveGuard, form.discard, present)
-  const selectTargetDraft = useAutomationTargetDrafts()
+  const selectTargetDraft = useAutomationTargetDrafts(original)
   const pager = useOptionPager<'advanced'>()
   const initialized = useRef(false)
+  // Kept across projects, whose agents are only known once detected.
+  const chosenAgent = useRef(draft.agentId)
   const [targets, setTargets] = useState<AutomationTargets | null>(null)
   const [agents, setAgents] = useState<MobileNewTabAgentOption[]>([])
   const [agentsLoading, setAgentsLoading] = useState(true)
@@ -169,7 +171,10 @@ export function AutomationEditor(props: {
         const agentId = options[0]?.agent ?? null
         // The default agent is part of the untouched form, not an edit to ask about.
         original.current.agentId ??= agentId
-        setDraft((current) => (current.agentId ? current : { ...current, agentId }))
+        const chosen = options.find((option) => option.agent === chosenAgent.current)?.agent
+        setDraft((current) =>
+          current.agentId ? current : { ...current, agentId: chosen ?? agentId }
+        )
       })
       .catch((failure: unknown) => {
         if (active && generation === props.client.getGeneration?.()) {
@@ -192,6 +197,7 @@ export function AutomationEditor(props: {
   }, [draft, props.onDraftChange])
 
   function change(patch: Partial<AutomationDraft>) {
+    chosenAgent.current = patch.agentId ?? chosenAgent.current
     setDraft((current) => ({ ...current, ...patch }))
     setError(null)
   }

@@ -14,6 +14,7 @@ import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolutio
 import { applyWindowsAppPath } from '../pty/environment/windows-app-path'
 import { getMainE2EConfig } from './testing/e2e-config'
 import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+import { animationOffloadChromiumFeatures } from './animation-offload/animation-offload'
 import { disabledChromiumFeatures } from './chromium-policy/disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
@@ -361,6 +362,7 @@ export function enableMainProcessGpuFeatures(): void {
   const features = [
     // Use conservative GPU-channel flags; xterm acceleration needs WebGL rather than global Vulkan/Graphite/WebGPU.
     ...(waylandSession ? [] : ['EarlyEstablishGpuChannel', 'EstablishGpuChannelAsync']),
+    ...animationOffloadChromiumFeatures(),
     existingFeatures
   ]
     .filter(Boolean)

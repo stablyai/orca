@@ -4,7 +4,6 @@ import { ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY } from '../.
 import {
   refreshOrchestrationFleetLivenessAttention,
   type FleetDurableWorker,
-  type FleetModelWait,
   type OrchestrationFleetPage
 } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { projectFleetNextAction } from '../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
@@ -14,25 +13,16 @@ import type { FederatedDispatchObservationFence } from '../legacy-remote/federat
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { FederatedDispatchRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../runtime-orchestration-part'
 import { resolvePinnedFederatedServer } from './pinned-federated-server'
 import { applyConfirmedFederatedReleaseHomeProjection } from './federated-worker-release'
+import type { FederatedFleetObservation } from '#shared/rpc-contract/orchestration/orchestration-rpc-results'
 
 /** How many paired servers are asked at once. */
 export const FLEET_HOST_CONCURRENCY = 4
 /** How long one server's answer is waited for. */
 export const FLEET_HOST_TIMEOUT_MS = 3_000
 const FLEET_TOTAL_TIMEOUT_MS = 5_000
-
-export type FederatedFleetObservation = {
-  status: 'live' | 'unverifiable' | 'exited'
-  exactWorker: boolean
-  reason?: string
-  /** Hosts that release settled workers on their own report it; older hosts omit both. */
-  released?: boolean
-  autoReleaseAt?: string
-  modelWait?: FleetModelWait
-}
 
 export type FederatedFleetHostError = {
   environmentId: string
@@ -42,10 +32,14 @@ export type FederatedFleetHostError = {
 }
 
 /** What a snapshot read needs of the runtime: the paired servers and a call to one. */
-export type FederatedFleetRuntime = Pick<
-  OrcaRuntimeService,
-  'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
->
+export type FederatedFleetRuntime = {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
+  }
+}
 
 export async function readFederatedFleetSnapshots(args: {
   runtime: FederatedFleetRuntime
@@ -101,18 +95,14 @@ export async function readFederatedFleetSnapshots(args: {
       if (snapshotRemainingMs <= 0) {
         return { observations: [], error: error('home_budget_exhausted') }
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callOrchestrationWorkerServer returns the federationFleetSnapshot response shape.
-      const snapshot = (await args.runtime.callOrchestrationWorkerServer(
+      const snapshot = await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
         server.environmentId,
         'orchestration.federationFleetSnapshot',
         { dispatchIds, ...(args.includeModelWait ? { includeModelWait: true } : {}) },
         Math.min(timeoutMs, snapshotRemainingMs),
         undefined,
         { expectedEnvironmentPairingRevision: server.pairingRevision }
-      )) as {
-        runtimeEpoch: string
-        items: { dispatchId: string; observation: FederatedFleetObservation }[]
-      }
+      )
       cache.remember(
         first.peer_fingerprint,
         snapshot.runtimeEpoch,

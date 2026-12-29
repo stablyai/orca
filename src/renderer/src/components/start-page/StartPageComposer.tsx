@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react'
+import { createRef, useId, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowUp, LoaderCircle } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -21,6 +21,7 @@ import {
 } from '../new-workspace/composer/composer-property-row-classes'
 import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPicker'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import type {
   NativeChatComposerDraft,
@@ -203,6 +204,7 @@ export function StartPageComposer({
       void create()
     }
   })
+  const [stepEffortRef] = useState(() => createRef<StepEffort>())
   const agentPicker = (
     <div
       // As a block the picker's inline button would hang on a text baseline.
@@ -211,10 +213,11 @@ export function StartPageComposer({
     >
       <ComposerAgentPicker
         {...props}
-        onCreate={submit}
         onPicked={focusOpenStartPage}
         inline="chip"
+        disabled={uploading}
         modelPill={modelPill}
+        stepEffortRef={stepEffortRef}
         onQuickAgentChange={pickAgent}
         contacts={contactChoices}
         contact={picture}
@@ -263,7 +266,8 @@ export function StartPageComposer({
       <h1
         className={cn(
           'pb-7 text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
-          // A one-line menu would cut the headline in half.
+          // A one-line menu or the dictation pill would cut the headline in half.
+          '[[data-dictation-open]_&]:opacity-0',
           source?.menu && 'opacity-0'
         )}
       >
@@ -314,6 +318,7 @@ export function StartPageComposer({
             holdsFiles: task.holdsFiles,
             handle: task.box,
             agentPicker,
+            stepEffortRef,
             attach: sources.attach,
             findsSources: canFindSources,
             linkedSource: source?.inTask ?? null,

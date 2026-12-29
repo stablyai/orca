@@ -7,8 +7,17 @@ import type { McpServerIssueCode, McpServerSummary, McpServerTransport } from '.
 
 const SENSITIVE_ENV_KEY_PATTERN =
   /(api[_-]?key|auth|bearer|cookie|credential|password|private[_-]?key|secret|session|token)/i
-const SENSITIVE_ENV_VALUE_PATTERN =
-  /(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|xox[baprse]-[A-Za-z0-9-]{12,}|(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,})/
+const SENSITIVE_ENV_VALUE_PATTERN = new RegExp(
+  [
+    'sk-[A-Za-z0-9_-]{12,}',
+    'gh[pousr]_[A-Za-z0-9_]{12,}',
+    '\\bgithub_pat_[A-Za-z0-9_]{20,}\\b',
+    '\\bglpat-[A-Za-z0-9_-]{20,}',
+    '(?<![A-Za-z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])',
+    'xox[baprse]-[A-Za-z0-9-]{12,}',
+    '(?<![A-Za-z0-9])xapp-\\d-[A-Za-z0-9-]{10,}'
+  ].join('|')
+)
 
 type BoundedString = { value?: string; oversized: boolean }
 type BoundedEnv = { value?: Record<string, string>; oversized: boolean }

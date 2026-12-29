@@ -13,7 +13,8 @@ import { moveWorktree } from '../../git/worktrees/movement/worktree-move'
 import { isWslMoveFolderWorkspaceBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeAccountController } from '../../runtime/agent-session/environment/runtime-account-controller'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import type { RuntimeEvents } from '../../runtime/events/runtime-events-contract'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import type { SessionTabEdits } from '../../runtime/session-tabs/session-tab-edits-contract'
@@ -43,8 +44,9 @@ export function firstWorkRenameDeps(
       metadata: 'migrateWorktreeIdentity'
       sessions: 'getWorktreeIdForTab'
     }>,
-  runtime: Pick<OrcaRuntimeService, 'getCommitMessageAgentEnvironmentResolvers'> & {
+  runtime: {
     parts: {
+      host: { accounts: Pick<RuntimeAccountController, 'getCommitMessageAgentEnvironment'> }
       events: Pick<RuntimeEvents, 'notifyFolderWorkspaceChanged' | 'notifyBranchRenamed'>
       tabEdits: Pick<SessionTabEdits, 'notifyWorktreeFolderRenamed'>
     }
@@ -79,7 +81,7 @@ export function firstWorkRenameDeps(
     },
     getSettings: () => store.getSettings(),
     getRepo: (repoId) => store.getRepo(repoId),
-    getAgentEnvResolvers: () => runtime.getCommitMessageAgentEnvironmentResolvers(),
+    getAgentEnvResolvers: () => runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
     getGenerationRuntime: (worktreeId) => firstWorkGenerationRuntime(store, worktreeId),
     getCurrentDisplayName: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
@@ -129,6 +131,12 @@ export function firstWorkRenameDeps(
       }
       const target = resolveWorktreeMetaOwner(store, worktreeId)
       if (!target) {
+        return
+      }
+      const saved =
+        store.getWorktreeMetaForHost?.(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
+      // A rename during generation clears the flag, and the user's name wins.
+      if (saved?.pendingFirstAgentMessageRename === false) {
         return
       }
       store.setWorktreeMeta(target, {
@@ -258,10 +266,12 @@ export function firstWorkDismissDeps(
 
 export function firstWorkRetryDeps(
   store: Parameters<typeof firstWorkRenameDeps>[0],
-  runtime: Parameters<typeof firstWorkRenameDeps>[1] &
-    Pick<OrcaRuntimeService, 'openAgentSessionRecordStore'> & {
-      parts: { chats: Pick<ChatTabsPart, 'workspaceChatRecords'> }
+  runtime: Parameters<typeof firstWorkRenameDeps>[1] & {
+    parts: {
+      host: Pick<RuntimeHostPart, 'openAgentSessionRecordStore'>
+      chats: Pick<ChatTabsPart, 'workspaceChatRecords'>
     }
+  }
 ): FirstWorkRetryDeps {
   const localMeta = (worktreeId: string) =>
     store.getWorktreeMetaForHost?.(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
@@ -286,7 +296,10 @@ export function firstWorkRetryDeps(
     nativeReads: (worktreeId) => ({
       listSessions: () => runtime.parts.chats.workspaceChatRecords.ofWorkspace(worktreeId),
       readFirst: async (sessionId, sinceMs) =>
-        (await runtime.openAgentSessionRecordStore()).firstSubmittedUserPrompt(sessionId, sinceMs)
+        (await runtime.parts.host.openAgentSessionRecordStore()).firstSubmittedUserPrompt(
+          sessionId,
+          sinceMs
+        )
     })
   }
 }

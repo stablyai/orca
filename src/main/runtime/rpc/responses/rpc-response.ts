@@ -112,6 +112,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   // A refused worker-start names its flag in data; a plain Error('selector_not_found') keeps the bare code.
   'selector_not_found',
   WORKSPACE_GIT_NOT_FOUND_CODE,
+  'wsl_distro_stopped',
   'run_not_found',
   'run_home_unreachable',
   'run_required',

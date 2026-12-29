@@ -52,10 +52,11 @@ export async function withoutBotHandover<T>(botId: string, fn: () => Promise<T>)
   }
 }
 
-/** What tells whether a closing chat is a bot's side chat; absent members mean no handover. */
-export type ClosingBotSideChatRuntime = Partial<
-  Pick<OrcaRuntimeService, 'bots' | 'getOrchestrationDb' | 'lookAround'>
->
+/** Without bots there is no handover; with them it needs the whole runtime. */
+export type ClosingBotSideChatRuntime = OrcaRuntimeService | { parts?: { bots?: undefined } }
+
+const runsBots = (rt: ClosingBotSideChatRuntime | undefined): rt is OrcaRuntimeService =>
+  Boolean(rt?.parts?.bots)
 
 export function prepareClosingBotSideChatHandover(
   host: StructuredAgentSessionHost,
@@ -63,19 +64,19 @@ export function prepareClosingBotSideChatHandover(
   rt?: ClosingBotSideChatRuntime,
   skip?: boolean
 ): (() => Promise<unknown>) | null {
-  const bot =
-    !skip && rt?.bots && rt.getOrchestrationDb ? botOfSession(rt.bots, sessionId, host) : null
+  if (skip || !runsBots(rt)) {
+    return null
+  }
+  const bot = botOfSession(rt.parts.bots.records, sessionId, host)
   const root = bot ? toOrcaId(sessionId) : null
   const isHome = Boolean(bot && root && botHomeOfSession(bot, root, rootOf) !== null)
   if (!bot || !root || isHome || suppressed.has(bot.id)) {
     return null
   }
   const rec = host.deps.store.getConversation(sessionId)
-  if (rt?.lookAround && isBotBackgroundRun(rt.lookAround, rec ?? { sessionId })) {
+  if (isBotBackgroundRun(rt.parts.bots.lookAround, rec ?? { sessionId })) {
     return null
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: production callers pass full runtime.
-  const full = rt as OrcaRuntimeService
   const opts = {
     sessionIds: [sessionId],
     chatId: root,
@@ -87,7 +88,7 @@ export function prepareClosingBotSideChatHandover(
     host.reads.agentStarting(sessionId) ||
     host.reads.startWindingDown(sessionId)
       ? Promise.resolve(EMPTY)
-      : handOverBotChatToHome(full, bot, opts)
+      : handOverBotChatToHome(rt, bot, opts)
 }
 
 async function retargetAutos(
@@ -151,9 +152,7 @@ export async function handOverBotChatToHome(
     }
     const { reason, chatTitle, targetSessionId: tgt, readRequests = [] } = input
     const isRep = reason === 'replaced'
-    let db = rt.getExistingOrchestrationDb
-      ? rt.getExistingOrchestrationDb()
-      : rt.getOrchestrationDb()
+    let db = rt.parts.orchestration.getExistingOrchestrationDb()
     const matchIds = new Set<string>([...fromIds, chatId])
     const move = (to: OrcaSessionId) => {
       if (!db) {
@@ -193,7 +192,9 @@ export async function handOverBotChatToHome(
       questions = readSideChatOpenQuestions(db, fromIds)
       handedOver = runs.runIds.length > 0 && move(target)
     } else {
-      const store = !isRep ? await rt.botItems?.existingStore?.().catch(() => null) : null
+      const store = !isRep
+        ? await rt.parts.bots.botItems?.existingStore?.().catch(() => null)
+        : null
       const chatIds = [...matchIds]
       const listed = await store?.openInChats(bot.id, chatIds, LIMIT).catch(() => null)
       if (suppressed.has(bot.id)) {
@@ -221,7 +222,7 @@ export async function handOverBotChatToHome(
         const ensured = await mod.botHomeTakingItems(rt, bot, homeOf, chatId, chatIds, totalItems)
         // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
         target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
-        db ??= rt.getExistingOrchestrationDb?.() ?? null
+        db ??= rt.parts.orchestration.getExistingOrchestrationDb() ?? null
         runs = readSideChatRuns(db, fromIds, true)
         questions = readSideChatOpenQuestions(db, fromIds)
       }
@@ -253,7 +254,7 @@ export async function handOverBotChatToHome(
     }
     let notified = false
     if (runs.runIds.length || items.length || activeAutos.length) {
-      db ??= rt.getOrchestrationDb()
+      db ??= rt.parts.orchestration.getOrchestrationDb()
     }
     if (db && !unreadNoticesCover(db, { threadId: dedupeThread, to }, work)) {
       try {
@@ -300,7 +301,7 @@ export async function handOverBotChatToHome(
         })
         // Requests belong to the posted notice even if waking the new Home fails.
         notified = true
-        rt.notifyMessageArrived?.(to, 'status')
+        rt.parts.mail.notifyMessageArrived(to, 'status')
       } catch (e) {
         const action = notified ? 'deliver' : 'post'
         console.warn(`[bots] could not ${action} side-chat handover notice`, e)
