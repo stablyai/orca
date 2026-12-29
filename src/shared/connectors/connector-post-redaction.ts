@@ -12,7 +12,7 @@ const WEBHOOK_KEY = /orcawh_[\w-]+/g
 // goes with mixed case alone, as in the log redactor: at 20 characters, some have no digit.
 const KEYS: readonly [RegExp, string][] = [
   [
-    /(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{36,}|ghs_\d{1,12}_eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}(?<!_)|github_pat_[A-Za-z0-9_]{21,}[A-Za-z0-9])(?![A-Za-z0-9])/g,
+    /(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{36,}|ghs_\d{1,12}_eyJ[\w-]{10,200}\.[\w-]{10,}\.[\w-]{10,}(?<!_)|github_pat_[A-Za-z0-9_]{21,}[A-Za-z0-9])(?![A-Za-z0-9])/g,
     '[GitHub token removed]'
   ],
   [

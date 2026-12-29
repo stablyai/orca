@@ -31,7 +31,8 @@ const HOST = `(?<=https:${S}${S})(?:[\\w-]{1,63}\\.){1,4}`
 const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 // A Telegram token looks like `<number>:<name>`, so not in an ARN or `file.ts:<line>:`, nor in
 // `git show <commit>:<Name>.tsx`. A label such as `bot.token:` may stand before it.
-const NOT_IN_REF = '(?<![:./][\\w-]{0,40}(?<!token|Token|TOKEN):)'
+const NOT_IN_REF =
+  '(?<![:./][\\w-]{0,40}(?<![Tt]oken|TOKEN|[Bb]ot|BOT|[Kk]ey|KEY|[Tt]elegram|TELEGRAM):)'
 const NOT_CODE_FILE = '(?!(?:\\.[a-z]+)?\\.(?:[jt]sx?|py|go|rs|java|kt|swift|cs)\\b)'
 // A Discord token opens with its bot's id, 17 to 20 digits, in base64.
 const BASE64_DIGITS = '(?:[MNO][DTjz][AEIMQUYcgk][wxyz0-5]){5,6}[\\w-]{0,3}'
@@ -44,7 +45,7 @@ const SHAPES = {
   'groq-key': `gsk_${mixed(WORD, 52)}`,
   'hugging-face-token': `hf_${mixed(WORD, 34)}`,
   'replicate-token': `r8_${mixed(WORD, 37)}`,
-  'github-token': `(?:gh[pousr]_${either(WORD, 36)}|github_pat_${either('\\w', 36)}|ghs_\\d{1,12}_eyJ[\\w-]{10,}\\.[\\w-]{10,}\\.[\\w-]{10,})`,
+  'github-token': `(?:gh[pousr]_${either(WORD, 36)}|github_pat_${either('\\w', 36)}|ghs_\\d{1,12}_eyJ[\\w-]{10,200}\\.[\\w-]{10,}\\.[\\w-]{10,})`,
   'gitlab-token': `(?:gl(?:pat|dt|rt|cbt|ft|agent|soat)-${mixed(URL_SAFE, 20)}(?:\\.[0-9A-Za-z]{2}\\.[0-9A-Za-z]{7,})?|glptt-${alnum(HEX, 40)}|gl(?:oas|ft)-${alnum(HEX, 64)}|glimt-${alnum('a-z0-9', 25)})`,
   'aws-access-key-id': '(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])',
   'google-api-key': 'AIza[\\w-]{35}(?![A-Za-z0-9-])',

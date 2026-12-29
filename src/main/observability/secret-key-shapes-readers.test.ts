@@ -40,6 +40,7 @@ const POST_EXAMPLES: [string[], string][] = [
   [['xai-', 'aB3c'.repeat(20), '_backup.txt'], '[API key removed]_backup.txt'],
   [['lin_api_', 'aB3c'.repeat(10), '-backup.json'], '[API key removed]-backup.json'],
   [['bot.token:', '123456789:', MIXED.slice(0, 35)], 'bot.token:[login token removed]'],
+  [['telegram.bot:', '123456789:', MIXED.slice(0, 35)], 'telegram.bot:[login token removed]'],
   [['Bearer ', 'ya29.', MIXED.slice(0, 60), '.rest'], 'Bearer [login token removed]']
 ]
 const LEFT_ALONE = [
@@ -67,7 +68,9 @@ it.each<[string, (text: string) => string]>([
   ['shown Codex commands', redactCodexCommand]
 ])('finds keys of the shared list in %s', (_list, shown) => {
   for (const key of [TELEGRAM, SLACK_HOOK]) {
-    expect(shown(`echo ${key} done`)).not.toContain(key.slice(-20))
+    const text = shown(`echo ${key} done`)
+    expect(text).not.toContain(key.slice(-20))
+    expect(text).not.toContain(key.slice(-35, -20))
   }
 })
 

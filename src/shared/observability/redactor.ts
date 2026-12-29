@@ -12,7 +12,7 @@ import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 // With what is left of a value the shared key list took a part of.
 const STANDALONE_BEARER =
-  /\bBearer\s+(?:\[redacted:[\w-]+\](?=\.?[\w~+/=-]))?[A-Za-z0-9._~+/=-]+(?:\[redacted:[\w-]+\][A-Za-z0-9._~+/=-]*)*/gi
+  /\bBearer\s+(?:\[redacted:[\w-]+\](?=\.*[\w~+/=-]))?[A-Za-z0-9._~+/=-]+(?:\[redacted:[\w-]+\][A-Za-z0-9._~+/=-]*)*/gi
 
 // Classic 20+-char GitLab PATs (including trailing -/_) and GitLab 17.5+ routable PATs (.01.<crc>).
 const GITLAB_PAT_RE =
