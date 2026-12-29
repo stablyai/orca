@@ -1,10 +1,13 @@
-import { diffWordsWithSpace, type ChangeObject } from 'diff'
+import { diffArrays } from 'diff'
 import type { editor, IPosition } from 'monaco-editor'
 
 /** A run of old lines replaced by new ones; 0-based start, either side may be empty. */
 export type LinesHunk = { oldStart: number; oldCount: number; newLines: string[] }
 
-type RewrittenLine = { text: string; changes: ChangeObject<string>[] }
+type TextRange = { start: number; end: number }
+/** A word or symbol of the old line and what became of it; undefined when it was removed. */
+type FollowedWord = TextRange & { moved: TextRange | undefined }
+type RewrittenLine = { text: string; words: FollowedWord[] }
 type LineEdits = {
   oldLines: string[]
   hunks: LinesHunk[]
@@ -44,6 +47,14 @@ function viewStateAfterLineEdits(
       other.column > 1 &&
       (lineNumber < other.lineNumber || (lineNumber === other.lineNumber && column < other.column))
     const followed = afterEdits(position, startsSelection)
+    if (startsSelection) {
+      // Once all its words are removed, a selection is empty and takes in no other text.
+      const end = afterEdits(other, false)
+      return end.lineNumber < followed.lineNumber ||
+        (end.lineNumber === followed.lineNumber && end.column < followed.column)
+        ? end
+        : followed
+    }
     if (column > 1 || lineNumber <= other.lineNumber) {
       return followed
     }
@@ -112,7 +123,7 @@ function positionAfterEdits(
   if (!rewritten) {
     return kept
   }
-  const offset = offsetAfterChanges(rewritten.changes, column - 1, startsSelection)
+  const offset = offsetAfterRewrite(rewritten, column - 1, startsSelection)
   const before = rewritten.text.slice(0, offset).split('\n')
   return { lineNumber: kept.lineNumber + before.length - 1, column: before.at(-1)!.length + 1 }
 }
@@ -140,8 +151,44 @@ function rewrittenLine(index: number, edits: LineEdits): RewrittenLine | undefin
   if (!text || (lines.length > 1 && wordsOf(oldText) !== wordsOf(text))) {
     return undefined
   }
-  const changes = diffWordsWithSpace(oldText, text, { maxEditLength: MAX_CHANGED_WORDS })
-  return changes && { text, changes }
+  const words = followedWords(oldText, text)
+  return words && { text, words }
+}
+
+/** Compares words without the spaces around them, since a formatter moves those freely. */
+function followedWords(oldText: string, text: string): FollowedWord[] | undefined {
+  const oldWords = wordRanges(oldText)
+  const newWords = wordRanges(text)
+  const changes = diffArrays(
+    oldWords.map(({ start, end }) => oldText.slice(start, end)),
+    newWords.map(({ start, end }) => text.slice(start, end)),
+    { maxEditLength: MAX_CHANGED_WORDS }
+  )
+  if (!changes) {
+    return undefined
+  }
+  const moved: (TextRange | undefined)[] = []
+  let newAt = 0
+  for (const [i, { added, removed, value }] of changes.entries()) {
+    if (added && changes[i - 1]?.removed) {
+      continue
+    }
+    const next = changes[i + 1]
+    const newCount = removed ? (next?.added ? next.value.length : 0) : value.length
+    if (!added) {
+      const replacements = newWords.slice(newAt, newAt + newCount)
+      moved.push(...value.map((_, word) => replacements.at(word)))
+    }
+    newAt += newCount
+  }
+  return oldWords.map((word, i) => ({ ...word, moved: moved[i] }))
+}
+
+function wordRanges(text: string): TextRange[] {
+  return Array.from(text.matchAll(/[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu), ({ 0: word, index }) => ({
+    start: index,
+    end: index + word.length
+  }))
 }
 
 function wordsOf(text: string): string {
@@ -155,42 +202,20 @@ const MIN_CHARACTERS_PER_LINE = 300
 const MAX_CHANGED_WORDS = 100
 
 /** The place behind the same word in the new text, or before it for the start of a selection. */
-function offsetAfterChanges(
-  changes: ChangeObject<string>[],
+function offsetAfterRewrite(
+  { text, words }: RewrittenLine,
   offset: number,
   startsSelection: boolean
 ): number {
-  let oldAt = 0
-  let newAt = 0
-  for (const [i, { added, removed, value }] of changes.entries()) {
-    const inside = offset - oldAt
-    if (!added && (inside < value.length || (inside === value.length && !startsSelection))) {
-      const next = changes[i + 1]
-      return (
-        newAt +
-        (removed
-          ? offsetInReplacement(value, inside, next?.added ? next.value : '', startsSelection)
-          : inside)
-      )
-    }
-    oldAt += added ? 0 : value.length
-    newAt += removed ? 0 : value.length
+  const next = words.find(({ end, moved }) =>
+    startsSelection ? moved && end > offset : end >= offset
+  )
+  if (next?.moved && (startsSelection || next.start <= offset)) {
+    return Math.min(next.moved.start + Math.max(offset - next.start, 0), next.moved.end)
   }
-  return newAt
-}
-
-/** Added spaces go before a replaced word; text added behind it, such as `;`, stays behind the caret. */
-function offsetInReplacement(
-  removed: string,
-  inside: number,
-  replacement: string,
-  startsSelection: boolean
-): number {
-  const removedSpace = removed.search(/\S|$/)
-  const space = replacement.search(/\S|$/)
-  if (inside > removedSpace || (startsSelection && inside === removedSpace)) {
-    return space + Math.min(inside - removedSpace, replacement.length - space)
-  }
-  const spaceInLine = replacement.search(/\S|\n|$/)
-  return inside === removedSpace ? spaceInLine : Math.min(inside, spaceInLine)
+  const previous = words.findLast(({ end, moved }) => moved && end <= offset)
+  const behind = previous?.moved?.end ?? 0
+  // Added text such as `;` stays behind the caret, and so does a line break.
+  const spaces = text.slice(behind).search(/[^ \t]|$/)
+  return behind + Math.min(offset - (previous?.end ?? 0), spaces)
 }

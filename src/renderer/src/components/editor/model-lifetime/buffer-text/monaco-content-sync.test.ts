@@ -63,6 +63,8 @@ it('keeps typed text on its line when lines are added to the file above and belo
 
 it.each([
   { typed: 'let n=1', formatted: 'let n = 1;', at: [1, 8, 1, 8], result: 'let n = 1X;\nend' },
+  { typed: 'let n =1 ', formatted: 'let n = 1;', at: [1, 10, 1, 10], result: 'let n = 1X;\nend' },
+  { typed: 'foo( a,b )', formatted: 'foo(a, b);', at: [1, 1, 1, 9], result: 'X);\nend' },
   {
     typed: 'add(first, second)',
     formatted: 'add(\n  first,\n  second,\n)',
