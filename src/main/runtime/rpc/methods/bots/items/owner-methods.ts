@@ -72,7 +72,7 @@ const SHOW = defineMethod({
   params: BotItemsOwnerShow,
   handler: async (params, context) => {
     ownerActor(context)
-    const { botItems } = context.runtime
+    const { botItems } = context.runtime.parts.bots
     const after = params.after !== undefined ? parseBotItemEventId(params.after) : 0
     const before = params.before !== undefined ? parseBotItemEventId(params.before) : 0
     if (after === null || before === null) {
@@ -144,7 +144,7 @@ const STATUS = defineMethod({
   params: BotItemsOwnerStatus,
   handler: async (params, context) => {
     const actor = ownerActor(context)
-    const { botItems } = context.runtime
+    const { botItems } = context.runtime.parts.bots
     const { items, uids, inactiveWorkLinks } = await readOwnerStatusCloseInputs(
       botItems,
       params,
@@ -197,7 +197,7 @@ const SNOOZE = defineMethod({
   params: BotItemsOwnerSnooze,
   handler: async (params, context) => {
     const actor = ownerActor(context)
-    const { botItems } = context.runtime
+    const { botItems } = context.runtime.parts.bots
     const store = botItems.store()
     const items = await Promise.all(params.items.map((entry) => resolveItem(store, entry.item)))
     assertItemsOfBot(params.botId, items)
@@ -235,7 +235,7 @@ const OPENED = defineMethod({
     if (params.seenEventId !== undefined && requested === null) {
       throw new BotItemError('invalid_argument', 'seenEventId takes an event id such as e41.')
     }
-    const latest = await runtime.botItems.store().latestEventId(params.botId)
+    const latest = await runtime.parts.bots.botItems.store().latestEventId(params.botId)
     const target = requested !== null ? Math.min(requested, latest) : latest
     return { seenEventId: await markItemsSeen(context, params.botId, target) }
   }
@@ -279,7 +279,7 @@ const MARK = defineMethod({
       const marked = needRoom
         ? Object.keys(savedMarks).filter((uid) => !Object.hasOwn(params.marks, uid))
         : prune.filter((uid) => Object.hasOwn(savedMarks, uid))
-      const host = context.runtime.botItems
+      const host = context.runtime.parts.bots.botItems
       const verify = mobile ? [...marked, ...writes.map(([uid]) => uid)] : marked
       const read =
         verify.length > 0
