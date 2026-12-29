@@ -10,6 +10,7 @@ import {
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
@@ -140,12 +141,15 @@ export function AgentSessionContinuationDialog({
   // Why: the explanation must read the same host rows the picker shows, before the family filter.
   const openableRows =
     observation.model.state === 'settled'
-      ? observation.model.rows.filter((row) => row.kind !== 'chat-unavailable')
+      ? observation.model.rows.filter(
+          (row) => row.kind !== 'chat-unavailable' && isTuiAgent(row.agent)
+        )
       : []
   const onlySourceFamilyOffered =
     openableRows.length > 0 &&
     openableRows.every(
       (row) =>
+        isTuiAgent(row.agent) &&
         !isContinuationAgentAllowed(
           row.agent,
           request?.source.sourceAgent,
@@ -229,6 +233,9 @@ export function AgentSessionContinuationDialog({
         : {}),
       launchSource: request.launchSource,
       ...(request.replacedSessionId ? { replacedSessionId: request.replacedSessionId } : {}),
+      ...(request.cancelUsageLimitContinue
+        ? { cancelUsageLimitContinue: request.cancelUsageLimitContinue }
+        : {}),
       signal
     })
     setStartingFor((current) => (current === start ? null : current))

@@ -20,7 +20,6 @@ import { useBrowserNewTabServers, type BrowserNewTabServers } from './use-browse
 import { BrowserNewTabWorkspaceCard } from './browser-new-tab-workspace-card'
 import { BrowserImportHintButton } from '../assemble-chrome/profile-routing/BrowserImportHintButton'
 import type { BrowserClientHostedCookieImportPage } from '../assemble-chrome/profile-routing/use-browser-page-cookie-import'
-import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
@@ -103,7 +102,6 @@ function BrowserNewTabWorktreePage({
   const linkedItems = useBrowserNewTabLinkedItems(worktree, repo)
   return (
     <BrowserNewTabPageLayout
-      workspaceName={resolveWorktreeDisplayName(worktree)}
       linkedItems={linkedItems}
       servers={servers}
       onOpenUrl={onOpenUrl}
@@ -113,13 +111,11 @@ function BrowserNewTabWorktreePage({
 }
 
 function BrowserNewTabPageLayout({
-  workspaceName,
   linkedItems,
   servers: { servers, runtimeTarget, openInPlace },
   onOpenUrl,
   importTarget
 }: {
-  workspaceName?: string
   linkedItems: WorkspaceLinkedItemRow[]
   servers: BrowserNewTabServerContext
   onOpenUrl: (url: string) => void
@@ -138,24 +134,24 @@ function BrowserNewTabPageLayout({
     [browserUrlHistory]
   )
   const openableLinkedItems = linkedItems.filter((row) => row.url)
+  // Servers elsewhere come along with this workspace's rows, but are no reason to show the card.
   const hasWorkspaceRows =
-    Boolean(runtimeTarget && (servers.own.length > 0 || servers.others.length > 0)) ||
-    openableLinkedItems.length > 0
+    Boolean(runtimeTarget && servers.own.length > 0) || openableLinkedItems.length > 0
 
   const removeSuggestion = (entry: BrowserHistoryEntry): void => {
     const removed = removeBrowserHistoryEntry(entry.normalizedUrl)
-    if (!removed) {
+    const [removedEntry] = removed.browserUrlHistory
+    if (!removedEntry) {
       return
     }
     toast(
       t('browser.newTab.removedFromHistory', 'Removed “{{title}}” from history', {
-        title: suggestionLabel(removed)
+        title: suggestionLabel(removedEntry)
       }),
       {
         action: {
           label: t('browser.newTab.undo', 'Undo'),
-          onClick: () =>
-            restoreBrowserHistory({ browserUrlHistory: [removed], workspaceDocHistory: [] })
+          onClick: () => restoreBrowserHistory(removed)
         }
       }
     )
@@ -198,18 +194,13 @@ function BrowserNewTabPageLayout({
   return (
     <BrowserNewTabScroller>
       {hasWorkspaceRows ? (
-        <BrowserNewTabSection
-          label={t('browser.newTab.thisWorkspace', 'This workspace')}
-          detail={workspaceName}
-        >
-          <BrowserNewTabWorkspaceCard
-            servers={servers}
-            linkedItems={openableLinkedItems}
-            runtimeTarget={runtimeTarget}
-            openServersInPlace={openInPlace}
-            onOpenUrl={onOpenUrl}
-          />
-        </BrowserNewTabSection>
+        <BrowserNewTabWorkspaceCard
+          servers={servers}
+          linkedItems={openableLinkedItems}
+          runtimeTarget={runtimeTarget}
+          openServersInPlace={openInPlace}
+          onOpenUrl={onOpenUrl}
+        />
       ) : null}
       {suggested.length > 0 ? (
         <BrowserNewTabSection label={t('browser.newTab.suggested', 'Suggested')}>
@@ -251,23 +242,15 @@ function BrowserNewTabScroller({ children }: { children: React.ReactNode }): Rea
 
 function BrowserNewTabSection({
   label,
-  detail,
   children
 }: {
   label: string
-  detail?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="flex min-w-0 gap-1.5 px-2 text-2xs text-muted-foreground">
-        <span className="shrink-0 font-semibold tracking-[0.05em] uppercase">{label}</span>
-        {detail ? (
-          <>
-            <span aria-hidden>·</span>
-            <span className="truncate">{detail}</span>
-          </>
-        ) : null}
+      <h2 className="px-2 text-center text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
+        {label}
       </h2>
       {children}
     </section>
@@ -275,7 +258,7 @@ function BrowserNewTabSection({
 }
 
 function BrowserNewTabTileGrid({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <div className="grid grid-cols-2 gap-2 @md:grid-cols-4">{children}</div>
+  return <div className="flex flex-wrap justify-center gap-2">{children}</div>
 }
 
 function suggestionLabel(entry: BrowserHistoryEntry): string {

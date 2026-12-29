@@ -1,4 +1,5 @@
-import { BOT_AGENTS, type Bot, type BotAgent } from '../../../shared/bot-types'
+import type { Bot, BotAgent } from '../../../shared/bot-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import * as bo from '../../telemetry/bot-outcomes'
 import {
   mergeBotAgentSetup,
@@ -68,15 +69,14 @@ function assertAgentRunnable(
   allowInstallFirst: boolean
 ): void {
   const canUse = (id: BotAgent) =>
-    choices.unavailable[id] === undefined ||
-    (allowInstallFirst &&
-      choices.unavailable[id] === 'not-installed' &&
-      choices.agents.includes(id))
+    choices.agents.includes(id) &&
+    (choices.unavailable[id] === undefined ||
+      (allowInstallFirst && choices.unavailable[id] === 'not-installed'))
   if (canUse(agent)) {
     return
   }
   const reason = choices.unavailable[agent]
-  const runnable = BOT_AGENTS.filter(canUse)
+  const runnable = choices.agents.filter(canUse)
   const note = runnable.length
     ? `Available agents on this host: ${runnable.join(', ')}.`
     : 'No runnable bot agents are currently available on this host.'
@@ -120,7 +120,7 @@ async function loadCatalogContext(
   }
 ): Promise<CatalogContext> {
   const catalogAgent = optionCatalogAgent(agent)
-  const service = await runtime.structuredAgentModelCatalog()
+  const service = await runtime.parts.chatHost.structuredAgentModelCatalog()
   const raw: AgentSessionModelCatalogResult = service
     ? await service.read({
         agent: catalogAgent,
@@ -244,7 +244,7 @@ export async function prepareBotAgentSetupUpdate(
   const fail = (ok: boolean, reason: bo.BotAgentSwitchFailure) =>
     ok ? onStage?.({ kind: 'failed', reason }) : undefined
   const reqAgent = updates.setupEdit?.agent ?? updates.agent
-  const snapshot = runtime.bots.list().find((entry) => entry.id === botId)
+  const snapshot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!snapshot) {
     fail(reqAgent !== undefined, 'bot_not_found')
     throw new Error('bot_not_found')
@@ -267,14 +267,18 @@ export async function prepareBotAgentSetupUpdate(
   }
   let ctx: CatalogContext | null = null
   const validate = (agent: BotAgent, launch: BotLaunch) =>
-    ctx && validateBotLaunch(agent, launch, ctx, runtime.requireStore().getSettings(), isCli)
+    ctx &&
+    validateBotLaunch(agent, launch, ctx, runtime.parts.host.requireStore().getSettings(), isCli)
   if (
     (agentSwitch || !sameBotAgentSetup(boundSetup, setupOf(tentative))) &&
     tentative.validateLaunch
   ) {
-    const defaultModel =
-      runtime.requireStore().getSettings().agentLaunchChoices?.[tentative.agent]?.model?.trim() ||
-      undefined
+    const defaultModel = isTuiAgent(tentative.agent)
+      ? runtime.parts.host
+          .requireStore()
+          .getSettings()
+          .agentLaunchChoices?.[tentative.agent]?.model?.trim() || undefined
+      : undefined
     ctx = await loadCatalogContext(runtime, tentative.agent, boundHome, {
       cliHints: isCli,
       selectedModel: tentative.launch?.model ?? defaultModel,
