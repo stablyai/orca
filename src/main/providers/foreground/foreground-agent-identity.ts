@@ -41,7 +41,6 @@ import {
 export {
   isLiveProcessState,
   matchVerificationAgentInCommand,
-  matchVerificationAgentInCommandTokens,
   type ForegroundIdentityCandidate
 } from './foreground-agent-identity-selection'
 export type { ForegroundIdentityVerificationDeps } from './foreground-agent-identity-verification'
