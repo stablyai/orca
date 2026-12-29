@@ -54,6 +54,16 @@ describe('parsePluginGitInstallInput', () => {
     expect(
       parsePluginGitInstallInput('https://gitlab.com/g/sub/src/branch/p/-/graphs/main')
     ).toEqual({ ok: true, url: 'https://gitlab.com/g/sub/src/branch/p', ref: '' })
+    expect(parsePluginGitInstallInput('https://gitlab.com/g/sub/releases')).toEqual({
+      ok: true,
+      url: 'https://gitlab.com/g/sub/releases',
+      ref: ''
+    })
+    expect(parsePluginGitInstallInput('https://gitlab.com/g/sub/releases/tools.git')).toEqual({
+      ok: true,
+      url: 'https://gitlab.com/g/sub/releases/tools.git',
+      ref: ''
+    })
   })
 
   it('reads encoded slashes in a page ref but not in the repository path', () => {
