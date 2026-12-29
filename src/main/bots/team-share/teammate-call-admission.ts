@@ -32,10 +32,7 @@ import {
   refuseBotShareCall,
   type BotShareRefusal
 } from '../../runtime/rpc/dispatch/bot-share-call-admission'
-import {
-  SHARE_BY_ENVELOPE_SESSION,
-  SHARE_BY_SESSION
-} from '#shared/bots/sharing/bot-share-rpc-methods'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { namesHome } from './bot-share-folder'
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
@@ -191,6 +188,28 @@ export function teammateAgentRefusal(
     : null
 }
 
+const NamedChats = lazyZodSchema(() =>
+  z.looseObject({
+    sessionId: z.string().optional(),
+    envelope: z.looseObject({ sessionId: z.string() }).optional(),
+    party: z.string().optional()
+  })
+)
+
+/** Every chat a call names; one named in a way this can't read counts as no chat of the agent's. */
+function chatsNamed(params: unknown): string[] {
+  const named = NamedChats.safeParse(params)
+  if (!named.success) {
+    return ['']
+  }
+  const { sessionId, envelope, party } = named.data
+  return [
+    sessionId,
+    envelope?.sessionId,
+    party === undefined ? undefined : (parseOrcaSessionAddress(party) ?? '')
+  ].filter((id) => id !== undefined)
+}
+
 /** A Member's call, past its mark, runs held to the agent's own chats and Home, where a full
  *  teammate's runs as the owner's: by the method's `share` rule, else by the chat and workspace it
  *  names, and one that names neither is refused. */
@@ -218,16 +237,15 @@ async function holdMemberCall(
   ) {
     return { refusal: 'method_not_found' }
   }
-  const bySession = [SHARE_BY_SESSION, SHARE_BY_ENVELOPE_SESSION].filter(
-    (share) => share.kind === 'chat' && share.sessionId(params) !== undefined
-  )
-  for (const share of bySession) {
-    const refusal = await refuseBotShareCall(context.runtime, scope, share, params)
+  const chats = chatsNamed(params)
+  for (const sessionId of chats) {
+    const chat = { kind: 'chat' as const, sessionId: () => sessionId }
+    const refusal = await refuseBotShareCall(context.runtime, scope, chat, params)
     if (refusal) {
       return { refusal }
     }
   }
-  return named === 'none' && bySession.length === 0 ? { refusal: 'method_not_found' } : { params }
+  return named === 'none' && chats.length === 0 ? { refusal: 'method_not_found' } : { params }
 }
 
 export async function admitTeammateCall<A extends Admitted>(

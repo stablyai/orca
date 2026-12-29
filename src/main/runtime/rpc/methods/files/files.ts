@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { BOT_FOLDER_READ, confinedFolderRead } from './files-bot-folder-read'
+import { BOT_FOLDER_READ, confinedFolderRead, confinedPathsExist } from './files-bot-folder-read'
 import { folderConfinedTeammateOf } from '../../../../bots/team-share/teammate-workspace-view'
 import { notShared, defineMethod, type RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
@@ -40,6 +40,7 @@ import { MEMBER_OWN, MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
 type FileOpenParams = z.infer<typeof FileOpen>
 type FileReadParams = z.infer<typeof FileRead>
+type FilePathsExistParams = z.infer<typeof FilePathsExist>
 
 function projectFolderLinkOptions(context: RpcContext): { allowProjectFolderLinks: boolean } {
   return { allowProjectFolderLinks: folderConfinedTeammateOf(context) === null }
@@ -294,8 +295,8 @@ export const FILE_METHODS = [
   ...FILE_SEARCH_METHODS,
   defineMethod({
     name: 'files.listAll',
-    ...notShared('workspace'),
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    ...BOT_FOLDER_READ,
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: FileListAll,
     handler: async (params, { runtime, clientKind, requestId, signal }) => {
       const maxContentBytes = remoteFileContentBudget(clientKind, requestId)
@@ -312,24 +313,25 @@ export const FILE_METHODS = [
   }),
   defineMethod({
     name: 'files.listMarkdownDocuments',
-    ...notShared('workspace'),
+    ...BOT_FOLDER_READ,
     callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: WorktreeSelector,
     handler: async (params, { runtime }) => runtime.listRuntimeMarkdownDocuments(params.worktree)
   }),
   defineMethod({
     name: 'files.pathsExist',
-    ...notShared('workspace'),
+    ...BOT_FOLDER_READ,
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
-      teammate: { class: 'scoped', hostWindow: 'none' }
+      teammate: MEMBER_SCOPED
     },
     params: FilePathsExist,
-    handler: async (params, { runtime }) =>
+    handler: confinedPathsExist((params: FilePathsExistParams, { runtime }) =>
       runtime.pathsExistRuntimeFiles(params.worktree, params.relativePaths, {
         allowProjectFolderLinks: true
       })
+    )
   }),
   defineMethod({
     name: 'files.hostPathsExist',
