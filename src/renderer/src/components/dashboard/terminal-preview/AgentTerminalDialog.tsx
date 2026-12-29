@@ -10,7 +10,7 @@ import {
   type DashboardCard,
   type DashboardRevealAgentArgs as AgentRevealArgs
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import { AgentTerminalPreview } from './AgentTerminalPreview'
+import { AgentTerminalPreview, refusePreviewInput, type PreviewFocus } from './AgentTerminalPreview'
 import { isAgentTerminalPreviewTarget } from './agent-terminal-preview-target'
 import { AgentCardLastMessages, hasAgentCardLastMessages } from '../board/AgentCardLastMessages'
 import { terminalPreviewUnavailableMessage } from './terminal-preview-unavailable-message'
@@ -31,6 +31,7 @@ type AgentTerminalDialogProps = {
 
 type AgentTerminalFrameProps = Omit<AgentTerminalDialogProps, 'card'> & {
   card: DashboardCard
+  previewFocus: PreviewFocus
   title: React.ReactNode
   previewClassName?: string
 }
@@ -38,6 +39,7 @@ type AgentTerminalFrameProps = Omit<AgentTerminalDialogProps, 'card'> & {
 function AgentTerminalFrame({
   card,
   title,
+  previewFocus,
   previewClassName,
   onOpenChange,
   onReveal,
@@ -79,6 +81,7 @@ function AgentTerminalFrame({
       </div>
       {card.ptyId ? (
         <AgentTerminalPreview
+          previewFocus={previewFocus}
           ptyId={card.ptyId}
           terminalInput={card.terminalInput ?? null}
           linkSource={
@@ -129,6 +132,7 @@ export function AgentTerminalDialog({
   onReveal,
   onBrowserForeground
 }: AgentTerminalDialogProps): React.JSX.Element {
+  const previewFocus = useRef<PreviewFocus['current']>(null)
   const titleRef = useRef<HTMLDivElement>(null)
   const focusHandoff = useRef(false)
   const changeOpen = (open: boolean): void => {
@@ -160,8 +164,34 @@ export function AgentTerminalDialog({
           )}
           // Place the close control in the compact header; the default absolute offsets assume dialog padding.
           showCloseButton={false}
+          onPointerDownCapture={(e) => {
+            if (!isAgentTerminalPreviewTarget(e.target)) {
+              previewFocus.current = null
+            }
+          }}
+          onFocusCapture={(e) => {
+            // Radix parks focus on the dialog when a snapshot temporarily removes xterm.
+            if (e.target === e.currentTarget && previewFocus.current) {
+              previewFocus.current.suspendedAt = Date.now()
+            } else {
+              previewFocus.current =
+                card.ptyId &&
+                e.target instanceof HTMLTextAreaElement &&
+                isAgentTerminalPreviewTarget(e.target)
+                  ? { id: card.ptyId, suspendedAt: 0 }
+                  : null
+            }
+          }}
           // Outside the terminal, the chord that closes the preview from inside it still closes it.
           onKeyDown={(e) => {
+            const focus = previewFocus.current
+            if (
+              focus?.suspendedAt &&
+              e.target === e.currentTarget &&
+              (e.key.length === 1 || e.key === 'Enter')
+            ) {
+              refusePreviewInput(focus.id, e.key === 'Enter' ? '\r' : e.key)
+            }
             if (
               !e.repeat &&
               !isAgentTerminalPreviewTarget(e.target) &&
@@ -189,6 +219,7 @@ export function AgentTerminalDialog({
         >
           <AgentTerminalFrame
             card={card}
+            previewFocus={previewFocus}
             title={
               <div ref={titleRef} tabIndex={-1} className="min-w-0 outline-none">
                 <DialogTitle className="text-[12px] leading-normal font-semibold">
