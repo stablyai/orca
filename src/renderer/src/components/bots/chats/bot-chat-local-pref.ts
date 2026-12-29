@@ -4,7 +4,8 @@ export type BotChatLocalPref<T> = {
   current: () => T
   /** Storage now, falling back to the last value read when storage can't be read. */
   fresh: () => T
-  write: (next: T) => void
+  /** False when storage refused it; nothing is published then. */
+  write: (next: T) => boolean
 }
 
 export function createBotChatLocalPref<T>(
@@ -83,9 +84,10 @@ export function createBotChatLocalPref<T>(
         window.localStorage.setItem(key, JSON.stringify(next))
       } catch (error) {
         console.error(`Failed to save ${key}:`, error)
-        return
+        return false
       }
       publish(next)
+      return true
     }
   }
 }

@@ -36,3 +36,26 @@ export function BotChatsArchiveScope({
     </div>
   )
 }
+
+/** Shown in place of the Archived list while a loaded, unsearched list has nothing in it. */
+export function BotChatsArchivedEmpty({
+  scope,
+  searching,
+  ready,
+  count,
+  className
+}: {
+  scope: BotChatsScope
+  searching: boolean
+  ready: boolean
+  count: number
+  className: string
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (scope !== 'archived' || searching || !ready || count > 0) {
+    return null
+  }
+  return (
+    <p className={className}>{t('bots.chats.archivedEmpty', 'Archived chats show up here.')}</p>
+  )
+}

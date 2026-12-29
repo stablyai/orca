@@ -108,6 +108,9 @@ export type BotChatTreeChat = {
   /** Newest settled first; the last `finishedShown`, or a later page. */
   finished: BotChatTreeWorker[]
   finishedTotal: number
+  /** The latest dated settle over every finished worker, the unshown ones too. Absent from older hosts
+   *  and when none is dated. */
+  finishedSettledAt?: number
   /** Of `finishedTotal`, how many failed, for the folded line. */
   failedTotal: number
 }
@@ -263,6 +266,13 @@ export function normalizeBotChatFolds(value: unknown): Record<string, BotChatFol
  *  drops, and its workers move under Home Chat, where anything without a chat goes; every worker that
  *  waits on the owner keeps a row. With no Home Chat to take them, nothing moves. Finished workers
  *  past the room's shown page stay out: Home's Show more reads only Home's. */
+function latestFinishedSettledAt(chats: readonly BotChatTreeChat[]): {
+  finishedSettledAt?: number
+} {
+  const at = Math.max(0, ...chats.map((chat) => chat.finishedSettledAt ?? 0))
+  return at > 0 ? { finishedSettledAt: at } : {}
+}
+
 export function botOwnChatTree<
   T extends {
     chats: BotChatTreeChat[]
@@ -287,6 +297,7 @@ export function botOwnChatTree<
       (a, b) => (b.settledAt ?? b.startedAt) - (a.settledAt ?? a.startedAt)
     ),
     finishedTotal: home.finishedTotal + moved.length,
+    ...latestFinishedSettledAt([home, ...rooms]),
     failedTotal: home.failedTotal + moved.filter((worker) => worker.state === 'failed').length
   }
   const workspaceChats = Object.fromEntries(

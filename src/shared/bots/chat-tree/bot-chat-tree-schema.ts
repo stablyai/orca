@@ -119,6 +119,7 @@ const chatSchema = lazyZodSchema(() =>
     runningTotal: z.number(),
     finished: salvagingArray(workerSchema),
     finishedTotal: z.number(),
+    finishedSettledAt: salvagedOptional('finishedSettledAt', z.number()),
     failedTotal: z.number()
   })
 )

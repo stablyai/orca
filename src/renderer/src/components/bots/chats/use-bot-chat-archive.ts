@@ -1,5 +1,7 @@
 // This profile's archived bot chats, shared by every row and by other windows of the same profile.
 import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatArchiveOrEmpty,
@@ -14,7 +16,12 @@ import {
 } from '#shared/bots/chat-tree/bot-chat-archive'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { createBotChatLocalPref } from './bot-chat-local-pref'
-import { useBotHomeFrontTab, type BotHomeFrontTab } from '../sidebar/use-bot-sidebar-older-chats'
+import {
+  normalizeWorkspaceSessionKeyToWorkspaceId,
+  folderWorkspaceKey
+} from '#shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { tabOfBotHost } from '../sidebar/use-bot-sidebar-older-chats'
 
 function sameArchive(a: BotChatArchive, b: BotChatArchive): boolean {
   const aKeys = Object.keys(a)
@@ -83,29 +90,46 @@ const readClock = (): number => clockNow || Date.now()
 const noSubscribe = (): (() => void) => () => {}
 const noClock = (): number => 0
 
+/** The chat in front of every split pane of the bot's home while it is the view, as session ids. A tab
+ *  of unknown host counts as on screen; one stamped with another host never does. */
+function useBotHomeOnScreenSessionIds(hostId: string, folderWorkspaceId: string): string[] {
+  const homeKey = useMemo(() => folderWorkspaceKey(folderWorkspaceId), [folderWorkspaceId])
+  return useAppStoreFields(
+    [
+      'activeWorkspaceKey',
+      'activeWorktreeId',
+      'activeView',
+      'unifiedTabsByWorktree',
+      'groupsByWorktree'
+    ],
+    useShallow((s) => {
+      const activeKey = s.activeWorkspaceKey ?? s.activeWorktreeId
+      if (!activeKey || s.activeView !== 'terminal' || physicalWorkspaceOf(activeKey) !== homeKey) {
+        return []
+      }
+      const worktreeId = normalizeWorkspaceSessionKeyToWorkspaceId(activeKey)
+      const tabs = s.unifiedTabsByWorktree[worktreeId] ?? []
+      return (s.groupsByWorktree[worktreeId] ?? []).flatMap((group) => {
+        const tab = tabs.find((each) => each.id === group.activeTabId)
+        return tab && tabOfBotHost(tab, hostId) ? [tab.entityId] : []
+      })
+    })
+  )
+}
+
 /** Auto-archive's view for one bot's lists; undefined while the setting is off. */
 export function useBotChatAutoArchiveView(bot: {
   hostId: string
   folderWorkspaceId: string
 }): BotChatAutoArchiveView | undefined {
-  return useBotChatAutoArchiveViewWith(bot.hostId, useBotHomeFrontTab(bot.folderWorkspaceId))
-}
-
-/** The same view from a front tab the caller already reads, so a list reads it once per store write. */
-export function useBotChatAutoArchiveViewWith(
-  hostId: string,
-  front: BotHomeFrontTab | null
-): BotChatAutoArchiveView | undefined {
   const idleMs = botChatAutoArchiveIdleMs(useBotChatAutoArchiveSetting())
   const on = idleMs > 0
   const now = useSyncExternalStore(on ? subscribeClock : noSubscribe, on ? readClock : noClock)
   const restored = useSyncExternalStore(restoredPref.subscribe, restoredPref.current)
-  // A front tab of unknown host counts as on screen; one stamped with another host never does.
-  const onScreenSessionId =
-    front && (!front.executionHostId || front.executionHostId === hostId) ? front.entityId : null
+  const onScreenSessionIds = useBotHomeOnScreenSessionIds(bot.hostId, bot.folderWorkspaceId)
   return useMemo(
-    () => (on ? { idleMs, now, restored, onScreenSessionId } : undefined),
-    [on, idleMs, now, restored, onScreenSessionId]
+    () => (on ? { idleMs, now, restored, onScreenSessionIds } : undefined),
+    [on, idleMs, now, restored, onScreenSessionIds]
   )
 }
 
@@ -117,8 +141,9 @@ export function setBotChatArchived(
 ): void {
   const base = archivePref.fresh()
   const next = withBotChatArchive(base, hostId, botId, chat, archived)
-  if (next !== base) {
-    archivePref.write(next)
+  // An archive that didn't save keeps the restore mark, so the chat stays where it was.
+  if (next !== base && !archivePref.write(next)) {
+    return
   }
   const restored = restoredPref.fresh()
   const nextRestored = withBotChatRestored(

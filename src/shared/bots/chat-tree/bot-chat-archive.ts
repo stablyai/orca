@@ -30,7 +30,8 @@ const AUTO_ARCHIVE_IDLE_MS: Readonly<Record<BotChatAutoArchive, number>> = {
 }
 
 export function isBotChatAutoArchive(value: unknown): value is BotChatAutoArchive {
-  return BOT_CHAT_AUTO_ARCHIVE_CHOICES.some((choice) => choice === value)
+  const choices: readonly unknown[] = BOT_CHAT_AUTO_ARCHIVE_CHOICES
+  return choices.includes(value)
 }
 
 /** Anything unknown leaves auto-archive off. */
@@ -39,27 +40,36 @@ export function botChatAutoArchiveIdleMs(value: unknown): number {
 }
 
 /** What auto-archive weighs beyond the manual archive: the idle window, when a chat was last restored,
- *  and the chat on screen, which never archives under the viewer. */
+ *  and the chats on screen (each split pane's front tab), which never archive under the viewer. */
 export type BotChatAutoArchiveView = {
   idleMs: number
   now: number
   restored: BotChatArchive
-  onScreenSessionId: string | null
+  onScreenSessionIds: readonly string[]
 }
 
 function isAutoArchived(auto: BotChatAutoArchiveView, key: string, chat: BotChatTreeChat): boolean {
   if (auto.idleMs <= 0) {
     return false
   }
-  const onScreen = auto.onScreenSessionId
-  if (onScreen && (chat.chatId === onScreen || chat.liveSessionId === onScreen)) {
+  const onScreen = auto.onScreenSessionIds
+  if (
+    onScreen.includes(chat.chatId) ||
+    (chat.liveSessionId !== undefined && onScreen.includes(chat.liveSessionId))
+  ) {
     return false
   }
-  // A worker settling does not move the chat's lastActiveAt, so its own dated finish counts as activity.
+  // A worker settling does not move the chat's lastActiveAt, so its dated finish counts as activity;
+  // the host's aggregate covers finishes past the shown page, the shown rows cover older hosts.
   const settled = chat.finished.map((worker) =>
     worker.settledUndated ? 0 : (worker.settledAt ?? 0)
   )
-  const since = Math.max(chat.lastActiveAt, auto.restored[key] ?? 0, ...settled)
+  const since = Math.max(
+    chat.lastActiveAt,
+    auto.restored[key] ?? 0,
+    chat.finishedSettledAt ?? 0,
+    ...settled
+  )
   return auto.now - since >= auto.idleMs
 }
 

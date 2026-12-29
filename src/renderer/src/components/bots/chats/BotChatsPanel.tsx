@@ -27,7 +27,7 @@ import { openBotSession } from './bot-session-open'
 import { BotChatRows } from '../chat-tree/BotChatRows'
 import { BotChatTreeGroup } from '../chat-tree/BotChatTreeGroup'
 import { useBotChatArchiveScope } from './use-bot-chat-archive'
-import { BotChatsArchiveScope } from './BotChatsArchiveScope'
+import { BotChatsArchiveScope, BotChatsArchivedEmpty } from './BotChatsArchiveScope'
 import {
   BotUsageLimitStopsContext,
   indexUsageLimitStops,
@@ -358,14 +358,13 @@ export function BotChatsTab({
             {moreMatches > 0 ? (
               <p className={NOTE}>{botChatMoreMatchesNote(t, moreMatches)}</p>
             ) : null}
-            {!searching &&
-            chatScope === 'archived' &&
-            tree.state === 'ready' &&
-            !listedChats.length ? (
-              <p className={NOTE}>
-                {t('bots.chats.archivedEmpty', 'Archived chats show up here.')}
-              </p>
-            ) : null}
+            <BotChatsArchivedEmpty
+              className={NOTE}
+              scope={chatScope}
+              searching={searching}
+              ready={tree.state === 'ready'}
+              count={listedChats.length}
+            />
             {!searching &&
             chatScope === 'active' &&
             !noneFromPick &&

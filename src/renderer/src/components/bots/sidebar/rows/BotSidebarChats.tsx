@@ -41,7 +41,7 @@ import {
   useBotsRevealRequest
 } from '../bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle, olderRowView } from '../BotSidebarOlderChats'
-import { useBotChatArchive, useBotChatAutoArchiveViewWith } from '../../chats/use-bot-chat-archive'
+import { useBotChatArchive, useBotChatAutoArchiveView } from '../../chats/use-bot-chat-archive'
 import {
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
@@ -148,7 +148,7 @@ export function BotSidebarChats({
   const { held, ref: holdRef, handlers: holdHandlers } = useListHold()
   const front = useBotHomeFrontTab(bot.folderWorkspaceId)
   const archive = useBotChatArchive()
-  const auto = useBotChatAutoArchiveViewWith(bot.hostId, front)
+  const auto = useBotChatAutoArchiveView(bot)
   // An archived chat's row leaves, but the open workspace under it stays listed with the strays.
   const { visibleChats, stray } = useMemo(() => {
     const kept: BotSidebarChatView<Worktree>[] = []
@@ -159,7 +159,7 @@ export function BotSidebarChats({
         continue
       }
       for (const line of chatView.lines) {
-        if (line.id === activeLine?.id && !view.stray.includes(line)) {
+        if (line === activeLine && !view.stray.includes(line)) {
           displaced.push(line)
         }
       }
@@ -168,7 +168,7 @@ export function BotSidebarChats({
       visibleChats: kept,
       stray: displaced.length > 0 ? [...view.stray, ...displaced] : view.stray
     }
-  }, [view.chats, view.stray, archive, auto, bot.hostId, bot.id, activeLine?.id])
+  }, [view.chats, view.stray, archive, auto, bot.hostId, bot.id, activeLine])
   // The older chat whose row (or portaled menu, through React's tree) holds focus, so Hide can take
   // focus first; checked against the chats listed as older now, so a row that lifted out never counts.
   const focusedOlderChat = useRef<string | null>(null)

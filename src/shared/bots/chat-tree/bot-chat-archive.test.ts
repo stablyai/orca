@@ -133,7 +133,7 @@ function autoView(
   now: number,
   extra: Partial<BotChatAutoArchiveView> = {}
 ): BotChatAutoArchiveView {
-  return { idleMs, now, restored: {}, onScreenSessionId: null, ...extra }
+  return { idleMs, now, restored: {}, onScreenSessionIds: [], ...extra }
 }
 
 describe('bot chat auto-archive', () => {
@@ -178,7 +178,7 @@ describe('bot chat auto-archive', () => {
         'host-a',
         'bot-a',
         target,
-        autoView(HOUR, now, { onScreenSessionId: 'shown' })
+        autoView(HOUR, now, { onScreenSessionIds: ['shown'] })
       )
     ).toBe(false)
     expect(
@@ -187,7 +187,7 @@ describe('bot chat auto-archive', () => {
         'host-a',
         'bot-a',
         target,
-        autoView(HOUR, now, { onScreenSessionId: 'after-clear' })
+        autoView(HOUR, now, { onScreenSessionIds: ['after-clear'] })
       )
     ).toBe(false)
     expect(
@@ -196,7 +196,7 @@ describe('bot chat auto-archive', () => {
         'host-a',
         'bot-a',
         target,
-        autoView(HOUR, now, { onScreenSessionId: 'other' })
+        autoView(HOUR, now, { onScreenSessionIds: ['other'] })
       )
     ).toBe(true)
   })
@@ -238,7 +238,7 @@ describe('bot chat auto-archive', () => {
           'host-a',
           'bot-a',
           target,
-          autoView(HOUR, HOUR, { onScreenSessionId: target.chatId })
+          autoView(HOUR, HOUR, { onScreenSessionIds: [target.chatId] })
         )
       ).toBe(false)
     }
@@ -279,6 +279,9 @@ describe('bot chat auto-archive', () => {
       finished: [worker({ settledUndated: true })]
     })
     expect(isBotChatArchived({}, 'host-a', 'bot-a', undated, autoView(HOUR, settledAt))).toBe(true)
+    // A dated finish past the shown page still counts through the host's aggregate.
+    const unshown = { ...undated, finishedSettledAt: settledAt }
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', unshown, autoView(HOUR, settledAt))).toBe(false)
   })
 
   it('keeps a restored chat in Active for a full idle window after the restore', () => {
