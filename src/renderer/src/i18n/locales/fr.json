@@ -211,6 +211,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Cet espace de travail s'exécute sur un serveur appairé. Utilisez les onglets de navigateur de ce serveur.",
+      "pairedServerWorkspaceCreate": "Cet espace de travail s’exécute sur un serveur appairé. Utilisez les onglets de navigateur de ce serveur, ou passez --on-this-device pour ouvrir la page sur le réseau de cet ordinateur.",
+      "wslHostNotRunning": "L’hôte WSL de cet espace de travail n’est pas en cours d’exécution. Ouvrez l’espace de travail dans Orca pour le démarrer.",
+      "notOnThisDevice": "Cet espace de travail ne peut pas ouvrir d’onglet sur cet appareil. Omettez --on-this-device pour utiliser son propre paramètre de navigateur.",
+      "noWorkspaceForWslFolder": "Orca ne répertorie aucun espace de travail contenant {{folder}}. Passez --worktree pour en indiquer un.",
       "floatingWorkspaceDisabled": "L’espace de travail flottant est désactivé sur cet ordinateur."
     },
     "managedProfile": {
@@ -31319,7 +31323,15 @@
       "windowNotSaved": "Rien n'a été déplacé, car une fenêtre Orca n'a pas pu sauvegarder à temps son texte non enregistré. Réessayez.",
       "windowNotPaused": "Rien n'a été déplacé, car Orca n'a pas pu mettre en pause sa fenêtre « {{window}} ». Réessayez. Si cela se reproduit, fermez d'abord cette fenêtre.",
       "distroReplaced": "{{distro}} a été remplacée, restaurée ou réimportée depuis qu’Orca l’a utilisée pour la dernière fois, donc rien n’a été déplacé. Pour continuer avec elle telle qu’elle est maintenant, choisissez Déplacer vers l’hôte sur l’hôte {{distro}} dans les Paramètres.",
-      "distroUnverified": "Orca n’a pas pu vérifier avec Windows si {{distro}} est toujours la même distro, donc rien n’a été déplacé. Réessayez."
+      "distroUnverified": "Orca n’a pas pu vérifier avec Windows si {{distro}} est toujours la même distro, donc rien n’a été déplacé. Réessayez.",
+      "tooLargeRunHistory": "L’historique d’exécution des automatisations de ces projets est trop volumineux pour être déplacé en une seule étape ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_one": "L’état enregistré de ce projet est trop volumineux pour être déplacé en une seule étape ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_other": "L’état enregistré de ces {{count}} projets est trop volumineux pour être déplacé en une seule étape ({{size}}, limite {{limit}}).",
+      "tooLargeMostlyRunHistory": "La majeure partie correspond à l’historique d’exécution des automatisations.",
+      "tooLargeRunHistoryStep": "Déplacez moins de projets à la fois ou supprimez les automatisations dont vous n’avez plus besoin : leur historique d’exécution sera supprimé avec elles.",
+      "tooLargeDetailsStep": "La majeure partie correspond aux détails des espaces de travail, comme les notes et les commentaires de revue. Déplacez moins de projets à la fois ou supprimez d’abord les espaces de travail dont vous n’avez plus besoin.",
+      "tooLargeTabsStep": "Déplacez moins de projets à la fois ou fermez d’abord les onglets inutilisés et effacez l’ancien historique du terminal.",
+      "tooLargeStep": "Déplacez moins de projets à la fois."
     },
     "step": {
       "preparing": "Préparation",
