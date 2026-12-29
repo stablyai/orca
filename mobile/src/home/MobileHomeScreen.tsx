@@ -50,7 +50,7 @@ import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { holdsStoredBotHomeChat } from '../bots/chats/stored-bot-home-chat'
-import { BotOpeningToast } from './bots/BotOpeningToast'
+import { HomeBottomNotices } from './HomeBottomNotices'
 import { botLinkPublishGeneration, subscribeToPendingBotLink } from '../bots/links/pending-bot-link'
 import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
@@ -127,11 +127,14 @@ export function MobileHomeScreen() {
     [cancelBot, switchTab]
   )
   const focused = useHomeFocus(cancelBot)
-  // What Home's bottom chrome covers: the tab bar, plus the Feed, Agents or Bots bar above it.
+  const automationsHasFab =
+    automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
+  // What Home's bottom chrome covers: the tab bar, plus the open tab's bar or button above it.
   const barHeights: Partial<Record<HomeTabId, number>> = {
     feed: data.hostCatalog.length ? feedBarHeight : 0,
     agents: agentsBarHeight,
-    bots: botsBarHeight
+    bots: botsBarHeight,
+    automations: automationsHasFab ? FAB_CLEARANCE : 0
   }
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
@@ -283,8 +286,6 @@ export function MobileHomeScreen() {
 
   const newWorkspace = () =>
     data.router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
-  const automationsHasFab =
-    automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   if (atStart) {
@@ -482,7 +483,7 @@ export function MobileHomeScreen() {
           onCancel={() => setConfirmRemove(null)}
         />
       </SafeAreaView>
-      <BotOpeningToast
+      <HomeBottomNotices
         message={agentActions.message}
         onCancel={tab === 'bots' ? null : cancelOpening}
         bottomInset={bottomCovered}

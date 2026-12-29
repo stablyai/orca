@@ -138,6 +138,10 @@ function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
   )
 }
 
+function tabActivityAt(entry: WorktreeCardController['tab']) {
+  return entry && entry.among > 1 ? (entry.tab.lastFocusedAt ?? entry.tab.createdAt) : null
+}
+
 /**
  * Computes the card's rolled-up status once, for the status lane, the title and the title's
  * right-hand slot: rows mount by the hundreds, so the three must not each subscribe.
@@ -164,7 +168,7 @@ export function WorktreeCardTitleStatusProvider({
   const agents = card.inlineAgentRows
   const signals = useSlotAgentSignals(agents)
   const sleepingMail = useHasSleepingMail(worktree.id, v2)
-  const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id, v2)
+  const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id, v2 && !card.tab)
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected
   // Why: only v2's title shows VM state; v1's status lane already subscribes to it.
   const vmRuntime = useAppStoreKeyWhen(
@@ -285,8 +289,10 @@ export function WorktreeCardTitleStatusProvider({
     ]
   )
   const exceptions = slot.kind === 'status' ? slot.exceptions : NO_EXCEPTIONS
+  // Cards that share a workspace would otherwise all give its one time.
+  const tabAt = slot.kind === 'status' ? tabActivityAt(card.tab) : null
   // An offline slot has no time; a worker row falls back to it when its status is hidden.
-  const at = slot.kind === 'status' ? slot.at : card.compactLine ? lastActivityAt : null
+  const at = tabAt ?? (slot.kind === 'status' ? slot.at : card.compactLine ? lastActivityAt : null)
   // Why: v1 shows sleeping mail as its lane dot; v2 has no lane, so it bolds the title instead.
   const unread =
     (v2 && sleepingMail) ||
