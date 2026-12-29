@@ -38,13 +38,25 @@ export function readAutomaticSwitchMove(
   return onward ? { from: onward[1], to: onward[2] } : null
 }
 
-/** Turn item IDs whose usage-limit failure was folded into a "Moved to <account>." note. */
+const ONWARD_HOP_SUFFIX = /:[1-9]\d*$/
+
+/** Onward switches append `:<hop>`, which pushes the id past every turn key's fixed part count. */
+function automaticSwitchNoteTurnItemId(clientMessageId: string): string {
+  const named = clientMessageId.slice(AUTOMATIC_SWITCH_NOTE_PREFIX.length)
+  return parseAgentJournalItemKey(named) ? named : named.replace(ONWARD_HOP_SUFFIX, '')
+}
+
+/** Turn item IDs whose usage-limit failure was folded into an automatic-switch move note. */
 export function automaticSwitchMovedTurnItemIds(
   items: readonly AgentJournalRenderItem[]
 ): ReadonlySet<string> {
   const moved = new Set<string>()
   for (const item of items) {
-    if (item.body.kind !== 'status' || !item.body.text.startsWith(MOVED_TO_PREFIX)) {
+    if (
+      item.body.kind !== 'status' ||
+      (!item.body.text.startsWith(MOVED_TO_PREFIX) &&
+        !readAutomaticSwitchMove(item.itemId, item.body.text))
+    ) {
       continue
     }
     const identity = parseAgentJournalItemKey(item.itemId)
@@ -52,7 +64,7 @@ export function automaticSwitchMovedTurnItemIds(
       identity?.provider === 'orca' &&
       identity.clientMessageId.startsWith(AUTOMATIC_SWITCH_NOTE_PREFIX)
     ) {
-      moved.add(identity.clientMessageId.slice(AUTOMATIC_SWITCH_NOTE_PREFIX.length))
+      moved.add(automaticSwitchNoteTurnItemId(identity.clientMessageId))
     }
   }
   return moved
