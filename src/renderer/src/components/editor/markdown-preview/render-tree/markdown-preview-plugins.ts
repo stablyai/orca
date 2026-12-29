@@ -115,6 +115,11 @@ function normalizePreBreaks(node: Root | Element, inPre = false): void {
       normalizePreBreaks(child, inPre || child.tagName === 'pre')
       continue
     }
+    const next = node.children[index + 1]
+    // A soft break already renders as `<br>` plus a newline; another newline would copy a blank line.
+    if (next?.type === 'text' && next.value.startsWith('\n')) {
+      continue
+    }
     const { id } = child.properties
     const newline: Text = { type: 'text', value: '\n', position: child.position }
     node.children[index] =
