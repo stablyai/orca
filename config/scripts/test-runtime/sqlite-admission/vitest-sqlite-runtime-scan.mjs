@@ -69,6 +69,10 @@ export function importsSqliteRuntime(file, source) {
   if (!namesSqliteModule(source)) {
     return false
   }
+  // Only Bun runs discovery in Vitest. On Node the Rolldown AST increases peak memory.
+  if (!process.versions.bun) {
+    return importsSqliteWithTypeScript(file, source)
+  }
   const parsed = require('rolldown/utils').parseSync(file, source)
   // Preserve TypeScript's recovery when a test is mid-edit.
   if (parsed.errors.length) {
