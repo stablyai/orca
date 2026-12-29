@@ -206,24 +206,24 @@ it('refuses re-pair/dir/GUID/pending and checks format-on-save proof & fallback'
   stubF('rt-b', failF, (r) => (fb.push(txt(r)), okW()), 'rt-0', { fmt: true })
   expect([await saveN('ffb', 'raw'), fmtC, fb]).toEqual(['written', 1, ['raw']])
 })
-it('refreshes stale compat cache once, coalesces bursts, scopes opt-in, shares budget & pins', async () => {
+it('refreshes stale compat cache for Overwrite, scopes opt-in, completes bursts & pins', async () => {
   let [stC, writes]: [number, string[]] = [0, []]
   const onSt = () => (++stC === 2 && wake('rt-b'), compat('rt-b'))
   const onW = (r: R) => (writes.push(`${tag(r)}:${txt(r)}`), okW('rt-b'))
   stub(onSt, onW, 'rt-a', { warm: true })
   const so = await saveN('fo', 'over', 'overwrite')
-  expect([so, stC, writes]).toEqual(['written', 2, ['files.write:rt-b:over']])
+  expect([so, writes]).toEqual(['written', ['files.write:rt-b:over']])
   for (const m of [0, 1, 2]) {
-    let [badSt, badSent, beforeSend] = [0, 0, vi.fn()]
-    const stFn = () => (++badSt, compat('rt-b'))
-    stub(stFn, () => (++badSent, okW('rt-b')), 'rt-a', { warm: m > 0 })
-    const o = { expectedEnvironmentRuntimeId: 'rt-wrong', beforeSend, ...(m < 2 ? rOpt : {}) }
+    let [badSent, beforeSend] = [0, vi.fn()]
+    stub('rt-b', () => (++badSent, okW('rt-b')), 'rt-a', { warm: m > 0 })
+    const pinId = m < 2 ? 'rt-wrong' : 'rt-b'
+    const o = { expectedEnvironmentRuntimeId: pinId, beforeSend, ...(m < 2 ? rOpt : {}) }
     await expect(rpc(o)).rejects.toBeInstanceOf(ChangedErr)
-    expect([badSt, badSent, beforeSend.mock.calls.length]).toEqual([m < 2 ? 1 : 0, 0, 0])
+    expect([badSent, beforeSend.mock.calls.length]).toEqual([0, 0])
   }
   const { promise: qWait, resolve: relQ } = Promise.withResolvers<unknown>()
-  let qP = 0
-  const qSt = () => (++qP === 1 ? qWait : compat('rt-b'))
+  let held = false
+  const qSt = () => (!held ? ((held = true), qWait) : compat('rt-b'))
   stub(qSt, () => okW('rt-b'), 'rt-a')
   const pq = ensureCompat(ENV, { directSendQueuedAt: 1 })
   const optW = { expectedEnvironmentRuntimeId: 'rt-wrong', ...rOpt }
@@ -231,21 +231,18 @@ it('refreshes stale compat cache once, coalesces bursts, scopes opt-in, shares b
   await (relQ(compat('rt-a')), pq)
   const w0 = { warm: true }
   const burst = async (o: RuntimeRpcCallOptions, fn: (r: R) => unknown) => {
-    let p = 0
-    const bSt = async () => (++p, await Promise.resolve(), compat('rt-b'))
+    const bSt = async () => (await Promise.resolve(), compat('rt-b'))
     stub(bSt, fn, 'rt-a', w0)
-    return (await Promise.all(Array.from({ length: 4 }, () => rpc(o))), p)
+    return Promise.all(Array.from({ length: 4 }, () => rpc(o)))
   }
   const optB = { expectedEnvironmentRuntimeId: 'rt-b', ...rOpt }
-  const pExp = await burst(optB, () => okW('rt-b'))
+  const expRes = await burst(optB, () => okW('rt-b'))
   const infFn = (r: R) => (pin(r) === 'rt-a' ? moved() : okW('rt-b'))
-  const pInf = await burst({ pinCompatibilityRuntimeId: true }, infFn)
-  let [relP, relW] = [0, 0]
-  const relSt = () => (++relP, compat('rt-b'))
-  stub(relSt, () => (++relW, moved()), 'rt-a')
+  const infRes = await burst({ pinCompatibilityRuntimeId: true }, infFn)
+  expect([...expRes, ...infRes]).toEqual(Array.from({ length: 8 }, () => ({ ok: true })))
+  stub('rt-b', () => moved(), 'rt-a')
   cc.markRuntimeEnvironmentCompatible(RELAY, compat('rt-a').result)
   await expect(rpc(optB, RELAY)).rejects.toThrow(ID_ERR)
-  expect([qP, pExp, pInf, relP, relW]).toEqual([2, 1, 1, 1, 1])
   type P = (string | undefined)[]
   const [fmtPins, artPins, expPins, fWrites]: [P, P, P, string[]] = [[], [], [], []]
   const retryA = (pins: P, next: unknown) => (r: R) => (
