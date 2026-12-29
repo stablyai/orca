@@ -58,8 +58,8 @@ export function namedActivityRow(
           : isTuiAgent(entry.message.agent)
             ? TUI_AGENT_DISPLAY_NAMES[entry.message.agent]
             : undefined,
-        // The session's start, as under All; a message without its thread has only its own time.
-        at: entry.thread ? threadStartedAt(entry.thread) : entry.at
+        // The thread keeps only its latest events, so the message itself may be older than all of them.
+        at: entry.thread ? Math.min(threadStartedAt(entry.thread), entry.at) : entry.at
       }
   }
 }
