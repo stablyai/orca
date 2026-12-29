@@ -79,7 +79,9 @@ export function useTaskPageGitHubSearchPagination(
           githubPerRepoPageLimit,
           githubPageSize,
           q,
-          taskPageToGitHubApiPage(target)
+          taskPageToGitHubApiPage(target),
+          // Refresh can request page N before its forced first page reaches the host.
+          { skipExhausted: repoArgs.length > 1 }
         )
         if (!result) {
           return
