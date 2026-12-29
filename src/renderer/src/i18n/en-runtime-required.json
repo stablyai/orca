@@ -2936,6 +2936,8 @@
         "toggleBaselineUnknown": "Current value is unknown; use the Toggle action instead.",
         "toggleValueKnown": "This option has a known value; choose On or Off instead.",
         "unknownOption": "Unknown session option: {{id}}",
+        "unreadableTerminalInput": "Changing effort here could erase unsent text in the terminal. Change it in the terminal instead.",
+        "unsentTerminalText": "The terminal has unsent text that this would erase. Send or clear it, then change effort.",
         "valueRequired": "This option requires a value."
       },
       "slackMirror": {
@@ -4398,7 +4400,11 @@
   },
   "threads": {
     "optionsActiveFilters_one": "Thread options ({{count}} filter active)",
-    "optionsActiveFilters_other": "Thread options ({{count}} filters active)"
+    "optionsActiveFilters_other": "Thread options ({{count}} filters active)",
+    "snooze": {
+      "forHours_one": "{{count}} hour",
+      "forHours_other": "{{count}} hours"
+    }
   },
   "updates": {
     "failure": {
@@ -4569,6 +4575,10 @@
       "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
       "showChats_one": "Show chat",
       "showChats_other": "Show chats"
+    },
+    "refusal": {
+      "tooLargeProjects_one": "The saved state of this project is too large to move in one step ({{size}}, limit {{limit}}).",
+      "tooLargeProjects_other": "The saved state of these {{count}} projects is too large to move in one step ({{size}}, limit {{limit}})."
     }
   }
 }

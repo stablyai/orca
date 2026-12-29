@@ -19,8 +19,7 @@ export function useBranchStartPointActions(
     | 'targetChangeActions'
   >
 ) {
-  const { initialProjectGroupAppliedRef, setProjectError, setSelectedProjectGroupId } =
-    groups.initialTargetState
+  const { setProjectError, setSelectedProjectGroupId } = groups.initialTargetState
   const { setNote } = groups.sourceContextState
   const {
     baseBranch,
@@ -195,12 +194,11 @@ export function useBranchStartPointActions(
 
   const selectAddedProjectRepo = useCallback(
     (nextRepoId: string): void => {
-      initialProjectGroupAppliedRef.current = true
       setSelectedProjectGroupId(null)
       setProjectError(null)
       handleRepoChange(nextRepoId)
     },
-    [handleRepoChange, initialProjectGroupAppliedRef, setProjectError, setSelectedProjectGroupId]
+    [handleRepoChange, setProjectError, setSelectedProjectGroupId]
   )
 
   return {
