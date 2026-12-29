@@ -291,7 +291,7 @@ export async function telegramTriggerRef(
   }
   const ref = parseTelegramRef(written)
   const link = links.find(({ id }) => id === ref?.telegramBotId)
-  const noGroup = `in= takes a group of one of this bot's Telegram connections, by its name or ref (telegram:<bot>:<chat>), not "${written}".`
+  const noGroup = `"${written}" is in none of this bot's Telegram connections. Name a group by its name or ref (telegram:<bot>:<chat>).`
   if (!link || !ref || ref.kind === 'message') {
     throw new Error(noGroup)
   }

@@ -5,8 +5,10 @@ import type { AutomationBotTarget } from '#shared/automations/automation-definit
 import { actsForOwner } from '#shared/bots/access/bot-acts-for'
 import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { InvalidArgumentError, type RpcContext } from '../../core'
+import { readBotWriteTurn } from '../bots/access/write-turn'
 import { callerBotChat } from '../bots/chats/chat-list'
 import type { ActingSender } from '../orchestration/messaging/bot-recipient'
+import { keepsThread } from '../../../integrations/automations/runtime-automation-target'
 import { callerActsIn } from '../orchestration/messaging/peer-mail-sending-askers'
 
 /** Whom the calling turn acts for when it names a channel, or a chat's thread, for results and that isn't
@@ -38,16 +40,19 @@ export async function resultPlaceAskers(
   return inChannel ? { askers: all } : {}
 }
 
-/** What an edit saves; one that keeps the chat and its results keeps the thread, which no client can name. */
+/** The place an edit's results go to, for the check: a thread it keeps, a wait's too, is as if chosen now,
+ *  as no client can name it. */
 export function editedTarget(
   next: AutomationBotTarget | undefined,
   saved: AutomationBotTarget | undefined
 ): AutomationBotTarget | undefined {
-  return next &&
-    saved?.chat?.sessionId === next.chat?.sessionId &&
-    saved?.resultsTo === next.resultsTo
-    ? saved
-    : (next ?? saved)
+  const target = next ?? saved
+  if (!target || !saved?.chat || saved.chat.sessionId !== target.chat?.sessionId) {
+    return target
+  }
+  const { sessionId } = saved.chat
+  const toConversation = keepsThread(saved, target) ? (true as const) : undefined
+  return { ...target, chat: { sessionId, toConversation } }
 }
 
 /** The chat whose thread a person chose for results; a wait made in a thread chose nothing. */
@@ -61,10 +66,17 @@ async function actingIn(
   context: RpcContext,
   caller: string | undefined
 ): Promise<ActingSender | null> {
+  const { runtime } = context
   const { terminalHandle, paneKey } = context.orchestrationCompatibilityEvidence ?? {}
   const terminal = { address: terminalHandle ?? '', paneKey: paneKey ?? null }
   try {
-    return await callerActsIn(context.runtime, context.orchestrationCaller, terminal, caller)
+    const acting = await callerActsIn(runtime, context.orchestrationCaller, terminal, caller)
+    if (!acting?.worker || !acting.sessionId) {
+      return acting
+    }
+    // A worker asks for whom its chat works for now, as a call from that chat does.
+    const now = await readBotWriteTurn(runtime, acting.sessionId, undefined)
+    return now && { ...acting, turn: now.turn }
   } catch (error) {
     console.warn('[automations] could not read whom a result place is for', error)
     return null

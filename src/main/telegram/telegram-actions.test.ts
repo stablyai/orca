@@ -13,6 +13,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { registerLocalChatActions } from '../local-connectors/chat-actions'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { CONNECTOR_ACT_METHOD } from '../runtime/rpc/methods/connectors/connector-act'
@@ -586,13 +587,32 @@ describe('orca telegram actions via connector.act', () => {
     for (const more of [{}, relabelled]) {
       await expect(edit(UNSEEN_MEMBER, more)).rejects.toThrow("Orca can't tell that whoever asks")
     }
+    // The owner gives it to another bot, which must be in that group itself.
+    const other = { ...bot, id: 'bot-relay', name: 'Relay' }
+    const giveTo = (telegramBots: Bot['telegramBots']) => {
+      const to = { ...other, telegramBots }
+      const moved = { bot: { ...target, botId: other.id } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an edit of the bot reads.
+      const asked = [
+        lookups,
+        { getBots: () => [bot, to], getSettings: () => ({}) },
+        { id: 'auto-1', agentId: 'claude', bot: target },
+        moved,
+        { ...moved }
+      ] as unknown as Parameters<typeof patchBotAutomationUpdate>
+      return patchBotAutomationUpdate(...asked)
+    }
+    await expect(giveTo([])).rejects.toThrow("Relay isn't connected to Telegram")
+    await expect(giveTo([{ telegramBotId: RELAY, botUsername: 'relay_bot' }])).rejects.toThrow(
+      "in none of this bot's Telegram connections"
+    )
   })
 
   it("ends a chosen thread's answers when results go to a group instead, and at no other edit", async () => {
     fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, Number(SCOUT)])
     const chat = { sessionId: 'chat-1', toConversation: true as const }
     const saved = { botId: bot.id, runsIn: 'chat' as const, resultsTo: 'chat' as const, chat }
-    const edited = async (resultsTo: unknown) => {
+    const edited = async (resultsTo: unknown, from: AutomationBotTarget = saved) => {
       const patch = { bot: { ...saved, chat: { sessionId: 'chat-1' }, resultsTo } }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an edit of the target reads.
       const asked = [
@@ -602,7 +622,7 @@ describe('orca telegram actions via connector.act', () => {
           webhooks: { hearing: () => ({}) }
         },
         { getBots: () => [bot], getSettings: () => ({}) },
-        { id: 'auto-1', agentId: 'claude', bot: saved },
+        { id: 'auto-1', agentId: 'claude', bot: from },
         patch,
         patch
       ] as unknown as Parameters<typeof patchBotAutomationUpdate>
@@ -612,6 +632,14 @@ describe('orca telegram actions via connector.act', () => {
     expect(await edited('chat')).toHaveProperty('toConversation', true)
     expect(await edited({ channel: 'launch' })).not.toHaveProperty('toConversation')
     expect(await edited('none')).not.toHaveProperty('toConversation')
+    // A wait goes on where it was made, whatever happens to its copy.
+    const ref = `telegram:${SCOUT}:${GROUP}`
+    const copy = { channel: ref, ref, label: 'Launch (Telegram group)' }
+    const wait = { ...saved, chat: { ...chat, homeIfGone: true as const } }
+    expect(await edited({ channel: 'launch' }, wait)).toEqual(wait.chat)
+    for (const resultsTo of [{ ...copy }, { channel: 'launch' }, 'chat', 'none']) {
+      expect(await edited(resultsTo, { ...wait, resultsTo: copy })).toEqual(wait.chat)
+    }
   })
 
   it('looks up a changed ref again, whatever it looks like', async () => {

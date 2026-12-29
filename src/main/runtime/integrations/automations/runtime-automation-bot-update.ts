@@ -7,10 +7,8 @@ import type {
 } from '../../../../shared/automations/automation-definition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
-import {
-  resultPlaceValue,
-  withPatchPlaceRefs
-} from '../../../automations/bot-automation-place-refs'
+import { resultPlaceApp } from '../../../bots/runs/bot-result-place'
+import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
 import {
   assertCloudTakesTriggers,
   withTriggerPeople
@@ -130,10 +128,15 @@ export async function patchBotAutomationUpdate(
       bot && ((...asked) => lookups.resultPlaces(bot, updates.askers, ...asked))
     )
   )
-  // Whoever changes what is posted there must see the place, also one the edit keeps.
+  // Whoever changes what is posted there must see the place, also one the edit keeps; outside Slack
+  // another bot must reach it too.
   const place = patch.bot?.resultsTo ?? current.bot.resultsTo
-  if (bot && updates.askers && typeof place === 'object') {
-    const words = place.ref ?? resultPlaceValue(place)
+  if (!bot || typeof place !== 'object' || !('channel' in place)) {
+    return
+  }
+  const moved = bot.id !== current.bot.botId && resultPlaceApp(place) !== 'slack'
+  if (updates.askers || moved) {
+    const words = place.ref ?? place.channel
     await lookups.resultPlaces(bot, updates.askers, words, async () => place)
   }
 }

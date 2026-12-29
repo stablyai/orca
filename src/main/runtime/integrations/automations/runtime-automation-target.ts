@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type {
   Automation,
   AutomationBotTarget,
@@ -252,6 +253,15 @@ export function botChatGone(botName: string, id: string): string {
   return `${botName} has no chat chat:${id} that takes mail, so pick one that \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(botName)}\` lists.`
 }
 
+/** Whether an edit that names the same chat goes on answering in its thread: another place for the results
+ *  ends a thread somebody chose for them, never the one a wait was made in. */
+export function keepsThread(saved: AutomationBotTarget, next: AutomationBotTarget): boolean {
+  const { homeIfGone, toConversation } = saved.chat ?? {}
+  return Boolean(
+    toConversation && (homeIfGone || isDeepStrictEqual(saved.resultsTo, next.resultsTo))
+  )
+}
+
 /** A target that runs in a chosen chat, once that is one of the bot's chats that takes mail; saved
  *  with its title. An edit that keeps the saved chat is not checked again; one to new conversations drops it. */
 export async function withCheckedBotChat(
@@ -277,8 +287,7 @@ export async function withCheckedBotChat(
   ) {
     // Clients can't send homeIfGone or toConversation, so the saved chat keeps the host's choice.
     const { toConversation, ...chat } = saved.chat
-    // Another place for the results ends the answers in the thread.
-    const answersThere = toConversation && (toThread || target.resultsTo === saved.resultsTo)
+    const answersThere = toThread || keepsThread(saved, target)
     return {
       ...target,
       ...(toThread ? { resultsTo: 'chat' as const } : {}),
