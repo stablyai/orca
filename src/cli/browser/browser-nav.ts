@@ -81,7 +81,11 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   back: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.back', target)
-    printBrowserResult(result, json, (v) => `Back to ${v.url} — ${v.title}`)
+    printBrowserResult(result, json, (v) =>
+      v.moved === false
+        ? `No earlier page; still on ${v.url} — ${v.title}`
+        : `Back to ${v.url} — ${v.title}`
+    )
   },
   reload: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
@@ -96,6 +100,9 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     printBrowserResult(result, json, (v) => {
       // Older hosts pass on their browser helper's answer unchecked, so it may have no url.
       const url = v?.url
+      if (v?.moved === false) {
+        return `No later page; still on ${url} — ${v.title}`
+      }
       return url ? `Navigated forward to ${url}` : 'Navigated forward'
     })
   },
