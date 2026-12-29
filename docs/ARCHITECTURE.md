@@ -106,7 +106,6 @@ About one component file in eight is in kebab-case today. Do not rename a file o
 - Each part is two files: `<name>-contract.ts` says what it offers and which parts it needs, and `<name>-part.ts` is the class that owns the state.
 - A contract's type is what other parts may call. Code outside the runtime uses the part itself, `runtime.parts.<part>`.
 - [`runtime-parts.ts`](../src/main/runtime/parts/runtime-parts.ts) builds them in order. A part may use any part built before it. One built after it arrives through `later`, limited to the members it calls.
-- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers the `_API` lists: part members the service still repeats under its own name. They are being removed, and CI fails when their total grows.
 - The file, git, review, skill, repository, browser and automation commands reach the service another way: [`install-command-surfaces.ts`](../src/main/runtime/construction/install-command-surfaces.ts) installs them from their controllers. Linear's come from [`runtime-linear-command-surface.ts`](../src/main/runtime/integrations/linear/runtime-linear-command-surface.ts), which loads them on first use.
 - [`runtime-subscriptions.ts`](../src/main/runtime/parts/runtime-subscriptions.ts) starts what listens for changes, once every part exists.
 
@@ -160,6 +159,15 @@ Some features exist twice: as an RPC method for phones, the CLI and paired clien
 2. Call the method with `callRuntimeRpc` for every target, and give the caller the failure answer the old copy gave.
 3. Time the first call in a built app. A method the window never called before can pull in every lazily loaded feature; if so, add its file to [`main-chunk-classification-rules.ts`](../config/build-plugins/main-chunk-classification-rules.ts).
 4. Delete the handler and its entry in any channel list, the bridge and its type, and the web copy. The type checker then finds the callers left.
+
+### Code for older versions
+
+Hosts, desktops and phones update separately, so each accepts older ones: down to the minimums in [`protocol-version.ts`](../src/shared/remote-runtime/protocol/protocol-version.ts), which also says which release brought each protocol. New features do not raise the protocol. A host lists them as **capabilities**, and a client falls back on a host that lacks one.
+
+- For the fallback of a capability there is nothing to record: `pnpm compat:removable` works out from the release tags which ones every accepted host already has.
+- For a host that may lack an RPC method, check the failed call with `isMethodMissing(error, HOSTS_BEFORE.v1_4_61)` from [`hosts-before.ts`](../src/shared/older-versions/hosts-before.ts). Name the first stable tag that has the method (the next release, if none has it yet), and the newest one when a check serves several methods. If our own server can also refuse the call (a teammate's, or one it relays), it isn't about age: use `isRefusedByHost(error)`. `pnpm compat:removable` says which releases are due: delete one from the file, and the type checker lists every branch that can go. The [`method-missing`](../config/scripts/static-analysis/process-boundaries/check-method-missing-ratchet.mjs) check stops new hand-written checks.
+- Everything else kept for older versions or older saved data gets a comment that says when it may go, such as `// COMPAT(<name>): older hosts do not send this; remove once hosts before v1.4.206 are refused.` or `revisit 2027-06-30`. The command can judge those two forms; it prints any other condition for you to judge. The [`compat-tag`](../config/scripts/static-analysis/process-boundaries/check-compat-tag-ratchet.mjs) check asks for it in a new file with `legacy` in its name.
+- `pnpm compat:removable v1.4.200` answers what could go if no older host than that were accepted. `pnpm compat:list <name>` finds every place with that tag.
 
 ### Adding an IPC channel
 

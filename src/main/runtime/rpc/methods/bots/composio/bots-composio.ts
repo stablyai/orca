@@ -30,8 +30,9 @@ import { ComposioSetup } from '../../../../../composio/composio-setup'
 import { ComposioEvents } from '../../../../../composio/composio-events'
 import { createComposioIngress, webhookAgentOf, webhooksOf } from './composio-ingress'
 import {
+  callerSetupHome,
+  composioPresserHome,
   composioSetupChatDeps,
-  requireSetupCaller,
   startComposioSetupHome
 } from '../chats/setup-home'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -44,6 +45,8 @@ import {
 } from '../../../core'
 import { ownerOnly } from '../access/caller-gates'
 import { botToolsHome } from '../tools/bots-tools'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
+import { endSignInWithAccess } from '../../../../../bots/team-share/bot-share-chats'
 
 const instances = new WeakMap<
   OrcaRuntimeService,
@@ -57,14 +60,16 @@ export function instanceOf(runtime: OrcaRuntimeService) {
     const bots: ComposioBots = new ComposioBots({
       keys: { read: readComposioKey, save: saveComposioKey, clear: clearComposioKey },
       cliOf: async (botId) => botToolsHome(runtime, botOf(runtime, botId)),
-      botIds: () => runtime.bots.list().map((bot) => bot.id),
-      botExists: (botId) => runtime.bots.list().some((bot) => bot.id === botId),
-      nameOf: (botId) => runtime.bots.list().find((bot) => bot.id === botId)?.name ?? botId,
-      onChange: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+      botIds: () => runtime.parts.bots.records.list().map((bot) => bot.id),
+      botExists: (botId) => runtime.parts.bots.records.list().some((bot) => bot.id === botId),
+      nameOf: (botId) =>
+        runtime.parts.bots.records.list().find((bot) => bot.id === botId)?.name ?? botId,
+      onChange: () => runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] }),
       onProjectRekeyed: (from, to) => events.rekeyed(from, to),
-      onConnectEnded: (botId, app, connection, card) => {
+      onConnectEnded: (botId, app, connection, card, by) => {
         if (card) {
           void setup
+            .in(by)
             .connectEnded(botId, { slug: app, name: card.name }, connection, card.reason)
             .catch((error: unknown) => console.warn('[composio] setup card update failed', error))
         }
@@ -94,7 +99,7 @@ export function instanceOf(runtime: OrcaRuntimeService) {
       createIngress: (botId) => createComposioIngress(runtime, botOf(runtime, botId)),
       automations: () => webhooksOf(runtime).automations(),
       deleteAutomation: async (id) => {
-        await runtime.deleteAutomation(id)
+        await runtime.parts.commands.automations.delete(id)
       }
     })
     instance = { bots, setup, events }
@@ -111,7 +116,7 @@ export function composioBotsOf(runtime: OrcaRuntimeService): ComposioBots {
 }
 
 function botOf(runtime: OrcaRuntimeService, botId: string) {
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     throw new InvalidArgumentError('bot_not_found')
   }
@@ -119,7 +124,7 @@ function botOf(runtime: OrcaRuntimeService, botId: string) {
 }
 
 export function composio(context: RpcContext, botId?: string): ComposioBots {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   if (botId) {
     botOf(context.runtime, botId)
   }
@@ -132,10 +137,10 @@ export function setupBot(
   context: RpcContext
 ) {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   const bot = botOfCaller(runtime, params.callerSessionId, context.pairedDeviceId)
   if (bot) {
-    if (params.callerSessionId && runtime.lookAround.botOfLook(params.callerSessionId)) {
+    if (params.callerSessionId && runtime.parts.bots.lookAround.botOfLook(params.callerSessionId)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
     return bot
@@ -150,7 +155,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.status',
     ...sharedByBot('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       const status = await composio(context, botId).status(botId)
@@ -166,11 +171,11 @@ export const BOT_COMPOSIO_METHODS = [
       // The key goes from the owner's dialog to this host; a bot never handles it.
       ownerOnly(context, 'Your owner adds the Composio key in Orca.')
       const bots = composio(context, botId)
-      await requireSetupCaller(context, 'composio', botId)
+      const home = botId ? await composioPresserHome(context, botId) : null
       // In the events lane, so no events setup or upkeep is part way through on the old key.
       await instanceOf(context.runtime).events.exclusive(() => bots.setKey(key))
       if (botId) {
-        await instanceOf(context.runtime).setup.keyAdded(botId, app)
+        await instanceOf(context.runtime).setup.in(home).keyAdded(botId, app)
       }
       return { key: await composioBotsOf(context.runtime).keyState() }
     }
@@ -197,7 +202,7 @@ export const BOT_COMPOSIO_METHODS = [
       await events.exclusive(async () => {
         if (params?.alsoEvents) {
           // While the key still works.
-          await events.turnOffNow(context.runtime.bots.list().map((bot) => bot.id))
+          await events.turnOffNow(context.runtime.parts.bots.records.list().map((bot) => bot.id))
         }
         await bots.removeKey()
       })
@@ -232,7 +237,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.connections',
     ...sharedByBot('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       const connections = await composio(context, botId).connections(botId)
@@ -245,9 +250,15 @@ export const BOT_COMPOSIO_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioConnect,
     handler: async ({ botId, app, card }, context) => {
-      // From a card, the setup's; from Connectors, none.
-      await requireSetupCaller(context, 'composio', card && botId)
-      return composio(context, botId).connect(botId, app, card ?? null)
+      const bots = composio(context, botId)
+      // From a card, its answer needs a Home; from Connectors, there is none.
+      const by = card ? await composioPresserHome(context, botId) : callerSetupHome(context, botId)
+      if (card) {
+        instanceOf(context.runtime).setup.in(by).forgetCard(botId, app)
+      }
+      const connect = await bots.connect(botId, app, by, card)
+      endSignInWithAccess(context, () => bots.cancelConnect(botId, app, by))
+      return connect
     }
   }),
   defineMethod({
@@ -256,7 +267,7 @@ export const BOT_COMPOSIO_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioApp,
     handler: ({ botId, app }, context) => {
-      composio(context, botId).cancelConnect(botId, app)
+      composio(context, botId).cancelConnect(botId, app, callerSetupHome(context, botId))
       return { cancelled: app }
     }
   }),
@@ -327,8 +338,8 @@ export const BOT_COMPOSIO_METHODS = [
     handler: async ({ botId }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
       composio(context, botId)
-      await requireSetupCaller(context, 'composio', botId)
-      await instanceOf(context.runtime).setup.keyDeclined(botId)
+      const home = await composioPresserHome(context, botId)
+      await instanceOf(context.runtime).setup.in(home).keyDeclined(botId)
       return { declined: true }
     }
   })

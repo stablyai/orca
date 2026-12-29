@@ -12,6 +12,7 @@ import type { ComposerHostedBase } from '../new-workspace/source-selection/compo
 import type { SparsePreset } from '../../../src/shared/worktree/create-types'
 import type { GitHubProjectRow } from './mobile-tasks-view-state-types'
 import type { JiraIssue } from '../../../src/shared/jira/jira-types'
+import type { MergeHead } from './hosted-review/merge-head'
 import type { TaskSection } from './task-list/task-streams'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 
@@ -70,13 +71,16 @@ export type HostedReviewItem =
   | Extract<TaskItem, { provider: 'github' }>
   | Extract<TaskItem, { provider: 'gitlab' }>
 
-export type PendingHostedMerge = {
-  item: HostedReviewItem
+/** A merge keeps the head it was started on, so a push read while its sheets are up is not merged unseen. */
+export type HostedMergeStart = MergeHead & { item: HostedReviewItem }
+
+export type PendingHostedMerge = HostedMergeStart & {
   method: HostedReviewMergeMethod
 }
 
-export type PendingProjectGitHubMerge = {
-  row: GitHubProjectRow
+export type ProjectMergeStart = MergeHead & { row: GitHubProjectRow }
+
+export type PendingProjectGitHubMerge = ProjectMergeStart & {
   method: HostedReviewMergeMethod
 }
 

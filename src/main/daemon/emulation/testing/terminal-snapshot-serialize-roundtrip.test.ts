@@ -62,6 +62,13 @@ async function roundTripStyles(source: string): Promise<Terminal> {
   return replay(addon.serialize())
 }
 
+it('keeps selective erase protection on printed cells without protecting new output', async () => {
+  const restored = await roundTripStyles('\x1b[36m\x1b[1"qA\x1b[0"qB\x1b[1"qC\x1b[0"q')
+  await write(restored, 'D\x1b[?2K')
+  expect(visibleText(restored)[0]).toBe('A C')
+  expect(cellAt(restored, 0, 2).getFgColor()).toBe(6)
+})
+
 describe('SGR intensity round-trip (addon patch)', () => {
   it('restores bold set immediately after dim is cleared (minimized repro)', async () => {
     const restored = await roundTripStyles('\x1b[2mA\x1b[22m\x1b[1mB')
@@ -70,6 +77,39 @@ describe('SGR intensity round-trip (addon patch)', () => {
     expect(!!b.isBold()).toBe(true)
     expect(!!b.isDim()).toBe(false)
   })
+})
+
+it('keeps the linked prompt when narrowing splits a line across the scrollback limit', async () => {
+  const emulator = new HeadlessEmulator({ cols: 8, rows: 2, scrollback: 1 })
+  const uri = 'https://example.org/open'
+  try {
+    emulator.writeSync(`AAAAAAAA\r\nBB\r\nCCCCCCCC\r\n\x1b]8;;${uri}\x07P>\x1b]8;;\x07`)
+    emulator.resize(2, 2)
+    const snapshot = emulator.getSnapshot()
+    const restored = await replay((snapshot.scrollbackAnsi ?? '') + snapshot.snapshotAnsi, 2, 2, 1)
+    expect(visibleText(restored)).toEqual(['CC', 'P>'])
+    expect(snapshot.oscLinks).toEqual([{ row: 2, startCol: 0, endCol: 2, uri }])
+    restored.dispose()
+  } finally {
+    emulator.dispose()
+  }
+})
+
+it('preserves overlapping OSC 8 fallback order without relinking a separate overwritten row', () => {
+  const emulator = new HeadlessEmulator({ cols: 10, rows: 5 })
+  const first = { row: 0, startCol: 0, endCol: 3, uri: 'mailto:a@example.org' }
+  const hidden = { ...first, uri: 'https://example.org/older' }
+  const separate = { row: 1, startCol: 0, endCol: 3, uri: 'https://example.org/other' }
+  try {
+    emulator.writeSync(
+      `\x1b]8;;${first.uri}\x07DOC\x1b]8;;\x07\r\n\x1b]8;;${separate.uri}\x07LOG\x1b]8;;\x07`
+    )
+    emulator.setRestoredOscLinks([first, separate, hidden])
+    emulator.writeSync('\x1b[Hnew\r\nnew')
+    expect(emulator.getSnapshot().oscLinks).toEqual([first, hidden])
+  } finally {
+    emulator.dispose()
+  }
 })
 
 describe('cursor restore after wrap-pending replay (absolute-cursor hardening)', () => {
@@ -186,6 +226,19 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     })
   }
 
+  it.each([
+    ['normal screen', '', '\x1b[0m'],
+    ['alternate screen', '\x1b[?1049h', '\x1b[0m'],
+    ['alternate screen with a colored pen', '\x1b[?1049h', '']
+  ])('keeps rows painted below a full last line on the %s', async (_name, enter, pen) => {
+    const { terminal, addon } = createTerminal(10, 5)
+    await write(terminal, `${enter}\x1b[44m\x1b[2J\x1b[H0123456789${pen}`)
+    const restored = await replay(addon.serialize())
+    expect([1, 2, 3, 4].map((row) => cellAt(restored, row, 9).getBgColor())).toEqual([4, 4, 4, 4])
+    await write(restored, 'X')
+    expect(visibleText(restored).slice(0, 2)).toEqual(['0123456789', 'X'])
+  })
+
   it('keeps a style saved at home separate from the live style', async () => {
     const restored = await replayWithSavedCursor('\x1b[1;32m\x1b7\x1b[0m\x1b[3;1H\x1b[31mLOG')
     await write(restored, '!\x1b8PASS')
@@ -212,6 +265,30 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     await write(restored, '\x1b[?1049l\x1b[4mX')
     expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(-1)
   })
+
+  it.each(['full', 'frame-only'])(
+    'keeps the shell and alternate screen pens separate across %s replay',
+    async (kind) => {
+      const emulator = new HeadlessEmulator({ cols: 10, rows: 5 })
+      try {
+        emulator.writeSync('\x1b[1;32;44m>\x1b[?1049h\x1b[0m\x1b[2J\x1b[Hlog\x1b[31m')
+        const { scrollbackAnsi, rehydrateSequences, snapshotAnsi, frameRestoreAnsi } =
+          emulator.getSnapshot()
+        const frame = kind === 'full' ? snapshotAnsi : frameRestoreAnsi
+        const restored = await replay(scrollbackAnsi + rehydrateSequences + (frame ?? ''))
+        await write(restored, '!')
+        expect(cellAt(restored, 0, 3).getFgColor()).toBe(1)
+        expect(cellAt(restored, 1, 0).isBgDefault()).toBe(true)
+        await write(restored, '\x1b[?1049lX')
+        const shell = cellAt(restored, 0, 1)
+        expect(shell.getFgColor()).toBe(2)
+        expect(shell.getBgColor()).toBe(4)
+        expect(shell.isBold()).toBeTruthy()
+      } finally {
+        emulator.dispose()
+      }
+    }
+  )
 
   it('keeps selective erase protection on the saved pen alone', async () => {
     const restored = await replayWithSavedCursor('\x1b[1"q\x1b7\x1b[0"q\x1b[3;1H')

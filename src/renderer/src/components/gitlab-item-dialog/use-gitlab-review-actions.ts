@@ -60,9 +60,7 @@ export function useGitLabReviewActions(
         setReviewerOptions(dedupeGitLabUsers(users))
       }
     } catch {
-      if (ownsResult()) {
-        setReviewerOptions([])
-      }
+      // Options stay unset so the next click asks again.
     } finally {
       if (mountedRef.current) {
         setReviewerOptionsLoading(false)
@@ -247,6 +245,7 @@ export function useGitLabReviewActions(
         return
       }
       setResolvingThreadId(threadId)
+      const ownsResult = claimDetailsOwner()
       try {
         const res = await gitLabApiFor(repoSelector).resolveMRDiscussion({
           ...repoSelector,
@@ -256,7 +255,7 @@ export function useGitLabReviewActions(
           projectRef: item.projectRef
         })
         if (res.ok) {
-          if (mountedRef.current) {
+          if (ownsResult()) {
             setDetails((current) =>
               current
                 ? {
@@ -277,12 +276,12 @@ export function useGitLabReviewActions(
           showGitLabMutationError(error)
         }
       } finally {
-        if (mountedRef.current) {
+        if (ownsResult()) {
           setResolvingThreadId(null)
         }
       }
     },
-    [item, repoSelector, mountedRef, setDetails, setResolvingThreadId]
+    [claimDetailsOwner, item, mountedRef, repoSelector, setDetails, setResolvingThreadId]
   )
 
   return {

@@ -24,8 +24,12 @@ export function isProjectSectionGroupKey(key: string): boolean {
   return /^(?:repo|project):/.test(key) || isProjectGroupHeaderKey(key)
 }
 
+export function isPinnedSectionGroupKey(key: string): boolean {
+  return /^pinned(?:$|:host:)/.test(key)
+}
+
 export function isProjectOrPinnedSectionGroupKey(key: string): boolean {
-  return /^pinned(?:$|:host:)/.test(key) || isProjectSectionGroupKey(key)
+  return isPinnedSectionGroupKey(key) || isProjectSectionGroupKey(key)
 }
 
 export const ALL_GROUP_KEY = 'all'

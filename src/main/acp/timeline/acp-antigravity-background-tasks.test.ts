@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import { isBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
@@ -145,6 +145,8 @@ describe('Antigravity in-turn background command handoff', () => {
     // Wire frames from the reporter's `agy acp` 1.6.0 capture (#72911).
     const TERMINATED = 'Command was terminated by signal or canceled.\n\nCommand output:\nready\r\n'
     const REPORT = 'Command was terminated by signal or canceled.\n\nCommand output:\nready'
+    const HOOKED =
+      'A pre-tool hook changed the arguments of this tool call before it ran. Changed: CommandLine.\n\n'
     const daemon = (toolCallId: string) => ({
       sessionUpdate: 'tool_call',
       toolCallId,
@@ -154,14 +156,14 @@ describe('Antigravity in-turn background command handoff', () => {
       title: 'echo ready && sleep 30',
       rawInput: { CommandLine: 'echo ready && sleep 30', IsDaemon: true, WaitMsBeforeAsync: 1500 }
     })
-    const terminated = (toolCallId: string) => ({
+    const terminated = (toolCallId: string, text = TERMINATED) => ({
       sessionUpdate: 'tool_call_update',
       toolCallId,
       name: 'run_command',
       kind: 'execute',
       status: 'failed',
-      rawOutput: { output: TERMINATED, exit_code: -1 },
-      content: [{ type: 'content', content: { type: 'text', text: TERMINATED } }]
+      rawOutput: { output: text, exit_code: -1 },
+      content: [{ type: 'content', content: { type: 'text', text } }]
     })
     const started = { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Up.' } }
 
@@ -202,11 +204,11 @@ describe('Antigravity in-turn background command handoff', () => {
       },
       61_150
     )
-    const stopped = h.update(terminated('call_a'), 61_200)
+    const stopped = h.update(terminated('call_a', HOOKED + TERMINATED), 61_200)
     const crashed = h.update(terminated('call_b'), 61_300)
     expect([...h.blocks(failed), ...h.blocks(stopped), ...h.blocks(crashed)]).toEqual([
       expect.objectContaining({ taskId: 'call_fail', state: 'blocked', error: 'FAIL_MARKER' }),
-      expect.objectContaining({ taskId: 'call_a', state: 'idle', summary: REPORT }),
+      expect.objectContaining({ taskId: 'call_a', state: 'idle', summary: HOOKED + REPORT }),
       expect.objectContaining({ taskId: 'call_b', state: 'blocked', error: REPORT })
     ])
     expect(h.blocks(stopped)[0].error).toBeUndefined()

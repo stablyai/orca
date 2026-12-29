@@ -6,10 +6,9 @@ export async function readOmittedRuleIds(
   owner: AutomationOwnerRef,
   automationId: string
 ): Promise<readonly string[]> {
-  const result = await callAuthority<{ omittedTriggerIds?: Record<string, string[]> }>(
-    owner.authority,
-    'automation.show',
-    { id: automationId, expectedOwner: ownerPrecondition(owner) }
-  )
+  const result = await callAuthority(owner.authority, 'automation.show', {
+    id: automationId,
+    expectedOwner: ownerPrecondition(owner)
+  })
   return result.omittedTriggerIds?.[automationId] ?? []
 }

@@ -31,3 +31,12 @@ it('accounts for list markers and hidden text when locating repeated labels', ()
     )
   ).toBe('Read docs then [docs](https://example.org/new)')
 })
+
+it('keeps code copied from a linked code block as written', () => {
+  expect(
+    withPastedLinks(
+      'Call Copy:\nfunc Copy(dst Writer, src Reader) error',
+      '<p>Call <a href="https://example.org/copy">Copy</a>:</p><pre>func Copy(dst <a href="https://example.org/writer">Writer</a>, src <a href="https://example.org/reader">Reader</a>) error</pre>'
+    )
+  ).toBe('Call [Copy](https://example.org/copy):\nfunc Copy(dst Writer, src Reader) error')
+})

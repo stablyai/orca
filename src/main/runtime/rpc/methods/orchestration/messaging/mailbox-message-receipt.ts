@@ -114,7 +114,7 @@ export function finishedDispatchReceipt(
 }
 
 // A check ends the moment it hands over a batch: that batch's receipt is already final.
-export function handsOverBatch(result: unknown): boolean {
+export function handsOverBatch<T>(result: T): result is T & { deliveryAcknowledged: true } {
   return (
     typeof result === 'object' &&
     result !== null &&
@@ -196,7 +196,7 @@ export async function withReportItems<T>(
     messages.map((message: ReportReceipt) => message.id)
   )
   const items = new Map<string, BotItemReportFact>()
-  const readItem = botItemOfReport(runtime.botItems)
+  const readItem = botItemOfReport(runtime.parts.bots.botItems)
   await Promise.all(
     reports.map(async (message: ReportReceipt) => {
       const row = rows.get(message.id)

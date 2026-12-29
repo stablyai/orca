@@ -1,3 +1,4 @@
+import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { prepareEphemeralVmWorkspaceTarget } from '@/runtime/ephemeral-vm/ephemeral-vm-workspace-target'
@@ -114,17 +115,22 @@ async function prepareEphemeralVmRecipeRequest(
         undefined,
         'vm'
       )
-      if (!isCancelled() && approval.decision === 'run') {
-        activeRecipe = {
-          ...activeRecipe,
-          ...(approval.approvedContentHash
-            ? { approvedRecipeHash: approval.approvedContentHash }
-            : {})
+      if (!isCancelled()) {
+        if (approval.decision === 'run') {
+          activeRecipe = {
+            ...activeRecipe,
+            ...(approval.approvedContentHash
+              ? { approvedRecipeHash: approval.approvedContentHash }
+              : {})
+          }
+          useAppStore.getState().updatePendingWorktreeCreation(creationId, {
+            request: { ...request, ephemeralVmRecipe: activeRecipe }
+          })
+          preparedTarget = await runProvision(activeRecipe.approvedRecipeHash)
+        } else {
+          useAppStore.getState().removePendingWorktreeCreation(creationId)
+          return null
         }
-        useAppStore.getState().updatePendingWorktreeCreation(creationId, {
-          request: { ...request, ephemeralVmRecipe: activeRecipe }
-        })
-        preparedTarget = await runProvision(activeRecipe.approvedRecipeHash)
       }
     }
   } finally {
@@ -138,7 +144,7 @@ async function prepareEphemeralVmRecipeRequest(
       status: 'error',
       error: preparedTarget.error
     })
-    if (useAppStore.getState().activePendingCreationId !== creationId) {
+    if (!isPendingCreationInFront(useAppStore.getState(), creationId)) {
       toast.error(preparedTarget.error)
     }
     return null
@@ -154,6 +160,7 @@ async function prepareEphemeralVmRecipeRequest(
   }
   const preparedRequest: WorktreeCreationRequest = {
     ...request,
+    ephemeralVmRecipe: activeRecipe,
     repoId: preparedTarget.setup.repo.id,
     ...(preparedTarget.checkoutMode === 'provisioned-root'
       ? { baseBranch: request.baseBranch, compareBaseRef: request.compareBaseRef }

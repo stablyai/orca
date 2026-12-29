@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { getOptionalStringFlag, getPresentNonBlankStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -56,10 +57,7 @@ export async function resolveOrchestrationTerminalHandle(
 // terminal.show requires a PTY; resolveIdentity also recognizes structured workers without panes.
 async function isLiveTerminalHandle(handle: string, client: RuntimeClient): Promise<boolean> {
   try {
-    const response = await client.call<{ identity?: { live?: boolean } }>(
-      'terminal.resolveIdentity',
-      { terminal: handle }
-    )
+    const response = await client.call('terminal.resolveIdentity', { terminal: handle })
     const live = response.result?.identity?.live
     // An unrecognised shape is an older host answering something else, not a dead handle.
     return typeof live === 'boolean' ? live : await showResolvesTerminalHandle(handle, client)
@@ -67,7 +65,7 @@ async function isLiveTerminalHandle(handle: string, client: RuntimeClient): Prom
     if (isStaleTerminalIdentityError(err)) {
       return false
     }
-    if (getClientErrorCode(err) === 'method_not_found') {
+    if (isMethodMissing(err, HOSTS_BEFORE.v1_4_199)) {
       // Hosts without the identity probe also predate structured workers, so terminal.show is sufficient.
       return await showResolvesTerminalHandle(handle, client)
     }
@@ -102,7 +100,7 @@ async function resolveOrchestrationPaneTerminalHandle(
   }
   try {
     // Remint by pane key; focus-based fallback can select another caller.
-    const response = await client.call<{ terminal: { handle: string } }>('terminal.resolvePane', {
+    const response = await client.call('terminal.resolvePane', {
       paneKey
     })
     return response.result.terminal.handle

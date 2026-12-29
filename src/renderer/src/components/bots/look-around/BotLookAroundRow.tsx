@@ -27,7 +27,7 @@ import { usageLimitStopTip } from '../core/BotUsageLimitMark'
 import { useBotUsageLimitStops, type BotUsageLimitStop } from '../core/use-bot-usage-limit-stops'
 import {
   ICON,
-  paused,
+  pausedState,
   pauseResume,
   PauseResumeButton,
   updateBotReporting
@@ -60,8 +60,10 @@ export function LookAroundRow({
   const { looking, lookNowClicked } = useLooking(bot, state ?? NOT_LOOKED)
   // Its last look stopped on the usage limit: the stop says so in place of Failed.
   const stop = useLastLookStop(bot, looking ? undefined : state?.lastSessionId)
-  const rowState: BotRowState | null = !setting.on
-    ? paused(t)
+  // A look already running outlasts its bot's pause.
+  const stopped = pausedState(t, setting.on, bot.paused && !looking ? bot : null)
+  const rowState: BotRowState | null = stopped
+    ? stopped
     : looking
       ? { kind: 'running', label: t('bots.upNext.lookingShort', 'Looking around') }
       : stop
@@ -81,9 +83,9 @@ export function LookAroundRow({
     return null
   }
   const every = everyText(setting)
-  const dueNow = setting.on && !looking && state?.dueNow === true
+  const dueNow = !stopped && !looking && state?.dueNow === true
   // Due or looking, its next is the panel's clock standing in until the host says: no time to say.
-  const nextAt = setting.on && !looking && state?.dueNow !== true ? row.nextAt : null
+  const nextAt = !stopped && !looking && state?.dueNow !== true ? row.nextAt : null
   const name = t('settings.bots.lookAround.title', 'Look around')
   const setOn = (on: boolean): void => updateBotReporting(bot, { lookAround: { on } })
   const toggle = pauseResume(t, setting.on, setOn)
@@ -96,7 +98,7 @@ export function LookAroundRow({
   const settings: BotRowMenuItem = {
     icon: <Settings />,
     label: t('bots.upcoming.lookAroundSettings', 'Look around settings'),
-    onSelect: () => openBotSettings(bot.id, 'look-around')
+    onSelect: () => openBotSettings(bot, 'look-around')
   }
   return (
     <BotPanelRow
@@ -104,7 +106,7 @@ export function LookAroundRow({
       icon={<BotRowStateIcon state={rowState} kind={<Eye className={ICON} />} />}
       title={name}
       state={rowState?.label}
-      dimmed={!setting.on}
+      dimmed={stopped !== null}
       next={nextAt === null ? null : { at: nextAt, now }}
       card={{
         state: dueNow ? { kind: 'note', label: t('bots.upcoming.dueNow', 'Due now') } : rowState,
@@ -125,7 +127,7 @@ export function LookAroundRow({
           ...(state?.lastLookedAt ? [{ text: ranText(state.lastLookedAt, now) }] : [])
         ]
       }}
-      onOpen={() => openBotSettings(bot.id, 'look-around')}
+      onOpen={() => openBotSettings(bot, 'look-around')}
       actionsShown={looking}
       actions={
         <>
