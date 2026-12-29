@@ -142,10 +142,14 @@ function adjustOperatorRange(
   operator: string
 ): ReturnType<Motion> {
   const [start, end] = args.down ? [head, to] : [to, head]
+  // monaco-vim's linewise change breaks the file's first line.
+  if (operator === 'change' && start.line === 0) {
+    args.linewise = false
+  }
   if (args.linewise || end.ch > 0 || end.line === start.line) {
     return to
   }
-  // monaco-vim's linewise change breaks the file's first line; changing up to the line end is equivalent.
+  // Changing up to the line end equals a linewise change here.
   args.linewise = operator !== 'change' && !cm.getLine(start.line).slice(0, start.ch).trim()
   const newEnd = VimMode.Pos(end.line - 1, cm.getLine(end.line - 1).length)
   return args.down ? newEnd : [newEnd, to]
