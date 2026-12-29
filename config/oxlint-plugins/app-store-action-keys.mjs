@@ -222,7 +222,7 @@ const ACTION_KEY_LIST = [
   'setRightSidebarOpen setRightSidebarTab setRightSidebarWidth',
   'setRuntimeAgentOrchestrationByPaneKey setRuntimeEnvironmentStatus setRuntimeEnvironments',
   'setRuntimePaneTitle setScrollToDiffCommentId setSelectedAutomationId',
-  'setSettingsProjectHostSelection setSettingsSearchQuery setSetupGuideSidebarDismissed',
+  'setSettingsProjectHostSelection setSettingsSearchQuery',
   'setShowActiveOnly setShowAgentModels setShowDotfilesForWorktree setShowSleepingWorkspaces',
   'setSidebarBody setSidebarOpen setSidebarSectionHeights setSidebarWidth',
   'setSortBy setSshConnectionState setSshTargetLabels setSshTargetsMetadata setStatsHost',

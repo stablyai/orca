@@ -295,8 +295,9 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       const dueNow = !bot.paused && lookAroundDueAt(bot, state, now, false, selected) !== null
       return lookAroundUpNext(runtime.parts.bots.lookAround, bot, now, nextAt, dueNow)
     },
-    automations: () => runtime.listAutomationsForScope().automations,
-    automationRuns: (automationIds) => runtime.listAutomationRunsByAutomation(automationIds),
+    automations: () => runtime.parts.commands.automations.listForScope().automations,
+    automationRuns: (automationIds) =>
+      runtime.parts.commands.automations.listRunsByAutomation(automationIds),
     recordedWorkers: async (creators) => {
       const created = await orchestrationReader().read(
         runtime.parts.orchestration.getOrchestrationDb(),

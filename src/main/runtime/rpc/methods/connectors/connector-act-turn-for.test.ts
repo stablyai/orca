@@ -123,9 +123,9 @@ function context(callerSessionId?: string) {
         orchestration: {
           getOrchestrationDb: () => actsForDb,
           getExistingOrchestrationDb: () => actsForDb
-        }
-      },
-      listAutomationRuns: () => []
+        },
+        commands: { automations: { listRuns: () => [] } }
+      }
     },
     ...(callerSessionId
       ? {

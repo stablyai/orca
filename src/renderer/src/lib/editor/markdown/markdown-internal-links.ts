@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/file-links/file-uri-path'
 import {
   encodeLocalPathHashes,
+  LINE_SUFFIX_SOURCE,
   parseLineColumn,
   parseLineHashFragment,
   toSameFolderFileLinkHref
@@ -14,6 +15,8 @@ import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
 } from '../../../../../shared/file-access/cross-platform-path'
+
+const LINE_SUFFIX_REGEX = new RegExp(`${LINE_SUFFIX_SOURCE}$`)
 
 // Share classification across preview, rich-editor and link-bubble activation.
 
@@ -149,7 +152,7 @@ export function resolveMarkdownLinkTarget(
 
   // Leave non-line fragments such as heading anchors available to normal link handling.
   const hashParsed = parseLineHashFragment(resolved.hash)
-  const suffix = /:(\d+)(?::(\d+))?$/.exec(rawAbsolutePath)
+  const suffix = LINE_SUFFIX_REGEX.exec(rawAbsolutePath)
   const pathForClassification = suffix ? rawAbsolutePath.slice(0, suffix.index) : rawAbsolutePath
   if (suffix && hasEmptyBasename(pathForClassification)) {
     return null
