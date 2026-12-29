@@ -312,7 +312,7 @@ export class GlyphRenderer extends Disposable {
   }
 
   // Orca: set the phrase's glyphs side by side. One that needs more than its cells is narrowed
-  // evenly, and one that needs less gets wider spaces, or room at its end if it has none.
+  // evenly, and one that needs less leaves the rest to its space, or empty at its end if it has none.
   public fitPhrase(): void {
     const phrase = this._phrase;
     const array = this._vertices.attributes;

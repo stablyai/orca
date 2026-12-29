@@ -32,7 +32,7 @@ const enum Constants {
   MERGE_RETRY_LIMIT = 32
 }
 
-// Orca: what an Indic phrase can hold besides Indic text. Symbols such as | keep their cells.
+// Orca: a phrase is one Indic word with its punctuation and the space after it. Symbols such as | keep their cells.
 const PHRASE_PUNCTUATION = /^[\p{P} ]/u;
 // Orca: blinking and concealed text get their own phrase, as a hidden glyph has no width to fit.
 const PHRASE_BLINK = 0x4000000;
@@ -614,9 +614,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
           lineLength = x + 1;
         }
 
-        // Orca: an Indic phrase is placed cell by cell and then fitted to its cells as a whole. Other
-        // text, two spaces, a new background (also from a selection or search match), blinking or
-        // concealed text and the cursor end it.
+        // Orca: an Indic phrase is placed cell by cell and then fitted to its cells as a whole. It ends
+        // after a space, so words stay on the cells that clicks and selections use. Other text, a new
+        // background (also from a selection or search match), blinking or concealed text and the cursor
+        // end it too.
         firstCharCode = chars.charCodeAt(0);
         isIndic = firstCharCode >= 0x0900 && firstCharCode < 0x0E00;
         if (isIndic || inPhrase && cell.getWidth() > 0) {
@@ -625,7 +626,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
           const color = paintedFg & FgFlags.INVERSE ? (paintedFg & PHRASE_COLOR_MASK) | PHRASE_INVERSE : paintedBg & PHRASE_COLOR_MASK;
           const bg = showCursor && isCursorRow && x === cursorX ? NaN :
             color | (cell.isBlink() ? PHRASE_BLINK : 0) | (cell.isInvisible() ? PHRASE_CONCEALED : 0);
-          if (inPhrase && (bg !== phraseBg || isPhraseSpace && chars === ' ' || !isIndic && !PHRASE_PUNCTUATION.test(chars))) {
+          if (inPhrase && (bg !== phraseBg || isPhraseSpace || !isIndic && !PHRASE_PUNCTUATION.test(chars))) {
             this._glyphRenderer.value!.fitPhrase();
             inPhrase = false;
           }
