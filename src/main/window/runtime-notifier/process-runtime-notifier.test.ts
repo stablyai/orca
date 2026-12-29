@@ -96,7 +96,7 @@ it("sends a move's sleep notices to the owner and to a window with only a pulled
     raiseWindow: () => {}
   })
 
-  setNotifier.mock.calls[0]?.[0]?.workspaceSleepChanged?.({
+  setNotifier.mock.calls[0]?.[0]?.workspaceSleepChanged({
     worktreeId: WORKSPACE,
     phase: 'started',
     projectMovePauseId: 'move-1'
@@ -171,12 +171,12 @@ it('still answers a reveal in a live window after another window closes with a r
   })
   const notifier = setNotifier.mock.calls[0]?.[0]
   const stale = Promise.resolve(
-    notifier!.revealTerminalSession!('ws-closing', { ptyId: 'pty-closing' })
+    notifier!.revealTerminalSession('ws-closing', { ptyId: 'pty-closing' })
   ).then(
     (value) => ({ ok: value }),
     (error: Error) => ({ error: error.message })
   )
-  const live = Promise.resolve(notifier!.revealTerminalSession!('ws-live', { ptyId: 'pty-live' }))
+  const live = Promise.resolve(notifier!.revealTerminalSession('ws-live', { ptyId: 'pty-live' }))
   const livePayload = liveWin.sent[0]?.payload
   const liveRequestId =
     livePayload &&

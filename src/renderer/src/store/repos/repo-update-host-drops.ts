@@ -1,6 +1,6 @@
 import type { Repo } from '#shared/repository/repo-types'
 import { agentAccountPinsDropped } from '#shared/agent-accounts/agent-account-pin'
-import type { RepoUpdate } from './repo-state'
+import type { RepoUpdate } from '#shared/rpc-contract/projects/repo-update'
 
 /** True when a host from before one of these fields drops it and still answers with its row. */
 export function repoUpdateDroppedByOlderHost(

@@ -69,6 +69,9 @@ export const gitlabWorkItemDetailSchema = z
     item: salvagedOptional(
       'item',
       z.looseObject({
+        number: prCount('number'),
+        type: salvagedOptional('type', z.enum(['issue', 'mr'])),
+        url: prText('url'),
         title: prText('title'),
         state: salvagedOptional('state', z.enum(MR_STATES)),
         updatedAt: prText('updatedAt'),
@@ -123,7 +126,12 @@ export const linearIssueRowSchema = z.looseObject({
   updatedAt: z.string(),
   priority: z.number().finite(),
   labels: salvagingArray(z.string()),
-  state: z.looseObject({ name: z.string(), type: z.string(), color: z.string() }),
+  state: z.looseObject({
+    name: z.string(),
+    type: z.string(),
+    color: z.string(),
+    position: salvagedOptional('position', z.number().finite())
+  }),
   team: z.looseObject({ id: z.string(), name: z.string(), key: z.string() }),
   workspaceId: prText('workspaceId'),
   workspaceName: prText('workspaceName'),
@@ -173,7 +181,8 @@ export const linearTeamStatesSchema = salvagingArray(
     id: z.string(),
     name: z.string(),
     type: z.string(),
-    color: prText('color')
+    color: prText('color'),
+    position: salvagedOptional('position', z.number().finite())
   })
 )
 

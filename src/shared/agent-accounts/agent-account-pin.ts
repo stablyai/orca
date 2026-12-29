@@ -112,20 +112,6 @@ export function hasAgentAccountPinUpdate(updates: object): boolean {
   return REPO_AGENT_ACCOUNT_FIELDS.some((field) => Object.hasOwn(updates, field))
 }
 
-/** Normalizes the pin keys a write carries in place: a malformed id is dropped, null still clears. */
-export function normalizeAgentAccountPinUpdates(updates: AgentAccountPinUpdates): void {
-  for (const field of REPO_AGENT_ACCOUNT_FIELDS) {
-    if (field in updates) {
-      const id = normalizeRepoAgentAccountId(updates[field])
-      if (id === undefined) {
-        delete updates[field]
-      } else {
-        updates[field] = id
-      }
-    }
-  }
-}
-
 /** Saves a write's pins on a record in place: a present null or undefined clears, a valid id
  *  sets, and a malformed one leaves the saved pin. */
 export function assignAgentAccountPins(record: AgentAccountPins, updates: object): void {
