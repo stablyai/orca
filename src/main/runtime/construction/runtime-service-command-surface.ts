@@ -1,14 +1,12 @@
 import type { RuntimeAccountController } from '../agent-session/environment/runtime-account-controller'
 import type { RuntimeAiVaultCommands } from '../integrations/ai-vault/runtime-ai-vault-commands'
 import type { RuntimeBrowserDriverController } from '../browser/driver/runtime-browser-driver-controller'
-import type { RuntimeClientEventBus } from '../client/events/runtime-client-event-bus'
 import type { RuntimeMessageWaiters } from '../orchestration/mailbox/runtime-message-waiters'
 import type { RuntimeMobileDictationController } from '../speech/runtime-mobile-dictation-controller'
 import type { RuntimeMobileSpeechCatalog } from '../speech/runtime-mobile-speech-catalog'
 import type { LazyMobileSpeechOwners } from '../speech/lazy-mobile-speech-owners'
 import type { RuntimeNativeChatDraftResolutions } from '../agent-session/launch/runtime-native-chat-draft-resolutions'
 import type { RuntimeSessionSearchSettingsController } from '../integrations/ai-vault/runtime-session-search-settings'
-import type { RuntimeSubscriptionRegistry } from '../client/runtime-subscription-registry'
 
 export type RuntimeServiceCommandSurface = {
   listAiVaultSessions: RuntimeAiVaultCommands['list']
@@ -16,18 +14,7 @@ export type RuntimeServiceCommandSurface = {
   prepareAiVaultSessionResume: RuntimeAiVaultCommands['prepare']
   deleteAiVaultSession: RuntimeAiVaultCommands['delete']
   setSessionSearchEnabled: RuntimeSessionSearchSettingsController['setEnabled']
-  onClientEvent: RuntimeClientEventBus['on']
   notifyNativeChatLaunchDraftResolved: RuntimeNativeChatDraftResolutions['notify']
-  registerSubscriptionCleanup: RuntimeSubscriptionRegistry['register']
-  registerOwnedSubscriptionCleanup: RuntimeSubscriptionRegistry['registerOwned']
-  cleanupSubscription: RuntimeSubscriptionRegistry['cleanup']
-  retrySubscriptionCleanupAfter: RuntimeSubscriptionRegistry['retryAfter']
-  cleanupSubscriptionAndWait: RuntimeSubscriptionRegistry['cleanupAndWait']
-  cleanupSubscriptionsByPrefix: RuntimeSubscriptionRegistry['cleanupByPrefix']
-  cleanupSubscriptionsForConnection: RuntimeSubscriptionRegistry['cleanupForConnection']
-  cleanupSubscriptionIfOwnedByConnection: RuntimeSubscriptionRegistry['cleanupIfOwnedByConnection']
-  getSubscriptionRegistrationVersion: RuntimeSubscriptionRegistry['getRegistrationVersion']
-  releaseSubscriptionByRequest: RuntimeSubscriptionRegistry['releaseByRequest']
   setAccountServices: RuntimeAccountController['setServices']
   getDataAccountsSnapshot: RuntimeAccountController['dataAccountsSnapshot']
   setCommitMessageAgentEnvironmentResolvers: RuntimeAccountController['setCommitMessageAgentEnvironment']
@@ -77,9 +64,7 @@ export type RuntimeServiceCommandSurface = {
 type RuntimeServiceCommandOwners = {
   aiVault: Pick<RuntimeAiVaultCommands, keyof RuntimeAiVaultCommands>
   sessionSearchSettings: RuntimeSessionSearchSettingsController
-  clientEvents: RuntimeClientEventBus
   nativeChatDraftResolutions: RuntimeNativeChatDraftResolutions
-  subscriptions: RuntimeSubscriptionRegistry
   accounts: RuntimeAccountController
   mobileSpeechOwners: LazyMobileSpeechOwners
   browserDrivers: RuntimeBrowserDriverController
@@ -92,9 +77,7 @@ export function installRuntimeServiceCommandSurface(
 ): void {
   const vault = owners.aiVault
   const sessionSearchSettings = owners.sessionSearchSettings
-  const events = owners.clientEvents
   const drafts = owners.nativeChatDraftResolutions
-  const subscriptions = owners.subscriptions
   const accounts = owners.accounts
   const speechOwners = owners.mobileSpeechOwners
   const browsers = owners.browserDrivers
@@ -105,19 +88,7 @@ export function installRuntimeServiceCommandSurface(
     prepareAiVaultSessionResume: vault.prepare.bind(vault),
     deleteAiVaultSession: vault.delete.bind(vault),
     setSessionSearchEnabled: sessionSearchSettings.setEnabled.bind(sessionSearchSettings),
-    onClientEvent: events.on.bind(events),
     notifyNativeChatLaunchDraftResolved: drafts.notify.bind(drafts),
-    registerSubscriptionCleanup: subscriptions.register.bind(subscriptions),
-    registerOwnedSubscriptionCleanup: subscriptions.registerOwned.bind(subscriptions),
-    cleanupSubscription: subscriptions.cleanup.bind(subscriptions),
-    retrySubscriptionCleanupAfter: subscriptions.retryAfter.bind(subscriptions),
-    cleanupSubscriptionAndWait: subscriptions.cleanupAndWait.bind(subscriptions),
-    cleanupSubscriptionsByPrefix: subscriptions.cleanupByPrefix.bind(subscriptions),
-    cleanupSubscriptionsForConnection: subscriptions.cleanupForConnection.bind(subscriptions),
-    cleanupSubscriptionIfOwnedByConnection:
-      subscriptions.cleanupIfOwnedByConnection.bind(subscriptions),
-    getSubscriptionRegistrationVersion: subscriptions.getRegistrationVersion.bind(subscriptions),
-    releaseSubscriptionByRequest: subscriptions.releaseByRequest.bind(subscriptions),
     setAccountServices: accounts.setServices.bind(accounts),
     getDataAccountsSnapshot: accounts.dataAccountsSnapshot.bind(accounts),
     setCommitMessageAgentEnvironmentResolvers:

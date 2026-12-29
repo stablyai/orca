@@ -133,6 +133,7 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
   })
   const runtime = {
     parts: {
+      events: { subscriptions: { register: () => {} } },
       host: {
         getRuntimeId: () => 'runtime-fixture',
         getStartedAt: () => 1,
@@ -149,7 +150,6 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
         answerLayoutWrite: async (run: () => Promise<object>) => ({ ...(await run()), frameSeq: 0 })
       }
     },
-    registerSubscriptionCleanup: () => {},
     browserTabShow: async ({ page }: { page: string }) => {
       reached.tabShow += 1
       if (options.tabShowError) {

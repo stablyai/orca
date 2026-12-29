@@ -18,7 +18,7 @@ import {
   type TeammateViewCaller
 } from '../../../bots/team-share/teammate-view-caller'
 import { teammateViewWindowMode } from '../../../bots/team-share/teammate-rules'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { SessionTabListsPart } from '../../session-tabs/publication/session-tab-lists-part'
@@ -34,8 +34,9 @@ import { fingerprintAuthenticatedPairingCredential } from '../../rpc/server/pair
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 
 export type TeammateViewHost = {
-  runtime: Pick<OrcaRuntimeService, 'cleanupSubscriptionsForConnection'> & {
+  runtime: {
     parts: {
+      events: { subscriptions: Pick<RuntimeEvents['subscriptions'], 'cleanupForConnection'> }
       bots: Pick<RuntimeBotsPart, 'records' | 'onBotsWritten'>
       host: Pick<RuntimeHostPart, 'getRuntimeId'>
       tabs: Pick<SessionTabListsPart, 'forgetClientNavigationState'>
@@ -254,7 +255,7 @@ export function openTeammateViewStream(
     closed = true
     controller.abort()
     openStreams.delete(stream)
-    view.current.runtime.cleanupSubscriptionsForConnection(connectionId)
+    view.current.runtime.parts.events.subscriptions.cleanupForConnection(connectionId)
     router.deleteConnection(connectionId)
   }
   const end = (): void => {

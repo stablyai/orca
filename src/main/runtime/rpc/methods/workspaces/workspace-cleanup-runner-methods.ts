@@ -39,7 +39,7 @@ async function readCodexHistoryDiskUsage(
     }
   }
   const usage = getCodexHistoryDiskUsage(settings, consumer)
-  const registration = runtime.registerOwnedSubscriptionCleanup(
+  const registration = runtime.parts.events.subscriptions.registerOwned(
     `codex-history-disk-usage:${consumer}`,
     release,
     connectionId

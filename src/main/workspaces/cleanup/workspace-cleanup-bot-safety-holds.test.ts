@@ -194,6 +194,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
           bots: {},
           host: { readStoreInstallationId: async () => undefined },
           orchestration: {
@@ -394,6 +395,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
           bots: {},
           host: { readStoreInstallationId: async () => undefined },
           orchestration: { getExistingOrchestrationDb: () => null },
@@ -541,6 +543,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
           host: { getLocalProvider: () => ({ listProcesses: async () => [] }) },
           queries: { listTerminals: async () => ({ truncated: false, terminals: [] }) }
         }

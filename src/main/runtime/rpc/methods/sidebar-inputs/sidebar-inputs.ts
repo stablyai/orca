@@ -97,7 +97,7 @@ export const SIDEBAR_INPUT_METHODS = [
       }
       // Subscribed from a connection's first read until it closes.
       if (feed.acquire(connectionId)) {
-        context.runtime.registerSubscriptionCleanup(
+        context.runtime.parts.events.subscriptions.register(
           `sidebar-inputs-feed-${connectionId}`,
           () => feed.release(connectionId),
           connectionId
@@ -140,7 +140,7 @@ export const SIDEBAR_INPUT_METHODS = [
         throw new Error('client_disconnected')
       }
       if (viewers.reportClientView(connectionId, params, windowKey)) {
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           `sidebar-view-${connectionId}`,
           () => viewers.dropClient(connectionId),
           connectionId

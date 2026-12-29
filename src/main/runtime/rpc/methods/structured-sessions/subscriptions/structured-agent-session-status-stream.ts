@@ -29,17 +29,11 @@ export function bindStructuredAgentSessionStream(
     ctx.signal?.removeEventListener('abort', onTransportAbort)
     onClose()
   }
-  let registration: { releaseIfCurrent: () => void }
-  if (typeof ctx.runtime.registerOwnedSubscriptionCleanup === 'function') {
-    registration = ctx.runtime.registerOwnedSubscriptionCleanup(
-      subscriptionId,
-      cleanup,
-      ctx.connectionId
-    )
-  } else {
-    ctx.runtime.registerSubscriptionCleanup(subscriptionId, cleanup, ctx.connectionId)
-    registration = { releaseIfCurrent: () => ctx.runtime.cleanupSubscription(subscriptionId) }
-  }
+  const registration = ctx.runtime.parts.events.subscriptions.registerOwned(
+    subscriptionId,
+    cleanup,
+    ctx.connectionId
+  )
   releaseTransportSubscription = registration.releaseIfCurrent
   ctx.signal?.addEventListener('abort', onTransportAbort, { once: true })
   if (ctx.signal?.aborted) {

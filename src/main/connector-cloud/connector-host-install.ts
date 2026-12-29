@@ -160,7 +160,7 @@ export function installConnectorHost({
         runtime.parts.bots.notifyBotsChanged({ kinds: ['settings', 'bot'] })
       })
     )
-    runtime.onClientEvent(
+    runtime.parts.events.clientEvents.on(
       (event) => {
         if (event.type === 'automationsChanged' || event.type === 'reposChanged') {
           webhooks.changed()

@@ -76,8 +76,8 @@ it("sends a move's sleep notices to the owner and to a window with only a pulled
   const setNotifier = vi.fn<RuntimeWindowPart['setNotifier']>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this notice reads only these runtime members.
   const runtime = {
-    onClientEvent: () => () => {},
     parts: {
+      events: { clientEvents: { on: () => () => {} } },
       catalog: { resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf('local', key) },
       window: { windowOwnership, setNotifier }
     }
@@ -151,8 +151,8 @@ it('still answers a reveal in a live window after another window closes with a r
   const setNotifier = vi.fn<RuntimeWindowPart['setNotifier']>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: revealTerminalSession only reads graph.listPtyIdsForWorktree and windowIdReportingWorkspace.
   const runtime = {
-    onClientEvent: () => () => {},
     parts: {
+      events: { clientEvents: { on: () => () => {} } },
       graph: { listPtyIdsForWorktree: () => [] },
       window: { setNotifier, windowIdReportingWorkspace: () => null }
     }

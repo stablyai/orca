@@ -24,12 +24,15 @@ export const SESSION_TABS_UNSUBSCRIBE_METHOD = defineMethod({
     const connection = connectionId ?? 'local'
     const cleanupPrefix = `session.tabs:${connection}:${worktreeIdentityKey(worktreeId)}`
     if (params.subscriptionId) {
-      runtime.cleanupSubscription(`${cleanupPrefix}:${params.subscriptionId}`)
+      runtime.parts.events.subscriptions.cleanup(`${cleanupPrefix}:${params.subscriptionId}`)
       return { unsubscribed: true }
     }
-    runtime.cleanupSubscription(cleanupPrefix)
+    runtime.parts.events.subscriptions.cleanup(cleanupPrefix)
     // Spare subscribes registered after this unsubscribe arrived.
-    runtime.cleanupSubscriptionsByPrefix(`${cleanupPrefix}:`, subscriptionRegistrationVersion)
+    runtime.parts.events.subscriptions.cleanupByPrefix(
+      `${cleanupPrefix}:`,
+      subscriptionRegistrationVersion
+    )
     return { unsubscribed: true }
   }
 })
@@ -43,11 +46,11 @@ export const SESSION_TABS_UNSUBSCRIBE_ALL_METHOD = defineMethod({
   handler: async (params, { runtime, connectionId }) => {
     const cleanupPrefix = `session.tabs:${connectionId ?? 'local'}:*`
     if (params?.subscriptionId) {
-      runtime.cleanupSubscription(`${cleanupPrefix}:${params.subscriptionId}`)
+      runtime.parts.events.subscriptions.cleanup(`${cleanupPrefix}:${params.subscriptionId}`)
       return { unsubscribed: true }
     }
-    runtime.cleanupSubscription(cleanupPrefix)
-    runtime.cleanupSubscriptionsByPrefix(`${cleanupPrefix}:`)
+    runtime.parts.events.subscriptions.cleanup(cleanupPrefix)
+    runtime.parts.events.subscriptions.cleanupByPrefix(`${cleanupPrefix}:`)
     return { unsubscribed: true }
   }
 })

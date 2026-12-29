@@ -115,7 +115,7 @@ export function demandBotSubsystemsIfSignedIn(): void {
 function loadBotSubsystemsOnDemand(store: ProfileStore, runtime: OrcaRuntimeService): void {
   const stops = [
     runtime.parts.bots.onBotsWritten(demandBotSubsystems),
-    runtime.onClientEvent(
+    runtime.parts.events.clientEvents.on(
       (event) => {
         if (event.type === 'automationsChanged' && store.listAutomations().length > 0) {
           demandBotSubsystems()

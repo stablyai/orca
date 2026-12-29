@@ -86,7 +86,7 @@ export const TERMINAL_MULTIPLEX_METHODS = [
         }
       })
       signal?.addEventListener('abort', state.cancelAllPendingPtyWaits, { once: true })
-      runtime.registerSubscriptionCleanup(
+      runtime.parts.events.subscriptions.register(
         `terminal-multiplex:${connectionId}`,
         state.closeMultiplex,
         connectionId

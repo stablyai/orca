@@ -119,9 +119,9 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     // Key cleanup by socket plus sequence so sibling sockets and concurrent subscribes cannot evict each other.
     const seq = ++accountsSubscriptionSeq
     const subscriptionId = `accounts-${connectionId ?? 'inproc'}-${seq}`
-    const release = (): void => runtime.cleanupSubscription(subscriptionId)
+    const release = (): void => runtime.parts.events.subscriptions.cleanup(subscriptionId)
     let unsubscribeSwitching: (() => void) | undefined
-    runtime.registerSubscriptionCleanup(
+    runtime.parts.events.subscriptions.register(
       subscriptionId,
       () => {
         active = false

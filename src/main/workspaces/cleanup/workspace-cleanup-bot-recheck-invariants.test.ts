@@ -543,7 +543,6 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     const runner = new WorkspaceCleanupRunner({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
-        onClientEvent: () => () => {},
         parts: {
           orchestration: { getExistingOrchestrationDb: () => null },
           host: { readStoreInstallationId: async () => undefined },
@@ -551,7 +550,10 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
             hostPRCache: null,
             listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
           },
-          events: { notifyWorkspaceCleanupRunFinished: notifySpy },
+          events: {
+            clientEvents: { on: () => () => {} },
+            notifyWorkspaceCleanupRunFinished: notifySpy
+          },
           overview: {
             getWorktreePs: () => psGate.then(() => ({ truncated: false, worktrees: [] }))
           }

@@ -73,7 +73,7 @@ export function createBackendRuntimeForwarder(
     }
   }
   const senders = new DesktopRuntimeSenderLifecycle(
-    { cleanupSubscriptionsForConnection: () => {} },
+    { cleanupForConnection: () => {} },
     (connectionId, senderId) => {
       void backend
         .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, { connectionId, senderId })

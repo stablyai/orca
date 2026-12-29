@@ -347,7 +347,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: AccountsUnsubscribeParams,
     handler: async (params, { runtime }) => {
-      runtime.cleanupSubscription(params.subscriptionId)
+      runtime.parts.events.subscriptions.cleanup(params.subscriptionId)
       return { unsubscribed: true }
     }
   })

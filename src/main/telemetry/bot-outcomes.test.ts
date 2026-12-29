@@ -159,11 +159,16 @@ async function runCleanupFailPass(tmp: string, botRule: boolean, hasBot: boolean
     return rej('scan broke')()
   }
   const rt = O(
-    { onClientEvent: (fn: (e: unknown) => void) => (onEvs.add(fn), () => void onEvs.delete(fn)) },
+    {},
     {
       parts: {
         commands: { hostPRCache: null },
-        events: { notifyWorkspaceCleanupRunFinished: () => {} },
+        events: {
+          clientEvents: {
+            on: (fn: (e: unknown) => void) => (onEvs.add(fn), () => void onEvs.delete(fn))
+          },
+          notifyWorkspaceCleanupRunFinished: () => {}
+        },
         overview: { getWorktreePs: onScan }
       }
     }

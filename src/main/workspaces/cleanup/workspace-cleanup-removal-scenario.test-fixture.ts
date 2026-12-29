@@ -280,7 +280,11 @@ export async function runCleanupScenario(args: {
         hostPRCache: null,
         listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
       },
-      events: { notifyWorkspaceCleanupRunFinished: () => {} },
+      events: {
+        clientEvents: { on: () => () => {} },
+        subscriptions: { register: () => {} },
+        notifyWorkspaceCleanupRunFinished: () => {}
+      },
       overview: { getWorktreePs },
       workspaces: {
         workspaceLifecycle: new WorkspaceLifecycleQueue(),
@@ -303,9 +307,7 @@ export async function runCleanupScenario(args: {
         }
       }
     },
-    onClientEvent: () => () => {},
-    listConnectedClientSessions: () => [],
-    registerSubscriptionCleanup: () => {}
+    listConnectedClientSessions: () => []
   } as unknown as OrcaRuntimeService
 
   if (args.trigger) {

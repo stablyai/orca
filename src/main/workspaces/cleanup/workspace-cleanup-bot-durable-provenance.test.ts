@@ -213,6 +213,7 @@ async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassO
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies cleanup host methods.
   const runtime = {
     parts: {
+      events: { clientEvents: { on: () => () => {} } },
       bots: { botItems: a.botItems },
       host: {
         readStoreInstallationId: async () => a.instId ?? INST

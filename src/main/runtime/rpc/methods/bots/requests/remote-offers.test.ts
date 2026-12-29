@@ -280,7 +280,7 @@ describe('paired bot offer acceptance', () => {
   }) => {
     const { source, destination, reserve } = await pairedHosts()
     const markers: (string | undefined)[] = []
-    const stop = source.runtime.onClientEvent((event) => {
+    const stop = source.runtime.parts.events.clientEvents.on((event) => {
       if (event.type === 'botsChanged' && event.botIds?.includes(offer.botId)) {
         const saved = readPersistedState(join(dirname(source.home), 'orca-data.json'))
         const proposer = saved.bots?.find(({ id }) => id === offer.botId)
