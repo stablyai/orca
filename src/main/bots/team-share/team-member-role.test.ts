@@ -7,7 +7,12 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
-import type { BotTeam, TeamRole } from '#shared/bots/sharing/bot-share-role'
+import {
+  isBotTeamPausedRefusal,
+  readBotMemberRefusal,
+  type BotTeam,
+  type TeamRole
+} from '#shared/bots/sharing/bot-share-role'
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
@@ -177,6 +182,8 @@ describe('a team Member', () => {
       for (const method of unmarked) {
         expect(await mate.call(method), method).toMatchObject(refusedAsMember)
       }
+      const refusal = await mate.call('bots.update')
+      expect(readBotMemberRefusal(!refusal.ok && refusal.error.data)).not.toBeNull()
       for (const method of ['constructor', '__proto__', 'bots.notAMethod', 'bots.teamShares.add']) {
         expect(await mate.call(method), method).toMatchObject({
           ok: false,
@@ -318,7 +325,9 @@ describe('a team Member', () => {
     await saveTeam(r, team('admin', Date.now() - HOUR - 1))
     await vi.waitFor(() => expect(watch.closed).toBe(true))
     const paused = { ok: false, error: { code: 'forbidden', data: { reason: 'bot_team_paused' } } }
-    expect(await mate.call('bots.list')).toMatchObject(paused)
+    const refusal = await mate.call('bots.list')
+    expect(refusal).toMatchObject(paused)
+    expect(isBotTeamPausedRefusal(!refusal.ok && refusal.error.data)).toBe(true)
     await saveTeam(r, { ...team('admin'), notOnItSince: Date.now() })
     expect(await mate.call('bots.list')).toMatchObject(paused)
     await saveTeam(r, team('admin'))
