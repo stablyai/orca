@@ -23611,7 +23611,9 @@
         "toggleBaselineUnknown": "現在の値が不明です。代わりに「切り替える」操作を使用してください。",
         "afterStartOnly": "このオプションはセッション開始後にのみ使用できます。",
         "valueRequired": "このオプションには値が必要です。",
-        "toggleValueKnown": "このオプションの値は判明しています。代わりに「オン」か「オフ」を選択してください。"
+        "toggleValueKnown": "このオプションの値は判明しています。代わりに「オン」か「オフ」を選択してください。",
+        "unsentTerminalText": "ターミナルに未送信のテキストがあり、この操作で消去されます。送信または消去してから、推論レベルを変更してください。",
+        "unreadableTerminalInput": "ここで推論レベルを変更すると、ターミナルの未送信テキストが消える可能性があります。ターミナルで変更してください。"
       },
       "composerErrors": {
         "goalObjectiveMissing": "/goal の後に目標を記述してください。",
