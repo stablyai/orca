@@ -52,7 +52,16 @@ export function VoiceCleanupInstructionsSetting({
     setDraft(null)
   }
   return (
-    <div data-settings-row="" className="space-y-2 py-3">
+    <div
+      data-settings-row=""
+      className="space-y-2 py-3"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && draft !== saved) {
+          // Settings closes on an Escape nothing has handled.
+          event.preventDefault()
+        }
+      }}
+    >
       <div className="space-y-1">
         <Label htmlFor={fieldId}>{label}</Label>
         <p className="text-xs text-muted-foreground">
@@ -67,12 +76,6 @@ export function VoiceCleanupInstructionsSetting({
         value={draft}
         rows={4}
         onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && draft !== saved) {
-            // Settings closes on an Escape nothing has handled.
-            event.preventDefault()
-          }
-        }}
       />
       <div className="flex justify-end gap-2">
         <Button
