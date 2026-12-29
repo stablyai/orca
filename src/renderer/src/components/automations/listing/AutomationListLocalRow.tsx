@@ -132,6 +132,7 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
     isActionEnabled?.(row, action) ?? true
   const { automation } = row
   const bots = useBots()
+  const repos = useAppStoreKey('repos')
   const automationRepo = repoForRow
     ? repoForRow(row)
     : repoMap.get(getAutomationRunRepoId(automation))
@@ -156,7 +157,7 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
   )
   const projectLabel = automation.bot
     ? automationTargetLabel(automation, automationRepo, bots)
-    : (automationProjectName(automation, automationRepo, repoMap, !!needsMigration?.(row)) ??
+    : (automationProjectName(automation, automationRepo, repos, !!needsMigration?.(row)) ??
       t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
   const scheduleLabel = automationCadenceLabel(automation, t, intlLocale)
   const nextRun = automationNextRunDisplay(automation, relativeNow, t, intlLocale, row.pausedBot)

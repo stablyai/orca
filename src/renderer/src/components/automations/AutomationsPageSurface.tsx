@@ -59,7 +59,7 @@ export function AutomationsPageSurface({
     openRunWorkspace,
     navigation
   } = controller
-  const { repoMap, setPendingAutomationRunNavigation } = store
+  const { repos, setPendingAutomationRunNavigation } = store
   const {
     deleteTarget,
     dontAskDeleteAgain,
@@ -331,7 +331,7 @@ export function AutomationsPageSurface({
                   automationProjectName(
                     selected,
                     presentation.selectedRepo,
-                    repoMap,
+                    repos,
                     !!selectedRecoveryHost?.servedBy
                   )) ??
                 t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))

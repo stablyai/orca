@@ -75,11 +75,12 @@ export function unscopedAutomationListRows(
 export function automationProjectName(
   automation: Automation,
   repo: Repo | null | undefined,
-  repoMap: ReadonlyMap<string, Repo>,
+  repos: readonly Repo[],
   leftover: boolean
 ): string | undefined {
-  const project = repo ?? (leftover ? repoMap.get(getAutomationRunRepoId(automation)) : undefined)
-  return project && getRepoDisplayLabel(project, repoMap.values())
+  const id = getAutomationRunRepoId(automation)
+  const project = repo ?? (leftover ? repos.find((other) => other.id === id) : undefined)
+  return project && getRepoDisplayLabel(project, repos)
 }
 
 export function automationRepoForRow(
