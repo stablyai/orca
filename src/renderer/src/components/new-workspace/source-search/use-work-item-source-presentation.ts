@@ -76,19 +76,23 @@ export function useWorkItemSourcePresentation(
     settledLinearUrlQuery === linearQuery.trim() &&
     !linearLoading &&
     linearIssues.length === 0
-  const githubUrlIntent = useMemo(
-    () =>
-      isSmartWorkspaceSourceQueryWithinLimit(value) && (mode === 'smart' || mode === 'github')
-        ? findGitHubIssueOrPRLinkInText(value)
-        : null,
-    [mode, value]
-  )
   const gitlabUrlIntent = useMemo(
     () =>
       isSmartWorkspaceSourceQueryWithinLimit(value) && (mode === 'smart' || mode === 'gitlab')
         ? parseGitLabIssueOrMRLink(value)
         : null,
     [mode, value]
+  )
+  // A Linear or GitLab link that takes the whole input wins over a GitHub link after it.
+  const otherLinkOwnsInput = linearUrlIntentOwnsInput || gitlabUrlIntent !== null
+  const githubUrlIntent = useMemo(
+    () =>
+      isSmartWorkspaceSourceQueryWithinLimit(value) &&
+      !otherLinkOwnsInput &&
+      (mode === 'smart' || mode === 'github')
+        ? findGitHubIssueOrPRLinkInText(value)
+        : null,
+    [mode, otherLinkOwnsInput, value]
   )
   const rows = useMemo<RowEntry[]>(() => {
     if (jiraSource.intent && jiraSource.accountChoices.length > 0) {
