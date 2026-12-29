@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { cn } from '@/lib/class-names'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -120,11 +121,9 @@ export function MobileEmulatorSettingsPane({
   const refreshAvailability = useCallback(async (): Promise<void> => {
     setRefreshing(true)
     try {
-      const result = (await callRuntimeRpc(
-        { kind: 'local' },
-        'emulator.availability',
-        {}
-      )) as EmulatorAvailability
+      const result = await callRuntimeRpc<
+        Extract<RpcResultByMethod['emulator.availability'], { android: unknown }>
+      >({ kind: 'local' }, 'emulator.availability', {})
       setAvailability(result)
     } catch (error) {
       setAvailability({

@@ -25,7 +25,7 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
       ...(flags.get('now') === true ? { now: true } : {})
     }
     const response = await client
-      .call<AgentSendResult>(
+      .call(
         'agent.send',
         params,
         // An explicit retry may only replay its receipt; with none left on the host it sends nothing.
@@ -52,7 +52,7 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
     }
     const timeoutMs = seconds === undefined ? AGENT_WAIT_DEFAULT_MS : seconds * 1000
     const response = await client
-      .call<AgentWaitResult>(
+      .call(
         'agent.wait',
         { requestId: getRequiredStringFlag(flags, 'request-id'), timeoutMs },
         { timeoutMs: timeoutMs + AGENT_WAIT_CLIENT_GRACE_MS }
