@@ -10,6 +10,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { getRepositoryIconSectionId } from './repository-settings-targets'
+import { reportUnsavedProjectIdentity } from './identity/report-unsaved-project-identity'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
@@ -76,7 +77,12 @@ export function RepositoryIdentitySearchRows(
           id={`repo-display-name-${repo.id}`}
           repoId={repo.id}
           storeValue={repo.displayName}
-          onTextChange={(text) => updateSelectedRepo(repo.id, { displayName: text })}
+          onTextChange={(text) =>
+            void reportUnsavedProjectIdentity(
+              repo,
+              updateSelectedRepo(repo.id, { displayName: text })
+            )
+          }
           className="h-9 text-sm"
         />
       </SearchableSetting>

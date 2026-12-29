@@ -3516,6 +3516,9 @@
         "members": "members",
         "repositories": "repositories",
         "folders": "folders"
+      },
+      "identity": {
+        "saveFailed": "Couldn't save the change to {{name}} on {{host}}. Try again."
       }
     },
     "projectGroup": {

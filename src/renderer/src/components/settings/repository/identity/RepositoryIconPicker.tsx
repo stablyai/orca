@@ -5,6 +5,7 @@ import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { getRepoLucideIconOptions } from '../../../repo/repo-icon'
 import { RepoMarkTile, useRepoMarkAppearance } from '../../../repo/RepoMark'
+import { reportUnsavedProjectIdentity } from './report-unsaved-project-identity'
 import { RepositoryIconColorSection } from './RepositoryIconColorSection'
 import { RepositoryIconTabs } from './RepositoryIconTabs'
 import { LettersPanel } from '../../../repo/project-peek/ProjectIconStylePanels'
@@ -54,10 +55,12 @@ export function RepositoryIconPicker({
   updateRepo
 }: {
   repo: Repo
-  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void
+  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void | Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
-  const actions = useRepositoryIconActions(repo, updateRepo)
+  const saveAppearance = (repoId: string, updates: RepoAppearanceUpdate): void =>
+    void reportUnsavedProjectIdentity(repo, updateRepo(repoId, updates))
+  const actions = useRepositoryIconActions(repo, saveAppearance)
   const appearance = useRepoMarkAppearance(repo)
   const selectedLucideName = repo.repoIcon?.type === 'lucide' ? repo.repoIcon.name : null
   const selectedEmoji = repo.repoIcon?.type === 'emoji' ? repo.repoIcon.emoji : ''
@@ -71,8 +74,8 @@ export function RepositoryIconPicker({
           : 'avatar'
   const currentIconLabel = getRepositoryIconLabel(appearance.icon, t)
 
-  const setIcon = (repoIcon: RepoIcon | null) => updateRepo(repo.id, { repoIcon })
-  const setBadgeColor = (badgeColor: string) => updateRepo(repo.id, { badgeColor })
+  const setIcon = (repoIcon: RepoIcon | null) => saveAppearance(repo.id, { repoIcon })
+  const setBadgeColor = (badgeColor: string) => saveAppearance(repo.id, { badgeColor })
 
   return (
     <div className="space-y-3">

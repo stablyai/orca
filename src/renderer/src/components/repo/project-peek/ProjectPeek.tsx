@@ -17,6 +17,7 @@ import { buildGitHubRepoUrl } from '../../../../../shared/github/repositories/li
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../../shared/repository/appearance/repo-badge-color'
 import type { RepoAppearanceUpdate } from '../../settings/repository/identity/use-repository-icon-actions'
+import { reportUnsavedProjectIdentity } from '../../settings/repository/identity/report-unsaved-project-identity'
 import { RepoMarkTile, useRepoAutoMarkColor, useRepoMarkAppearance } from '../RepoMark'
 import { ProjectAppearanceEditor } from './ProjectAppearanceEditor'
 import { getProjectRemoteDisplay, type ProjectRemoteDisplay } from './project-remote-display'
@@ -205,7 +206,7 @@ export function ProjectPeek({
   const queuedIconRef = React.useRef<{ icon: RepoIcon | null } | null>(null)
   const updateRepo = React.useCallback(
     (repoId: string, updates: RepoAppearanceUpdate): Promise<boolean> => {
-      const sent = storeUpdateRepo(repoId, updates, { hostId })
+      const sent = reportUnsavedProjectIdentity(repo, storeUpdateRepo(repoId, updates, { hostId }))
       if (!('repoIcon' in updates)) {
         return sent
       }
@@ -217,7 +218,7 @@ export function ProjectPeek({
         }
       })
     },
-    [storeUpdateRepo, hostId]
+    [storeUpdateRepo, repo, hostId]
   )
   const intendedIcon = (): RepoIcon | null =>
     queuedIconRef.current ? queuedIconRef.current.icon : (repo.repoIcon ?? null)
@@ -228,17 +229,23 @@ export function ProjectPeek({
   }, [onRequestClose, openSettingsPage, openSettingsTarget, repo.id])
   // Reset and Undo bump this so in-flight picks and previews never land on top of them.
   const [appearanceEpoch, setAppearanceEpoch] = React.useState(0)
-  const reset = (): void => {
+  const reset = async (): Promise<void> => {
     const previous = { repoIcon: repo.repoIcon ?? null, badgeColor: repo.badgeColor }
     setAppearanceEpoch((epoch) => epoch + 1)
     // The default mark is the project's letters, so resetting clears the chosen icon and color.
-    updateRepo(repo.id, { repoIcon: null, badgeColor: DEFAULT_REPO_BADGE_COLOR })
+    const saved = await updateRepo(repo.id, {
+      repoIcon: null,
+      badgeColor: DEFAULT_REPO_BADGE_COLOR
+    })
+    if (!saved) {
+      return
+    }
     toast(t('auto.components.repo.ProjectPeek.resetDone', 'Icon and color reset'), {
       action: {
         label: t('auto.components.repo.ProjectPeek.undo', 'Undo'),
         onClick: () => {
           setAppearanceEpoch((epoch) => epoch + 1)
-          updateRepo(repo.id, previous)
+          void updateRepo(repo.id, previous)
         }
       }
     })
@@ -249,7 +256,7 @@ export function ProjectPeek({
         repo={repo}
         remote={remote}
         onOpenSettings={openRepoSettings}
-        onReset={reset}
+        onReset={() => void reset()}
       />
       <ProjectAppearanceEditor
         repo={repo}
