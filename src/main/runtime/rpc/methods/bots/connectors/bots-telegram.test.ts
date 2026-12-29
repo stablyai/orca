@@ -123,19 +123,19 @@ describe('bots.telegram.* RPCs', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime stub for RPC unit tests
     return {
       runtime: {
-        telegramHost: activeHost,
-        telegramHostLifecycle: {
-          ensureStarted: async () =>
-            activeHost
-              ? ({ status: 'ready', host: activeHost } as const)
-              : ({ status: 'off' } as const),
-          startIfConfigured: async () => activeHost,
-          recoverWith: async () => ({ status: 'off' }) as const,
-          credentialFilePath: () => ''
-        },
-        getConnectorCloud: () => cloud,
         parts: {
           bots: {
+            telegramHost: activeHost,
+            telegramHostLifecycle: {
+              ensureStarted: async () =>
+                activeHost
+                  ? ({ status: 'ready', host: activeHost } as const)
+                  : ({ status: 'off' } as const),
+              startIfConfigured: async () => activeHost,
+              recoverWith: async () => ({ status: 'off' }) as const,
+              credentialFilePath: () => ''
+            },
+            getConnectorCloud: () => cloud,
             records: {
               list: () => [bot],
               update: async (_id: string, updater: (saved: Bot) => Partial<Bot>) => {

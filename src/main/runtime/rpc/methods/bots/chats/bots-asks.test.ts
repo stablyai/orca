@@ -105,9 +105,11 @@ describe('bots.asks', () => {
     const context = {
       pairedDeviceId,
       runtime: {
-        lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
         parts: {
-          bots: { records: { assertEnabled: () => {}, enabled: () => true, list: () => bots } },
+          bots: {
+            lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+            records: { assertEnabled: () => {}, enabled: () => true, list: () => bots }
+          },
           chatHost: { ensureStructuredAgentSessionHost: async () => {} }
         }
       }
