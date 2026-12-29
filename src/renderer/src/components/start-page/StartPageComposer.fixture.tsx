@@ -48,6 +48,53 @@ const IN_TERMINAL = {
   }
 }
 
+const RECENT_PROJECTS = [
+  REPO,
+  ...['studio', 'docs', 'customer-platform-frontend-worker', 'api'].map((displayName, index) => ({
+    ...REPO,
+    id: displayName,
+    displayName,
+    path: `/src/${displayName}`,
+    badgeColor: ['#0284c7', '#059669', '#dc7633', '#db2777'][index]
+  }))
+].map((repo) => ({
+  kind: 'project' as const,
+  id: repo.id,
+  projectId: repo.id,
+  displayName: repo.displayName,
+  badgeColor: repo.badgeColor,
+  repo,
+  detail: repo.path
+}))
+
+function RecentProjects({ initial = REPO.id }: { initial?: string | null }) {
+  const [value, choose] = useState<string | null>(initial)
+  return (
+    <StartPage
+      projectOptions={RECENT_PROJECTS}
+      selectedProjectId={value}
+      onProjectChange={choose}
+      page={{
+        projectChips: {
+          ranked: RECENT_PROJECTS,
+          recentIds: RECENT_PROJECTS.map((item) => item.id)
+        },
+        ...(value === null ? { startsThread: true, placement: null, source: null } : {}),
+        noProject: { selected: value === null, onSelect: () => choose(null) }
+      }}
+    />
+  )
+}
+export const recentProjects = defineFixture({ ...FRAME, render: () => <RecentProjects /> })
+export const recentChat = defineFixture({
+  ...FRAME,
+  render: () => <RecentProjects initial={null} />
+})
+export const narrowProjects = defineFixture({
+  ...FRAME,
+  width: 352,
+  render: () => <RecentProjects initial="customer-platform-frontend-worker" />
+})
 export const newWorkspace = defineFixture({ ...FRAME, render: () => <StartPage /> })
 export const newWorkspaceTyped = defineFixture({
   ...FRAME,
@@ -163,8 +210,8 @@ export const withImage = defineFixture({
 export const projectsOpen = defineFixture({
   ...FRAME,
   render: () => (
-    <div className="min-h-[420px]">
-      <StartPage />
+    <div className="min-h-[500px]">
+      <RecentProjects />
     </div>
   ),
   interact: async () => {
@@ -172,6 +219,14 @@ export const projectsOpen = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
 })
+async function openAgentPicker(): Promise<void> {
+  document
+    .querySelector('[data-agent-launch-picker-trigger]')
+    ?.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+    )
+  await new Promise((resolve) => setTimeout(resolve, 500))
+}
 export const pickerOpen = defineFixture({
   ...FRAME,
   render: () => (
@@ -179,14 +234,7 @@ export const pickerOpen = defineFixture({
       <StartPage initialTask={TASK} />
     </div>
   ),
-  interact: async () => {
-    document
-      .querySelector('[data-agent-launch-picker-trigger]')
-      ?.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
-      )
-    await new Promise((resolve) => setTimeout(resolve, 500))
-  }
+  interact: openAgentPicker
 })
 export const pickerOpenNoBots = defineFixture({
   ...FRAME,
@@ -198,14 +246,7 @@ export const pickerOpenNoBots = defineFixture({
       />
     </div>
   ),
-  interact: async () => {
-    document
-      .querySelector('[data-agent-launch-picker-trigger]')
-      ?.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
-      )
-    await new Promise((resolve) => setTimeout(resolve, 500))
-  }
+  interact: openAgentPicker
 })
 export const onMain = defineFixture({
   ...FRAME,
