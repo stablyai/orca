@@ -1,11 +1,22 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  hasUnsentReviewText,
+  useUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
 import type {
   GitLabAssignableUser,
   GitLabWorkItemDetails
 } from '../../../../shared/gitlab/gitlab-types'
 import type { JobTraceState } from './gitlab-item-dialog-parts'
+
+type InlineCommentDraft = {
+  filePath: string
+  line: string
+}
+
+const inlineCommentDrafts = new KeyedEntityStore<InlineCommentDraft>()
 
 export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [details, setDetails] = useState<GitLabWorkItemDetails | null>(null)
@@ -24,7 +35,8 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [error, setError] = useState<string | null>(null)
   const [refreshNonce, setRefreshNonce] = useState(0)
   const comment = useUnsentReviewText(`gitlab\0${detailsOwner}\0comment`)
-  const inlineComment = useUnsentReviewText(`gitlab\0${detailsOwner}\0inline`)
+  const inlineCommentKey = `gitlab\0${detailsOwner}\0inline`
+  const inlineComment = useUnsentReviewText(inlineCommentKey)
   const [resolvingThreadId, setResolvingThreadId] = useState<string | null>(null)
   const [editingDetails, setEditingDetails] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
@@ -37,8 +49,62 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [reviewerOptionsLoading, setReviewerOptionsLoading] = useState(false)
   const [reviewerUpdating, setReviewerUpdating] = useState(false)
   const [reviewerDraftId, setReviewerDraftId] = useState('')
-  const [inlineCommentFilePath, setInlineCommentFilePath] = useState('')
-  const [inlineCommentLine, setInlineCommentLine] = useState('')
+  const inlineCommentDraft = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => {
+        const unsubscribe = inlineCommentDrafts.subscribeKey(detailsOwner ?? '', listener)
+        return () => {
+          unsubscribe()
+          if (detailsOwner && !hasUnsentReviewText(inlineCommentKey)) {
+            inlineCommentDrafts.delete(detailsOwner)
+          }
+        }
+      },
+      [detailsOwner, inlineCommentKey]
+    ),
+    () => (detailsOwner ? inlineCommentDrafts.get(detailsOwner) : undefined)
+  )
+  // A kept file may have left the merge request since.
+  const inlineCommentFilePath =
+    details?.files?.find((file) => file.path === inlineCommentDraft?.filePath)?.path ?? ''
+  const inlineCommentLine = inlineCommentDraft?.line ?? ''
+  const setInlineCommentFilePath = useCallback(
+    (filePath: string) => {
+      if (!detailsOwner) {
+        return
+      }
+      inlineCommentDrafts.set(detailsOwner, {
+        filePath,
+        line: inlineCommentDrafts.get(detailsOwner)?.line ?? ''
+      })
+    },
+    [detailsOwner]
+  )
+  const setInlineCommentLine = useCallback(
+    (line: string) => {
+      if (!detailsOwner) {
+        return
+      }
+      inlineCommentDrafts.set(detailsOwner, {
+        filePath: inlineCommentDrafts.get(detailsOwner)?.filePath ?? '',
+        line
+      })
+    },
+    [detailsOwner]
+  )
+  const clearInlineCommentTarget = useCallback(
+    (posted: InlineCommentDraft) => {
+      // While the sheet is open the target stays for the next comment on the same file.
+      if (!detailsOwner || inlineCommentDrafts.keyListenerCount(detailsOwner) > 0) {
+        return
+      }
+      const current = inlineCommentDrafts.get(detailsOwner)
+      if (current?.filePath === posted.filePath && current.line === posted.line) {
+        inlineCommentDrafts.delete(detailsOwner)
+      }
+    },
+    [detailsOwner]
+  )
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null)
   const [jobTraceById, setJobTraceById] = useState<Record<number, JobTraceState>>({})
   const [retryingJobId, setRetryingJobId] = useState<number | null>(null)
@@ -54,6 +120,7 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
     actionInFlight,
     bodyDraft,
     claimDetailsOwner,
+    clearInlineCommentTarget,
     commentDraft: comment.body,
     commentSubmitting: comment.sending,
     details,

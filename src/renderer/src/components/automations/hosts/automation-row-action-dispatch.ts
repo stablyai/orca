@@ -200,9 +200,9 @@ export async function dispatchAutomationReread(
 export async function dispatchAutomationRunHistory(
   context: AutomationDispatchContext,
   row: AutomationDispatchRow,
-  legacy: () => Promise<AutomationRun[]>,
+  legacy: () => Promise<readonly AutomationRun[]>,
   authority: AutomationAuthorityRef = context.authority
-): Promise<AutomationDispatchResult<AutomationRun[]>> {
+): Promise<AutomationDispatchResult<readonly AutomationRun[]>> {
   return await dispatch(
     context,
     row,

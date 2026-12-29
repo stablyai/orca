@@ -1,4 +1,5 @@
 import { isWindowsAbsolutePathLike } from './cross-platform-path'
+import { parseWslUncPath } from './wsl-paths'
 import {
   classifyRejectedWindowsPath,
   sameWslDistroName,
@@ -37,5 +38,8 @@ export function readTypedWslHostPath(typed: string, access: WindowsPathAccess): 
 export function withoutPastedWindowsPathWrapping(typed: string): string {
   const trimmed = typed.trim()
   const path = /^"(.+)"$/.exec(trimmed)?.[1] ?? trimmed
-  return isWindowsAbsolutePathLike(path) && !path.startsWith('//') ? path : typed
+  // `//wsl.localhost` and `//wsl$` are WSL's Windows spellings, not a POSIX double-slash path.
+  const isWindowsSpelling =
+    isWindowsAbsolutePathLike(path) && (!path.startsWith('//') || parseWslUncPath(path) !== null)
+  return isWindowsSpelling ? path : typed
 }

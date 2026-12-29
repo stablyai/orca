@@ -74,7 +74,7 @@ export async function sendBotGroupMessage(
     const requestedImages = input.images ?? []
     const { audience, command } = botGroupPostReach(input.text, requestedImages.length, group, bots)
     if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
-      await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await groups.runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
     }
     const images = await admitBotGroupMessageAttachments(
       {
@@ -160,8 +160,8 @@ export async function deliverTurn(
         const replay = message.automationRun
         const saved =
           replay &&
-          groups.runtime
-            .listAutomationRuns(replay.automation.id)
+          groups.runtime.parts.commands.automations
+            .listRuns(replay.automation.id)
             .find((entry) => entry.id === replay.runId)
         if (saved?.status !== 'dispatching' && saved?.status !== 'dispatched') {
           throw new AutomationLaunchWithdrawnError()
@@ -182,7 +182,7 @@ export async function deliverTurn(
           original,
           botName: turn.botName,
           roomName: botGroupRoomTitle(group, message.threadId),
-          peerNames: groups.runtime.bots
+          peerNames: groups.runtime.parts.bots.records
             .list()
             .filter(
               (bot) =>
