@@ -10,6 +10,7 @@ import type {
   TypedReplyMethod,
   UntypedReplyMethod
 } from '#shared/rpc-contract/rpc-typed-call'
+import { gitWriteRpcResponseTimeoutMs } from '#shared/git/commands/git-write-rpc-timeout'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { createRuntimeRpcAbortError } from './abortable-runtime-environment-call'
@@ -224,6 +225,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
     : selectedParams
   target[runtimeRequestGuard]?.assertCurrent()
   options.beforeSend?.()
+  const responseTimeoutMs = options.responseTimeoutMs ?? gitWriteRpcResponseTimeoutMs(method)
   const response =
     target.kind === 'local'
       ? await callLocalRuntime(method, nextParams, options)
@@ -232,9 +234,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
           method,
           params: nextParams,
           timeoutMs: options.timeoutMs,
-          ...(options.responseTimeoutMs !== undefined
-            ? { responseTimeoutMs: options.responseTimeoutMs }
-            : {}),
+          ...(responseTimeoutMs !== undefined ? { responseTimeoutMs } : {}),
           signal: options.signal,
           expectedEnvironmentPairingRevision,
           expectedEnvironmentRuntimeId:

@@ -1,9 +1,15 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import {
+  orcadMigrationManifestBlobs,
+  withOrcadMigrationAutomationRunHistory
+} from '#shared/orcad-migration/orcad-migration-automation-run-history'
+import { advertisedOrcadMigrationBlobCapabilities } from '#shared/orcad-migration/orcad-migration-blob-transfer'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
@@ -16,7 +22,9 @@ import type { WslMovePlan } from '../manifest-scope/wsl-move-delta-plan'
 import type { WslMoveDriveWorkspaces } from '../manifest-scope/wsl-move-drive-workspaces'
 import { exportWslMoveManifest } from '../manifest-scope/wsl-move-manifest-export'
 import type { WslMoveDriverDeps, WslMoveHost } from './wsl-move-driver-ports'
-import { exportPlannedWslMove, exportRequestOf } from './wsl-move-driver-plan-export'
+import { workspacesThatMustTravel } from '../manifest-scope/wsl-move-workspace-must-travel'
+import { exportFittingWslMove } from './wsl-move-driver-fitting-export'
+import { exportRequestOf } from './wsl-move-driver-plan-export'
 
 const LEAF = '11111111-1111-4111-8111-111111111111'
 const root = (id: string) => `\\\\wsl.localhost\\Ubuntu\\home\\dev\\${id}`
@@ -99,13 +107,17 @@ function setup(
     heldByHost: [],
     refused: []
   }
+  const capabilities: string[] = []
+  const hostCapabilities: readonly string[] = capabilities
   const run = (
     planned: Partial<WslMovePlan> = {},
     request: Partial<WslMoveRequest> = {},
-    driveWorkspaces: WslMoveDriveWorkspaces = new Map()
+    driveWorkspaces: WslMoveDriveWorkspaces = new Map(),
+    vanished: Partial<WslMoveDriverDeps> = {}
   ) =>
-    exportPlannedWslMove(
+    exportFittingWslMove(
       {
+        ...vanished,
         exportManifest,
         crossProjectRows: () => ({
           automations: state.automations,
@@ -117,14 +129,14 @@ function setup(
       {
         plan: { ...plan, ...planned },
         driveWorkspaces,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the export reads only the host's id.
-        host: { environmentId: 'wsl:Ubuntu' } as WslMoveHost,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the export reads only the host's id and capabilities.
+        host: { environmentId: 'wsl:Ubuntu', capabilities: hostCapabilities } as WslMoveHost,
         migrationId: 'm1',
         startedAt: new Date(0),
         request: { distro: 'Ubuntu', ...request }
       }
     )
-  return { state, exportManifest, run }
+  return { state, exportManifest, run, capabilities }
 }
 
 /** `transferable: false` is one the host could never schedule, which blocks its project. */
@@ -377,6 +389,7 @@ describe('a planned move whose saved state can not all be exported', () => {
     expect(await run({}, { repoIds: ['a', 'b'] })).toEqual({
       outcome: 'refused',
       code: 'wsl_move_export_incomplete',
+      exportReason: 'unsupported_rows',
       reasons: ["b name: 1 automations can't move with this project yet."]
     })
   })
@@ -470,6 +483,7 @@ describe('a planned move whose saved state can not all be exported', () => {
     expect(await run()).toEqual({
       outcome: 'refused',
       code: 'wsl_move_export_incomplete',
+      exportReason: 'scrollback_over_limit',
       reasons: ['more saved terminal history than one move carries: close some terminal tabs']
     })
   })
@@ -482,6 +496,131 @@ describe('a planned move whose saved state can not all be exported', () => {
     }))
     expect(await run()).toMatchObject({ outcome: 'refused', code: 'wsl_move_manifest_too_large' })
     expect(exportManifest).toHaveBeenCalledTimes(1)
+  })
+
+  it('signs the runs it leaves out of the manifest, and keeps them inline for an older host', async () => {
+    const { state, run, capabilities } = setup(['a'])
+    state.automations = [automation('nightly', 'a')]
+    state.automationRuns = [runIn('nightly', 'a')]
+    const moved = { id: 'nightly-run', workspaceId: 'a::/home/dev/a' }
+    expect(await run()).toMatchObject({
+      exported: { manifest: { payload: { dormantState: { automationRuns: [moved] } } } }
+    })
+    capabilities.push(...advertisedOrcadMigrationBlobCapabilities({ wslHost: true }))
+    const result = await run()
+    if ('outcome' in result || !result.exported.runHistory) {
+      throw new Error('expected the runs beside the manifest')
+    }
+    const { manifest, runHistory } = result.exported
+    expect(manifest.payload.dormantState?.automationRuns).toBeUndefined()
+    expect(orcadMigrationManifestBlobs(manifest)).toEqual([runHistory.descriptor])
+    expect(createHash('sha256').update(runHistory.bytes).digest('hex')).toBe(
+      runHistory.descriptor.sha256
+    )
+    expect(
+      withOrcadMigrationAutomationRunHistory(manifest, runHistory.bytes.toString('utf8'))
+    ).toMatchObject({ payload: { dormantState: { automationRuns: [moved] } } })
+  })
+
+  it('leaves only vanished workspaces here when the move is too large, never one still needed', async () => {
+    const { state, run } = setup(['a', 'b'], ['folder'])
+    const id = (repo: string, name: string) =>
+      `${repo}::${root(`trees/${name}`).replace('/', '\\')}`
+    const names = [
+      'gone',
+      'archived',
+      'missing',
+      'edited',
+      'scheduled',
+      'there',
+      'listed',
+      'shared',
+      'folder',
+      'late'
+    ]
+    const saved = [...names.map((name) => id('a', name)), id('b', 'unread'), id('b', 'shared')]
+    state.folderWorkspaces[0].folderPath = root('trees\\folder')
+    const note = 'n'.repeat(64_000)
+    for (const worktreeId of saved) {
+      state.worktreeMeta[worktreeId] = {
+        displayName: worktreeId,
+        comment: note,
+        linkedIssue: null,
+        linkedPR: null,
+        linkedLinearIssue: null,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0,
+        isArchived: worktreeId === id('a', 'archived')
+      } satisfies PersistedState['worktreeMeta'][string]
+    }
+    state.workspaceSession.openFilesByWorktree = {
+      [id('a', 'edited')]: [
+        {
+          filePath: `${root('trees')}\\edited\\a.md`,
+          relativePath: 'a.md',
+          worktreeId: id('a', 'edited'),
+          language: 'markdown',
+          dirtyDraftContent: 'only here'
+        }
+      ]
+    }
+    state.automations = [{ ...automation('nightly', 'a'), workspaceId: id('a', 'scheduled') }]
+    const asked: string[] = []
+    const vanished = {
+      driveWorkspaces: {
+        savedWorktreeIds: () => saved,
+        guestWorktrees: async (_distro: string, repoPath: string) =>
+          repoPath === '/home/dev/b'
+            ? null
+            : {
+                worktrees: [
+                  { path: '/home/dev/trees/missing', exists: false },
+                  { path: '/home/dev/trees/listed', exists: true }
+                ],
+                mounts: new Map<string, string>()
+              },
+        windowsFolderExists: async () => true
+      },
+      workspacesThatMustTravel: () =>
+        workspacesThatMustTravel({
+          peekWorktreeMetaForHost: (worktreeId) => state.worktreeMeta[worktreeId],
+          getWorkspaceSession: () => state.workspaceSession,
+          listAutomations: () => state.automations
+        }),
+      foldersAbsent: async (_id: string, _distro: string, paths: readonly string[]) => {
+        asked.push(...paths)
+        const late = id('a', 'late')
+        state.workspaceSession.openFilesByWorktree![late] = [
+          { ...state.workspaceSession.openFilesByWorktree![id('a', 'edited')][0], worktreeId: late }
+        ]
+        return new Set(paths.filter((path) => path !== '/home/dev/trees/there'))
+      }
+    }
+    const fits = await run({}, {}, new Map(), vanished)
+    expect(fits).toMatchObject({ plan: { unmovedPaths: [id('a', 'gone').slice(3)] } })
+    const sent =
+      'exported' in fits
+        ? fits.exported.manifest.payload.dormantState?.worktreeMeta.map((row) => row.worktreeId)
+        : []
+    expect(sent?.sort()).toEqual(
+      [
+        ...names.slice(1).map((name) => `a::/home/dev/trees/${name}`),
+        'b::/home/dev/trees/shared',
+        'b::/home/dev/trees/unread'
+      ].sort()
+    )
+    expect(asked.sort()).toEqual(
+      ['gone', 'folder', 'late', 'shared', 'there'].map((name) => `/home/dev/trees/${name}`).sort()
+    )
+
+    // One that fits asks nothing and leaves nothing.
+    asked.length = 0
+    state.worktreeMeta[id('a', 'there')].comment = ''
+    const whole = await run({}, {}, new Map(), vanished)
+    expect('plan' in whole && whole.plan.unmovedPaths).toBeUndefined()
+    expect(asked).toEqual([])
   })
 
   it('never splits a move of too many projects', async () => {

@@ -44,8 +44,8 @@ const OWNERS_WORKSPACE_CHAT = chat(3)
 const OWNERS_OTHER_CHAT = chat(4)
 
 const device = fake<BotShareDevice>({ botId: SHARED.id, accountId: 'acct-alice', name: 'Alice' })
-const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY])
-const CHATS_ONLY = botShareCallerScopeOf(device, [])
+const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
+const CHATS_ONLY = botShareCallerScopeOf(device, [], 'full')
 const OWNER: RpcCallerScope = { kind: 'owner' }
 
 const worktree = (id: string, repoId: string) => ({
@@ -105,7 +105,7 @@ beforeEach(() => {
   }))
   vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb').mockReturnValue(db)
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([SHARED])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([SHARED])
   vi.spyOn(runtime.parts.catalog, 'listVisibleRepos').mockReturnValue(fake(store.getRepos()))
   vi.spyOn(runtime, 'listVisibleFolderWorkspaces').mockReturnValue(
     fake(store.getFolderWorkspaces())
@@ -340,7 +340,7 @@ async function clientEvents(
     runtime.parts.events.emitClientEvent(event)
   }
   await vi.waitFor(() => expect(received.at(-1)?.type).toBe('agentListChanged'))
-  runtime.cleanupSubscription(subscriptionId)
+  runtime.parts.events.subscriptions.cleanup(subscriptionId)
   await done
   return received.slice(0, -1)
 }
