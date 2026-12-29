@@ -1,6 +1,6 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   encodePngsToIco,
@@ -456,15 +456,13 @@ describe('persistWindowsAppIcon', () => {
     expect('toastActivatorClsid' in harness.writes[0].options).toBe(false)
   })
 
-  it('degrades silently on read/write failures and retains still-referenced icons', async () => {
+  it('degrades silently on write failures and retains still-referenced icons', async () => {
     const root = await createTempDir()
     const iconDir = join(root, 'app-icon')
-    const unreadableLink = join(root, 'Unreadable.lnk')
     const readOnlyLink = join(root, 'ProgramData-Orca.lnk')
     const rejectedLink = join(root, 'Rejected-Orca.lnk')
     const writableLink = join(root, 'TaskBar-Orca.lnk')
     await Promise.all([
-      writeFile(unreadableLink, 'lnk'),
       writeFile(readOnlyLink, 'lnk'),
       writeFile(rejectedLink, 'lnk'),
       writeFile(writableLink, 'lnk')
@@ -492,7 +490,6 @@ describe('persistWindowsAppIcon', () => {
     try {
       const harness = createShortcutHarness(
         {
-          [unreadableLink]: { target: exePath, icon: exePath, iconIndex: 0, appUserModelId },
           [readOnlyLink]: {
             target: exePath,
             icon: existingThrowIco,
@@ -508,7 +505,6 @@ describe('persistWindowsAppIcon', () => {
           [writableLink]: { target: exePath, icon: exePath, iconIndex: 0, appUserModelId }
         },
         {
-          failReadPaths: new Set([unreadableLink]),
           failWriteThrowPaths: new Set([readOnlyLink]),
           failWriteFalsePaths: new Set([rejectedLink])
         }
@@ -520,7 +516,7 @@ describe('persistWindowsAppIcon', () => {
         iconDir,
         isDevApp: false,
         platform: 'win32',
-        shortcutPaths: [unreadableLink, readOnlyLink, rejectedLink, writableLink],
+        shortcutPaths: [readOnlyLink, rejectedLink, writableLink],
         shortcutStore: harness.store
       })
 
@@ -536,6 +532,180 @@ describe('persistWindowsAppIcon', () => {
     } finally {
       warnSpy.mockRestore()
     }
+  })
+
+  it('skips stale icon cleanup when reading a candidate shortcut fails', async () => {
+    const root = await createTempDir()
+    const iconDir = join(root, 'app-icon')
+    const unreadableLink = join(root, 'Unreadable.lnk')
+    const writableLink = join(root, 'TaskBar-Orca.lnk')
+    await mkdir(iconDir, { recursive: true })
+    const existingIcoName = 'windows-icon-existing00000000.ico'
+    const existingIcoPath = join(iconDir, existingIcoName)
+    await Promise.all([
+      writeFile(unreadableLink, 'lnk'),
+      writeFile(writableLink, 'lnk'),
+      writeFile(existingIcoPath, 'existing-ico')
+    ])
+
+    const exePath = 'C:\\Program Files\\Orca\\Orca.exe'
+    const appUserModelId = 'com.stablyai.orca'
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const harness = createShortcutHarness(
+        {
+          [unreadableLink]: {
+            target: exePath,
+            icon: existingIcoPath,
+            iconIndex: 0,
+            appUserModelId
+          },
+          [writableLink]: {
+            target: exePath,
+            icon: existingIcoPath,
+            iconIndex: 0,
+            appUserModelId
+          }
+        },
+        { failReadPaths: new Set([unreadableLink]) }
+      )
+
+      await persistWindowsAppIcon('blue', createFakeImage(310), {
+        appUserModelId,
+        exePath,
+        iconDir,
+        isDevApp: false,
+        platform: 'win32',
+        shortcutPaths: [unreadableLink, writableLink],
+        shortcutStore: harness.store
+      })
+
+      const blueIcoPath = harness.shortcuts.get(writableLink)?.icon ?? ''
+      expect(blueIcoPath.startsWith(join(iconDir, 'windows-icon-'))).toBe(true)
+      expect(blueIcoPath).not.toBe(existingIcoPath)
+
+      const remainingAfterBlue = await readdir(iconDir)
+      expect(remainingAfterBlue).toContain(existingIcoName)
+      expect(remainingAfterBlue).toContain(basename(blueIcoPath))
+      expect(remainingAfterBlue).toHaveLength(2)
+
+      await persistWindowsAppIcon('classic', createFakeImage(1), {
+        appUserModelId,
+        exePath,
+        iconDir,
+        isDevApp: false,
+        platform: 'win32',
+        shortcutPaths: [unreadableLink, writableLink],
+        shortcutStore: harness.store
+      })
+
+      expect(harness.shortcuts.get(writableLink)?.icon).toBe(exePath)
+      expect(harness.shortcuts.get(writableLink)?.iconIndex).toBe(0)
+      const remainingAfterClassic = await readdir(iconDir)
+      expect(remainingAfterClassic).toContain(existingIcoName)
+      expect(remainingAfterClassic).toContain(basename(blueIcoPath))
+      expect(remainingAfterClassic).toHaveLength(2)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('retains managed icons for filtered shortcuts while cleaning stale ones', async () => {
+    const root = await createTempDir()
+    const iconDir = join(root, 'app-icon')
+    const otherExeLink = join(root, 'OtherExe-Orca.lnk')
+    const otherAumiLink = join(root, 'OtherAumi-Orca.lnk')
+    const matchingLink = join(root, 'StartMenu-Orca.lnk')
+    await mkdir(iconDir, { recursive: true })
+
+    const otherExeIcoName = 'windows-icon-otherexe00000000.ico'
+    const otherAumiIcoName = 'windows-icon-otheraumi0000000.ico'
+    const replacedIcoName = 'windows-icon-replaced00000000.ico'
+    const orphanIcoName = 'windows-icon-orphan0000000000.ico'
+    const otherExeIcoPath = join(iconDir, otherExeIcoName)
+    const otherAumiIcoPath = join(iconDir, otherAumiIcoName)
+    const replacedIcoPath = join(iconDir, replacedIcoName)
+    const orphanIcoPath = join(iconDir, orphanIcoName)
+
+    await Promise.all([
+      writeFile(otherExeLink, 'lnk'),
+      writeFile(otherAumiLink, 'lnk'),
+      writeFile(matchingLink, 'lnk'),
+      writeFile(otherExeIcoPath, 'other-exe-ico'),
+      writeFile(otherAumiIcoPath, 'other-aumi-ico'),
+      writeFile(replacedIcoPath, 'replaced-ico'),
+      writeFile(orphanIcoPath, 'orphan-ico')
+    ])
+
+    const exePath = 'C:\\Users\\Alice\\AppData\\Local\\Programs\\orca\\Orca.exe'
+    const appUserModelId = 'com.stablyai.orca'
+    const harness = createShortcutHarness({
+      [otherExeLink]: {
+        target: 'C:\\Program Files\\OtherOrca\\Orca.exe',
+        icon: otherExeIcoPath,
+        iconIndex: 0,
+        appUserModelId
+      },
+      [otherAumiLink]: {
+        target: exePath,
+        icon: otherAumiIcoPath,
+        iconIndex: 0,
+        appUserModelId: 'com.stablyai.orca.dev.deadbeef01'
+      },
+      [matchingLink]: {
+        target: exePath,
+        icon: replacedIcoPath,
+        iconIndex: 0,
+        appUserModelId
+      }
+    })
+    const shortcutPaths = [otherExeLink, otherAumiLink, matchingLink]
+
+    await persistWindowsAppIcon('blue', createFakeImage(320), {
+      appUserModelId,
+      exePath,
+      iconDir,
+      isDevApp: false,
+      platform: 'win32',
+      shortcutPaths,
+      shortcutStore: harness.store
+    })
+
+    expect(harness.writes).toHaveLength(1)
+    expect(harness.writes[0].shortcutPath).toBe(matchingLink)
+    expect(harness.shortcuts.get(otherExeLink)?.icon).toBe(otherExeIcoPath)
+    expect(harness.shortcuts.get(otherAumiLink)?.icon).toBe(otherAumiIcoPath)
+
+    const blueIcoPath = harness.shortcuts.get(matchingLink)?.icon ?? ''
+    expect(blueIcoPath.startsWith(join(iconDir, 'windows-icon-'))).toBe(true)
+
+    const remainingAfterBlue = await readdir(iconDir)
+    expect(remainingAfterBlue).toContain(otherExeIcoName)
+    expect(remainingAfterBlue).toContain(otherAumiIcoName)
+    expect(remainingAfterBlue).toContain(basename(blueIcoPath))
+    expect(remainingAfterBlue).not.toContain(replacedIcoName)
+    expect(remainingAfterBlue).not.toContain(orphanIcoName)
+    expect(remainingAfterBlue).toHaveLength(3)
+
+    await persistWindowsAppIcon('classic', createFakeImage(1), {
+      appUserModelId,
+      exePath,
+      iconDir,
+      isDevApp: false,
+      platform: 'win32',
+      shortcutPaths,
+      shortcutStore: harness.store
+    })
+
+    expect(harness.writes).toHaveLength(2)
+    expect(harness.writes[1].shortcutPath).toBe(matchingLink)
+    expect(harness.shortcuts.get(otherExeLink)?.icon).toBe(otherExeIcoPath)
+    expect(harness.shortcuts.get(otherAumiLink)?.icon).toBe(otherAumiIcoPath)
+    const remainingAfterClassic = await readdir(iconDir)
+    expect(remainingAfterClassic).toContain(otherExeIcoName)
+    expect(remainingAfterClassic).toContain(otherAumiIcoName)
+    expect(remainingAfterClassic).not.toContain(basename(blueIcoPath))
+    expect(remainingAfterClassic).toHaveLength(2)
   })
 
   it('drops superseded rapid icon switches so only the latest selection lands', async () => {

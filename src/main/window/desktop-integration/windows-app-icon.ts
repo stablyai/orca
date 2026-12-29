@@ -323,8 +323,9 @@ function retainExistingIconIfManaged(
   iconDir: string,
   retainedLowerCaseNames: Set<string>
 ): void {
-  if (existingIcon && pathsEqualWindows(win32Path.dirname(existingIcon), iconDir)) {
-    retainedLowerCaseNames.add(win32Path.basename(existingIcon).toLowerCase())
+  const trimmed = existingIcon?.trim()
+  if (trimmed && pathsEqualWindows(win32Path.dirname(trimmed), iconDir)) {
+    retainedLowerCaseNames.add(win32Path.basename(trimmed).toLowerCase())
   }
 }
 
@@ -350,10 +351,11 @@ async function syncWindowsShortcuts({
   retainedLowerCaseNames,
   shortcutPaths,
   shortcutStore
-}: SyncShortcutsParams): Promise<void> {
+}: SyncShortcutsParams): Promise<{ canCleanup: boolean }> {
+  let hadReadFailure = false
   for (const shortcutPath of shortcutPaths) {
     if (!isCurrent()) {
-      return
+      return { canCleanup: false }
     }
     if (!(await fileExists(shortcutPath))) {
       continue
@@ -362,16 +364,16 @@ async function syncWindowsShortcuts({
     try {
       existing = shortcutStore.readShortcutLink(shortcutPath)
     } catch (error) {
+      hadReadFailure = true
       console.warn('[app-icon] failed to read Windows shortcut:', shortcutPath, error)
       continue
     }
     if (
       !pathsEqualWindows(existing.target, exePath) ||
-      !matchesAppUserModelId(existing.appUserModelId, appUserModelId)
+      !matchesAppUserModelId(existing.appUserModelId, appUserModelId) ||
+      isShortcutIconCurrent(existing, desiredIcon, exePath, isClassic)
     ) {
-      continue
-    }
-    if (isShortcutIconCurrent(existing, desiredIcon, exePath, isClassic)) {
+      retainExistingIconIfManaged(existing.icon, iconDir, retainedLowerCaseNames)
       continue
     }
     try {
@@ -389,6 +391,7 @@ async function syncWindowsShortcuts({
       console.warn('[app-icon] failed to update Windows shortcut icon:', shortcutPath, error)
     }
   }
+  return { canCleanup: !hadReadFailure }
 }
 
 function renderPngFrames(image: IconImageSource): Buffer[] {
@@ -463,7 +466,7 @@ export function persistWindowsAppIcon(
       desiredIcon = filePath
     }
 
-    await syncWindowsShortcuts({
+    const { canCleanup } = await syncWindowsShortcuts({
       appUserModelId,
       desiredIcon,
       exePath,
@@ -475,7 +478,7 @@ export function persistWindowsAppIcon(
       shortcutStore
     })
 
-    if (!isCurrent()) {
+    if (!isCurrent() || !canCleanup) {
       return
     }
     await cleanupStaleWindowsIconFiles(iconDir, retainedLowerCaseNames)
