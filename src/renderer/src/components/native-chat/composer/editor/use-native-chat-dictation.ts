@@ -3,6 +3,8 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { dispatchDictationControl } from '../../../dictation/dictation-control-events'
 
+export { useLiveCallComposerBridge as useCallBridge } from './use-live-call-composer-bridge'
+
 export function useNativeChatDictation(
   textareaRef: RefObject<{ focus: () => void } | null>,
   disabled: boolean

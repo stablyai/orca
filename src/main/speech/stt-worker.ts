@@ -38,7 +38,7 @@ async function handleInit(init: SttRecognizerInit): Promise<void> {
   try {
     const post: SttRecognizerPost = (event) => parentPort.post(event)
     recognizer = await createTranscribeCppRecognizer(init, post)
-    parentPort.post({ type: 'ready' })
+    parentPort.post({ type: 'ready', hearsPauses: recognizer.hearsPauses })
   } catch (err) {
     parentPort.post({ type: 'error', error: String(err) })
   }
@@ -150,7 +150,7 @@ function handleMessage(
     case 'init':
       return handleInit(msg)
     case 'open':
-      return recognizer?.open(msg.streamId, msg.vocabulary)
+      return recognizer?.open(msg.streamId, msg.vocabulary, msg.openMic)
     case 'feed':
       return handleFeed(msg)
     case 'stop':

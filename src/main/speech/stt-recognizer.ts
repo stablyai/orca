@@ -24,8 +24,13 @@ export type SttRecognizerPost = (event: SttRecognizerEvent) => void
 
 /** One loaded model in the speech host child, shared by every dictation stream; calls never overlap. */
 export type SttRecognizer = {
-  /** Starts a stream that expects these spellings; a stream fed without one expects none. */
-  open(streamId: string, vocabulary: readonly string[]): void
+  /**
+   * Starts a stream that expects these spellings; a stream fed without one expects none.
+   * `openMic`: a conversation, not a dictation: every pause commits its phrase, and the phrase being spoken posts partials.
+   */
+  open(streamId: string, vocabulary: readonly string[], openMic?: boolean): void
+  /** False when the voice detector did not load, so no stream of this model is cut at pauses. */
+  readonly hearsPauses: boolean
   feed(streamId: string, samples: Float32Array, sampleRate: number): Promise<void>
   /** Decode the stream's buffered audio, post its text and drop the stream; may throw after posting. */
   finish(streamId: string): Promise<void>

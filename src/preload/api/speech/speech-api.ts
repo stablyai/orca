@@ -32,7 +32,9 @@ export type SpeechApi = {
   startDictation: (
     modelId: string,
     context: DictationContext | undefined,
-    sessionId: string
+    sessionId: string,
+    /** `openMic`: a conversation, whose text is final at every pause and partial while spoken. `call`: the conversation its sessions belong to. */
+    options?: { openMic?: boolean; call?: string }
   ) => Promise<void>
   /** Resolves true when this chunk filled a cloud session's upload cap. */
   feedAudio: (samples: Float32Array, sampleRate: number, sessionId?: string) => Promise<boolean>

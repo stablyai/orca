@@ -11,6 +11,7 @@ import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
+import { LiveCallStrip } from '../../../live/LiveCallStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
 import {
   type NativeChatFileDropHint,
@@ -317,6 +318,7 @@ export function NativeChatComposerField({
               <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
+            <LiveCallStrip scopeKey={draftScopeKey} />
             <ComposerAttachmentRow
               hasImages={imageAttachments.length > 0}
               hint={docked && acceptsImages ? dropHint : null}
@@ -425,6 +427,7 @@ export function NativeChatComposerField({
                   editSession={editSession}
                   attachDisabled={attachDisabled}
                   dictationDisabled={dictationDisabled}
+                  callScopeKey={launch ? undefined : draftScopeKey}
                   sendDisabled={sendButtonDisabled}
                   saveReasonId={saveReasonId}
                   sendBlockedReason={sendBlockedReason}

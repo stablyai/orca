@@ -60,6 +60,7 @@ import {
   DeleteWorktreeDialog,
   DiagramViewerModal,
   DictationController,
+  LiveCallHost,
   FeatureTipsModal,
   FeatureWallModal,
   FloatingTerminalPanel,
@@ -397,6 +398,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       {(shouldMountDictation || firstRun) && (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.dictation" resetKey={activeView}>
+            <LiveCallHost />
             <DictationController onFirstRunEnd={firstRun ? finishFirstRun : undefined} />
           </OverlayBoundary>
         </Suspense>

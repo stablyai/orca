@@ -111,9 +111,10 @@ export class SttService {
   constructor(
     modelManager: ModelManager,
     spawnWorker: SpawnSttWorkerProcess,
-    private readonly spawnProbe?: SpawnSttWorkerProcess
+    private readonly spawnProbe?: SpawnSttWorkerProcess,
+    resolveCloudTarget?: SttSessionState['resolveCloudTarget']
   ) {
-    this.state = createSttSessionState(modelManager, spawnWorker)
+    this.state = createSttSessionState(modelManager, spawnWorker, resolveCloudTarget)
     modelManager.setProgressCallback((modelId) => {
       if (sileroVadLanded(modelManager, modelId)) {
         void this.reloadForVad()
@@ -163,7 +164,8 @@ export class SttService {
     sink: SttEventSink,
     terms: readonly DictationTerm[] = [],
     owner = 'desktop',
-    voice?: Partial<DictationTextSettings>
+    voice?: Partial<DictationTextSettings>,
+    options: { openMic?: boolean; call?: string } = {}
   ): Promise<void> {
     const model = getCatalogModel(modelId)
     const converter = dictationConverterFor(model, voice)
@@ -178,7 +180,9 @@ export class SttService {
       dictationVocabulary(terms),
       owner,
       voice?.dictationLanguage,
-      converter instanceof Promise ? () => converter.then(withPipeline) : undefined
+      converter instanceof Promise ? () => converter.then(withPipeline) : undefined,
+      options.openMic === true,
+      options.call
     )
   }
 
