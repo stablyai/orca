@@ -86,13 +86,13 @@ export const kill = (pid) => {
   if (!Number.isInteger(pid) || pid < 100) {
     return
   }
-  WIN
-    ? sh('taskkill', ['/F', '/PID', String(pid)])
-    : (() => {
-        try {
-          process.kill(pid, 'SIGKILL')
-        } catch {}
-      })()
+  if (WIN) {
+    sh('taskkill', ['/F', '/PID', String(pid)])
+    return
+  }
+  try {
+    process.kill(pid, 'SIGKILL')
+  } catch {}
 }
 /** Puts one version in place the way a user's update does; the app is closed, the terminal service is not. */
 export const install = (v) => {
@@ -358,6 +358,25 @@ export class Orca {
         file: r.file,
         kind: /orca-internal-child|orca-runtime/.test(p.cmd) ? 'bun' : 'node'
       }))
+  }
+  /** Processes of this profile or this app that the terminal service did not start. */
+  leftover() {
+    const all = procs(),
+      kept = new Set(this.daemons().map((d) => d.pid))
+    for (let more = true; more;) {
+      more = false
+      for (const p of all) {
+        if (kept.has(p.ppid) && !kept.has(p.pid)) {
+          kept.add(p.pid)
+          more = true
+        }
+      }
+    }
+    const mine = [this.ud.toLowerCase(), APP.toLowerCase()]
+    return all
+      .filter((p) => !kept.has(p.pid) && p.pid !== process.pid)
+      .filter((p) => mine.some((m) => `${p.exe ?? ''} ${p.cmd ?? ''}`.toLowerCase().includes(m)))
+      .map((p) => ({ pid: p.pid, ppid: p.ppid, cmd: (p.cmd ?? p.exe).slice(0, 300) }))
   }
   destroy() {
     for (const p of procs().filter(

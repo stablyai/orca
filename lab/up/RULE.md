@@ -141,3 +141,22 @@ Added before any of its sessions: the Mac once more without the trace, rounds 51
 
 arm64 Mac without the trace (52559004266), 20 of each: no repeat and no missing line in main or the fix. Main needed 5, so this is
 "no harm shown", not proof. The trace is therefore not what hides the bug there; the reason is not known. No further lot.
+
+# Upgrade check of main with the fix (committed before any of its sessions)
+
+OLD: 1.4.326. NEW: the first published hourly build whose commit contains 4a67fbe1bc4 (#92215); signed on the Mac. Full sessions:
+upgrade (OLD -> NEW, then NEW closed and opened again), reverse (NEW -> OLD, the same), control (OLD -> OLD).
+Linux x64, Windows and arm64 Mac: 20 upgrade, 20 reverse and 5 control on each, order rotated.
+
+BLOCKING on a system, in any upgrade session:
+
+- a numbered line repeated, missing or out of order;
+- a shell gone or replaced; earlier contents, chat history, messages, sessions or search results lost;
+- a chat that can't answer, a new terminal that doesn't work, an app that doesn't open or quit;
+- a leftover process 20 seconds after the last quit: a second terminal service, or a process of the app or profile that the service
+  didn't start and that control doesn't leave too (compared by what the process is).
+  BLOCKING in reverse sessions as well: a missing line, a lost shell, a leftover process, a chat that can't answer. Repeats and anything
+  else in reverse are only reported, because 1.4.326 lacks the fix.
+  What control does too is reported as "same as today", except a missing line, which always blocks.
+  A runner or script fault is named and that round is run once more; nothing else is rerun.
+  Mac: this is also the test of the fix on a signed build. Earlier signed builds repeated in 14 to 20 of 40; none in 20 is what the fix should show.
