@@ -23,7 +23,7 @@ import type {
   CodexLaunchAccountBinding
 } from '../../app-server/codex-app-server-connection-types'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '#shared/agent-accounts/agent-account-pin'
 import { codexReplayAuthEpochForHome, codexAuthIdentityCurrent } from './codex-auth-epoch'
 import {
   bindReplayAccountIdentity,
