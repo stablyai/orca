@@ -221,6 +221,10 @@ function isMissingOnHost(remote: RateLimitState, key: UsageProviderKey): boolean
   if (provider?.status !== 'unavailable' || provider.apiSpend) {
     return false
   }
+  // A host-disabled (or unknown-to-host) provider publishes settled absence; that is not missing setup.
+  if (provider.updatedAt === 0 && provider.error === null && !provider.usageMetadata) {
+    return false
+  }
   const failureKind = provider.usageMetadata?.failureKind
   return (
     (failureKind ? NOT_SET_UP_FAILURE_KINDS.has(failureKind) : !NOT_SET_UP_NEEDS_REASON.has(key)) &&

@@ -2,6 +2,7 @@ import {
   getCodebuddyAuthDir,
   readCodebuddyCredentials
 } from '../providers/codebuddy/codebuddy-credentials'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ActiveReadings } from './active-readings'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -16,12 +17,18 @@ import {
 
 type Request = 'poll' | 'resume' | 'watch' | 'user'
 
+// A login that changed twice in one bounded retry leaves the slot empty; this read recovers it
+// long before the next regular poll.
+const LOGIN_CHANGE_RECOVERY_MS = 5_000
+
 /** Keep slow meter requests off the shared usage queue. */
 export class CodebuddyLane {
   private running: Promise<void> | null = null
   private queued: Exclude<Request, 'poll'> | null = null
   private waiting: PromiseWithResolvers<void> | null = null
   private rejectedDigest: string | null = null
+  private rejectedReading: ProviderRateLimits | null = null
+  private recoveryTimer: ReturnType<typeof setTimeout> | null = null
   private lastAttempt = 0
   private account: string | null = null
 
@@ -86,8 +93,26 @@ export class CodebuddyLane {
   stop(): void {
     this.running = null
     this.queued = null
+    this.clearRecovery()
     this.waiting?.resolve()
     this.waiting = null
+  }
+
+  private clearRecovery(): void {
+    if (this.recoveryTimer) {
+      clearTimeout(this.recoveryTimer)
+      this.recoveryTimer = null
+    }
+  }
+
+  private scheduleRecovery(): void {
+    if (this.recoveryTimer || this.queued) {
+      return
+    }
+    this.recoveryTimer = setTimeout(() => {
+      this.recoveryTimer = null
+      this.fetch('watch').catch(() => {})
+    }, LOGIN_CHANGE_RECOVERY_MS)
   }
 
   private async read(request: Request, stopSignal: AbortSignal, retry = true): Promise<void> {
@@ -104,12 +129,20 @@ export class CodebuddyLane {
       return
     }
     const credentials = await readCodebuddyCredentials()
+    if (signal.aborted) {
+      return
+    }
     if (
-      signal.aborted ||
-      (request !== 'user' &&
-        credentials.status === 'ok' &&
-        credentials.digest === this.rejectedDigest)
+      request !== 'user' &&
+      credentials.status === 'ok' &&
+      credentials.digest === this.rejectedDigest
     ) {
+      // The login stays rejected; settle an emptied slot again so it cannot look like a
+      // pending read, without restoring the rejected account's cached credits. An existing
+      // settled stale-token display already names the rejection and is left untouched.
+      if (this.rejectedReading && previous?.usageMetadata?.failureKind !== 'stale-token') {
+        readings.set('codebuddy', this.rejectedReading)
+      }
       return
     }
     // A different login must never inherit the last account's cached credits.
@@ -140,6 +173,10 @@ export class CodebuddyLane {
         readings.set('codebuddy', enabled ? null : providerDisabledUsageSnapshot('codebuddy'))
         if (retry && enabled && !this.queued) {
           await this.read('watch', stopSignal, false)
+        } else if (enabled && !this.queued) {
+          // The bounded retry also hit a login change; recover the emptied slot without
+          // waiting for the next regular poll.
+          this.scheduleRecovery()
         }
         return
       }
@@ -148,12 +185,16 @@ export class CodebuddyLane {
     this.account = account
     this.lastAttempt = Date.now()
     backoff.lastRetryAt.codebuddy = this.lastAttempt
+    this.clearRecovery()
     // Keep watching while healthy: a CLI login switch must invalidate the settled balance.
     backoff.trackWatched('codebuddy', fresh, { keepWatcherOnSuccess: true })
-    this.rejectedDigest =
-      fresh.usageMetadata?.failureKind === 'stale-token' && credentials.status === 'ok'
-        ? credentials.digest
-        : null
-    readings.update({ ...readings.current, codebuddy: applyStalePolicy(fresh, cached) })
+    const settledReading = applyStalePolicy(fresh, cached)
+    const locked = fresh.usageMetadata?.failureKind === 'stale-token' && credentials.status === 'ok'
+    this.rejectedDigest = locked ? credentials.digest : null
+    // A re-enable can empty the slot while this digest stays rejected; keep a credit-free
+    // stale-token reading to settle it with.
+    const { session: _s, weekly: _w, extraUsage: _e, ...strippedReading } = settledReading
+    this.rejectedReading = locked ? { ...strippedReading, session: null, weekly: null } : null
+    readings.update({ ...readings.current, codebuddy: settledReading })
   }
 }

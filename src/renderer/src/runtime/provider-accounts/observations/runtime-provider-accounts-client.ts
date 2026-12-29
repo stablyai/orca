@@ -14,6 +14,7 @@ import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   readPausedAccounts,
+  withCodebuddyStateFallback,
   type ProviderAccountsHandlers,
   type ProviderAccountsSnapshot,
   type ProviderAccountsSubscriptionMessage
@@ -22,7 +23,10 @@ import { translate } from '@/i18n/i18n'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export type { ProviderAccountsSnapshot } from './provider-accounts-stream-payload'
-export { withCodebuddyStateFallback } from './provider-accounts-stream-payload'
+export {
+  normalizeOmittedCodebuddySlot,
+  withCodebuddyStateFallback
+} from './provider-accounts-stream-payload'
 
 const REMOTE_ACCOUNTS_FIRST_SNAPSHOT_TIMEOUT_MS = 15_000
 // Selection applies before slow usage refreshes; allow time so broken auth does not report an already-applied switch as failed.
@@ -163,7 +167,7 @@ export function watchProviderAccounts(
           }
           if ((message.type === 'ready' || message.type === 'snapshot') && message.snapshot) {
             receivedReady ||= message.type === 'ready'
-            latest = message.snapshot
+            latest = withCodebuddyStateFallback(message.snapshot)
             rosterRevision = readAccountsRosterRevision(message)
             handlers.onSnapshot(
               latest,

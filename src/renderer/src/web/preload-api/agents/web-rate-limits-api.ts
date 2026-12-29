@@ -10,7 +10,11 @@ import {
   readAccountUsageDelta,
   readAccountsRosterRevision
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
-import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+import {
+  normalizeOmittedCodebuddySlot,
+  withCodebuddyStateFallback,
+  type ProviderAccountsSnapshot
+} from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
@@ -29,7 +33,7 @@ export async function fetchAccountsSnapshot(
   refreshProvider?: ExplicitUsageRefreshProvider,
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<ProviderAccountsSnapshot> {
-  // Older hosts predate CodeBuddy and answer accounts.list without it; read their slot as null.
+  // Older hosts predate CodeBuddy and answer accounts.list without it; read their slot as unavailable.
   const snapshot = await callRuntimeResult<RpcResultByMethod['accounts.list']>(
     'accounts.list',
     {
@@ -39,10 +43,8 @@ export async function fetchAccountsSnapshot(
     },
     ACCOUNTS_REFRESH_TIMEOUT_MS
   )
-  return {
-    ...snapshot,
-    rateLimits: { ...snapshot.rateLimits, codebuddy: snapshot.rateLimits.codebuddy ?? null }
-  }
+  // A null or absent rateLimits must keep the roster usable; usage support is not account support.
+  return withCodebuddyStateFallback(snapshot)
 }
 
 const listeners = new Set<(state: RateLimitState) => void>()
@@ -97,7 +99,9 @@ function readSnapshotRateLimits(result: unknown): RateLimitState | null {
   if (typeof snapshot !== 'object' || snapshot === null || !('rateLimits' in snapshot)) {
     return null
   }
-  return isRateLimitState(snapshot.rateLimits) ? snapshot.rateLimits : null
+  return isRateLimitState(snapshot.rateLimits)
+    ? normalizeOmittedCodebuddySlot(snapshot.rateLimits)
+    : null
 }
 
 function isRateLimitState(value: unknown): value is RateLimitState {

@@ -178,7 +178,15 @@ export class UsagePolling {
 
   private async runPlan(plan: ActiveWindowRefreshPlan): Promise<void> {
     const { queue, antigravity, backoff, readings } = this.deps
-    if (plan.kind === 'none' || isWithinRefetchLimit(queue.threwAt)) {
+    if (plan.kind === 'none') {
+      return
+    }
+    // CodeBuddy's lane never spends the shared queue, so a recent shared failure must not
+    // delay its due read.
+    if (plan.kind === 'providers' && plan.providers.includes('codebuddy')) {
+      void this.deps.codebuddy.fetch().catch(() => {})
+    }
+    if (isWithinRefetchLimit(queue.threwAt)) {
       return
     }
     if (plan.kind === 'full') {
@@ -200,9 +208,6 @@ export class UsagePolling {
     const sharedProviders = plan.providers.filter(
       (provider) => provider !== 'antigravity' && provider !== 'codebuddy'
     )
-    if (plan.providers.includes('codebuddy')) {
-      void this.deps.codebuddy.fetch().catch(() => {})
-    }
     if (plan.providers.includes('antigravity') && !antigravity.lane.isBusy()) {
       backoff.lastRetryAt.antigravity = Date.now()
       void antigravity.lane.fetch().catch(() => {})

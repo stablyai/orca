@@ -169,6 +169,94 @@ describe('codebuddy lane rejection lock', () => {
     }
   })
 
+  it('settles the emptied slot after a re-enable while the login stays rejected', async () => {
+    writeCredential('ONE')
+    const service = createService()
+    try {
+      httpFetch.mockResolvedValueOnce(okResponse(7))
+      await service.codebuddy.fetch()
+      vi.setSystemTime(NOW + 6 * 60 * 1000)
+      httpFetch.mockResolvedValueOnce(new Response('denied', { status: 401 }))
+      await service.codebuddy.fetch()
+      expect(service.readings.current.codebuddy).toMatchObject({
+        status: 'error',
+        updatedAt: NOW,
+        extraUsage: { unit: 'credits', balance: 7 },
+        usageMetadata: { failureKind: 'stale-token' }
+      })
+
+      // Disabling and re-enabling empties the slot; the resume read must settle the
+      // rejection again without spending the login or restoring the cached credits.
+      service.gate.setProviderUsagePolicyResolver(() => 'disabled')
+      service.enablement.reconcile()
+      expect(service.readings.current.codebuddy?.status).toBe('unavailable')
+      service.gate.viewers = 1
+      service.gate.setProviderUsagePolicyResolver((p) =>
+        p === 'codebuddy' ? 'enabled' : 'disabled'
+      )
+      service.enablement.reconcile()
+      await vi.waitFor(() => {
+        const reading = service.readings.current.codebuddy
+        expect(reading?.status).toBe('error')
+        expect(reading?.usageMetadata?.failureKind).toBe('stale-token')
+        expect(reading?.extraUsage).toBeUndefined()
+        expect(reading?.session).toBeNull()
+        expect(reading?.weekly).toBeNull()
+      })
+      expect(httpFetch).toHaveBeenCalledTimes(2)
+
+      // Later automatic reads keep the settled rejection instead of republishing it.
+      const settled = service.readings.current.codebuddy
+      vi.setSystemTime(NOW + 12 * 60 * 1000)
+      await service.codebuddy.fetch()
+      expect(service.readings.current.codebuddy).toBe(settled)
+      expect(httpFetch).toHaveBeenCalledTimes(2)
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+
+  it('schedules a recovery read when the bounded retry also observes a login change', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    writeCredential('ONE')
+    const first = holdMeterRequest()
+    const second = holdMeterRequest()
+    const service = createService()
+    try {
+      const inflight = service.codebuddy.fetch()
+      await first.started
+      writeCredential('TWO')
+      first.respond(okResponse(99))
+      // The bounded retry reads login TWO, which also changes mid-flight.
+      await second.started
+      writeCredential('THREE')
+      second.respond(okResponse(88))
+      await inflight
+      // Both rounds were discarded, the immediate retry bound is exhausted, and no
+      // recovery has run yet: the slot stays empty.
+      expect(service.readings.current.codebuddy).toBeNull()
+      expect(httpFetch).toHaveBeenCalledTimes(2)
+
+      httpFetch.mockImplementationOnce(async () => okResponse(11))
+      await vi.advanceTimersByTimeAsync(6_000)
+      // The recovery read settles through real fs awaits and a dynamic module import; turn
+      // the event loop until the meter call lands and the reading settles.
+      for (let i = 0; i < 1_000 && httpFetch.mock.calls.length < 3; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+      for (let i = 0; i < 1_000 && service.readings.current.codebuddy?.status !== 'ok'; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+      expect(httpFetch).toHaveBeenCalledTimes(3)
+      expect(service.readings.current.codebuddy).toMatchObject({
+        status: 'ok',
+        extraUsage: { unit: 'credits', balance: 11 }
+      })
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+
   it('does not unlock when an unrelated credential file appears in the same directory', async () => {
     const dir = writeCredential('ONE')
     httpFetch.mockResolvedValueOnce(new Response('denied', { status: 401 }))
@@ -397,6 +485,28 @@ describe('codebuddy in shared refresh plans', () => {
         kind: 'providers',
         providers: ['codebuddy']
       })
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+
+  it('dispatches a due CodeBuddy read despite a recent shared-queue failure', async () => {
+    writeCredential('ONE')
+    const service = createService()
+    try {
+      httpFetch.mockResolvedValueOnce(okResponse(7))
+      await service.codebuddy.fetch()
+      vi.setSystemTime(NOW + 6 * 60 * 1000)
+      // The shared queue just threw; its cooldown must not delay CodeBuddy's independent lane.
+      service.queue.threwAt = Date.now()
+      httpFetch.mockResolvedValueOnce(okResponse(9))
+      await service.polling.refreshDue()
+      await vi.waitFor(() =>
+        expect(service.readings.current.codebuddy).toMatchObject({
+          status: 'ok',
+          extraUsage: { unit: 'credits', balance: 9 }
+        })
+      )
     } finally {
       service.lifecycle.stop()
     }
