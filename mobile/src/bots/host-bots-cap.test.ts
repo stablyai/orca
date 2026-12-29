@@ -6,7 +6,7 @@ import type { WorkspaceKey } from '../../../src/shared/workspace/identity/worksp
 import type { Translate } from '../i18n/mobile-i18n'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { buildHostBotSections, type HostBotListing } from './host-bot-sections'
-import { hostBotTreeKey } from './bot-chat-tree-reads'
+import { hostBotTreeKey } from './chat-tree/bot-chat-tree-reads'
 import { idleHomeRow } from '../../../src/shared/bots/chat-tree/bot-chat-tree-homes'
 import { drawnHostBotSections } from './host-bots-cap'
 

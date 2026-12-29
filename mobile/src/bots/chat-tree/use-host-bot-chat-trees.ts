@@ -128,7 +128,7 @@ export function useHostBotChatTrees(args: {
         if (!botIds) {
           readPaired(() => true)
         } else if (botIds.size > 0) {
-          readPaired((botId) => botIds.has(botId))
+          readPaired(({ botId }) => botIds.has(botId))
         }
       } else if (event.type === 'botsChanged') {
         const scope = readBotChangeScope(event)

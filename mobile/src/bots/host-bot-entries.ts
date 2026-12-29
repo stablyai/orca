@@ -141,18 +141,19 @@ export function drawHostBotEntries(
     const placement = placeHostBotChatTree(tree, hostRows, hostId, hostOf)
     // Its fold lists every worker; its status counts the reader's own work alone.
     const othersWork = listing.othersWork?.[bot.id]
-    const { statusWorkers, allLines, projectHiddenLines, lines, branches } = hostBotWorkerLines({
-      bot,
-      listing,
-      botId: bot.id,
-      homeId: home.id,
-      homeRow: home.row,
-      lineage: lineageOf(),
-      drawRow: shown,
-      paused: bot.paused,
-      linkedRoots: placement.linkedRoots,
-      ...(othersWork ? { others: othersWork } : {})
-    })
+    const { statusWorkers, allLines, projectHiddenLines, lines, chatBranches } = hostBotWorkerLines(
+      {
+        listing,
+        botId: bot.id,
+        homeId: home.id,
+        homeRow: home.row,
+        lineage: lineageOf(),
+        drawRow: shown,
+        paused: bot.paused,
+        linkedRoots: placement.linkedRoots,
+        ...(othersWork ? { others: othersWork } : {})
+      }
+    )
     if (listing.hideBotCreated) {
       projectHiddenLines.forEach((line) => listed.add(identity(line.row)))
     }
@@ -184,25 +185,31 @@ export function drawHostBotEntries(
     const drawnHome = shown(home.row)
     const place = (line: WorkspaceListItem) =>
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
-    // A folded bot still counts linked workspaces, but only an open row draws its chat items.
-    const _chatItems =
-      listsUnder && !query
-        ? hostBotChatItems({
-            ...placement,
-            branches: branches.map((branch) => ({ ...branch, lines: branch.lines.map(place) })),
-            botHostId: hostId,
-            home: drawnHome,
-            homeIdentity: identity(home.row),
-            hostKey,
-            botId: bot.id,
-            folds: inputs.chatFolds,
-            steps: inputs.chatSteps,
-            dimmed: bot.paused,
-            lineLive: botLineLive(
-              statusWorkers.map((worker) => [worker.worktreeId, getWorktreeDotStatus(worker)])
-            )
-          })
-        : null
+    const chatTree = listsUnder && !query ? tree : undefined
+    let placed: WorkspaceListItem[]
+    if (chatTree === 'loading' || (!listsUnder && !query)) {
+      placed = []
+    } else if (chatTree?.chats.length) {
+      placed = hostBotChatItems({
+        ...placement,
+        tree: chatTree,
+        ownChats: listing.ownChats?.[bot.id],
+        branches: chatBranches(place),
+        botHostId: hostId,
+        home: drawnHome,
+        homeIdentity: identity(home.row),
+        hostKey,
+        botId: bot.id,
+        folds: inputs.chatFolds,
+        steps: inputs.chatSteps,
+        dimmed: bot.paused,
+        lineLive: botLineLive(
+          statusWorkers.map((worker) => [worker.worktreeId, getWorktreeDotStatus(worker)])
+        )
+      })
+    } else {
+      placed = lines.map(place)
+    }
     // As the desktop's search: a bot whose name doesn't match may match by what it's for, which its row then shows.
     const nameMatches = !query || matchBotSearchText(bot.name, inputs.search) !== null
     const saved = nameMatches ? undefined : purposes?.get(bot.id)

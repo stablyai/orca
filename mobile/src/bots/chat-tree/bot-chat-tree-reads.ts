@@ -4,9 +4,9 @@ import {
   type BotChatTreeRead
 } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
+import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { botChatTreeRead } from './use-phone-bot-chat-tree'
 
 /** A bot's chats as the host list draws them. */

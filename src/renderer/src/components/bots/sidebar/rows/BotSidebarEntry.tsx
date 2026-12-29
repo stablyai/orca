@@ -24,8 +24,6 @@ import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '#shared/bots/sidebar/bot-sidebar-tree'
 import type { BotLineLive } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
-import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   useBotOwnChatTree,
   useKeptBotChatTree,
@@ -38,7 +36,11 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
-import { useBotLineLive, useLiveWorkspaceStatuses } from '../../work/use-bot-worker-statuses'
+import {
+  useBotLineageChildren,
+  useBotLineLive,
+  useLiveWorkspaceStatuses
+} from '../../work/use-bot-worker-statuses'
 import { observeBotActiveLine } from '../bot-auto-unfold-memory'
 import { setBotSidebarChildren } from '../bot-sidebar-child-presence'
 import { useBotSidebarPaging } from '../bot-sidebar-paging'
@@ -102,9 +104,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
   const chatTree = useBotOwnChatTree(listsUnderRow ? bot : null)
-  const hasWorkspaceLinks =
-    Object.hasOwn(bot, 'hasChatWorkspaceLinks') &&
-    Reflect.get(bot, 'hasChatWorkspaceLinks') === true
+  const hasWorkspaceLinks = 'hasChatWorkspaceLinks' in bot && bot.hasChatWorkspaceLinks === true
   const kept = useKeptBotChatTree(
     folded && !offline && !windowMarkerKey && hasWorkspaceLinks ? bot : null,
     folded
@@ -116,9 +116,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
     (rows) => rows,
     undefined
   )
-  const parents = useAppStoreWithHostStatuses((s, statuses) =>
-    links?.length ? selectSidebarChildrenByParentIdentity(s, statuses) : undefined
-  )
+  const parents = useBotLineageChildren(Boolean(links?.length))
 
   const hostId = bot.hostId
   const placement = useMemo(

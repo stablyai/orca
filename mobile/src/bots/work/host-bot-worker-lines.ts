@@ -1,11 +1,17 @@
 import type { BotSidebarWorkspaceLike } from '../../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
-import { getBotWorkerWorktrees } from '../../../../src/shared/bots/workspaces/bot-homes'
+import {
+  createBotWorkerStampsLookup,
+  getBotWorkerWorktrees
+} from '../../../../src/shared/bots/workspaces/bot-homes'
 import type { BotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { workspaceKeyOfRow } from '../../../../src/shared/workspace/identity/workspace-scope'
 import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/types'
-import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
+import type {
+  WorkspaceListItem,
+  Worktree
+} from '../../worktree/workspace-list/workspace-list-types'
+import { isWorktreeActive } from '../../worktree/workspace-list/workspace-row-filtering'
 import {
   botOthersWorkScope,
   botStatusWorkers,
@@ -18,7 +24,7 @@ import {
 import {
   countLiveBotWorkspaces,
   type BotWorkspaceLiveCounts
-} from '../../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
+} from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
 import { botLineLanes, lanesNeedingYouFirst } from '../../../../src/shared/bots/work/bot-line-lanes'
 import { asHostWorktree } from '../../worktree/catalog/host-worktree-from-row'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
@@ -29,11 +35,11 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../src/shared/execution-host/execution-host'
+} from '../../../../src/shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity
-} from '../../../../../src/shared/worktree/host-qualified-identity'
+} from '../../../../src/shared/worktree/host-qualified-identity'
 
 /** The list's nesting as the phone's resolver places it over every listed store, keyed by host
  * identity: the same parents its project list draws, so each bot branch reads them. */
@@ -109,17 +115,21 @@ function getMobileBotWorkerWorktrees(
   homeRow: Worktree,
   homeId: string,
   lineage: HostBotLineage,
-  botId: string
+  botId: string,
+  linkedRoots?: readonly HostWorktree[]
 ) {
   const agentHostId = lineage.hostOf(homeRow)
   return getBotWorkerWorktrees(
     { id: homeId, executionHostId: agentHostId },
     lineage.childrenByParentIdentity,
-    lineage.stampsFor({
-      botId,
-      hostId: agentHostId,
-      installationId: lineage.installationIdByHost.get(agentHostId)
-    })
+    {
+      ...lineage.stampsFor({
+        botId,
+        hostId: agentHostId,
+        installationId: lineage.installationIdByHost.get(agentHostId)
+      }),
+      linkedRoots
+    }
   )
 }
 
@@ -150,8 +160,9 @@ export type HostBotWorkerBranch = BotSidebarWorkspaceLike & { lines: WorkspaceLi
 
 /** A bot's worker lines under its row, each worker followed by its own children. */
 export function hostBotWorkerLines(args: {
-  listing: { view: BotSidebarView; installationId?: string }
-  bot: { id: string; folderWorkspaceId: string }
+  listing: { view: BotSidebarView }
+  botId: string
+  homeId: string
   homeRow: Worktree
   lineage: HostBotLineage
   drawRow: (row: Worktree) => WorkspaceListItem
@@ -172,17 +183,12 @@ export function hostBotWorkerLines(args: {
 } {
   const { listing, lineage } = args
   const { rowByIdentity, hostOf } = lineage
-  const hostId = hostOf(args.homeRow)
-  const { childWorktrees, lineageChildrenByParentIdentity } = getBotWorkerWorktrees(
-    { id: args.bot.folderWorkspaceId, connectionId: null, executionHostId: hostId },
-    lineage.childrenByParentIdentity,
-    args.linkedRoots?.length
-      ? {
-          linkedRoots: args.linkedRoots,
-          rows: [],
-          owner: { botId: args.bot.id, hostId, installationId: listing.installationId }
-        }
-      : undefined
+  const { childWorktrees, lineageChildrenByParentIdentity } = getMobileBotWorkerWorktrees(
+    args.homeRow,
+    args.homeId,
+    lineage,
+    args.botId,
+    args.linkedRoots
   )
   // The phone keeps an older host's lineage loops; a line is drawn once.
   const seen = new Set<string>()
@@ -252,18 +258,20 @@ export function hostBotWorkerLines(args: {
     allLines: byRoot.flatMap(({ lines }) => lines),
     projectHiddenLines: byRoot.flatMap(({ lines, linked }) => (linked ? [] : lines)),
     lines: shown.flatMap(({ lines }) => lines),
-    branches: shown.flatMap(({ root, lines }) =>
-      root
-        ? [
-            {
-              id: root.worktreeId,
-              hostId: hostOf(root),
-              instanceId: root.worktreeInstanceId,
-              botOwner: root.botOwner,
-              lines
-            }
-          ]
-        : []
-    )
+    chatBranches: (place) =>
+      shown.flatMap(({ root, lines }) =>
+        root
+          ? [
+              {
+                id: root.worktreeId,
+                hostId: hostOf(root),
+                instanceId: root.worktreeInstanceId,
+                botOwner: root.botOwner,
+                isPinned: root.isPinned,
+                lines: lines.map(place)
+              }
+            ]
+          : []
+      )
   }
 }

@@ -8,11 +8,11 @@ import {
   rpcSuccess
 } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { BOT_CHAT_TREE_READ_GAP_MS, type HostBotChatTrees } from './bot-chat-tree-reads'
+import { BOT_CHAT_TREE_READ_GAP_MS, type HostBotChatTrees } from './chat-tree/bot-chat-tree-reads'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import type { ListedHostBots } from './host-bot-listing'
 import { buildHostBotSections } from './host-bot-sections'
-import { useHostBotChatTrees } from './use-host-bot-chat-trees'
+import { useHostBotChatTrees } from './chat-tree/use-host-bot-chat-trees'
 
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
