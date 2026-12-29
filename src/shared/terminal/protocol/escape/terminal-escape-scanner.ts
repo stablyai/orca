@@ -87,7 +87,7 @@ export function createTerminalEscapeScanner(observer: TerminalEscapeObserver): {
           index = end + 1
           continue
         }
-        index = rest[1] === ESC ? escapeAt + 1 : escapeAt + 2
+        index = escapeAt + 2
       }
     }
   }
