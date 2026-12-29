@@ -231,6 +231,8 @@ curl -fsSLO "$base/orca-server-linux-$arch.tar.gz" -O "$base/orca-server-sha256s
   "$dest/bin/orca-ide" serve --pairing-address 100.64.1.20
 ```
 
+If extraction fails during a fresh install, fix the cause and change `dest` in the example to a path that does not exist before retrying. Use that new path in the examples below, too.
+
 To pin a release, replace `latest/download` with `download/v<version>`, and keep that release's checksum in your script rather than downloading it next to the archive. The server needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later).
 
 `orca-ide serve` takes the same flags as above, including `--supervise` under a service manager and `--recipe-json`. If you already have a customized systemd user unit, do not run `service install` over it. To install a new user service without adding `"$HOME/.local/share/orca-server/bin"` to `PATH` (stop any foreground `orca-ide serve` first), invoke the unpacked binary directly for both commands:
