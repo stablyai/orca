@@ -66,23 +66,18 @@ function chosenWithoutControls(
 /** Names a model before its host's list arrives; undefined leaves the name made from its id. */
 export function unlistedModelName(
   agent: TuiAgent,
-  agentLabel: string,
   modelId: string,
   picked: string | undefined
 ): string | undefined {
   const release = getAgentSessionOptionLaunchCatalog(agent)
-  return (
-    picked ??
-    (release ? findCatalogModel(release, modelId)?.label : undefined) ??
-    // A provider's path reads as nonsense, so the agent's name stands in.
-    (modelId.includes('/') ? agentLabel : undefined)
-  )
+  return picked ?? (release ? findCatalogModel(release, modelId)?.label : undefined)
 }
 
 /** The closed button's text for a chat: the model and options its create carries, and the defaults the setup card shows for them. */
 export function startPageModelPill({
   agent,
   agentLabel,
+  defaultLabel,
   snapshot,
   catalog,
   chosen,
@@ -92,6 +87,8 @@ export function startPageModelPill({
 }: {
   agent: string
   agentLabel: string
+  /** Names the menu's own default row, once the list says no model is chosen. */
+  defaultLabel: string
   snapshot: readonly SessionOptionDescriptor[]
   catalog: AgentSessionOptionCatalog | null | undefined
   /** The options the create carries. */
@@ -122,7 +119,11 @@ export function startPageModelPill({
   return {
     chatModel: model,
     effort: options.find(({ id }) => id === 'effort'),
-    model: modelName ?? (model ? nativeChatModelPillLabel(model, say, agentLabel) : agentLabel),
+    model:
+      modelName ??
+      (model
+        ? nativeChatModelPillLabel(model, say, listed ? defaultLabel : agentLabel)
+        : agentLabel),
     options: nativeChatOptionValuesLabel(
       sortNativeChatSessionOptions(options).filter(({ id }) => id !== 'interactionMode'),
       say

@@ -24,6 +24,8 @@ import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/sess
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { usesModelSpecificAcpEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { demandAgentPickerModelEfforts } from './agent-launch-picker-acquisition'
+import { agentDefaultRowLabel } from './agent-model-start-detail'
+import { translate } from '@/i18n/i18n'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   agentPickerEntryOptions,
@@ -207,7 +209,7 @@ export function agentLaunchSetupSummaryParts(
   state: ReturnType<typeof agentLaunchSetupState>,
   defaultModelLabel?: string,
   /** Leave out listed defaults: the launch folder's own agent settings can override them.
-   *  'options' keeps the model's, so the button names the one its menu checks. */
+   *  'options' keeps the model's, so the button names the row its menu checks. */
   chosenOnly?: boolean | 'options',
   sayLevel = say
 ): { model?: string; level?: string; fast: boolean; speedLabel?: string } {
@@ -216,7 +218,8 @@ export function agentLaunchSetupSummaryParts(
   const model = state.modelInArguments
     ? undefined
     : !state.currentModel || (chosenOnly === true && !choices.model)
-      ? defaultModelLabel
+      ? (defaultModelLabel ??
+        (chosenOnly === 'options' ? agentDefaultRowLabel(entry, translate) : undefined))
       : state.currentModel === TEXT_ACTION_DEFAULT_MODEL
         ? entry.textGeneration?.defaultLabel
         : (state.models.find((candidate) => candidate.id === state.currentModel)?.label ??

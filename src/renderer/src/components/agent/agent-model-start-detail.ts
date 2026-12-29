@@ -1,6 +1,7 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentPickerListsModels } from '#shared/agent-launch/picker/agent-launch-picker-groups'
 import { agentMenuRowTooOld } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
@@ -34,6 +35,15 @@ export function agentUnavailableLabel(
       : unavailable?.reason === 'agentCommandNotRunnable'
         ? t('agentPicker.commandNotRunnable', 'Command can’t run')
         : undefined
+}
+
+/** The menu's "Claude default" row, ticked when the list is in and names no model. Codex's list always names one in the end. */
+export function agentDefaultRowLabel(entry: AgentPickerEntry, t: Translate): string | undefined {
+  return entry.catalog.origin !== 'unknown' &&
+    agentPickerListsModels(entry) &&
+    !getAgentSessionOptionLaunchCatalog(entry.agent)?.hostListingNamesConfiguredModel
+    ? t('agentPicker.useAgentDefault', '{{agent}} default', { agent: entry.label })
+    : undefined
 }
 
 /** It needs an install, update or sign-in before its chat can answer. */

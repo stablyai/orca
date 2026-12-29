@@ -132,6 +132,9 @@ export function useStartPageChat({
           : startPageModelPill({
               agent: chatAgent,
               agentLabel,
+              defaultLabel: t('agentPicker.useAgentDefault', '{{agent}} default', {
+                agent: agentLabel
+              }),
               snapshot: seedUnknown ? [] : snapshot,
               catalog,
               chosen: picks?.model ? picks : { ...launchSeed, ...picks },
@@ -139,7 +142,7 @@ export function useStartPageChat({
               modelName:
                 listed || seedUnknown || !chosenModel
                   ? undefined
-                  : unlistedModelName(chatAgent, agentLabel, chosenModel, pickedModel?.label),
+                  : unlistedModelName(chatAgent, chosenModel, pickedModel?.label),
               say
             })
   }
