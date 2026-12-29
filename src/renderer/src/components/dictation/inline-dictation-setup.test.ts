@@ -52,7 +52,7 @@ function desktop() {
           return transfer.promise
         },
         cancelDownload: async (id: string) => {
-          downloads.push('cancel ' + id)
+          downloads.push(`cancel ${id}`)
           transfers.get(id)?.resolve()
         }
       }
@@ -68,7 +68,7 @@ function desktop() {
       async () => {},
       (next) => {
         target = next
-        phases.push(next.model.id + ' ' + next.inline?.phase)
+        phases.push(`${next.model.id} ${next.inline?.phase}`)
       },
       () => cancel()
     )

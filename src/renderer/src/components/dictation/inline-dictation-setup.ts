@@ -14,7 +14,7 @@ export function startInlineSetup(
   write: (voice: VoiceSettings) => Promise<void>,
   refresh: () => Promise<void>,
   show: (target: SpeechModelUpdateTarget) => void,
-  close: () => void,
+  close: (reason?: 'unavailable') => void,
   previous?: SpeechModelUpdateTarget
 ): () => void {
   const initial = read()
@@ -74,10 +74,13 @@ export function startInlineSetup(
     if (!unchanged()) {
       return close()
     }
+    if (!models) {
+      throw new Error('Speech catalog unavailable')
+    }
     const model =
-      models?.find((entry) => entry.id === (id || expected)) ?? recommendedLocalModel(models ?? [])
+      models.find((entry) => entry.id === (id || expected)) ?? recommendedLocalModel(models)
     if (!model) {
-      throw new Error('No speech model available')
+      return close('unavailable')
     }
     const publish = (phase: 'downloading' | 'failed' | 'tracking') =>
       show({

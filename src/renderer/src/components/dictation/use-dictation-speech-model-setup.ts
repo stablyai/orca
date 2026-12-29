@@ -4,6 +4,7 @@ import type { VoiceSettings } from '#shared/speech/speech-types'
 import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import { appStoreActions } from '@/store/actions'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { showDictationDisabledToast, showDictationNoModelToast } from './dictation-toasts'
 import { startInlineSetup } from './inline-dictation-setup'
 import { captureInsertionTarget } from './dictation-insertion-target'
 import { dictationPillAnchorFor, type DictationPillAnchor } from './dictation-pill-anchor'
@@ -51,7 +52,16 @@ export function useDictationSpeechModelSetup(
           (voice) => appStoreActions.updateSettingsOrThrow({ voice }),
           appStoreActions.refreshModelStates,
           setSetupTarget,
-          closeSetup,
+          (reason) => {
+            if (reason === 'unavailable') {
+              if (useAppStore.getState().settings?.voice?.enabled) {
+                showDictationNoModelToast()
+              } else {
+                showDictationDisabledToast()
+              }
+            }
+            closeSetup()
+          },
           previous
         )
       }
