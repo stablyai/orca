@@ -245,7 +245,8 @@ export function mergeFetchedWorktrees(
     forgetPersistedWorktreeMetaForRemovals(
       args.repoId,
       args.hostId,
-      args.refresh.result.source === 'git' ? authoritativelyRemovedIds : []
+      args.refresh.result.source === 'git' ? authoritativelyRemovedIds : [],
+      args.refresh.result.remoteLayoutScanRevision
     )
   }
   return decision.outcome

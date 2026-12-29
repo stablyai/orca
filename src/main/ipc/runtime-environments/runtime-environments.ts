@@ -69,7 +69,8 @@ export async function registerRuntimeEnvironmentHandlers(
       )
       noteWslHostWorktreeListing(environment, method, response)
     },
-    store
+    store,
+    store.parts.remoteLayoutSnapshots
   )
   registerLazyRuntimeEnvironmentHandlers({
     store,

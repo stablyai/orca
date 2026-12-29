@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -29,6 +29,7 @@ import {
   removeDeletedCheckoutMetadataAndTransientState,
   removeWorktreeMetadataAndTransientState
 } from '../../workspaces/removal/execution/worktree-removal-ownership'
+import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
@@ -169,12 +170,15 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     }
   })
 
-  function createInMemoryStore(state: PersistedState): Store {
+  function createInMemoryStore(
+    state: PersistedState,
+    writeSerializedState: ProfileStateAuthority['writeSerializedState'] = () => {}
+  ): Store {
     tempDir = mkdtempSync(join(tmpdir(), 'orca-batch-removal-'))
     installFakeAppEnvironment({ getPath: () => tempDir })
     const authority: ProfileStateAuthority = {
       readSerializedState: () => undefined,
-      writeSerializedState: () => {}
+      writeSerializedState
     }
     const store = new Store({
       dataFile: join(tempDir, 'orca-state.json'),
@@ -185,6 +189,141 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     openedStores.push(store)
     return store
   }
+
+  function getForgetRemovedHandler(store: Store) {
+    const ipcHandlers = new Map<string, Parameters<IpcHandleRegistrar['handle']>[1]>()
+    registerHostCatalogHandlers(
+      { store },
+      {
+        handle: (channel, handler) => {
+          ipcHandlers.set(channel, handler)
+        }
+      }
+    )
+
+    return ipcHandlers.get('worktrees:forgetRemovedForExecutionHost')!
+  }
+
+  const layout = (worktree: string) => ({
+    worktree,
+    publicationEpoch: 'epoch',
+    snapshotVersion: 1,
+    activeGroupId: null,
+    activeTabId: null,
+    activeTabType: null,
+    tabs: []
+  })
+
+  it('uses newer absence evidence while preserving a replacement published after the request scan', () => {
+    const state = getDefaultPersistedState('/tmp/orca-paired-layout')
+    state.repos = [
+      {
+        id: 'repo',
+        path: '/repo',
+        displayName: 'Repo',
+        badgeColor: '#000000',
+        addedAt: 1,
+        executionHostId: 'runtime:one'
+      }
+    ]
+    const removed = 'repo::/wt/removed'
+    const kept = 'repo::/wt/kept'
+    const recreated = 'repo::/wt/recreated'
+    state.remoteLayoutSnapshots = {
+      one: {
+        workspaces: {
+          [removed]: layout(removed),
+          [kept]: layout(kept),
+          [recreated]: layout(recreated)
+        }
+      },
+      two: { workspaces: { [removed]: layout(removed) } }
+    }
+    const store = createInMemoryStore(state)
+    const snapshots = store.parts.remoteLayoutSnapshots
+    const scanRevision = snapshots.beginWorktreeScan()
+    snapshots.forgetWorkspaceThroughScan('one', 'repo', removed, scanRevision)
+    expect(snapshots.getRemoteLayoutSnapshotWorkspace('one', removed)).toEqual(layout(removed))
+    expect(
+      snapshots.recordWorktreeScan('one', scanRevision, {
+        repoId: 'repo',
+        authoritative: true,
+        source: 'git',
+        worktrees: [{ id: kept }]
+      })
+    ).toBe(true)
+    snapshots.forgetWorkspaceThroughScan('one', 'repo', kept, scanRevision)
+    expect(snapshots.getRemoteLayoutSnapshotWorkspace('one', kept)).toEqual(layout(kept))
+    const replacement = {
+      ...layout(recreated),
+      publicationEpoch: 'replacement',
+      snapshotVersion: 2
+    }
+    snapshots.setRemoteLayoutSnapshotWorkspace('one', recreated, replacement, 'now')
+    expect(
+      snapshots.recordWorktreeScan('one', snapshots.beginWorktreeScan(), {
+        repoId: 'repo',
+        authoritative: true,
+        source: 'git',
+        worktrees: [{ id: kept }]
+      })
+    ).toBe(true)
+    Reflect.apply(getForgetRemovedHandler(store), undefined, [
+      undefined,
+      {
+        repoId: 'repo',
+        executionHostId: 'runtime:one',
+        worktreeIds: [removed, recreated],
+        remoteLayoutScanRevision: scanRevision
+      }
+    ])
+    expect(store.parts.remoteLayoutSnapshots.getRemoteLayoutSnapshots()).toEqual({
+      one: { workspaces: { [kept]: layout(kept), [recreated]: replacement } },
+      two: { workspaces: { [removed]: layout(removed) } }
+    })
+  })
+
+  it.each(['updated', 'snapshots'] as const)(
+    'preserves a paired layout identically republished in a %s frame after an absence scan',
+    async (type) => {
+      const state = getDefaultPersistedState('/tmp/orca-paired-layout')
+      const worktreeId = 'repo::/wt/returned'
+      state.remoteLayoutSnapshots = { one: { workspaces: { [worktreeId]: layout(worktreeId) } } }
+      const writeSerializedState = vi.fn()
+      const store = createInMemoryStore(state, writeSerializedState)
+      const snapshots = store.parts.remoteLayoutSnapshots
+      const revision = snapshots.beginWorktreeScan()
+      expect(
+        snapshots.recordWorktreeScan('one', revision, {
+          repoId: 'repo',
+          authoritative: true,
+          source: 'git',
+          worktrees: []
+        })
+      ).toBe(true)
+
+      // Establish a durable baseline so the tracked flush only writes newly pending changes.
+      await store.flushPendingOrThrowAsync({ trackedOnly: true })
+      writeSerializedState.mockClear()
+
+      recordRemoteLayoutFrame(snapshots, 'one', 'session.tabs.subscribeAll', {
+        id: 'subscription',
+        ok: true,
+        _meta: { runtimeId: 'one' },
+        result:
+          type === 'updated'
+            ? { type, ...layout(worktreeId) }
+            : { type, snapshots: [layout(worktreeId)] }
+      })
+      await store.flushPendingOrThrowAsync({ trackedOnly: true })
+      expect(writeSerializedState).not.toHaveBeenCalled()
+      snapshots.forgetWorkspaceThroughScan('one', 'repo', worktreeId, revision)
+
+      expect(snapshots.getRemoteLayoutSnapshotWorkspace('one', worktreeId)).toEqual(
+        layout(worktreeId)
+      )
+    }
+  )
 
   it('removeWorktreeMetaBatch preserves sibling fencing rules and other-host identity rows', () => {
     const sshHost: ExecutionHostId = 'ssh:box-1'
@@ -446,16 +585,6 @@ describe('batched session owner & worktree metadata removal invariants', () => {
       ])
     )
 
-    const ipcHandlers = new Map<string, Parameters<IpcHandleRegistrar['handle']>[1]>()
-    registerHostCatalogHandlers(
-      { store },
-      {
-        handle: (channel, handler) => {
-          ipcHandlers.set(channel, handler)
-        }
-      }
-    )
-
     const gone: {
       hostId: ExecutionHostId
       workspaceKey: string
@@ -476,10 +605,9 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     const runtimeStub = { parts: { browser: { releaseRemovedWorktreeHostSessions: () => {} } } }
     try {
       // 1. Scan-based remote cleanup must NOT release window ownership or close the window.
-      const forgetRemoved = ipcHandlers.get('worktrees:forgetRemovedForExecutionHost')
-      expect(forgetRemoved).toBeDefined()
+      const forgetRemoved = getForgetRemovedHandler(store)
       expect(
-        Reflect.apply(forgetRemoved!, undefined, [
+        Reflect.apply(forgetRemoved, undefined, [
           undefined,
           {
             repoId: 'repo-scan',

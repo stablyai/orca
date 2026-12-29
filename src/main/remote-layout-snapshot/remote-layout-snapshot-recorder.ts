@@ -77,10 +77,6 @@ function snapshotStructure(snapshot: RemoteLayoutSnapshot | undefined): string {
   )
 }
 
-function sameJson(a: unknown, b: unknown): boolean {
-  return a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b)
-}
-
 export function recordRemoteLayoutFrame(
   store: RemoteLayoutSnapshotStore,
   environmentId: string,
@@ -101,9 +97,6 @@ export function recordRemoteLayoutFrame(
     )
     const next: RemoteLayoutSnapshot = { workspaces }
     const previous = store.getRemoteLayoutSnapshot?.(environmentId)
-    if (sameJson(previous, next)) {
-      return
-    }
     store.setRemoteLayoutSnapshot(
       environmentId,
       next,
@@ -123,9 +116,6 @@ export function recordRemoteLayoutFrame(
     return
   }
   const workspace = displayed(result)
-  if (sameJson(previous, workspace)) {
-    return
-  }
   store.setRemoteLayoutSnapshotWorkspace(
     environmentId,
     frame.worktree,

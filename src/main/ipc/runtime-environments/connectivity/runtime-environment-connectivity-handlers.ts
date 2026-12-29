@@ -79,6 +79,11 @@ import {
 import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
+type RemoteLayoutScanRecorder = {
+  beginWorktreeScan(): number
+  recordWorktreeScan(environmentId: string, scanRevision: number, result: unknown): boolean
+}
+
 let stopPairedTeammateViewSwitch: (() => void) | null = null
 
 export function registerRuntimeEnvironmentConnectivityHandlers({
@@ -209,14 +214,16 @@ export function registerRuntimeEnvironmentPassiveHandlers(
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null = () => null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
-  settingsReader?: RemoteServerPolicySettingsReader
+  settingsReader?: RemoteServerPolicySettingsReader,
+  remoteLayoutSnapshots?: RemoteLayoutScanRecorder
 ): void {
   registerPassiveStatusHandler(getUserDataPath)
   registerPassiveCallHandler(
     getUserDataPath,
     readDesktopConnectorAccount,
     recordAnswer,
-    settingsReader
+    settingsReader,
+    remoteLayoutSnapshots
   )
 }
 
@@ -266,7 +273,8 @@ function registerPassiveCallHandler(
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
-  settingsReader?: RemoteServerPolicySettingsReader
+  settingsReader?: RemoteServerPolicySettingsReader,
+  remoteLayoutSnapshots?: RemoteLayoutScanRecorder
 ): void {
   ipcMain.handle(
     'runtimeEnvironments:call',
@@ -274,13 +282,23 @@ function registerPassiveCallHandler(
       if (isTeammateViewSelector(args.selector)) {
         return answerTeammateViewCall(args, isHostWindowDocument(event))
       }
+      const scanRevision =
+        args.method === 'worktree.detectedList'
+          ? remoteLayoutSnapshots?.beginWorktreeScan()
+          : undefined
       const relayed = relayedWslHostCall(getUserDataPath(), args)
       if (relayed) {
-        return relayed
+        return withRemoteLayoutScanRevision(
+          await relayed,
+          scanRevision,
+          args.selector,
+          remoteLayoutSnapshots
+        )
       }
       // Un-scope before answerSharedHostFirst and main-side observers so held sends and records stay raw.
       const rawParams = prepareSharedHostOutboundParams(args.selector, args.method, args.params)
       // A shared agent's share answers first, before its host is resolved (an ended one isn't).
+      let pairedAnswer: { environmentId: string; response: RuntimeRpcResponse<unknown> } | undefined
       const response = await answerSharedHostFirst(
         args.selector,
         args.method,
@@ -288,13 +306,42 @@ function registerPassiveCallHandler(
         (method, params) =>
           callFromWindow(
             getUserDataPath,
-            recordAnswer,
+            (environment, answeredMethod, answer) => {
+              if (scanRevision !== undefined && answeredMethod === args.method) {
+                pairedAnswer = { environmentId: environment.id, response: answer }
+              }
+              recordAnswer?.(environment, answeredMethod, answer)
+            },
             { ...args, method, params },
             settingsReader,
             readDesktopConnectorAccount
           )
       )
-      return scopeSharedHostWindowResponse(args.selector, args.method, response)
+      return withRemoteLayoutScanRevision(
+        scopeSharedHostWindowResponse(args.selector, args.method, response),
+        scanRevision,
+        pairedAnswer?.response === response ? pairedAnswer.environmentId : undefined,
+        remoteLayoutSnapshots
+      )
     }
   )
+}
+
+function withRemoteLayoutScanRevision(
+  response: RuntimeRpcResponse<unknown>,
+  scanRevision: number | undefined,
+  environmentId: string | undefined,
+  snapshots: RemoteLayoutScanRecorder | undefined
+): RuntimeRpcResponse<unknown> {
+  if (
+    scanRevision === undefined ||
+    !environmentId ||
+    !response.ok ||
+    !response.result ||
+    typeof response.result !== 'object' ||
+    !snapshots?.recordWorktreeScan(environmentId, scanRevision, response.result)
+  ) {
+    return response
+  }
+  return { ...response, result: { ...response.result, remoteLayoutScanRevision: scanRevision } }
 }
