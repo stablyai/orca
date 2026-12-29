@@ -40,7 +40,8 @@ export async function earlierRunWaitsInChat(
   const limited = !!limit && (limit.switchResetAt ?? limit.continueAt ?? limit.resetsAt) > now
   if (!sent?.card) {
     const resets = sent?.journal.items.map((item) => nativeChatUsageLimitOfRow(item)?.resetsAt ?? 0)
-    return limited && !!resets?.some((resetsAt) => resetsAt > now)
+    // The same limit can hold past its first reset; an older one says nothing about today's.
+    return limited && !!resets?.some((at) => at > now || at === limit.resetsAt)
   }
   const { journal } = await host.conversation(sessionId)
   return (
