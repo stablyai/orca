@@ -31,12 +31,3 @@ export function teamAccessNow(
   const role = everyone.roles[shareId]
   return role === 'member' ? 'member' : role && !everyone.paused ? 'full' : null
 }
-
-/** Whether somebody in by hand would have as much from the team alone: its owners and admins, as long
- *  as it has room for everybody. */
-export function teamGivesAsMuch(
-  everyone: Pick<BotTeamEveryoneView, 'roles' | 'leftOut'>,
-  { shareId, accepted }: { shareId: string; accepted: boolean }
-): boolean {
-  return accepted && everyone.leftOut === 0 && (everyone.roles[shareId] ?? 'member') !== 'member'
-}

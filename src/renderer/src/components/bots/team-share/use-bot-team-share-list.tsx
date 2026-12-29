@@ -10,7 +10,6 @@ import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
-import { teamGivesAsMuch } from '#shared/bots/sharing/bot-team-everyone'
 import { botErrorMessage } from '../core/bot-presentation'
 import {
   teamSharePeople,
@@ -56,7 +55,7 @@ export type BotTeamShareList = {
   onResend: (person: TeamSharePerson) => void
   /** A declined person, asked again under a new share id. */
   onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => Promise<boolean>
-  /** `people` are only those with more than the team gives them. */
+  /** The team gives the agent now, so `people` are only those added by hand, without the owner. */
   beyondTeam: boolean
 }
 
@@ -149,12 +148,8 @@ export function useBotTeamShareList(
   const beyondTeam =
     readsTeam && everyone !== null && everyone.on && everyone.readable && !everyone.paused
   const people = teamSharePeople(bot.shares).filter((person) => {
-    if (person.kind !== 'account') {
+    if (person.kind !== 'account' || !isTeamShareId(person.key)) {
       return true
-    }
-    if (!isTeamShareId(person.key)) {
-      const accepted = !teamSharePersonWaiting(person)
-      return !beyondTeam || !teamGivesAsMuch(everyone, { shareId: person.key, accepted })
     }
     // Who declined is listed only to be asked again, once the host says they can be; who was asked
     // again and has not answered, only in People.
