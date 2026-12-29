@@ -13,7 +13,7 @@ export function hasUnsavedAddRepoDraft(draft: {
   prefilledServerPath: string | null
   cloneUrl: string
   cloneDestination: string
-  activeRuntimeEnvironmentId: string | null
+  selectedRuntimeEnvironmentId: string | null
   workspaceDir: string | undefined
   remotePath: string
   createName: string
@@ -30,7 +30,7 @@ export function hasUnsavedAddRepoDraft(draft: {
       getCloneDestinationAutoFill({
         step: draft.step,
         cloneDestination: '',
-        activeRuntimeEnvironmentId: draft.activeRuntimeEnvironmentId,
+        activeRuntimeEnvironmentId: draft.selectedRuntimeEnvironmentId,
         workspaceDir: draft.workspaceDir,
         cloneStepAutoFilled: false
       })?.destination ?? ''

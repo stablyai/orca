@@ -291,7 +291,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     prefilledServerPath,
     cloneUrl,
     cloneDestination,
-    activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
+    selectedRuntimeEnvironmentId,
     workspaceDir: settings?.workspaceDir,
     remotePath,
     createName: createRepo.createName,
