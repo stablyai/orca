@@ -1,5 +1,6 @@
 // Window draws immediately for synchronous callers; main records the same IDs before later pane commands. Main-created tabs retain main’s facts so window saves do not mutate them.
 
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { afterLayoutFrame } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { expectTabRowFields } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
@@ -10,10 +11,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { layoutFrameTerminalTab } from '@/runtime/workspace-layout/frames/layout-frame-terminal-panes'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { pickStoredFields } from '../../../../../../shared/workspace-layout/persistence/stored-record-fields'
-import type {
-  CommandOf,
-  LayoutApplyReply
-} from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { CommandOf } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '../../../types'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
@@ -197,7 +195,7 @@ export function createInitialTerminalThroughLayoutOwner(
     askMainToStartPane(paneKey)
   }
   const errText = (error: unknown): unknown => (error instanceof Error ? error.message : error)
-  void callRuntimeRpc<LayoutApplyReply>({ kind: 'local' }, 'layout.apply', {
+  void callRuntimeRpc<RpcResultByMethod['layout.apply']>({ kind: 'local' }, 'layout.apply', {
     command: {
       type: 'createTerminalTab',
       workspace: worktreeId,

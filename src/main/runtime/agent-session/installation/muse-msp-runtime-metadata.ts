@@ -44,8 +44,8 @@ export const MUSE_MSP_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
     probe: lazyModelCatalogProbe(
       async () =>
         (await import('../../../muse/msp/msp-model-catalog')).createMuseMspModelCatalogProbe({
-          resolveEnvironment: () => context.environment.resolveAgentEnvironment('muse'),
-          resolveSavedEnvironment: () => context.environment.resolveAgentEnvironment('muse', true),
+          resolveEnvironment: (status) =>
+            context.environment.resolveAgentEnvironment('muse', status),
           refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
           ...(context.deps.resolveAgentCommandSettings
             ? { resolveCommandSettings: context.deps.resolveAgentCommandSettings }

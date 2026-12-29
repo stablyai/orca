@@ -12,7 +12,7 @@ import { isAgentMenuZeroReady } from '../../../../../shared/agent-launch/picker/
 import { chatUnavailableLabel } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { AgentMenuLoadingRows } from '../../agent/launch-menu/AgentMenuItems'
 import { botAgentLabel } from '../core/bot-presentation'
-import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
+import { botNewChatLaunch } from './use-bot-new-chat-launch'
 import type { BotHomeOffers } from '../../../../../shared/bots/settings/bot-agent-choices'
 
 /** The + menu's side-chat agent items in a bot's home, as far as `offers` has them. The menu's
@@ -32,10 +32,10 @@ export function BotNewChatMenuItems({
   runLaunch?: AgentPickerMenuLaunch
 }): React.JSX.Element {
   const t = useTranslate()
-  const { startSideChat } = useBotNewChatLaunch(bot, workspaceId)
+  const { startSideChat } = botNewChatLaunch(bot, workspaceId)
 
   const entries = offers.agents
-  const isTeammate = offers.workspaceTabs === 'teammate'
+  const isTeammate = offers.workspaceTabs !== 'all'
   const loading = !isTeammate && model?.state === 'loading'
   const hasReady = !(isTeammate ? false : isAgentMenuZeroReady(model)) && entries.length > 0
   if (loading) {
