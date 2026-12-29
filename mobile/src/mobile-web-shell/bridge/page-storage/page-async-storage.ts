@@ -1,6 +1,7 @@
 import {
   TERMINAL_SETTINGS_STORAGE_KEYS,
   isHostWorkspaceStorageKey,
+  isPageStorageKey,
   isPageStorageKeyForRoute,
   PAGE_STORAGE_MAX_VALUE_CHARS
 } from '../../page-storage/page-storage-keys'
@@ -82,7 +83,9 @@ export function refreshPageTerminalSettings(
 }
 
 function getItem(key: string): Promise<string | null> {
-  return readWorkspaceKey !== null && isHostWorkspaceStorageKey(key, hostId)
+  return readWorkspaceKey !== null &&
+    isPageStorageKey(key) &&
+    isHostWorkspaceStorageKey(key, hostId)
     ? readWorkspaceKey(key)
     : Promise.resolve(values.get(key) ?? null)
 }
