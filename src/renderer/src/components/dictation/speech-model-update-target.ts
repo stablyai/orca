@@ -2,13 +2,34 @@ import type {
   SpeechModelManifest,
   SpeechModelState,
   VoiceSettings
-} from '../../../../shared/speech/speech-types'
+} from '#shared/speech/speech-types'
+
+type InlinePhase = 'downloading' | 'tracking' | 'failed'
+
+export function setupPhase(
+  inline: InlinePhase | undefined,
+  download: 'notice' | 'downloading' | 'done' | 'failed'
+) {
+  if (!inline) {
+    return download
+  }
+  if (inline !== 'tracking') {
+    return inline
+  }
+  return download === 'notice' ? 'failed' : download
+}
 
 export type SpeechModelUpdateTarget = {
   /** The model to download: the selection itself. */
   model: SpeechModelManifest
   /** The retired model the selection replaced on load, still on disk. */
   retired?: SpeechModelManifest
+  checked?: { catalog: SpeechModelManifest[]; state: SpeechModelState | undefined }
+  inline?: {
+    cancel: () => void
+    phase: InlinePhase
+    select: (id: string) => void
+  }
 }
 
 /** Whether the engine change left the selected local model needing a download, and why. */
@@ -36,8 +57,7 @@ export function findSpeechModelUpdateTarget(
   if (retired) {
     return { model, retired }
   }
-  // A download in flight has no needsUpdate, yet the model still can't dictate; the pill shows its progress.
-  return isSpeechModelDownloading(selected) ? { model } : null
+  return { model }
 }
 
 export function isSpeechModelDownloading(state: SpeechModelState | undefined): boolean {

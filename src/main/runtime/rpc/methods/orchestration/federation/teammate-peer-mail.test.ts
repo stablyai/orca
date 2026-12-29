@@ -189,7 +189,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
       undefined
     )
-    vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
+    vi.spyOn(runtime.parts.commands.automations, 'listRuns').mockReturnValue([])
     runtime.parts.crew.setOrchestrationDb(db)
     return { db, runtime }
   }
@@ -240,7 +240,7 @@ describe("a teammate's bots and the agent shared with them", () => {
         clientId: principal.clientId,
         pairedDeviceId: shareDevice.deviceId,
         clientKind: 'runtime',
-        callerScope: botShareCallerScopeOf(shareDevice, [BOTS_SHARE_WORKSPACES_CAPABILITY])
+        callerScope: botShareCallerScopeOf(shareDevice, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
       }
     )) as RuntimeRpcResponse<unknown>
   }

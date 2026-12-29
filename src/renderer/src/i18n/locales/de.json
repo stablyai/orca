@@ -3589,22 +3589,6 @@
           "terminal": "terminal"
         }
       },
-      "animationOffload": {
-        "copy": "Ladekreise und pulsierende Anzeigen bewegen sich weiter, ohne für jedes Bild das ganze Fenster aufzuwecken. Das spart CPU und Akku, während Agenten arbeiten. Zum Anwenden neu starten.",
-        "killSwitched": "Von Orca für alle Benutzer pausiert, weil ein bekanntes Problem vorliegt.",
-        "paused": "Für diese Version nach Grafikabstürzen pausiert. Zum erneuten Versuch deaktivieren und wieder aktivieren.",
-        "active": "In dieser Sitzung aktiv.",
-        "restartBanner": "Starte Orca neu, um die Änderung anzuwenden.",
-        "restartNow": "Jetzt neu starten",
-        "title": "Native Animationen",
-        "description": "Verbraucht weniger CPU und Akku für Ladekreise und andere Ladeanimationen.",
-        "kw": {
-          "spinner": "Ladekreis",
-          "animation": "Animation",
-          "battery": "Akku",
-          "cpu": "CPU"
-        }
-      },
       "unifiedSidebar": {
         "title": "Einheitliche Seitenleiste",
         "description": "Threads und Arbeitsbereiche teilen sich eine Liste in der Seitenleiste, und „Neu“ öffnet eine Startseite statt des Erstellen-Dialogs. Ersetzt den Bereich „Threads“. Der Thread-Verlauf bleibt auf diesem Computer.",
@@ -30000,7 +29984,11 @@
       "autoMovedNoticeSkipped_other": "{{count}} Projekte blieben auf diesem Computer, weil ihr Ordner bereits ein Projekt auf dem WSL-Host ist. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} Projekt blieb auf diesem Computer, weil sein Ordner bereits ein Projekt auf dem WSL-Host ist: {{names}}. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} Projekte blieben auf diesem Computer, weil ihr Ordner bereits ein Projekt auf dem WSL-Host ist: {{names}}. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} und {{others}} weitere"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} und {{others}} weitere",
+      "autoMovedNoticeChats_one": "Dein offener Chat ist weiterhin auf diesem Computer. Du findest ihn in der Seitenleiste unter „Auf WSL-Hosts verschoben“.",
+      "showChats_one": "Chat anzeigen",
+      "autoMovedNoticeChats_other": "Deine offenen Chats sind weiterhin auf diesem Computer. Du findest sie in der Seitenleiste unter „Auf WSL-Hosts verschoben“.",
+      "showChats_other": "Chats anzeigen"
     },
     "bridgePrompt": {
       "label": "Projekte auf den Host {{distro}} verschieben",
@@ -30508,11 +30496,6 @@
       "title": "Orca im sicheren Grafikmodus neu starten?",
       "message": "Der Grafikprozess von Orca ist wiederholt abgestürzt.",
       "detail": "Der sichere Grafikmodus deaktiviert die Hardwarebeschleunigung und WebGL für diese Orca-Version. Terminals und 3D-Inhalte werden möglicherweise langsamer dargestellt. „Weiterlaufen lassen“ lässt die Grafikeinstellungen unverändert."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "Neu starten",
-      "title": "Orca ohne native Animationen neu starten?",
-      "detail": "Native Animationen sind experimentell und könnten die Ursache sein. Sie bleiben ab dem nächsten Start deaktiviert, bis Orca aktualisiert wird oder du sie in den Einstellungen wieder einschaltest."
     }
   },
   "localBuild": {

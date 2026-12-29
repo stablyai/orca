@@ -37,5 +37,5 @@ export function installCommandSurfaces(
     messageWaiters: input.messageWaiters
   })
   installRuntimeSkillCommandSurface(service, commands.skillCommands)
-  Object.assign(service, browser.edgeCommands.surface, commands.automations)
+  Object.assign(service, browser.edgeCommands.surface)
 }
