@@ -50,16 +50,15 @@ export function reseedOffZoneNextRuns(
               nextRunAt - 10 * HOUR_MS + new Date(nextRunAt).getTimezoneOffset() * MINUTE_MS - 1
             )
           : upcoming
-      // With several runs a day the saved one can't be told apart, and an earlier one may be done.
+      // With several runs a day the saved one can't be told apart: it keeps its time.
       const severalADay =
-        sameSlot <= now &&
-        nextAutomationOccurrenceAfter(rrule, dtstart, sameSlot, timezone) - sameSlot < 20 * HOUR_MS
-      const reseeded = severalADay ? upcoming : sameSlot
-      if (reseeded === nextRunAt) {
+        timezone === undefined &&
+        nextAutomationOccurrenceAfter(rrule, dtstart, sameSlot) - sameSlot < 20 * HOUR_MS
+      if (severalADay || sameSlot === nextRunAt) {
         return automation
       }
       changed = true
-      return { ...automation, nextRunAt: reseeded }
+      return { ...automation, nextRunAt: sameSlot }
     } catch {
       // A schedule with no readable next run is the dispatcher's to report, as before.
       return automation
