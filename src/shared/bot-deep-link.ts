@@ -63,10 +63,13 @@ export function parsePinnedBotItemLink(value: string): PinnedBotItemLink | null 
 
 /** Null when a part is missing or malformed: such a link would open nothing. */
 export function formatPinnedBotItemLink(
-  botId: string,
-  botItem: number,
+  botId: string | undefined,
+  botItem: number | undefined,
   pin: Partial<BotItemPin>
 ): string | null {
+  if (!botId || !botItem || !pin.itemUid || !pin.host) {
+    return null
+  }
   const link = `orca://bot/${botId}?botItem=${botItem}&itemUid=${pin.itemUid}&host=${pin.host}`
   return parsePinnedBotItemLink(link) ? link : null
 }
@@ -87,7 +90,7 @@ export function parseBotDeepLink(value: string): BotDeepLink | null {
   }
   // Never read as unpinned: its number may be another item's here.
   if (url.searchParams.has('itemUid') || url.searchParams.has('host')) {
-    return parsePinnedBotItemLink(value.trim())
+    return parsePinnedBotItemLink(url.href)
   }
   const botId = url.pathname.match(/^\/([^/]+)\/?$/)?.[1]
   if (!botId || !BOT_ID_PATTERN.test(botId) || botId === ACCESS_REQUEST_PATH) {
@@ -125,13 +128,18 @@ export function parseBotDeepLink(value: string): BotDeepLink | null {
   }
 }
 
+/** Null for a pinned link that can't keep its pin: without it, the number may open another item. */
 export function formatBotDeepLink({
   botId,
   conversation,
   sessionId,
   itemId,
-  botItem
-}: BotDeepLink): string {
+  botItem,
+  pin
+}: BotDeepLink): string | null {
+  if (pin) {
+    return formatPinnedBotItemLink(botId, botItem, pin)
+  }
   const url = new URL(`orca://bot/${botId}`)
   if (conversation) {
     url.searchParams.set('conversation', `${conversation.source}:${conversation.externalId}`)

@@ -15,6 +15,7 @@ import {
 } from '@/lib/bot-link-open-feedback'
 import { pinnedLinkHost, type PinnedLinkHostState } from '@/lib/bots/links/pinned-link-host'
 import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
+import { isSharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -108,7 +109,8 @@ async function openOnItsComputer(
     return missing
   }
   const ownerId = read.item.owner.botId
-  const findOwner = () => readHostBots(hostId).find((bot) => bot.id === ownerId)
+  const findOwner = () =>
+    readHostBots(hostId).find((bot) => bot.id === ownerId && !isSharedBotPlaceholder(bot))
   await Promise.all([
     findOwner() ? undefined : refreshBotHost(hostId),
     state.fetchFolderWorkspaces({

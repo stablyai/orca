@@ -8,7 +8,11 @@ const item = makeTestBotItem(219, { uid: UID, owner: { botId: 'owner-bot', name:
 
 afterEach(() => vi.restoreAllMocks())
 
-async function show(environmentSelector: string | null, fingerprint?: string): Promise<string> {
+async function show(
+  environmentSelector: string | null,
+  fingerprint?: string,
+  shown: object = item
+): Promise<string> {
   const lines: string[] = []
   vi.spyOn(console, 'log').mockImplementation((line: string) => void lines.push(line))
   const call = async (method: string) => {
@@ -17,7 +21,8 @@ async function show(environmentSelector: string | null, fingerprint?: string): P
     }
     return {
       ok: true,
-      result: method === 'status.get' ? { peerFingerprint: fingerprint } : { item, events: [] }
+      result:
+        method === 'status.get' ? { peerFingerprint: fingerprint } : { item: shown, events: [] }
     }
   }
   const context = {
@@ -40,7 +45,8 @@ it("never offers another computer's item by its number alone", async () => {
   for (const unlinked of [
     await show('office'),
     await show('office', 'short'),
-    await show('relayed-wsl:server:host', HOST)
+    await show('relayed-wsl:server:host', HOST),
+    await show('office', HOST, { ...item, uid: undefined })
   ]) {
     expect(unlinked).toContain('Name it in words')
     expect(unlinked).toContain('Owner bot on ')
