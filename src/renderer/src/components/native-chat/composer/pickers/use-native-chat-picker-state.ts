@@ -3,7 +3,7 @@ import type {
   applyNativeChatMention as applyMention,
   NativeChatComposerInput
 } from '../editor/native-chat-composer-input'
-import { useNativeChatPickerCompletion } from './use-native-chat-picker-completion'
+import { skillTokenLead, useNativeChatPickerCompletion } from './use-native-chat-picker-completion'
 import {
   useCallback,
   useEffect,
@@ -29,7 +29,10 @@ import type {
   NativeChatSessionSkill,
   SlashCommandSuggestion
 } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import type {
+  NativeChatPickerItem,
+  NativeChatPickerSkill
+} from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { nativeChatPickerCommands } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { setNativeChatComposerDraftSkillOrigin } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
@@ -51,6 +54,8 @@ export type NativeChatPickerState = {
   /** The draft still leads with the skill the user picked from the menu. */
   isPickedSkill: (draft: string) => boolean
   completeItem: (item: NativeChatPickerItem) => void
+  /** `NativeChatComposerHandle.insertSkill`. */
+  insertSkill: (name: string) => 'skill' | 'text' | null
   /** `token` replaces the file-reference form, e.g. a room's `@Name`; with `from`, it replaces
    *  `from` to the caret wherever the menu is (a bot's chats filter on text with spaces). */
   completeMention: (path: string, token?: Parameters<typeof applyMention>[4], from?: number) => void
@@ -205,7 +210,7 @@ export function useNativeChatPickerState(args: {
     [draftScopeKey, persistSkillOrigin]
   )
 
-  const { completeItem, completeMention } = useNativeChatPickerCompletion({
+  const { completeItem, completeMention, insertSkillToken } = useNativeChatPickerCompletion({
     agent,
     terminalTabId,
     draft,
@@ -222,6 +227,58 @@ export function useNativeChatPickerState(args: {
     setActiveSuggestion,
     clearDismissed
   })
+
+  const insertSkill = useCallback(
+    (name: string): 'skill' | 'text' | null => {
+      const input = textareaRef.current
+      if (!input || input.disabled || isComposing()) {
+        return null
+      }
+      const at = input.selectionStart ?? input.value.length
+      const prefix = profile?.skillNamePrefix ?? ''
+      const invoked = name.startsWith(prefix) ? name : `${prefix}${name}`
+      const token = `${profile?.skillPrefix ?? '/'}${invoked}`
+      const typed = `${input.value.slice(0, at)}${skillTokenLead(input.value, at)}${token}`
+      // What the menu would list had the user typed the name there, so both agree on what exists.
+      const menu = deriveComposerAutocomplete(
+        typed,
+        typed.length,
+        pickerCommands,
+        discovery.skills,
+        profile,
+        discovery,
+        null,
+        sessionSkills,
+        commandAvailable
+      )
+      if (menu.mode !== 'slash') {
+        return null
+      }
+      const named = menu.items.filter(
+        (item): item is NativeChatPickerSkill =>
+          item.kind === 'skill' && item.name === invoked && !item.unavailableReason
+      )
+      if (named.length === 1) {
+        insertSkillToken(named[0].token, named[0])
+        return 'skill'
+      }
+      if (named.length === 0 && menu.skillStatus === 'ready') {
+        return null
+      }
+      insertSkillToken(token)
+      return 'text'
+    },
+    [
+      commandAvailable,
+      discovery,
+      insertSkillToken,
+      isComposing,
+      pickerCommands,
+      profile,
+      sessionSkills,
+      textareaRef
+    ]
+  )
 
   const handleDraftOrCaretChange = useCallback(
     (value: string, nextCaret: number) => {
@@ -301,6 +358,7 @@ export function useNativeChatPickerState(args: {
     clearSkillOrigin,
     isPickedSkill,
     completeItem,
+    insertSkill,
     completeMention,
     dismiss,
     handleDraftOrCaretChange

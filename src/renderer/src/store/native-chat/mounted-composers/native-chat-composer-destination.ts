@@ -16,6 +16,7 @@ const destinations = new WeakMap<HTMLElement, Destination>()
 const descendants = new WeakMap<HTMLElement, Set<Destination>>()
 const primaryObservers = new WeakMap<HTMLElement, Set<() => void>>()
 const scopes = new Map<string, Set<Destination>>()
+const mounted = new Set<Destination>()
 let activation = 0
 
 /** Registration identity survives disabled transitions; toolbar clicks retain the last focused input. */
@@ -34,6 +35,7 @@ export function registerNativeChatComposerDestination(
     ...(scopeKey ? { scopeKey } : {})
   }
   destinations.set(root, entry)
+  mounted.add(entry)
   const destination = scopeKey ? captureLaunchDraftDestination(scopeKey) : undefined
   if (scopeKey) {
     scopeKey = currentDraftScope(scopeKey)
@@ -68,6 +70,7 @@ export function registerNativeChatComposerDestination(
   root.addEventListener('focusin', activate)
   root.addEventListener('pointerdown', activate)
   return () => {
+    mounted.delete(entry)
     if (scopeKey) {
       const key = destination?.scopeKey ?? scopeKey
       const members = scopes.get(key)
@@ -126,6 +129,27 @@ export function nativeChatPrimaryComposerDestinationIn(
   )
   const selected = selectDestination(primaries, true) ?? selectDestination(primaries, false)
   return selected ? { handle: selected.handle, element: selected.entry.root } : null
+}
+
+/** Where a caller outside every chat may add to a draft: the message box of the one chat shown, or
+ *  of the one used last when several are. Null when neither names one, or it takes no input now. */
+export function nativeChatComposerInFront(): NativeChatComposerHandle | null {
+  const shown = [...mounted].filter(
+    ({ primary, root }) =>
+      primary &&
+      root
+        .closest('[data-native-chat-root]')
+        ?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  )
+  const selected = selectDestination(shown)
+  if (!selected || (shown.length > 1 && selected.entry.active === 0)) {
+    return null
+  }
+  const { entry, handle } = selected
+  // A question card over the front chat's box never hands the text to another chat.
+  return !entry.root.closest('[hidden], [inert]') && handle.acceptsText() && !handle.isComposing?.()
+    ? handle
+    : null
 }
 
 /** The live handle registered for `element`, or null if `element` is no longer registered. */

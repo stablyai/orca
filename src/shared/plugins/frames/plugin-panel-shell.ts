@@ -43,8 +43,12 @@ type FrameTransport = 'parent' | 'guest' | 'declarative-guest'
 /** The frozen `window.orca` every frame gets before plugin code runs: the public frame API.
  *  The envelope underneath is internal. `api` and `has` start from this host's table, so they work
  *  synchronously; `hello` confirms them and carries the theme. */
-function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport): string {
-  const methods = pluginFrameMethodsFor(surface, transport !== 'parent')
+function frameApiScript(
+  surface: PluginFrameSurface,
+  transport: FrameTransport,
+  allowProposed = false
+): string {
+  const methods = pluginFrameMethodsFor(surface, transport !== 'parent', allowProposed)
   const config = JSON.stringify({
     protocol: PLUGIN_PROTOCOL_VERSION,
     surface,
@@ -308,7 +312,12 @@ export const PLUGIN_GUEST_CSP =
 export function buildPluginGuestShellHtml(
   pluginHtml: string,
   surface: PluginFrameSurface = 'panel',
-  options: { declarative?: boolean; theme?: PluginFrameTheme | null } = {}
+  options: {
+    declarative?: boolean
+    theme?: PluginFrameTheme | null
+    /** A development plugin, whose `host.has` also answers for proposed methods. */
+    allowProposed?: boolean
+  } = {}
 ): string {
   const transport = options.declarative ? 'declarative-guest' : 'guest'
   const theme = options.theme
@@ -319,6 +328,6 @@ export function buildPluginGuestShellHtml(
   return (
     `<!doctype html>\n<html${scheme ? ` class="${scheme}"` : ''}>\n<head>\n<meta charset="utf-8">\n` +
     `<style id="${PANEL_SHELL_TOKENS_STYLE_ID}">:root{${tokens}}</style>\n` +
-    `<script>\n'use strict'\n${frameApiScript(surface, transport)}</script>\n</head>\n${pluginHtml}`
+    `<script>\n'use strict'\n${frameApiScript(surface, transport, options.allowProposed)}</script>\n</head>\n${pluginHtml}`
   )
 }

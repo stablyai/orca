@@ -231,7 +231,8 @@ export function createPluginFrameRequestHandler(
                 : bytes.toString('utf8'),
               documentSurface(plugin, relativePath),
               {
-                theme: dependencies.currentTheme?.()
+                theme: dependencies.currentTheme?.(),
+                allowProposed: plugin.isDev
               }
             ),
             'utf8'
@@ -307,7 +308,8 @@ async function readOrcaFile(
   }
   const html = buildPluginGuestShellHtml(buildPluginDeclarativeHostBody(entry), 'panel', {
     declarative: true,
-    theme: dependencies.currentTheme?.()
+    theme: dependencies.currentTheme?.(),
+    allowProposed: plugin.isDev
   })
   return { contentType: pluginFrameContentType(file), bytes: Buffer.from(html, 'utf8') }
 }

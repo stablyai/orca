@@ -104,6 +104,11 @@ export type PluginViewRequestBody =
       workspaceId: string
       wslHosts: readonly PluginViewWslHost[] | null
     }
+  /** A frame's `chat.insertInput`: exactly one of `text` and `skill`, never sent. */
+  | ({ kind: 'insert-chat-input' } & PluginChatInput)
+
+/** What `chat.insertInput` puts in the chat in front. */
+export type PluginChatInput = { text: string } | { skill: string }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
@@ -140,11 +145,21 @@ export type PluginViewDrawnPanel = {
 
 export type PluginViewReply =
   /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back. */
-  | { requestId: string; ok: true; panel?: PluginViewDrawnPanel; restored?: boolean }
+  | {
+      requestId: string
+      ok: true
+      panel?: PluginViewDrawnPanel
+      restored?: boolean
+      /** What `insert-chat-input` left in the message box. */
+      inserted?: 'text' | 'skill'
+    }
   | { requestId: string; ok: false; code: string; message: string }
 
 /** The renderer could not show the view; `code` is a stable reason callers may branch on. */
 export const PLUGIN_VIEW_NO_WORKSPACE_CODE = 'no_workspace'
+
+/** `insert-chat-input` found no single chat whose message box takes input. */
+export const PLUGIN_VIEW_NO_CHAT_INPUT_CODE = 'no_chat_input'
 
 /** How long an editor frame has, once loaded, to ask for its document before a shot fails. */
 export const PLUGIN_EDITOR_SUBSCRIBE_TIMEOUT_MS = 5_000

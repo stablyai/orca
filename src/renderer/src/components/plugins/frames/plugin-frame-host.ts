@@ -66,6 +66,8 @@ export type PluginFrameDeclarativeChannel = {
 
 export type PluginFrameHostOptions = {
   surface: 'panel' | 'editor'
+  /** A development plugin's frame, whose `host.has` also answers for proposed methods. */
+  allowProposed?: boolean
   declarative?: PluginFrameDeclarativeChannel
   getFrameWindow: () => PluginFrameWindow | null
   /** Null until main issues one; host calls answer `unavailable` meanwhile. */
@@ -226,7 +228,10 @@ export function createPluginFrameEnvelopeHandler(
       case 'evt':
         if (message.event === FRAME_EVENTS.ready) {
           post(
-            pluginEvent(FRAME_EVENTS.hello, pluginFrameHello(options.surface, context.transport))
+            pluginEvent(
+              FRAME_EVENTS.hello,
+              pluginFrameHello(options.surface, context.transport, options.allowProposed)
+            )
           )
           options.editor?.onReady()
         } else if (message.event === PLUGIN_DECLARATIVE_MESSAGES.render) {

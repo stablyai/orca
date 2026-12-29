@@ -391,6 +391,18 @@ The font family, size, weight, line height, ligatures, word wrap and minimap Orc
 (params?: {}) => { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }
 ```
 
+## Proposed
+
+Methods still being designed. Only development plugins (`orca plugin dev`) may call them; any other plugin gets `not_permitted`. They are not frozen: they may change or disappear in any release, they count toward no `api.minor`, and `orca/host` typings omit them.
+
+### `chat.insertInput`
+
+Puts `text`, or the skill named `skill`, at the caret of the chat in front, as typing or picking it there does, and focuses that message box. Never sends, and never reports what the box holds. `inserted` is `skill` for a skill's pill; a chat that has not listed its skills yet gets the name typed with its skill menu open (`text`). `action_failed` when the chat lists no such skill, `unavailable` when no single chat's message box can take input. Needs a click or key press in the frame; desktop app only. Capability: `chat:input`; surfaces: panel, editor.
+
+```ts
+(params: { text: string } | { skill: string }) => { inserted: "text" | "skill" }
+```
+
 ## Events
 
 A worker receives the events its manifest lists in `contributes.events` through `orca.events.on(event, handler)`, which returns `{ dispose() }`. Each needs `main`, the `trusted-worker` profile and its domain's capability (`workspace:read` or `agent:read`; editor events need none). `orca plugin types` writes the payloads as `PluginEvents` in `orca/host`.

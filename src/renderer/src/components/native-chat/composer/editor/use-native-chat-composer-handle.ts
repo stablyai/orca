@@ -9,6 +9,7 @@ import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
 import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
+import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
@@ -51,6 +52,15 @@ export function useNativeChatComposerHandle(
       }
     },
     [appendPlainText, attachmentScopeKey]
+  )
+
+  const insertAddedText = useCallback(
+    (text: string): boolean => {
+      const added = stripNativeChatAddedText(attachmentScopeKey, toLfPastedText(text))
+      // Nothing left must not delete what is selected.
+      return added !== '' && insertTypedText(added)
+    },
+    [insertTypedText, attachmentScopeKey]
   )
 
   const focus = useCallback(
@@ -104,6 +114,7 @@ export function useNativeChatComposerHandle(
       insertTypedText,
       replaceText,
       insertPastedText: insertPastedTextOrFile,
+      insertAddedText,
       acceptsText,
       appendText,
       handlePasteEvent,
@@ -119,6 +130,7 @@ export function useNativeChatComposerHandle(
       insertTypedText,
       replaceText,
       insertPastedTextOrFile,
+      insertAddedText,
       acceptsText,
       appendText,
       handlePasteEvent,

@@ -258,13 +258,14 @@ export function createNativeChatPromptInput({
     }),
     applyTextEdit: (edit) =>
       isNativeChatComposerEditorDisposed(editor) ? false : applyPromptTextChanges(editor, edit),
-    insertSkill: whenLive((from, to, token, path) => {
+    insertSkill: whenLive((from, to, token, path, lead) => {
       const { doc } = editor.state
       const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
       editor.view.dispatch(closeHistory(editor.state.tr))
       editor
         .chain()
         .insertContentAt(range, [
+          ...(lead ? [{ type: 'text', text: lead }] : []),
           { type: 'nativeChatSkill', attrs: { token, path: path ?? '' } },
           { type: 'text', text: ' ' }
         ])

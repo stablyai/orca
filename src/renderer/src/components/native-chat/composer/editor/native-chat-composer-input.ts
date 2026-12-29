@@ -49,7 +49,8 @@ export type NativeChatComposerInput = Pick<
   scrollCaretIntoView?: () => void
   clearValueAndResetUndoHistory?: () => void
   insertText?: (text: string) => void
-  insertSkill?: (from: number, to: number, token: string, path?: string) => void
+  /** Replaces `from`..`to` with `lead`, the skill's pill and a space. */
+  insertSkill?: (from: number, to: number, token: string, path?: string, lead?: string) => void
   /** Replaces `from`..`to` with `lead`, a picked mention's token and a space, a bot's token as its
    *  pill; an agent goes in as its own pill, whose text is the token. */
   insertMention?: (

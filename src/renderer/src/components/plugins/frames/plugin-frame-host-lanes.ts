@@ -69,9 +69,10 @@ export function pluginWebviewFrameWindow(webview: PluginFrameWebview): PluginFra
 
 export function pluginFrameHello(
   surface: 'panel' | 'editor',
-  transport: PluginFrameTransport = 'iframe'
+  transport: PluginFrameTransport = 'iframe',
+  allowProposed = false
 ): PluginFrameHello {
-  const methods = pluginFrameMethodsFor(surface, transport === 'guest')
+  const methods = pluginFrameMethodsFor(surface, transport === 'guest', allowProposed)
   return {
     protocol: PLUGIN_PROTOCOL_VERSION,
     surface,

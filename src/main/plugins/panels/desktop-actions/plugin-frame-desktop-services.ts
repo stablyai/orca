@@ -13,6 +13,7 @@ import { fullAppWindows, isFullTrustWindowSender } from '../../../window/app-win
 import { memoizeSuccessfulLoad } from '../../../../shared/concurrency/memoize-successful-load'
 import {
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
+  PLUGIN_VIEW_NO_CHAT_INPUT_CODE,
   type PluginOpenHttpLinkRequest
 } from '../../../../shared/plugins/view/plugin-view-protocol'
 
@@ -22,6 +23,9 @@ const DESKTOP_FRAME_RATE_LIMIT = {
   perMs: 10_000,
   maxBytes: Number.MAX_SAFE_INTEGER
 }
+/** The same backstop for clicks that open nothing. */
+const CHAT_INPUT_RATE_LIMIT = { ...DESKTOP_FRAME_RATE_LIMIT, maxMessages: 20 }
+const CHAT_INPUT_TIMEOUT_MS = 5_000
 
 // Every main window that hosts plugin frames; a call is honoured only from one of them.
 const hostWindows = new Set<BrowserWindow>()
@@ -72,13 +76,17 @@ function confirmationWindow(
   return windows.find((window) => window.isFocused()) ?? windows.find(canConfirmInWindow) ?? null
 }
 
-async function admit(window: BrowserWindow, pluginId: string): Promise<void> {
-  const key = `${window.id}\0${pluginId}`
+async function admit(
+  window: BrowserWindow,
+  pluginId: string,
+  limit = DESKTOP_FRAME_RATE_LIMIT
+): Promise<void> {
+  const key = `${window.id}\0${pluginId}${limit === DESKTOP_FRAME_RATE_LIMIT ? '' : '\0chat'}`
   let budget = budgets.get(key)
   if (!budget) {
     const { createPanelMessageBudget } =
       await import('../../../../shared/plugins/frames/plugin-panel-message-budget')
-    budget = createPanelMessageBudget(DESKTOP_FRAME_RATE_LIMIT)
+    budget = createPanelMessageBudget(limit)
     budgets.set(key, budget)
   }
   const now = Date.now()
@@ -235,6 +243,25 @@ export function installPluginDesktopFrameServices(
       await writeFile(result.filePath, data instanceof ArrayBuffer ? new Uint8Array(data) : data)
       await markPluginSavedFileAsDownloaded(result.filePath)
       return true
+    },
+    async insertChatInput(pluginId, input, scope) {
+      const { requestPluginViewFromRenderer } =
+        await import('../../view/plugin-view-renderer-relay')
+      const window = callingWindow(scope)
+      await admit(window, pluginId, CHAT_INPUT_RATE_LIMIT)
+      scope.assertActive()
+      const reply = await requestPluginViewFromRenderer(
+        window.webContents,
+        { kind: 'insert-chat-input', ...input },
+        CHAT_INPUT_TIMEOUT_MS
+      )
+      if (!reply.ok) {
+        throw new PluginHostCallError(
+          reply.code === PLUGIN_VIEW_NO_CHAT_INPUT_CODE ? 'unavailable' : 'action_failed',
+          reply.message
+        )
+      }
+      return reply.inserted ?? 'text'
     }
   }
 }

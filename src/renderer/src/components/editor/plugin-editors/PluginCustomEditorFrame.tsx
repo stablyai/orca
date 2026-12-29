@@ -213,6 +213,7 @@ export default function PluginCustomEditorFrame({
 
   const { onFrameLoad } = usePluginFrameHost({
     surface: 'editor',
+    dev: guest?.dev,
     frameRef,
     frameKey,
     sessionToken: entry.status === 'ready' ? entry.sessionToken : null,
