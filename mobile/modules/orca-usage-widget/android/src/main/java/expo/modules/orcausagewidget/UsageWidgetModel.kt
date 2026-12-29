@@ -381,10 +381,11 @@ internal fun pickWindows(windows: List<UsageWindow>, choice: WindowChoice, count
     .take(count)
 }
 
+/** The app's levels: getUsageHealthTone() in usage-percentage-display.ts. */
 internal fun usageTone(usedPercent: Int): UsageTone =
   when {
-    usedPercent >= 80 -> UsageTone.RED
-    usedPercent >= 60 -> UsageTone.AMBER
+    usedPercent >= 90 -> UsageTone.RED
+    usedPercent >= 80 -> UsageTone.AMBER
     else -> UsageTone.GREEN
   }
 

@@ -100,10 +100,10 @@ class UsageWidgetModelTest {
   fun `colors follow consumption at the Usage tab's bands, also when showing what is left`() {
     assertEquals(
       listOf(UsageTone.GREEN, UsageTone.AMBER, UsageTone.AMBER, UsageTone.RED),
-      listOf(59, 60, 79, 80).map(::usageTone)
+      listOf(79, 80, 89, 90).map(::usageTone)
     )
     val left = buildWidgetModel(payload("remaining", """{"kind":"session","label":"5h","usedPercent":82.4,"resetsAt":${now + 3 * hour + 51 * minute + 30_000}}"""), WidgetSettings(), WidgetSize(WidgetWidth.WIDE, 3), now)!!
-    assertEquals(MeterModel("5h", "18% left", 1800, UsageTone.RED, "Resets in 3h 51m", "3h 51m"), left.rows.single().meter)
+    assertEquals(MeterModel("5h", "18% left", 1800, UsageTone.AMBER, "Resets in 3h 51m", "3h 51m"), left.rows.single().meter)
   }
 
   @Test
@@ -158,7 +158,7 @@ class UsageWidgetModelTest {
     // Every agent fits, in the Usage tab's order.
     assertEquals(listOf("claude", "codex", "grok", "antigravity"), wide.rows.map { it.id })
     val claude = wide.rows[0]
-    assertEquals(MeterModel("5h", "63%", 6300, UsageTone.AMBER, "Resets in 1h 13m", "1h 13m"), claude.meter)
+    assertEquals(MeterModel("5h", "63%", 6300, UsageTone.GREEN, "Resets in 1h 13m", "1h 13m"), claude.meter)
     assertEquals(MeterModel("7d", "33%", 3300, UsageTone.GREEN, "Resets in 6d", "6d"), claude.second)
     // One limit takes the row alone; pools stand in for an agent without 5h and 7d.
     assertEquals("7d" to null, wide.rows[2].let { it.meter.label to it.second })
