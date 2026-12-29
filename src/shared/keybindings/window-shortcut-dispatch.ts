@@ -46,7 +46,7 @@ export function resolveWindowShortcutDispatch(
     }
     const dictationMode = dictationShortcutMode(context.voice)
     if (!context.voice?.enabled) {
-      return isAutoRepeat ? 'consume' : 'dispatch'
+      return 'pass'
     }
     if (dictationMode === 'toggle') {
       return isAutoRepeat ? 'consume' : 'dispatch'
