@@ -15,7 +15,8 @@ const MAX_STACK_DETAIL_LENGTH = 4_000
 const MAX_BREADCRUMB_NAME_LENGTH = 80
 const MAX_BREADCRUMBS = 30
 
-// Looser than the shared key list, which runs too.
+const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi
+// Looser than the shared key list, which runs first.
 const SECRET_PATTERNS = [
   /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
@@ -23,8 +24,7 @@ const SECRET_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
   /\bxox[baprse]-[A-Za-z0-9-]{10,}/g,
   /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g,
-  /(?<![A-Za-z0-9_-])(?:xai-|lin_api_)[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])/g,
-  /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi
+  /(?<![A-Za-z0-9_-])(?:xai-|lin_api_)[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])/g
 ]
 // Run before the assignment rule, which would take only the BEGIN line of `private_key: <key>` and leave the body.
 const PRIVATE_KEY_PATTERNS = [
@@ -79,8 +79,8 @@ const LATE_PATH_PATTERNS = [
 export function containsSecretLike(value: string): boolean {
   return (
     holdsSecretKey(value) ||
-    [...SECRET_PATTERNS, ...PRIVATE_KEY_PATTERNS, CREDENTIAL_URL_PATTERN].some((pattern) =>
-      new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
+    [BEARER_PATTERN, ...SECRET_PATTERNS, ...PRIVATE_KEY_PATTERNS, CREDENTIAL_URL_PATTERN].some(
+      (pattern) => new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
     )
   )
 }
@@ -97,11 +97,15 @@ export function redactSecretLike(value: string): string {
     SECRET_ASSIGNMENT_PATTERN,
     (_match, key: string) => `${key}=[redacted]`
   )
+  // After assignments and Bearer values, which a marker inside would cut short.
+  redacted = replaceSecretKeys(
+    redacted.replace(BEARER_PATTERN, '[redacted-secret]'),
+    () => '[redacted-secret]'
+  )
   for (const pattern of SECRET_PATTERNS) {
     redacted = redacted.replace(pattern, '[redacted-secret]')
   }
-  // Last: a marker inside an assignment or a Bearer value would hide its rest from the rules above.
-  return replaceSecretKeys(redacted, () => '[redacted-secret]')
+  return redacted
 }
 
 export function sanitizeCrashReportString(
