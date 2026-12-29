@@ -137,7 +137,14 @@ export function AgentLaunchSetupSubmenu({
         ref={trigger}
         variant="launch-row"
         disabled={disabled}
-        onPointerEnter={cancelHover}
+        onPointerEnter={() => {
+          const crossing = open && hoverTimer.current !== undefined
+          cancelHover()
+          // The crossed row took the caret; an open row's pointer moves never hand it back.
+          if (crossing) {
+            ;(focusPanel ? focusPrompt : returnFocus)?.()
+          }
+        }}
         onPointerMove={(event) => {
           // An open panel keeps the caret while the pointer rests on its own row.
           if (open || (event.target instanceof Node && segment.current?.contains(event.target))) {
