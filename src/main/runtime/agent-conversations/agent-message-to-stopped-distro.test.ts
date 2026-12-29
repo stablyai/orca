@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -420,3 +421,81 @@ it('creates an agent’s worktree in an SSH project whatever the local workspace
   })
   expect(create).toHaveBeenCalledTimes(1)
 })
+
+const folderWorkspaceOn = (folderPath: string): FolderWorkspace => ({
+  id: 'f1',
+  projectGroupId: 'g1',
+  name: 'Work',
+  folderPath,
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 1,
+  createdAt: 1,
+  updatedAt: 1
+})
+
+it.each([
+  { workspace: 'floating', distro: 'shell-floating' },
+  { workspace: 'folder', distro: 'shell-folder' }
+])(
+  'refuses an agent’s launch in a $workspace workspace on C: whose default shell is in a stopped distro',
+  async (target) => {
+    const { runtime } = await chatIn(target.distro)
+    vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+      {
+        getSettings: () => ({
+          terminalWindowsShell: 'wsl.exe',
+          terminalWindowsWslDistro: target.distro
+        }),
+        getProjects: () => [],
+        getRepos: () => []
+      } as never
+    )
+    const id = target.workspace === 'floating' ? FLOATING_TERMINAL_WORKTREE_ID : 'folder:f1'
+    vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+      id,
+      path: 'C:\\work',
+      connectionId: null,
+      repo: null,
+      folderWorkspace: target.workspace === 'floating' ? null : folderWorkspaceOn('C:\\work')
+    })
+    const showTab = vi.spyOn(runtime.parts.window, 'publishAgentLaunchTab')
+    const record = vi
+      .spyOn(runtime.parts.host, 'openAgentSessionRecordStore')
+      .mockRejectedValue(new Error('reached'))
+    const operationId = mintAgentSessionOperationId(HOST_TEST_NOW)
+    const launch = () =>
+      new RpcDispatcher({ runtime, methods: AGENT_LAUNCH_METHODS }).dispatch({
+        id: 'rpc',
+        authToken: 'test-token',
+        method: 'agent.launchReplay',
+        params: {
+          agent: 'codex',
+          surface: 'terminal',
+          target: { kind: 'existing', worktree: `id:${id}` },
+          operationId
+        },
+        orchestrationCompatibilityEvidence: { agentSessionId: CHAT }
+      })
+
+    expect(await launch()).toMatchObject({
+      ok: false,
+      error: {
+        code: 'wsl_distro_stopped',
+        message: expect.stringContaining(`WSL distro ${target.distro}, which is not running`)
+      }
+    })
+    expect(showTab).not.toHaveBeenCalled()
+    expect(record).not.toHaveBeenCalled()
+
+    // The same operation once the user started it.
+    list.mockResolvedValue([target.distro])
+    await launch()
+    expect(record).toHaveBeenCalled()
+  }
+)

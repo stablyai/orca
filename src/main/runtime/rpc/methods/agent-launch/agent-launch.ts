@@ -118,6 +118,16 @@ async function resolveCallerIntent(
   return listedEfforts ? { ...resolved, intent: { ...resolved.intent, listedEfforts } } : resolved
 }
 
+function refuseInStoppedDistro(
+  params: AgentLaunchParams,
+  context: HostLaunchContext
+): Promise<void> {
+  return refuseAgentLaunchInStoppedDistro(params, context, async () => {
+    const { decidedMode } = await resolveCallerIntent(params, context, null)
+    return decidedMode.mode === 'terminal'
+  })
+}
+
 /** Legacy unnamed launches retain the bounded create dedupe cache; named operations use durable admission. */
 function runLegacyAgentLaunch(
   params: AgentLaunchParams,
@@ -125,7 +135,7 @@ function runLegacyAgentLaunch(
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
   const execute = async () => {
-    await refuseAgentLaunchInStoppedDistro(params, context)
+    await refuseInStoppedDistro(params, context)
     return runAgentLaunch(await resolveCallerIntent(params, context, null), context, {
       early: null,
       presentation: params.presentation
@@ -150,7 +160,7 @@ async function executeReplaySafeAgentLaunch(
   fingerprint: string
 ): Promise<AgentLaunchResult> {
   // Before the tab and the record, so the same operation can run once the distro does.
-  await refuseAgentLaunchInStoppedDistro(params, context)
+  await refuseInStoppedDistro(params, context)
   // The tab is the host's first act: admission has a cold cost the user should not watch.
   const early = await publishEarlyTab(params, context)
   let admission: Awaited<ReturnType<typeof admitAgentLaunchOperation>>

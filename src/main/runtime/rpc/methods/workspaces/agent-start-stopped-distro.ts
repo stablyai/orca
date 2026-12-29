@@ -15,6 +15,7 @@ import { blockedWslDistroForPath } from '../../../../wsl/filesystem/wsl-path-blo
 import type { BackgroundStartHold } from '../../../agent-session/records/agent-session-background-start-hold'
 import { stoppedDistroRefusal } from '../../../agent-session/records/agent-triggered-start-refusal'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalWorkspaceLaunchScope } from '../../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { RuntimeRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
 import type { ResolvedWorktree } from '../../../workspaces/catalog/runtime-worktree-path-identity'
@@ -66,13 +67,24 @@ export async function workspacePlaces(
   runtime: OrcaRuntimeService,
   selector: string
 ): Promise<StartPlace[]> {
-  // The launch scope also knows the floating workspace. `readOnly`: finding the place opens nothing.
-  const scope = await runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope(
-    selector,
-    undefined,
-    { readOnly: true }
-  )
-  // An SSH host's folder can be spelled like a share of this computer.
+  return scopePlaces(runtime, await launchScope(runtime, selector))
+}
+
+/** The launch scope also knows the floating workspace. `readOnly`: finding the place opens nothing. */
+export function launchScope(
+  runtime: OrcaRuntimeService,
+  selector: string
+): Promise<TerminalWorkspaceLaunchScope> {
+  return runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope(selector, undefined, {
+    readOnly: true
+  })
+}
+
+/** An SSH host's folder can be spelled like a share of this computer. */
+export function scopePlaces(
+  runtime: OrcaRuntimeService,
+  scope: TerminalWorkspaceLaunchScope
+): StartPlace[] {
   return scope.connectionId ? [] : worktreePlaces(runtime, scope)
 }
 
