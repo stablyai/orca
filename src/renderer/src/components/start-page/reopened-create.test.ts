@@ -226,3 +226,52 @@ it('still tells a generated note from a typed one after Reopen', async () => {
     form.close()
   }
 })
+
+it('creates from the picked branch, without setup, after a lookup that failed late is reopened', async () => {
+  const [repo] = store().repos
+  useAppStore.setState({
+    repos: [
+      {
+        ...repo!,
+        hookSettings: {
+          mode: 'auto',
+          setupRunPolicy: 'ask',
+          scripts: { setup: 'make', archive: '' }
+        }
+      }
+    ]
+  })
+  let failLookup = () => {}
+  const known = window.api
+  const workItem = () =>
+    new Promise((_, reject) => (failLookup = () => reject(new Error('timed out'))))
+  const check = async () => ({ hasHooks: false, hooks: null, mayNeedUpdate: false })
+  window.api = new Proxy(known, {
+    get: (api, key) =>
+      key === 'gh'
+        ? { workItem, repoSlug: async () => ({ owner: 'acme', repo: 'shop' }) }
+        : key === 'hooks'
+          ? { check }
+          : Reflect.get(api, key)
+  })
+  let form = openForm()
+  await pass(50)
+  act(() => form.card().onNameValueChange('#12'))
+  act(() => form.card().onBaseBranchChange!('origin/release'))
+  act(() => form.card().onSetupDecisionChange('skip'))
+  act(() => form.card().onCreate())
+  await pass(2000)
+  form.close()
+  failLookup()
+  await pass(10)
+  act(() => clickReopen())
+
+  form = openForm()
+  await pass(50)
+  act(() => form.card().onNameValueChange('patch'))
+  act(() => form.card().onCreate())
+  await pass(100)
+  expect(requests()).toMatchObject([
+    { name: 'patch', baseBranch: 'origin/release', setupDecision: 'skip' }
+  ])
+})
