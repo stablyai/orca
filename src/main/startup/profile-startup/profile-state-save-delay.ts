@@ -1,4 +1,4 @@
-import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { sendToAllAppRendererWindows } from '../../window/app-window-routing'
 
 let saveDelayed = false
 
@@ -12,7 +12,7 @@ export function reportProfileStateSaveDelay(delayed: boolean): void {
   }
   saveDelayed = delayed
   try {
-    sendToAllFullWindows('app:profileStateSaveDelayChanged', delayed)
+    sendToAllAppRendererWindows('app:profileStateSaveDelayChanged', delayed)
   } catch (error) {
     // The snapshot remains available when the renderer reopens.
     console.warn('[persistence] Could not publish delayed saving:', error)

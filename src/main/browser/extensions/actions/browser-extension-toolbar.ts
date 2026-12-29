@@ -47,7 +47,7 @@ import {
 import { openBrowserExtensionTab } from '../tabs-and-windows/browser-extension-tab-open'
 import { getPinnedBrowserExtensionIds } from './browser-extension-toolbar-pins'
 import { getBrowserExtensionMainWindow } from '../tabs-and-windows/browser-extension-window-model'
-import { sendToAllFullWindowsOrFallback } from '../../../window/app-window-routing'
+import { sendToAllAppRendererWindowsOrFallback } from '../../../window/app-window-routing'
 import {
   parseChromeExtensionUrl,
   resolveBrowserExtensionRequestedUrl
@@ -272,9 +272,13 @@ export function installBrowserExtensionToolbarNotifications(): void {
       changedTimer = null
       const mainWindow = getBrowserExtensionMainWindow()
       for (const changed of changedProfiles) {
-        sendToAllFullWindowsOrFallback(mainWindow, BROWSER_EXTENSION_TOOLBAR_CHANGED_CHANNEL, {
-          profileId: changed
-        })
+        sendToAllAppRendererWindowsOrFallback(
+          mainWindow,
+          BROWSER_EXTENSION_TOOLBAR_CHANGED_CHANNEL,
+          {
+            profileId: changed
+          }
+        )
       }
       changedProfiles.clear()
     }, TOOLBAR_CHANGED_DELAY_MS)

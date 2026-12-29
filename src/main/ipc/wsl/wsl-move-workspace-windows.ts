@@ -7,7 +7,7 @@ import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { RuntimeWindowPart } from '../../runtime/window-ownership/runtime-window-part'
 import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import { appWindowByKey, mainWindow } from '../../window/app-window-registry'
-import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { sendToAllAppRendererWindows } from '../../window/app-window-routing'
 import type { ProjectMovePauseWindow } from '../../window/renderer-relays/project-move-pause-window'
 
 type WindowRuntime = {
@@ -62,7 +62,7 @@ export function resumeProjectMovePausedWorkspaces(
   when: ProjectMoveResumeWhen
 ): void {
   if (worktreeIds.size > 0) {
-    sendToAllFullWindows('ui:projectMovePause', {
+    sendToAllAppRendererWindows('ui:projectMovePause', {
       phase: 'resume',
       worktreeIds: [...worktreeIds],
       when

@@ -16,13 +16,13 @@ import { onRuntimeEnvironmentRemoved } from '../../runtime/environments/catalog/
 import { sharedControlConnections } from '../../runtime/environments/connections/runtime-environment-connection-caches'
 import { getRuntimeEnvironmentTransportGeneration as generation } from '../../runtime/environments/connections/runtime-environment-transport-generation'
 import { isFullTrustUIRendererMainFrame } from '../ui'
-import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { sendToAllAppRendererWindows } from '../../window/app-window-routing'
 import { receiptFeed } from '../../runtime/environments/status/receipt-feed'
 
 export function registerDesktopReceipts(runtime: OrcaRuntimeService) {
   const root = getProfileUserDataPath()
   const active = () => root === getProfileUserDataPath()
-  const changed = () => sendToAllFullWindows('agentCliAutoUpdate:receiptsChanged', null)
+  const changed = () => sendToAllAppRendererWindows('agentCliAutoUpdate:receiptsChanged', null)
   const inbox = new DesktopReceiptInbox(join(root, 'cli-notices.json'), changed, active)
   const warn = (e: unknown) => console.warn('[CLI receipts] unavailable', e)
   const local = async () => {

@@ -92,7 +92,7 @@ it("sends a move's sleep notices to the owner and to a window with only a pulled
       sentTo.push(keyByWindow.get(window))
       return true
     },
-    sendToAllFull: () => false,
+    sendToAllAppRenderers: () => false,
     raiseWindow: () => {}
   })
 
@@ -166,7 +166,7 @@ it('still answers a reveal in a live window after another window closes with a r
       target.webContents.send(channel, payload)
       return true
     },
-    sendToAllFull: () => false,
+    sendToAllAppRenderers: () => false,
     raiseWindow: () => {}
   })
   const notifier = setNotifier.mock.calls[0]?.[0]

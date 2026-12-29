@@ -44,7 +44,7 @@ import {
   trackBunAotRuntimeAutoDisabled,
   trackBunAotRuntimeBootOutcome
 } from '../bun-runtime/bun-aot-runtime-manager'
-import { sendToAllFullWindows } from '../window/app-window-routing'
+import { sendToAllAppRendererWindows } from '../window/app-window-routing'
 import { isFullTrustUIRenderer } from './ui'
 
 type LifecycleController = ReturnType<typeof createBunAotRuntimeLifecycleController>
@@ -288,7 +288,7 @@ export function registerBunAotRuntimeHandlers(store: Store): void {
   state.handlersRegistered = true
   const manager = getOrCreateManager(state, store)
   manager.subscribe((status: BunAotRuntimeStatus) => {
-    sendToAllFullWindows(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
+    sendToAllAppRendererWindows(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
   })
   const handleTrusted = <T>(channel: string, fn: () => T): void => {
     ipcMain.handle(channel, (event) => {

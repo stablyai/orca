@@ -5,7 +5,7 @@ import {
   type WslMoveStayedWorkspace
 } from '#shared/wsl-move/wsl-move-stayed-workspace'
 import { fullAppWindows } from '../../window/app-window-registry'
-import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { sendToAllAppRendererWindows } from '../../window/app-window-routing'
 
 export const WSL_MOVE_LIST_STAYED_WORKSPACES_CHANNEL = 'wslMove:listStayedWorkspaces'
 
@@ -21,7 +21,7 @@ export function noteWslMoveStayedWorkspace(workspace: WslMoveStayedWorkspace): v
     noted.delete(key)
   }
   if (JSON.stringify(before) !== JSON.stringify(noted.get(key))) {
-    sendToAllFullWindows(WSL_MOVE_STAYED_WORKSPACES_CHANNEL, [...noted.values()])
+    sendToAllAppRendererWindows(WSL_MOVE_STAYED_WORKSPACES_CHANNEL, [...noted.values()])
   }
 }
 

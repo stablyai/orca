@@ -103,7 +103,8 @@ function focusExisting(window: BrowserWindow): BrowserWindow {
 /** Create a registered app window, or focus the live one of a singleton kind. */
 export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   const { kind, nativeSettings, size } = options
-  const companion = appWindowTrust(kind) === 'companion'
+  const trust = appWindowTrust(kind)
+  const companion = trust === 'companion'
   const existing = isSingletonAppWindowKind(kind) ? appWindowOfKind(kind) : null
   if (existing) {
     return focusExisting(existing)
@@ -161,7 +162,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       ...(companion && options.partition ? { partition: options.partition } : {}),
       // Isolate Chromium's zoom controller per window so full windows sharing the main session zoom independently.
       zoomMode: 'isolated',
-      webviewTag: !companion,
+      webviewTag: trust === 'full',
       additionalArguments: companion
         ? [
             formatWindowKeyArgument(resolvedWindowKey),
@@ -263,7 +264,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     })
   }
   let disposeInputRouting: (() => void) | null = null
-  if (companion) {
+  if (trust !== 'full') {
     installCompanionWindowZoom(window, options.getKeybindings)
   } else {
     disposeInputRouting = installSecondaryFullWindowInputRouting(window, {

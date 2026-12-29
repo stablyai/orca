@@ -298,7 +298,7 @@ export function installBackendWindowRelays(deps: {
     windowById: (id) => dir.live(dir.byId.get(id))?.window ?? null,
     fallbackFullWindow,
     sendToWindow: dir.sendToWindow,
-    sendToAllFull: (channel, payload) => {
+    sendToAllAppRenderers: (channel, payload) => {
       const info = lookupWindowRelayChannel(channel)
       if ((info?.kind !== 'broadcast' && info?.kind !== 'new-broadcast') || !fallbackFullWindow()) {
         return false

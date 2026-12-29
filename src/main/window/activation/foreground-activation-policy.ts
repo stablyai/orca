@@ -131,6 +131,7 @@ export function showWindowWithoutStealingFocus(
 
 // Popups waiting for the user to come back share one pair of app listeners.
 const windowsAwaitingAppActive = new Set<BaseWindow>()
+const windowsWatchedForClose = new WeakSet<BaseWindow>()
 
 function stopAwaitingAppActive(): void {
   electronApp.off('browser-window-focus', revealWindowsAwaitingAppActive)
@@ -167,6 +168,10 @@ export function showWhenAppActive(window: BaseWindow, env: PolicyEnv = process.e
     electronApp.on('did-become-active', revealWindowsAwaitingAppActive)
   }
   windowsAwaitingAppActive.add(window)
+  if (windowsWatchedForClose.has(window)) {
+    return
+  }
+  windowsWatchedForClose.add(window)
   window.once('closed', () => {
     if (windowsAwaitingAppActive.delete(window) && windowsAwaitingAppActive.size === 0) {
       stopAwaitingAppActive()

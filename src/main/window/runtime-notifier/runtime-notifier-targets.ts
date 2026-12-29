@@ -22,7 +22,7 @@ export type RuntimeNotifierWindowsPort = {
   windowById: (id: number) => RuntimeNotifierWindow | null
   fallbackFullWindow: () => RuntimeNotifierWindow | null
   sendToWindow: (target: PtyRendererDelivery, channel: WinCh, payload?: unknown) => boolean
-  sendToAllFull: (channel: BroadcastCh, payload?: unknown) => boolean
+  sendToAllAppRenderers: (channel: BroadcastCh, payload?: unknown) => boolean
   raiseWindow: (window: RuntimeNotifierWindow) => void
   worktreeIdForBrowserPage?: (browserPageId: string) => string | undefined
 }
@@ -51,8 +51,8 @@ export function createRuntimeNotifierTargets(
     return state.windows.sendToWindow(window, channel, payload)
   }
 
-  const sendToAllFull = (channel: BroadcastCh, payload?: unknown): boolean =>
-    state.windows.sendToAllFull(channel, payload)
+  const sendToAllAppRenderers = (channel: BroadcastCh, payload?: unknown): boolean =>
+    state.windows.sendToAllAppRenderers(channel, payload)
 
   const sendToMain = (channel: WinCh, payload?: unknown): boolean =>
     sendToWindow(resolveLiveWindow(MAIN_WINDOW_KEY), channel, payload)
@@ -196,7 +196,7 @@ export function createRuntimeNotifierTargets(
     },
     resolveLiveWindow,
     sendToWindow,
-    sendToAllFull,
+    sendToAllAppRenderers,
     resolveOwnerWindow,
     sendToWorkspaceOwner,
     sendToWorktreeOwner,
