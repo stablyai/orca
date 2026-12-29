@@ -153,9 +153,11 @@ export function useProjectBoardTaskSync(model: ProjectBoardTaskSyncModel) {
   }, [githubMode, tasksView])
 
   return useCallback(
-    (task?: ReturnType<typeof projectRowTaskItem>): SyncTaskLists => {
+    (task?: ReturnType<typeof projectRowTaskItem>, repoId = ''): SyncTaskLists => {
       if (task) {
-        clearItemFailure(taskItemResultKey(task))
+        // An upstream row has no repo ID, but the fork's list keeps its failure under the fork's.
+        const source = { ...task.source, repoId: task.source.repoId || repoId }
+        clearItemFailure(taskItemResultKey({ ...task, source }))
       }
       const generation = client?.getGeneration?.()
       const refreshList = captureTaskListRefresh?.()

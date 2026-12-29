@@ -1,7 +1,9 @@
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { describeLoadError } from '../../components/feedback/load-error-description'
+import { MobileStateDetails } from '../../components/feedback/MobileStateView'
 import { HostRouteNoticeBanner } from '../../components/host-connection/HostRouteNoticeBanner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { spacing } from '../../theme/mobile-theme'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './mobile-tasks-error-text'
 
@@ -14,15 +16,30 @@ export function TaskItemFailures({ model }: { model: ConnectionPresentationModel
   const newest = model.itemFailures.slice(-SHOWN).toReversed()
   return newest.map(({ key, name, text }) => {
     const tooOld = isTasksGitHubUpdateRefusal(text)
+    const { message, details } = describeLoadError(text, t)
     return (
       <View key={key}>
         <HostRouteNoticeBanner
           tone="failure"
-          message={tooOld ? name : `${name}: ${describeLoadError(text, t).message}`}
+          message={tooOld ? name : `${name}: ${message}`}
           onDismiss={() => model.clearItemFailure(key)}
         />
-        {tooOld ? <TasksGitHubUpdateNotice message={text} model={model} /> : null}
+        {tooOld ? (
+          <TasksGitHubUpdateNotice message={text} model={model} />
+        ) : details ? (
+          <View style={styles.details}>
+            <MobileStateDetails details={details} />
+          </View>
+        ) : null}
       </View>
     )
   })
 }
+
+const styles = StyleSheet.create({
+  details: {
+    alignItems: 'flex-start',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xs
+  }
+})

@@ -50,13 +50,9 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
         )
         return
       }
-      const task = projectRowTaskItem(
-        row,
-        findProjectRowRepo(row, activeGitHubProjectHost),
-        type,
-        activeGitHubProjectHost
-      )
-      const syncTaskLists = captureProjectBoardTaskSync(task)
+      const repo = findProjectRowRepo(row, activeGitHubProjectHost)
+      const task = projectRowTaskItem(row, repo, type, activeGitHubProjectHost)
+      const syncTaskLists = captureProjectBoardTaskSync(task, repo?.id)
       setProjectMutating(true)
       try {
         // Keep host selection on each typed provider send; source checks verify Project calls route to their owning host.

@@ -220,7 +220,7 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectRowEditorsMo
         return
       }
       const task = projectRowTaskItem(row, repo, 'pr', activeGitHubProjectHost)
-      const syncTaskLists = captureProjectBoardTaskSync(task)
+      const syncTaskLists = captureProjectBoardTaskSync(task, repo.id)
       setProjectMutating(true)
       setProjectRowDetailError('')
       const mergeFailedCopy = () =>

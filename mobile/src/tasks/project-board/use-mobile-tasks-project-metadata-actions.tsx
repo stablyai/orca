@@ -59,15 +59,11 @@ export function useMobileTasksProjectMetadataActions(model: ProjectRowEditorsMod
         return
       }
       const type = projectRowType(row)
+      const repo = findProjectRowRepo(row, activeGitHubProjectHost)
       const mutatedItem = type
-        ? projectRowTaskItem(
-            row,
-            findProjectRowRepo(row, activeGitHubProjectHost),
-            type,
-            activeGitHubProjectHost
-          )
+        ? projectRowTaskItem(row, repo, type, activeGitHubProjectHost)
         : undefined
-      const syncTaskLists = captureProjectBoardTaskSync(mutatedItem)
+      const syncTaskLists = captureProjectBoardTaskSync(mutatedItem, repo?.id)
       setProjectMutating(true)
       try {
         const reply = await githubProjectIssueUpdate.request(
