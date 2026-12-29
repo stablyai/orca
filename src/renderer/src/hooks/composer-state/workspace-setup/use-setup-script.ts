@@ -18,7 +18,7 @@ import { useAppStore } from '@/store/index'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 
 type CheckPhase = 'background' | 'submit'
-type KeptChoice = { repoId: string; decision: 'run' | 'skip' }
+type KeptChoice = { repoId: string; decision: 'run' | 'skip'; setupKey?: string | null }
 
 /** The selected repo's setup script: what its host answered, and whether this workspace runs it. */
 export function useSetupScript({
@@ -40,7 +40,7 @@ export function useSetupScript({
   enabled: boolean
   /** What a saved draft had chosen, for its own repo. */
   initialChoice: KeptChoice | null
-  /** A start page's or reopened form's Run/Skip stands until its user changes it, also after a new answer. */
+  /** The start page's Run/Skip stands until its user changes it, also after a new answer. */
   keepsChoice: boolean
 }) {
   // The newest answer of any repo; it counts only while that repo is the selected one.
@@ -137,6 +137,16 @@ export function useSetupScript({
     runtimeEnvironmentId // null until settings arrive
   ])
 
+  // A reopened dialog's choice was made for the script its first answer shows.
+  const isSettled = support !== 'pending' && !isCheckPending
+  if (!keepsChoice && keptChoice && isSettled) {
+    if (keptChoice.setupKey === undefined) {
+      setKeptChoice({ ...keptChoice, setupKey })
+    } else if (keptChoice.setupKey !== setupKey) {
+      setKeptChoice(null)
+    }
+  }
+
   // A new script or policy drops a choice that is not kept, also when the default stays the same.
   useEffect(() => {
     setDecision(keptDecision ?? defaultDecision)
@@ -145,11 +155,11 @@ export function useSetupScript({
   const chooseDecision = useCallback(
     (choice: 'run' | 'skip'): void => {
       setDecision(choice)
-      if (keepsChoice) {
-        setKeptChoice({ repoId, decision: choice })
+      if (keepsChoice || keptDecision) {
+        setKeptChoice({ repoId, decision: choice, setupKey: isSettled ? setupKey : undefined })
       }
     },
-    [keepsChoice, repoId]
+    [isSettled, keepsChoice, keptDecision, repoId, setupKey]
   )
 
   const needsChoice = requiresExplicitSetupChoice && !decision

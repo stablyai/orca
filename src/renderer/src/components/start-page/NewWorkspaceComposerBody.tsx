@@ -188,7 +188,7 @@ function useComposerLaunch(
           ? { initialWorkspaceTarget: undefined }
           : {}),
         // Run was meant for the script the form showed.
-        ...(resume.resumed && isSetupChanged()
+        ...(resume.resumed?.choices?.setupDecision === 'run' && isSetupChanged()
           ? {
               resumed: {
                 ...resume.resumed,
@@ -279,7 +279,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
     initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
     initialChoices: modalData.resumed?.choices,
-    keepsSetupChoice: taskBox !== undefined || modalData.resumed !== undefined,
+    keepsSetupChoice: taskBox !== undefined,
     onCreated: onClose,
     isSubmissionCancelled,
     isInFront,

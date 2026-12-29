@@ -50,13 +50,9 @@ export function useComposerQuickAgent(
   cardProps: ComposerCardProps,
   {
     resumed,
-    reopened,
     initialProjectGroupId,
     initialWorkspaceTarget
-  }: Pick<
-    ComposerModalData,
-    'resumed' | 'reopened' | 'initialProjectGroupId' | 'initialWorkspaceTarget'
-  >,
+  }: Pick<ComposerModalData, 'resumed' | 'initialProjectGroupId' | 'initialWorkspaceTarget'>,
   /** Set for a thread without a project, which runs on Home's machine. */
   homeAgentRows: ComposerAgentRows | null,
   /** That machine cannot run one now; the pick waits for one that can. */
@@ -144,8 +140,8 @@ export function useComposerQuickAgent(
     (saved && !saved.settled) === true
   // Detection can briefly omit the picked CLI; selectionFor blocks Create until it returns.
   const pickedForTarget =
-    // For a draft from before a restart it can be gone for good.
-    (!saved || reopened) && quickAgentPick.agent === quickAgentOverride && pickIsForTarget
+    // After a restart it can be gone for good.
+    !saved && quickAgentPick.agent === quickAgentOverride && pickIsForTarget
   // Derived, never stored: a fallback must not erase the pick.
   const { quickAgent } = resolveQuickWorkspaceAgentSelection({
     quickAgentOverride,
