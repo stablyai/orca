@@ -1,5 +1,5 @@
-import type { RuntimeEventsPart } from '../../runtime/events/runtime-events-part'
-import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
+import type { RuntimeEventsPart } from './runtime-events-part'
+import type { RuntimeBotsPart } from '../agent-session/runtime-bots-part'
 import {
   broadcastToFullWindowsOrFallback,
   type BroadcastableWindow

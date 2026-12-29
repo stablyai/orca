@@ -1,4 +1,5 @@
 import React, { Suspense } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { FeatureWallSetupStepId } from '../../../../shared/feature-education/explore/feature-wall-setup-steps'
@@ -70,9 +71,10 @@ export function SetupGuideSidebarEntry(): React.JSX.Element | null {
   )
   const handleHideSetupGuide = React.useCallback(() => {
     const row = rowRef.current
-    if (row?.contains(document.activeElement) && row.parentElement) {
+    const nav = row?.closest('[data-slot="collapsible"]')?.parentElement
+    if (row?.contains(document.activeElement) && nav) {
       const controls = Array.from(
-        row.parentElement.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+        nav.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
       ).filter((button) => button.tabIndex >= 0 && button.getClientRects().length > 0)
       const lastRowControl = controls.findLastIndex((button) => row.contains(button))
       const nextControl =
@@ -82,19 +84,23 @@ export function SetupGuideSidebarEntry(): React.JSX.Element | null {
     setSetupGuideSidebarDismissed(true)
   }, [setSetupGuideSidebarDismissed])
 
-  if (!renderedProgress) {
-    return null
-  }
+  const displayProgress = renderedProgress ?? lastVisibleProgress
 
   return (
-    <Suspense fallback={null}>
-      <LazySetupGuideSidebarEntryBody
-        renderedProgress={renderedProgress}
-        setupActive={setupActive}
-        rowRef={rowRef}
-        onOpenSetupGuide={handleOpenSetupGuide}
-        onHideSetupGuide={handleHideSetupGuide}
-      />
-    </Suspense>
+    <Collapse open={Boolean(renderedProgress)} className="-mt-0.5">
+      {displayProgress ? (
+        <div className="pt-0.5">
+          <Suspense fallback={null}>
+            <LazySetupGuideSidebarEntryBody
+              renderedProgress={displayProgress}
+              setupActive={setupActive}
+              rowRef={rowRef}
+              onOpenSetupGuide={handleOpenSetupGuide}
+              onHideSetupGuide={handleHideSetupGuide}
+            />
+          </Suspense>
+        </div>
+      ) : null}
+    </Collapse>
   )
 }
