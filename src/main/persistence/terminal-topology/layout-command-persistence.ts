@@ -95,6 +95,8 @@ export class LayoutCommandPersistence {
       admit?: (partitions?: readonly WorkspaceSessionState[]) => boolean
       live?: LayoutLiveContext
       visibility?: LayoutClientVisibility
+      /** The views whose changed rows the setting evens; the sender's own by default. */
+      equalizeIn?: readonly LayoutClientVisibility[]
       stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
       onEffects?: (effects: LayoutEffects, result: LayoutCommandResult) => void
       onApplied?: LayoutCommandRun['onApplied']
@@ -109,7 +111,13 @@ export class LayoutCommandPersistence {
       resolved,
       (hostId) => this.sessions.getWorkspaceSession(hostId),
       applyLayout(resolved, command, this.topology(), {
-        live: { leadChatOf: this.leadChatOf, ...run.live, visibility: run.visibility },
+        live: {
+          leadChatOf: this.leadChatOf,
+          ...run.live,
+          visibility: run.visibility,
+          equalizeGroups:
+            this.runtime.state.settings.autoEqualizeTabGroups && (run.equalizeIn ?? true)
+        },
         stopBeforeWrite: run.stopBeforeWrite,
         noteEffects: (noted) => (effects = noted),
         onApplied: run.onApplied
@@ -236,7 +244,7 @@ export class LayoutCommandPersistence {
     command: CommandOf<'moveTabToWorkspace'>,
     fromHostId: string,
     toHostId: string,
-    run?: { visibility?: LayoutClientVisibility }
+    run?: { visibility?: LayoutClientVisibility; equalizeIn?: readonly LayoutClientVisibility[] }
   ): Promise<LayoutApplyOutcome> {
     const commit = this.topology()
     const [from, to] = [resolveHostId(fromHostId), resolveHostId(toHostId)]
@@ -251,7 +259,8 @@ export class LayoutCommandPersistence {
           },
           { hostId: to, session: commit.getSession(to), views: heldLayouts.of(to) },
           command,
-          run?.visibility
+          run?.visibility,
+          this.runtime.state.settings.autoEqualizeTabGroups && (run?.equalizeIn ?? true)
         )
         if (!moved.sessions) {
           return { value: moved.value, persist: false }

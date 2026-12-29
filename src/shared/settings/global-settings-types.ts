@@ -268,6 +268,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   showPinnedWorktreesInGroups?: boolean
   /** How Ctrl+Tab picks the next visible tab; optional (older profiles), readers default to MRU. */
   ctrlTabOrderMode?: CtrlTabOrderMode
+  /** Keeps the tab groups of a row or column the same size when one is added or closed. */
+  autoEqualizeTabGroups?: boolean
   /** Floating Workspace: global surface for terminal/browser/markdown tabs outside repo/worktree context. */
   floatingTerminalEnabled: boolean
   /** Main-side new-page kill switch for paired Electron client-hosted browser placement. */

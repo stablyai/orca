@@ -28,6 +28,8 @@ import {
 } from './workspace-session-write-listeners'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import { withSavedGroupsEqualized } from '#shared/workspace-layout/tab-groups/equalize-changed-groups'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { noteRuntimeRevisionRaises } from './runtime-partition-topology-fence'
@@ -190,14 +192,20 @@ export class SessionSnapshotOperations {
   retireTerminalSurfaceRows(
     retire: (current: WorkspaceSessionState) => WorkspaceSessionState,
     written: WrittenWorkspaceScope,
-    hostId?: string | null
+    hostId?: string | null,
+    equalizeIn: readonly LayoutClientVisibility[] = [{ tab: () => true }]
   ): boolean {
     const resolved = resolveHostId(hostId)
     const { runtime, sessions } = this
     const previous = sessions.getWorkspaceSession(resolved)
-    const retired = retire(previous)
+    let retired = retire(previous)
     if (retired === previous) {
       return false
+    }
+    if (runtime.state.settings.autoEqualizeTabGroups) {
+      for (const key of written.workspaces) {
+        retired = withSavedGroupsEqualized(previous, retired, key, equalizeIn)
+      }
     }
     const local = resolved === LOCAL_EXECUTION_HOST_ID
     if (local) {

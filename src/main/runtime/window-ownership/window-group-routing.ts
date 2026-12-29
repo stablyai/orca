@@ -126,7 +126,8 @@ export async function executeSplitWorkspaceCommand(
           'claim',
           {
             ...(visibility ? { visibility } : {}),
-            ...(destination ? { liveTarget: destination } : {})
+            ...(destination ? { liveTarget: destination } : {}),
+            ...(crossesOwners ? {} : { splitsIn: destination })
           }
         )
       }

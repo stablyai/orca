@@ -120,6 +120,22 @@ export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): Setti
   ])
 }))
 
+export const getEqualizeTabGroupsSearchEntry = createLocalizedCatalog(() => ({
+  targetSectionId: GENERAL_SETTING_ANCHORS.equalizeTabGroups,
+  title: translate('settings.general.equalizeTabGroups.title', 'Equalize tab groups automatically'),
+  description: translate(
+    'settings.general.equalizeTabGroups.description',
+    'Make every group in a row or column the same size when one is added or closed.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.general.search.2a254b725e', 'tab'],
+    ['auto.components.settings.general.search.be24c7cd67', 'split'],
+    ['settings.general.search.keywords.even', 'even'],
+    ['settings.general.search.keywords.balance', 'balance'],
+    ['settings.general.search.keywords.resize', 'resize']
+  ])
+}))
+
 export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.general.search.b180c1041b', 'Tab order'),
@@ -139,7 +155,8 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.fb84767421', 'switch']
     ])
   },
-  getGeneralPreviewTabsSearchEntry()
+  getGeneralPreviewTabsSearchEntry(),
+  getEqualizeTabGroupsSearchEntry()
 ])
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [

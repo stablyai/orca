@@ -134,7 +134,8 @@ export function collapseGroupLayout(
   worktreeId: string,
   groupId: string,
   fallbackGroupId: string | null | undefined,
-  replaceEntries: ReplaceRecordEntries
+  replaceEntries: ReplaceRecordEntries,
+  sizeGroups: (layout: TabGroupLayoutNode) => TabGroupLayoutNode
 ): {
   layoutByWorktree: Record<string, TabGroupLayoutNode>
   activeGroupIdByWorktree: Record<string, string>
@@ -150,7 +151,9 @@ export function collapseGroupLayout(
     fallbackGroupId
   )
   return {
-    layoutByWorktree: replaceEntries(layoutByWorktree, [[worktreeId, collapsed.layout]]),
+    layoutByWorktree: replaceEntries(layoutByWorktree, [
+      [worktreeId, collapsed.layout && sizeGroups(collapsed.layout)]
+    ]),
     activeGroupIdByWorktree: replaceEntries(activeGroupIdByWorktree, [
       [worktreeId, collapsed.activeGroupId]
     ])

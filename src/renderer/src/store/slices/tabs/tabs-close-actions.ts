@@ -17,6 +17,7 @@ import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-lay
 import { findGroupForTab, findTabAndWorktree } from './tab-group-state'
 import { pickNextActiveTab, sanitizeRecentTabIds } from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { equalizeDrawnGroups } from './equalize-drawn-groups'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { beginStructuredAgentSessionTabClose } from '@/runtime/native-chat/tab-retirement/structured-agent-session-tab-retirement'
 import {
@@ -192,7 +193,10 @@ export function createTabsCloseActions(
                 nextGroups[0]?.id ?? null
               )
               nextLayoutByWorktree = replaceRecordEntries(current.layoutByWorktree, [
-                [worktreeId, collapsed.layout]
+                [
+                  worktreeId,
+                  collapsed.layout && equalizeDrawnGroups(current, worktreeId, collapsed.layout)
+                ]
               ])
               nextActiveGroupIdByWorktree = replaceRecordEntries(current.activeGroupIdByWorktree, [
                 [worktreeId, collapsed.activeGroupId]

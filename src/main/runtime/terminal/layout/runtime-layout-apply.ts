@@ -42,7 +42,7 @@ export type LayoutCommandRunOptions = NonNullable<
 
 export type RuntimeLayoutApplyRun = Pick<
   LayoutCommandRunOptions,
-  'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'
+  'admit' | 'visibility' | 'equalizeIn' | 'onApplied' | 'onEffects' | 'durable'
 >
 
 /** Main's records that follow a committed command. */

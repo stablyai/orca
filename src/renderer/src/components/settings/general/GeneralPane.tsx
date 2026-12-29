@@ -17,6 +17,7 @@ import { useWorkspaceDirSetting } from './RemoteWorkspaceDirectorySetting'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import {
+  getEqualizeTabGroupsSearchEntry,
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
   getGeneralPreviewTabsSearchEntry,
@@ -32,6 +33,12 @@ import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/setti
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsNavigationRow } from '../form-controls/SettingsNavigationRow'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
 import { useTranslate } from '@/i18n/use-translate'
 import { DefaultWindowsProjectRuntimeSetting } from './project-runtime/DefaultWindowsProjectRuntimeSetting'
 import {
@@ -311,6 +318,11 @@ function GeneralRootSettings({
               }
             />
           </SearchableSetting>
+          <EqualizeTabGroupsSetting
+            hostScope={hostScope}
+            settings={settings}
+            updateSettings={updateSettings}
+          />
         </SettingsGroup>
       ) : null}
       {showNavigation || matchesSettingsSearch(query, autoSaveEntries) ? (
@@ -363,5 +375,44 @@ function GeneralRootSettings({
         <SettingsFileSetting />
       ) : null}
     </>
+  )
+}
+
+function EqualizeTabGroupsSetting({
+  hostScope,
+  settings,
+  updateSettings
+}: {
+  hostScope: SettingsHostScope
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const entry = getEqualizeTabGroupsSearchEntry()
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const { setting, readOnly, update } = useHostSetting({
+    owner: hostScope.target,
+    available: hostScope.available,
+    settingKey: 'autoEqualizeTabGroups',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const description =
+    setting.state === 'error'
+      ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
+      : setting.state === 'unsupported' || readOnly
+        ? getHostSettingUnsupportedNote(hostLabel, t)
+        : entry.description
+  return (
+    <SearchableSetting id={entry.targetSectionId} {...entry}>
+      <SettingsSwitchRow
+        label={entry.title}
+        description={description}
+        checked={setting.state === 'ready' && setting.value}
+        disabled={setting.state !== 'ready' || readOnly}
+        onChange={(checked) => void update(checked)}
+      />
+    </SearchableSetting>
   )
 }
