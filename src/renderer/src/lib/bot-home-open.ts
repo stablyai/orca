@@ -49,12 +49,7 @@ const importSharedBotOpener = () => import('./agent-session/open/shared-bot-chat
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
 export async function openBotChat(bot: BotRef, rpc?: BotHomeOpenOptions['rpc']): Promise<string> {
-  const result = await callBotRpc<RpcResultByMethod['bots.chat.open']>(
-    bot,
-    'bots.chat.open',
-    { botId: bot.id },
-    rpc
-  )
+  const result = await callBotRpc(bot, 'bots.chat.open', { botId: bot.id }, rpc)
   await refreshBotHost(bot.hostId)
   reportOpenedHomeHandoff(result)
   return result.sessionId

@@ -43,7 +43,7 @@ export function BotNewChatMenuItems({
   const showNewHomeChat = useAppStoreKey('settings')?.showNewHomeChatEntry === true
 
   const entries = offers.agents
-  const isTeammate = offers.workspaceTabs === 'teammate'
+  const isTeammate = offers.workspaceTabs !== 'all'
   const loading = !isTeammate && model?.state === 'loading'
   const hasReady = !(isTeammate ? false : isAgentMenuZeroReady(model)) && entries.length > 0
   const homeEntry = showNewHomeChat ? (

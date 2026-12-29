@@ -189,7 +189,6 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   Pick<
     Bot,
     | 'acceptedOffers'
-    | 'codeWorkTip'
     | 'handedPairedWorkspaces'
     | 'itemsSeen'
     | 'itemsCleared'
@@ -263,9 +262,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    codeWork,
+    questions,
     ...rest
   } = updates
-  const next: Bot = { ...bot, ...rest }
+  const next: Bot = {
+    ...bot,
+    ...rest,
+    ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
+    ...(questions !== undefined ? { questions: questions ?? undefined } : {})
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {

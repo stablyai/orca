@@ -19,7 +19,7 @@ export function runtimeConversationHost(runtime: OrcaRuntimeService): ExternalCo
     chat: {
       ...runtimeChatHost(runtime),
       assertDeliveryReady: (sessionId) => {
-        const bot = botOfSession(runtime.bots, sessionId)
+        const bot = botOfSession(runtime.parts.bots.records, sessionId)
         if (bot) {
           requireSessionHandoffComplete(bot, sessionId)
         }

@@ -24,6 +24,7 @@ import {
   planWorkspaceStatusAssignment,
   preserveDeleteSiblingPosition
 } from './worktree-context-menu-policy'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import type { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
@@ -160,8 +161,14 @@ export function useWorktreeContextMenuCommands(args: {
   const handleAssignWorkspaceStatus = useCallback(
     (status: string) => {
       args.setMenuOpenState(false)
+      const assignableWorktrees = args.activeContextWorktrees.filter(
+        (worktree) => !isThreadHomeWorktree(worktree)
+      )
+      if (assignableWorktrees.length === 0) {
+        return
+      }
       const plan = planWorkspaceStatusAssignment(
-        args.activeContextWorktrees,
+        assignableWorktrees,
         status,
         args.statusesForWorktree,
         Boolean(args.onAssignWorkspaceStatus)
@@ -172,7 +179,7 @@ export function useWorktreeContextMenuCommands(args: {
       }
       const localWriteIds = new Set(plan.localWriteIds)
       void Promise.all(
-        args.activeContextWorktrees
+        assignableWorktrees
           .filter((worktree) => localWriteIds.has(worktree.id))
           .map((worktree) =>
             args.updateWorktreeMeta(

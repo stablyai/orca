@@ -255,7 +255,17 @@ export class DaemonServer {
       relays: this.relays
     }
     this.requestRouter = createDaemonServerRequestRouter(routerDeps)
-    const deps = { ...routerDeps, endpoint: this.endpoint, launchEndpoint: options }
+    const deps = {
+      host: routerDeps.host,
+      connections: routerDeps.connections,
+      admission: routerDeps.admission,
+      relays: routerDeps.relays,
+      lifecycle: routerDeps.lifecycle,
+      log: routerDeps.log,
+      streamDataBatcher: routerDeps.streamDataBatcher,
+      endpoint: this.endpoint,
+      launchEndpoint: options
+    }
     this.handoverCtx = buildDaemonHandoverContext(deps, this.automaticWork)
     this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(
       daemonClientBacklogSampler(this.connections, this.streamDataBatcher, this.transientFactRelay)

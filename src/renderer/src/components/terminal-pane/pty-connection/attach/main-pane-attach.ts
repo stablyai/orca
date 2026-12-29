@@ -87,6 +87,7 @@ export type MainPaneAttachSession = PaneAttachAttempt &
     ConnectPanePtySession,
     | 'claimPendingReplacedPtyId'
     | 'resetFreshSpawnFollowOutput'
+    | 'terminalRecoveryGeneration'
     | 'pendingSpawnDeferral'
     | 'enterSpawnDeferredSleep'
     | 'mergeStartupEnvWithPaneIdentity'

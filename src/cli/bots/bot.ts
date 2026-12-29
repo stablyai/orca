@@ -1,13 +1,14 @@
 import { BOTS_HOME_HANDOFF_RETRY_CAPABILITY } from '#shared/bot-runtime-capabilities'
-import type { Bot } from '../../shared/bot-types'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import {
-  BOT_ROSTER_COMMANDS,
+  botRosterCommands,
   formatBotRosterEntry,
   formatPairedClient,
   formatUnreachableBotServer
 } from '../../shared/bot-roster'
-import type { BotConnectors } from '../../shared/bot-event-sources'
-import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getPresentStringFlag,
@@ -20,68 +21,29 @@ import { formatBotChats, formatBotChatsClose } from './bot-chats-format'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { formatBotAsks } from './bot-asks-format'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
-import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
-import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import { callBots, findBot } from './bot-client'
 
-type BotMethod = Extract<TypedReplyMethod, `bots.${string}`>
+export { callBots, findBot }
 
-/** Pass `Record<string, unknown>` as `Params` where only the host checks what was typed. */
-export function callBots<Method extends BotMethod, Params = RpcSendParams<Method>>(
-  client: HandlerContext['client'],
-  method: Method,
-  ...rest: ParamsThen<NoInfer<Params>>
-): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
-export function callBots<Method extends BotMethod>(
-  client: HandlerContext['client'],
-  method: Method,
-  params?: unknown
-) {
-  // An absent params key, not `undefined`, keeps a params-less method's request shape.
-  return params === undefined
-    ? client.call<RpcResultByMethod[Method]>(method)
-    : client.call<RpcResultByMethod[Method]>(method, params)
-}
-
-/** The bot, with what its host's Orca Cloud takes. */
-export type HostBot = Bot &
-  Pick<
-    BotConnectors,
-    | 'webhooks'
-    | 'cloudSignedOut'
-    | 'signInServer'
-    | 'githubEvents2'
-    | 'githubWorkflows'
-    | 'githubCiFinished'
-  > & {
-    threadReplies: boolean | undefined
+function parseHostStatusCapabilities(raw: unknown): readonly string[] | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null
   }
-
-/** The bot named by id or name (any case), with what its host's Orca Cloud takes. */
-export async function findBot(
-  client: HandlerContext['client'],
-  selector: string
-): Promise<HostBot> {
-  const { result } = await callBots(client, 'bots.list')
-  const key = selector.toLowerCase()
-  const bot =
-    result.bots.find((entry) => entry.id === selector) ??
-    result.bots.find((entry) => entry.name.toLowerCase() === key)
-  if (!bot) {
-    throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)
+  if (!('capabilities' in raw) || raw.capabilities === undefined) {
+    return []
   }
-  return {
-    ...bot,
-    webhooks: result.webhooks,
-    threadReplies: result.threadReplies,
-    githubEvents2: result.githubEvents2 === true,
-    githubWorkflows: result.githubWorkflows === true,
-    githubCiFinished: result.githubCiFinished === true,
-    cloudSignedOut: orcaCloudNeedsSignIn(result.connectorStatus),
-    ...(result.signInServer !== undefined ? { signInServer: result.signInServer } : {})
+  if (!Array.isArray(raw.capabilities)) {
+    return null
   }
+  const result: string[] = []
+  for (let i = 0; i < raw.capabilities.length; i += 1) {
+    const entry: unknown = raw.capabilities[i]
+    if (typeof entry !== 'string') {
+      return null
+    }
+    result.push(entry)
+  }
+  return result
 }
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
@@ -91,15 +53,13 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const retry = getPresentStringFlag(flags, 'retry-handoff')
     const params = { ...callerChat(), ...(botId ? { botId } : {}) }
     const result = retry
-      ? await client.call<RpcResultByMethod['bots.chat.reset']>('bots.chat.reset', params, {
+      ? await client.call('bots.chat.reset', params, {
           requestSelection: {
-            paramsForStatus: (status) => {
+            paramsForStatus: (raw) => {
+              const capabilities = parseHostStatusCapabilities(raw)
               if (
-                !status ||
-                typeof status !== 'object' ||
-                !('capabilities' in status) ||
-                !Array.isArray(status.capabilities) ||
-                !status.capabilities.includes(BOTS_HOME_HANDOFF_RETRY_CAPABILITY)
+                capabilities === null ||
+                !capabilities.includes(BOTS_HOME_HANDOFF_RETRY_CAPABILITY)
               ) {
                 throw new RuntimeClientError(
                   'incompatible_runtime',
@@ -170,7 +130,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       ...(bot ? { bot } : {}),
       chatIds
     }).catch((error: unknown) => {
-      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_321)) {
         throw new RuntimeClientError(
           'incompatible_runtime',
           'This Orca cannot close chats yet. Update Orca and try again.'
@@ -227,7 +187,11 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
             ...unreachable,
             ...clients,
             '',
-            BOT_ROSTER_COMMANDS
+            botRosterCommands(
+              botWorkChoiceTexts(
+                value.bots.find((bot) => bot.self)?.choices ?? BOT_WORK_CHOICE_DEFAULTS
+              )
+            )
           ].join('\n\n')
     })
   }

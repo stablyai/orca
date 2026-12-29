@@ -17,12 +17,44 @@ import {
 export type BotNewChatLaunch = {
   /** A side chat with the agent on `agent`. */
   startSideChat: (agent: BotAgent) => void
-  /** A fresh Home Chat, once confirmed. */
-  newHomeChat: () => Promise<void>
+}
+
+/** Opens the tab here as well as on the host, refreshing the tab list if it has not arrived yet. */
+const chatOpener =
+  (onError: (error: unknown) => void) =>
+  (start: () => Promise<string>, resolved: ResolvedWorkspaceAction): void => {
+    if (resolved.isOwnWorkspace) {
+      startAndOpenBotChat(resolved.agent, start, onError)
+      return
+    }
+    void openAfterChatRequest(start, (sessionId) =>
+      activateAiVaultStructuredSession(
+        { structuredSession: { workspaceId: resolved.workspaceId, sessionId } },
+        undefined,
+        resolved.activationTarget
+      )
+    ).catch(onError)
+  }
+
+/** Starts side chats from a workspace's + menu, whether picked from the list or the search. */
+export function botNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatLaunch {
+  const opened = chatOpener((error) => void toast.error(botErrorMessage(error)))
+  return {
+    startSideChat: (agent) => {
+      const resolved = resolveWorkspaceAction(bot, workspaceId)
+      opened(
+        () => startWorkspaceAgentSession(resolved.agent, { agent }, resolved.workspaceId),
+        resolved
+      )
+    }
+  }
 }
 
 /** Starts chats from a workspace's + menu, whether picked from the list or the search. */
-export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatLaunch {
+export function useBotNewChatLaunch(
+  bot: Bot,
+  workspaceId?: string
+): BotNewChatLaunch & { newHomeChat: () => Promise<void> } {
   const t = useTranslate()
   const confirmNewHomeChat = useConfirmNewHomeChat()
   const onError = (error: unknown): void => {
@@ -43,20 +75,7 @@ export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatL
       )
     }
   }
-  // Opens the tab here as well as on the host, refreshing the tab list if it has not arrived yet.
-  const opened = (start: () => Promise<string>, resolved: ResolvedWorkspaceAction): void => {
-    if (resolved.isOwnWorkspace) {
-      startAndOpenBotChat(resolved.agent, start, onError)
-      return
-    }
-    void openAfterChatRequest(start, (sessionId) =>
-      activateAiVaultStructuredSession(
-        { structuredSession: { workspaceId: resolved.workspaceId, sessionId } },
-        undefined,
-        resolved.activationTarget
-      )
-    ).catch(onError)
-  }
+  const opened = chatOpener(onError)
   const resetHome = (resolved: ResolvedWorkspaceAction, resumeFinalization?: true): void => {
     opened(async () => {
       const { sessionId, finalizationPending, queueRetained } = await newWorkspaceHomeChat(

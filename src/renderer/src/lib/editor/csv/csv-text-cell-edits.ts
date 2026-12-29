@@ -85,13 +85,16 @@ export function editCsvTextCells(
   }
   parts.push(document.source.slice(previousEnd))
   const result = parts.join('')
-  if (document.delimiter !== ';' || bytes >= CSV_PAGED_PREVIEW_BYTES) {
+  const otherDelimiter = document.delimiter === ';' ? ',' : document.delimiter === ',' ? ';' : null
+  if (!otherDelimiter || bytes >= CSV_PAGED_PREVIEW_BYTES) {
     return result
   }
 
-  const addsComma = ([row, values]: [number, string[]]): boolean =>
-    values.some((value, column) => value !== document.rows[row]![column] && value.includes(','))
-  if (!entries.some(addsComma) || detectCsvDelimiter('', result) === document.delimiter) {
+  const addsOtherDelimiter = ([row, values]: [number, string[]]): boolean =>
+    values.some(
+      (value, column) => value !== document.rows[row]![column] && value.includes(otherDelimiter)
+    )
+  if (!entries.some(addsOtherDelimiter) || detectCsvDelimiter('', result) === document.delimiter) {
     return result
   }
 
@@ -122,13 +125,13 @@ export function editCsvTextCells(
       continue
     }
     sampled += 1
-    if (isEdited && (sampled === 1 || wasDetected) && addsComma(entry)) {
+    if (isEdited && (sampled === 1 || wasDetected) && addsOtherDelimiter(entry)) {
       parts[part] = serializeCsvRecord(
         entry[1],
         document.delimiter,
         document.rows[row]!,
         csvRecordTokens(document, row),
-        { quoteCommas: true }
+        { quoteIfContains: otherDelimiter }
       )
       // Only the extra ASCII quotes count toward the size limit.
       extra += parts[part].length - record.length

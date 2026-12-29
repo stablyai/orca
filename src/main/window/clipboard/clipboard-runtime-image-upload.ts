@@ -1,6 +1,10 @@
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { assertClipboardImageByteLengthWithinLimit } from '../../../shared/clipboard/clipboard-image'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { relayedWslHostCall } from '../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
 const CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS = 256 * 1024
@@ -43,13 +47,26 @@ function sendClipboardUploadCall(
   )
 }
 
-async function callRuntimeClipboardMethod<TResult>(
+async function callRuntimeClipboardMethod<Method extends TypedReplyMethod>(
+  userDataPath: string,
+  runtimeEnvironmentId: string,
+  method: Method,
+  params: RpcSendParams<Method>
+): Promise<RpcResultByMethod[Method]>
+async function callRuntimeClipboardMethod(
+  userDataPath: string,
+  runtimeEnvironmentId: string,
+  method: 'clipboard.abortImageUpload' | 'clipboard.appendImageUploadChunk',
+  params: unknown,
+  background?: boolean
+): Promise<unknown>
+async function callRuntimeClipboardMethod(
   userDataPath: string,
   runtimeEnvironmentId: string,
   method: string,
   params: unknown,
   background?: boolean
-): Promise<TResult> {
+): Promise<unknown> {
   const response = await sendClipboardUploadCall(
     userDataPath,
     runtimeEnvironmentId,
@@ -60,7 +77,7 @@ async function callRuntimeClipboardMethod<TResult>(
   if (!response.ok) {
     throw new Error(response.error.message)
   }
-  return response.result as TResult
+  return response.result
 }
 
 async function saveClipboardImageBase64InRuntime(
@@ -78,10 +95,10 @@ async function saveClipboardImageBase64InRuntime(
   )
   if (!startResponse.ok) {
     if (
-      startResponse.error.code === 'method_not_found' &&
+      isMethodMissing(startResponse.error, HOSTS_BEFORE.v1_4_36) &&
       contentBase64.length <= CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS
     ) {
-      return callRuntimeClipboardMethod<string>(
+      return callRuntimeClipboardMethod(
         userDataPath,
         runtimeEnvironmentId,
         'clipboard.saveImageAsTempFile',
@@ -119,7 +136,7 @@ async function saveClipboardImageBase64InRuntime(
         }
       )
     }
-    const remotePath = await callRuntimeClipboardMethod<string>(
+    const remotePath = await callRuntimeClipboardMethod(
       userDataPath,
       runtimeEnvironmentId,
       'clipboard.commitImageUpload',
