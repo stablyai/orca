@@ -8931,6 +8931,7 @@
       "controlBriefIfAddedOnHost": "Cualquier persona que añadas puede actuar como tú en {{computer}}.",
       "yourComputer": "tu equipo",
       "reachDiscord": "Publicar en Discord como {{name}}",
+      "reachTeams": "Publicar en Microsoft Teams como {{name}}",
       "reachTelegram": "Publicar en Telegram como {{name}}",
       "reachLark": "Publicar en Feishu / Lark como {{name}}",
       "titleManyGroups": "¿Dar a {{count}} grupos acceso a {{name}}?",
