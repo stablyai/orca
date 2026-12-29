@@ -36,6 +36,7 @@ function validRow(
     Number.isFinite(row.until) &&
     Number.isSafeInteger(row.revision) &&
     row.revision > 0 &&
+    (row.returnedAt === undefined || Number.isFinite(row.returnedAt)) &&
     ('cleared' in row
       ? row.cleared === true
       : typeof row.agent === 'string' &&
@@ -93,6 +94,11 @@ function refusal(
     : { applied: false }
 }
 
+const TIMER_SLACK_MS = 2000
+
+const endsOnTime = (prior: ThreadNotificationSnooze | undefined, now: number): boolean =>
+  !!prior && !('cleared' in prior) && prior.until - now < TIMER_SLACK_MS
+
 export function setThreadNotificationSnooze(
   store: Store,
   { paneKey, revision, snooze, clearForMs = 0 }: SetThreadSnoozeRequest,
@@ -126,7 +132,8 @@ export function setThreadNotificationSnooze(
       setAt: now,
       agent: prior?.agent,
       provider: prior?.provider,
-      returnedAt
+      // A desktop's own timer can fire just before this host's.
+      returnedAt: returnedAt ?? (endsOnTime(prior, now) ? prior?.until : undefined)
     })
   }
   store.updateUI({ threadNotificationSnoozes: Object.fromEntries(next) })
@@ -162,6 +169,10 @@ export function isPhoneFinishSnoozed(
   }
   if (isQuietThreadFinish(snooze, news)) {
     return true
+  }
+  const other = news.provider && snooze.provider && news.provider !== snooze.provider
+  if (other) {
+    return false
   }
   const { revision } = snooze
   const returnedAt = hasNewThreadMessage(snooze, news) ? undefined : now
@@ -242,13 +253,15 @@ function sinceSnoozed(
 ) {
   const setAt = saved.setAt ?? Infinity
   const standing = row.stateStartedAt <= setAt ? (news.requests ?? []) : []
+  const namedByClock = !saved.requests || saved.requests.includes(`state:${row.stateStartedAt}`)
   return {
     ...saved,
     sentAt: Math.max(saved.sentAt, setAt),
     // A sender may name a chat's prompts where this row only has the clock of its wait.
-    requests: saved.requests
-      ? [...saved.requests, ...standing.filter((id) => id.startsWith('state:'))]
-      : standing,
+    requests: [
+      ...(saved.requests ?? []),
+      ...standing.filter((id) => namedByClock || id.startsWith('state:'))
+    ],
     faultAt: saved.faultAt ?? ((news.faultAt ?? Infinity) <= setAt ? news.faultAt : undefined)
   }
 }
@@ -259,6 +272,9 @@ export function endThreadSnoozeOnNews(store: Store, row: ThreadRow): void {
   const saved = threadSnoozes(store)?.[paneKey]
   const now = Date.now()
   if (!validRow(saved) || 'cleared' in saved || saved.until <= now || !agentType) {
+    return
+  }
+  if (!isSnoozeOf(saved, { agent: agentType, provider: providerSession?.id })) {
     return
   }
   const state = threadSnoozeState(

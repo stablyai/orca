@@ -12,6 +12,10 @@ export type ThreadState = {
   doneAt?: number
   /** When it last came back, by waking or because the person took Done back. Gone after a newer turn. */
   returnedAt?: number
+  /** Its last activity and name before its tab closed, once reopened and until something is said: the row only
+   *  knows the reopening. */
+  at?: number
+  title?: string
 }
 
 /** A thread whose tab is gone and that can be reopened. */

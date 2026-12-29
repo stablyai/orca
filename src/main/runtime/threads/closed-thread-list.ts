@@ -2,8 +2,8 @@ import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { closedThreadDoneAt, threadKey, type ThreadRecord } from '#shared/threads/thread-record'
 import type { ClosedThread } from '#shared/threads/thread-wire'
+import type { ThreadSnoozeState } from '../push/notifications/thread-notification-snoozes'
 import { returnFields } from './open-thread-states'
-import type { ThreadRecordStore } from './thread-record-store'
 
 export function canReopen({ chat, provider, agent }: ThreadRecord): boolean {
   return Boolean(chat || (provider && isAiVaultAgent(agent)))
@@ -21,27 +21,29 @@ export function listsThreads(summary: RuntimeWorktreePsSummary | undefined): boo
 }
 
 export function closedThreads(
-  store: ThreadRecordStore,
+  records: readonly ThreadRecord[],
   {
     summaryOf,
     isOpen,
     titleOf,
+    snoozeOf,
     now
   }: {
     summaryOf: (workspace: string) => RuntimeWorktreePsSummary | undefined
     isOpen: (record: ThreadRecord) => boolean
     titleOf: (record: ThreadRecord) => string
+    snoozeOf: (record: ThreadRecord) => ThreadSnoozeState
     now: number
   }
 ): ClosedThread[] {
-  return Object.values(store.records())
+  return records
     .flatMap((record): ClosedThread[] => {
       const { choice, closed, workspace, chat, provider, agent } = record
       const summary = closed && summaryOf(workspace)
       if (!summary || !listsThreads(summary) || !canReopen(record) || isOpen(record)) {
         return []
       }
-      const snooze = store.snoozeState(record, undefined, now)
+      const snooze = snoozeOf(record)
       const {
         state,
         returnedAt = 0,
@@ -54,7 +56,7 @@ export function closedThreads(
           ...back,
           state: state ?? (doneAt === undefined ? 'closed' : 'done'),
           ...(doneAt === undefined ? (returnedAt ? { returnedAt } : {}) : { doneAt }),
-          worktreeId: workspace,
+          worktreeId: summary.worktreeId,
           workspaceName: summary.displayName,
           ...(summary.repo ? { projectName: summary.repo } : {}),
           agent,

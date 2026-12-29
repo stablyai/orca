@@ -40,11 +40,7 @@ export class ThreadRecordStore {
     return !!this.host.store && threadSnoozes(this.host.store)?.[pane] !== undefined
   }
 
-  snoozeState(
-    thread: Pick<ThreadIdentity, 'pane' | 'agent' | 'provider'>,
-    row: ThreadRow | undefined,
-    now: number
-  ): ThreadSnoozeState {
+  snoozeState(thread: ThreadIdentity, row: ThreadRow | undefined, now: number): ThreadSnoozeState {
     const { store } = this.host
     const state = threadSnoozeState(
       store ? threadSnoozes(store)?.[thread.pane] : undefined,
@@ -56,6 +52,10 @@ export class ThreadRecordStore {
       return state
     }
     const marks = activityMarkRegistryForStore(store)?.marks()
+    if (!row && !thread.chat) {
+      // Its pane may run another session now, whose reads are not this thread's.
+      return state
+    }
     const readAt = marks?.acknowledgedAgentsByPaneKey[thread.pane] ?? 0
     return readAt >= state.returnedAt ? { ...state, seen: true } : state
   }

@@ -4,6 +4,7 @@ import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-addre
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   choiceHolds,
+  closedLook,
   findThreadRecord,
   threadKey,
   threadTurn,
@@ -56,12 +57,15 @@ export function runningPanes(
   return running
 }
 
-/** A chat's row only has the clock of a wait; its summary names the prompts. */
-export function withChatPrompts(row: AgentStatusIpcPayload): ThreadRow {
+/** A chat's row lacks what its summary says of the person's messages and the prompts that wait on them. */
+export function withChatFacts(row: AgentStatusIpcPayload): ThreadRow {
   const chat = chatPaneKeySessionId(row.paneKey)
   const summary = chat && getStructuredAgentSessionHost()?.readStatusSummary(chat)
-  const pendingPromptIds = summary ? chatPromptIds(summary) : undefined
-  return pendingPromptIds ? { ...row, pendingPromptIds } : row
+  if (!summary) {
+    return row
+  }
+  const { personSentAt = row.personSentAt } = summary
+  return { ...row, personSentAt, pendingPromptIds: chatPromptIds(summary) }
 }
 
 /** What a snooze or an earlier return adds to a thread. `lastAt`: its newest activity by the agent or person. */
@@ -95,19 +99,27 @@ export function openThreadState(
     return undefined
   }
   const id = threadKey(thread)
-  const choice = findThreadRecord(store.records(), thread)?.choice
-  const snooze = store.hasSnooze(paneKey)
-    ? store.snoozeState(thread, withChatPrompts(status), now)
-    : undefined
+  const record = findThreadRecord(store.records(), thread)
+  const choice = record?.choice
+  const facts = withChatFacts(status)
+  const snooze = store.hasSnooze(paneKey) ? store.snoozeState(thread, facts, now) : undefined
   const turn = threadTurn(status)
+  const { at, title } = closedLook(record, status) ?? {}
+  const past = at === undefined ? {} : { at, title }
   // Done clears a snooze, so one that is still there came later.
-  if (!snooze && !running && choice?.state === 'done' && choiceHolds(choice, turn)) {
-    return { id, state: 'done', doneAt: choice.at }
+  if (
+    !(snooze && 'until' in snooze) &&
+    !running &&
+    choice?.state === 'done' &&
+    choiceHolds(choice, turn)
+  ) {
+    return { id, state: 'done', doneAt: choice.at, ...past }
   }
-  const lastAt = Math.max(turn ?? status.stateStartedAt, status.personSentAt ?? 0)
+  const lastAt = Math.max(at ?? turn ?? status.stateStartedAt, facts.personSentAt ?? 0)
   return {
     id,
     state: 'open',
+    ...past,
     ...returnFields(snooze, choice, lastAt, now),
     ...(running ? { running: true } : {})
   }
