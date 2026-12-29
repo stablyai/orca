@@ -409,6 +409,7 @@ export function BotGroupChat({
             room={room}
             isWorking={working}
             canSend={Boolean(group)}
+            recallSource={{ messages: ownerRowList, withoutImageMarkers: true }}
             onStop={stopAll}
             notices={notices}
           />
