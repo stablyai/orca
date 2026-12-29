@@ -2085,10 +2085,13 @@
       "unreachable": "无法连接到 Orca Cloud。请检查网络连接后重试。",
       "retry": "重试",
       "unlinkTitle": "要解除与 {{service}} 账户 {{name}} 的关联吗？",
+      "unlinkNoteTeams": "与你共享的机器人在那里将无法识别你，你自己的机器人也会停止在那里回复，直到你重新登录 Microsoft。",
       "unlinkNoteWorkspace": "在该工作区中，共享给你的 bots 将无法识别你的身份。",
       "unlinkNote": "在 {{service}} 上，共享给你的 bots 将无法识别你的身份。",
       "slackOff": "暂不支持关联 Slack。",
-      "unlinkTitleIn": "要解除与 {{workspace}} 中的账户 {{name}} 的关联吗？"
+      "unlinkTitleIn": "要解除与 {{workspace}} 中的账户 {{name}} 的关联吗？",
+      "linkedOn": "于 {{date}} 关联",
+      "unlinkTitleService": "要解除与 {{service}} 的关联吗？"
     },
     "deleteAccount": {
       "groupTitle": "Orca 账户",
@@ -28907,8 +28910,6 @@
       "title": "让 Claude Code 匹配你的 Orca 主题？",
       "description": "此计算机上的 Claude Code 将使用你的终端配色并跟随主题变化（包括在 Orca 之外），你可以在设置中更改此项",
       "accept": "匹配主题",
-      "accepted": "Claude Code 主题同步已开启",
-      "acceptedDescription": "此计算机上新的 Claude Code 会话将使用你的 Orca 主题",
       "decline": "不用了",
       "failed": "无法开启 Claude Code 主题同步",
       "failedDescription": "请在设置中开启"
