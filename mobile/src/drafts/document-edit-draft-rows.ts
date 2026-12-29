@@ -183,6 +183,18 @@ async function readStoredDraftValue(
   }
 }
 
+/** The draft left once a document's newest one is discarded: the offer it was typed over, if any. */
+function draftBehind(
+  slot: Slot | undefined,
+  stored: DocumentEditDraft | null
+): DocumentEditDraft | null {
+  const newest = slot?.saved ? slot.draft : stored
+  if (slot?.offered && newest && !sameDocumentEditDraft(slot.offered, newest)) {
+    return slot.offered
+  }
+  return newest?.older ?? null
+}
+
 /**
  * Only clear the offered version and confirm storage cleared it before removing the orphaned tab. An older draft
  * the discarded one was typed over takes its place instead, so `getDocumentEditDraftSnapshot` returns it afterwards.
@@ -210,12 +222,7 @@ export function discardMarkdownTabDraft(
     ) {
       return false
     }
-    const discarded = existing?.saved ? existing.draft : current?.success ? current.data : null
-    const offered = existing?.offered ?? null
-    const older =
-      offered && discarded && !sameDocumentEditDraft(offered, discarded)
-        ? offered
-        : (discarded?.older ?? null)
+    const older = draftBehind(existing, current?.success ? current.data : null)
     if (older) {
       holdDocumentEditDraftOffer(key, older)
       saveDocumentEditDraft(key, older)
