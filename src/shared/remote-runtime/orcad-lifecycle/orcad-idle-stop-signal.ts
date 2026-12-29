@@ -1,9 +1,11 @@
 // orcad stopped idle, not crashed: a desktop leaves it down until the user needs it (#46567).
 
-/** Sent after admission is fenced with no counted request in flight: nothing unanswered ran. */
+/** Sent after admission is fenced with no counted request in flight and the terminal daemon retired:
+ *  nothing unanswered ran, and no terminal is left. */
 export const ORCAD_IDLE_STOP_CLOSE_CODE = 4410
 export const ORCAD_IDLE_STOP_CLOSE_REASON = 'orcad stopped idle'
-/** The same idle stop with a counted request still running: that request may have run. */
+/** The same idle stop with a counted request still running (it may have run), or a terminal daemon
+ *  that did not confirm its end. */
 export const ORCAD_STOPPING_CLOSE_CODE = 1012
 export const ORCAD_STOPPING_CLOSE_REASON = 'orcad stopping'
 

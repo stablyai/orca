@@ -107,6 +107,7 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
       terminalTabId,
       worktreeId,
       ...(options.consentedPtyId ? { consentedPtyId: options.consentedPtyId } : {}),
+      ...(options.preserveWorktreeSelection ? { replacesTab: true } : {}),
       // Re-enter after consent to revalidate pinned, route, and precomputed state against the latest store.
       onClose: () =>
         closeTerminalTab(tabId, {

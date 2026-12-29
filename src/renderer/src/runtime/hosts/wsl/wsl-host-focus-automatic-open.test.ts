@@ -7,6 +7,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installFocusedHostGestureWake } from '@/runtime/rpc/calls/focused-host-gesture-wake'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { useAppStore } from '@/store/index'
+import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import type { AppState } from '@/store/types'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
@@ -29,6 +30,7 @@ type InputStub = { isTrusted: boolean; repeat?: boolean }
 const reports: { environmentId: string | null; automatic?: boolean }[] = []
 const unsubs: (() => void)[] = []
 const inputListeners = new Map<string, (event: InputStub) => void>()
+let terminalsGone = true
 const sent: { method: string; wake?: boolean }[] = []
 
 beforeEach(() => {
@@ -46,7 +48,11 @@ beforeEach(() => {
           return {
             id: '1',
             ok: false,
-            error: { code: RUNTIME_IDLE_STOPPED_ERROR_CODE, message: 'stopped' },
+            error: {
+              code: RUNTIME_IDLE_STOPPED_ERROR_CODE,
+              message: 'stopped',
+              data: { terminalsGone }
+            },
             _meta: { runtimeId: null }
           }
         },
@@ -187,6 +193,17 @@ it("counts no click made before Orca's own switch as one on the stopped host it 
   inputListeners.get('pointerdown')?.({ isTrusted: true })
   await vi.waitFor(() => expect(openTabs()).toEqual(['next']))
   expect(await wakes()).toBe(true)
+
+  // A host that stopped without proving its programs ended: ask before one is lost.
+  terminalsGone = false
+  useAppStore.setState({ ptyIdsByTabId: { next: [ptyId] } })
+  closeTerminalTab('next', { reason: 'user' })
+  await vi.waitFor(() =>
+    expect(
+      useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm
+    ).not.toBeNull()
+  )
+  expect(openTabs()).toEqual(['next'])
 
   // A host that is no WSL host keeps counting the click.
   useAppStore.setState({ activeWorktreeId: null, runtimeEnvironments: [] })

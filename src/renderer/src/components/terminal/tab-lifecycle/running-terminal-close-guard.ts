@@ -45,6 +45,8 @@ export function guardRunningTerminalClose(params: {
   terminalTabId: string
   /** Only this split pane closes, so only its work is asked about. */
   leafId?: string
+  /** The user goes on elsewhere in this workspace, so the click still counts for its host. */
+  replacesTab?: boolean
   /** The workspace owning the tab; names it in the prompt. */
   worktreeId?: string
   /** Work the user already agreed to stop is not running work to ask about. */
@@ -54,7 +56,8 @@ export function guardRunningTerminalClose(params: {
 }): void {
   const { terminalTabId, leafId, worktreeId, consentedPtyId } = params
   // A split pane's host closes it first, so that click may still start the host.
-  const noteUserAct = (): void => (leafId ? undefined : noteUserClosesTab(worktreeId))
+  const noteUserAct = (): void =>
+    leafId || params.replacesTab ? undefined : noteUserClosesTab(worktreeId)
   noteUserAct()
   const state = useAppStore.getState()
   const settings = state.settings

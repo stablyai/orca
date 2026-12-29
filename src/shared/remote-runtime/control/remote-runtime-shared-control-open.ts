@@ -212,7 +212,7 @@ export async function openPreparedSharedControlChannel(
         // "orcad stopping" is the same idle stop with a request still running: its requests fail
         // as possibly run (above), but the host is held down all the same.
         if (isOrcadIdleStopClose(close?.code, close?.reason)) {
-          options.onIdleStop?.()
+          options.onIdleStop?.(close?.code === ORCAD_IDLE_STOP_CLOSE_CODE)
         }
         onClosed(error, cause, close)
       }

@@ -77,9 +77,10 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
     }
   }
 
-  /** Refuses every later message undispatched; 4410 promises nothing unanswered ran, else 1012. */
-  fenceForIdleStop(): void {
-    const clean = this.parts.admission.fenceForIdleStop()
+  /** Refuses every later message undispatched; 4410 promises that nothing unanswered ran and no
+   *  terminal is left, else 1012. */
+  fenceForIdleStop(terminalsGone: boolean): void {
+    const clean = this.parts.admission.fenceForIdleStop() && terminalsGone
     this.parts.sockets.current?.closeAllConnections(
       clean ? ORCAD_IDLE_STOP_CLOSE_CODE : ORCAD_STOPPING_CLOSE_CODE,
       clean ? ORCAD_IDLE_STOP_CLOSE_REASON : ORCAD_STOPPING_CLOSE_REASON
