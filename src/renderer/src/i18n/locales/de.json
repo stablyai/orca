@@ -20884,8 +20884,6 @@
           "912e136cd9": "Senden",
           "a743da52ff": "Details ausklappen",
           "a41fb5376e": "Details einklappen",
-          "5ae84475cc": "Ausblenden",
-          "b06e13fcf7": "Agenten ausblenden",
           "0272969e28": "An diesen Agenten senden",
           "justNow": "gerade eben",
           "timeAgo": "vor {{duration}}",
@@ -24412,7 +24410,6 @@
         "paused": "Ziel pausiert",
         "blocked": "Ziel blockiert",
         "limited": "Ziel: Limit erreicht",
-        "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
         "last-check": "Letzte Zielprüfung"
@@ -27395,6 +27392,12 @@
         "addedCount_one": "{{count}} Datei hinzugefügt",
         "addedCount_other": "{{count}} Dateien hinzugefügt",
         "moreFailures": "…und {{count}} weitere"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Schließen",
+        "closeAgent": "Agenten schließen"
       }
     }
   },
@@ -35998,6 +36001,7 @@
     "contactBot": "Bot",
     "reasoning": "Denkprozess",
     "openInTerminal": "Im Terminal öffnen",
+    "terminalIgnoresModel": "{{agent}} verwendet im Terminal ein eigenes Modell. Deine Auswahl gilt für Chats.",
     "bots": "Bots",
     "models": "Modelle",
     "searchBotsAndModels": "Bots und Modelle suchen",
