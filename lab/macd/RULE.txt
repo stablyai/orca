@@ -168,3 +168,10 @@ HANG  Added before any run. PR #93677: does Restart of a frozen Bun service lead
 
 LOOK    Published v1.4.327, one Mac, test project only. No pass or fail: pictures and text of the window after opening Orca with a frozen service, until
           Restart is found and done. Reported: every message as shown, which button leads to Restart, and the seconds since Orca was opened.
+
+HANG, ADDED AFTER the arm64 result (52610261364) and before any Intel result was read, at the coordinator's request:
+          The arm64 verdict stays: "own launchd job, no fork" FAILED 6 of 6 in row D, alike on BASE and FIX; v1.4.326 did the same in 52608458505. That check
+          stays in the rule and is reported as failed wherever it fails.
+          Extra comparison: in every row A-G, on each runtime setting and chip, the start path of the new service with FIX is the same as with BASE, right after the case and
+          after the next app start. Start path = own launchd job, or started by the app itself, with the logged reason. Three rounds each; the sets over the
+          rounds must be equal. A missing round is run again, never left out. BASE and FIX on Node had one round, so two more are run on both chips.
