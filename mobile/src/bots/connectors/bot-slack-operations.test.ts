@@ -46,7 +46,7 @@ it('reads the GitHub and Linear state a host gives a teammate, with no install a
       installations: [{ installationId: '7', accountLogin: 'acme', repositories: null }],
       defaultBotId: null
     },
-    'bot-shared'
+    { id: 'bot-shared', github: {} }
   )
   const workspace = {
     workspaceId: 'L1',
@@ -57,7 +57,14 @@ it('reads the GitHub and Linear state a host gives a teammate, with no install a
     userName: 'Maya',
     defaultBotId: null
   }
-  const linear = botShareLinearState({ installUrl, workspaces: [workspace] }, 'bot-shared')
+  const linear = botShareLinearState(
+    { installUrl, workspaces: [workspace] },
+    {
+      id: 'bot-shared',
+      linear: null,
+      linearWorkspaces: [{ workspaceId: 'L1', workspaceName: 'Acme' }]
+    }
+  )
   expect(gitHubStateRead.interpret(rpcReply({ ok: true, value: github }))).toMatchObject({
     value: { installUrl: '', installations: [{ installationId: '7', accountLogin: 'acme' }] }
   })

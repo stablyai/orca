@@ -39,7 +39,9 @@ export async function readBotTurn(
   actsFor: BotRequestAsker[]
   triggeredBy: AutomationTriggeredBy | null
 }> {
-  const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
+  const target = runtime.parts.bots
+    .getExternalConversationSeam()
+    ?.replyTarget(chatPaneKey(sessionId))
   const conversation: BotRequestConversation | null = target
     ? {
         source: target.key.source,
@@ -84,10 +86,11 @@ export async function readBotTurn(
 function botTurnPeople(
   runtime: OrcaRuntimeService,
   sessionId: string
-): Required<Pick<BotActingTurnLookups, 'bot' | 'personName'>> {
-  const bot = botOfSession(runtime.bots, sessionId)
+): Required<Pick<BotActingTurnLookups, 'bot' | 'onTeam' | 'personName'>> {
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
   return {
     bot,
+    onTeam: Boolean(bot?.shares?.length && runtime.parts.bots.records.shareRoles.teamOf(bot.id)),
     personName: (accountId) => (bot && botShareAskerOf(bot, accountId).name) ?? null
   }
 }
@@ -99,7 +102,7 @@ function botTurnLookups(
   sessionId: string,
   conversation: BotRequestConversation | null,
   actsFor: BotRequestAsker[],
-  people: Pick<BotActingTurnLookups, 'bot' | 'personName'>
+  people: Pick<BotActingTurnLookups, 'bot' | 'onTeam' | 'personName'>
 ): BotActingTurnLookups {
   return {
     requestIdsOf: (messageId: string) => requestIdsOfMail(db, messageId),

@@ -51,7 +51,13 @@ export function captureThreadPane(thread: SidebarThread, record: SavedThread) {
   const leafId = launch
     ? (agentLaunchPane?.leafId ?? (!split ? [...leaves][0] : undefined))
     : parsed?.leafId
-  if ((!launch && parsed?.tabId !== tabId) || (!leafId && (!launch || split))) {
+  const target = leafId ? makePaneKey(tabId, leafId) : null
+  if (
+    (!launch && parsed?.tabId !== tabId) ||
+    (!target && (!launch || split)) ||
+    (record.boundPane && record.boundPane !== target) ||
+    (thread.paneKey !== pane && thread.paneKey !== target)
+  ) {
     throw new Error('No unique thread pane')
   }
   const read = () => {
@@ -108,7 +114,7 @@ export function captureThreadPane(thread: SidebarThread, record: SavedThread) {
     cancelLaunch,
     launch,
     original,
-    pane: leafId ? makePaneKey(tabId, leafId) : null
+    pane: target
   }
 }
 

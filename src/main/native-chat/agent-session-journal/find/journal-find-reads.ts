@@ -1,3 +1,4 @@
+import type { FindFoldMode } from '#shared/locale-lowercase-index'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalSqlReads } from '../journal-sql-reads-types'
@@ -24,7 +25,7 @@ export type JournalFindTextsRead = {
   kind: 'find-texts'
   itemIds: readonly string[]
   foldedQuery: string
-  foldSearchVariants: boolean
+  foldSearchVariants: FindFoldMode
 }
 export type JournalFindTextsResult = {
   kind: 'find-texts'
@@ -40,7 +41,7 @@ export type JournalSqlFindReads = {
   findTexts(
     itemIds: readonly string[],
     foldedQuery: string,
-    foldSearchVariants: boolean,
+    foldSearchVariants: FindFoldMode,
     signal?: AbortSignal
   ): Promise<JournalFindTextsResult>
 }

@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensurePierreHighlightsLoaded } from '../syntax-highlighting/pierre-highlights-loader'
-import { highlightMarkdownCodeIndex } from './markdown-code-highlight'
+import type { Root } from 'hast'
+import { highlightMarkdownCodeIndex, rehypePierreHighlight } from './markdown-code-highlight'
 import {
   clearOwnerCodeHighlightRanges,
   resolveVisibleCodeBlockWindow,
@@ -499,5 +500,41 @@ describe('markdown-code-highlight-ranges', () => {
     clearOwnerCodeHighlightRanges(ownerB)
     expect(registry.has(bucketName)).toBe(false)
     expect(registry.size).toBe(0)
+  })
+
+  it('highlights mermaid for editable code blocks while rehypePierreHighlight skips it for preview diagrams', () => {
+    const code = 'graph TD\n  A[Start] --> B[End]'
+    const index = highlightMarkdownCodeIndex('mermaid', code)
+    expect(index).not.toBeNull()
+    expect(index!.runStarts.length).toBeGreaterThan(0)
+
+    // Fallback DOM-span path must leave preview mermaid blocks as plain text for MermaidBlock.
+    Reflect.deleteProperty(globalThis, 'CSS')
+    const tree: Root = {
+      type: 'root',
+      children: [
+        {
+          type: 'element',
+          tagName: 'pre',
+          properties: {},
+          children: [
+            {
+              type: 'element',
+              tagName: 'code',
+              properties: { className: ['language-mermaid'] },
+              children: [{ type: 'text', value: code }]
+            }
+          ]
+        }
+      ]
+    }
+    rehypePierreHighlight()(tree)
+    const pre = tree.children[0]
+    expect(pre?.type).toBe('element')
+    const codeNode = pre?.type === 'element' ? pre.children[0] : undefined
+    expect(codeNode?.type).toBe('element')
+    expect(codeNode?.type === 'element' ? codeNode.children : []).toEqual([
+      { type: 'text', value: code }
+    ])
   })
 })

@@ -17,6 +17,7 @@ import {
   slackThreadOf,
   threadReadCommand
 } from './connectors/connector-thread-read'
+import { TEAMS_ID_PATTERN } from './connector-bot-teams-contract'
 import type { NativeChatBlock } from './native-chat/native-chat-types'
 import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
@@ -42,6 +43,9 @@ const APP_ROLE = ', another app your owner lets ask you (not a person, not your 
 // Source-assigned ids only: a value with anything else is left out rather than escaped.
 const SOURCE_ID = /^[A-Za-z0-9._/#-]+$/
 const DISCORD_USER_ID = /^\d{17,19}$/
+const CHANNEL_KINDS: ReadonlySet<string> = new Set(['channel', 'public_channel', 'private_channel'])
+// A channel's id, which `orca teams post` takes; a chat's (…@thread.v2) names no place to post in.
+const TEAMS_CHANNEL_ID = /^19:[\w-]+@thread\.(?:tacv2|skype)$/
 const LABEL = /^\[Orca: [^\n]*\]$/
 const OPENER = /^<{3,}$/
 
@@ -56,7 +60,9 @@ function placeText(source: ConnectorSource, asker: ConnectorAsker): string {
   if (discordPlace) {
     return `${discordPlace} (${PLACE_KINDS[kind]})`
   }
-  const shown = kind === 'direct_message' ? null : sourceId(id)
+  const isId =
+    source === 'teams' ? CHANNEL_KINDS.has(kind) && TEAMS_CHANNEL_ID.test(id) : SOURCE_ID.test(id)
+  const shown = kind === 'direct_message' || !isId ? null : id
   if (shown === null) {
     return PLACE_KINDS[kind]
   }
@@ -93,8 +99,11 @@ function personText(
     }
     return name === null || (source === 'lark' && name === id) ? `<@${id}>` : `<@${id}|${name}>`
   }
-  // Discord's tag takes no label.
-  if (source === 'discord' && DISCORD_USER_ID.test(person.userId)) {
+  // Discord's and Teams' tag takes no label.
+  if (
+    (source === 'discord' && DISCORD_USER_ID.test(person.userId)) ||
+    (source === 'teams' && TEAMS_ID_PATTERN.test(person.userId))
+  ) {
     return name === null ? `<@${person.userId}>` : `${name} (<@${person.userId}>)`
   }
   // A shown name has no digits in brackets, so only the real id can read as one.
@@ -141,7 +150,7 @@ function contextPart(
     case 'bot':
       return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
-      if (source === 'telegram') {
+      if (source === 'telegram' || source === 'teams') {
         return '[Orca: more was posted in this thread than fits here; older messages are not available]'
       }
       const read = threadReadCommand(source, asker)

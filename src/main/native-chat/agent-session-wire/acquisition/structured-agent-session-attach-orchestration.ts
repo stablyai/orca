@@ -23,10 +23,7 @@ import type { AgentSessionAttachParams } from './structured-agent-session-attach
 import { performAttach } from './structured-agent-session-attach-flow'
 import { endStructuredAgentSessionReleasedChild } from './structured-agent-session-attach-failure'
 import { stampFailedCreateOwnerVerdict } from './structured-agent-session-failed-create-refusal'
-import {
-  pinnedAgentSessionLaunchArgs,
-  pinnedAgentSessionLaunchEnv
-} from './structured-agent-session-launch-env'
+import { pinnedAgentSessionLaunchArgs } from './structured-agent-session-launch-env'
 import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import {
@@ -189,8 +186,7 @@ async function runAttachUnderAbort(
         claimKeyId: context.deps.claimKeyId,
         handoffOperationId: params.envelope.clientOperationId,
         probe,
-        ...(await lock.wait(pinnedAgentSessionLaunchArgs(context.deps.resolveLaunchArgs, params))),
-        ...(await lock.wait(pinnedAgentSessionLaunchEnv(context.deps.resolveLaunchEnv, params)))
+        ...(await lock.wait(pinnedAgentSessionLaunchArgs(context.deps.resolveLaunchArgs, params)))
       },
       callerKey,
       telemetryCaller: () => telemetryCaller,
@@ -205,10 +201,16 @@ async function runAttachUnderAbort(
       onStartupAttempt: (startup) => {
         const record = context.deps.store.getRecord(sessionId)
         if (record) {
-          attempt.catalogSource?.bind?.(record)
+          attempt.catalogSource?.bind?.(record, passiveRelayRebind)
         }
         attempt.startup = startup
-        return context.runtimeState.startupAttempts.track(sessionId, startup)
+        const progress = context.runtimeState.startupAttempts.track(sessionId, startup)
+        return {
+          spawned: () => {
+            progress.spawned()
+            attempt.catalogSource?.startupSpawned?.()
+          }
+        }
       },
       launchPermissionMode: structuredAgentSessionAttachPermission(context, options, lock),
       assertNoTerminalWriter: async (record) => {

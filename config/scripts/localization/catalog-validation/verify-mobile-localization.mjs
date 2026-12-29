@@ -10,10 +10,10 @@ import { main as verifyRuntimeCatalog } from './generate-runtime-required-englis
 import { LOCALIZATION_SURFACES } from './localization-surfaces.mjs'
 import {
   collectLocalizationReferences,
-  collectSourceFiles,
   main as verifyCatalog,
   reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
+import { reportNewHashedKeys } from './verify-localization-catalog-hashed-keys.mjs'
 import {
   collectKeyLiterals,
   compareExtraction,
@@ -229,6 +229,10 @@ function rendersInComponentOrHook(functions, isTsx) {
 // from useMobileTranslation() (handlers and effects may call translate() when they run),
 // and nothing translates at import time, before the saved language is active.
 export function collectLiveSwitchViolations(filePath, sourceText) {
+  // TypeScript also decodes Unicode escapes in identifier names.
+  if (!/\bt\b|translate|\\u/.test(sourceText)) {
+    return []
+  }
   const isTsx = filePath.endsWith('.tsx')
   const sourceFile = ts.createSourceFile(
     filePath,
@@ -345,28 +349,21 @@ async function pruneCatalogKeys(root, keys) {
   console.log(`Removed ${keys.length} unreferenced key(s) from the mobile catalogs.`)
 }
 
-async function scanSources(root) {
-  const files = []
-  for (const sourceRoot of SURFACE.sourceRoots) {
-    files.push(...(await collectSourceFiles(root, path.join(root, sourceRoot))))
-  }
-  const keyEvidence = { literals: new Set(), dynamicPrefixes: new Set() }
-  const liveSwitchViolations = []
-  for (const file of files) {
-    const text = await fs.readFile(file, 'utf8')
-    collectKeyLiterals(text, keyEvidence)
-    liveSwitchViolations.push(...collectLiveSwitchViolations(normalizePath(root, file), text))
-  }
-  return { keyEvidence, liveSwitchViolations }
-}
-
 export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   const fix = argv.includes('--fix')
-  const references = await collectLocalizationReferences(root, SURFACE.sourceRoots)
+  const keyEvidence = { literals: new Set(), dynamicPrefixes: new Set() }
+  const liveSwitchViolations = []
+  const references = await collectLocalizationReferences(
+    root,
+    SURFACE.sourceRoots,
+    (file, text) => {
+      collectKeyLiterals(text, keyEvidence)
+      liveSwitchViolations.push(...collectLiveSwitchViolations(normalizePath(root, file), text))
+    }
+  )
   if (reportRawElementTranslationViolations(references)) {
     return 1
   }
-  const { keyEvidence, liveSwitchViolations } = await scanSources(root)
   if (fix) {
     const stale = collectExtractionProblems(
       references,
@@ -388,6 +385,8 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
     ['--surface', 'mobile', ...(fix ? ['--fix'] : [])],
     references
   )
+
+  const hashedKeysExit = reportNewHashedKeys(root, SURFACE)
 
   const problems = []
   const supportedLocales = await readSupportedUiLocales(root)
@@ -445,7 +444,7 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   for (const problem of problems) {
     console.error(`${problem}\n`)
   }
-  if (problems.length === 0 && catalogExit === 0 && runtimeExit === 0) {
+  if (problems.length === 0 && catalogExit + runtimeExit + hashedKeysExit === 0) {
     console.log(
       `Mobile localization verified: ${references.length} call sites, ${englishEntries.size} English entries.`
     )

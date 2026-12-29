@@ -1,4 +1,5 @@
 // A bot chat over the real host, launch instructions and turn context, with a scripted provider.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'vitest'
@@ -26,6 +27,7 @@ const sentText = (message: AgentJournalMessageItem): string =>
 
 export async function createBotContextRig(options: { soul: string; memory: string }) {
   const bot = {
+    choices: BOT_WORK_CHOICE_DEFAULTS,
     id: 'bot-pip',
     name: 'Pip',
     agent: 'claude' as const,
