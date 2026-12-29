@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { hostCopyEnglish } from '#shared/host-copy/host-copy'
 import {
   ANTIGRAVITY_VERIFICATION_REQUIRED,
   isAntigravityVerificationNotice
@@ -293,7 +294,10 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   toolCallAgentId: antigravityChildToolAgentId,
   connectionFailureText: (notice, reason, attempt) =>
     notice === NETWORK_ISSUE_NOTICE
-      ? `Antigravity reported a network problem. The last retry Orca saw was attempt ${attempt} (${reason.replaceAll('_', ' ')}). If this keeps happening, try a new chat with a short summary.`
+      ? hostCopyEnglish('antigravityConnectionRetry', {
+          attempt: String(attempt),
+          reason: reason.replaceAll('_', ' ')
+        })
       : undefined,
   notification: (method, params, at) =>
     antigravityChildUpdate(method, params) ??
