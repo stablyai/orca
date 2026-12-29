@@ -24,6 +24,7 @@ import { ActivityInboxRowHandlersContext } from '../inbox/ActivityInboxRowContro
 import { createActivityInboxSelection } from '../inbox/activity-inbox-selection'
 import { orderActivityInboxEntries } from '../inbox/activity-inbox-order'
 import {
+  hasReadState,
   isActivityInboxEntryNews,
   needsActivityInboxAttention
 } from '../inbox/activity-inbox-entry-state'
@@ -129,9 +130,9 @@ function InboxPreview({
       <ActivityInboxToolbar
         pickedCount={pickedEntries.length}
         pickableCount={pickable.length}
-        readCount={pickable.filter((entry) => entry.kind !== 'access' && entry.read).length}
-        pickedHasRead={pickedEntries.some((entry) => entry.kind !== 'access' && entry.read)}
-        pickedHasUnread={pickedEntries.some((entry) => entry.kind !== 'access' && !entry.read)}
+        readCount={pickable.filter((entry) => hasReadState(entry) && entry.read).length}
+        pickedHasRead={pickedEntries.some((entry) => hasReadState(entry) && entry.read)}
+        pickedHasUnread={pickedEntries.some((entry) => hasReadState(entry) && !entry.read)}
         pickedHasClearable={pickedEntries.length > 0}
         unreadsOnly={unreadsOnly}
         onUnreadsOnlyChange={noop}
@@ -261,14 +262,21 @@ export const inbox = defineFixture({
   )
 })
 
-/** Two rows picked: the toolbar turns into the bulk bar and every pickable row shows its checkbox. */
+/** Three rows picked, one an agent message: the toolbar turns into the bulk bar and every pickable row shows its checkbox. */
 export const inboxPicking = defineFixture({
   width: 340,
   setup: railSetup({ body: 'agents', activity: true }),
   render: () => (
     <RailFrame height={860}>
       <ActivityHeader />
-      <InboxPreview picked={['item-2', INBOX_ENTRIES.find((e) => e.kind === 'agent')?.key ?? '']} />
+      <InboxPreview
+        picked={[
+          'item-2',
+          ...['agent', 'message'].map(
+            (kind) => INBOX_ENTRIES.find((e) => e.kind === kind)?.key ?? ''
+          )
+        ]}
+      />
     </RailFrame>
   )
 })

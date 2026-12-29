@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { useActivityInboxAttention } from '@/components/activity/inbox/use-activity-inbox-dot'
+import { useHasOwnerMessages } from '@/lib/owner-messages/owner-messages'
 import { preloadActivityInbox } from '@/components/sidebar/sidebar-activity-body'
 import {
   APP_RAIL_ICON_SIZE,
@@ -72,7 +73,8 @@ const ActivityRailDot = React.memo(function ActivityRailDot({
 }): React.JSX.Element {
   const t = useTranslate()
   const { agents, bots, unreadMarkBotKeys } = useActivityInboxAttention()
-  const hasActivity = agents || bots
+  const messages = useHasOwnerMessages()
+  const hasActivity = agents || bots || messages
   return (
     <>
       {/* Mounted while the inbox is open too (it stands down then), so closing the inbox re-reads nothing. */}

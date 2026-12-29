@@ -12,7 +12,6 @@ function specsFor(
   return [
     {
       path: [kind, 'add'],
-      hidden: true,
       summary: words.add,
       rootHelp: { section: 'Agent Sessions' },
       usage: `orca ${kind} add --title <text> [--body <markdown> | --body-file <path|->] [--json]`,
@@ -22,7 +21,6 @@ function specsFor(
     },
     {
       path: [kind, 'list'],
-      hidden: true,
       summary: `List your ${kind}s that are still open`,
       usage: `orca ${kind} list [--json]`,
       allowedFlags: [...GLOBAL_FLAGS],
@@ -30,7 +28,6 @@ function specsFor(
     },
     {
       path: [kind, 'remove'],
-      hidden: true,
       summary: words.remove,
       usage: `orca ${kind} remove <id> [--json]`,
       allowedFlags: [...GLOBAL_FLAGS, 'id'],

@@ -54,6 +54,9 @@ export function matchesActivityInboxStatusFilter(
   if (filter === 'all') {
     return true
   }
+  if (entry.kind === 'message') {
+    return filter === 'attention' && entry.message.kind === 'question'
+  }
   if (entry.kind === 'access' || entry.kind === 'item') {
     return filter === 'attention'
   }
@@ -74,6 +77,18 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
     return true
   }
   switch (entry.kind) {
+    case 'message': {
+      const { thread, bot } = entry
+      return (
+        includesComposedSearchText(entry.searchText, searchQuery) ||
+        includesQuery(searchQuery, [
+          bot?.name,
+          thread?.paneTitle,
+          thread?.repo?.displayName,
+          thread?.worktree.displayName
+        ])
+      )
+    }
     case 'agent': {
       const { thread, bot } = entry
       return (

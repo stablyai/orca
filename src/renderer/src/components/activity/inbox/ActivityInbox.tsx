@@ -41,6 +41,8 @@ import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import { filterActivityInboxEntries } from './activity-inbox-filters'
+import { buildMessageEntries, type MessageEntryCache } from './activity-inbox-message-entries'
+import { useOwnerMessages } from '@/lib/owner-messages/owner-messages'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -50,7 +52,7 @@ import {
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
 import { holdActivityInboxOpen } from './activity-inbox-open'
-import { isActivityInboxEntryNews } from './activity-inbox-entry-state'
+import { hasReadState, isActivityInboxEntryNews } from './activity-inbox-entry-state'
 import {
   createActivityInboxSelection,
   useActivityInboxPickedKeys
@@ -111,6 +113,7 @@ export default function ActivityInbox({
       : null
   )
   const [itemsByBot, onItems] = useBotItemsByBot()
+  const ownerMessages = useOwnerMessages()
   // The rail's mark pruner stands down while this one prunes.
   useEffect(holdActivityInboxOpen, [])
 
@@ -130,6 +133,14 @@ export default function ActivityInbox({
     () => agentEntriesOf(allThreads, bots, agentEntryCache),
     [allThreads, bots, agentEntryCache]
   )
+  const messageEntryCache = useMemo<MessageEntryCache>(
+    () => recomputeOn([agentEntryCache], () => new WeakMap()),
+    [agentEntryCache]
+  )
+  const messageEntries = useMemo(
+    () => buildMessageEntries(ownerMessages.messages, allThreads, bots, messageEntryCache),
+    [ownerMessages.messages, allThreads, bots, messageEntryCache]
+  )
   // Item rows only for bots the dot counts (live, unpaused, with items needing you).
   const countedBotsByKey = useMemo(
     () => new Map(sources.bots.map(({ bot }) => [botRefKey(bot), bot])),
@@ -140,6 +151,7 @@ export default function ActivityInbox({
       recomputeOn([seenVersion], () => {
         const all: ActivityInboxEntry[] = [
           ...agentEntries,
+          ...messageEntries,
           ...buildBotItemEntries(itemsByBot, countedBotsByKey, itemMarks, openedKey)
         ]
         // A request is a to-do: listed until it is decided or expires, opened or not.
@@ -157,6 +169,7 @@ export default function ActivityInbox({
       }),
     [
       agentEntries,
+      messageEntries,
       itemsByBot,
       countedBotsByKey,
       itemMarks,
@@ -299,6 +312,7 @@ export default function ActivityInbox({
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
   const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
+  const listPending = itemsPending || ownerMessages.pending
   const hasRows = entries.length > 0
   const headerActions = actionsTarget
     ? createPortal(
@@ -364,7 +378,7 @@ export default function ActivityInbox({
     [actions]
   )
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
-  const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
+  const readCount = pickableEntries.filter((entry) => hasReadState(entry) && entry.read).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
   const filtersApplied = statusFilter !== 'all' || searchQuery.trim().length > 0
   return (
@@ -374,7 +388,7 @@ export default function ActivityInbox({
         rows={shownEntries}
         unreadsOnly={unreadsOnly}
         target={countTarget}
-        pending={itemsPending}
+        pending={listPending}
       />
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
@@ -384,8 +398,8 @@ export default function ActivityInbox({
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
           readCount={readCount}
-          pickedHasRead={pickedEntries.some((entry) => entry.kind !== 'access' && entry.read)}
-          pickedHasUnread={pickedEntries.some((entry) => entry.kind !== 'access' && !entry.read)}
+          pickedHasRead={pickedEntries.some((entry) => hasReadState(entry) && entry.read)}
+          pickedHasUnread={pickedEntries.some((entry) => hasReadState(entry) && !entry.read)}
           pickedHasClearable={actions.hasClearable(pickedEntries)}
           unreadsOnly={unreadsOnly}
           onUnreadsOnlyChange={setUnreadsOnly}
@@ -430,7 +444,7 @@ export default function ActivityInbox({
               />
             </div>
           </ActivityInboxRowHandlersContext.Provider>
-        ) : itemsPending ? null : (
+        ) : listPending ? null : (
           <ActivityInboxEmpty
             onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}

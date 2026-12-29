@@ -1,4 +1,5 @@
 import type { useAppStore } from '../store/index'
+import type { workspaceOwnerKeys } from '../lib/workspace/ownership/worktree-runtime-owner-state'
 import { getIndexedRepoMap } from '../store/repos/repository-catalog-index'
 import { getIndexedWorktreesById } from '../store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -29,10 +30,11 @@ import {
 } from '../store/workspaces/catalog/workspace-record-fields'
 
 type StoreSnapshot = ReturnType<typeof useAppStore.getState>
+type LabelState = Pick<StoreSnapshot, (typeof workspaceOwnerKeys)[number]>
 
 /** Resolve the workspace’s owning host: repoId::path omits host and can collide. Hydrated ownership must prove one before naming the workspace (STA-4343). */
 function findWorktreeRowOnItsOwnHost(
-  state: StoreSnapshot,
+  state: LabelState,
   worktreeId: string
 ): { worktree: Worktree | undefined; hostId: ExecutionHostId | null } {
   const rows = getIndexedWorktreesById(selectWorktreesByRepo(state), worktreeId)
@@ -69,7 +71,7 @@ export function workspaceNameOnHost(
 
 /** Name the project only with a unique repo owner; repo IDs can collide across hosts even when workspace paths differ. */
 function findNotificationRepo(
-  state: StoreSnapshot,
+  state: LabelState,
   worktreeId: string,
   repoId: string,
   hostId: ExecutionHostId | null
@@ -86,7 +88,7 @@ function findNotificationRepo(
 }
 
 export function getNotificationWorkspaceLabels(
-  state: StoreSnapshot,
+  state: LabelState,
   workspaceId: string,
   terminalTitle?: string
 ): { repoLabel?: string; worktreeLabel: string } {

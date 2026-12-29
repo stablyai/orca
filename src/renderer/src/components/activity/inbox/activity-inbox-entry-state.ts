@@ -2,18 +2,24 @@
 // are answered, not read or cleared; a row kept only because you opened it (`gone`) has nothing left to mark.
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
-/** Read/unread, clear and select apply: news, not a to-do. */
+/** Clear and select apply: news, not a to-do. An agent's message is news with no read state. */
 export function isActivityInboxEntryNews(entry: ActivityInboxEntry): boolean {
   return entry.kind !== 'access' && !entry.todo && !entry.gone
 }
 
+export function hasReadState(
+  entry: ActivityInboxEntry
+): entry is Extract<ActivityInboxEntry, { read: boolean }> {
+  return entry.kind === 'agent' || entry.kind === 'item'
+}
+
 export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
-  return entry.kind !== 'access' && !entry.read
+  return hasReadState(entry) && !entry.read
 }
 
 /** To-dos have no read control and stay until resolved. */
 export function needsActivityInboxAttention(entry: ActivityInboxEntry): boolean {
-  return entry.kind === 'access' || entry.todo === true || !entry.read
+  return !hasReadState(entry) || entry.todo === true || !entry.read
 }
 
 /** A live agent turn (a failed main agent with subagents still running) keeps its row until it settles. */

@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
+  hasReadState,
   isActivityInboxEntryClearable,
   isActivityInboxEntryNews,
   isActivityInboxEntryUnread
@@ -46,9 +47,16 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
     return {}
   }
   const unread = isActivityInboxEntryUnread(entry)
+  const readable = hasReadState(entry)
   return {
-    readState: unread ? 'unread' : 'read',
-    readLabel: unread ? t('activityInbox.rowUnread', 'Unread') : t('activityInbox.rowRead', 'Read'),
+    ...(readable
+      ? {
+          readState: unread ? 'unread' : 'read',
+          readLabel: unread
+            ? t('activityInbox.rowUnread', 'Unread')
+            : t('activityInbox.rowRead', 'Read')
+        }
+      : {}),
     pick: {
       picked,
       label: t('activityInbox.select', 'Select'),
@@ -56,16 +64,18 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
     },
     actions: (
       <>
-        <RowAction
-          label={
-            unread
-              ? t('activityInbox.markRead', 'Mark as read')
-              : t('activityInbox.markUnread', 'Mark as unread')
-          }
-          onClick={() => handlers.toggleRead(entry)}
-        >
-          {unread ? <Check className="size-3.5" /> : <MarkUnreadIcon className="size-3.5" />}
-        </RowAction>
+        {readable ? (
+          <RowAction
+            label={
+              unread
+                ? t('activityInbox.markRead', 'Mark as read')
+                : t('activityInbox.markUnread', 'Mark as unread')
+            }
+            onClick={() => handlers.toggleRead(entry)}
+          >
+            {unread ? <Check className="size-3.5" /> : <MarkUnreadIcon className="size-3.5" />}
+          </RowAction>
+        ) : null}
         {isActivityInboxEntryClearable(entry) ? (
           <RowAction
             label={t('activityInbox.clear', 'Clear')}
