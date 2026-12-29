@@ -36940,7 +36940,8 @@
       "include": "{{name}} 포함",
       "selected": "{{total}}개 중 {{count}}개",
       "selected_one": "{{total}}개 중 {{count}}개",
-      "selected_other": "{{total}}개 중 {{count}}개"
+      "selected_other": "{{total}}개 중 {{count}}개",
+      "useBranch": "\"{{branch}}\" 사용"
     },
     "looseFilesAcrossDrives": "드라이브가 달라 Orca가 Git에서 관리하지 않는 일부 파일을 연결하지 못했습니다. 프로젝트 폴더에서 해당 파일을 열거나 프로젝트와 같은 드라이브에 워크스페이스를 만드세요.",
     "looseFilesUnavailable": "Orca가 Git에서 관리하지 않는 일부 파일을 이 워크스페이스에 연결하지 못했습니다. 프로젝트 폴더에서 해당 파일을 여세요.",

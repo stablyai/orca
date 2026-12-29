@@ -37608,7 +37608,8 @@
       "selected": "{{count}} de {{total}}",
       "selected_one": "{{count}} de {{total}}",
       "selected_many": "{{count}} de {{total}}",
-      "selected_other": "{{count}} de {{total}}"
+      "selected_other": "{{count}} de {{total}}",
+      "useBranch": "Usar «{{branch}}»"
     },
     "looseFilesAcrossDrives": "Orca no pudo vincular algunos archivos fuera de Git entre distintas unidades. Ábrelos en la carpeta del proyecto o crea un espacio de trabajo en la misma unidad que el proyecto.",
     "looseFilesUnavailable": "Orca no pudo vincular algunos archivos fuera de Git a este espacio de trabajo. Ábrelos en la carpeta del proyecto.",

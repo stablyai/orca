@@ -36942,7 +36942,8 @@
       "include": "{{name}} dahil et",
       "selected": "{{count}} / {{total}}",
       "selected_one": "{{count}} / {{total}}",
-      "selected_other": "{{count}} / {{total}}"
+      "selected_other": "{{count}} / {{total}}",
+      "useBranch": "\"{{branch}}\" kullan"
     },
     "looseFilesAcrossDrives": "Orca’da Git dışındaki bazı dosyalar için farklı sürücüler arasında bağlantı oluşturulamadı. Dosyaları proje klasöründe açın veya projeyle aynı sürücüde bir çalışma alanı oluşturun.",
     "looseFilesUnavailable": "Orca’da Git dışındaki bazı dosyalar için bu çalışma alanında bağlantı oluşturulamadı. Dosyaları proje klasöründe açın.",

@@ -36743,7 +36743,8 @@
       "include": "包含 {{name}}",
       "selected": "{{count}} / {{total}}",
       "selected_one": "{{count}} / {{total}}",
-      "selected_other": "{{count}} / {{total}}"
+      "selected_other": "{{count}} / {{total}}",
+      "useBranch": "使用「{{branch}}」"
     },
     "looseFilesAcrossDrives": "由于驱动器不同，Orca 无法为部分未由 Git 管理的文件创建链接。请在项目文件夹中打开这些文件，或在项目所在的驱动器上创建工作区。",
     "looseFilesUnavailable": "Orca 无法在此工作区中为部分未由 Git 管理的文件创建链接。请在项目文件夹中打开这些文件。",

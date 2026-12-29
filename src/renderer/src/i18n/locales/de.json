@@ -36942,7 +36942,8 @@
       "include": "{{name}} einschließen",
       "selected": "{{count}} von {{total}}",
       "selected_one": "{{count}} von {{total}}",
-      "selected_other": "{{count}} von {{total}}"
+      "selected_other": "{{count}} von {{total}}",
+      "useBranch": "„{{branch}}“ verwenden"
     },
     "looseFilesAcrossDrives": "Orca konnte einige Dateien außerhalb von Git nicht laufwerksübergreifend verknüpfen. Öffne sie im Projektordner oder erstelle einen Arbeitsbereich auf demselben Laufwerk wie das Projekt.",
     "looseFilesUnavailable": "Orca konnte einige Dateien außerhalb von Git nicht mit diesem Arbeitsbereich verknüpfen. Öffne sie im Projektordner.",

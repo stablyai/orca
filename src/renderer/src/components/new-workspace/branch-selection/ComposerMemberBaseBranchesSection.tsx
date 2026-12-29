@@ -1,20 +1,18 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { ChevronRight, GitBranch } from 'lucide-react'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import type { ProjectMember } from '../../../../../shared/project/project-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapse } from '@/components/ui/collapse'
-import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   getRepoExecutionHostId,
   parseRoutableExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -24,6 +22,7 @@ import {
   setComposerGitMembers,
   subscribeComposerMemberBaseBranches
 } from '@/lib/workspace/creation/composer-member-base-branches-draft'
+import { MemberBaseRefPicker } from './MemberBaseRefPicker'
 
 type ComposerMemberBaseBranchesSectionProps = {
   /** The start page's draft scope; null in the dialog. */
@@ -32,15 +31,6 @@ type ComposerMemberBaseBranchesSectionProps = {
   repoId: string
   executionHostId?: string | null
   isVm: boolean
-}
-
-function defaultPlaceholderForMember(member: ProjectMember, defaultLabel: string): string {
-  if (member.defaultBaseBranch) {
-    return member.defaultRemote && !member.defaultBaseBranch.includes('/')
-      ? `${member.defaultRemote}/${member.defaultBaseBranch}`
-      : member.defaultBaseBranch
-  }
-  return member.defaultRemote ? `${member.defaultRemote}/HEAD` : defaultLabel
 }
 
 export function ComposerMemberBaseBranchesSection({
@@ -105,9 +95,12 @@ export function ComposerMemberBaseBranchesSection({
     () => getComposerMemberDraft(form, activeProjectId),
     () => getComposerMemberDraft(form, null)
   )
-  const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
 
-  const host = anchorRepo ? parseRoutableExecutionHostId(getRepoExecutionHostId(anchorRepo)) : null
+  const resolvedHostId =
+    (anchorRepo ? getRepoExecutionHostId(anchorRepo) : null) ??
+    parseRoutableExecutionHostId(executionHostId)?.id ??
+    null
+  const host = resolvedHostId ? parseRoutableExecutionHostId(resolvedHostId) : null
   const offersSelection = !isVm && !isWebClientLocation() && gitMembers.length > 1
   const runtimeSelectable = useRuntimeEnvironmentCapability(
     offersSelection && host?.kind === 'runtime' ? host.environmentId : null,
@@ -204,28 +197,16 @@ export function ComposerMemberBaseBranchesSection({
                     {member.displayName}
                   </span>
                 </label>
-                <Input
-                  type="text"
-                  density="compact"
-                  variant="code"
+                <MemberBaseRefPicker
+                  projectId={activeProjectId}
+                  member={member}
+                  executionHostId={resolvedHostId}
+                  isVm={isVm}
                   disabled={!checked}
-                  spellCheck={false}
                   value={drafts.memberBaseBranches?.[member.id] ?? ''}
-                  onChange={(event) =>
-                    setComposerMemberBaseBranch(
-                      form,
-                      activeProjectId,
-                      member.id,
-                      event.target.value
-                    )
+                  onValueChange={(nextValue) =>
+                    setComposerMemberBaseBranch(form, activeProjectId, member.id, nextValue)
                   }
-                  placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
-                  className="w-2/5 max-w-48"
-                  aria-label={t(
-                    'newWorkspace.memberBaseBranches.memberInputAria',
-                    'Base branch for {{name}}',
-                    { name: member.displayName }
-                  )}
                 />
               </div>
             )
