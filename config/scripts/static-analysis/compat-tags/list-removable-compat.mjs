@@ -15,7 +15,7 @@ import { countHostsBefore, isDue, isRefused, readCompatTags } from './compat-tag
 const PROTOCOL = 'src/shared/remote-runtime/protocol/protocol-version.ts'
 const PHONE_PROTOCOL = 'mobile/src/transport/connection/protocol-version.ts'
 const HOSTS_BEFORE = 'src/shared/older-versions/hosts-before.ts'
-const SHIPPED = /Protocol (\d+) shipped in (v\d+\.\d+\.\d+)/g
+const SHIPPED = /Protocol (\d+) (?:shipped in|is accepted from) (v\d+\.\d+\.\d+)/g
 // An RPC method may share its name with a capability, so files that list methods are left out.
 const CAPABILITY_SOURCES = ['src/shared', ':!src/shared/rpc-contract', ':!*.test.ts']
 
@@ -82,7 +82,7 @@ async function main(root, [requested]) {
     throw new Error(`No tag ${release} here. Fetch it: git fetch origin tag ${release} --no-tags`)
   }
   console.log(
-    `The oldest host accepted today is ${oldest.release} (protocol ${oldest.protocol}).${requested ? ` If it were ${requested}:` : ''}`
+    `The oldest host the desktop app, Orca Web and the CLI accept today is ${oldest.release} (protocol ${oldest.protocol}). Phones check only the protocol, so look at mobile code separately.${requested ? ` If it were ${requested}:` : ''}`
   )
 
   const all = [...constants.RUNTIME_CAPABILITIES]
