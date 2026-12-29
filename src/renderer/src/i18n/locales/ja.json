@@ -6786,6 +6786,7 @@
             "justNow": "たった今",
             "minutesAgo": "{{minutes}} 分前",
             "hoursAgo": "{{hours}} 時間前",
+            "daysAgo": "{{days}} 日前",
             "updatedAgo": "更新: {{time}}",
             "notYetUpdated": "未更新",
             "rateLimitResetsAvailable_other": "レート制限リセットが {{count}} 回利用可能",

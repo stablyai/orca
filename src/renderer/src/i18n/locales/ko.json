@@ -6788,6 +6788,7 @@
             "justNow": "방금",
             "minutesAgo": "{{minutes}}분 전",
             "hoursAgo": "{{hours}}시간 전",
+            "daysAgo": "{{days}}일 전",
             "updatedAgo": "{{time}} 업데이트됨",
             "notYetUpdated": "아직 업데이트되지 않음",
             "rateLimitResetsAvailable_one": "재설정 {{count}}회 사용 가능",

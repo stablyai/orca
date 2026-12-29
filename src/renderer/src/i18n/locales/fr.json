@@ -7560,6 +7560,7 @@
             "justNow": "à l’instant",
             "minutesAgo": "il y a {{minutes}} min",
             "hoursAgo": "il y a {{hours}} h",
+            "daysAgo": "il y a {{days}} j",
             "updatedAgo": "Mis à jour {{time}}",
             "notYetUpdated": "Pas encore mis à jour",
             "rateLimitResetsAvailable_one": "{{count}} réinitialisation de limite de débit disponible",
