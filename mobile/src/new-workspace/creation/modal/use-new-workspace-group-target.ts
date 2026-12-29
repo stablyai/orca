@@ -1,3 +1,5 @@
+import type { DraftGroup } from '../../launcher/launcher-draft-project'
+import type { SentPlace, WorkspaceSend } from '../../sent/sent-workspaces'
 import { useMemo, useRef, useState } from 'react'
 import {
   createdWorkspaceWarning,
@@ -36,13 +38,14 @@ export type NewWorkspaceGroupOption = {
 
 /** The picker's group rows and the picked one, which decides the form's computer before anything else. */
 export function useNewWorkspaceGroupPick(args: {
+  groupChoice: { picked: DraftGroup | null; setPicked: (group: DraftGroup | null) => void }
   hosts: readonly ProjectAdmissionHost[]
   active: boolean
   repos: readonly MobileWorkspaceRepo[]
 }) {
   const t = useMobileTranslation()
   const groups = useHostProjectGroups(args.hosts, args.active)
-  const [picked, setPicked] = useState<{ key: string; name: string } | null>(null)
+  const { picked, setPicked } = args.groupChoice
   const pickedKey = picked?.key ?? null
   const { repos } = args
   // Counted once per listing, not per render: typing in the form re-renders it.
@@ -128,6 +131,7 @@ export function useGroupWorkspaceCreate(args: {
     executionHost?: ExecutionHostId
   ) => void
   onClose: () => void
+  send?: (withPrompt: boolean, place: SentPlace) => WorkspaceSend
 }) {
   const inFlight = useRef(false)
   const [creating, setCreating] = useState(false)
@@ -140,6 +144,13 @@ export function useGroupWorkspaceCreate(args: {
     setCreating(true)
     args.setError('')
     try {
+      const nativeChatDefault = await phoneNativeChatDefault(args.hostSettings)
+      const takesPrompt = args.agent !== '__blank__'
+      const sent = args.send?.(takesPrompt, {
+        project: group.group.name,
+        executionHost: group.host.executionHost,
+        computer: group.host.executionHost && group.host.label
+      })
       const result = await createGroupWorkspace({
         client: group.host.client,
         projectGroupId: group.group.id,
@@ -147,21 +158,37 @@ export function useGroupWorkspaceCreate(args: {
         agent: args.agent === '__blank__' ? null : args.agent,
         prompt: args.prompt.trim(),
         sessionOptions: args.sessionOptions,
-        nativeChatDefault: await phoneNativeChatDefault(args.hostSettings)
+        nativeChatDefault
       })
       if ('error' in result) {
-        triggerError()
         // A lost reply may have made it: another create would be a second workspace.
-        args.setError(result.uncertain ? uncertainCreateMessage(false) : result.error)
+        const said = result.uncertain ? uncertainCreateMessage(false) : result.error
+        if (sent) {
+          await sent.finish({ failed: said, uncertain: result.uncertain === true })
+          return
+        }
+        triggerError()
+        args.setError(said)
         return
       }
-      triggerSuccess()
       const { promptNotSent, promptUnconfirmed, ...made } = result
       const kept = promptNotSent
         ? await keepUnsentPrompt(args.hostId, made, args.prompt)
         : { started: made, handedOver: !promptUnconfirmed }
-      const draftWarning = await args.settleDraft(kept.handedOver && args.agent !== '__blank__')
       const created = kept.started
+      if (sent) {
+        await sent.finish({
+          created: {
+            worktreeId: created.worktreeId,
+            name: created.name,
+            warning: created.warning
+          },
+          restore: takesPrompt && !kept.handedOver ? 'prompt' : undefined
+        })
+        return
+      }
+      triggerSuccess()
+      const draftWarning = await args.settleDraft(kept.handedOver && takesPrompt)
       if (draftWarning) {
         created.warning = [created.warning, draftWarning].filter(Boolean).join(' ')
       }

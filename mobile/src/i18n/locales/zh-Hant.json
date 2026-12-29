@@ -3674,6 +3674,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "已就緒",
+      "unconfirmed": "無法確認工作區是否已建立"
+    },
     "loadingDrawer": {
       "downloadProgress": "正在下載… {{progress}}",
       "downloading": "正在下載",
@@ -3682,6 +3686,7 @@
     "createdSetupReview": {
       "hostUnsupported": "已核准。請更新工作區主機上的 Orca，才能為既有工作區執行設定指令碼。",
       "changedAgain": "設定指令碼未執行：你審查後，此工作區的 orca.yaml 又有變更。",
+      "changedAfterClose": "設定指令碼未執行：此工作區的 orca.yaml 與你核准的版本不同。",
       "runFailed": "無法執行設定指令碼。"
     },
     "groupProjects_one": "群組 · {{count}} 個專案",
@@ -3699,9 +3704,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "已設定 {{count}} 台主機"
-    },
-    "hostPicker": {
-      "startOn": "啟動位置"
     },
     "launcher": {
       "draftLoadFailed": "無法載入草稿",
@@ -3731,6 +3733,8 @@
       "gitlab": "GitLab 議題與 MR",
       "branches": "分支",
       "attachmentHostChanged": "這些檔案在另一台電腦上。請切回原來的電腦，或移除附件後重新加入。",
+      "filesStayed": "檔案仍在 {{name}} 上。",
+      "machine": "電腦：{{name}}",
       "agent": "代理程式和模型：{{name}}",
       "setupAsk": "執行設定指令碼？",
       "setupRun": "執行",

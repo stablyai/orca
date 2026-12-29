@@ -8,13 +8,25 @@ import {
   useDurableDraftField
 } from '../../drafts/durable-draft-fields'
 import { durableDraftRowKey, flushPendingDraftRow } from '../../drafts/durable-draft-rows'
+import { recoverCutOffSends, sendLauncherDraft, type LauncherSend } from './launcher-sent-drafts'
 import { recordTerminalInputHistory } from '../../terminal/history/terminal-input-history'
 
 /** The typed task's row, which words dictated after the launcher closed also go to. */
-const launcherDraftField = (hostId: string | undefined, scope: string) => ({
+export const launcherDraftField = (hostId: string | undefined, scope: string) => ({
   key: durableDraftRowKey('workspaceCreate', scope, hostId ?? ''),
   field: 'prompt'
 })
+
+/** Again whenever a send still running may have been cut off since. */
+function keepRecoveringSends(row: Parameters<typeof recoverCutOffSends>[0]): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const recover = () => {
+    const retryIn = recoverCutOffSends(row)
+    timer = retryIn === undefined ? undefined : setTimeout(recover, retryIn)
+  }
+  recover()
+  return () => clearTimeout(timer)
+}
 
 /** What was typed, kept per desktop until it is sent, and read only once the form shows. */
 export function useLauncherDraft(hostId: string | undefined, visible: boolean, scope: string) {
@@ -27,6 +39,12 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
   // Kept after a send, so the next opening starts on the last pick.
   const [agentChoice, setAgentChoice] = useDurableDraftField(key, 'agentChoice', hostId)
   const [botChoice, setBotChoice] = useDurableDraftField(key, 'botChoice', hostId)
+  // The computer picked last, of those this one reaches.
+  const [runHost, setRunHost] = useDurableDraftField(key, 'runHost', hostId)
+  // Unsent text keeps the project it was written for.
+  const [project, setProject] = useDurableDraftField(key, 'project', hostId)
+  // How a create ended after the launcher closed.
+  const [notice, setNotice] = useDurableDraftField(key, 'notice', hostId)
   const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>('loading')
   const [attempt, setAttempt] = useState(0)
   useAppLeavesForeground(() => {
@@ -39,7 +57,11 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
       return
     }
     let stale = false
+    let stopRecovering: (() => void) | undefined
     void loadDurableDraftFields(key, hostId, attempt ? 'retry' : undefined).then((loaded) => {
+      if (loaded && !stale) {
+        stopRecovering = keepRecoveringSends({ key, hostId })
+      }
       if (!stale) {
         setStatus(loaded ? 'loaded' : 'failed')
       }
@@ -48,6 +70,7 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
     const unsubscribe = onPageAppInactive(flush)
     return () => {
       stale = true
+      stopRecovering?.()
       unsubscribe()
       flush()
     }
@@ -67,6 +90,33 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
     setAgentChoice,
     botChoice,
     setBotChoice,
+    runHost,
+    setRunHost,
+    project,
+    setProject,
+    notice,
+    clearNotice: () => {
+      if (notice) {
+        setNotice('')
+      }
+    },
+    /** For a create that outlives the launcher; `settleDraft` is for one it waits for. */
+    sendDraft: (
+      withPrompt: boolean,
+      withNote: boolean,
+      checkout?: string
+    ): LauncherSend | undefined =>
+      key
+        ? sendLauncherDraft(
+            { key, hostId },
+            {
+              note: withNote ? note : '',
+              prompt: withPrompt ? prompt : '',
+              attachments: withPrompt ? attachments : ''
+            },
+            checkout
+          )
+        : undefined,
     note,
     setNote,
     prompt,
@@ -86,7 +136,15 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
         recordTerminalInputHistory(prompt.trim(), 'chat')
         setPrompt((current) => (current === prompt ? '' : current))
       }
-      const save = () => persistDurableDraftFields(key, ['agentChoice', 'botChoice'])
+      const save = () =>
+        persistDurableDraftFields(key, [
+          'agentChoice',
+          'botChoice',
+          'runHost',
+          'project',
+          'notice',
+          'sending'
+        ])
       if (!(await save()) && !(await save())) {
         return translate(
           'newWorkspace.launcher.draftSaveFailed',

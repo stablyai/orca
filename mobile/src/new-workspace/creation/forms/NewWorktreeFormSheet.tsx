@@ -18,7 +18,9 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
 import { BRANCH_CHOICE_NEEDS_NEWER_HOST } from '../worktree-create-retry'
 import { THREAD_NEEDS_NEWER_HOST } from '../../launcher/start-launcher-thread'
-import { useLauncherOpenHeight } from '../../launcher/use-launcher-text-lines'
+import { useLauncherFrame } from '../../launcher/launcher-frame'
+import { LauncherMachineLabel } from '../../launcher/LauncherWhereRow'
+import { useLauncherOpenHeight, WHERE_ROW_HEIGHT } from '../../launcher/use-launcher-text-lines'
 import type { useLauncherDraft } from '../../launcher/use-launcher-draft'
 import { useJustUncovered } from '../../../components/bottom-drawer/second-tap-guard'
 import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
@@ -52,14 +54,19 @@ export function NewWorktreeFormSheet(props: {
   /** The launcher, given what belongs under its toolbar. */
   children: (below: ReactNode) => ReactNode
 }) {
-  const justUncovered = useJustUncovered(props.menuOpen || !props.interactive)
+  const frame = useLauncherFrame()
+  const justUncovered = useJustUncovered(
+    props.menuOpen || !!frame?.machine?.open || !props.interactive
+  )
   const fills = props.addFlow !== null && addProjectViewFills(props.addFlow.page)
   return (
     <BottomDrawer
       visible={props.visible}
+      position={frame?.position}
       interactive={props.interactive}
       onClose={props.onClose}
       dismissible={
+        !frame?.machine?.switching &&
         !props.sendingTask &&
         !props.listening &&
         !justUncovered &&
@@ -82,7 +89,8 @@ export function NewWorktreeFormSheet(props: {
 function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0]) {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
-  const openHeight = useLauncherOpenHeight()
+  // The computer's label stands where the project row will.
+  const openHeight = useLauncherOpenHeight() - (useLauncherFrame()?.machine ? WHERE_ROW_HEIGHT : 0)
   const messageBot = props.onMessageBot ? (
     <ListGroup style={styles.field}>
       <ListRow
@@ -93,8 +101,12 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
       />
     </ListGroup>
   ) : null
+  const loading = props.loading || props.draft.status === 'loading'
+  const formShown =
+    props.draft.status === 'loaded' && !loading && props.loadError === null && props.hasRepos
   return (
     <>
+      {formShown ? null : <LauncherMachineLabel />}
       {props.draft.status === 'failed' ? (
         <View style={styles.formPlaceholder}>
           <MobileStateView
@@ -102,7 +114,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
             action={{ label: t('common.retry', 'Retry'), onPress: props.draft.retry }}
           />
         </View>
-      ) : props.loading || props.draft.status === 'loading' ? (
+      ) : loading ? (
         <View style={{ minHeight: openHeight }}>
           <MobileStateView
             loading

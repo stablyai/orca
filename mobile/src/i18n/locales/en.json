@@ -6101,6 +6101,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "Ready",
+      "unconfirmed": "Couldn’t confirm the workspace"
+    },
     "loadingDrawer": {
       "loading": "Loading",
       "downloading": "Downloading",
@@ -6109,6 +6113,7 @@
     "createdSetupReview": {
       "hostUnsupported": "Approved. Update Orca on the workspace host to run setup for an existing workspace.",
       "changedAgain": "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it.",
+      "changedAfterClose": "Setup didn't run: this workspace's orca.yaml is different from the one you approved.",
       "runFailed": "Could not start setup."
     },
     "groupProjects_one": "Group · {{count}} project",
@@ -6126,9 +6131,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configured"
-    },
-    "hostPicker": {
-      "startOn": "Start on"
     },
     "launcher": {
       "draftLoadFailed": "Couldn’t load your draft",
@@ -6158,6 +6160,8 @@
       "gitlab": "GitLab issues and MRs",
       "branches": "Branches",
       "attachmentHostChanged": "These files are on another computer. Switch back or remove and reattach them.",
+      "filesStayed": "The files are still on {{name}}.",
+      "machine": "Computer: {{name}}",
       "agent": "Agent and model: {{name}}",
       "setupAsk": "Run the setup script?",
       "setupRun": "Run",

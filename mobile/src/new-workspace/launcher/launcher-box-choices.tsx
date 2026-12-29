@@ -5,7 +5,11 @@ import type {
 import type { useLauncherAttachments } from './use-launcher-attachments'
 import { FolderPlus, Plus, Search } from 'lucide-react-native'
 import type { Dispatch, SetStateAction } from 'react'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import { HostKindIcon } from '../../components/icons/HostKindIcon'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -16,7 +20,10 @@ import {
 import type { useNewWorkspaceAddProject } from '../creation/modal/use-new-workspace-add-project'
 import type { useNewWorkspaceAgentSelection } from '../creation/runtime/use-new-workspace-agent-selection'
 import type { useNewWorkspaceSetupScript } from '../creation/runtime/use-new-workspace-setup-script'
-import type { NewWorkspaceProjectOption } from '../source-selection/presentation/new-workspace-project-targets'
+import type {
+  NewWorkspaceProjectOption,
+  NewWorkspaceRunTargetOption
+} from '../source-selection/presentation/new-workspace-project-targets'
 import type { MobileComposerSource } from '../source-selection/use-mobile-composer-source'
 import type { LauncherBoxModel, LauncherMenu } from './LauncherBox'
 import type { LauncherDictation } from './launcher-dictation'
@@ -57,8 +64,10 @@ export type LauncherBoxArgs = {
   selectedProject: NewWorkspaceProjectOption<MobileWorkspaceRepo> | null
   selectedRepo: MobileWorkspaceRepo | null
   selectedRepoIsGit: boolean
-  runTarget: { label: string; hostId: string } | null
-  runTargetCount: number
+  runTarget: { label: string; hostId: ExecutionHostId } | null
+  runTargets: readonly NewWorkspaceRunTargetOption<MobileWorkspaceRepo>[]
+  pickRunTarget: (repo: MobileWorkspaceRepo) => void
+  installationByServer: ReadonlyMap<ExecutionHostId, string> | undefined
   sourceAvailability: SmartModeAvailabilityInput
   openSource: (page: SourcePage) => void
   attachments: ReturnType<typeof useLauncherAttachments>
@@ -216,19 +225,45 @@ export function launcherPlaceChoice(
 }
 
 export function launcherRunTarget(args: LauncherBoxArgs): LauncherBoxModel['runTarget'] {
-  const { runTarget, openView } = args
-  const { recipient } = args.bots
+  const { runTarget, runTargets, installationByServer, pickRunTarget, openView } = args
   const group = args.groupPick.selected
-  return !recipient &&
-    !args.groupPick.missingName &&
-    runTarget &&
-    (args.runTargetCount > 1 || runTarget.hostId !== LOCAL_EXECUTION_HOST_ID)
-    ? {
-        label: runTarget.label,
-        icon: <HostKindIcon hostId={runTarget.hostId} size={15} />,
-        onPress: !group && args.runTargetCount > 1 ? () => openView('runTarget') : undefined
+  if (args.bots.recipient || args.groupPick.missingName || !runTarget) {
+    return null
+  }
+  const remote = runTarget.hostId !== LOCAL_EXECUTION_HOST_ID
+  if (!remote && (group || runTargets.length < 2)) {
+    return null
+  }
+  // A project that isn't on this computer leaves it for one that is.
+  const onlyLocal = args.projectPickerItems.find(
+    ({ repo }) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+  )?.repo
+  const choices: {
+    hostId: ExecutionHostId
+    label: string
+    repo: MobileWorkspaceRepo | null
+  }[] = group ? [{ ...runTarget, repo: null }] : [...runTargets]
+  if (onlyLocal && !choices.some(({ hostId }) => hostId === LOCAL_EXECUTION_HOST_ID)) {
+    choices.push({ hostId: LOCAL_EXECUTION_HOST_ID, label: '', repo: onlyLocal })
+  }
+  return {
+    label: runTarget.label,
+    icon: <HostKindIcon hostId={runTarget.hostId} size={15} />,
+    onPress: !group && runTargets.length > 1 ? () => openView('runTarget') : undefined,
+    remote,
+    choices: choices.map(({ hostId, label, repo }) => ({
+      hostId,
+      label,
+      local: hostId === LOCAL_EXECUTION_HOST_ID,
+      checked: hostId === runTarget.hostId,
+      installationId: installationByServer?.get(hostId),
+      onPick: () => {
+        if (repo) {
+          pickRunTarget(repo)
+        }
       }
-    : null
+    }))
+  }
 }
 
 export function launcherTags(args: LauncherBoxArgs): LauncherBoxModel['tags'] {

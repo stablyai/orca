@@ -1,12 +1,22 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
 import { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import { useWorktreeCreateBasePrefetch } from '../use-worktree-create-base-prefetch'
 import type { useNewWorktreeRuntimeCapabilities } from '../worktree-create-capability'
-import type { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import type { useNewWorkspaceRuntimeContext } from '../runtime/use-new-workspace-runtime-context'
 import type { useNewWorkspaceSetupScript } from '../runtime/use-new-workspace-setup-script'
+import { useLauncherFrame } from '../../launcher/launcher-frame'
+import type { useLauncherDraft } from '../../launcher/use-launcher-draft'
+import {
+  dismissFailedSends,
+  draftResult,
+  trackSentWorkspace,
+  type SentPlace,
+  type WorkspaceSend,
+  type WorkspaceSendResult
+} from '../../sent/sent-workspaces'
 import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 import { formHostRepos, type resolveFormHost } from './new-workspace-form-host'
 import type { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
@@ -27,18 +37,25 @@ export function useNewWorkspaceComposerState(args: {
     () => getComposerRepoWorktreeBranches(existingWorktrees ?? [], selectedRepo?.id ?? null),
     [existingWorktrees, selectedRepo]
   )
+  const source = useLauncherFrame()?.source
   const composer = useMobileComposerSource({
+    initial: source?.carried,
     client,
     selectedRepoId: selectedRepo?.id ?? null,
     worktreeBranches: selectedRepoWorktreeBranches,
     onError: args.onError
   })
+  const { movable } = composer
+  const onShown = source?.onShown
+  useEffect(() => onShown?.(movable), [movable, onShown])
   const hasManualSource = Boolean(group || composer.createSelection || composer.resolvingBase)
+  const hasProject = Boolean(group || selectedRepo)
   useLayoutEffect(() => {
-    if (hasManualSource) {
+    // One brought from another computer comes before the project does.
+    if (hasManualSource && hasProject) {
       args.lockAutoSelection()
     }
-  }, [hasManualSource, args.lockAutoSelection])
+  }, [hasManualSource, hasProject, args.lockAutoSelection])
   // The folder's name, seeded once per opening; the user's edits stand.
   const seededFolderName = useRef(false)
   useEffect(() => {
@@ -64,7 +81,7 @@ export function useNewWorkspaceAvailability(args: {
   selectedRepoIsGit: boolean
   group: ReturnType<typeof useNewWorkspaceAddProject>['groupPick']['selected']
   groupMissingName: string | null
-  preferredHostId: ReturnType<typeof useDesktopDefaultWorktreeHost>['preferredProjectHostId']
+  preferredHostId: ExecutionHostId | null
   hostPlatform: NodeJS.Platform | null
   hostLabelById: NewWorktreeModalProps['hostLabelById']
   runtime: ReturnType<typeof useNewWorkspaceRuntimeContext>
@@ -111,15 +128,23 @@ export function useNewWorkspaceAvailability(args: {
   return { sourceAvailability, hostRepos, pasteRepos, ...choices, needsSetupChoice, canCreate }
 }
 
-export function useModalLifecycle(props: NewWorktreeModalProps) {
+export function useModalLifecycle(
+  props: NewWorktreeModalProps,
+  draft: Pick<ReturnType<typeof useLauncherDraft>, 'clearNotice' | 'prompt' | 'sendDraft'>
+) {
+  const computer = useLauncherFrame()?.machine?.label
+  const cardHost = props.folderLaunch ? undefined : props.hostId
   const dismissed = useRef(false)
   useLayoutEffect(() => {
     dismissed.current = false
+    if (cardHost) {
+      dismissFailedSends(cardHost)
+    }
     return () => {
       dismissed.current = true
     }
-  }, [])
-  function cancel() {
+  }, [cardHost])
+  function leave() {
     if (!dismissed.current) {
       dismissed.current = true
       props.onClose('cancel')
@@ -137,6 +162,38 @@ export function useModalLifecycle(props: NewWorktreeModalProps) {
       props.onCreated(...args)
     }
   }
+  function cancel() {
+    // Seen now, so it isn't said again.
+    draft.clearNotice()
+    if (cardHost) {
+      dismissFailedSends(cardHost)
+    }
+    leave()
+  }
+  // Closes at once: a card shows the workspace being made, and the draft keeps its text until then.
+  const send = props.closesOnSend
+    ? (withPrompt: boolean, place: SentPlace, withNote = true): WorkspaceSend => {
+        const sentDraft = draft.sendDraft(withPrompt, withNote)
+        // A folder's screen shows its own creates.
+        const sent =
+          props.folderLaunch || !props.hostId
+            ? {
+                finish: async (result: WorkspaceSendResult) =>
+                  sentDraft?.finish(draftResult(result))
+              }
+            : trackSentWorkspace(
+                props.hostId,
+                {
+                  ...place,
+                  computer: place.computer ?? computer,
+                  task: withPrompt ? draft.prompt : ''
+                },
+                sentDraft
+              )
+        leave()
+        return sent
+      }
+    : undefined
   const onStarted: NonNullable<NewWorktreeModalProps['onThreadStarted']> = (...args) => {
     if (!dismissed.current) {
       onClose()
@@ -144,5 +201,5 @@ export function useModalLifecycle(props: NewWorktreeModalProps) {
       props.onThreadStarted?.(...args)
     }
   }
-  return { cancel, onClose, onCreated, onStarted }
+  return { cancel, send, onClose, onCreated, onStarted }
 }

@@ -3675,6 +3675,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "Hazır",
+      "unconfirmed": "Çalışma alanı doğrulanamadı"
+    },
     "loadingDrawer": {
       "downloadProgress": "İndiriliyor… {{progress}}",
       "downloading": "İndiriliyor",
@@ -3683,6 +3687,7 @@
     "createdSetupReview": {
       "hostUnsupported": "Onaylandı. Mevcut çalışma alanında kurulumu çalıştırmak için alanın bulunduğu bilgisayarda Orca’yı güncelleyin.",
       "changedAgain": "Kurulum çalıştırılmadı: Bu çalışma alanının orca.yaml dosyası, siz inceledikten sonra yeniden değişti.",
+      "changedAfterClose": "Kurulum çalıştırılmadı: Bu çalışma alanının orca.yaml dosyası, onayladığınızdan farklı.",
       "runFailed": "Kurulum başlatılamadı."
     },
     "groupProjects_one": "Grup · {{count}} proje",
@@ -3700,9 +3705,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} ana makine yapılandırıldı"
-    },
-    "hostPicker": {
-      "startOn": "Başlatılacak yer"
     },
     "launcher": {
       "draftLoadFailed": "Taslağınız yüklenemedi",
@@ -3732,6 +3734,8 @@
       "gitlab": "GitLab issue'ları ve MR'ları",
       "branches": "Branch'ler",
       "attachmentHostChanged": "Bu dosyalar başka bir bilgisayarda. Önceki bilgisayara dönün veya ekleri kaldırıp yeniden ekleyin.",
+      "filesStayed": "Dosyalar hâlâ {{name}} üzerinde.",
+      "machine": "Bilgisayar: {{name}}",
       "agent": "Ajan ve model: {{name}}",
       "setupAsk": "Kurulum betiği çalıştırılsın mı?",
       "setupRun": "Çalıştır",

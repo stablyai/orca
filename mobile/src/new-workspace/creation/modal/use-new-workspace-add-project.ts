@@ -41,6 +41,7 @@ const ADD_PROJECT_PAGE_OF: Partial<Record<NewWorktreeDrawerView, AddProjectPage>
 
 /** New workspace's Add project: its views replace the form inside the one drawer and land back on it with the project picked. */
 export function useNewWorkspaceAddProject(args: {
+  groupChoice: Parameters<typeof useNewWorkspaceGroupPick>[0]['groupChoice']
   visible: boolean
   client: RpcClient | null
   hostId: string | undefined
@@ -88,19 +89,16 @@ export function useNewWorkspaceAddProject(args: {
   const flow = useAddProjectFlow({
     hosts,
     onAdded: (repo, host, _tag, current) => {
-      // A clone that lands after another add opened is listed, but doesn't take the pick from what the user chose since.
-      if (current) {
+      // A background clone must not replace the target picked after leaving Add project.
+      if (current && isAddProjectView(drawerView)) {
         admitRepo(repo, host.executionHost)
+        transitionDrawer('form')
       } else {
         relist(host.executionHost)
       }
       // The host list's projects; a relayed server's list has no change signal to reread it.
       if (hostId) {
         void queryClient.invalidateQueries({ queryKey: ['orca', hostId, 'repo.list'] })
-      }
-      // Lands on the form with the project picked; a clone that lands later leaves other views alone.
-      if (current && isAddProjectView(drawerView)) {
-        transitionDrawer('form')
       }
     },
     onExit: () => transitionDrawer(origin.current),
@@ -136,6 +134,7 @@ export function useNewWorkspaceAddProject(args: {
     [paired, serverClients, serverLabels]
   )
   const groupPick = useNewWorkspaceGroupPick({
+    groupChoice: args.groupChoice,
     hosts: groupHosts,
     active: args.visible,
     repos: args.repos

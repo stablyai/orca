@@ -3742,6 +3742,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "準備完了",
+      "unconfirmed": "ワークスペースを確認できませんでした"
+    },
     "loadingDrawer": {
       "downloadProgress": "ダウンロード中… {{progress}}",
       "downloading": "ダウンロード中",
@@ -3750,6 +3754,7 @@
     "createdSetupReview": {
       "hostUnsupported": "承認しました。既存のワークスペースでセットアップを実行するには、ワークスペースのホストの Orca を更新してください。",
       "changedAgain": "セットアップは実行されませんでした。確認した後に、このワークスペースの orca.yaml が再度変更されています。",
+      "changedAfterClose": "セットアップは実行されませんでした。このワークスペースの orca.yaml は、承認したものと異なります。",
       "runFailed": "セットアップを開始できませんでした。"
     },
     "groupProjects_one": "グループ · {{count}} 件のプロジェクト",
@@ -3767,9 +3772,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} 台のホストを設定済み"
-    },
-    "hostPicker": {
-      "startOn": "開始する場所"
     },
     "launcher": {
       "draftLoadFailed": "下書きを読み込めませんでした",
@@ -3799,6 +3801,8 @@
       "gitlab": "GitLab Issue と MR",
       "branches": "ブランチ",
       "attachmentHostChanged": "ファイルは別のコンピュータにあります。元に戻すか、削除して再度添付してください。",
+      "filesStayed": "ファイルは{{name}}に残っています。",
+      "machine": "コンピューター: {{name}}",
       "agent": "Agent とモデル: {{name}}",
       "setupAsk": "セットアップスクリプトを実行しますか？",
       "setupRun": "実行",

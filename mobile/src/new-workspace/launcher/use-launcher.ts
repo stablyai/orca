@@ -9,6 +9,8 @@ import type { Worktree } from '../../worktree/workspace-list/workspace-list-type
 import type { MobileWorkspaceRepo } from '../creation/forms/new-worktree-modal-types'
 import type { useNewWorkspaceAgentSelection } from '../creation/runtime/use-new-workspace-agent-selection'
 import { launcherBotQuery } from './launcher-bot-query'
+import { draftCheckout } from './launcher-draft-project'
+import { onLauncherProjectRestored } from './launcher-sent-drafts'
 import { launcherPlaceName } from './launcher-places'
 import type { LauncherPickerBack } from './launcher-navigation'
 import type { StartedThread } from './start-launcher-thread'
@@ -51,11 +53,32 @@ export function useLauncher(args: {
 }) {
   const t = useMobileTranslation()
   const { client, desktopClient, hostId, repo, repoServer, startsThreads } = args
-  const placement = useLauncherPlace({
+  const workspace = useLauncherPlace({
     catalog: args.catalog,
     lastVisit: args.open === 'form' ? args.lastVisit : null,
     hasSource: args.hasSource
   })
+  const { setPicked } = args.catalog
+  const draftKey = args.draft.task.key
+  // A recovered create belongs in New workspace, even if the last visit is in the same repo.
+  useLayoutEffect(
+    () =>
+      onLauncherProjectRestored((key) => {
+        if (key === draftKey) {
+          setPicked(null)
+        }
+      }),
+    [draftKey, setPicked]
+  )
+  const placement = {
+    ...workspace,
+    choose: (worktreeId: string | null) => {
+      if (repo && args.catalog.enabled) {
+        args.draft.setProject(draftCheckout(repo))
+      }
+      workspace.choose(worktreeId)
+    }
+  }
   const { place } = placement
   const { lockAutoSelection } = args
   // Once the last workspace is shown, losing its server must not redirect Start to another project.

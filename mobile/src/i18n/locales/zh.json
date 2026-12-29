@@ -3674,6 +3674,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "已就绪",
+      "unconfirmed": "无法确认工作区是否已创建"
+    },
     "loadingDrawer": {
       "downloadProgress": "正在下载… {{progress}}",
       "downloading": "正在下载",
@@ -3682,6 +3686,7 @@
     "createdSetupReview": {
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
+      "changedAfterClose": "设置脚本未运行：此工作区的 orca.yaml 与你批准的版本不同",
       "runFailed": "无法启动设置脚本"
     },
     "groupProjects_one": "分组 · {{count}} 个项目",
@@ -3699,9 +3704,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
-    },
-    "hostPicker": {
-      "startOn": "启动位置"
     },
     "launcher": {
       "draftLoadFailed": "无法加载草稿",
@@ -3731,6 +3733,8 @@
       "gitlab": "GitLab 议题和 MR",
       "branches": "分支",
       "attachmentHostChanged": "这些文件在另一台电脑上。请切回原来的电脑，或移除附件后重新添加。",
+      "filesStayed": "文件仍在 {{name}} 上。",
+      "machine": "电脑：{{name}}",
       "agent": "智能体和模型：{{name}}",
       "setupAsk": "运行设置脚本？",
       "setupRun": "运行",
