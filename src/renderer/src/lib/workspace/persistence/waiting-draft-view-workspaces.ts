@@ -1,5 +1,5 @@
-import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 const WORKSPACE_MAPS = [
   'groups',
