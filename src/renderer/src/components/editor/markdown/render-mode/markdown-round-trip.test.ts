@@ -114,6 +114,12 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(markdown)).toBe(markdown)
   })
 
+  it('saves only the written text of a checkbox on the line below its bullet', () => {
+    expect(roundTripMarkdown('- plain\n-\n  [ ] foo\n  bar')).toBe(
+      '- plain\n\n- [ ] \n\n  [ ] foo\n  bar'
+    )
+  })
+
   it.each([
     ['./Setup Guide.md', './Setup%20Guide.md'],
     ['./Setup Guide).md', './Setup%20Guide\\).md'],

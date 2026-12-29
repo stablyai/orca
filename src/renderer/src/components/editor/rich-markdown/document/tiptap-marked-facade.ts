@@ -62,7 +62,7 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
 const BARE_CHECKBOX_BULLET = /^\s*[-+*]\s+(?=\[[ xX]\][\r\n])/
 
 // Tiptap forgets whether a blank line followed a task's first line, so RichMarkdownTaskItem reads the key added here.
-const WRAPPED_TASK_LINE = /^\s*[-+*]\s+\[[ xX]\][^\S\n]+\S.*(?=\n.*\S)/
+const WRAPPED_TASK_LINE = /^[^\S\n]*[-+*][^\S\n]+\[[ xX]\][^\S\n]+\S.*(?=\n.*\S)/
 
 // A paragraph ends at a blank line, or becomes a heading at an underline.
 const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
