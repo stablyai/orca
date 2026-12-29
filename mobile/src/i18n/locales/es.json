@@ -1193,7 +1193,6 @@
       "clear": "Borrar objetivo",
       "expand": "Mostrar objetivo completo",
       "collapse": "Ocultar objetivo completo",
-      "attachmentsUnsupported": "Elimina los adjuntos antes de establecer un objetivo.",
       "pause": "Pausar",
       "resume": "Reanudar",
       "checks_many": "{{count}} comprobaciones",
@@ -7821,7 +7820,8 @@
       "itemMissing": "Ese elemento no está en este ordenador."
     },
     "activity": {
-      "loading": "Cargando actividad…"
+      "loading": "Cargando actividad…",
+      "waitsOnBackground": "Esperando su tarea en segundo plano"
     },
     "settings": {
       "remove": "Eliminar",
@@ -10122,6 +10122,9 @@
       "orca": {
         "only": "Conectar solo {{name}}",
         "already": "{{workspace}} ya tiene Orca en Slack. Pulsa Permitir allí para añadir {{name}}.",
+        "first": "Aprueba Orca en Slack para añadir {{name}}. Solo tienes que hacerlo una vez.",
+        "unopened": "Aprueba Orca en Slack para añadir {{name}}.",
+        "declined": "Orca no se aprobó en Slack.",
         "waitingDetail": "Termina en Slack. Si un administrador tiene que aprobar Orca, vuelve aquí cuando lo haga.",
         "continue": "Continuar en Slack",
         "adding": "Añadiendo {{name}} a Slack…",

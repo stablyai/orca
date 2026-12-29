@@ -6,6 +6,7 @@ import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import {
   getCreationProgressLabel,
+  pendingCreationTitle,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { translate } from '@/i18n/i18n'
@@ -87,7 +88,7 @@ export function PendingWorktreeRow({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium text-sidebar-foreground">
-            {entry.request.displayName || entry.request.name}
+            {pendingCreationTitle(entry, t)}
           </span>
           <span
             className={cn(
