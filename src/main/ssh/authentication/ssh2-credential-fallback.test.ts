@@ -61,7 +61,7 @@ let receivedMethods: AuthenticationType[]
 let receivedPublicKeys: Buffer[]
 let acceptedPublicKey: Buffer | null
 let onKeyboardAuth: ((ctx: KeyboardAuthContext) => void) | null
-let agentKeyNeedsChallenge: boolean
+let secondFactor: 'keyboard-interactive' | 'password' | null
 
 beforeEach(() => {
   listedMethods = ['publickey', 'password']
@@ -69,7 +69,7 @@ beforeEach(() => {
   receivedPublicKeys = []
   acceptedPublicKey = null
   onKeyboardAuth = null
-  agentKeyNeedsChallenge = false
+  secondFactor = null
 })
 
 beforeAll(async () => {
@@ -81,14 +81,16 @@ beforeAll(async () => {
   server = new Server(
     { hostKeys: [utils.generateKeyPairSync('ecdsa', { bits: 256 }).private] },
     (client) => {
+      let keyAccepted = false
       client.on('authentication', (ctx) => {
         receivedMethods.push(ctx.method)
         if (ctx.method === 'publickey' && !ctx.signature) {
           receivedPublicKeys.push(ctx.key.data)
         }
-        if (ctx.method === 'publickey' && agentKeyNeedsChallenge) {
+        if (ctx.method === 'publickey' && secondFactor) {
           if (ctx.signature) {
-            ctx.reject(['keyboard-interactive'], true)
+            keyAccepted = true
+            ctx.reject([secondFactor], true)
           } else {
             ctx.accept()
           }
@@ -102,7 +104,11 @@ beforeAll(async () => {
           onKeyboardAuth(ctx)
           return
         }
-        if (ctx.method === 'password' && ctx.password === REMOTE_PASSWORD) {
+        if (
+          ctx.method === 'password' &&
+          ctx.password === REMOTE_PASSWORD &&
+          (!secondFactor || keyAccepted)
+        ) {
           ctx.accept()
           return
         }
@@ -407,9 +413,34 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     expect(prompts).toEqual([])
   })
 
+  it('authenticates the first factor again on a fresh publickey,password connection', async () => {
+    listedMethods = ['publickey']
+    secondFactor = 'password'
+    const { prompts } = await connectWithPrompts(
+      { ...baseTarget, ...withAgent, identityFile: join(fakeHome, 'plain_key'), port },
+      { answers: { password: REMOTE_PASSWORD } }
+    )
+    expect(prompts).toEqual(['password'])
+    expect(receivedMethods.at(-1)).toBe('password')
+  })
+
+  it.each([withAgent, noAgent])(
+    'asks once after a stale passphrase with agent $identityAgent',
+    async (auth) => {
+      listedMethods = ['publickey']
+      acceptedPublicKey = parseUserKey(encryptedKey, 'key-passphrase').getPublicSSH()
+      const { prompts, passphrase } = await connectWithPrompts(
+        { ...baseTarget, ...auth, port },
+        { cachedPassphrase: 'stale', answers: { passphrase: 'key-passphrase' } }
+      )
+      expect(prompts).toEqual(['passphrase'])
+      expect(passphrase).toBe('key-passphrase')
+    }
+  )
+
   it('keeps keyboard-interactive as a second factor after an SSH agent key is partially accepted', async () => {
     listedMethods = ['publickey']
-    agentKeyNeedsChallenge = true
+    secondFactor = 'keyboard-interactive'
     const challenges: string[] = []
     onKeyboardAuth = (ctx) => {
       ctx.prompt([{ prompt: 'Verification code: ', echo: false }], (answers) => {
@@ -664,6 +695,7 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
             'hostname 127.0.0.1',
             `port ${port}`,
             'user dev',
+            'forwardagent yes',
             `identityagent ${withAgent.identityAgent}`,
             `identityfile ${join(fakeHome, 'plain_key')}`,
             `identityfile ${join(fakeHome, 'work_key')}`
@@ -671,7 +703,11 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
         )
       }
     )
-    expect(explicitAndEncryptedResult.accepted).toHaveLength(1)
+    expect(explicitAndEncryptedResult.accepted[0]).toMatchObject({
+      agent: withAgent.identityAgent,
+      agentForward: true
+    })
+    expect(explicitAndEncryptedResult.accepted[0].privateKey).toBeUndefined()
     expect(explicitAndEncryptedResult.prompts).toEqual(['password'])
     expect(receivedMethods).not.toContain('publickey')
   })

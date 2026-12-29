@@ -19,7 +19,9 @@ import {
 import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 import {
+  configurePrivateKeyAuthentication,
   didDeferKeyboardInteractive,
+  didHostAcceptFirstFactor,
   didHostListAuthMethods,
   didHostListOnlyGssapi,
   didHostListPassword,
@@ -92,16 +94,17 @@ async function connectOrContinue(
 }
 
 /** Null once connected, else the error to continue from: OpenSSH also moves past a locked or refused key. */
-async function promptPassphraseAndRetry(
+async function retryWithPassphrase(
   host: Ssh2CredentialFallbackHost,
+  { resolved, effectiveProxy }: FailedSsh2Attempt,
   retryConfig: ConnectConfig,
-  passphraseKeyPath: string | null | undefined,
-  resolved: SshResolvedConfig | null,
-  effectiveProxy: EffectiveProxy,
   authError: Error
 ): Promise<Error | null> {
   const detail =
-    passphraseKeyPath || host.target.identityFile || resolved?.identityFile?.[0] || '(unknown)'
+    getPassphrasePrivateKeyPath(retryConfig) ||
+    host.target.identityFile ||
+    resolved?.identityFile?.[0] ||
+    '(unknown)'
   const val = await host.requestCredential('passphrase', detail)
   if (!host.isCurrentAttempt()) {
     throw createCancelledConnectAttemptError()
@@ -134,6 +137,23 @@ function buildKeylessConfig(
   return buildConnectConfig(host.target, resolved, { keyboardInteractiveOnly: true })
 }
 
+function buildPasswordRetryConfig(
+  host: Ssh2CredentialFallbackHost,
+  { config, resolved }: FailedSsh2Attempt,
+  retry: ConnectConfig,
+  error: Error
+): ConnectConfig {
+  // A new connection must repeat an accepted first factor, but never retry a rejected key.
+  const dropKey = isPassphraseError(error) || (retry.privateKey && !didHostAcceptFirstFactor(retry))
+  const passwordConfig = dropKey ? buildKeylessConfig(host, resolved) : retry
+  if (config.agentForward && config.agent && !passwordConfig.agent && !passwordConfig.privateKey) {
+    passwordConfig.agent = config.agent
+    passwordConfig.agentForward = true
+    configurePrivateKeyAuthentication(passwordConfig, [], undefined, { offerAgent: false })
+  }
+  return passwordConfig
+}
+
 /**
  * True when an agent dial failed while the host still waited for a keyboard-interactive challenge.
  * ssh2 moves to the next method right after an agent error, marking the challenge offered on a dead socket.
@@ -144,6 +164,17 @@ function didAgentAbortKeyboardInteractive(config: ConnectConfig, error: Error): 
 
 function mayHostAcceptPublicKey(config: ConnectConfig): boolean {
   return !didHostListAuthMethods(config) || doesHostStillListPublicKey(config)
+}
+
+function forgetFailedPassphrase(
+  host: Ssh2CredentialFallbackHost,
+  { privateKey, passphrase }: ConnectConfig,
+  error: Error
+): void {
+  const usedCache = privateKey && passphrase && passphrase === host.cachedPassphrase()
+  if (usedCache && isPassphraseError(error)) {
+    host.setCachedPassphrase(null)
+  }
 }
 
 type NoAgentFallbackOutcome =
@@ -158,9 +189,10 @@ type NoAgentFallbackOutcome =
 /** After an agent-enabled first dial fails, try direct keys and any skipped host challenge without the agent. */
 async function tryNoAgentFallback(
   host: Ssh2CredentialFallbackHost,
-  { config, resolved, effectiveProxy, skippedIdentityFiles }: FailedSsh2Attempt,
+  attempt: FailedSsh2Attempt,
   authError: Error
 ): Promise<NoAgentFallbackOutcome> {
+  const { config, resolved, effectiveProxy, skippedIdentityFiles } = attempt
   if (
     !isAgentFallbackError(authError) ||
     !config.agent ||
@@ -207,23 +239,16 @@ async function tryNoAgentFallback(
       return { connected: true }
     }
     nextError = keyError
-    const passphraseKeyPath = getPassphrasePrivateKeyPath(keyConfig)
+    forgetFailedPassphrase(host, keyConfig, keyError)
     // Try Kerberos before encrypted-key prompts; prompt only if the reactive probe fails.
     if (
-      (isPassphraseError(nextError) || passphraseKeyPath) &&
+      (isPassphraseError(nextError) || getPassphrasePrivateKeyPath(keyConfig)) &&
       mayHostAcceptPublicKey(keyConfig) &&
       !host.cachedPassphrase() &&
       !isGssapiSystemSshFallbackCandidate(nextError, host.target, resolved)
     ) {
       passphrasePromptHandled = true
-      const retryError = await promptPassphraseAndRetry(
-        host,
-        keyConfig,
-        passphraseKeyPath,
-        resolved,
-        effectiveProxy,
-        nextError
-      )
+      const retryError = await retryWithPassphrase(host, attempt, keyConfig, nextError)
       if (!retryError) {
         return { connected: true }
       }
@@ -416,6 +441,7 @@ export async function recoverFailedSsh2Attempt(
   }
 
   let authError = err
+  forgetFailedPassphrase(host, config, err)
   const gssapi = { probed: false, error: attempt.gssapiProbeError }
 
   // ssh2 parses encrypted keys before agent auth; try agent first, then direct key/challenge fallback.
@@ -424,7 +450,6 @@ export async function recoverFailedSsh2Attempt(
     return
   }
   authError = noAgentFallback.authError
-  let { credentialRetryConfig, passphrasePromptHandled } = noAgentFallback
 
   // Try Kerberos system SSH before interactive credential fallback.
   if (isGssapiSystemSshFallbackCandidate(authError, host.target, resolved)) {
@@ -459,12 +484,6 @@ export async function recoverFailedSsh2Attempt(
     return
   }
   authError = heldBackKeys.authError
-  if (heldBackKeys.credentialRetryConfig) {
-    credentialRetryConfig = heldBackKeys.credentialRetryConfig
-  }
-  if (heldBackKeys.passphraseHandled) {
-    passphrasePromptHandled = true
-  }
 
   // Offer a host challenge aborted by a missing agent once any held-back keys have had a turn.
   const abortedChallenge = await retryAbortedChallenge(
@@ -478,9 +497,10 @@ export async function recoverFailedSsh2Attempt(
     return
   }
   authError = abortedChallenge.authError
-  if (abortedChallenge.challengeConfig) {
-    credentialRetryConfig = abortedChallenge.challengeConfig
-  }
+  const credentialRetryConfig =
+    abortedChallenge.challengeConfig ??
+    heldBackKeys.credentialRetryConfig ??
+    noAgentFallback.credentialRetryConfig
   const offeredAbortedChallenge =
     heldBackKeys.offeredKeyboardInteractive || Boolean(abortedChallenge.challengeConfig)
 
@@ -495,25 +515,16 @@ export async function recoverFailedSsh2Attempt(
     (isPassphraseError(authError) || passphraseKeyPath) &&
     mayHostAcceptPublicKey(credentialRetryConfig) &&
     !host.cachedPassphrase() &&
-    !passphrasePromptHandled
+    !noAgentFallback.passphrasePromptHandled &&
+    !heldBackKeys.passphraseHandled
   ) {
-    const retryError = await promptPassphraseAndRetry(
-      host,
-      credentialRetryConfig,
-      passphraseKeyPath,
-      resolved,
-      effectiveProxy,
-      authError
-    )
+    const retryError = await retryWithPassphrase(host, attempt, credentialRetryConfig, authError)
     if (!retryError) {
       return
     }
     authError = retryError
   }
-  // Agent failures can fall back to password only on the selected no-agent config.
-  let passwordConfig = credentialRetryConfig.privateKey
-    ? buildKeylessConfig(host, resolved)
-    : credentialRetryConfig
+  const passwordConfig = buildPasswordRetryConfig(host, attempt, credentialRetryConfig, authError)
   const methodSourceConfig = didHostListAuthMethods(credentialRetryConfig)
     ? credentialRetryConfig
     : config
@@ -523,7 +534,6 @@ export async function recoverFailedSsh2Attempt(
     if (passphraseKeyPath) {
       skippedIdentityFiles?.set(passphraseKeyPath, 'it could not be unlocked')
     }
-    passwordConfig = buildKeylessConfig(host, resolved)
     // The locked key failed before ssh2 dialled, or an unavailable agent aborted before the host's
     // keyboard-interactive challenge could run; dial without keys so the host lists methods or asks.
     if (
