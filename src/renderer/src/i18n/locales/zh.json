@@ -32925,6 +32925,7 @@
       "row": {
         "cancel": "取消事项",
         "cancelItem": "取消事项 {{number}}",
+        "cancelWarning": "此操作会取消整个事项，并可能停止关联的工作者。",
         "done": "完成",
         "more": "更多",
         "select": "选择“{{title}}”",

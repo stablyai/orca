@@ -1,4 +1,4 @@
-// Hover or keyboard focus swaps the age for Done, Snooze, and Cancel on open items.
+// Hover or keyboard focus swaps the age for actions on open items.
 import { memo, useId } from 'react'
 import { Check, Clock, MoreHorizontal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useMenuPointerExitClose } from '@/components/ui/menu-pointer-exit-close'
@@ -142,6 +146,41 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
 
 export type BotItemRowAction = { kind: 'open' } | { kind: 'done' } | { kind: 'cancel' }
 
+function DecisionCancelMenu({
+  number,
+  onCancel
+}: {
+  number: number
+  onCancel: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const warningId = useId()
+  const label = t('bots.items.row.cancelItem', 'Cancel item {{number}}', {
+    number: formatBotItemNumber(number)
+  })
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <X />
+        {label}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-60" aria-describedby={warningId}>
+        <DropdownMenuLabel id={warningId} className="whitespace-normal">
+          {t(
+            'bots.items.row.cancelWarning',
+            'This cancels the entire item and may stop linked workers.'
+          )}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem>{t('bots.items.cancel.keep', 'Keep')}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onCancel} aria-describedby={warningId}>
+          {label}
+        </DropdownMenuItem>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
+
 function BotItemRowView({
   bot,
   item,
@@ -165,7 +204,7 @@ function BotItemRowView({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const closed = item.status === 'done' || item.status === 'canceled'
-  // An × beside a question can look like dismissing it. Name the whole item before canceling it.
+  // Closing the item from the row could discard a decision the owner only meant to dismiss.
   const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
   const doneLabel = t('bots.items.row.done', 'Done')
   const menuLabel = asksOwner
@@ -353,12 +392,11 @@ function BotItemRowView({
               {asksOwner ? (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => onAction(item, { kind: 'cancel' })}>
-                    <X />
-                    {t('bots.items.row.cancelItem', 'Cancel item {{number}}', {
-                      number: formatBotItemNumber(item.number)
-                    })}
-                  </DropdownMenuItem>
+                  <DecisionCancelMenu
+                    key={item.question?.eventId}
+                    number={item.number}
+                    onCancel={() => onAction(item, { kind: 'cancel' })}
+                  />
                 </>
               ) : null}
             </DropdownMenuContent>
