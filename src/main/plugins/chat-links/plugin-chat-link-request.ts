@@ -76,6 +76,25 @@ function answerOf(
   return parsed.success ? { answer: { kind, result: parsed.data } } : malformed(parsed.error.issues)
 }
 
+/** `ensureWorker` can queue for a worker slot, so that wait counts against the request's time. */
+async function workerBy(
+  ensuring: Promise<PluginWorkerHandle>,
+  timeoutMs: number
+): Promise<PluginWorkerHandle> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new PluginHostCallError('timeout', 'the plugin worker did not start in time')),
+      timeoutMs
+    )
+  })
+  try {
+    return await Promise.race([ensuring, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** One chat link request from a chat, through the plugin's worker. */
 export async function requestPluginChatLink(
   deps: PluginChatLinkRequestDeps,
@@ -97,11 +116,12 @@ export async function requestPluginChatLink(
   }
   let raw: unknown
   try {
-    const worker = await deps.ensureWorker(plugin)
+    const deadline = Date.now() + TIMEOUT_MS[request.kind]
+    const worker = await workerBy(deps.ensureWorker(plugin), TIMEOUT_MS[request.kind])
     if (!worker.requestChatLink) {
       throw new PluginHostCallError('unavailable', 'this worker cannot answer chat links')
     }
-    raw = await worker.requestChatLink(request, TIMEOUT_MS[request.kind], signal)
+    raw = await worker.requestChatLink(request, Math.max(1, deadline - Date.now()), signal)
   } catch (error) {
     const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
     const message = errorMessage(error)
