@@ -67,7 +67,19 @@ export function isIdleExemptControlMessage(
   } catch {
     return false
   }
-  if (typeof request !== 'object' || request === null || !('method' in request)) {
+  return (
+    typeof request === 'object' &&
+    request !== null &&
+    isIdleExemptRequest(request, isStreamingMethod)
+  )
+}
+
+/** The same for a request that is already parsed. */
+export function isIdleExemptRequest(
+  request: object,
+  isStreamingMethod: (method: string) => boolean
+): boolean {
+  if (!('method' in request)) {
     return false
   }
   const { method } = request

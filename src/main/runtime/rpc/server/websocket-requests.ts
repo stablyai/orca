@@ -9,6 +9,7 @@ import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { BuildRpcError } from '../responses/rpc-response'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
+import { clientPause } from './client-pause'
 import type { DeviceRequests } from './device-requests'
 import type { PairedDeviceContexts } from './paired-device-contexts'
 import type { PairedServerRelay } from './paired-server-relay'
@@ -34,6 +35,7 @@ type WebSocketRequestsHost = {
   deviceRequests: Pick<DeviceRequests, 'dispatch'>
   pairedDeviceContexts: Pick<PairedDeviceContexts, 'contextFor'>
   dispatcher: Pick<RpcDispatcher, 'ensureMethodLoaded'>
+  isStreamingMethod: (method: string) => boolean
   runtime: {
     parts: {
       bots: Pick<RuntimeBotsPart, 'records'>
@@ -74,7 +76,30 @@ export class WebSocketRequests {
       reply(JSON.stringify(this.host.buildError(request.id, 'bad_request', 'Missing RPC method')))
       return
     }
+    await clientPause.track(request, this.host.isStreamingMethod, () =>
+      this.answer(
+        request,
+        rawMessage,
+        reply,
+        sendBinary,
+        wsTransport,
+        ws,
+        authenticatedDeviceToken,
+        authenticatedSocket
+      )
+    )
+  }
 
+  private async answer(
+    request: RpcRequest,
+    rawMessage: string,
+    reply: (response: string, method?: string) => void,
+    sendBinary: RpcBinarySender,
+    wsTransport: WebSocketTransport | undefined,
+    ws: WebSocket | undefined,
+    authenticatedDeviceToken: string | null | undefined,
+    authenticatedSocket: AuthenticatedMobileSocket | undefined
+  ): Promise<void> {
     const requestToken =
       typeof (request as Record<string, unknown>).deviceToken === 'string'
         ? ((request as Record<string, unknown>).deviceToken as string)

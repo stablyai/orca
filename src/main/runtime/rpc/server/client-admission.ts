@@ -3,6 +3,7 @@ import {
   RUNTIME_IDLE_STOPPED_MESSAGE
 } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import type { RpcResponse } from '../core'
+import { clientPause } from './client-pause'
 import {
   isIdleExemptBinaryFrame,
   isIdleExemptControlMessage,
@@ -95,6 +96,7 @@ export class ClientAdmission {
     bytes: Uint8Array<ArrayBufferLike>
   ): void {
     if (!isIdleExemptBinaryFrame(socket, bytes)) {
+      clientPause.noteBinaryFrame(bytes)
       this.lastRequestAt = Date.now()
     }
   }

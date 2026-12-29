@@ -17,10 +17,12 @@ type IdleTrimWindow = { ms: number; loopUtilization: number; cpuMs: number; rss:
 type IdleTrimOptions = {
   /** Also owe a trim once resident memory is this far above its lowest level since the last one. */
   growthBytes?: number
+  /** Milliseconds until a stall meets nobody. Trims that only growth asks for wait for the longer pause. */
+  untilPause?: (options: { fromPolls: boolean }) => number
 }
 
 /** `rest`: nothing worth returning yet. `watch`: memory is owed, but the loop is not yet quiet. */
-export type IdleTrimStep = 'rest' | 'watch' | 'trim'
+export type IdleTrimStep = 'rest' | 'watch' | 'trim-after-work' | 'trim-after-growth'
 
 export function createIdleTrimPolicy({ growthBytes = Infinity }: IdleTrimOptions = {}): {
   next: (window: IdleTrimWindow) => IdleTrimStep
@@ -38,10 +40,14 @@ export function createIdleTrimPolicy({ growthBytes = Infinity }: IdleTrimOptions
       // A longer window can average away a busy last minute.
       const quiet = ms <= WATCH_MS && loopUtilization <= QUIET_LOOP_UTILIZATION
       quietWindows = quiet ? quietWindows + 1 : 0
-      if (workMs < WORK_CPU_MS && rss - lowestRss < growthBytes) {
+      const worked = workMs >= WORK_CPU_MS
+      if (!worked && rss - lowestRss < growthBytes) {
         return 'rest'
       }
-      return quietWindows < QUIET_WINDOWS ? 'watch' : 'trim'
+      if (quietWindows < QUIET_WINDOWS) {
+        return 'watch'
+      }
+      return worked ? 'trim-after-work' : 'trim-after-growth'
     },
     trimmed: () => {
       workMs = 0
@@ -63,11 +69,27 @@ export function startIdleMallocTrim(options: IdleTrimOptions = {}): void {
     return
   }
   const policy = createIdleTrimPolicy(options)
+  const untilPause = options.untilPause ?? (() => 0)
   let restMs = REST_MIN_MS
-  const arm = (ms: number): void => {
+  const rest = (): void => {
+    arm(restMs)
+    restMs = Math.min(restMs * 2, REST_MAX_MS)
+  }
+  const trim = (): void => {
+    if (!trimMalloc()) {
+      return
+    }
+    policy.trimmed()
+    setTimeout(() => policy.settled(process.memoryUsage.rss()), TRIM_SETTLE_MS).unref()
+    restMs = REST_MIN_MS
+    rest()
+  }
+  const arm = (ms: number): (() => boolean) => {
     const loop = performance.eventLoopUtilization()
     const cpu = process.cpuUsage()
-    setTimeout(async () => {
+    let ended = false
+    const timer = setTimeout(async () => {
+      ended = true
       const { user, system } = process.cpuUsage(cpu)
       const { utilization } = performance.eventLoopUtilization(loop)
       const step = policy.next({
@@ -78,19 +100,47 @@ export function startIdleMallocTrim(options: IdleTrimOptions = {}): void {
       })
       if (step === 'watch') {
         arm(WATCH_MS)
+      } else if (step === 'rest' || (await isSwapped())) {
+        rest()
+      } else {
+        trimInPause({ fromPolls: step === 'trim-after-growth' })
+      }
+    }, ms).unref()
+    return () => {
+      const { utilization } = performance.eventLoopUtilization(loop)
+      if (ended || utilization > QUIET_LOOP_UTILIZATION) {
+        return false
+      }
+      ended = true
+      clearTimeout(timer)
+      return true
+    }
+  }
+  /** Looks for the pause during one more window, which then decides anew whether to trim at all. */
+  const trimInPause = (kind: { fromPolls: boolean }): void => {
+    if (untilPause(kind) === 0) {
+      trim()
+      return
+    }
+    const endWindow = arm(WATCH_MS)
+    const until = performance.now() + WATCH_MS
+    const look = (): void => {
+      const waitMs = untilPause(kind)
+      if (performance.now() + waitMs >= until) {
         return
       }
-      if (step === 'trim' && !(await isSwapped())) {
-        if (!trimMalloc()) {
+      setTimeout(async () => {
+        if (await isSwapped()) {
           return
         }
-        policy.trimmed()
-        setTimeout(() => policy.settled(process.memoryUsage.rss()), TRIM_SETTLE_MS).unref()
-        restMs = REST_MIN_MS
-      }
-      arm(restMs)
-      restMs = Math.min(restMs * 2, REST_MAX_MS)
-    }, ms).unref()
+        if (untilPause(kind) > 0) {
+          look()
+        } else if (endWindow()) {
+          trim()
+        }
+      }, waitMs).unref()
+    }
+    look()
   }
   arm(WATCH_MS)
 }

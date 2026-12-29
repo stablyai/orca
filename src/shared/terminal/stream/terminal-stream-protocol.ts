@@ -88,6 +88,11 @@ export function encodeTerminalStreamFrame(frame: TerminalStreamFrame): Uint8Arra
   return out
 }
 
+/** Reads only the header byte; undefined when these are not a terminal stream's bytes. */
+export function peekTerminalStreamOpcode(bytes: Uint8Array, start: number): number | undefined {
+  return bytes[start] === TERMINAL_STREAM_KIND ? bytes[start + 2] : undefined
+}
+
 export function decodeTerminalStreamFrame(bytes: Uint8Array): TerminalStreamFrame | null {
   if (bytes.length < HEADER_BYTES) {
     return null

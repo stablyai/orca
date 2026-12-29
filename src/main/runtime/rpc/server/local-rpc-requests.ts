@@ -8,6 +8,7 @@ import type { RpcDispatcher } from '../dispatcher'
 import type { BuildRpcError } from '../responses/rpc-response'
 import type { RpcMessageContext } from '../transport'
 import type { ClientAdmission } from './client-admission'
+import { clientPause } from './client-pause'
 import type { LongPollAdmission } from './long-poll-admission'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 
@@ -22,6 +23,9 @@ const DISCONNECT_FORWARDED_METHODS = new Set([
   'linear.commentEdit',
   'linear.commentDelete'
 ])
+
+// This path answers every method with one reply.
+const neverStreams = (): boolean => false
 
 function stopsOnDisconnect({ method, params }: RpcRequest): boolean {
   if (method.startsWith('linear.') || DISCONNECT_FORWARDED_METHODS.has(method)) {
@@ -82,16 +86,19 @@ export class LocalRpcRequests {
     }
 
     try {
-      return await this.host.dispatcher.dispatch(request, {
-        signal: longPoll || stopsOnDisconnect(request) ? context?.signal : undefined,
-        connectionSignal: context?.signal,
-        caller: localSocketRpcCaller(request),
-        callerScope,
-        pairingAdmin:
-          callerScope.kind === 'owner' && request.method.startsWith('pairing.')
-            ? this.host.ownerPairingAdmin()
-            : undefined
-      })
+      const { dispatcher } = this.host
+      return await clientPause.track(request, neverStreams, () =>
+        dispatcher.dispatch(request, {
+          signal: longPoll || stopsOnDisconnect(request) ? context?.signal : undefined,
+          connectionSignal: context?.signal,
+          caller: localSocketRpcCaller(request),
+          callerScope,
+          pairingAdmin:
+            callerScope.kind === 'owner' && request.method.startsWith('pairing.')
+              ? this.host.ownerPairingAdmin()
+              : undefined
+        })
+      )
     } finally {
       this.host.longPolls.release(longPoll, context?.connectionId)
     }

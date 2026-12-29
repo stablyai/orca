@@ -66,9 +66,10 @@ export function createRuntimeRpcParts({
   const authToken = randomBytes(24).toString('hex')
   const buildError: BuildRpcError = (id, code, message) =>
     errorResponse(id, { runtimeId: runtime.parts.host.getRuntimeId() }, code, message)
+  const isStreaming = (method: string): boolean => streamingMethods.has(method)
   const admission = new ClientAdmission(fenceUntilCommitted, {
     runtimeId: () => runtime.parts.host.getRuntimeId(),
-    isStreamingMethod: (method) => streamingMethods.has(method)
+    isStreamingMethod: isStreaming
   })
   const longPolls = new LongPollAdmission()
   const transports = new LiveTransports()
@@ -194,6 +195,7 @@ export function createRuntimeRpcParts({
     deviceRequests,
     pairedDeviceContexts,
     dispatcher,
+    isStreamingMethod: isStreaming,
     runtime,
     workspaces: runtime.parts.workspaces,
     buildError
