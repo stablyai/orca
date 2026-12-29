@@ -3145,9 +3145,9 @@
       },
       "animationOffload": {
         "copy": "Les indicateurs et pulsations continuent de bouger sans réveiller toute la fenêtre à chaque image. Cela consomme moins de CPU et de batterie pendant que les agents travaillent. Redémarrez pour appliquer.",
-        "killSwitched": "Désactivé par Orca pour tous les utilisateurs en raison d’un problème connu.",
-        "paused": "Désactivé pour cette version après des plantages graphiques. Désactivez-le puis réactivez-le pour réessayer.",
-        "active": "Actif dans cette session.",
+        "killSwitched": "Mises en pause par Orca pour tous les utilisateurs en raison d’un problème connu.",
+        "paused": "Mises en pause pour cette version après des plantages graphiques. Désactivez-les puis réactivez-les pour réessayer.",
+        "active": "Actives dans cette session.",
         "restartBanner": "Redémarrez Orca pour appliquer la modification.",
         "restartNow": "Redémarrer maintenant",
         "title": "Animations natives",
