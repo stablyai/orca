@@ -288,8 +288,7 @@ export class MuseMspSession {
       onSkillsChanged: () => void this.refreshCommands().catch(() => undefined),
       onViewCursor: (cursor) => {
         this._viewCursor = cursor
-      },
-      onNotification: (method, params) => this.handleNotification(method, params)
+      }
     })
     this.lane = built.lane
     this.prompts = built.prompts
@@ -500,6 +499,10 @@ export class MuseMspSession {
       return
     }
     this.publishedExit = true
+    const recovered = this.timeline?.todos.release()
+    if (recovered?.length) {
+      this.lane?.apply(recovered)
+    }
     finalizeMuseMspExit({
       error,
       expected,
