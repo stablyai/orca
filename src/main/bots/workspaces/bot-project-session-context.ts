@@ -6,6 +6,7 @@ import {
   resolveBotLinkedProjects,
   resolveProjectFolders
 } from '#shared/bots/projects/bot-linked-projects'
+import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -283,9 +284,36 @@ export async function buildBotBoundProjectInstructions(
   return sections.join('\n\n')
 }
 
-/** A stable key for the bot's linked project references; changes on link, unlink or relink. */
-export function botLinkedProjectsKey(bot: Pick<Bot, 'linkedProjects'>): string {
-  return JSON.stringify(bot.linkedProjects ?? [])
+/** A stable key for the bot's linked project references and the catalog state that shapes them. */
+export function botLinkedProjectsKey(
+  bot: Pick<Bot, 'linkedProjects'>,
+  store?: BotProjectRuntimeEnvStore
+): string {
+  const links = bot.linkedProjects ?? []
+  if (links.length === 0 || !store?.getProjects) {
+    return JSON.stringify(links)
+  }
+  const catalog = botProjectCatalogFromStore(store)
+  const resolved = resolveBotLinkedProjects(bot, catalog, LOCAL_EXECUTION_HOST_ID)
+  return JSON.stringify({
+    links,
+    projects: catalog.projects.map((project) => ({
+      id: project.id,
+      displayName: project.displayName,
+      instructionsPath: project.config?.instructionsPath?.trim() ?? ''
+    })),
+    resolved: resolved.map((link) => ({
+      projectId: link.projectId,
+      displayName: link.displayName,
+      status: link.status,
+      folders: link.folders.map((folder) => ({
+        hostId: folder.hostId,
+        path: folder.path,
+        displayName: folder.displayName,
+        workspaceSelector: folder.workspaceSelector
+      }))
+    }))
+  })
 }
 
 /** Linked Folder Projects: their resolved folders, reusable worker workspaces and project instructions. */
@@ -325,17 +353,23 @@ export async function buildBotLinkedFolderProjectsInstructions(
       continue
     }
     const project = projectById.get(link.projectId)
+    const aliasMatches = project ? matchProjectsBySelector(link.displayName, catalog.projects) : []
     const uniqueAlias =
       project !== undefined &&
-      matchProjectsBySelector(link.displayName, catalog.projects).length === 1 &&
+      aliasMatches.length === 1 &&
+      aliasMatches[0]?.id === project.id &&
       resolveProjectFolders(project, catalog).filter((folder) => folder.kind === 'folder')
         .length === 1
     const singleFolder = folders.length === 1
-    const lines = folders.map((folder) =>
-      folder.workspaceSelector
-        ? `- ${folder.displayName}: \`${folder.path}\` — run workers with \`--worktree ${folder.workspaceSelector}\`${singleFolder && uniqueAlias ? ` (or \`--worktree project:${link.displayName}\`)` : ''}`
-        : `- ${folder.displayName}: \`${folder.path}\` — no reusable folder workspace on this computer`
-    )
+    const alias =
+      singleFolder && uniqueAlias ? quotePosixShellUnlessPlain(`project:${link.displayName}`) : null
+    const lines = folders.map((folder) => {
+      if (!folder.workspaceSelector) {
+        return `- ${folder.displayName}: \`${folder.path}\` — no reusable folder workspace on this computer`
+      }
+      const selector = quotePosixShellUnlessPlain(folder.workspaceSelector)
+      return `- ${folder.displayName}: \`${folder.path}\` — run workers with \`--worktree ${selector}\`${alias ? ` (or \`--worktree ${alias}\`)` : ''}`
+    })
     sections.push(`### ${link.displayName}\n${lines.join('\n')}`)
     const instructionsPath = project?.config?.instructionsPath?.trim()
     const primaryFolder = folders.find((folder) => folder.hostId === LOCAL_EXECUTION_HOST_ID)
@@ -359,7 +393,8 @@ export async function buildBotLinkedFolderProjectsInstructions(
 export async function appendBotBoundProjectInstructions(
   base: string | null,
   bot: (Pick<Bot, 'projectId'> & Partial<Pick<Bot, 'linkedProjects'>>) | null,
-  store: BotProjectRuntimeEnvStore | undefined
+  store: BotProjectRuntimeEnvStore | undefined,
+  options?: { linkedProjectsSection?: string | null }
 ): Promise<string | null> {
   if (!bot) {
     return base
@@ -371,10 +406,13 @@ export async function appendBotBoundProjectInstructions(
       blocks.push(projectBlock)
     }
   }
-  const linkedBlock = await buildBotLinkedFolderProjectsInstructions(
-    { linkedProjects: bot.linkedProjects },
-    store
-  )
+  const linkedBlock =
+    options && 'linkedProjectsSection' in options
+      ? (options.linkedProjectsSection ?? null)
+      : await buildBotLinkedFolderProjectsInstructions(
+          { linkedProjects: bot.linkedProjects },
+          store
+        )
   if (linkedBlock) {
     blocks.push(linkedBlock)
   }

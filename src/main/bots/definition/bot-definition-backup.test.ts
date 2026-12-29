@@ -263,6 +263,12 @@ it('rejects credential-like skill files and definitions restore cannot accept wi
   expect(readFileSync(exported.filePath, 'utf8')).toBe(original)
   rmSync(join(home, 'skills', 'reports', '.env'))
 
+  writeFileSync(join(home, 'skills', 'reports', 'why?.md'), 'x')
+  await expect(
+    exportBotDefinition(runtime, { botId: bot.id, directory: backupDir, memory: [] })
+  ).rejects.toThrow(/Skill reports contains a file path.*why\?\.md/)
+  rmSync(join(home, 'skills', 'reports', 'why?.md'))
+
   writeFileSync(join(home, 'SOUL.md'), 'x'.repeat(512 * 1024 + 1))
   await expect(
     exportBotDefinition(runtime, { botId: bot.id, directory: backupDir, memory: [] })

@@ -33,6 +33,7 @@ import {
 } from '#shared/bots/projects/bot-portable-definition'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
+import { validateSkillPackagePath } from '#shared/skills/packages/skill-package-manifest'
 import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
 import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import type { BotController } from '../core/bot-controller'
@@ -212,6 +213,13 @@ async function readOwnSkills(
     const directory = available.get(name)!
     const files: BotDefinitionSkillFile[] = []
     for (const file of await ownSkillFiles(directory, { includeNestedSkills: true })) {
+      try {
+        validateSkillPackagePath(file.path)
+      } catch {
+        throw new InvalidArgumentError(
+          `Skill ${name} contains a file path that cannot be restored on every platform (${file.path}); rename or remove it before backing up.`
+        )
+      }
       if (isCredentialLikeSkillFile(file.path)) {
         throw new InvalidArgumentError(
           `Skill ${name} contains a credential-like file (${file.path}); move or remove it before backing up.`

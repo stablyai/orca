@@ -101,7 +101,9 @@ export function createBotSessionInstructionsResolver(
     linkedSkills: string | null = null,
     instructionsEachStart = false
   ): Promise<string | null> => {
+    const store = deps.store()
     if (bot && isWorkerSession(record.sessionId, deps.orchestrationDb)) {
+      const linkedProjects = await buildBotLinkedFolderProjectsInstructions(bot, store)
       context.workerLaunched(
         record.sessionId,
         bot.id,
@@ -110,9 +112,16 @@ export function createBotSessionInstructionsResolver(
           { ...record, instructionsEachStart },
           bot.skillProjects === undefined,
           linkedSkills
-        )
+        ),
+        {
+          key: botLinkedProjectsKey(bot, store),
+          section: linkedProjects,
+          delivered: instructionsEachStart || record.providerHandleChain.length === 0
+        }
       )
-      return appendBotBoundProjectInstructions(linkedSkills, bot, deps.store())
+      return appendBotBoundProjectInstructions(linkedSkills, bot, store, {
+        linkedProjectsSection: linkedProjects
+      })
     }
     const instructions = await botSessionInstructions(
       context,
@@ -127,14 +136,18 @@ export function createBotSessionInstructionsResolver(
       linkedSkills
     )
     if (bot && instructions !== null) {
+      const linkedProjects = await buildBotLinkedFolderProjectsInstructions(bot, store)
       context.linkedProjectsLaunched?.(
         record.sessionId,
-        botLinkedProjectsKey(bot),
-        await buildBotLinkedFolderProjectsInstructions(bot, deps.store()),
+        botLinkedProjectsKey(bot, store),
+        linkedProjects,
         instructionsEachStart || record.providerHandleChain.length === 0
       )
+      return appendBotBoundProjectInstructions(instructions, bot, store, {
+        linkedProjectsSection: linkedProjects
+      })
     }
-    return appendBotBoundProjectInstructions(instructions, bot, deps.store())
+    return appendBotBoundProjectInstructions(instructions, bot, store)
   }
 }
 

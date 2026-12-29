@@ -135,7 +135,10 @@ export function createBotTurnContext(
       latest.projectContext
     )
     if (nextProject) {
-      update(sessionId, { projectContext: nextProject })
+      const current = given.get(sessionId)?.projectContext ?? nextProject
+      update(sessionId, {
+        projectContext: { ...current, key: nextProject.key, section: nextProject.section }
+      })
     }
     return given.get(sessionId) ?? latest
   }
@@ -232,7 +235,7 @@ export function createBotTurnContext(
       },
       given: withNoteGiven(unanswered, () => {
         // Even when stale: the receipt is written either way, and must be taken back with the send.
-        carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered))
+        carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered, projectNow))
         if (!isCurrent()) {
           return
         }
@@ -360,5 +363,5 @@ export function createBotTurnContext(
       }
     }
   }
-  return withBotWorkerSkills(chat, linkedSkills)
+  return withBotWorkerSkills(chat, linkedSkills, projectContext)
 }

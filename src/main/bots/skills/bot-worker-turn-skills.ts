@@ -10,18 +10,31 @@ import {
   relinkedSkills,
   skillsAfterCompaction
 } from './bot-turn-linked-skills'
+import {
+  type BotTurnProjectContextProvider,
+  type BotTurnProjectContextState,
+  botProjectContextAfterCompaction,
+  botProjectContextUpdate,
+  relinkedBotProjectContext,
+  workerBotProjectContext
+} from '../turns/bot-turn-project-context'
 
 type WorkerTurnSkills = BotTurnSkills & {
   /** Moves on a launch or compaction, so a send planned before it doesn't count as given. */
   generation: number
   /** The latest send that gave `skills`. */
   givenBy?: string
+  /** Linked Folder Projects context the launch gave and the links it reflects. */
+  projectContext?: BotTurnProjectContextState
+  /** The latest send that gave `projectContext`. */
+  projectContextGivenBy?: string
 }
 
-/** `chat` with workers' turns answered by their linked skills alone. */
+/** `chat` with workers' turns answered by their linked skills and linked-project updates alone. */
 export function withBotWorkerSkills(
   chat: Omit<BotTurnContext, 'workerLaunched'>,
-  linkedSkills: BotTurnLinkedSkills
+  linkedSkills: BotTurnLinkedSkills,
+  projectContext?: BotTurnProjectContextProvider
 ): BotTurnContext {
   const workers = new Map<string, WorkerTurnSkills>()
   const update = (sessionId: string, fields: Partial<WorkerTurnSkills>): void => {
@@ -39,18 +52,52 @@ export function withBotWorkerSkills(
     if (relinked) {
       update(sessionId, relinked)
     }
-    const entry = workers.get(sessionId) ?? planned
-    const next = linkedSkillsUpdate(entry)
-    return (
-      next && {
-        text: next.text,
-        given: () => {
-          if (workers.get(sessionId)?.generation === entry.generation) {
-            update(sessionId, { skills: next.skills, givenBy: id })
+    const withSkills = workers.get(sessionId) ?? planned
+    const nextProject = await relinkedBotProjectContext(
+      projectContext,
+      withSkills.botId,
+      withSkills.projectContext
+    )
+    if (nextProject) {
+      update(sessionId, { projectContext: nextProject })
+    }
+    const entry = workers.get(sessionId) ?? withSkills
+    const nextSkills = linkedSkillsUpdate(entry)
+    const nextProjectUpdate = botProjectContextUpdate(entry.projectContext)
+    const text = [nextSkills?.text, nextProjectUpdate?.text].filter(Boolean).join('\n\n')
+    if (!text) {
+      return null
+    }
+    return {
+      text,
+      given: () => {
+        const current = workers.get(sessionId)
+        if (!current || current.generation !== entry.generation) {
+          return
+        }
+        const fields: Partial<WorkerTurnSkills> = {}
+        if (nextSkills) {
+          fields.skills = nextSkills.skills
+          fields.givenBy = id
+        }
+        if (
+          nextProjectUpdate &&
+          entry.projectContext &&
+          current.projectContext &&
+          current.projectContext.key === entry.projectContext.key &&
+          current.projectContext.section === entry.projectContext.section
+        ) {
+          fields.projectContext = {
+            ...current.projectContext,
+            held: nextProjectUpdate.held
           }
+          fields.projectContextGivenBy = id
+        }
+        if (Object.keys(fields).length > 0) {
+          update(sessionId, fields)
         }
       }
-    )
+    }
   }
   return {
     ...chat,
@@ -58,7 +105,8 @@ export function withBotWorkerSkills(
       workers.delete(sessionId)
       chat.launched(sessionId, ...launch)
     },
-    workerLaunched: (sessionId, botId, section, delivered) => {
+    workerLaunched: (sessionId, botId, section, delivered, project) => {
+      const previous = workers.get(sessionId)
       workers.set(sessionId, {
         botId,
         ...launchedLinkedSkills(section, delivered),
@@ -67,7 +115,10 @@ export function withBotWorkerSkills(
           linkedSkills.launchDisabledSkills?.(sessionId),
           undefined
         ),
-        generation: (workers.get(sessionId)?.generation ?? 0) + 1
+        generation: (previous?.generation ?? 0) + 1,
+        ...(project
+          ? { projectContext: workerBotProjectContext(project, previous?.projectContext) }
+          : {})
       })
     },
     linkedSkillsLaunched: (sessionId, section, delivered) => {
@@ -90,14 +141,27 @@ export function withBotWorkerSkills(
         update(sessionId, {
           skills: skillsAfterCompaction(worker),
           generation: worker.generation + 1,
-          givenBy: undefined
+          givenBy: undefined,
+          projectContextGivenBy: undefined,
+          ...(worker.projectContext
+            ? { projectContext: botProjectContextAfterCompaction(worker.projectContext) }
+            : {})
         })
       }
       chat.compacted?.(sessionId, held)
     },
     unrun: (sessionId, id) => {
-      if (workers.get(sessionId)?.givenBy === id) {
+      const worker = workers.get(sessionId)
+      if (worker?.givenBy === id) {
         update(sessionId, { skills: null, givenBy: undefined })
+      }
+      if (worker?.projectContextGivenBy === id) {
+        update(sessionId, {
+          ...(worker.projectContext
+            ? { projectContext: { ...worker.projectContext, held: null } }
+            : {}),
+          projectContextGivenBy: undefined
+        })
       }
       return chat.unrun?.(sessionId, id)
     }

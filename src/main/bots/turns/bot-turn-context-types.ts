@@ -5,6 +5,7 @@ import type {
 } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotHomeFiles } from './bot-preamble'
 import type { BotLaunchedRules } from './bot-turn-rules-update'
+import type { BotTurnProjectContextLaunch } from './bot-turn-project-context'
 
 export type BotTurnContext = StructuredAgentSessionTurnContext & {
   /** The session's agent started; `delivered` when its instructions carried these files, `resumed`
@@ -19,12 +20,13 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
     resumed: boolean,
     recordedKeys?: AgentSessionBotContextKeys
   ) => void
-  /** A worker in the bot's home started: its turns carry only linked-skills updates. */
+  /** A worker in the bot's home started: its turns carry linked-skills and linked-project updates. */
   workerLaunched: (
     sessionId: string,
     botId: string,
     section: string | null,
-    delivered: boolean
+    delivered: boolean,
+    projectContext?: BotTurnProjectContextLaunch
   ) => void
   /** The launch's linked-skills section; `delivered` when its instructions carried it. */
   linkedSkillsLaunched: (sessionId: string, section: string | null, delivered: boolean) => void

@@ -65,3 +65,23 @@ export function botProjectContextAfterCompaction(
 ): BotTurnProjectContextState {
   return { ...state, held: state.launched }
 }
+
+export type BotTurnProjectContextLaunch = {
+  key: string
+  section: string | null
+  delivered: boolean
+}
+
+/** A worker launch keeps what the agent held across a resume whose instructions it does not rebuild. */
+export function workerBotProjectContext(
+  launch: BotTurnProjectContextLaunch,
+  prior: BotTurnProjectContextState | undefined
+): BotTurnProjectContextState {
+  if (launch.delivered) {
+    return launchedBotProjectContext(launch.key, launch.section, true)
+  }
+  if (prior) {
+    return { ...prior, key: launch.key, section: launch.section }
+  }
+  return launchedBotProjectContext(launch.key, launch.section, false)
+}

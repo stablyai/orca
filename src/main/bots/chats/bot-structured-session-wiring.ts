@@ -71,7 +71,17 @@ import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { botIdOfWorkerSession } from './bot-session-owner'
+
+type WorkerSessionRecords = Pick<AgentSessionRecordReader, 'getRecord'> &
+  Partial<
+    Pick<
+      AgentSessionRecordReader,
+      'listRecords' | 'lineageRevision' | 'listClearedFrom' | 'latestClearedFrom'
+    >
+  >
 
 type WorkerSessionOwnerDb = SessionPartyReader & {
   dispatchLookup: SessionPartyReader['dispatchLookup'] & {
@@ -129,7 +139,7 @@ export function botStructuredSessionWiring(
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => WorkerSessionOwnerDb | null
     /** The structured session records, when a test needs to supply its own reader. */
-    sessionRecords?: () => Pick<AgentSessionRecordReader, 'getRecord'> | null
+    sessionRecords?: () => WorkerSessionRecords | null
   }
 ): Required<
   Pick<
@@ -171,12 +181,25 @@ export function botStructuredSessionWiring(
     if (!db || typeof dispatchForSession !== 'function') {
       return null
     }
+    const records = (deps.sessionRecords ?? readAgentSessionRecordStore)()
+    const rootSession = (sessionId: string): string => {
+      if (!records || !isOrcaSessionId(sessionId)) {
+        return sessionId
+      }
+      const { listRecords, lineageRevision, listClearedFrom, latestClearedFrom } = records
+      return canonicalOrcaSessionId(sessionId, {
+        listRecords: () => listRecords?.() ?? [],
+        ...(lineageRevision ? { lineageRevision: () => lineageRevision() } : {}),
+        ...(listClearedFrom ? { listClearedFrom: (id) => listClearedFrom(id) } : {}),
+        ...(latestClearedFrom ? { latestClearedFrom: (id) => latestClearedFrom(id) } : {})
+      })
+    }
     const id = botIdOfWorkerSession(
       {
-        dispatchForSession: (sessionId) => dispatchForSession.call(db.dispatchLookup, sessionId),
+        dispatchForSession: (sessionId) =>
+          dispatchForSession.call(db.dispatchLookup, rootSession(sessionId)),
         dispatchById: (dispatchId) => db.dispatches?.getDispatchContextById(dispatchId),
-        record: (sessionId) =>
-          (deps.sessionRecords ?? readAgentSessionRecordStore)()?.getRecord(sessionId) ?? null,
+        record: (sessionId) => records?.getRecord(rootSession(sessionId)) ?? null,
         bots: () => deps.store().getBots()
       },
       record.sessionId
@@ -276,7 +299,7 @@ export function botStructuredSessionWiring(
     {
       key: (botId) => {
         const bot = botById(botId)
-        return bot ? botLinkedProjectsKey(bot) : null
+        return bot ? botLinkedProjectsKey(bot, deps.store()) : null
       },
       section: async (botId) => {
         const bot = botById(botId)
