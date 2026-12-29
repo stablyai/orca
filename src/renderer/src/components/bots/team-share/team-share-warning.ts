@@ -11,7 +11,7 @@ export function teamShareWarning(
   return everyone?.on
     ? t(
         'bots.teamShare.accessWarningTeam',
-        'Admins and people you add have the same access to {{host}} and your accounts as you.',
+        'Team admins, and people you add from outside the team, have the same access to {{host}} and your accounts as you.',
         { host }
       )
     : t(

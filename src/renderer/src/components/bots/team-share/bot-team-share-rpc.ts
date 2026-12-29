@@ -12,7 +12,7 @@ type TeamShareChange = 'bots.teamShares.add' | 'bots.teamShares.remove' | 'bots.
 /** "Everyone on the team" on the bot's host; null with no team, and on an older Orca. */
 export async function callBotTeamEveryone(
   target: BotRef,
-  change: { on?: boolean; refresh?: boolean }
+  change: Omit<RpcSendParams<'bots.teamShares.everyone'>, 'botId'>
 ): Promise<BotTeamEveryoneView | null> {
   const answer = await callBotRpc(target, 'bots.teamShares.everyone', {
     botId: target.id,

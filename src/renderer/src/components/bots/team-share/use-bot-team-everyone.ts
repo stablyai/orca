@@ -3,70 +3,59 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { Bot } from '#shared/bot-types'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
+import { botRefKey } from '@/lib/bot-hosts'
 import { botErrorMessage } from '../core/bot-presentation'
 import { callBotTeamEveryone } from './bot-team-share-rpc'
+import { NewestAnswer } from './newest-answer'
 
 export type BotTeamEveryoneRow = BotTeamEveryoneView & {
   saving: boolean
   onSwitch: (on: boolean) => void
 }
 
-/** undefined until the host first answers; null where there is no such row. */
-export function useBotTeamEveryone(bot: Bot): BotTeamEveryoneRow | null | undefined {
-  const [view, setView] = useState<BotTeamEveryoneView | null | undefined>(undefined)
+/** Null where there is no such row, and until the host first answers. `readsTeam` for a window with
+ *  the switch: opening it checks the team, which asks Orca Cloud. */
+export function useBotTeamEveryone(bot: Bot, readsTeam: boolean): BotTeamEveryoneRow | null {
+  const [shown, setShown] = useState<{ of: string; view: BotTeamEveryoneView | null } | null>(null)
   const [saving, setSaving] = useState(false)
-  // Only the newest call's answer is shown.
-  const latest = useRef(0)
+  const answers = useRef(new NewestAnswer()).current
   const { id, hostId } = bot
+  const key = botRefKey(bot)
   // Who has the bot changed: which of them the team brings may have too.
   const people = (bot.shares ?? []).map((share) => share.shareId).join()
   useEffect(() => {
-    const call = ++latest.current
-    let open = true
-    const show = (next: BotTeamEveryoneView | null): void => {
-      if (open && latest.current === call) {
-        setView(next)
-      }
-    }
-    callBotTeamEveryone({ id, hostId }, {}).then(show, () => show(null))
-    return () => {
-      open = false
-    }
-  }, [id, hostId, people])
-  useEffect(() => {
-    let open = true
-    callBotTeamEveryone({ id, hostId }, { refresh: true }).then(
-      (next) => {
-        if (open) {
-          latest.current++
-          setView(next)
-        }
-      },
-      () => {}
+    const mayShow = answers.ask()
+    callBotTeamEveryone({ id, hostId }, {}).then(
+      (view) => mayShow() && setShown({ of: key, view }),
+      () => mayShow() && setShown({ of: key, view: null })
     )
-    return () => {
-      open = false
+  }, [answers, id, hostId, key, people])
+  useEffect(() => {
+    if (readsTeam) {
+      const mayShow = answers.ask()
+      callBotTeamEveryone({ id, hostId }, { refresh: true }).then(
+        (view) => mayShow() && setShown({ of: key, view }),
+        () => {}
+      )
     }
-  }, [id, hostId])
+  }, [answers, id, hostId, key, readsTeam])
+  const view = shown?.of === key ? shown.view : null
   if (!view) {
-    return view
+    return null
   }
-  return {
-    ...view,
-    saving,
-    onSwitch: (on) => {
-      const call = ++latest.current
-      setSaving(true)
-      callBotTeamEveryone({ id, hostId }, { on })
-        .then(
-          (next) => {
-            if (latest.current === call) {
-              setView(next)
-            }
-          },
-          (error: unknown) => toast.error(botErrorMessage(error))
-        )
-        .finally(() => setSaving(false))
+  const { orgId, ownerId } = view
+  const onSwitch = async (on: boolean): Promise<void> => {
+    answers.changed()
+    setSaving(true)
+    try {
+      const next = await callBotTeamEveryone({ id, hostId }, { on, team: { orgId, ownerId } })
+      answers.changed()
+      setShown({ of: key, view: next })
+    } catch (error) {
+      toast.error(botErrorMessage(error))
+    } finally {
+      setSaving(false)
     }
   }
+  return { ...view, saving, onSwitch: (on) => void onSwitch(on) }
 }

@@ -61,10 +61,13 @@ export type BotTeamShareList = {
 export function useBotTeamShareList(
   bot: Bot,
   {
-    asksInPlace = false
+    asksInPlace = false,
+    readsTeam = true
   }: {
     /** The caller draws Give access itself from `giveAsk`; else it opens in the app's confirm. */
     asksInPlace?: boolean
+    /** Off for a list without the team's switch. */
+    readsTeam?: boolean
   } = {}
 ): BotTeamShareList {
   const t = useTranslate()
@@ -139,7 +142,7 @@ export function useBotTeamShareList(
     }
     return saved
   }
-  const everyone = useBotTeamEveryone(bot) ?? null
+  const everyone = useBotTeamEveryone(bot, readsTeam)
   const people = teamSharePeople(bot.shares).filter(
     (person) => !everyone?.teamShareIds.includes(person.key)
   )
@@ -174,10 +177,10 @@ export function useBotTeamShareList(
       setStaged([])
       setQuery('')
     },
-    // Someone who never got in, or keeps it through the team, loses nothing: no question first.
+    // Someone who never got in loses nothing, so only access that was taken up asks first.
     onRemove: (person) => {
       const removable = { shareId: person.key, name: teamSharePersonName(person) }
-      void (teamSharePersonWaiting(person) || everyone?.byHandToo.includes(person.key)
+      void (teamSharePersonWaiting(person)
         ? removal.remove(removable)
         : removal.confirmAndRemove(removable))
     },

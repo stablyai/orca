@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BotOwnerAvatar } from '../connectors/bot-connector-people'
@@ -105,7 +106,9 @@ export function TeamShareEveryoneRow({
   hostName: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const { teamName: team, on, tooMany, paused, leftOut, saving, onSwitch } = everyone
+  const { teamName: team, on, paused, saving, onSwitch } = everyone
+  const leftOut = everyone.leftOut ?? 0
+  const tooMany = !on && leftOut > 0
   const title = t('bots.teamShare.everyone.title', 'Everyone on the team')
   const subline = tooMany
     ? t(
@@ -133,8 +136,8 @@ export function TeamShareEveryoneRow({
             )
           : t(
               'bots.teamShare.everyone.what',
-              'Members can use {{agent}}. Team admins can also change it and use {{host}}.',
-              { agent, host: hostName }
+              'Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}.',
+              { team, agent, host: hostName }
             )
   return (
     <RowShell
@@ -212,10 +215,12 @@ export function TeamSharePersonRow({
               {t('bots.teamShare.shareAgain', 'Share again')}
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem variant="destructive" onSelect={() => onRemove(person)}>
-            <Trash2 />
-            {removeLabel}
-          </DropdownMenuItem>
+          {isTeamShareId(person.key) ? null : (
+            <DropdownMenuItem variant="destructive" onSelect={() => onRemove(person)}>
+              <Trash2 />
+              {removeLabel}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     ) : person.kind === 'invite' && onResend ? (

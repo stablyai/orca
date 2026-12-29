@@ -115,7 +115,7 @@ function OwnersPeople({ bot }: { bot: Bot }): React.JSX.Element {
       }),
     [bot, lastActive]
   )
-  const list = useBotTeamShareList(bot)
+  const list = useBotTeamShareList(bot, { readsTeam: false })
   const account = useBotHostOrcaAccount(bot.hostId)
   const ownName = account?.state === 'signed-in' ? (botAccountDisplayName(account) ?? '') : ''
   return (
@@ -235,8 +235,7 @@ function PeopleList({
       ? ownerKey
       : teammates.find((person) => person.key === activeWorktreeId)?.key
   const waiting = manage?.waiting ?? []
-  const everyone = manage?.list.everyone
-  const fromTeam = new Set([...(everyone?.teamShareIds ?? []), ...(everyone?.byHandToo ?? [])])
+  const fromTeam = new Set(manage?.list.everyone?.teamShareIds)
   if (teammates.length === 0 && waiting.length === 0 && !owner) {
     return (
       <div className="@container/connectors-panel bg-sidebar px-2 py-3 text-sidebar-foreground">

@@ -77,7 +77,7 @@ export function BotTeamShareDialog({
   const shown = list.giveAsk ? 'give' : step.kind
   const onRemove = (person: TeamSharePerson): void => {
     const removable = { shareId: person.key, name: teamSharePersonName(person) }
-    if (removal.asks() && !list.everyone?.byHandToo.includes(person.key)) {
+    if (removal.asks()) {
       go({ kind: 'remove', person: removable })
     } else {
       void removal.remove(removable)
