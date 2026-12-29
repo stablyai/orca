@@ -25,7 +25,7 @@ jobs:
     needs: list
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 3
       matrix:
         arch: [arm64, x64]
         arm: ${{ fromJSON(needs.list.outputs.arms) }}
