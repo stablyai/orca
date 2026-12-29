@@ -31,7 +31,10 @@ const TeamMembers = lazyZodSchema(() =>
 )
 
 /** `not-on-it`: the service says the owner is no longer on that team; `unread`: it said nothing sure. */
-export type TeamListRead = { kind: 'team'; people: TeamPerson[] } | { kind: 'not-on-it' | 'unread' }
+export type TeamListRead =
+  | { kind: 'team'; people: TeamPerson[] }
+  | { kind: 'not-on-it' }
+  | { kind: 'unread' }
 
 export async function readTeamList(
   call: BotInviteCloudCall | null,

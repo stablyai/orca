@@ -35045,7 +35045,7 @@
         "warning": "Bu bilgisayarda sizinle aynı erişime sahip olacaklar."
       },
       "teammate": "Ekip arkadaşı",
-      "accessWarningTeam": "Yöneticiler ve eklediğin kişiler, {{host}} ve hesapların için seninle aynı erişime sahiptir.",
+      "accessWarningTeam": "Yöneticiler ve eklediğiniz kişiler, {{host}} ve hesaplarınız için sizinle aynı erişime sahiptir.",
       "everyone": {
         "title": "Ekipteki herkes",
         "tooMany": "{{team}} ekibinde çok fazla kişi var. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",

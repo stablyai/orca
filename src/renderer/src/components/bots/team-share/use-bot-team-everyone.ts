@@ -22,14 +22,15 @@ export function useBotTeamEveryone(bot: Bot): BotTeamEveryoneRow | null | undefi
   const people = (bot.shares ?? []).map((share) => share.shareId).join()
   useEffect(() => {
     const call = ++latest.current
+    let open = true
     const show = (next: BotTeamEveryoneView | null): void => {
-      if (latest.current === call) {
+      if (open && latest.current === call) {
         setView(next)
       }
     }
     callBotTeamEveryone({ id, hostId }, {}).then(show, () => show(null))
     return () => {
-      latest.current++
+      open = false
     }
   }, [id, hostId, people])
   useEffect(() => {
