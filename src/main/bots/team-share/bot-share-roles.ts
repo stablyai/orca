@@ -3,7 +3,6 @@
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
-import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import {
   botShareAccessOf,
   BotShareOriginSchema,
@@ -44,11 +43,14 @@ export class BotShareRoles {
     }
   ) {}
 
-  /** The one decision: what this person may do with this bot, now. Nobody's share is a Member's. */
+  /** The one decision: what this person may do with this bot, now. */
   accessOf(person: Person): BotShareAccess {
     const share = this.shareOf(person)
-    const origins = this.origins()
-    return this.unreadable || !share ? 'member' : botShareAccessOf(origins.get(share.shareId))
+    if (!share) {
+      return 'none'
+    }
+    const access = botShareAccessOf(this.origins().get(share.shareId))
+    return this.unreadable ? 'member' : access
   }
 
   /** Absent for a share made by hand. */
@@ -63,13 +65,14 @@ export class BotShareRoles {
     return this.unreadable ? 'member' : role
   }
 
-  /** Who a Member is sent to: the bot's owner, then the team's owners and admins it is shared with. */
+  /** Who a Member is sent to: the bot's owner, then the team's owners and admins it is shared with,
+   *  by name: an unnamed one's email never goes into a bot's words. */
   adminNames(botId: string, ownerName: string | null): string[] {
     const shares = this.deps.bots().find((bot) => bot.id === botId)?.shares ?? []
     const names = shares.flatMap((share) => {
       const role = this.origins().get(share.shareId)?.role
       return share.kind === 'account' && botShareUsable(share) && role && role !== 'member'
-        ? (botAccountDisplayName(share) ?? [])
+        ? share.name?.trim() || []
         : []
     })
     return [...new Set([...(ownerName ? [ownerName] : []), ...names])]
