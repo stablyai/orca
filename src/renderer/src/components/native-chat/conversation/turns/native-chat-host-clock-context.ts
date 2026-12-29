@@ -1,5 +1,5 @@
 import { createContext, useState } from 'react'
-import type { StructuredAgentHostClock } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { StructuredAgentHostClock } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 
 /** This client's clock minus the chat host's: a running clock whose start the host stamped subtracts it. */
 export const NativeChatHostClockOffsetContext = createContext(0)

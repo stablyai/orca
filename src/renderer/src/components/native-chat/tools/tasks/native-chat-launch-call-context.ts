@@ -3,7 +3,7 @@ import {
   isToolCallBlock,
   type NativeChatMessage,
   type NativeChatToolCallBlock
-} from '../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 
 const NO_MESSAGES: readonly NativeChatMessage[] = []
 
