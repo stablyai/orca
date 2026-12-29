@@ -1,3 +1,5 @@
+import { isAgentCommand } from '../../callers/agent-command'
+import { folderArchivePlaces, refuseStartInStoppedDistro } from './agent-start-stopped-distro'
 import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
 import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspaces/thread-home'
 import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
@@ -113,6 +115,11 @@ export const FOLDER_WORKSPACE_METHODS = [
       const { runtime } = context
       assertMobileCanChangeFolder(context, params.folderWorkspaceId)
       assertNotBotGroupHomeFolderWorkspace(runtime.parts.orchestration, params.folderWorkspaceId)
+      if (params.runHooks && (await isAgentCommand(context))) {
+        await refuseStartInStoppedDistro('This workspace is in', async () =>
+          folderArchivePlaces(runtime, params.folderWorkspaceId)
+        )
+      }
       const remove = (beforeCallerStop?: BeforeCallerStop) =>
         runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
           requireUniqueId: params.requireUniqueId,
