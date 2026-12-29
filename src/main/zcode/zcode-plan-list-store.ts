@@ -84,7 +84,7 @@ async function loadUnlockedWithOriginal(): Promise<LoadedZcodePlanList> {
       return { file: parseZcodePlanListFile(original), original }
     } catch (error) {
       // Quarantine the unreadable list so one bad file cannot brick every read; its bytes survive for recovery.
-      await rename(path, `${path}.corrupt`).catch(() => {})
+      await rename(path, `${path}.corrupt-${Date.now()}`).catch(() => {})
       console.warn('[zcode] Quarantined unreadable GLM Coding Plan list', error)
     }
   }

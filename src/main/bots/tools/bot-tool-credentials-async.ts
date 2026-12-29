@@ -101,13 +101,11 @@ function publishAsync(folder: string, expected: string | null, next: StoredFile)
       await rm(path, { force: true })
       return true
     }
-    let published = false
-    await stageCredentialFile(path, serialized, {
+    return stageCredentialFile(path, serialized, {
       durable: true,
       createDirectory: true,
-      shouldPublish: async () => (published = await unchanged())
+      shouldPublish: unchanged
     })
-    return published
   })
 }
 

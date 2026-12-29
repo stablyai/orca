@@ -42,15 +42,9 @@ export function writeCredentialFileAtomic(
   shouldPublish?: () => boolean | Promise<boolean>,
   requirePrivateWindowsFile = false
 ): Promise<boolean> {
-  return inCredentialFileOrder(path, async () => {
-    let published = false
-    await stageCredentialFile(path, data, {
-      syncFile: true,
-      shouldPublish: async () => (published = (await shouldPublish?.()) ?? true),
-      requirePrivateWindowsFile
-    })
-    return published
-  })
+  return inCredentialFileOrder(path, () =>
+    stageCredentialFile(path, data, { syncFile: true, shouldPublish, requirePrivateWindowsFile })
+  )
 }
 
 export async function restrictCredentialFileToOwner(path: string): Promise<void> {
