@@ -1,6 +1,7 @@
 /** Use descriptor recovery verbs; reconnect the failed runtime or SSH target, and route Update server to version management. */
 
 import type { SettingsNavigationTarget } from '@/components/settings/navigation/settings-navigation-types'
+import { connectRuntimeEnvironmentSshTarget } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import type { AutomationHostCatalogEntry } from './automation-host-catalog-types'
 import type { AutomationHostRecoveryAction } from './automation-host-status-descriptors'
 
@@ -9,6 +10,8 @@ export type AutomationHostRecoveryDeps = {
   retry: (entry: AutomationHostCatalogEntry) => void
   connectSshTarget: (targetId: string) => void
   connectRuntimeEnvironment: (environmentId: string) => void
+  /** Defaults to the owning server's own `ssh.connect`. */
+  connectRuntimeSshTarget?: (environmentId: string, targetId: string) => void
   openSettings: (target: SettingsNavigationTarget) => void
 }
 
@@ -25,6 +28,10 @@ function versionSettingsTarget(entry: AutomationHostCatalogEntry): SettingsNavig
   return { pane: entry.stableRef.selector.kind === 'ssh' ? 'ssh' : 'automations', repoId: null }
 }
 
+function defaultConnectRuntimeSshTarget(environmentId: string, targetId: string): void {
+  void connectRuntimeEnvironmentSshTarget(environmentId, targetId).catch(() => {})
+}
+
 function reconnect(entry: AutomationHostCatalogEntry, deps: AutomationHostRecoveryDeps): void {
   const authority = entry.stableRef.authority
   // Authority first: an unreachable server cannot be asked to dial its own targets.
@@ -33,6 +40,12 @@ function reconnect(entry: AutomationHostCatalogEntry, deps: AutomationHostRecove
     return
   }
   if (entry.stableRef.selector.kind === 'ssh') {
+    // A server's SSH target lives in that server's registry; the desktop cannot dial it.
+    if (authority.kind === 'runtime') {
+      const connect = deps.connectRuntimeSshTarget ?? defaultConnectRuntimeSshTarget
+      connect(authority.environmentId, entry.stableRef.selector.targetId)
+      return
+    }
     deps.connectSshTarget(entry.stableRef.selector.targetId)
     return
   }
