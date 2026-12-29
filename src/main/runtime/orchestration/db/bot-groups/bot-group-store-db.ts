@@ -220,6 +220,7 @@ export class BotGroupRecordStore {
     const rows = this.db
       .prepare(`SELECT group_id, sidebar_order, latest,
         CASE WHEN json_valid(latest) THEN coalesce(json_extract(latest, '$.mainRoom'), '') END AS main_room,
+        CASE WHEN json_valid(latest) THEN json_extract(latest, '$.tie') = -1 END AS is_post,
         CASE WHEN json_valid(latest) THEN coalesce(json_extract(latest, '$.threadId'),
           CASE WHEN json_extract(latest, '$.tie') = -1 THEN
             (SELECT json_extract(record, '$.threadId') FROM bot_group_messages
@@ -230,10 +231,11 @@ export class BotGroupRecordStore {
     const sidebar = new Map(rows.map((row) => [row.group_id, row]))
     return this.listBotGroups().map((group) => {
       const row = sidebar.get(group.id)
+      // Posts carry storage keys (empty for the first archive). Replies use public room IDs.
       const previousMain =
         group.mainRooms &&
         group.mainRooms.current !== row?.main_room &&
-        (row?.source_room === '' || row?.source_room === row?.main_room)
+        row?.source_room === (row?.is_post ? row.main_room : '')
       const latest =
         row?.latest && !previousMain
           ? BotGroupLatestSchema.safeParse(parseRecord(row.latest)).data

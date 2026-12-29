@@ -1,4 +1,6 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { groupTurnSnapshot } from '../chats/bot-journal-submission.test-fixture'
+import { resumeBotGroupReplies } from './bot-group-latest'
 import { botGroupContext, findBotGroupRoomOfSession } from '#shared/bots/groups/bot-group'
 import { reduceBotGroupTranscript } from '#shared/bots/groups/bot-group-transcript'
 import { createBotGroupThread, updateBotGroup } from './bot-group-membership'
@@ -25,6 +27,15 @@ vi.mock('../hosts/bot-structured-host', async (load) => ({
         }
       }
     },
+    journalReads: () => ({
+      operationWindow: async () => ({
+        snapshot: groupTurnSnapshot('op', 'success', {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'Done' }]
+        })
+      })
+    }),
     publishedWork: () => undefined,
     currentWork: async () => ({ working, hasActionablePrompt: () => false }),
     hasChildWorkOpen: () => false,
@@ -43,7 +54,7 @@ function seeded(listAutomations: () => unknown[] = () => []) {
         assertEnabled() {},
         enabled: () => true,
         list: () => [
-          { id: 'scout', hostId: 'local' },
+          { id: 'scout', name: 'Scout', hostId: 'local' },
           { id: 'nova', hostId: 'local' }
         ]
       }
@@ -108,6 +119,33 @@ it('keeps old messages, sessions and work in a thread without replaying them in 
   await expect(createBotGroupThread(groups, group.id, archive)).rejects.toMatchObject({
     data: { botFailure: { code: 'groupChanged' } }
   })
+})
+
+it('keeps a reply that ended during the last idle check out of the fresh preview on recovery', async () => {
+  const { groups, store, group, old } = seeded()
+  store.delivered(['op'])
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(10)
+  onTestFinished(() => clock.mockRestore())
+  start.mockImplementationOnce(async () => {
+    queued.mockImplementationOnce(() => {
+      clock.mockReturnValue(20)
+      store.reserveReplyIntent({
+        groupId: group.id,
+        threadId: undefined,
+        sessionId: group.members[0].sessionId,
+        turnId: 'op',
+        after: old.sequence,
+        reply: store.reserveReplyOrder(),
+        endedAt: Date.now()
+      })
+      return false
+    })
+    return [{ botId: 'scout', sessionId: 'new-session' }]
+  })
+  const { threadId } = await createBotGroupThread(groups, group.id, archive)
+  await resumeBotGroupReplies(groups, () => true, false)
+  expect(store.roomMessages(group.id, threadId)[0].turns[0].reply).toBe('Done')
+  expect(store.listing()[0].latest).toBeUndefined()
 })
 
 it('preserves room keys across a second reset and a cold read of an outstanding reply', async () => {

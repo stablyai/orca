@@ -255,11 +255,15 @@ export function createBotGroupThread(
       archiveMain && previous.mainRooms
         ? previous.mainRooms.current
         : `bot-group-thread-${randomUUID()}`
-    const thread = { id: threadId, createdAt: Date.now(), members }
     const { formerSessionIds, ...main } = previous
     const threads = previous.threads ?? []
-    const group: BotGroup = archiveMain
-      ? {
+    let group: BotGroup
+    try {
+      if (archiveMain) {
+        await requireIdleMain(groups, previous)
+        requireUnboundMain(groups, previous)
+        // Recovery compares reply end times with the switch, including replies during the check.
+        group = {
           ...main,
           revision: previous.revision + 1,
           mainRooms: {
@@ -270,7 +274,8 @@ export function createBotGroupThread(
           threads: [
             ...threads,
             {
-              ...thread,
+              id: threadId,
+              createdAt: Date.now(),
               archivedMain: true,
               title: archiveMain.title,
               members: previous.members,
@@ -278,11 +283,9 @@ export function createBotGroupThread(
             }
           ]
         }
-      : { ...previous, threads: [...threads, thread] }
-    try {
-      if (archiveMain) {
-        await requireIdleMain(groups, previous)
-        requireUnboundMain(groups, previous)
+      } else {
+        const thread = { id: threadId, createdAt: Date.now(), members }
+        group = { ...previous, threads: [...threads, thread] }
       }
       groups.store.put(group)
     } catch (error) {

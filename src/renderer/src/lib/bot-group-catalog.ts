@@ -76,6 +76,8 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
 /** The thread returned by this operation holds the previous chat. Open the main tab itself. */
 export async function startBotGroupMain(group: BotGroup, title: string): Promise<void> {
   const intent = watchChatOpenIntent()
+  const picks = watchTabPicks()
+  const front = selectFrontTab(useAppStore.getState())
   try {
     const { group: saved } = await callBotGroupRpc(group, 'bots.groups.newThread', {
       groupId: group.id,
@@ -83,10 +85,15 @@ export async function startBotGroupMain(group: BotGroup, title: string): Promise
       openTab: false
     })
     await refreshBotHostGroups(group.hostId)
-    if (!intent.moved()) {
-      await openBotGroup(saved, saved.id)
+    // Closing the front tab is not a tab pick. Do not bring it back after the host responds.
+    const current = () =>
+      !intent.moved() && (!front || useAppStore.getState().getTab(front.id) !== null)
+    if (current() && !picks.pickedOtherThan()) {
+      const label = botGroupRoomLabel(saved, undefined)
+      await openRoom(saved, saved.id, label, { current, picked: true, picks })
     }
   } finally {
+    picks.stop()
     intent.stop()
   }
 }
