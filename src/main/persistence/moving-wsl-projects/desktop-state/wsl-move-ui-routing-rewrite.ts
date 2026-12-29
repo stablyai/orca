@@ -331,7 +331,7 @@ function moveHostHiddenSources(
     return null
   }
   const present = new Set(hidden)
-  let room = ACTIVITY_HIDDEN_SOURCES_LIMIT - hidden.length
+  const keptLocal: string[] = []
   const moved = hidden.flatMap((key) => {
     const source = parseActivitySourceKey(key)
     if (!source || source.hostId !== LOCAL_EXECUTION_HOST_ID) {
@@ -354,13 +354,18 @@ function moveHostHiddenSources(
       kind === 'workspace' ? scope.worktreeId(id) : id,
       scope.destinationHostId
     )
-    if (kind === 'group' && (present.has(hostKey) || room > 0)) {
-      room -= present.has(hostKey) ? 0 : 1
+    if (kind === 'group') {
+      if (!present.has(hostKey)) {
+        keptLocal.push(key)
+      }
       return [key, hostKey]
     }
     return [hostKey]
   })
-  const next = normalizeActivityHiddenSources(moved)
+  const unique = [...new Set(moved)]
+  const overflow = Math.max(0, unique.length - ACTIVITY_HIDDEN_SOURCES_LIMIT)
+  const dropped = new Set(keptLocal.slice(keptLocal.length - overflow))
+  const next = normalizeActivityHiddenSources(unique.filter((key) => !dropped.has(key)))
   return next.length !== hidden.length || next.some((key, index) => key !== hidden[index])
     ? next
     : null
