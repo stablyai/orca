@@ -20,6 +20,7 @@ type AppearanceInterfaceSectionProps = {
   applyTheme: (theme: 'system' | 'dark' | 'light') => void
   fontSuggestions: string[]
   isDesktopMac: boolean
+  isDesktopLinux: boolean
   supportsSystemTray: boolean
   onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
@@ -31,6 +32,7 @@ export function AppearanceInterfaceSection({
   applyTheme,
   fontSuggestions,
   isDesktopMac,
+  isDesktopLinux,
   supportsSystemTray,
   onRequestFontSuggestions,
   forceVisiblePrimary = false
@@ -105,6 +107,7 @@ export function AppearanceInterfaceSection({
         settings={settings}
         updateSettings={updateSettings}
         isDesktopMac={isDesktopMac}
+        isDesktopLinux={isDesktopLinux}
         supportsSystemTray={supportsSystemTray}
       />
     </>

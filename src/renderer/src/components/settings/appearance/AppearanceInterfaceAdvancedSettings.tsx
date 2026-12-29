@@ -14,11 +14,13 @@ export function AppearanceInterfaceAdvancedSettings({
   settings,
   updateSettings,
   isDesktopMac,
+  isDesktopLinux,
   supportsSystemTray
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   isDesktopMac: boolean
+  isDesktopLinux: boolean
   supportsSystemTray: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -31,7 +33,7 @@ export function AppearanceInterfaceAdvancedSettings({
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
+    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac || isDesktopLinux })
   ]
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   if (isSearching && !matchesSettingsSearch(searchQuery, advancedEntries)) {
@@ -97,6 +99,25 @@ export function AppearanceInterfaceAdvancedSettings({
             description={t(
               'settings.appearance.menuBarIcon.description',
               'Access Orca and check activity from the macOS menu bar.'
+            )}
+            checked={settings.showMenuBarIcon !== false}
+            onChange={() => updateSettings({ showMenuBarIcon: settings.showMenuBarIcon === false })}
+          />
+        </SearchableSetting>
+      ) : null}
+
+      {isDesktopLinux ? (
+        <SearchableSetting
+          title={t('settings.appearance.menuBarIcon.linuxTitle', 'Show tray icon')}
+          description={menuBarIconEntry?.description}
+          keywords={menuBarIconEntry?.keywords}
+        >
+          <SettingsSwitchRow
+            label={t('settings.appearance.menuBarIcon.linuxTitle', 'Show tray icon')}
+            // With no tray icon, close falls back to minimize so the window stays reachable.
+            description={t(
+              'settings.appearance.menuBarIcon.linuxDescription',
+              'Keep Orca in the system tray. While it is hidden, Minimize to tray on close minimizes the window instead.'
             )}
             checked={settings.showMenuBarIcon !== false}
             onChange={() => updateSettings({ showMenuBarIcon: settings.showMenuBarIcon === false })}

@@ -45,6 +45,22 @@ const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntr
   }
 ])
 
+const getLinuxTrayIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  {
+    title: translate('settings.appearance.menuBarIcon.linuxTitle', 'Show tray icon'),
+    description: translate(
+      'settings.appearance.menuBarIcon.linuxDescription',
+      'Keep Orca in the system tray. While it is hidden, Minimize to tray on close minimizes the window instead.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.appearance.search.tray.tray', 'tray'],
+      ['auto.components.settings.appearance.search.1f2880a9d5', 'orca'],
+      ['auto.components.settings.appearance.search.tray.notification', 'notification area'],
+      ['auto.components.settings.appearance.search.tray.background', 'background']
+    ])
+  }
+])
+
 type SystemPresenceSearchOptions = {
   showMenuBarIcon?: boolean
   showSystemTray?: boolean
@@ -63,7 +79,11 @@ export function getSystemTrayEntries(
 export function getMenuBarIconEntries(
   options: SystemPresenceSearchOptions = {}
 ): SettingsSearchEntry[] {
+  const platform = getRendererAppPlatform()
   const show =
-    options.showMenuBarIcon ?? (getRendererAppPlatform() === 'darwin' && !isWebClientLocation())
-  return show ? getMenuBarIconEntryCatalog() : []
+    options.showMenuBarIcon ?? (['darwin', 'linux'].includes(platform) && !isWebClientLocation())
+  if (!show) {
+    return []
+  }
+  return platform === 'linux' ? getLinuxTrayIconEntryCatalog() : getMenuBarIconEntryCatalog()
 }
