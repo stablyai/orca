@@ -41,4 +41,30 @@ describe('createTerminalEscapeScanner', () => {
       csiCalls: [['', '38:2::255:85:85', 'm']]
     })
   })
+
+  it('treats BEL as a terminator for OSC only, keeping non-OSC control strings until ST', () => {
+    expect(
+      scan('a\x1b]0;title\x07b\x1bPdevice\x07payload\x1b\\c\x1b_apc\x07hidden\x1b', '', '\\d')
+    ).toEqual({
+      text: 'abcd',
+      csiCalls: []
+    })
+  })
+
+  it('ends control strings on C1 ST, CAN, SUB, and interrupting ESC without dropping following CSI or text', () => {
+    expect(
+      scan(
+        '\x1b]0;codex\x9c\x1b[31mA\x1bPdev\x18B\x1b_apc\x1aC\x1b]0;cut\x1b',
+        '[32mD\x1bPdbl\x1b',
+        '\x1b[1mE'
+      )
+    ).toEqual({
+      text: 'ABCDE',
+      csiCalls: [
+        ['', '31', 'm'],
+        ['', '32', 'm'],
+        ['', '1', 'm']
+      ]
+    })
+  })
 })
