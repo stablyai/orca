@@ -15,9 +15,12 @@ import { mayNameSession } from './session-recipient'
 type PeerMailSending = {
   askers?: BotRequestAsker[]
   /** Keeps the conversation a question or handoff was sent from, as a local bot request does, so
-   *  its answer goes back there. Called before delivery: the answer can come first. */
-  recordAsk: (messageId: string, type: string) => void
+   *  its answer goes back there. Called before delivery: the answer can come first. Returns how to
+   *  forget it when nothing was delivered. */
+  recordAsk: (messageId: string, type: string, peerConversation: string) => () => void
 }
+
+const NOTHING_RECORDED: PeerMailSending['recordAsk'] = () => () => {}
 
 /** Whom the sending turn acts for, as a local send records it, for mail another computer may hand
  *  to one of its bots, so it never reads the request as the owner's alone. A session address may be
@@ -34,7 +37,7 @@ export async function peerMailSendingAskers(
     mail.chat !== undefined ||
     mail.item !== undefined
   if (!mayReachBot) {
-    return { recordAsk: () => {} }
+    return { recordAsk: NOTHING_RECORDED }
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const acting = await readActingSender(
@@ -51,20 +54,20 @@ export async function peerMailSendingAskers(
     null
   )
   if (!acting) {
-    return { recordAsk: () => {} }
+    return { recordAsk: NOTHING_RECORDED }
   }
   const askers = requestAskersOf(acting.turn)
   const asked = askedInConversation(runtime, acting)
   return {
     askers,
-    recordAsk: (messageId, type) => {
-      // A retried send has the same id.
+    recordAsk: (messageId, type, peerConversation) => {
+      // A retried send has the same id; the earlier try may have been delivered.
       if (
         !asked.askedInConversation ||
         (type !== 'question' && type !== 'handoff') ||
         db.botRequests.getBotRequest(messageId)
       ) {
-        return
+        return () => {}
       }
       const record: BotRequestRecord = {
         fromBotId: acting.bot?.id ?? null,
@@ -77,6 +80,7 @@ export async function peerMailSendingAskers(
         askers,
         request: acting.turn.request,
         conversation: acting.conversation,
+        peerConversation,
         ...asked
       }
       db.botRequests.reserveBotRequest({
@@ -88,6 +92,7 @@ export async function peerMailSendingAskers(
         depth: record.depth,
         record: JSON.stringify(record)
       })
+      return () => db.botRequests.releaseBotRequest(messageId)
     }
   }
 }
