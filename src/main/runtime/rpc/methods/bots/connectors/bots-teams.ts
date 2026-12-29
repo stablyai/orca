@@ -4,14 +4,12 @@ import { botTeamsCompanies, teamsMembersOf } from '#shared/bot-types'
 import {
   BOT_TEAMS_OFF,
   BOT_TEAMS_OWNER_SETS_UP,
+  BOT_TEAMS_SIGN_IN_BUSY,
   TeamsCompanyDomain,
   type ConnectorBotTeamsRemoveResponse,
   type ConnectorBotTeamsSetupResponse
 } from '#shared/connector-bot-teams-contract'
-import {
-  CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE,
-  listsTeams
-} from '#shared/connector-cloud-features'
+import { listsTeams, takesTeamsTeammateSetup } from '#shared/connector-cloud-features'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import {
   BotTeamsBot,
@@ -27,14 +25,16 @@ import {
 } from '../../../../../connector-cloud/bots-cloud-client'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
-import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import { actingTeammateOf, botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import {
   botShareLocalConnectorAnswer,
+  botShareTeamsTripAnswer,
   viewedAnswer
 } from '../../../../../bots/team-share/bot-share-connector-views'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import {
   cancelConnectorConnect,
+  connectorTripStarter,
   redeemConnectorFallback
 } from '../../../../../connector-cloud/connector-connect'
 import { startConnectorTrip } from '../../../../../connector-cloud/connector-connect-trips'
@@ -93,17 +93,20 @@ async function lookUp<T>(
   context: RpcContext,
   run: (client: BotsCloudClient) => Promise<BotSlackResult<T>>
 ): Promise<BotSlackResult<T>> {
-  return asAsked(context, await withTeams(context, run, { onlyReads: true }))
+  const answer = await withTeams(context, run, { onlyReads: true })
+  return botShareScopeOf(context) ? botShareLocalConnectorAnswer(answer) : answer
 }
 
-const asAsked = <T>(context: RpcContext, answer: BotSlackResult<T>): BotSlackResult<T> =>
-  botShareScopeOf(context) ? botShareLocalConnectorAnswer(answer) : answer
+const tripAnswer = <T>(context: RpcContext, answer: BotSlackResult<T>): BotSlackResult<T> =>
+  botShareScopeOf(context) ? botShareTeamsTripAnswer(answer) : answer
 
-/** Whose sign-in a trip is: a teammate's in one shared bot, or none for the owner's. */
+/** Whose sign-in a trip is: that of who acts in one shared bot (on a view of a workspace its viewer), or
+ *  none for the owner's. */
 const teammateOf = (context: RpcContext): string | undefined => {
   const scope = botShareScopeOf(context)
-  return scope ? `${scope.accountId} ${scope.botId}` : undefined
+  return scope ? `${actingTeammateOf(context)?.accountId ?? 'owner'} ${scope.botId}` : undefined
 }
+const accountOf = (startedBy: string): string => startedBy.split(' ')[0]
 
 const CHANGED = { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
 
@@ -196,8 +199,13 @@ export const BOT_TEAMS_METHODS = [
     ): Promise<RpcResultByMethod['bots.teams.setUp']> => {
       const startedBy = teammateOf(context)
       const answer = await withTeams(context, async (client, accountChanged, features) => {
-        if (startedBy && !features.has(CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE)) {
+        if (startedBy && !takesTeamsTeammateSetup(features)) {
           return { ok: false, error: BOT_TEAMS_OWNER_SETS_UP }
+        }
+        // The owner is never kept waiting: theirs ends a teammate's, who can start again.
+        const running = connectorTripStarter('teams')
+        if (startedBy && running && accountOf(running) !== accountOf(startedBy)) {
+          return { ok: false, error: BOT_TEAMS_SIGN_IN_BUSY }
         }
         const said: Partial<ConnectorBotTeamsSetupResponse> = {}
         const trip = await startConnectorTrip(
@@ -219,7 +227,7 @@ export const BOT_TEAMS_METHODS = [
         )
         return trip.ok ? { ok: true, value: { ...said, ...trip.value } } : trip
       })
-      return asAsked(context, answer)
+      return tripAnswer(context, answer)
     }
   }),
   // The two ways a teammate's own setup of the shared bot ends here.
@@ -229,8 +237,11 @@ export const BOT_TEAMS_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsRedeem,
-    handler: async ({ result }, context): Promise<RpcResultByMethod['bots.teams.redeem']> => {
-      context.runtime.bots.assertEnabled()
+    handler: async (
+      { botId, result },
+      context
+    ): Promise<RpcResultByMethod['bots.teams.redeem']> => {
+      context.runtime.parts.bots.records.assertEnabled()
       const startedBy = teammateOf(context)
       const redeemed = await redeemConnectorFallback(
         'teams',
@@ -241,8 +252,11 @@ export const BOT_TEAMS_METHODS = [
       )
       const setup = redeemed.ok ? redeemed.value.teamsSetup : undefined
       const view = botShareScopedView(context)?.['bots.teams.state']
+      if (redeemed.ok && startedBy && setup?.botId !== botId) {
+        return { ok: false, error: 'expired' }
+      }
       if (!redeemed.ok || !setup || !view) {
-        return asAsked(context, redeemed)
+        return tripAnswer(context, redeemed)
       }
       const [company] = view({ companies: [setup.company] }).companies
       return { ok: true, value: { ...redeemed.value, teamsSetup: { ...setup, company } } }

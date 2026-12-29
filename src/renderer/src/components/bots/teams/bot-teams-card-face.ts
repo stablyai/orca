@@ -7,6 +7,7 @@ import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
 import { botTeamsErrorMessage, teamsNeedsOwnerNote } from './bot-teams-copy'
+import { teamsOwnerCounts } from './teams-setup-step'
 
 export type TeamsCardFace = {
   description: string
@@ -44,7 +45,8 @@ export function teamsCardFace(
     description: '',
     status: null,
     problem: null,
-    ownerNote: live?.needsOwner ? teamsNeedsOwnerNote(bot).short : null,
+    ownerNote:
+      live?.needsOwner && teamsOwnerCounts(live.state, bot) ? teamsNeedsOwnerNote(bot).short : null,
     ...said,
     next: ready || said.next === 'retry' ? (said.next ?? null) : null,
     reachable: ready && said.reachable === true,

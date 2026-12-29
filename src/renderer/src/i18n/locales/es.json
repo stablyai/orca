@@ -36620,7 +36620,9 @@
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
         "unknownBot": "Orca Cloud no conoce este asistente. Inténtalo de nuevo en un minuto.",
         "otherHost": "Este asistente pertenece a otro ordenador. Conéctalo allí.",
-        "ownerSetsUp": "Por ahora, solo el propietario de este asistente puede configurarlo en Teams."
+        "ownerSetsUp": "Por ahora, solo el propietario de este asistente puede configurarlo en Teams.",
+        "signInBusy": "Otra persona está iniciando sesión en Microsoft para un asistente de este propietario. Inténtalo de nuevo en unos minutos.",
+        "ownerUpdates": "El propietario de este asistente tiene que actualizar Orca primero."
       },
       "status": {
         "attention": "Requiere atención",
@@ -36682,7 +36684,8 @@
       "owner": {
         "signIn": "Inicia sesión en Microsoft una vez para que {{name}} pueda responder.",
         "hasTo": "{{owner}} tiene que iniciar sesión en Microsoft una vez.",
-        "ask": "Pide a {{owner}} que inicie sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams."
+        "ask": "Pide a {{owner}} que inicie sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams.",
+        "unnamed": "El propietario de este asistente tiene que iniciar sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams."
       }
     }
   },

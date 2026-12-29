@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
 import { makeTestBot } from '../core/bot.test-fixture'
+import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import { botShareGoogleStatus, botShareTeamsState } from './bot-share-connector-views'
 
 // Every value a teammate must not read says SECRET, including a field no view knows yet.
@@ -24,12 +25,25 @@ describe('a teammate’s view of the shared bot’s connectors', () => {
     const app = `client_id=${companyId.replaceAll('1', '2')}`
     const back = `redirect_uri=${encodeURIComponent('https://connect.example/teams/allowed')}`
     const page = `https://login.microsoftonline.com/${companyId}/adminconsent`
-    const given = (actionUrl: string, state: 'consent' | 'review' = 'consent') =>
-      botShareTeamsState({ companies: [{ companyId, state, since: 1, actionUrl }] }).companies[0]
-        ?.actionUrl
+    const given = (actionUrl: string, state: ConnectorBotTeamsCompany['state'] = 'consent') =>
+      botShareTeamsState(
+        { companies: [{ companyId, state, since: 1, actionUrl }] },
+        'https://connect.example'
+      ).companies[0]?.actionUrl
     const plain = `${page}?${app}&${back}`
     expect(given(plain)).toBe(plain)
     expect(given(plain, 'review')).toBeUndefined()
+    // What is handed out is what was checked, not the text it was read from.
+    const detour = encodeURIComponent('/SECRET/..') + encodeURIComponent('/teams/allowed')
+    expect(given(plain.replace(companyId, `SECRET/../${companyId}`))).toBe(plain)
+    expect(given(plain.replace(encodeURIComponent('/teams/allowed'), detour))).toBe(plain)
+    const admin = `https://admin.teams.microsoft.com/policies/manage-apps/${companyId}`
+    const inTeams = `https://teams.microsoft.com/l/app/${companyId}`
+    expect([given(admin, 'review'), given(inTeams, 'published')]).toEqual([admin, inTeams])
+    expect([given(`${admin}?a=SECRET`, 'review'), given(admin, 'published')]).toEqual([
+      undefined,
+      undefined
+    ])
     for (const other of [
       `${plain}&state=SECRET`,
       `${plain}&code=SECRET`,
@@ -39,6 +53,8 @@ describe('a teammate’s view of the shared bot’s connectors', () => {
       `${page}?client_id=SECRET&${back}`,
       `${page}?${app}&${back}${encodeURIComponent('?state=SECRET')}`,
       `${page}/SECRET?${app}&${back}`,
+      plain.replace('connect.example', 'connect.example%3A8443'),
+      plain.replace('connect.example', 'SECRET.example'),
       plain.replace(companyId, 'organizations'),
       plain.replace('https://', 'https://SECRET@'),
       plain.replace('login.microsoftonline.com', 'login.example')

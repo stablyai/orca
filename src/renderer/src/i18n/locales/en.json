@@ -35958,7 +35958,9 @@
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
         "unknownBot": "Orca Cloud doesn’t know this assistant. Try again in a minute.",
         "otherHost": "This assistant belongs to another computer. Connect it there.",
-        "ownerSetsUp": "Only the owner of this assistant can set it up in Teams for now."
+        "ownerSetsUp": "Only the owner of this assistant can set it up in Teams for now.",
+        "ownerUpdates": "The owner of this assistant has to update Orca first.",
+        "signInBusy": "Somebody else is signing in to Microsoft for an assistant of this owner. Try again in a few minutes."
       },
       "connection": {
         "addCompanyShort": "Add company",
@@ -36020,7 +36022,8 @@
       "owner": {
         "signIn": "Sign in to Microsoft once, so that {{name}} can answer.",
         "hasTo": "{{owner}} has to sign in to Microsoft once.",
-        "ask": "Ask {{owner}} to sign in to Microsoft once. Until then {{name}} can’t answer in Teams."
+        "ask": "Ask {{owner}} to sign in to Microsoft once. Until then {{name}} can’t answer in Teams.",
+        "unnamed": "The owner of this assistant has to sign in to Microsoft once. Until then {{name}} can’t answer in Teams."
       }
     }
   },

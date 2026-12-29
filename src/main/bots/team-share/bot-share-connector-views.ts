@@ -48,7 +48,8 @@ import type {
   GoogleStatusView
 } from '../../../shared/google/google-connect-types'
 import { CONNECTOR_CONNECT_ERRORS } from '../../../../cloud/packages/connector-contract/src/connect-messages'
-import { isTeamsAllowPage } from '#shared/connectors/microsoft-page-url'
+import { DEFAULT_CONNECTOR_ORIGIN } from '../../connector-cloud/connector-origin'
+import { publicTeamsPage } from '#shared/connectors/microsoft-page-url'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 /** Another agent's id reads as none, so a teammate never learns of the owner's other agents. */
@@ -280,8 +281,6 @@ const ERROR_CODES: ReadonlySet<string> = new Set([
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED,
   ...BOT_TEAMS_ERRORS,
-  ...CONNECTOR_CONNECT_ERRORS,
-  'cancelled',
   'app_already_linked',
   'app_id_mismatch',
   'app_not_found',
@@ -296,6 +295,14 @@ const ERROR_CODES: ReadonlySet<string> = new Set([
 
 /** Only a code Orca knows passes; other words are the host's, a service's or the SDK's own. */
 const errorCode = (error: string): string => (ERROR_CODES.has(error) ? error : 'connect_failed')
+
+const TRIP_ERRORS: ReadonlySet<string> = new Set([...CONNECTOR_CONNECT_ERRORS, 'cancelled'])
+
+/** The same for a Teams sign-in, which a teammate is told the end of. */
+export const botShareTeamsTripAnswer = <T>(
+  answer: { ok: true; value: T } | { ok: false; error: string }
+): { ok: true; value: T } | { ok: false; error: string } =>
+  !answer.ok && TRIP_ERRORS.has(answer.error) ? answer : botShareLocalConnectorAnswer(answer)
 
 /** A Telegram, Lark or Teams call's answer, with its Lark app seen as in the state and no raw error text. */
 export function botShareLocalConnectorAnswer<T>(
@@ -322,23 +329,24 @@ export function botShareLocalConnectorAnswer<T>(
 
 export type TeamsState = { companies: ConnectorBotTeamsCompany[] }
 
-export function botShareTeamsState(state: TeamsState): TeamsState {
+/** `cloudOrigin`: the cloud this computer asks, which an admin's page may lead back to. */
+export function botShareTeamsState(state: TeamsState, cloudOrigin?: string): TeamsState {
+  const origins = [DEFAULT_CONNECTOR_ORIGIN, ...(cloudOrigin ? [cloudOrigin] : [])]
   return {
-    companies: state.companies.map(
-      ({ companyId, state, since, actionUrl, unreadableTeams, needsOwner }) => ({
+    companies: state.companies.map((company) => {
+      const { companyId, state, since, actionUrl, unreadableTeams, needsOwner } = company
+      const page = actionUrl ? publicTeamsPage(actionUrl, company, origins) : null
+      return {
         companyId,
         state,
         since,
-        // For the admin, whom a teammate setting it up has to ask.
-        ...(state === 'consent' && actionUrl && isTeamsAllowPage(actionUrl, companyId)
-          ? { actionUrl }
-          : {}),
+        ...(page ? { actionUrl: page } : {}),
         ...(unreadableTeams
           ? { unreadableTeams: unreadableTeams.map(({ id, name }) => ({ id, name })) }
           : {}),
         ...(needsOwner ? { needsOwner } : {})
-      })
-    )
+      }
+    })
   }
 }
 

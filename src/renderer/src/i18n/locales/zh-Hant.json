@@ -35859,7 +35859,9 @@
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
         "unknownBot": "Orca Cloud 不認識這個助理。請一分鐘後再試。",
         "otherHost": "這個助理屬於另一台電腦。請在那台電腦上連線。",
-        "ownerSetsUp": "目前只有這個助理的擁有者可以在 Teams 中設定它。"
+        "ownerSetsUp": "目前只有這個助理的擁有者可以在 Teams 中設定它。",
+        "signInBusy": "其他人正在為這位擁有者的助理登入 Microsoft。請幾分鐘後再試。",
+        "ownerUpdates": "這個助理的擁有者需要先更新 Orca。"
       },
       "status": {
         "attention": "需要處理",
@@ -35921,7 +35923,8 @@
       "owner": {
         "signIn": "請登入一次 Microsoft，讓 {{name}} 可以回答。",
         "hasTo": "{{owner}} 需要登入一次 Microsoft。",
-        "ask": "請讓 {{owner}} 登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。"
+        "ask": "請讓 {{owner}} 登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。",
+        "unnamed": "這個助理的擁有者需要登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。"
       }
     }
   },

@@ -12,6 +12,9 @@ const PAGE = { authorizeUrl: 'https://sign-in.example/start', expiresAt: 9 }
 const OWNER = undefined
 const BO = { kind: 'bot-share', accountId: 'bo', botId: 'scout' }
 const CY = { ...BO, accountId: 'cy' }
+// Cy's workspace as others see it: they act as themselves there.
+const BO_AT_CY = { ...CY, viewedBy: { accountId: 'bo' } }
+const OWNER_AT_CY = { ...CY, viewedBy: 'owner' }
 
 let features: Set<string>
 let asked: string[]
@@ -28,6 +31,7 @@ beforeEach(() => {
 
 const cloud = {
   signedInAccount: () => 'ada',
+  origin: () => 'https://connect.example',
   cloudFeatures: () => features,
   withConnection: (run: () => Promise<unknown>) => run(),
   call: async (path: string) => {
@@ -37,10 +41,11 @@ const cloud = {
 }
 
 function call(name: string, params: object, callerScope: object | undefined): Promise<unknown> {
+  const records = { assertEnabled: () => {}, list: () => [], update: async () => null }
   const runtime = {
     getConnectorCloud: () => cloud,
     notifyConnectorStatusChanged: () => {},
-    bots: { assertEnabled: () => {}, list: () => [], update: async () => null }
+    parts: { bots: { records } }
   }
   const methods = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS]
   const method = methods.find((entry) => entry.name === name)!
@@ -71,6 +76,7 @@ it('starts a teammate’s setup only on the teammates’ route, whatever they se
 
   expect(await setUp(OWNER, { returnTo: 'client' })).toMatchObject({ ok: true })
   expect(asked.at(-1)).toBe(`${TEAMS}/setup`)
+  await call('bots.connect.cancel', { source: 'teams' }, OWNER)
 })
 
 it('ends a teammate’s sign-in only for the teammate who began it', async () => {
@@ -95,6 +101,26 @@ it('ends a teammate’s sign-in only for the teammate who began it', async () =>
     value: { ...linked, teamsSetup: { botId: 'scout', company } }
   })
   expect(await redeem(BO)).toEqual(expired)
+
+  // A view of the teammate's own workspace makes nobody them.
+  await setUp(CY)
+  asked = []
+  for (const viewer of [BO_AT_CY, OWNER_AT_CY]) {
+    expect(await redeem(viewer)).toEqual(expired)
+    await call('bots.teams.cancel', { botId: 'scout' }, viewer)
+  }
+  expect(asked).toEqual([])
+  await call('bots.teams.cancel', { botId: 'scout' }, CY)
+
+  // One at a time: another teammate waits, the same one starts anew, and the owner goes first.
+  await setUp(BO)
+  asked = []
+  expect(await setUp(CY)).toEqual({ ok: false, error: 'sign_in_busy' })
+  expect(asked).toEqual([])
+  expect(await setUp(BO)).toMatchObject({ ok: true })
+  expect(await setUp(OWNER, { returnTo: 'client' })).toMatchObject({ ok: true })
+  expect(await setUp(BO)).toEqual({ ok: false, error: 'sign_in_busy' })
+  await call('bots.connect.cancel', { source: 'teams' }, OWNER)
 
   await setUp(BO)
   await call('bots.teams.cancel', { botId: 'scout' }, BO)

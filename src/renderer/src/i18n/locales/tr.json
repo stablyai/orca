@@ -35730,7 +35730,9 @@
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
         "unknownBot": "Orca Cloud bu asistanı tanımıyor. Bir dakika sonra yeniden deneyin.",
         "otherHost": "Bu asistan başka bir bilgisayara ait. Bağlantıyı orada kurun.",
-        "ownerSetsUp": "Şimdilik bu asistanı Teams’te yalnızca sahibi kurabilir."
+        "ownerSetsUp": "Şimdilik bu asistanı Teams’te yalnızca sahibi kurabilir.",
+        "signInBusy": "Şu anda başka biri bu sahibin bir asistanı için Microsoft’ta oturum açıyor. Birkaç dakika sonra yeniden deneyin.",
+        "ownerUpdates": "Önce bu asistanın sahibi Orca’yı güncellemeli."
       },
       "status": {
         "attention": "İlgilenilmesi gerekiyor",
@@ -35792,7 +35794,8 @@
       "owner": {
         "signIn": "{{name}} yanıt verebilsin diye Microsoft’ta bir kez oturum açın.",
         "hasTo": "{{owner}} Microsoft’ta bir kez oturum açmalı.",
-        "ask": "{{owner}} adlı kişiden Microsoft’ta bir kez oturum açmasını isteyin. O zamana kadar {{name}} Teams’te yanıt veremez."
+        "ask": "{{owner}} adlı kişiden Microsoft’ta bir kez oturum açmasını isteyin. O zamana kadar {{name}} Teams’te yanıt veremez.",
+        "unnamed": "Bu asistanın sahibi Microsoft’ta bir kez oturum açmalı. O zamana kadar {{name}} Teams’te yanıt veremez."
       }
     }
   },

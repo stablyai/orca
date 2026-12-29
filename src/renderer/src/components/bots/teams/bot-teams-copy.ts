@@ -28,7 +28,15 @@ export function teamsNeedsOwnerNote({ name, shareViewer }: Pick<Bot, 'name' | 's
     )
     return { short: text, full: text }
   }
-  const owner = shareViewer.ownerName ?? translate('bots.teamShare.owner', 'Owner')
+  const owner = shareViewer.ownerName
+  if (!owner) {
+    const text = translate(
+      'bots.teams.owner.unnamed',
+      'The owner of this assistant has to sign in to Microsoft once. Until then {{name}} can’t answer in Teams.',
+      { name }
+    )
+    return { short: text, full: text }
+  }
   return {
     short: translate('bots.teams.owner.hasTo', '{{owner}} has to sign in to Microsoft once.', {
       owner
@@ -70,6 +78,16 @@ function knownTeamsError(code: string, hostName: string | null): string | null {
         'bots.teams.errors.ownerSetsUp',
         'Only the owner of this assistant can set it up in Teams for now.'
       )
+    case 'owner_updates':
+      return translate(
+        'bots.teams.errors.ownerUpdates',
+        'The owner of this assistant has to update Orca first.'
+      )
+    case 'sign_in_busy':
+      return translate(
+        'bots.teams.errors.signInBusy',
+        'Somebody else is signing in to Microsoft for an assistant of this owner. Try again in a few minutes.'
+      )
     case 'rate_limited':
       return translate(
         'bots.teams.errors.rateLimited',
@@ -107,4 +125,5 @@ export const isTeamsRefusalFinal = (code: string | undefined): boolean =>
   code === 'teams_off' ||
   code === 'teams_not_allowed' ||
   code === 'other_host' ||
-  code === 'owner_sets_up'
+  code === 'owner_sets_up' ||
+  code === 'owner_updates'

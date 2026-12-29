@@ -151,6 +151,9 @@ export const listsTeams = (cloudFeatures: ReadonlySet<string> | null | undefined
 /** Beside `teams`: the cloud takes a setup that a teammate of a shared bot began. */
 export const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
 
+export const takesTeamsTeammateSetup = (cloudFeatures: ReadonlySet<string>): boolean =>
+  cloudFeatures.has(CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE)
+
 /** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
 export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
 

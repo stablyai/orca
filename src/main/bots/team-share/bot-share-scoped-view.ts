@@ -24,7 +24,7 @@ import type { GoogleStatusView } from '../../../shared/google/google-connect-typ
 import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
 import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
 import type { TeamsOffered } from '#shared/connector-bot-teams-contract'
-import { CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE } from '#shared/connector-cloud-features'
+import { takesTeamsTeammateSetup } from '#shared/connector-cloud-features'
 import {
   botShareComposioConnections,
   botShareComposioStatus,
@@ -134,11 +134,11 @@ export function botShareScopedView(
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
     'bots.lark.state': (state) => botShareLarkState(state, scope.botId),
     'bots.teams.offered': (features) =>
-      features.has(CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE) ? {} : { ownerSetsUp: true },
+      takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,
-    'bots.teams.state': botShareTeamsState,
+    'bots.teams.state': (state) => botShareTeamsState(state, runtime.getConnectorCloud()?.origin()),
     'bots.composio.status': botShareComposioStatus,
     'bots.tools.list': botShareTools,
     'bots.tools.problems': botShareToolProblems,

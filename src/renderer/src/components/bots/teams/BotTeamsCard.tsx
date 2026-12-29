@@ -95,6 +95,8 @@ export function BotTeamsCard({
   const { shown, read } = useTeamsName(bot, link.companyId, face.reachable)
   const offer = useTeamsOffer(bot.hostId, false)
   const maySetUp = face.ready && offer.status === 'on' && offer.setUp
+  // Without its owner's sign-in it answers nobody, so nothing says how to ask it.
+  const answers = face.reachable && !face.ownerNote
   const openSetup = (): void => void openTeamsSetup(bot, link.companyId)
   const howToAsk = t(
     'bots.teams.howToAsk',
@@ -146,7 +148,11 @@ export function BotTeamsCard({
           problem={
             face.problem
               ? {
-                  text: face.problem,
+                  // Whoever can't sign in is told who can.
+                  text:
+                    state === 'allowed' && face.ready && !maySetUp
+                      ? botTeamsErrorMessage('owner_sets_up', hostName)
+                      : face.problem,
                   button: maySetUp
                     ? {
                         label:
@@ -177,7 +183,7 @@ export function BotTeamsCard({
       people={people}
       body={
         <>
-          {face.reachable ? (
+          {answers ? (
             <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
               <p className="mb-3 text-xs leading-5 text-muted-foreground">
                 <BotHowToAsk text={howToAsk} />
@@ -193,7 +199,7 @@ export function BotTeamsCard({
           : null
       }
       link={
-        face.reachable
+        answers
           ? {
               label: t('bots.teams.openInTeams', 'Open in Teams'),
               onClick: () => void openConnectorPageByDefault('cloud', bot, actionUrl ?? TEAMS_URL)

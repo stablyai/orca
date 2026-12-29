@@ -72,6 +72,13 @@ let lastStart: Promise<unknown> = Promise.resolve()
 type Fallback = { until: number; loginKey: LoginKey | null; startedBy?: string }
 const fallbacks = new Map<ConnectorConnectSource, Fallback>()
 
+/** Who began the trip now running or awaiting its return: `startedBy`, or 'owner'; null without one. */
+export function connectorTripStarter(source: ConnectorConnectSource): string | null {
+  const fallback = fallbacks.get(source)
+  const trip = running.get(source) ?? (fallback && fallback.until > Date.now() ? fallback : null)
+  return trip ? (trip.startedBy ?? 'owner') : null
+}
+
 /** Stops a trip still waiting on the browser; its listener closes and its "Open Orca" link is refused.
  *  Only a trip of `startedBy` (see connectConnector). */
 export function cancelConnectorConnect(source: ConnectorConnectSource, startedBy?: string): void {

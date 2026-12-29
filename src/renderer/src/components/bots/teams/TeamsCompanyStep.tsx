@@ -17,6 +17,7 @@ import {
   TeamsProgressLine,
   TeamsSaveFileButton
 } from './TeamsSetupParts'
+import { teamsOwnerCounts } from './teams-setup-step'
 
 function TeamsPageButton({
   bot,
@@ -184,9 +185,6 @@ function TeamsPublished({
   )
 }
 
-// Before these the owner's sign-in changes nothing yet, or is the step itself.
-const OWNER_COUNTS = new Set<ConnectorBotTeamsCompany['state']>(['review', 'upload', 'published'])
-
 /** Over a step: what the assistant's owner has to do too. The owner does it here; a teammate asks them. */
 function TeamsOwnerNote({
   bot,
@@ -225,10 +223,11 @@ export function TeamsCompanyStep(props: CompanyStepProps): React.JSX.Element {
       </>
     )
   }
-  const counts = OWNER_COUNTS.has(state) || (state === 'consent' && bot.shareViewer)
   return (
     <>
-      {needsOwner && counts ? <TeamsOwnerNote bot={bot} signInButton={signInButton} /> : null}
+      {needsOwner && teamsOwnerCounts(state, bot) ? (
+        <TeamsOwnerNote bot={bot} signInButton={signInButton} />
+      ) : null}
       <TeamsCompanyWork {...props} />
     </>
   )

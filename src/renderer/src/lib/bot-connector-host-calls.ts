@@ -1,7 +1,10 @@
 // A host's Slack, Linear and GitHub setup (`bots.slack/linear/github/links/connect.*`), run on that host as
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  isSharedBotHost,
+  sharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
@@ -55,6 +58,7 @@ type CallScope = { requiredCapability?: string; expectedEnvironmentPairingRevisi
 const TRIP_WAIT_TIMEOUT_MS = 60_000
 export const CONNECTOR_TRIP_EXPIRED = 'expired'
 export const CONNECTOR_TRIP_CANCELLED = 'cancelled'
+const TEAMS_OWNER_UPDATES = 'owner_updates'
 
 export { call as connectorHostCall }
 
@@ -233,7 +237,19 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
 export function botTeamsCalls(hostId: ExecutionHostId) {
   return {
     /** Refused with `teams_off` where the computer's Orca account doesn't have Teams. */
-    offered: () => call(hostId, 'bots.teams.offered'),
+    offered: () =>
+      callRuntimeRpc(botHostTarget(hostId), 'bots.teams.offered').catch(
+        (error: unknown): RpcResultByMethod['bots.teams.offered'] => ({
+          ok: false,
+          // An owner's older Orca refuses a teammate every question about Teams but its state.
+          error:
+            isSharedBotHost(hostId) &&
+            error instanceof RuntimeRpcCallError &&
+            (error.code === 'forbidden' || error.code === 'method_not_found')
+              ? TEAMS_OWNER_UPDATES
+              : BOT_SLACK_DESKTOP_ERRORS.failed
+        })
+      ),
     state: async (args: { botId: string }): Promise<RpcResultByMethod['bots.teams.state']> => {
       const state = await call(hostId, 'bots.teams.state', args)
       return state.ok
