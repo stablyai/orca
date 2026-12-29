@@ -9,8 +9,8 @@ export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'
  *  running child process. `onConfirm` performs the original close. */
 export type RunningTerminalCloseConfirmRequest = {
   terminalTabId: string
-  /** Set when only this split pane closes; its consent never covers the rest of the tab. */
-  leafId?: string
+  /** Set when only one split pane closes: that pane and its programs, all the consent covers. */
+  paneSubject?: string
   copyKind: CloseTerminalDialogCopyKind
   /** The agent the title names; absent when unknown or several agents are busy. */
   agent?: AgentType
@@ -38,7 +38,7 @@ export type RunningTerminalCloseConfirmState = {
 const isSameClose = (
   a: RunningTerminalCloseConfirmRequest,
   b: RunningTerminalCloseConfirmRequest
-): boolean => a.terminalTabId === b.terminalTabId && a.leafId === b.leafId
+): boolean => a.terminalTabId === b.terminalTabId && a.paneSubject === b.paneSubject
 
 /** Merge duplicate tab requests so both initiating surfaces receive callbacks. */
 function mergeRequests(

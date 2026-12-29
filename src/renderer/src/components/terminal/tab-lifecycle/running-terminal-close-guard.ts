@@ -4,7 +4,11 @@ import type { TerminalTabCloseReason } from '@/store/terminals/retirement/termin
 import type { TerminalTabCloseIntent } from './terminal-tab-close-intent'
 import { resolveBusyPtyCloseSubject } from './terminal-close-copy-kind'
 import { probePtyRunningWork } from './pty-running-work-probe'
-import { collectTabPtyIds, RUNNING_CLOSE_PROBE_TIMEOUT_MS } from './terminal-close-ptys'
+import {
+  collectLeafPtyIds,
+  collectTabPtyIds,
+  RUNNING_CLOSE_PROBE_TIMEOUT_MS
+} from './terminal-close-ptys'
 
 export type RunningTerminalCloseGuardOptions = {
   force?: boolean
@@ -48,15 +52,12 @@ export function guardRunningTerminalClose(params: {
   onCancel?: () => void
 }): void {
   const { terminalTabId, leafId, worktreeId, consentedPtyId } = params
-  const subjectKey = leafId ? `${terminalTabId}:${leafId}` : terminalTabId
   const state = useAppStore.getState()
   const settings = state.settings
-  const leafPtyId = leafId && state.terminalLayoutsByTabId[terminalTabId]?.ptyIdsByLeafId?.[leafId]
   const ptyIds = leafId
-    ? leafPtyId
-      ? [leafPtyId]
-      : []
+    ? collectLeafPtyIds(state, terminalTabId, leafId)
     : collectTabPtyIds(state, terminalTabId).filter((id) => id !== consentedPtyId)
+  const subjectKey = leafId ? [terminalTabId, leafId, ...ptyIds].join(':') : terminalTabId
   // Opt-out and no-PTY closes stay synchronous.
   if (ptyIds.length === 0 || settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
     params.onClose()
@@ -76,6 +77,19 @@ export function guardRunningTerminalClose(params: {
   }
   pendingCloses.set(subjectKey, pending)
   const onClose = (): void => {
+    if (
+      leafId &&
+      collectLeafPtyIds(useAppStore.getState(), terminalTabId, leafId).some(
+        (id) => !ptyIds.includes(id)
+      )
+    ) {
+      // The pane runs another program by now; the answer was not about that one.
+      guardRunningTerminalClose({ ...params, onClose: closeAll, onCancel })
+      return
+    }
+    closeAll()
+  }
+  const closeAll = (): void => {
     for (const close of pending.onCloses) {
       close()
     }
@@ -106,7 +120,7 @@ export function guardRunningTerminalClose(params: {
     }
     useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
       terminalTabId,
-      ...(leafId ? { leafId } : {}),
+      ...(leafId ? { paneSubject: subjectKey } : {}),
       ...resolveBusyPtyCloseSubject(terminalTabId, busyPtyIds),
       ...(worktreeId ? { worktreeId } : {}),
       onConfirm: onClose,

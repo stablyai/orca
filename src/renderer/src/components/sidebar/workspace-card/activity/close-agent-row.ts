@@ -16,7 +16,10 @@ import { dismissAgent } from '../../threads/unified/use-row-archive'
 export function closeAgentRow(worktreeId: string, paneKey: string): void {
   const state = useAppStore.getState()
   const chat = getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree).get(paneKey)
-  const pane = parsePaneKey(paneKey)
+  const pane = parsePaneKey(
+    state.agentStatusByPaneKey.projection.legacyPaneKey(paneKey, state.terminalLayoutsByTabId) ??
+      paneKey
+  )
   const tab =
     chat?.worktreeId === worktreeId
       ? chat
@@ -35,7 +38,7 @@ export function closeAgentRow(worktreeId: string, paneKey: string): void {
       return
     }
     if (leafIds.size > 1) {
-      closeSplitPane(worktreeId, pane.tabId, pane.leafId)
+      closeSplitPane(worktreeId, pane.tabId, pane.leafId, paneKey)
       return
     }
   }
@@ -45,10 +48,8 @@ export function closeAgentRow(worktreeId: string, paneKey: string): void {
   })
 }
 
-function closeSplitPane(worktreeId: string, tabId: string, leafId: string): void {
-  const leafPtyId = () =>
-    useAppStore.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId]
-  const askedPtyId = leafPtyId()
+function closeSplitPane(worktreeId: string, tabId: string, leafId: string, rowKey: string): void {
+  const paneKey = `${tabId}:${leafId}`
   guardRunningTerminalClose({
     terminalTabId: tabId,
     leafId,
@@ -59,19 +60,19 @@ function closeSplitPane(worktreeId: string, tabId: string, leafId: string): void
       if (!leafIds.has(leafId)) {
         return
       }
-      if (leafPtyId() !== askedPtyId) {
-        // The pane restarted while it asked, so the answer was about another program.
-        closeSplitPane(worktreeId, tabId, leafId)
-        return
-      }
       if (leafIds.size === 1) {
         // The other panes closed while this one asked; a tab close still asks for a pinned tab.
         closeTerminalTab(tabId, { reason: 'user', skipRunningProcessConfirm: true })
-      } else if (!closeMountedTerminalLeaf(tabId, leafId)) {
+        return
+      }
+      if (!closeMountedTerminalLeaf(tabId, leafId)) {
         closeUnmountedTerminalSplitPane(
-          { paneKey: `${tabId}:${leafId}`, worktreeId, tabId, leafId },
+          { paneKey, worktreeId, tabId, leafId },
           createTerminalPtyOwnershipIndex(state)
         )
+      }
+      if (rowKey !== paneKey) {
+        dismissAgent(rowKey)
       }
     }
   })
