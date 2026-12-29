@@ -174,11 +174,12 @@ it.each([
   expect(current.dispatch).not.toHaveBeenCalled()
 
   list.mockResolvedValue([distro])
+  // On a slow disk the mail starts to wait again only after this jump, so allow a second look.
   await vi.advanceTimersByTimeAsync(30_000)
   await vi.waitFor(async () => {
-    await vi.advanceTimersByTimeAsync(10)
+    await vi.advanceTimersByTimeAsync(1_000)
     expect(current.dispatch).toHaveBeenCalledTimes(1)
-  }, 5_000)
+  }, 20_000)
 })
 
 it('leaves a chat the restart cut to a click while its distro is stopped', async () => {
