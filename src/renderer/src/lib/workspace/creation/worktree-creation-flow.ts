@@ -3,6 +3,7 @@ import { appStoreActions } from '@/store/actions'
 import {
   canSwitchCreationToChat,
   findPendingLinkedWorkItemCreationId,
+  needsSetupDecision,
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation,
   type WorktreeCreationPhase,
@@ -222,6 +223,28 @@ export function continueBackgroundWorktreeCreation(
   }
   startWorktreeCreation(creationId, request, options)
   return true
+}
+
+/** Answer Skip on a create the host refused for a missing Run/Skip. Run needs the form's trust prompt. */
+export function retryWithoutSetup(creationId: string): void {
+  const entry = useAppStore.getState().pendingWorktreeCreations[creationId]
+  if (!entry || !needsSetupDecision(entry)) {
+    return
+  }
+  const { approvedSetupHash: _hash, approvedSetupHashes: _hashes, ...request } = entry.request
+  appStoreActions.updatePendingWorktreeCreation(creationId, {
+    request: {
+      ...request,
+      setupDecision: 'skip',
+      // Trust may have been revoked since: prepare the issue command anew.
+      issueCommand: undefined,
+      hookPreparation: {
+        executionHostId: request.executionHostId,
+        issueCommand: request.issueCommandSource
+      }
+    }
+  })
+  retryBackgroundWorktreeCreation(creationId)
 }
 
 /** Re-run a failed creation from its panel, reusing the captured request. */
