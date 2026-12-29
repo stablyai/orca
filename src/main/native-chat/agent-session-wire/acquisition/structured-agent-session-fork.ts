@@ -47,11 +47,13 @@ export async function prepareStructuredAgentSessionFork(
   } = await admitStructuredAgentSessionFork(input)
   // A fork inherits only the active copy. Refuse a deleted one before the provider copies anything.
   const agentCopy = agentCopyForAgent(record.agentCopy, input.agent)
+  let copyEnv: Readonly<Record<string, string>> | undefined
   if (agentCopy && input.readAgentCopySettings) {
     const copy = findAgentCopy(input.readAgentCopySettings(), agentCopy)
     if (copy?.agent !== input.agent) {
       throw new Error(`Unknown agent copy "${agentCopy}"`)
     }
+    copyEnv = copy.env
     if (copy.disabled) {
       throw agentSessionRefusalError('agent_session_operation_invalid', {
         reason: 'agentCopyDisabled'
@@ -118,6 +120,7 @@ export async function prepareStructuredAgentSessionFork(
     host.deps.adapter.copyConversation!({
       record,
       checkpoint: selected.checkpoint,
+      ...(copyEnv ? { copyEnv } : {}),
       title,
       identity: {
         sessionId: record.sessionId,

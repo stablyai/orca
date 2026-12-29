@@ -25,6 +25,8 @@ import {
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { findClaudeAccount } from '../../../claude-accounts/selection/runtime-selection'
 import { encodeClaudeProjectPaths } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
+import { copyClaudeConversation } from '../../transcripts/claude-conversation-copy'
+import * as transcript from '../../transcripts/claude-rewind-transcript'
 import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -323,4 +325,58 @@ it('carries Claude history to a copy and back without losing intervening turns',
     reason: 'launchPreparationFailed',
     message: expect.stringContaining('Claude')
   })
+})
+
+it('forks from the last Claude transcript into the agent copy folder', async () => {
+  const { root, configDir } = managedClaudeProfile()
+  const home = join(root, 'copy')
+  const sessionId = '5cb2acdc-b8f7-42d0-a39f-296b59100b52'
+  const source = join(configDir, 'projects', 'workspace')
+  mkdirSync(source, { recursive: true })
+  writeFileSync(join(source, sessionId + '.jsonl'), 'latest')
+  const accountHome = { variable: 'CLAUDE_CONFIG_DIR', path: configDir }
+  const input = {
+    record: {
+      ...agentSessionRecordFixture(agentSessionLeaseFixture()),
+      provider: 'claude',
+      agentCopy: 'claude.gateway',
+      accountHome,
+      launchedAccount: { fence: 1, accountHome }
+    },
+    accountHome,
+    providerSessionId: sessionId,
+    identity: {
+      sessionId: 'source',
+      workspaceId: 'workspace',
+      hostId: 'local',
+      agent: 'claude' as const,
+      providerHandle: null
+    },
+    checkpoint: {
+      selectedItemId: 'item',
+      settled: true,
+      throughMessage: { sessionId, uuid: 'leaf' }
+    },
+    copyEnv: { CLAUDE_CONFIG_DIR: home }
+  }
+  const worker = vi
+    .spyOn(transcript, 'materializeClaudeConversationTranscript')
+    .mockImplementation(async ({ destinationDirectory, sourcePath }) => {
+      mkdirSync(destinationDirectory!, { recursive: true })
+      const filePath = join(destinationDirectory!, 'fork.jsonl')
+      writeFileSync(filePath, readFileSync(sourcePath))
+      return {
+        filePath,
+        sessionId: 'fork',
+        resumeCursor: 'leaf',
+        coverage: { unit: 'claude-entry', ids: ['leaf'] }
+      }
+    })
+  try {
+    const fork = await copyClaudeConversation(input, { CLAUDE_CONFIG_DIR: configDir })
+    expect(fork.filePath).toBe(join(home, 'projects', 'workspace', 'fork.jsonl'))
+    expect(readFileSync(fork.filePath!, 'utf8')).toBe('latest')
+  } finally {
+    worker.mockRestore()
+  }
 })

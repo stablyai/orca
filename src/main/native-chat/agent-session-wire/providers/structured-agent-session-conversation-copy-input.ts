@@ -17,6 +17,7 @@ export type CopyStructuredAgentSessionConversation = (
 
 export type StructuredAgentSessionConversationCopyInput = {
   record?: AgentSessionRecord
+  copyEnv?: Readonly<Record<string, string>>
   checkpoint?: {
     selectedItemId: string
     settled: boolean

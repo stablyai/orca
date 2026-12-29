@@ -1,6 +1,10 @@
 import { basename, dirname, join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
+import {
+  claudeCopyAccountEnv,
+  getClaudeProfileRouter
+} from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionConversationCopyInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-conversation-copy-input'
@@ -35,16 +39,19 @@ export async function copyClaudeConversation(
   const recordHome = requireLegacyAgentSessionAccountHome(input.accountHome).path
   const router = getClaudeProfileRouter()
   // A branch is a new chat: write its fork where its launch will look.
-  const destinationHome = await claudeLaunchAccountHome(
-    router,
-    launchEnv,
-    recordHome,
-    await followsDesktopClaudeSelection(launchEnv)
-  )
+  const copyEnv = claudeCopyAccountEnv(input.copyEnv, launchEnv)
+  const destinationHome = copyEnv
+    ? defaultClaudeConfigDir(copyEnv)
+    : await claudeLaunchAccountHome(
+        router,
+        launchEnv,
+        recordHome,
+        await followsDesktopClaudeSelection(launchEnv)
+      )
   const lastLaunchedHome = input.record && claudeLastLaunchedHome(input.record)
   const homes = new Set([
-    destinationHome,
     ...(lastLaunchedHome ? [lastLaunchedHome] : []),
+    destinationHome,
     recordHome,
     ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
   ])
