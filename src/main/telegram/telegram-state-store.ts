@@ -315,23 +315,22 @@ export class TelegramStateStore {
       },
       (error: unknown) => {
         this.dirty = true
+        this.retrySave(error)
         throw error
       }
     )
   }
 
-  /** Retries until it is on disk: a quiet bot may not change again before Orca quits. */
-  private saveInBackground(): void {
-    void this.flush().catch((error: unknown) => {
-      if (this.failedSaves === 0) {
-        console.warn('[telegram] Failed to save state file, retrying:', error)
-      }
-      const delayMs = Math.min(MAX_SAVE_RETRY_MS, SAVE_RETRY_MS * 2 ** this.failedSaves)
-      this.failedSaves += 1
-      clearTimeout(this.retryTimer)
-      this.retryTimer = setTimeout(() => this.saveInBackground(), delayMs)
-      this.retryTimer.unref?.()
-    })
+  /** A quiet bot may not change again before Orca quits, so don't wait for the next change. */
+  private retrySave(error: unknown): void {
+    if (this.failedSaves === 0) {
+      console.warn('[telegram] Failed to save state file, retrying:', error)
+    }
+    const delayMs = Math.min(MAX_SAVE_RETRY_MS, SAVE_RETRY_MS * 2 ** this.failedSaves)
+    this.failedSaves += 1
+    clearTimeout(this.retryTimer)
+    this.retryTimer = setTimeout(() => void this.flush().catch(() => undefined), delayMs)
+    this.retryTimer.unref?.()
   }
 
   private schedulePersist(): void {
@@ -340,12 +339,12 @@ export class TelegramStateStore {
       return
     }
     if (this.persistDebounceMs <= 0) {
-      this.saveInBackground()
+      void this.flush().catch(() => undefined)
       return
     }
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null
-      this.saveInBackground()
+      void this.flush().catch(() => undefined)
     }, this.persistDebounceMs)
     this.persistTimer.unref?.()
   }

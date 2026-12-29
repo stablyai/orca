@@ -1,13 +1,15 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TELEGRAM_SEEN_MESSAGE_TTL_MS, TelegramStateStore } from './telegram-state-store'
 
 describe('TelegramStateStore & TelegramRecentContext', () => {
   const dirs: string[] = []
 
   afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -131,6 +133,36 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     rmSync(parent)
     await retried.flush()
     expect(readFileSync(join(parent, 'state.json'), 'utf8')).toContain('"updateOffset":9')
+  })
+
+  it('keeps retrying a failed background save, so a quiet bot still finds its chat after a restart', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const parent = join(makeStatePath(), '..', 'blocked')
+    const filePath = join(parent, 'state.json')
+    const store = new TelegramStateStore(filePath, { persistDebounceMs: 0 })
+    await store.load()
+    writeFileSync(parent, 'in the way', 'utf8')
+    await store.bindThread('100001001', {
+      conversationId: 'chat-1',
+      botId: 'bot-1',
+      chatId: 5,
+      kind: 'chain',
+      rootMessageId: 9,
+      messageIds: [9],
+      updatedAt: 1
+    })
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+    // A direct save that fails must leave a retry behind too.
+    await expect(store.flush()).rejects.toThrow()
+    rmSync(parent)
+    vi.advanceTimersToNextTimer()
+    await vi.waitFor(() => expect(existsSync(filePath)).toBe(true))
+    expect(vi.getTimerCount()).toBe(0)
+
+    const restarted = new TelegramStateStore(filePath)
+    await restarted.load()
+    expect(restarted.findThreadByReply('100001001', 5, 9)?.conversationId).toBe('chat-1')
   })
 
   it('loads legacy v1 state files without sentAnswers and persists monotonic answer progress with TTL pruning', async () => {
