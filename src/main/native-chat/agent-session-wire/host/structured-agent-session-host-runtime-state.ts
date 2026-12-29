@@ -33,6 +33,7 @@ import {
 
 export class StructuredAgentSessionHostRuntimeState {
   private readonly eventSinks = new Map<string, DeferredStructuredAgentSessionEventSink>()
+  private readonly directActive = new Set<string>()
   readonly deliveryOrder = new StructuredAgentSessionDeliveryOrder()
   readonly acquireAborts: StructuredAgentSessionAcquireAborts
   readonly startFlights: StructuredAgentSessionStartFlights
@@ -105,6 +106,11 @@ export class StructuredAgentSessionHostRuntimeState {
     return this.startFlights.has(sessionId) || this.deliveryActive?.(sessionId) === true
   }
 
+  /** Direct main-agent work (executing, active turn, or open prompt), excluding background child work. */
+  hasDirectActivity(sessionId: string): boolean {
+    return this.executing(sessionId) || this.directActive.has(sessionId)
+  }
+
   private executing(sessionId: string): boolean {
     const session = this.sessions.get(sessionId)
     const child = session?.child
@@ -142,7 +148,12 @@ export class StructuredAgentSessionHostRuntimeState {
       .finally(release)
   }
 
-  private setActive(sessionId: string, active: boolean): void {
+  private setActive(sessionId: string, active: boolean, direct = active): void {
+    if (direct) {
+      this.directActive.add(sessionId)
+    } else {
+      this.directActive.delete(sessionId)
+    }
     this.deps.journalDatabase.setSessionActive(sessionId, active)
     // Quit ends every agent, but its unfinished chats may continue after the restart.
     if (!active && !this.acquireAborts.quitting) {
@@ -180,12 +191,11 @@ export class StructuredAgentSessionHostRuntimeState {
           if (!current()) {
             continue
           }
+          const direct = this.executing(sessionId) || work.activeTurn || work.actionablePrompt
           this.setActive(
             sessionId,
-            this.executing(sessionId) ||
-              work.activeTurn ||
-              work.actionablePrompt ||
-              this.childWork?.childWorkOpen(sessionId) === true
+            direct || this.childWork?.childWorkOpen(sessionId) === true,
+            direct
           )
         } catch (error) {
           if (!current()) {

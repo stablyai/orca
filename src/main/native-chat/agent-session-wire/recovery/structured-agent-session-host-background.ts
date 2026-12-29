@@ -86,7 +86,7 @@ export function start(
         promoteOnReaderSuccess(): void
       }
     }
-    runtimeState: { hasDeliveryWork(id: string): boolean }
+    runtimeState: { hasDeliveryWork(id: string): boolean; hasDirectActivity(id: string): boolean }
   }
 ): StructuredAgentSessionUsageLimitContinue {
   const { journalDatabase: db } = context.deps
@@ -144,15 +144,17 @@ export function start(
       readLoaded,
       delivery.reobserveTurnEnd
     ),
-    agentBusy: (id) => {
+    agentBusy: (id, filter) => {
       const child = context.sessions.get(id)?.child
       return (
         conversationDelivery.hasPendingWake(id) ||
         runtimeState.hasDeliveryWork(id) ||
         (child != null &&
           (child.phase === 'starting' ||
-            context.childWorkOpen(id) ||
-            context.deps.journalDatabase.isSessionActive(id)))
+            context.childWorkOpen(id, filter) ||
+            (filter === 'non-agent'
+              ? runtimeState.hasDirectActivity(id)
+              : context.deps.journalDatabase.isSessionActive(id))))
       )
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,

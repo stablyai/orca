@@ -94,7 +94,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempts: this.attempts,
       activeCut: this.activeCut,
       tick: this.tick,
-      available: (id) => !this.disposed && !deps.agentBusy?.(id)
+      // Moving off a spent account ignores open subagents, matching agentHasOpenWork (#67510).
+      available: (id) => !this.disposed && !deps.agentBusy?.(id, 'non-agent')
     })
     this.schedule = new UsageLimitSweepSchedule({
       store: deps.host.store,
