@@ -18,6 +18,10 @@ export function notificationPaneTab(tabs: readonly MobileSessionTab[], paneKey: 
       ? (tab.parentTabId ?? tab.id) === pane.tabId && tab.leafId === pane.leafId
       : tab.type === 'agent-session' && tab.id === pane.tabId
   )
-  // A pane moved to another tab keeps its leaf id but not its tab id.
-  return exact ?? tabs.find((tab) => tab.type === 'terminal' && tab.leafId === pane.leafId)
+  if (exact) {
+    return exact
+  }
+  // Moving a pane changes its parent tab. Only follow a unique leaf in this workspace.
+  const moved = tabs.filter((tab) => tab.type === 'terminal' && tab.leafId === pane.leafId)
+  return moved.length === 1 ? moved[0] : undefined
 }
