@@ -25,6 +25,8 @@ const imageSizes = new Map<string, ImageBox & { inTable: boolean }>()
 
 export type MarkdownPreviewImageContextValue = {
   imageContext: MarkdownCarouselImageContext
+  /** The open document's own runtime, which its file links open on. */
+  sourceRuntimeEnvironmentId?: string | null
   scrollCacheKey?: string
   onModifierClick?: (event: React.MouseEvent<HTMLImageElement>, src?: string) => boolean
 }
