@@ -141,8 +141,6 @@ export const WorktreeCreate = lazyZodSchema(() =>
         )
         .pipe(z.union([z.enum(['run', 'skip', 'inherit']), z.undefined()]))
         .optional(),
-      // Whether the agent waits for setup in this workspace; absent uses the project's saved choice.
-      setupAgentStartupPolicy: z.enum(['start-immediately', 'wait-for-setup']).optional(),
       // A malformed hash never matches, so the host skips setup rather than running unapproved content.
       approvedSetupHash: z.string().max(128).optional(),
       // Lenient: a longer list from a newer client is trimmed instead of failing the create.
