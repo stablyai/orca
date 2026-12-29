@@ -1,7 +1,6 @@
 import { BoundedMap } from '../../../../../src/shared/collections/bounded-map'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../src/shared/markdown/markdown-math-rules'
 import { copyMarkdownMathSelection } from '../../../../../src/shared/markdown/markdown-math-selection'
-import { KATEX_PAGE_STYLE } from './katex-page-style.generated'
 import { GITHUB_MATH_SIZE_MACROS } from './mobile-markdown-math-nodes'
 import type { MobileMathTypesetter } from './mobile-markdown-math-typesetter'
 
@@ -13,9 +12,12 @@ const results = new BoundedMap<string, string | null>({
   sizeOf: (html, key) => 256 + 2 * (key.length + (html?.length ?? 0))
 })
 
-/** KaTeX loads with the first formula a page shows, from the chunk diagram math labels also use. */
+/** KaTeX and its stylesheet load with the first formula a page shows, from the chunk diagram math labels also use. */
 export async function loadMobileMathTypesetter(): Promise<MobileMathTypesetter | null> {
-  const { default: katex } = await import('katex')
+  const [{ default: katex }, { KATEX_PAGE_STYLE }] = await Promise.all([
+    import('katex'),
+    import('./katex-page-style.generated')
+  ])
   const style = document.createElement('style')
   // Inline math takes its height from KaTeX's struts alone, so a size command (the PR line-count
   // table's glyphs) keeps its line at text height and on the text's baseline, as on GitHub.
