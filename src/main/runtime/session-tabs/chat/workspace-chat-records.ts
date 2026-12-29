@@ -121,4 +121,53 @@ export class WorkspaceChatRecords {
       }
     )
   }
+
+  /** One chat goes to another workspace on its host; it keeps starting in the folder its conversation belongs to. */
+  async moveChat(
+    sessionId: string,
+    fromWorkspaceId: string,
+    toWorkspaceId: string
+  ): Promise<'moved' | 'busy' | 'elsewhere'> {
+    const store = peekActiveAgentSessionRecordStore() ?? (await this.host.openRecords())
+    const record = store.getConversation(sessionId)
+    if (!record) {
+      // A chat this build can't read keeps its tab where its record says.
+      return store.isSessionUnreadable(sessionId) ? 'busy' : 'moved'
+    }
+    if (store.readOnly) {
+      return 'busy'
+    }
+    const { location } = record
+    if (location.workspaceId === toWorkspaceId) {
+      return 'moved'
+    }
+    const target = await this.locations.resolve(`id:${toWorkspaceId}`)
+    if (
+      location.workspaceId !== fromWorkspaceId ||
+      target.executionHostId !== location.executionHostId ||
+      target.wslDistro !== location.wslDistro
+    ) {
+      return 'elsewhere'
+    }
+    const saved = store.getRecord(sessionId)
+    if (saved?.launchDirectory === undefined) {
+      const source = this.host.findLocalWorktree(fromWorkspaceId)
+      if (!source) {
+        return 'elsewhere'
+      }
+      await store.pinLaunchDirectory(sessionId, source.path)
+    }
+    const updated = await store.rekeyWorkspaceLocations([
+      {
+        sessionId,
+        fromWorkspaceId,
+        toWorkspaceId,
+        toWorkspaceKind: target.workspaceKind,
+        executionHostId: target.executionHostId,
+        toWslDistro: target.wslDistro
+      }
+    ])
+    getStructuredAgentSessionHost()?.tabs.rekeyWorkspaceLocations(updated)
+    return updated.length > 0 ? 'moved' : 'busy'
+  }
 }
