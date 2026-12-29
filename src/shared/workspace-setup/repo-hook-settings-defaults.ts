@@ -19,16 +19,6 @@ export function getRepoSetupAgentStartupPolicy(repo?: {
   return repo?.hookSettings?.setupAgentStartupPolicy ?? DEFAULT_SETUP_AGENT_STARTUP_POLICY
 }
 
-/** The owner as saved, or with the startup policy chosen for one create. */
-export function withRequestedStartupPolicy<T extends { hookSettings?: RepoHookSettings }>(
-  owner: T,
-  requested: SetupAgentStartupPolicy | undefined
-): T {
-  return requested
-    ? { ...owner, hookSettings: buildSetupAgentStartupHookSettings(owner.hookSettings, requested) }
-    : owner
-}
-
 /** The repo's whole hook settings with a new startup policy, as repo.update replaces them. */
 export function buildSetupAgentStartupHookSettings(
   current: RepoHookSettings | undefined,

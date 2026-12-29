@@ -39,13 +39,14 @@ export function useMobileTasksAddProject(
     | 'hostId'
     | 'desktopClient'
     | 'hostCapabilities'
-    | 'projectRepoNotInOrca'
-    | 'setProjectRepoNotInOrca'
     | 'repoListReload'
     | 'repos'
     | 'githubProjectRepoSlugReady'
   > &
-    Pick<ProjectRowOwner, 'createWorkspaceFromProjectRow'>,
+    Pick<
+      ProjectRowOwner,
+      'createWorkspaceFromProjectRow' | 'projectRepoNotInOrca' | 'setProjectRepoNotInOrca'
+    >,
   workspaceFormTarget: WorkspaceCreation['form']['target']
 ) {
   const {
