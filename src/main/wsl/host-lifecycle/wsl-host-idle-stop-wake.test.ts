@@ -110,11 +110,14 @@ describe('waking a WSL host Orca stopped idle', () => {
         ensureWslHostForRuntimeCall(id, port({ wake, background }))
     } as unknown as WslHostService)
 
-    const args = { selector: ENVIRONMENT_ID, method: 'layout.apply', params: {} }
-    await expect(callFromWindow(() => userDataPath, undefined, args)).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'runtime_idle_stopped' }
-    })
+    // A window asks for the status before its first call; that read must not dial the stopped server.
+    for (const method of ['status.get', 'layout.apply']) {
+      const args = { selector: ENVIRONMENT_ID, method, params: {} }
+      await expect(callFromWindow(() => userDataPath, undefined, args)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'runtime_idle_stopped' }
+      })
+    }
     expect(connects.count).toBe(0)
   })
 })

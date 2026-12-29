@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
 import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '../../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
-import { provideFocusedHostEnvironmentId } from '../../runtime/rpc/calls/runtime-rpc-background-read'
+import { provideFocusedHostEnvironmentId } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { observeRuntimeHostStatusForPendingRemovals } from './pending-runtime-repo-removal-replay'
 import {
   isRuntimeHostUnreachableError,
