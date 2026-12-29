@@ -106,7 +106,26 @@ async function proveVeryLateLaunchd(): Promise<void> {
         await delay(5000)
         row.daemonsAfterNextStart = daemons()
         row.held = said()
+        // "Restart terminals": the serving daemon ends and a new one has to start beside what launchd still holds.
         await stop(next.session)
+        const restart: Record<string, unknown> = {}
+        row.restart = restart
+        const at = performance.now()
+        try {
+          const again = await launch()
+          Object.assign(restart, { readyMs: again.readyMs, runsOn: runtimeOf(again.session.pid), launchd: launchdService(again.session.pid) !== '' })
+          await again.session.openShell('r')
+          const fresh = await again.session.shell('r', 'echo $$')
+          await delay(20_000)
+          restart.daemons = daemons().length
+          restart.sameTerminal = (await again.session.shell('r', 'echo $$')) === fresh
+          restart.launchdSays = jobs(labelsNow().filter((l) => !before.has(l)))
+          await stop(again.session)
+        } catch (error) {
+          restart.error = String(error instanceof Error ? error.message : error).slice(0, 300)
+          restart.failedMs = Math.round(performance.now() - at)
+          restart.launchdSays = jobs(labelsNow().filter((l) => !before.has(l)))
+        }
       } catch (error) {
         row.error = String(error instanceof Error ? error.message : error).slice(0, 300)
         row.held = said()
@@ -132,6 +151,9 @@ function labelsNow(): string[] {
 
 export async function proveSlowLaunchctl(): Promise<void> {
   await proveVeryLateLaunchd()
+  if (process.env.KEEP !== '1') {
+    return
+  }
   let n = 0
   for (const [what, args] of Object.entries(HOLDS)) {
     for (const runtime of ['node', 'bun-jit'] as const) {

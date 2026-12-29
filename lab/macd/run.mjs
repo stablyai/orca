@@ -274,7 +274,7 @@ async function bundleProof(fixed = false, slow = false) {
             name: 'slow',
             setup: (b) =>
               b.onLoad({ filter: /macos-daemon-launchd\.ts$/ }, (a) => ({
-                contents: readFileSync(a.path, 'utf8').replace(
+                contents: readFileSync(fixed ? a.path.replace('.ts', '.keep.ts') : a.path, 'utf8').replace(
                   "'/bin/launchctl'",
                   JSON.stringify(join(LAB, 'launchctl'))
                 ),
@@ -390,9 +390,13 @@ if (what === 'identity') {
     }
   } else if (what === 'slowctl') {
     say(all('/bin/cp', ['lab/macd/slow-launchctl.sh', join(LAB, 'launchctl')]) || 'stand-in ready')
-    const o = phase(await bundleProof(false, true), 'slowctl')
-    const read = (tag) => [...o.matchAll(new RegExp(`^${tag} (.*)$`, 'gm'))].map((x) => (say(x[0]), JSON.parse(x[1])))
-    const late = read('LATE'), after = read('SLOW')
+    process.env.KEEP = '0'
+    const head = phase(await bundleProof(false, true), 'slowctl')
+    process.env.KEEP = '1'
+    const o = phase(await bundleProof(true, true), 'slowctl')
+    const read = (tag, from = o, as = tag) => [...from.matchAll(new RegExp(`^${tag} (.*)$`, 'gm'))].map((x) => (say(`${as} ${x[1]}`), JSON.parse(x[1])))
+    const was = read('LATE', head, 'LATE-HEAD'), late = read('LATE'), after = read('SLOW')
+    say(`1ba8aee34f5: "Restart terminals" after a very late job works in ${was.filter((r) => r.restart && !r.restart.error).length} of ${was.length}`)
     const none = (rows, n, f, name, d = '') => {
       const bad = rows.filter((r) => { try { return f(r) } catch { return true } })
       verdict(rows.length === n && !bad.length, name, `${rows.length} of ${n} starts ${d} ${bad.map((r) => `${r.what}, ${r.runtime} ${r.round}`).join('; ')}`)
@@ -408,6 +412,8 @@ if (what === 'identity') {
     none(late, 9, (r) => r.error || !r.sameTerminal, 'very late: the fallback and its terminal survive')
     none(late, 9, (r) => r.daemonsAfter.length !== 1 || Number(r.daemonsAfter[0]) !== r.servingPid, 'very late: the late service is gone by itself, only the fallback is left')
     none(late, 9, (r) => !r.nextStart.samePid || !r.nextStart.sameTerminal || r.daemonsAfterNextStart.length !== 1, 'very late: the next app start reconnects to that terminal, one daemon')
+    none(forked, 6, (r) => !r.launchdSays.some((l) => /state = not running, runs = 1, last exit code = 20/.test(l)), 'very late: the late service really ran and ended itself with code 20, endpoint occupied')
+    none(late, 9, (r) => r.restart.error || r.restart.readyMs > 55_000 || r.restart.daemons !== 1 || !r.restart.sameTerminal, 'very late: "Restart terminals" then gives a working terminal and one daemon')
     none(late, 9, (r) => r.countedAgainstBun.length, 'very late: a Bun that never ran is not counted as failed')
   } else if (what === 'cold') {
     for (let i = 0; i < 12; i++) {

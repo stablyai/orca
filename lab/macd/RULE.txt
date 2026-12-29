@@ -124,3 +124,11 @@ LAUNCHCTL-HEAD Added before any run. The launcher source of 1ba8aee34f5, the fin
           shell are the same; 20 s after the late request only that daemon is left, with nobody stopping the late one; the next app start gets
           that same daemon and shell, and 5 s later still one daemon; no Bun counted as failed. Reported: how long the late one was seen, and
           what launchd keeps of its job.
+          Rule too weak, run 52428788499 (green): launchd had only TRIED the late job; its program was gone, because giving up deletes that
+          copy, so it ended with 78 and no late service ran. The job then stays "spawn scheduled", which the release code does not count as
+          stopped. Added before the next run, for 1ba8aee34f5 and for a change that keeps the copy after a launchctl timeout
+          (macos-daemon-launchd.keep.ts):
+          - in the 6 fork cases launchd's record must say: not running, 1 run, last exit code 20 (endpoint occupied), nothing weaker;
+          - after the next app start the serving daemon is ended as "Restart terminals" does, and the next start must give a working terminal
+            within 55 s, and 20 s later one daemon with that terminal.
+          1ba8aee34f5 runs only VERY LATE and is reported, not judged; the change runs all of LAUNCHCTL-HEAD and is judged on every bar.
