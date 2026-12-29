@@ -8,7 +8,11 @@ export const SESSION_OPTION_APPLY_FAILURE_COPY = {
   toggleBaselineUnknown: 'Current value is unknown; use the Toggle action instead.',
   afterStartOnly: 'This option is only available after the session starts.',
   valueRequired: 'This option requires a value.',
-  toggleValueKnown: 'This option has a known value; choose On or Off instead.'
+  toggleValueKnown: 'This option has a known value; choose On or Off instead.',
+  unsentTerminalText:
+    'The terminal has unsent text that this would erase. Send or clear it, then change effort.',
+  unreadableTerminalInput:
+    'Changing effort here could erase unsent text in the terminal. Change it in the terminal instead.'
 } as const
 
 export type SessionOptionApplyFailureCode = keyof typeof SESSION_OPTION_APPLY_FAILURE_COPY

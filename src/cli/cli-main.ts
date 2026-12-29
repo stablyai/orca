@@ -21,10 +21,13 @@ import {
   environmentFlag,
   followUpServerFlag
 } from './hosts/remote-server-selection'
+// Loaded up front: an app update can replace these files before a waiting command fails.
 import { cliErrorCode, reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
@@ -188,7 +191,7 @@ export async function runCliMain(
           listSshTargets: listSshTargetsForSuggestion,
           verifySshTargets: async () => {
             const client = await loadLocalRuntimeClient()
-            return (await fetchSshTargetSummaries<{ id: string; label: string }>(client)).targets
+            return (await fetchSshTargetSummaries(client)).targets
           },
           pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
           environmentSelector:
@@ -313,9 +316,7 @@ const AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS = 30_000
 async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
   try {
     const client = new (await loadRuntimeClientClass())(undefined, AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS)
-    const response = await client.call<{
-      tmux: { stdout: string; stderr: string; exitCode: number }
-    }>(
+    const response = await client.call<RpcResultByMethod['agentTeams.tmuxCompat']>(
       'agentTeams.tmuxCompat',
       {
         teamId: process.env.ORCA_AGENT_TEAMS_TEAM_ID,
@@ -323,7 +324,7 @@ async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
         envPane: process.env.TMUX_PANE,
         cwd: process.cwd(),
         argv
-      },
+      } satisfies RpcSendParamsExcept<'agentTeams.tmuxCompat', 'teamId' | 'token' | 'envPane'>,
       { timeoutMs: AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS }
     )
     process.stdout.write(response.result.tmux.stdout)

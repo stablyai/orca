@@ -38,7 +38,8 @@ const blockerSchema = lazyZodSchema(() =>
       .array(
         z.object({ sessionId: z.string(), workspaceId: z.string(), title: z.string().nullable() })
       )
-      .optional()
+      .optional(),
+    waitingIds: z.array(z.string()).optional()
   })
 )
 

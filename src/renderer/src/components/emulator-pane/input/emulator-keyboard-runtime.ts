@@ -29,10 +29,8 @@ export async function syncSimulatorKeyboardLayout(
   if (target.kind !== 'local') {
     return { physicalKeys: false, printableAsText: true }
   }
-  const result = await callRuntimeRpc<{ physicalKeys: boolean }>(
-    target,
-    'emulator.syncKeyboardLayout',
-    { worktree: worktreeId }
-  )
+  const result = await callRuntimeRpc(target, 'emulator.syncKeyboardLayout', {
+    worktree: worktreeId
+  })
   return { physicalKeys: result.physicalKeys === true, printableAsText: false }
 }

@@ -29,6 +29,7 @@ export async function getComputerCommandTarget(
   }
   return {
     app,
-    worktree: await getBrowserWorktreeSelector(flags, cwd, client)
+    // Only keeps one workspace's snapshots apart from another's.
+    worktree: await getBrowserWorktreeSelector(flags, cwd, client, { unmatchedWslFolder: 'unset' })
   }
 }

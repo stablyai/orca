@@ -1,3 +1,4 @@
+import { BotWorkIntroSchema } from '../../bots/settings/bot-work-intro'
 import { BotCodeWorkSchema, BotQuestionsSchema } from '../../bots/settings/bot-work-choices'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -47,7 +48,7 @@ export const NativeChatSessionOptionPick = lazyZodSchema(() =>
     z
       .object({
         ...NativeChatSessionOptionPickBase,
-        optionId: z.enum(['fastMode', 'thinking']),
+        optionId: z.enum(['fastMode', 'ultracode', 'thinking']),
         value: z.boolean()
       })
       .strict()
@@ -167,6 +168,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
       botFollowUps: z.enum(['queue', 'steer']).optional(),
       botCodeWork: BotCodeWorkSchema.optional(),
       botQuestions: BotQuestionsSchema.optional(),
+      botWorkIntro: BotWorkIntroSchema.optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),
       nativeChatCiResultLines: z.boolean().optional(),
       chatNaming: HostChatNamingUpdateSchema.optional(),

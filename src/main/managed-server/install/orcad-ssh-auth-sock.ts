@@ -67,9 +67,22 @@ function isConnectionActiveForGeneration(
   return status === undefined || status === 'connected'
 }
 
+const INCARNATION_VALUE_RE = /^((?:[0-9a-f]{8}|base):(?:[0-9a-f]{8}|0))\b/
+
 function parseFencedIncarnation(output: string, marker: string): string | null {
-  const match = output.match(new RegExp(`${marker}:((?:[0-9a-f]{8}|base):(?:[0-9a-f]{8}|0))\\b`))
-  return match?.[1] ?? null
+  const prefix = `${marker}:`
+  let searchFrom = 0
+  while (true) {
+    const index = output.indexOf(prefix, searchFrom)
+    if (index === -1) {
+      return null
+    }
+    const match = INCARNATION_VALUE_RE.exec(output.slice(index + prefix.length))
+    if (match) {
+      return match[1]
+    }
+    searchFrom = index + 1
+  }
 }
 
 function scheduleDeferredSshAuthTakeover(

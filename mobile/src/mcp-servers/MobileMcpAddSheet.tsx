@@ -39,6 +39,7 @@ export function MobileMcpAddSheet(props: {
   online: boolean
   banner?: ReactNode
   onClose: () => void
+  onUnsavedChange: (unsaved: boolean) => void
   /** A server on the host now, added here or already there: its page opens. */
   onOpen: (server: PhoneMcpServer) => void
   /** Multiple servers added at once from a pasted config: return to the list with all of them. */
@@ -152,6 +153,7 @@ export function MobileMcpAddSheet(props: {
   if (page.kind === 'custom') {
     return (
       <MobileMcpCustomServerPage
+        onUnsavedChange={props.onUnsavedChange}
         client={props.client}
         hostName={props.hostName}
         taken={taken}
