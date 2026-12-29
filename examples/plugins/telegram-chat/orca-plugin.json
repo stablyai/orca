@@ -1,0 +1,27 @@
+{
+  "manifestVersion": 2,
+  "publisher": "example",
+  "execution": "trusted-worker",
+  "id": "telegram-try",
+  "name": "Telegram (plugin)",
+  "version": "0.1.0",
+  "engines": { "orca": ">=1.4.300" },
+  "main": "main.ts",
+  "contributes": {
+    "chatApps": [
+      {
+        "id": "telegram",
+        "name": "Telegram (plugin)",
+        "chatApi": "trial-2",
+        "fields": [
+          {
+            "key": "token",
+            "title": "Bot token",
+            "description": "@BotFather gives it to you.",
+            "secret": true
+          }
+        ]
+      }
+    ]
+  }
+}
