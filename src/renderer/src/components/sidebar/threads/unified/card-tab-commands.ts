@@ -17,12 +17,10 @@ import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 function isCurrentCardTab(tab: Tab, executionHostId: ExecutionHostId | undefined): boolean {
   const state = useAppStore.getState()
   const worktree = state.getKnownWorktreeById(tab.worktreeId, executionHostId)
-  const matches = Object.values(state.unifiedTabsByWorktree).flatMap((rows) =>
-    rows.filter((row) => row.id === tab.id)
-  )
+  const matches = state.unifiedTabsByWorktree[tab.worktreeId]?.filter((row) => row.id === tab.id)
   return (
     !!worktree &&
-    matches.length === 1 &&
+    matches?.length === 1 &&
     matches[0].entityId === tab.entityId &&
     matches[0].executionHostId === tab.executionHostId &&
     matches[0].contentType === tab.contentType &&

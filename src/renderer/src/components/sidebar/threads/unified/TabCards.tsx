@@ -51,7 +51,7 @@ export function TabCards({
       // The workspace is selected once, so one card says so.
       isMultiSelected: card.isMultiSelected && front,
       handleClick: (event: MouseEvent<HTMLDivElement>) => {
-        if (!event.currentTarget.contains(event.target as Node)) {
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
           return
         }
         if (card.isDeleting || card.onSelectionGesture?.(event, worktree)) {

@@ -36,7 +36,14 @@ export function TabFace(props: Props): ReactElement {
       return <BrowserFace {...props} />
     case 'simulator':
       return <SimulatorFace {...props} />
-    default:
+    case 'agent-session':
+    case 'check-details':
+    case 'conflict-review':
+    case 'diff':
+    case 'editor':
+    case 'git-graph':
+    case 'pull-request':
+    case 'room':
       return <EditorFace {...props} />
   }
 }
