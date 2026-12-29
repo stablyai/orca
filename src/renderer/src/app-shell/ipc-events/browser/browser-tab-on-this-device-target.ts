@@ -74,7 +74,7 @@ export function thisDeviceTargetForSelector(
   }
   for (const row of Object.values(selectWorktreesByRepo(state)).flat()) {
     const host = parseExecutionHostId(row.hostId)
-    if (host?.kind === 'runtime') {
+    if (host?.kind === 'runtime' || (host?.kind === 'ssh' && !worktreeId)) {
       addNamed(host.id, row.id, row.path, identityKeys(row, host.id))
     }
   }

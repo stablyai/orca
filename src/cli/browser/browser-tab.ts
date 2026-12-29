@@ -1,4 +1,5 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import type { CommandHandler } from '../dispatch/dispatch'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -117,6 +118,17 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       onThisDevice && [undefined, 'all'].includes(getPresentStringFlag(flags, 'worktree'))
         ? await unlistedCallerWslFolder(cwd, client)
         : undefined
+    if (
+      onThisDevice &&
+      worktree === undefined &&
+      !wslFolder &&
+      !isFloatingWorkspaceId(process.env.ORCA_WORKTREE_ID)
+    ) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Orca can't tell which workspace the tab belongs in: ${cwd} is in none, and this is not an Orca terminal. Pass --worktree <selector>.`
+      )
+    }
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
     const callerTabId = process.env.ORCA_TAB_ID

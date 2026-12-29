@@ -12,7 +12,7 @@ const COPY = 'runtime:wsl%3ACopy'
 const ID = 'r1::/home/u/app'
 const initialState = useAppStore.getInitialState()
 
-const row = (hostId: typeof UBUNTU | typeof COPY) =>
+const row = (hostId: typeof UBUNTU | typeof COPY | 'ssh:box') =>
   makeWorktree({
     id: ID,
     repoId: 'r1',
@@ -50,6 +50,10 @@ describe('the workspace a tab on this device opens in', () => {
     expect(() => target(`id:${ID}`, ID)).toThrow('selector_ambiguous')
     expect(() => target('path:/home/u/other')).toThrow('selector_not_found')
     expect(target('path:/home/u/app/')).toEqual({ worktreeId: ID, executionHostId: UBUNTU })
+
+    // A paired computer's SSH workspace can have the same path.
+    useAppStore.setState({ worktreesByRepo: { r1: [row(UBUNTU)], other: [row('ssh:box')] } })
+    expect(() => target('path:/home/u/app')).toThrow('selector_ambiguous')
 
     useAppStore.setState({ worktreesByRepo: { r1: [row(UBUNTU), row(COPY)] } })
     expect(() => target(`id:${ID}`)).toThrow('selector_ambiguous')
