@@ -45,6 +45,7 @@ import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { OpenInContextSubmenu } from '../../../file-actions/OpenInContextSubmenu'
 import type { FileExplorerRowProps } from './FileExplorerRow'
+import { focusAfterMenuClose } from './focus-after-menu-close'
 import {
   shouldShowCollapseFolderAction,
   shouldShowCopyFileAction,
@@ -81,16 +82,20 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'onRequestDelete'
   | 'onCollapseFolderSubtree'
   | 'onFindInFolder'
->
+> & {
+  /** The row that opened the menu; without one the caller moves the keyboard itself. */
+  getRow?: () => HTMLElement | null
+}
 
-export function FileExplorerRowContextMenu(
-  props: FileExplorerRowContextMenuProps
-): React.JSX.Element {
+export function FileExplorerRowContextMenu({
+  getRow,
+  ...props
+}: FileExplorerRowContextMenuProps): React.JSX.Element {
   return (
     <ContextMenuContent
       className="min-w-64"
       onPointerUpCapture={preventSecondaryMenuSelection}
-      onCloseAutoFocus={(e) => e.preventDefault()}
+      onCloseAutoFocus={(e) => focusAfterMenuClose(e, getRow)}
     >
       <FileExplorerRowActions {...props} />
     </ContextMenuContent>
