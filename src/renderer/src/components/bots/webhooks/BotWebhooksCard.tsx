@@ -1,9 +1,9 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { botTarget } from '@/lib/bot-hosts'
 import { Plus, Webhook } from 'lucide-react'
 import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
@@ -62,16 +62,9 @@ export function BotWebhooksCard({
   const read = useBotWebhooks(botTarget(bot), bot.id)
   const now = useNow(WEBHOOK_AGO_TICK_MS)
   const signedOut = useOrcaCloudSignedOut(bot.hostId)
-  const open = read.status === 'ready' && read.value.length > 0
-  const [renderedHooks, setRenderedHooks] = useState<readonly WebhookSummary[] | null>(
-    open ? read.value : null
-  )
-  if (open && renderedHooks !== read.value) {
-    setRenderedHooks(read.value)
-  }
-  const hooks = open ? read.value : renderedHooks
-  const face = hooks
-    ? signedOut
+  const hooks = read.status === 'ready' && read.value.length > 0 ? read.value : null
+  const faceOf = (hooks: readonly WebhookSummary[]) =>
+    signedOut
       ? {
           ...signedOutConnectorFace(),
           description: t('bots.webhooks.pausedSignedOut', '{{hooks}} · paused while signed out', {
@@ -79,10 +72,9 @@ export function BotWebhooksCard({
           })
         }
       : rowFace(hooks, now)
-    : null
   return (
-    <Collapse open={open}>
-      {hooks && face ? (
+    <CollapsePresence value={hooks && { hooks, face: faceOf(hooks) }}>
+      {({ hooks, face }) => (
         <BotConnectorRowFrame
           icon={<Webhook className="size-4" />}
           name={title ?? t('bots.webhooks.name', 'Webhooks')}
@@ -128,7 +120,7 @@ export function BotWebhooksCard({
             ))}
           </BotConnectorSection>
         </BotConnectorRowFrame>
-      ) : null}
-    </Collapse>
+      )}
+    </CollapsePresence>
   )
 }

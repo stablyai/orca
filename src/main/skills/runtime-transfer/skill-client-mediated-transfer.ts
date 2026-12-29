@@ -1,6 +1,8 @@
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import type { SkillPackageIdentity } from '#shared/skills/installation/skill-install-contract'
 import type { SkillBundlePackageIdentity } from '#shared/skills/installation/skill-bundle-install-contract'
 import {
@@ -103,11 +105,15 @@ async function transferSkillPackageToRuntimeUnobserved(
           signal: input.signal,
           retryable: retryableRemoteTransferError,
           call: () =>
-            remoteCall<{ acknowledgedOffset: number }>(
+            remoteCall<RpcResultByMethod['skills.uploadChunk']>(
               input.userDataPath,
               input.environmentId,
               'skills.uploadChunk',
-              { uploadId, offset, bytesBase64: bytes.toString('base64') },
+              {
+                uploadId,
+                offset,
+                bytesBase64: bytes.toString('base64')
+              } satisfies RpcSendParamsExcept<'skills.uploadChunk', 'uploadId'>,
               input.signal
             )
         })

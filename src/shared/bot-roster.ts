@@ -95,6 +95,7 @@ const CROSS_SHELL_DOUBLE_QUOTE_UNSAFE = /["$`%\u201C\u201D\u201E]|\\(?=["$`\\]|$
  */
 export function pairedBotAddressArgument(bot: { id: string; name: string }): string {
   const safeName =
+    bot.name.length > 0 &&
     isSafeDisplayText(bot.name) &&
     bot.name === bot.name.trim() &&
     !CROSS_SHELL_DOUBLE_QUOTE_UNSAFE.test(bot.name)
