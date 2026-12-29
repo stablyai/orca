@@ -78,13 +78,13 @@ export class DaemonPtyColdRestores {
     return cached
   }
 
-  /** Saves a new shell on its whole old screen; false when that screen or the files don't allow it. */
+  /** Saves a shell on its old screen (null: nothing readable); false when the shell or the files don't allow it. */
   saveOnDamagedFiles(
     sessionId: string,
     result: Pick<CreateOrAttachResult, 'isNew' | 'historySeeded'>,
     historyRecovery: HistoryRecoveryContext,
     recoveryFreeze: HistoryRecoveryFreeze | undefined,
-    screen: ColdRestorePayload,
+    screen: ColdRestorePayload | null,
     size: SessionSize
   ): boolean {
     const { historyManager, needs, markSessionDirty } = this.parts
@@ -93,7 +93,6 @@ export class DaemonPtyColdRestores {
       historyRecovery.unreadableSessionId !== sessionId ||
       !historyRecovery.damaged ||
       !recoveryFreeze ||
-      !result.isNew ||
       // A save without the old screen would replace the old text with new output only.
       result.historySeeded !== true
     ) {
@@ -101,7 +100,11 @@ export class DaemonPtyColdRestores {
     }
     historyManager.replaceDamagedSession(sessionId, recoveryFreeze, size)
     if (historyManager.hasWriter(sessionId)) {
-      needs.sleptScreens.set(sessionId, sleptScreenOf(screen))
+      needs.sleptScreens.set(sessionId, {
+        ...sleptScreenOf(screen ?? { ...size, scrollback: '' }),
+        // What an earlier app already took from a running shell is unknown: rows may repeat, none get lost.
+        ...(result.isNew ? {} : { seq: -1 })
+      })
       // Saved even if the shell stays silent: only the window still has the old screen.
       markMemorySeededForCheckpoint(sessionId, needs.full, needs.lastFullAt, markSessionDirty)
     }

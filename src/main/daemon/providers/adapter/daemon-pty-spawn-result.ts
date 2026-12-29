@@ -293,11 +293,24 @@ export class DaemonPtySpawnResult {
       !historyRecovery.identityChanged &&
       (result.historySeeded === false || historyRecovery.unreadableSessionId === sessionId)
     ) {
-      // The daemon retains seed failure across adapters; do not promote a fresh-only snapshot after restart.
-      historyManager.suspendSession(
-        sessionId,
-        takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-      )
+      const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
+      const old = context.runningShellHistory
+      const size = { cwd: old?.cwd ?? effectiveCwd ?? '', cols: effectiveCols, rows: effectiveRows }
+      const screen = old && coldRestorePayloadFromInfo(old)
+      // An app that died before the first save left this shell unsaved on the damaged files.
+      if (
+        !coldRestores.saveOnDamagedFiles(
+          sessionId,
+          result,
+          historyRecovery,
+          recoveryFreeze,
+          screen,
+          size
+        )
+      ) {
+        // The daemon retains seed failure across adapters; do not promote a fresh-only snapshot after restart.
+        historyManager.suspendSession(sessionId, recoveryFreeze)
+      }
     } else if (historyManager && !historyRecovery.identityChanged) {
       // Register a writer without deleting the still-authoritative checkpoint on warm reattach.
       historyManager.registerWriter(

@@ -69,6 +69,52 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     }
   })
 
+  /** Every restart also ends the terminal host, as a crash or a computer restart does. */
+  function restartableHost() {
+    const root = mkdtempSync(join(tmpdir(), 'orca-history-restart-'))
+    dir = root
+    const historyPath = join(root, 'history')
+    let shell = controllableSubprocess()
+    let runs = 0
+    let openApp = (): DaemonPtyAdapter => adapter!
+    const restart = async (): Promise<DaemonPtyAdapter> => {
+      adapter?.dispose()
+      await server?.shutdown()
+      const runDir = join(root, String(++runs))
+      mkdirSync(runDir)
+      const socketPath = getDaemonSocketPath(runDir)
+      const tokenPath = join(runDir, 'daemon.token')
+      server = new DaemonServer({
+        socketPath,
+        tokenPath,
+        spawnSubprocess: () => (shell = controllableSubprocess()).handle,
+        hostTerminalLedgerDir: join(runDir, 'terminals')
+      })
+      await server.start()
+      openApp = () => (adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath }))
+      return openApp()
+    }
+    const printAndSleep = async (text: string): Promise<void> => {
+      shell.emit(`${text}\r\n`)
+      await expect
+        .poll(async () => (await adapter!.getBufferSnapshot('pane'))?.data ?? '')
+        .toContain(text)
+      await adapter!.shutdown('pane', { keepHistory: true, immediate: true })
+    }
+    /** The app dies; the terminal host and its shells live on. */
+    const crashApp = (): DaemonPtyAdapter => {
+      adapter!.retireForRestart()
+      return openApp()
+    }
+    return {
+      restart,
+      crashApp,
+      print: (text: string) => shell.emit(text),
+      printAndSleep,
+      historyPath
+    }
+  }
+
   it('seeds a new session from an in-memory buffer snapshot and deletes the old session history', async () => {
     dir = mkdtempSync(join(tmpdir(), 'sta-24948-seed-'))
     const socketPath = getDaemonSocketPath(dir)
@@ -243,56 +289,35 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
 
   it.each([
     [
-      'a record a crash cut off',
-      encodeLogBatch(1, [{ kind: 'output', data: 'TORN' }]).subarray(0, -7)
+      'a cut-off last record',
+      encodeLogBatch(1, [{ kind: 'output', data: 'TORN' }]).subarray(0, -7),
+      false
     ],
-    ['garbage', Buffer.alloc(64, 7)]
-  ])(
-    'keeps every readable old row over two restarts after %s at the end of the log',
-    async (_, tail) => {
-      const root = mkdtempSync(join(tmpdir(), 'orca-damaged-restart-'))
-      dir = root
-      const historyPath = join(root, 'history')
-      let shell = controllableSubprocess()
-      const restart = async (run: string): Promise<DaemonPtyAdapter> => {
-        adapter?.dispose()
-        await server?.shutdown()
-        const runDir = join(root, run)
-        mkdirSync(runDir)
-        const socketPath = getDaemonSocketPath(runDir)
-        const tokenPath = join(runDir, 'daemon.token')
-        server = new DaemonServer({
-          socketPath,
-          tokenPath,
-          spawnSubprocess: () => (shell = controllableSubprocess()).handle,
-          hostTerminalLedgerDir: join(runDir, 'terminals')
-        })
-        await server.start()
-        return (adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath }))
-      }
-      const pane = { sessionId: 'pane', cols: 80, rows: 24 }
-      const printAndSleep = async (from: DaemonPtyAdapter, text: string): Promise<void> => {
-        shell.emit(`${text}\r\n`)
-        await expect
-          .poll(async () => (await from.getBufferSnapshot('pane'))?.data ?? '')
-          .toContain(text)
-        await from.shutdown('pane', { keepHistory: true, immediate: true })
-      }
-      const first = await restart('1')
-      await first.spawn({ ...pane, isNewSession: true })
-      // More rows than the daemon keeps itself.
-      shell.emit(Array.from({ length: 3000 }, (_row, i) => `ROW-${i}-\r\n`).join(''))
-      await printAndSleep(first, 'FIRST-OUTPUT')
-      appendFileSync(join(historyPath, getHistorySessionDirName('pane'), 'output.log'), tail)
+    ['garbage in the log', Buffer.alloc(64, 7), false],
+    ['garbage in the log and the app dying before the first save', Buffer.alloc(64, 7), true]
+  ])('keeps every readable old row over two restarts after %s', async (_, tail, appDies) => {
+    const { restart, crashApp, print, printAndSleep, historyPath } = restartableHost()
+    const pane = { sessionId: 'pane', cols: 80, rows: 24 }
+    const first = await restart()
+    await first.spawn({ ...pane, isNewSession: true })
+    // More rows than the daemon keeps itself.
+    print(Array.from({ length: 3000 }, (_row, i) => `ROW-${i}-\r\n`).join(''))
+    await printAndSleep('FIRST-OUTPUT')
+    appendFileSync(join(historyPath, getHistorySessionDirName('pane'), 'output.log'), tail)
 
-      const second = await restart('2')
-      await second.spawn(pane)
-      await printAndSleep(second, 'SECOND-OUTPUT')
-
-      const third = await restart('3')
-      expect((await third.spawn(pane)).coldRestore?.scrollback).toMatch(
-        /ROW-0-[^]*ROW-2999-[^]*FIRST-OUTPUT[^]*SECOND-OUTPUT/
-      )
+    const second = await restart()
+    await second.spawn(pane)
+    print('SECOND-OUTPUT\r\n')
+    if (appDies) {
+      await crashApp().spawn(pane)
     }
-  )
+    print('LATE-OUTPUT\r\n')
+    // No snapshot first: reading one would itself save.
+    await adapter!.shutdown('pane', { keepHistory: true, immediate: true })
+
+    const third = await restart()
+    expect((await third.spawn(pane)).coldRestore?.scrollback).toMatch(
+      /ROW-0-[^]*ROW-2999-[^]*FIRST-OUTPUT[^]*SECOND-OUTPUT[^]*LATE-OUTPUT/
+    )
+  })
 })
