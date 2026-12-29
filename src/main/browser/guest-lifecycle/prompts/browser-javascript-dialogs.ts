@@ -162,11 +162,13 @@ const DIALOG_TEXT_MAX = 10_240
  * them can go away while the page waits for an answer; one inside another site's frame could.
  */
 function isOwnFrame(frame: Electron.WebFrameMain, pageOrigin: string): boolean {
-  if (frame.origin !== pageOrigin) {
-    return false
+  if (!frame.parent) {
+    return true
   }
-  // Every opaque origin reads 'null', so for a frame it proves nothing.
-  return !frame.parent || (pageOrigin !== 'null' && isOwnFrame(frame.parent, pageOrigin))
+  // Every origin without a site, such as a sandboxed frame's, reads 'null' and equals no other.
+  return (
+    frame.origin === pageOrigin && pageOrigin !== 'null' && isOwnFrame(frame.parent, pageOrigin)
+  )
 }
 
 function ownSenderFrame(event: Electron.IpcMainEvent): Electron.WebFrameMain | null {
