@@ -16,6 +16,7 @@ import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
 import {
   afterPendingEntityTabs,
   afterPendingGroupOpens,
+  afterPendingTab,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
@@ -23,6 +24,7 @@ import {
   promotePreviewTabsThroughLayoutOwner
 } from '../../tabs/preview-tab-promotion'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
+import { createEditorFocusRequest } from '../focus/editor-focus-reveal'
 import { inheritFileReadAuthority } from './markdown-preview-read-authority'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -212,7 +214,7 @@ export function createMarkdownPreviewActions(
         intent.finish(null)
         return false
       }
-      intent.finish(() =>
+      const tabId = intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
           id,
@@ -223,6 +225,19 @@ export function createMarkdownPreviewActions(
           targetGroupId
         )
       )
+      if (options?.focusEditor && tabId) {
+        afterPendingTab(tabId, (shownId) => {
+          if (shownId !== null) {
+            set({
+              pendingEditorFocusRequest: createEditorFocusRequest({
+                fileId: id,
+                worktreeId: file.worktreeId,
+                viewStateId: shownId
+              })
+            })
+          }
+        })
+      }
       if (linkIntent && targetGroupId) {
         // Like an editor link open: created and reused views land identically, with focus on them.
         get().focusGroup?.(placementWorkspaceId, targetGroupId)
