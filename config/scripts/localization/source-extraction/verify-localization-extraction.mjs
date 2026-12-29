@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { findFilesNaming, readTranslationChange } from './changed-translation-files.mjs'
 import {
   collectKeyLiterals,
-  collectSourceFiles
+  visitLocalizationSources
 } from '../catalog-validation/verify-localization-catalog-sources.mjs'
 import { collectSearchKeywordReferences } from '../catalog-validation/verify-localization-catalog-search-keywords.mjs'
 
@@ -119,8 +119,6 @@ export function compareExtraction(extractedCatalog, englishCatalog, searchKeywor
   }
 }
 
-const SOURCE_READ_CONCURRENCY = 64
-
 async function collectSourceKeyEvidence(root) {
   const evidence = {
     literals: new Set(),
@@ -128,20 +126,16 @@ async function collectSourceKeyEvidence(root) {
     searchKeywords: [],
     translationCallFiles: []
   }
-  const files = await collectSourceFiles(root, path.join(root, KEY_LITERAL_SCAN_ROOT))
-  let index = 0
-  await Promise.all(
-    Array.from({ length: Math.min(SOURCE_READ_CONCURRENCY, files.length) }, async () => {
-      while (index < files.length) {
-        const file = files[index++]
-        const sourceText = await fs.readFile(file, 'utf8')
-        collectKeyLiterals(sourceText, evidence)
-        if (EXTRACTED_SOURCE_RE.test(file) && TRANSLATION_CALL_RE.test(sourceText)) {
-          evidence.translationCallFiles.push(path.relative(root, file).split(path.sep).join('/'))
-        }
-        evidence.searchKeywords.push(...collectSearchKeywordReferences(file, sourceText, root))
+  await visitLocalizationSources(
+    root,
+    path.join(root, KEY_LITERAL_SCAN_ROOT),
+    (file, sourceText) => {
+      collectKeyLiterals(sourceText, evidence)
+      if (EXTRACTED_SOURCE_RE.test(file) && TRANSLATION_CALL_RE.test(sourceText)) {
+        evidence.translationCallFiles.push(path.relative(root, file).split(path.sep).join('/'))
       }
-    })
+      evidence.searchKeywords.push(...collectSearchKeywordReferences(file, sourceText, root))
+    }
   )
   return evidence
 }

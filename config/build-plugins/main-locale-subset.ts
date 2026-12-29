@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   collectKeyLiterals,
-  collectSourceFiles
+  visitLocalizationSources
 } from '../scripts/localization/catalog-validation/verify-localization-catalog-sources.mjs'
 import type { Plugin } from 'rolldown'
 
@@ -70,11 +69,10 @@ export function createMainLocaleSubsetPlugin(): Plugin {
         return
       }
       const collected: KeyEvidence = { literals: new Set(), dynamicPrefixes: new Set() }
-      // The build waits for every source. Avoid a thread-pool round trip for each open, read and close.
       for (const sourceRoot of KEY_SOURCE_ROOTS) {
-        for (const file of await collectSourceFiles(process.cwd(), resolve(sourceRoot))) {
-          collectKeyLiterals(readFileSync(file, 'utf8'), collected)
-        }
+        await visitLocalizationSources(process.cwd(), resolve(sourceRoot), (_file, text) => {
+          collectKeyLiterals(text, collected)
+        })
       }
       evidence = stripPluralLiterals(collected)
     },
@@ -103,7 +101,7 @@ export function createMainLocaleSubsetPlugin(): Plugin {
           SOURCE_EXTENSIONS.has(extname(id)) &&
           !KEY_SOURCE_ROOTS.some((root) => relativePath.startsWith(join(root, sep)))
         ) {
-          collectKeyLiterals(readFileSync(id, 'utf8'), outside)
+          collectKeyLiterals(await readFile(id, 'utf8'), outside)
         }
       }
       const english: Catalog = JSON.parse(await readFile(join(LOCALES_DIR, 'en.json'), 'utf8'))

@@ -49,6 +49,22 @@ export async function collectSourceFiles(root, dir) {
   return files
 }
 
+const SOURCE_READ_CONCURRENCY = 64
+
+/** @param {(file: string, text: string) => void} visit */
+export async function visitLocalizationSources(root, dir, visit) {
+  const files = await collectSourceFiles(root, dir)
+  let index = 0
+  await Promise.all(
+    Array.from({ length: Math.min(SOURCE_READ_CONCURRENCY, files.length) }, async () => {
+      while (index < files.length) {
+        const file = files[index++]
+        visit(file, await fs.readFile(file, 'utf8'))
+      }
+    })
+  )
+}
+
 export function collectKeyLiterals(sourceText, evidence) {
   for (const match of sourceText.matchAll(KEY_LITERAL_RE)) {
     evidence.literals.add(match[1])
