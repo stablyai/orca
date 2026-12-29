@@ -63,7 +63,7 @@ export type WslMoveBlocker = {
   chats?: WslMoveBlockingChat[]
   /** The `ids` of `agent-working` whose agent waits for the user; the rest work. */
   waitingIds?: string[]
-  /** Why each of the `ids` of `unverifiable` couldn't be checked; absent in older saved lists. */
+  /** Why `ids` of `unverifiable` couldn't be checked, or what `process-running` ones run if known. */
   causes?: Record<string, WslMoveUnverifiableReason>
 }
 
