@@ -14,10 +14,13 @@ type Size = { width: number; height: number }
  *  never wider than the text. Table thumbnails zoom, failed images stay links. */
 export function MobileMarkdownRemoteImage({
   uri,
+  href = uri,
   alt,
   width
 }: {
   uri: string
+  /** What a tap opens, when `uri` is a signed address that soon expires. */
+  href?: string
   alt: string
   width?: number
 }) {
@@ -40,8 +43,11 @@ export function MobileMarkdownRemoteImage({
   }, [uri])
   if (size === 'failed') {
     return (
-      <Text style={[markdownStyles.paragraph, markdownStyles.link]} onPress={() => onOpenLink(uri)}>
-        {alt || uri}
+      <Text
+        style={[markdownStyles.paragraph, markdownStyles.link]}
+        onPress={() => onOpenLink(href)}
+      >
+        {alt || href}
       </Text>
     )
   }
@@ -56,12 +62,12 @@ export function MobileMarkdownRemoteImage({
           pressed && pressedStyle
         ]}
         disabled={!size}
-        onPress={() => (inTable ? setExpanded(true) : onOpenLink(uri))}
+        onPress={() => (inTable ? setExpanded(true) : onOpenLink(href))}
       >
         <ImageFadeIn uri={uri} aspectRatio={size ? size.width / size.height : undefined} />
       </Pressable>
       {expanded && (
-        <MobileImageViewer uri={uri} label={alt || uri} onClose={() => setExpanded(false)} />
+        <MobileImageViewer uri={uri} label={alt || href} onClose={() => setExpanded(false)} />
       )}
     </>
   )

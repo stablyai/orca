@@ -58,6 +58,8 @@ type Props = {
   documentImages?: boolean
   /** Auto-load remote https images without tap-to-load (opt-in for GitHub PR/Issue surfaces only). */
   autoLoadRemoteImages?: boolean
+  /** Signed addresses to load private images from, by the address in the text. */
+  imageUrls?: Record<string, string>
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   // Close incomplete streaming markup like desktop; diagrams remain code until text stops.
   growing?: boolean
@@ -77,10 +79,17 @@ type Props = {
 }
 
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
-function renderRemoteImage(href: string, alt: string, width?: number): ReactNode {
-  return /^https:\/\//i.test(href) ? (
-    <MobileMarkdownRemoteImage key={href} uri={href} alt={alt} width={width} />
-  ) : null
+function remoteImageRender(imageUrls?: Record<string, string>): MarkdownImageRender {
+  return (href, alt, width) =>
+    /^https:\/\//i.test(href) ? (
+      <MobileMarkdownRemoteImage
+        key={href}
+        uri={imageUrls?.[href] ?? href}
+        href={href}
+        alt={alt}
+        width={width}
+      />
+    ) : null
 }
 
 /** Safe default for chat/bot/agent surfaces: require tap-to-load before fetching remote images. */
@@ -112,6 +121,7 @@ function MobileMarkdownContent({
   renderVisual,
   renderImage,
   autoLoadRemoteImages = false,
+  imageUrls,
   documentImages = false,
   growing = false,
   streaming = false,
@@ -157,6 +167,7 @@ function MobileMarkdownContent({
   )
   const fade = useMobileMarkdownWordFade(root, growing, fadeWords)
   const anchors = useMobileMarkdownHeadingAnchors(root, scrollView)
+  const renderRemoteImage = useMemo(() => remoteImageRender(imageUrls), [imageUrls])
   if (!text) {
     return fallback ? (
       <MarkdownText selectable={rangeSelectable} style={styles.paragraph}>

@@ -124,6 +124,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             targetKey: githubTaskKey(actionItem.source),
             body: details.body ?? '',
             bodyUnavailable: details.bodyUnavailable,
+            imageUrls: details.bodyImageUrls,
             comments: details.comments ?? [],
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],
@@ -285,6 +286,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
         setDetailPayload({
           provider: 'linear',
           description: issue.description ?? '',
+          imageUrls: issue.descriptionImageUrls,
           comments,
           ...(accepted.accepted ? {} : { commentsLoaded: false }),
           labels: issue.labels ?? [],
