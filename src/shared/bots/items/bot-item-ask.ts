@@ -205,6 +205,11 @@ export function botItemReplyLines(text: string): string[] {
   return text.split(/\n(?! {2}|\n)/)
 }
 
+/** One of those lines as its owner wrote it, without the indent. */
+export function botItemReplyLineText(line: string): string {
+  return line.trim().replaceAll('\n  ', '\n')
+}
+
 /** Whether `text` is what question `index`'s quick reply posts, as this build or an older one wrote it. */
 export function botItemIsQuickReplyText(
   shape: BotItemQuestionShape,
@@ -237,7 +242,7 @@ export function botItemPickedReplies(
   const recorded = Array.isArray(reply.decisions) ? reply.decisions : null
   // With several questions, one comment can answer each on its own line.
   const lines =
-    shape.decisions.length > 1 ? botItemReplyLines(text).map((line) => line.trim()) : [text]
+    shape.decisions.length > 1 ? botItemReplyLines(text).map(botItemReplyLineText) : [text]
   return shape.decisions.map((decision, index) => {
     const picks: unknown = recorded?.[index]?.picks
     if (Array.isArray(picks)) {

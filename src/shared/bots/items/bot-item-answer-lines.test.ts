@@ -37,7 +37,7 @@ it('keeps the lines of an answer to one of several questions', () => {
   const shape = botItemQuestionShape({
     ask: {
       questions: [
-        { prompt: 'Which steps?', options: [{ label: 'None' }] },
+        { prompt: 'Which steps?', options: [{ label: 'None' }, { label: 'Tag\nUpload' }] },
         { prompt: 'Who signs off?', options: [{ label: 'Mia' }] }
       ]
     }
@@ -49,6 +49,8 @@ it('keeps the lines of an answer to one of several questions', () => {
   expect(botItemNamedAnswers(shape, posted)).toEqual(answers)
   // Its first line alone is a quick reply; the answer is not.
   expect(botItemAnswer(shape, 0, { text: posted })).toEqual({ words: answers[0], picked: false })
+  const picked = botItemAnswersText(shape, ['Tag\nUpload', 'Mia'])
+  expect(botItemAnswer(shape, 0, { text: picked })).toEqual({ words: 'Tag\nUpload', picked: true })
   const withWords = botItemRideAlongText(shape, answers, 'Also:\n  - tag it')
   expect(botItemNamedAnswers(shape, withWords)).toEqual(answers)
   expect(botItemWordsBesideAnswers(shape, withWords, [true, true])).toBe('Also:\n  - tag it')

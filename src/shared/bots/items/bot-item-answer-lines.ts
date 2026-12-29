@@ -10,6 +10,7 @@ import {
   botItemQuestionLine,
   botItemQuickReplyText,
   botItemReplyLines,
+  botItemReplyLineText,
   type BotItemDecision,
   type BotItemQuestionShape
 } from './bot-item-ask'
@@ -28,7 +29,7 @@ export function botItemNamedAnswerLines(
 ): (NamedAnswerLine | null)[] {
   const named: (NamedAnswerLine | null)[] = shape.decisions.map(() => null)
   botItemReplyLines(text).forEach((rawLine, lineIndex) => {
-    const line = rawLine.trim()
+    const line = botItemReplyLineText(rawLine)
     const heads = botItemLineHeads(shape, line)
     let best = -1
     heads.forEach((head, index) => {
@@ -44,8 +45,7 @@ export function botItemNamedAnswerLines(
     })
     const head = heads[best]
     if (head !== undefined && named[best] === null) {
-      const words = line.slice(head.length).trim().replaceAll('\n  ', '\n')
-      named[best] = { lineIndex, head, words }
+      named[best] = { lineIndex, head, words: line.slice(head.length).trim() }
     }
   })
   return named
