@@ -94,6 +94,7 @@ export function NativeChatComposerField({
   notices,
   imageAttachments,
   numberImages = false,
+  imageCountHint,
   acceptsImages = true,
   attachmentEnvironmentId,
   terminalHost,
@@ -157,6 +158,7 @@ export function NativeChatComposerField({
         : 0
   const deferredImeClear = useDeferredImeClear(composingSubmissionRef)
   const imageRow = useMemo(() => imageAttachments.map(({ id }) => id), [imageAttachments])
+  const countTone = imageCountHint?.over ? 'text-destructive' : 'text-muted-foreground'
   const reorderHint =
     imageRow.length > 1
       ? t(
@@ -397,6 +399,11 @@ export function NativeChatComposerField({
                 />
               ))}
             </ComposerAttachmentRow>
+            {imageCountHint ? (
+              <p role="status" className={cn('px-1.5 pb-1 text-xs', countTone)}>
+                {imageCountHint.text}
+              </p>
+            ) : null}
             <div className={oneRow ? 'flex items-start' : undefined}>
               <div className={cn('group/suggestion relative', oneRow && 'min-w-0 flex-1')}>
                 <NativeChatPromptEditor

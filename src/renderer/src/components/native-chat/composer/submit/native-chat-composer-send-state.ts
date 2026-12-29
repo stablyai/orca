@@ -9,10 +9,53 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { Translate } from '../../../../i18n/use-translate'
 import { translate } from '@/i18n/i18n'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '#shared/agent-session/agent-session-attachments'
+
+type ImageTransport = Pick<NativeChatStructuredComposerTransport, 'harnessSwitch' | 'acceptsImages'>
+
+// These transports enforce the same per-message cap. Terminal chats send files separately.
+export function composerImageLimit(
+  agent: AgentType,
+  transport: ImageTransport | undefined
+): number | undefined {
+  if (!transport || transport.acceptsImages === false) {
+    return undefined
+  }
+  const target = transport.harnessSwitch?.selectedAgent ?? agent
+  return target === 'claude' || target === 'muse' || target === 'pi'
+    ? AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+    : undefined
+}
+
+function imageCountHintForDraft(
+  agent: AgentType,
+  transport: ImageTransport | undefined,
+  count: number,
+  t: Translate = translate
+): NativeChatComposerSendState['imageCountHint'] {
+  const limit = composerImageLimit(agent, transport)
+  if (limit === undefined || count === 0) {
+    return undefined
+  }
+  return {
+    over: count > limit,
+    text: t(
+      'components.native-chat.composer.imageCountLimit',
+      '{{agent}} · Images {{count}}/{{limit}}',
+      {
+        agent: structuredAgentLabel(transport?.harnessSwitch?.selectedAgent ?? agent),
+        count,
+        limit
+      }
+    )
+  }
+}
 
 export type NativeChatComposerSendState = {
   /** Why Send is disabled, when the user can do something about it. */
   sendBlockedReason: string | null
+  imageCountHint?: { text: string; over: boolean }
   /** Nothing may be sent yet: an upload, a paste being saved, or the host holds it. */
   sendHeld: boolean
   /** This draft's Send was taken and is still going out (its side chat opening): Send shows it. */
@@ -43,6 +86,7 @@ export function nativeChatComposerSendState(
     structuredTransport:
       | Pick<
           NativeChatStructuredComposerTransport,
+          | 'acceptsImages'
           | 'sendOut'
           | 'sendBlockedReason'
           | 'threadGoal'
@@ -73,6 +117,12 @@ export function nativeChatComposerSendState(
   t?: Translate
 ): NativeChatComposerSendState {
   const { structuredTransport: transport } = input
+  const imageCountHint = imageCountHintForDraft(
+    input.agent,
+    transport,
+    input.imageAttachments.length,
+    t
+  )
   const imageBlock = nativeChatImageSendBlock(input.imageAttachments, t)
   const sideChatHold = input.sideChatOpening === true && !input.editSession
   const sendPending = sideChatHold && input.sideChatSent === true
@@ -80,6 +130,7 @@ export function nativeChatComposerSendState(
     input.preparingDrop === true ||
     input.pastedTextSaving ||
     input.disabled ||
+    imageCountHint?.over ||
     imageBlock.holdsSend ||
     input.mentionHold === true ||
     sideChatHold
@@ -124,12 +175,14 @@ export function nativeChatComposerSendState(
       : undefined
   const translateText = t ?? translate
   return {
+    imageCountHint,
     // The host's reason labels Send only while it holds this draft.
     sendBlockedReason:
       (sideChatHold
         ? translateText('components.native-chat.fork.pending', 'Forking this chat…')
         : null) ??
       imageBlock.reason ??
+      (imageCountHint?.over ? imageCountHint.text : null) ??
       (input.preparingDrop
         ? translateText('components.native-chat.composer.preparingDrop', 'Preparing dropped files…')
         : null) ??
