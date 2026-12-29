@@ -15,7 +15,11 @@ import type { UseMobileDictationResult } from './recording/mobile-dictation-sess
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { triggerEdgeBump, triggerError } from '../platform/haptics/haptics'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
-import { dictationFailureMessage, isDictationSetupRequiredError } from './mobile-dictation-setup'
+import {
+  dictationFailureMessage,
+  isDictationSetupRequiredError,
+  isSpeechlessServerError
+} from './mobile-dictation-setup'
 import { useMobileDictationHaptics } from './use-mobile-dictation-haptics'
 import { useMobileDictationSilenceStop } from './use-mobile-dictation-silence-stop'
 import { DEFAULT_STOP_AFTER_SILENCE_SECONDS } from '../../../src/shared/speech/dictation/dictation-silence-stop'
@@ -165,7 +169,11 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       })
     },
     onError: (err, { kept }) => {
-      if (kept) {
+      if (
+        kept &&
+        !isDictationSetupRequiredError(err.message) &&
+        !isSpeechlessServerError(err.message)
+      ) {
         triggerError()
       } else {
         reportFailureRef.current(err)
