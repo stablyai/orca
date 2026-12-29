@@ -11,7 +11,7 @@ import { changes, savedTexts, snapshot, useSharePaths, whereSaved } from './save
 const { log, js, sleep, step } = q
 const TAG = 'rk', ROOT = 'C:\\qarekey'
 let OFF = { ORCA_WSL_MOVE_AUTO: '0' }
-let DIRTY = ['', '-wt']
+let DIRTY = ['', '-wt'], NEVER = false
 const CONVERTED = ['u-go', 'u-kill', 'u-torn'], REFUSED = ['u-busy', 'u-inside'], LEFT = ['u-go2', 'c-ctl']
 let NAMES = [...CONVERTED, ...REFUSED, ...LEFT]
 const J = (value, n = 1500) => JSON.stringify(value)?.slice(0, n)
@@ -159,6 +159,7 @@ cat /mnt/c/qarekey/u-go/.git/worktrees/*/gitdir`))
   log(`saved paths changed to the \\\\wsl.localhost form: ${useSharePaths(files(), log)}`)
   await start('start with the \\\\wsl.localhost paths')
   for (const name of NAMES) { await js(`const r=g().repos.find(r=>r.path.replace(/\\\\/g,'/').endsWith('/'+A.name));await g().fetchWorktrees(r.id).catch(()=>{});await zz(1500);return 1`, { name }); const state = await known(name); log(`now ${name} ${J(state)}`); if (!state || (name.startsWith('u-') ? !isShare(state.path) : !isDrive(state.path))) setup(name + ' has the wrong path') }
+  if (NEVER) return
   for (const name of NAMES) await use(name)
   await saved(NAMES)
 }
@@ -212,6 +213,24 @@ export async function shared() {
     await sleep(10000); await q.openAfterQuit(10); await finished(); log(killAll()); await sleep(4000); await start('start after the conversion'); await finished()
     for (const title of ['converted', 'after one more restart']) { await converted(title, 'u-go', before); await arrowUp(title); if (title === 'converted') { await sleep(4000); await q.killApp(); log(killAll()); await sleep(4000); await start('one more restart') } }
   } catch (error) { const line = `RESULT shared: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
+  log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
+}
+
+/** #92290: no terminal was opened since Orca started; an empty terminal list must not stop the conversion */
+export async function never() {
+  app(); NAMES = ['u-go']; NEVER = true
+  try {
+    await prepare(); const state = await known('u-go'), was = { disk: disk('u-go'), git: status('u-go') }, tabs = await js('return Object.values(g().tabsByWorktree).flat().map(t=>[t.id,t.ptyId??null])'), screens = await js("return document.querySelectorAll('.xterm').length")
+    log(`before ${J(state)}; terminal tabs ${J(tabs)}, terminals on screen ${screens}`); if (tabs.length || screens) setup('a terminal is open already')
+    const t0 = Date.now(), answer = await agree('u-go'), ms = Date.now() - t0; log(`answer after ${ms} ms ${J(answer)}`); await q.shot('never-answer')
+    verdict('no terminal opened since the start: the conversion is accepted', { restarting: answer.outcome === 'restarting', 'names no terminal': !/terminal|unverifiable|process-running/i.test(J(answer)) })
+    if (answer.outcome === 'restarting') {
+      await sleep(10000); await q.openAfterQuit(10); await finished(); log(killAll()); await sleep(4000); await start('start after the conversion'); await finished()
+      const now = await known('u-go'), delta = changes(was.disk, disk('u-go')), git = status('u-go'), where = whereSaved(noJournal(), 'u-go'); log(`after ${J(now)}; folders ${J(delta)}; saved ${J(where)}`)
+      await terminal('u-go'); await enter('pwd'); const text = String(await screen()); await q.shot('never-converted'); log('terminal ' + J(text.slice(-400)))
+      verdict('no terminal opened since the start: converted', { 'journal done': !journals().length, 'project at C:\\': !!now && isDrive(now.path), 'both workspaces at C:\\': now?.worktrees.length === state.worktrees.length && now.worktrees.every(([path]) => isDrive(path)), 'no old path in the profile': !where.old.length, 'no file gone or added': !delta.gone.length && !delta.added.length, 'Git for Windows shows the same work': J(git.windows) === J(was.git.wsl), 'a new terminal works': text.includes('/mnt/c/qarekey/u-go') })
+    }
+  } catch (error) { const line = `RESULT never: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
   log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
 }
 
