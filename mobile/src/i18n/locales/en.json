@@ -2826,7 +2826,6 @@
       "closeFiles": "Close files",
       "backToSession": "Back to session",
       "title": "Files",
-      "truncatedList": "{{worktreeLabel}} - Showing first 5000",
       "emptyState": "No files found",
       "loading": "Loading files…",
       "searching": "Searching…",
@@ -3733,7 +3732,7 @@
       "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
       "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
       "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
-      "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must be a program path or name Orca can find, with no arguments or variables. Change it or reset it.",
+      "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
       "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
       "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
       "autoPermissionUnavailable": "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
@@ -6138,6 +6137,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "Ready",
+      "unconfirmed": "Couldn’t confirm the workspace"
+    },
     "loadingDrawer": {
       "loading": "Loading",
       "downloading": "Downloading",
@@ -6146,6 +6149,7 @@
     "createdSetupReview": {
       "hostUnsupported": "Approved. Update Orca on the workspace host to run setup for an existing workspace.",
       "changedAgain": "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it.",
+      "changedAfterClose": "Setup didn't run: this workspace's orca.yaml is different from the one you approved.",
       "runFailed": "Could not start setup."
     },
     "groupProjects_one": "Group · {{count}} project",
@@ -6159,13 +6163,11 @@
       "chooseSetupScript": "Choose whether to run the setup script.",
       "projectUnavailableOnHost": "This item's project isn't available on this host.",
       "searchFailed": "Search failed",
-      "selectedAgentDisabled": "Selected agent is disabled. Choose an enabled agent before creating."
+      "selectedAgentDisabled": "Selected agent is disabled. Choose an enabled agent before creating.",
+      "jiraLinkFailed": "Couldn't load this Jira link. Clear the field and paste it again."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configured"
-    },
-    "hostPicker": {
-      "startOn": "Start on"
     },
     "launcher": {
       "draftLoadFailed": "Couldn’t load your draft",
@@ -6195,6 +6197,8 @@
       "gitlab": "GitLab issues and MRs",
       "branches": "Branches",
       "attachmentHostChanged": "These files are on another computer. Switch back or remove and reattach them.",
+      "filesStayed": "The files are still on {{name}}.",
+      "machine": "Computer: {{name}}",
       "agent": "Agent and model: {{name}}",
       "setupAsk": "Run the setup script?",
       "setupRun": "Run",
@@ -6213,7 +6217,12 @@
       "threadNeedsNewerOrca": "Starting an agent in an existing workspace needs a newer version.",
       "botGone": "That bot is no longer available. Choose who should do this.",
       "mayHaveOpened": "It may have opened. Check that workspace before trying again.",
-      "start": "Start"
+      "start": "Start",
+      "noProject": "No project",
+      "noProjectNeedsNewerOrca": "Starting without a project needs a newer version.",
+      "noProjectNeedsUpdate": "Update Orca",
+      "startWithoutProject": "Start without a project",
+      "updateForNoProject": "Update Orca on that computer to start without a project."
     }
   },
   "tasks": {
@@ -6272,7 +6281,9 @@
       "create": "Create",
       "fileInRow": "File in",
       "connectLinear": "Connect Linear",
-      "source": "Create in"
+      "source": "Create in",
+      "linearTeamsFailed": "Couldn't load Linear teams.",
+      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer."
     },
     "filterPickers": {
       "switchWorkspaceFailed": "Failed to switch workspace",
@@ -7131,6 +7142,10 @@
       },
       "telegram": {
         "message": "On a Telegram message"
+      },
+      "teams": {
+        "mentioned": "When you’re mentioned in Microsoft Teams",
+        "message": "On a Microsoft Teams message"
       }
     },
     "chatStartFailed": "Couldn’t start the chat",
@@ -9690,6 +9705,13 @@
         "groupsHeading": "{{service}} groups",
         "peopleIn": "People in {{org}}",
         "noMatchWithGroups": "No group or person matching “{{query}}”"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "{{name}}’s teams",
+        "notYet": "Finish setup first to pick the people who can ask {{name}} in Teams.",
+        "noMatchDetail": "Only people in a team you share with {{name}} can be added. Anyone else gets a private note to ask you."
       }
     }
   },

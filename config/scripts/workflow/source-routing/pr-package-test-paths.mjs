@@ -194,6 +194,7 @@ export const WINDOWS_PACKAGE_PREFIXES = [
   'src/main/pty/process-retirement/windows-',
   'src/main/startup/windows-install-permissions/',
   'src/main/startup/windows-startup/',
+  'src/main/startup/quit/windows-administrator-restart.ts',
   'src/main/windows/'
 ]
 
@@ -305,6 +306,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/ssh/system-transport/system-ssh-termination',
   'src/main/text-generation/execution/source-control-agent-launch',
   'src/main/text-generation/execution/source-control-agent-termination',
+  'src/main/startup/quit/windows-administrator-restart.ts',
   'src/main/windows/',
   'src/shared/agent-launch/startup/setup-agent-sequencing',
   'src/shared/agent-launch/startup/windows-powershell-prompt-quotes',

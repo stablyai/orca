@@ -303,34 +303,22 @@ export function NativeChatUsageLimitCard({
             {words.title}
           </span>
           {words.subline ? (
-            words.sublineTooltip ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span
-                    className={
-                      limitedAccount === undefined
-                        ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
-                        : 'min-w-0 text-chat-foreground-faint tabular-nums'
-                    }
-                  >
-                    {words.subline}
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
-                  {words.sublineTooltip}
-                </TooltipContent>
-              </Tooltip>
-            ) : (
-              <span
-                className={
-                  limitedAccount === undefined
-                    ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
-                    : 'min-w-0 text-chat-foreground-faint tabular-nums'
-                }
-              >
-                {words.subline}
-              </span>
-            )
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  className={
+                    limitedAccount === undefined
+                      ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
+                      : 'min-w-0 text-chat-foreground-faint tabular-nums'
+                  }
+                >
+                  {words.subline}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {words.sublineTooltip}
+              </TooltipContent>
+            </Tooltip>
           ) : null}
         </div>
         <div

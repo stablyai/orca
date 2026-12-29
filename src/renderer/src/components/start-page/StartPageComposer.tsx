@@ -172,6 +172,7 @@ export function StartPageComposer({
   draftScopeKey,
   host,
   projectErrorId,
+  onAddProject,
   disabledReason,
   ...props
 }: NewWorkspaceComposerCardProps &
@@ -280,7 +281,7 @@ export function StartPageComposer({
       <ComposerAgentPicker
         {...props}
         onPicked={focusOpenStartPage}
-        inline="chip"
+        chip
         disabled={uploading}
         modelPill={modelPill}
         stepEffortRef={stepEffortRef}
@@ -505,6 +506,7 @@ export function StartPageComposer({
         startsThread={startsThread}
         host={host}
         projectErrorId={projectErrorId}
+        onAddProject={onAddProject}
         disabledReason={disabledReason}
         disabledReasonId={disabledReasonId}
       />
