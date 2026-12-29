@@ -25,6 +25,7 @@ import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/int
 import { useBotGroupComposerRoom, useBotGroupRoomNotices } from './use-bot-group-composer-room'
 import { botGroupPendingPostMessage } from './bot-group-pending-post'
 import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
+import { currentBotGroupPromptSuggestion } from '#shared/bots/groups/bot-group-prompt-suggestion'
 import { useBotTranscriptFollow } from '../chats/use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../../native-chat/native-chat-markdown-mentions'
 import { botGroupRoomTimeline } from '../../../../../shared/bots/groups/bot-group-room-order'
@@ -119,6 +120,10 @@ export function BotGroupChat({
   )
   const chosenId = group?.members.find((member) => member.botId === recipientId)?.sessionId
   const chosen = chosenId ? sessions.get(chosenId) : undefined
+  const promptSuggestion = useMemo(
+    () => currentBotGroupPromptSuggestion(messages, chosenId, chosen?.promptSuggestion),
+    [chosen?.promptSuggestion, chosenId, messages]
+  )
   const composerRef = useRef<NativeChatComposerHandle>(null)
   const working =
     group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false
@@ -275,6 +280,7 @@ export function BotGroupChat({
       group,
       bots: localBots,
       chosen,
+      promptSuggestion,
       onSent,
       onError: setError,
       onSubmitted: jumpToLatest

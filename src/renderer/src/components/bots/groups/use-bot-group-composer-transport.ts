@@ -30,6 +30,7 @@ import { botErrorText } from '../core/bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useBotGroupCommands } from './use-bot-group-commands'
+import type { AgentSessionPromptSuggestion } from '#shared/agent-session/agent-session-wire'
 import {
   type BotGroupPendingPost,
   type PendingUploadControl,
@@ -50,11 +51,13 @@ export function useBotGroupComposerTransport(props: {
   /** The room's members on its host, whom a quoted reply addresses. */
   bots: readonly Bot[]
   chosen: BotGroupSession | undefined
+  promptSuggestion?: AgentSessionPromptSuggestion | null
   onSent: (message: BotGroupMessage) => void
   onError: (error: string | null) => void
   onSubmitted?: () => void
 }) {
-  const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
+  const { roomId, threadId, group, bots, chosen, promptSuggestion, onSent, onError, onSubmitted } =
+    props
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
     settings ? (settings.botFollowUps ?? 'steer') : undefined
@@ -207,6 +210,7 @@ export function useBotGroupComposerTransport(props: {
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
     contextUsage: chosen?.contextUsage,
+    promptSuggestion: promptSuggestion ?? null,
     sendOut,
     ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
     send: async (text, attachments, request) => {
