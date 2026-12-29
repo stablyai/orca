@@ -1,7 +1,12 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
-import { handleSpinnerAnimationStart } from '@/components/ui/shared-animation-clock'
+import {
+  handlePulseAnimationStart,
+  handleSpinnerAnimationStart
+} from '@/components/ui/shared-animation-clock'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { AgentWorkingBraille } from './AgentWorkingBraille'
 
 // Offscreen rings drop their animation; the restart on reveal re-anchors phase via animationstart.
 function observeSpinner(el: HTMLSpanElement): () => void {
@@ -22,15 +27,45 @@ const PRESET_SIZE_CLASS: Record<number, string> = {
   7: 'size-[7px]',
   8: 'size-2',
   10: 'size-2.5',
-  12: 'size-3'
+  12: 'size-3',
+  14: 'size-3.5',
+  16: 'size-4'
+}
+
+// Below this the braille dots are about a pixel each and blur into specks on a 1x screen.
+const MIN_BRAILLE_SIZE = 8
+
+function AgentWorkingPulseDot({
+  className,
+  style
+}: {
+  className?: string
+  style?: React.CSSProperties
+}): React.JSX.Element {
+  return (
+    <span
+      aria-hidden="true"
+      style={style}
+      className={cn('flex shrink-0 items-center justify-center', className)}
+    >
+      <span
+        ref={observeOffscreenAnimation}
+        onAnimationStart={handlePulseAnimationStart}
+        data-agent-spinner=""
+        className="agent-working-pulse block size-[5px] shrink-0 rounded-full bg-agent-working forced-colors:bg-[CanvasText]"
+      />
+    </span>
+  )
 }
 
 /** The one agent "working" mark: an arc over a faint track, rotated on the compositor (CSS) so it
- *  costs no JS input-thread work. Callers pick the diameter (or omit it to size via className). */
+ *  costs no JS input-thread work, or braille dots with "New agent loader" on (a pulsing dot when too
+ *  small for them). Callers pick the diameter (or omit it to size via className). */
 export const AgentWorkingSpinner = React.memo(function AgentWorkingSpinner({
   size,
   className,
-  ringClassName
+  ringClassName,
+  classic
 }: {
   /** Outer diameter in px at the default UI size. Omit to size via className (e.g. inset ring). */
   size?: number
@@ -38,14 +73,28 @@ export const AgentWorkingSpinner = React.memo(function AgentWorkingSpinner({
   className?: string
   /** Styles the ring itself. */
   ringClassName?: string
+  /** Drawn instead of the ring, for places whose spinner was never the ring. */
+  classic?: React.JSX.Element
 }): React.JSX.Element {
+  const newLoader = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalNewAgentLoader === true
+  )
   const presetSize = size === undefined ? undefined : PRESET_SIZE_CLASS[size]
+  const style =
+    size !== undefined && presetSize === undefined ? { width: size, height: size } : undefined
+  // A ring without a size outlines a face, which the dots would cover.
+  if (newLoader && size !== undefined) {
+    const Mark = size < MIN_BRAILLE_SIZE ? AgentWorkingPulseDot : AgentWorkingBraille
+    return <Mark style={style} className={cn(presetSize, className)} />
+  }
+  if (classic) {
+    return classic
+  }
   return (
     <span
       aria-hidden="true"
-      style={
-        size !== undefined && presetSize === undefined ? { width: size, height: size } : undefined
-      }
+      style={style}
       className={cn('spinner-layer-bounds block shrink-0', presetSize, className)}
     >
       <span

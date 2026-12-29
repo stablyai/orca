@@ -2,7 +2,7 @@ import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { compareCodePoints } from '#shared/sidebar-list/sorting/text-order'
 import type { SavedThread, SidebarThread } from '../thread-record'
 
-export type ThreadRecords = Pick<ReadonlyMap<string, SavedThread>, 'get'>
+export type ThreadRecords = Pick<ReadonlyMap<string, SavedThread>, 'get'> & { hasWoke?: boolean }
 type ThreadTime = (thread: SidebarThread) => number
 
 export function threadSortTime(
@@ -18,6 +18,8 @@ export function threadSortTime(
     if (!promoteReturns) {
       return sent
     }
+    const returned =
+      record?.snoozeChangedAt === undefined ? sent : Math.max(sent, record.reopenedAt ?? 0)
     const state = (present ? present(thread) : thread).currentAgentState
     if (
       state &&
@@ -26,7 +28,7 @@ export function threadSortTime(
       thread.waitingWorkers?.length !== 0
     ) {
       // A subagent waiting for you brings its running parent back.
-      return Math.max(sent, ...(thread.waitingWorkers ?? []).map((row) => row.latestTimestamp))
+      return Math.max(returned, ...(thread.waitingWorkers ?? []).map((row) => row.latestTimestamp))
     }
     return Math.max(sent, thread.latestTimestamp, record?.reopenedAt ?? 0)
   }
