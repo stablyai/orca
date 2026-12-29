@@ -1,0 +1,21 @@
+THE REPEATED LINE: does a line come twice after a second loss on Node and a manual reconnect? Written before the builds of arms B and C and before any round.
+SEEN ONCE: run 52626872260, x64, build of #93699 without #89021 and #91471: tick-5388 stood twice in the running counter after the reconnect and stayed. arm64 did not show it.
+ARMS, x64, Node server, packaged app, one job each, the same main commit 60d9820605b6 below all three
+  A  #93699 alone (commit 511d66564d5)
+  B  #93699 + #89021 (df2dc59fe83) + #91471 (997343053c9), merged as 151d6ac2c48
+  C  main alone (commit 60d9820605b6), no missing files
+ROUND in A and B, 10 each: fresh connection; whole folder deleted and server killed, repaired by itself; the same again on that connection, no server for 5 minutes; disconnect and connect by hand. The chat's tab is open and the counter's tab is behind it, as in the run where the line was seen.
+ROUND in C, 10: the counter runs on; disconnect by hand, connect by hand: 5 rounds after 3 s, 5 rounds after 5 minutes.
+READ after each reconnect: the counter's tab is opened, and every row the terminal holds is read, and again 10 s later. A fault is a number that is not the one before it plus 1. A REPEAT is a number that is not larger than the one before it, a GAP is a jump. A fault counts in the round where it is first seen, and only if it is there in both readings; others are listed. The reading after the automatic repair is judged and shown on its own.
+WHAT THE OUTCOME MEANS
+  Repeats in A, none in B: not a fault of #93699. It merges after #89021 and #91471, in the same release.
+  Repeats in B, whatever A shows: #93699 does not merge until the cause is known.
+  No repeat in A and none in B: not reproduced, and I say so plainly. #93699 then merges only after #89021 and #91471.
+  A gap in B counts like a repeat in B. A gap in A only is reported beside it.
+  Repeats in C: the line can come twice without any missing file, on main's code. No repeat in C proves nothing about A.
+  Ten rounds are few: a fault that comes in 1 of 10 stays unseen in 10 rounds about one time in three. The number of rounds with a fault is reported for each arm.
+VOID, and repeated for that round only in number: files not gone, server not killed, a reinstall or a server before the reconnect in the 5 minutes, no new login, fewer than 500 rows read. An arm with fewer than 8 valid rounds is VOID.
+Judged once.
+
+TRAFFIC, measured, no limit. At the end of A and C, on a new connection: whole folder deleted, server killed; in A twice, so that its one reinstall is used up. Every command that comes over SSH is written down on the host with its size and time for 5 minutes, together with all bytes that its network card receives.
+  Question: does main do the same as #93699 while files are missing, and what does one try send?
