@@ -108,7 +108,7 @@ export function useMobileStructuredMcpPanel<TCommands extends object>(
       if (!client || !sessionId) {
         return { status: 'failed', message: null }
       }
-      return await callAgentSession<AgentSessionMcpResult>(
+      return await callAgentSession(
         client,
         'agentSession.mcp',
         { sessionId, operation },

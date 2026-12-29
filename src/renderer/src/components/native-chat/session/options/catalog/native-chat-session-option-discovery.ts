@@ -147,7 +147,7 @@ function readLocalHostModelCatalog(
   agent: LocalHostCatalogAgent,
   waitForListing: boolean
 ): Promise<AgentSessionModelCatalogResult> {
-  return callStructuredAgentSession<AgentSessionModelCatalogResult>(
+  return callStructuredAgentSession(
     { kind: 'local' },
     'agentSession.modelCatalog',
     waitForListing ? { agent, waitForListing: true } : { agent }

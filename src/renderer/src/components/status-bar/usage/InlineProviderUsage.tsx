@@ -99,7 +99,7 @@ export function InlineUsageBars({
 
   return (
     <div
-      className={`grid min-h-8 w-full grid-cols-[2rem_minmax(0,1fr)_minmax(2rem,auto)_minmax(2.75rem,auto)] content-center items-center gap-x-1 gap-y-1.5 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+      className={`grid w-full grid-cols-[2rem_minmax(0,1fr)_minmax(2rem,auto)_minmax(2.75rem,auto)] items-center gap-x-1 gap-y-1.5 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
       {showSpend ? (
         <span className="col-span-full text-3xs tabular-nums text-muted-foreground">
@@ -203,22 +203,9 @@ export function InlineUsageSignInAction({
 
 export function InlineUsageSkeleton(): React.JSX.Element {
   return (
-    <div
-      aria-hidden="true"
-      className="grid min-h-8 w-full animate-pulse motion-reduce:animate-none grid-cols-[2rem_minmax(0,1fr)_minmax(2rem,auto)_minmax(2.75rem,auto)] content-center items-center gap-x-1 gap-y-1.5"
-    >
-      <div className="col-span-full grid grid-cols-subgrid items-center">
-        <div className="h-2 w-5 rounded bg-muted" />
-        <div className="h-1 rounded-full bg-muted" />
-        <div className="ml-auto h-2 w-6 rounded bg-muted" />
-        <div className="ml-auto h-2 w-7 rounded bg-muted" />
-      </div>
-      <div className="col-span-full grid grid-cols-subgrid items-center">
-        <div className="h-2 w-4 rounded bg-muted" />
-        <div className="h-1 rounded-full bg-muted" />
-        <div className="ml-auto h-2 w-6 rounded bg-muted" />
-        <div className="ml-auto h-2 w-8 rounded bg-muted" />
-      </div>
+    <div className="flex w-full animate-pulse motion-reduce:animate-none items-center gap-2">
+      <div className="h-1 flex-1 rounded-full bg-muted" />
+      <div className="h-1 flex-1 rounded-full bg-muted" />
     </div>
   )
 }

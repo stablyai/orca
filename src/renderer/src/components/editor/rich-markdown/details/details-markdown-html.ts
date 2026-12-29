@@ -1,7 +1,9 @@
 import { decodeHtmlEntities, type MarkdownToken } from '@tiptap/core'
 import {
+  findMarkdownLineEnd,
   getMarkdownFenceRanges,
   isInsideMarkdownFenceRange,
+  skipMarkdownLineBreak,
   type MarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
 import { hasTagInNestedFence, maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
@@ -33,6 +35,7 @@ export type DetailsHtmlToken = MarkdownToken & {
   attributes?: Record<string, unknown>
   bodyTokens?: MarkdownToken[]
   summaryTokens?: MarkdownToken[]
+  summaryHtml?: string
 }
 
 export type DetailsHtmlBlock = {
@@ -107,6 +110,9 @@ export function renderDetailsOpeningTag(attrs: Record<string, unknown> | undefin
   return `${attributes.join(' ')}>`
 }
 
+// Bound recursive rescanning to avoid stack exhaustion and quadratic work on pathological nesting.
+const MAX_DETAILS_NESTING_LEVELS = 16
+
 export function createDetailsMatcher(content: string): (start: number) => DetailsHtmlBlock | null {
   let fenceRanges: MarkdownFenceRanges | undefined
   return (start) =>
@@ -115,13 +121,29 @@ export function createDetailsMatcher(content: string): (start: number) => Detail
       : null
 }
 
+// The tokenizer passes the remaining document for every toggle. Grow the masked
+// prefix geometrically so we keep Markdown context without scanning every suffix.
+function createInlineCodeTagCheck(content: string, start: number): (index: number) => boolean {
+  let end = start
+  let masked = ''
+  return (index) => {
+    if (index >= end) {
+      end = findMarkdownLineEnd(content, Math.max(index, start + 2 * (end - start)))
+      // The next line can mark the current one as a table header.
+      const lookahead = findMarkdownLineEnd(content, skipMarkdownLineBreak(content, end))
+      masked = maskMarkdownCodeTags(content.slice(start, lookahead), true)
+    }
+    return masked[index - start] !== '<'
+  }
+}
+
 export function matchDetailsHtmlBlock(
   content: string,
   start: number,
   precomputedFenceRanges?: MarkdownFenceRanges
 ): DetailsHtmlBlock | null {
   const openingMatch = content.slice(start).match(/^<details\b[^>]*>/i)
-  if (!openingMatch) {
+  if (!openingMatch || !/<\/details\b/i.test(content.slice(start))) {
     return null
   }
 
@@ -129,7 +151,9 @@ export function matchDetailsHtmlBlock(
   detailsTagPattern.lastIndex = start
   const fenceRanges = precomputedFenceRanges ?? getMarkdownFenceRanges(content)
 
+  const isInlineCodeTag = createInlineCodeTagCheck(content, start)
   let depth = 0
+  let canBeEditable = true
 
   for (;;) {
     const tagMatch = detailsTagPattern.exec(content)
@@ -138,7 +162,11 @@ export function matchDetailsHtmlBlock(
     }
 
     const tag = tagMatch[0]
-    if (tagMatch.index !== start && isInsideMarkdownFenceRange(tagMatch.index, fenceRanges)) {
+    if (
+      tagMatch.index !== start &&
+      (isInsideMarkdownFenceRange(tagMatch.index, fenceRanges) ||
+        (canBeEditable && isInlineCodeTag(tagMatch.index)))
+    ) {
       continue
     }
 
@@ -156,6 +184,8 @@ export function matchDetailsHtmlBlock(
       }
     } else {
       depth += 1
+      // Too deep to edit, so an unclosed section need not mask the rest of the file.
+      canBeEditable &&= depth <= MAX_DETAILS_NESTING_LEVELS
     }
   }
 }
@@ -260,9 +290,6 @@ function isHtmlTagNamePart(code: number): boolean {
   )
 }
 
-// Bound recursive rescanning to avoid stack exhaustion and quadratic work on pathological nesting.
-const MAX_DETAILS_NESTING_LEVELS = 16
-
 const HTML_TAG = /<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
 
 // Remove editable nested toggles before scanning this body’s raw tags; null means a nested toggle is unsupported.
@@ -334,11 +361,17 @@ function hasOnlyEditableTags(
   }
 
   const bodyStart = `<details${block.openingAttributes}>`.length + summary.rawLength
-  const bodyHtml = stripEditableNestedDetails(
-    block.inner.slice(summary.rawLength),
-    maskedRaw?.slice(bodyStart, bodyStart + block.inner.length - summary.rawLength) ?? null,
-    nestingLevel
-  )
+  const body = block.inner.slice(summary.rawLength)
+  const maskedBody = maskedRaw?.slice(bodyStart, bodyStart + body.length) ?? null
+  // A title's backtick paired into the body and changed which of its tags count as code.
+  if (
+    maskedRaw !== null &&
+    maskedRaw[bodyStart - '</summary>'.length] !== '<' &&
+    maskMarkdownCodeTags(body) !== maskedBody
+  ) {
+    return false
+  }
+  const bodyHtml = stripEditableNestedDetails(body, maskedBody, nestingLevel)
   if (bodyHtml === null) {
     return false
   }

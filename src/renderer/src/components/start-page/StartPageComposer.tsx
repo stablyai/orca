@@ -211,9 +211,9 @@ export function StartPageComposer({
     >
       <ComposerAgentPicker
         {...props}
-        onCreate={submit}
         onPicked={focusOpenStartPage}
         inline="chip"
+        disabled={uploading}
         modelPill={modelPill}
         onQuickAgentChange={pickAgent}
         contacts={contactChoices}
@@ -263,7 +263,8 @@ export function StartPageComposer({
       <h1
         className={cn(
           'pb-7 text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
-          // A one-line menu would cut the headline in half.
+          // A one-line menu or the dictation pill would cut the headline in half.
+          '[[data-dictation-open]_&]:opacity-0',
           source?.menu && 'opacity-0'
         )}
       >

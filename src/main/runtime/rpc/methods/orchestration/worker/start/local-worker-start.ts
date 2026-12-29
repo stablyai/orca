@@ -111,7 +111,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   let { mode } = preflight
   const { warning: retryLaunchWarning } = preflight
   if (followUp?.retainedChat) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
   const launch = terminal
     ? {
@@ -133,7 +133,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   if (params.terminal) {
     getWorkerTerminalAutoReleaseScheduler(runtime).holdForStart(
       started.dispatch.id,
-      runtime.getTerminalPaneKey(params.terminal)
+      runtime.parts.records.getTerminalPaneKey(params.terminal)
     )
   }
   const task = started.task

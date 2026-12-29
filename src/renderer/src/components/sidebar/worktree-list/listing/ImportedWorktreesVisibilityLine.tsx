@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import { ChevronRight, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import NoticeHostGlyph from '../rows/NoticeHostGlyph'
@@ -219,7 +218,7 @@ export default function ImportedWorktreesVisibilityLine({
         ) : null}
       </div>
 
-      <Collapse open={isExpanded}>
+      {isExpanded ? (
         <div
           className="ml-4 mt-0.5 grid gap-1 border-l border-worktree-sidebar-border pb-1 pl-2"
           aria-label={t(
@@ -337,15 +336,13 @@ export default function ImportedWorktreesVisibilityLine({
             </div>
           </div>
         </div>
-      </Collapse>
+      ) : null}
 
-      <Collapse open={Boolean(error)}>
-        {error ? (
-          <p className="px-1.5 pb-1 pt-0.5 text-[11px] leading-4 text-destructive" role="alert">
-            {error}
-          </p>
-        ) : null}
-      </Collapse>
+      {error ? (
+        <p className="px-1.5 pb-1 pt-0.5 text-[11px] leading-4 text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
     </section>
   )
 }

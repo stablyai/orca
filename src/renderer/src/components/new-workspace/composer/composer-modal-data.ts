@@ -33,9 +33,14 @@ export type ComposerModalData = {
     surface?: AgentLaunchSurface
     draft?: AgentPickerDraft
     entry?: AgentPickerEntry
+    /** The project and computer it was picked for. */
     contextKey?: string
+    hostKey?: string
   }
   directSetup?: DirectWorkItemSetupRequest
+  initialNote?: string
+  /** The opening note was generated from the linked review, not typed. */
+  initialNoteIsAuto?: boolean
   prefilledName?: string
   /** Unified sidebar only: the task typed for the agent. */
   initialPrompt?: string
