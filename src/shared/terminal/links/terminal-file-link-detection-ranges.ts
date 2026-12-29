@@ -12,7 +12,9 @@ export const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB
 // Why whole-folder shapes: `=`, `{` and `#` end a path elsewhere (`KEY=/a`, `src/{a,b}/c`, `page#/route`), so only
 // SvelteKit `[id=integer]`, TanStack `{-$locale}` and language folders (`C#`) keep them.
 export const LOCAL_PATH_FOLDER_MARK = String.raw`(?:(?<=[\\/]\[{1,2}\w+)=(?=\w+\]{1,2}[\\/])|(?<=[\\/])\{-\$\w+\}(?=[\\/.])|(?<=[\\/][CFJQ])#(?=[\\/]))`
-export const LOCAL_PATH_LOCATION = String.raw`(?::\d+)?(?::\d+)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
+// Why the lookahead: in `app.log:2026-12-29` and `a.ts:12-3rd` the text after `:number` is content, not a range.
+const LINE_RANGE_END = String.raw`-\d+(?::\d+)?(?![\p{L}\p{N}_\\/-])`
+export const LOCAL_PATH_LOCATION = String.raw`(?::\d+(?::\d+)?(?:${LINE_RANGE_END})?)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
 
 export type DetectedTerminalFileLinkRange = {
   startIndex: number
