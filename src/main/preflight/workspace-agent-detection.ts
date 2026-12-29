@@ -34,9 +34,9 @@ import {
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import {
   detectInstalledAgentsWithShellPathHydration,
-  refreshShellPathAndDetectAgents,
-  type RefreshAgentsResult
+  refreshShellPathAndDetectAgents
 } from './agent-detection'
+import type { RefreshAgentsResult } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import {
   beginExplicitNativeAgentRefresh,
   recordExplicitNativeAgentRefresh,
@@ -197,7 +197,7 @@ function resolveFolderWorkspace(
 export async function detectAgentsOnHost(
   host: AgentDetectionHost,
   options?: InstalledAgentDetectionOptions
-): Promise<string[]> {
+): Promise<TuiAgent[]> {
   // Unserved hosts are unverifiable; [] would falsely cache no installed agents.
   if (host.kind === 'ssh') {
     throw new SshHostNotServedError(host.connectionId)
@@ -217,7 +217,7 @@ export async function refreshAgentsOnHost(
   host: AgentDetectionHost,
   options?: InstalledAgentDetectionOptions,
   userInitiated = false,
-  background?: { previousAgents: readonly string[] }
+  background?: { previousAgents: readonly TuiAgent[] }
 ): Promise<RefreshAgentsResult> {
   if (host.kind === 'ssh') {
     throw new SshHostNotServedError(host.connectionId)

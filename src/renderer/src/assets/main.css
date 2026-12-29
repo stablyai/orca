@@ -4743,16 +4743,9 @@ svg.stale-review-shimmer {
   animation: collapsible-up 180ms ease-out forwards;
 }
 
-.accordion-height-content {
-  overflow: hidden;
-}
-
-.accordion-height-content[data-state='open'] {
-  animation: accordion-down 200ms ease-out;
-}
-
-.accordion-height-content[data-state='closed'] {
-  animation: accordion-up 180ms ease-out forwards;
+/* Clips only while moving (see collapsible-down), so focus rings and popups inside settled content stay whole. */
+.orca-collapse-content[data-state='open'] {
+  overflow: visible;
 }
 
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
@@ -4848,9 +4841,7 @@ details[open]::details-content {
 
 @media (prefers-reduced-motion: reduce) {
   .collapsible-height-content[data-state='open'],
-  .collapsible-height-content[data-state='closed'],
-  .accordion-height-content[data-state='open'],
-  .accordion-height-content[data-state='closed'] {
+  .collapsible-height-content[data-state='closed'] {
     animation: none;
   }
 
@@ -4873,41 +4864,19 @@ details[open]::details-content {
   from {
     height: 0;
     opacity: 0;
+    overflow: clip;
   }
 
   to {
     height: var(--radix-collapsible-content-height);
     opacity: 1;
+    overflow: clip;
   }
 }
 
 @keyframes collapsible-up {
   from {
     height: var(--radix-collapsible-content-height);
-    opacity: 1;
-  }
-
-  to {
-    height: 0;
-    opacity: 0;
-  }
-}
-
-@keyframes accordion-down {
-  from {
-    height: 0;
-    opacity: 0;
-  }
-
-  to {
-    height: var(--radix-accordion-content-height);
-    opacity: 1;
-  }
-}
-
-@keyframes accordion-up {
-  from {
-    height: var(--radix-accordion-content-height);
     opacity: 1;
   }
 

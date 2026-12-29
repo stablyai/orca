@@ -288,6 +288,11 @@ export async function removeHost(hostId: string): Promise<void> {
   }
 }
 
+/** The paired list as last read, without waiting; null before the first read. */
+export function peekHostCatalog(): HostCatalogEntry[] | null {
+  return hostListLoads.peekSettledHostList()?.catalog ?? null
+}
+
 export async function retryPendingHostCredentialCleanup(): Promise<{
   clearedCount: number
   remainingIds: string[]

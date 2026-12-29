@@ -1,9 +1,9 @@
-import { useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useAppScreenFocus, useAppScreenFocused } from '../navigation/use-app-screen-focus'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
@@ -30,7 +30,7 @@ import { canRemove, type HomeComputer } from '../account/computers/account-compu
 import { useOpenMobileHostEdit } from '../host-screen/identity/use-open-mobile-host-edit'
 import { mobileConnectionPathLabel } from '../transport/connection/mobile-connection-path-label'
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
-import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
+import { openPairingWithCode } from '../pairing/open-pairing-with-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import {
   usePhoneComputersState,
@@ -63,10 +63,8 @@ import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 
 function useHomeFocus(cancelBot: () => void): boolean {
-  const [focused, setFocused] = useState(true)
-  useFocusEffect(
+  useAppScreenFocus(
     useCallback(() => {
-      setFocused(true)
       let generation = botLinkPublishGeneration()
       const unsubscribe = subscribeToPendingBotLink(() => {
         const latest = botLinkPublishGeneration()
@@ -78,11 +76,10 @@ function useHomeFocus(cancelBot: () => void): boolean {
       return () => {
         unsubscribe()
         cancelBot()
-        setFocused(false)
       }
     }, [cancelBot])
   )
-  return focused
+  return useAppScreenFocused()
 }
 
 export function MobileHomeScreen() {
@@ -112,6 +109,7 @@ export function MobileHomeScreen() {
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
+  const [botsSubViewOpen, setBotsSubViewOpen] = useState(false)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
   // An older tap cannot open a chat after leaving Home or making another choice.
   const botTap = useRef(0)
@@ -142,7 +140,7 @@ export function MobileHomeScreen() {
 
   // Android Back from another tab returns to Feed before it leaves the app.
   useBackClaim(
-    focused && !atStart && (openingBot || tab !== 'feed')
+    focused && !atStart && (openingBot || (tab !== 'feed' && !(tab === 'bots' && botsSubViewOpen)))
       ? () => {
           if (openingBot) {
             cancelBot()
@@ -198,8 +196,9 @@ export function MobileHomeScreen() {
     [setActionTarget, setConfirmRemove]
   )
 
-  const openAutomations = useCallback(
-    (hostId: string) => openMobileAutomations(hostId),
+  const openAutomation = useCallback(
+    (hostId: string, automation: string, run?: string) =>
+      openMobileAutomations(hostId, { automation, run }),
     [openMobileAutomations]
   )
 
@@ -225,8 +224,7 @@ export function MobileHomeScreen() {
   const pairDesktop = useCallback(() => router.push('/pair-scan'), [router])
   const pastePairingCode = useCallback(
     (code: string) => {
-      handOffPastedPairingCode(code)
-      router.push('/pair-scan')
+      openPairingWithCode(code, router)
     },
     [router]
   )
@@ -328,6 +326,8 @@ export function MobileHomeScreen() {
                     data={data}
                     bottomInset={spacing.xl}
                     active={id === tab}
+                    screenFocused={focused}
+                    onSubViewOpenChange={setBotsSubViewOpen}
                     onBarHeightChange={setBotsBarHeight}
                     onPairDesktop={pairDesktop}
                     onReconnect={reconnectHost}
@@ -377,7 +377,7 @@ export function MobileHomeScreen() {
                     hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
                     bottomInset={automationsBottomInset}
-                    onOpenAutomations={openAutomations}
+                    onOpenAutomation={openAutomation}
                     onHostChange={setAutomationsHostId}
                   />
                 )}

@@ -1,5 +1,6 @@
 import { once } from 'node:events'
 import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import { GROUP_ROOM_SCENARIOS } from './mobile-web-group-room-scenarios.mjs'
 import { outageReasonScenario } from './mobile-web-session-outage-scenario.mjs'
 
 const DEFAULT_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/manta-1'
@@ -15,7 +16,6 @@ export const MOBILE_WEB_SESSION_WAIVERS = new Map([
   ['/h/[hostId]/automations', 'No dev mock RPC handler for automations yet'],
   ['/h/[hostId]/mcp', 'No dev mock RPC handler for MCP servers yet'],
   ['/h/[hostId]/review/[worktreeId]', 'No dev mock RPC handler for PR/MR review yet'],
-  ['/h/[hostId]/group/[groupId]', 'No dev mock RPC handler for bot group rooms yet'],
   ['/h/[hostId]/shared/[environmentId]', 'No dev mock RPC handler for shared agents yet'],
   [
     '/h/[hostId]/shared/[environmentId]/[sessionId]',
@@ -107,6 +107,7 @@ export const MOBILE_WEB_DEFAULT_SESSION_ROUTE = {
 }
 
 export const MOBILE_WEB_SESSION_SCENARIOS = [
+  ...GROUP_ROOM_SCENARIOS,
   {
     id: 'home-session-terminal',
     routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]'],

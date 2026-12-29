@@ -66,16 +66,20 @@ const db = {
 } as unknown as OrchestrationDb
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stamping reads the agent list and these records.
 const runtime = {
-  bots: { list: () => [bot] },
   parts: {
+    bots: { records: { list: () => [bot] } },
     orchestration: {
       getOrchestrationDb: () => db,
       getExistingOrchestrationDb: () => db
+    },
+    commands: {
+      automations: {
+        listRuns: () => [],
+        show: () => {
+          throw new Error('gone')
+        }
+      }
     }
-  },
-  listAutomationRuns: () => [],
-  showAutomation: () => {
-    throw new Error('gone')
   }
 } as unknown as OrcaRuntimeService
 

@@ -250,13 +250,7 @@ export function BotItemCommentCard({
           ) : (
             <BotItemMarkdown
               text={words}
-              // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
-              // lists widen their own start padding.
-              className={
-                rows
-                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9'
-                  : undefined
-              }
+              className={rows ? 'text-muted-foreground [&_*]:text-muted-foreground' : undefined}
             />
           )
         ) : null}

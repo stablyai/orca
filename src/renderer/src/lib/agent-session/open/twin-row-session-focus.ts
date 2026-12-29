@@ -1,18 +1,19 @@
 // When a session is already open in a paired/share twin of the target folder workspace,
 // switch to that row and focus its existing tab rather than opening a duplicate tab id.
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { useAppStore } from '@/store'
 import { rawFolderWorkspaceIdOf } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isChatTabDrawnByThisWindow } from '@/lib/workspace/ownership/chat-tab-window'
 
 type TwinRowFocusOptions = {
   /** Only answer whether a twin has it open. */
   checkOnly?: boolean
+  host?: ExecutionHostId
   /** Accept only a tab this window draws on the question's host, and report the one focused. */
   question?: {
     hostId: ExecutionHostId
@@ -24,7 +25,7 @@ type TwinRowFocusOptions = {
 export function focusOpenSessionInTwinRow(
   targetWorkspaceId: string,
   sessionId: string,
-  { checkOnly, question }: TwinRowFocusOptions = {}
+  { checkOnly, host, question }: TwinRowFocusOptions = {}
 ): boolean {
   const targetScope = parseWorkspaceKey(targetWorkspaceId)
   if (targetScope?.type !== 'folder') {
@@ -37,6 +38,7 @@ export function focusOpenSessionInTwinRow(
       (tab) =>
         tab.contentType === 'agent-session' &&
         tab.entityId === sessionId &&
+        (!host || structuredAgentSessionOwnerForTab(state, tab) === host) &&
         (!question ||
           ((tab.executionHostId || getKnownExecutionHostIdForWorktree(state, tab.worktreeId)) &&
             structuredAgentSessionOwnerForTab(state, tab) === question.hostId &&

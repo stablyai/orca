@@ -31,7 +31,6 @@ import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
-import type { BotItemChatOpenTargetResult } from '../../../../../../shared/rpc-contract/bots-items-params'
 import { openBotChatTab } from '../../chats/bot-session-open'
 import { cancelBotItemQuestionOpen } from './bot-item-question-chat-target'
 
@@ -182,7 +181,7 @@ export function beginItemChatFollow(
       }
     }
     try {
-      const { answerSessionId: session } = await callBotRpc<BotItemChatOpenTargetResult>(
+      const { answerSessionId: session } = await callBotRpc(
         bot,
         'bots.items.chatOpenTarget',
         { item: uid, answerForBot: bot.id },
