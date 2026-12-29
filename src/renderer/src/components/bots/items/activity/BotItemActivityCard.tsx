@@ -77,7 +77,7 @@ type CardProps = {
   heading?: React.ReactNode
   /** Absent on a card for what has not happened yet. */
   at?: number
-  /** Beside the name, e.g. a Needs you tag. */
+  /** Beside the name, e.g. an edit's pencil. */
   tag?: React.ReactNode
   /** A row that needs nothing: an answered ask or an event. */
   quiet?: boolean

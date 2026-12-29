@@ -2,11 +2,12 @@
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
 // Older plain comments clamp to 3 lines behind an Underlined Show more control; the latest bot comment shows whole. Asks always show whole:
-// an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
+// an open ask's context reads muted over the bold question and its reply rows, a Needs you dot on its avatar.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
+import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -44,13 +45,29 @@ import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from '../questions/bot-item-held-answers'
 import type { BotItemQuickReplyActions } from '../questions/use-bot-item-question-steps'
 
-function NeedsYouTag(): React.JSX.Element {
+// An 8px dot 2px outside the corner, with a 1.5px gap cut from the picture so the card shows through.
+const NEEDS_YOU_CUTOUT = {
+  maskImage:
+    'radial-gradient(circle at calc(100% - 2px) calc(100% - 2px), transparent 5.5px, #000 6px)'
+}
+
+function NeedsYouAvatar({ children }: { children: React.ReactNode }): React.JSX.Element {
   const t = useTranslate()
+  const label = t('bots.items.status.needsYou', 'Needs you')
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text">
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-agent-question" />
-      {t('bots.items.status.needsYou', 'Needs you')}
-    </span>
+    <StateIndicatorTooltip label={label}>
+      <span
+        role="img"
+        tabIndex={0}
+        aria-label={label}
+        className="group/needs-you relative shrink-0 outline-none"
+      >
+        <span className="block" style={NEEDS_YOU_CUTOUT}>
+          {children}
+        </span>
+        <span className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-agent-question ring-ring forced-color-adjust-none group-focus-visible/needs-you:ring-2" />
+      </span>
+    </StateIndicatorTooltip>
   )
 }
 
@@ -160,21 +177,20 @@ export function BotItemCommentCard({
   const name = showSender
     ? (otherBotName ?? botItemActorName(event, item, t, bot, viewerAccountId))
     : undefined
+  const avatar =
+    name !== undefined ? (
+      <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />
+    ) : undefined
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
   return (
     <BotItemActivityCard
       ref={article}
-      avatar={
-        showSender && name !== undefined ? (
-          <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />
-        ) : undefined
-      }
+      avatar={avatar && waiting ? <NeedsYouAvatar>{avatar}</NeedsYouAvatar> : avatar}
       name={name}
       at={event.at}
       grows={grows}
-      tag={waiting ? <NeedsYouTag /> : null}
       quiet={done || !showSender}
       {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
       tabIndex={-1}
