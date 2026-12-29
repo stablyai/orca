@@ -10,6 +10,7 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { callerWslFolder } from './caller-cwd-containment'
 import { readEnclosingWorkspaceCatalog } from './enclosing-workspace-catalog'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
@@ -160,6 +161,24 @@ export async function getBrowserWorktreeSelector(
   return getCallerWorkspaceIds().length > 0
     ? selectCallerTerminalWorkspace(catalog, hostId)
     : await selectCallerChatWorkspace(catalog, hostId, client)
+}
+
+/** The caller's WSL folder when no workspace listed here contains it, as after its project moved. */
+export async function unlistedCallerWslFolder(
+  cwd: string,
+  client: RuntimeClient
+): Promise<string | undefined> {
+  const folder = callerWslFolder(cwd)
+  const listed =
+    folder &&
+    (await selectCallerEnclosingWorktree(
+      await readEnclosingWorkspaceCatalog(client, cwd),
+      cwd,
+      getCallerExecutionHostId(),
+      client,
+      'worktree'
+    ))
+  return listed ? undefined : folder
 }
 
 /** The caller's own workspace settles workspaces sharing cwd; a chat asks the host only on such a tie. */
