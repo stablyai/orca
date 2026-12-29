@@ -58,6 +58,7 @@ export type RuntimeBrowserCommandHost = {
   resolveBrowserWorkspace(selector: string): Promise<{
     id: string
     repoId?: string
+    instanceId?: string
     hostId?: ExecutionHostId
   }>
   resolveBrowserNetworkExecutionHost(worktree?: {

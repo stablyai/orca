@@ -39,7 +39,7 @@ import type {
   ProjectMovePauseMessage,
   ProjectMovePauseResponse
 } from '../../../shared/project/move/project-move-pause'
-import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { TerminalSurfaceCloseNotice } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
 import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
@@ -133,7 +133,7 @@ export type UiCommandEventApi = {
   ) => () => void
   onToggleQuickOpen: (callback: () => void) => () => void
   onToggleQuickCommandsMenu: (callback: () => void) => () => void
-  onOpenNewWorkspace: (callback: () => void) => () => void
+  onOpenNewWorkspace: (callback: (startInChat: boolean) => void) => () => void
   onOpenWorkspaceBoard: (callback: () => void) => () => void
   onOpenTasks: (callback: () => void) => () => void
   onToggleAgentDashboard: (callback: () => void) => () => void
@@ -225,6 +225,7 @@ export type UiCommandEventApi = {
       leafId?: string
       splitFromLeafId?: string
       splitDirection?: 'horizontal' | 'vertical'
+      equalizeSplit?: boolean
       splitTelemetrySource?: TerminalPaneSplitSource
     }) => void
   ) => () => void
@@ -244,6 +245,7 @@ export type UiCommandEventApi = {
   onApplyAgentPaneActivity: (callback: (data: AgentPaneActivityRequest) => void) => () => void
   replyAgentPaneActivity: (reply: AgentPaneActivityReply) => void
   onSplitTerminal: (callback: (data: RendererTerminalSplitRequest) => void) => () => void
+  onTerminalSplitEqualized?: (callback: () => void) => () => void
   onRenameTerminal: (
     callback: (data: { tabId: string; title: string | null; recordInteraction?: false }) => void
   ) => () => void
@@ -306,7 +308,7 @@ export type UiCommandEventApi = {
       navigation?: RuntimeNavigationTarget
     }) => void
   ) => () => void
-  onCloseTerminal: (callback: (target: TerminalSurfaceCloseTarget) => void) => () => void
+  onCloseTerminal: (callback: (target: TerminalSurfaceCloseNotice) => void) => () => void
   onTerminalTabCloseRequest: (callback: (request: TerminalTabCloseRequest) => void) => () => void
   respondTerminalTabClose: (response: TerminalTabCloseResponse) => void
   /** Follow main's workspace sleep even when another client requested it. */

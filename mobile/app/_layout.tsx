@@ -329,6 +329,7 @@ export default function RootLayout() {
                     <Stack.Screen name="sign-in" options={{ headerShown: false }} />
                     <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
                     <Stack.Screen name="account" options={{ headerShown: false }} />
+                    <Stack.Screen name="open-computer" options={{ headerShown: false }} />
                     {/* A chat opened from Home is all this holds, so a swipe back from it pops the whole screen. */}
                     <Stack.Screen
                       name="h"
@@ -338,7 +339,7 @@ export default function RootLayout() {
                       name="new-workspace"
                       options={{
                         headerShown: false,
-                        // Draws nothing of its own: the drawer is the page's, over Home.
+                        // Draws nothing of its own: the launcher draws its own backdrop over Home.
                         presentation: 'transparentModal',
                         animation: 'none',
                         contentStyle: { backgroundColor: 'transparent' }

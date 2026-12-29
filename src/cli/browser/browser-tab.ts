@@ -1,4 +1,5 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import type { CommandHandler } from '../dispatch/dispatch'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -16,7 +17,10 @@ import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
 import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
-import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
+import {
+  getBrowserWorktreeSelector,
+  unlistedCallerWslFolder
+} from '../workspace-selection/workspace-selector'
 import { getBrowserCommandTarget, getScopedBrowserWorktreeSelector } from './browser-command-target'
 import {
   applyBrowserTabProps,
@@ -42,7 +46,10 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     printBrowserResult(result, json, (v) => `Opened URL in tab ${v.browserPageId}`)
   },
   'tab list': async ({ flags, client, cwd, json }) => {
-    const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
+    // Unset lists every workspace's tabs.
+    const worktree = await getBrowserWorktreeSelector(flags, cwd, client, {
+      unmatchedWslFolder: 'unset'
+    })
     const result = await client.call('browser.tabList', { worktree })
     printBrowserResult(result, json, (value) =>
       formatTabList(value, {
@@ -95,6 +102,20 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     if (split !== undefined && !isBrowserTabSplitDirection(split)) {
       throw new RuntimeClientError('invalid_argument', '--split must be right, left, down, or up')
     }
+    const onThisDevice = flags.has('on-this-device')
+    if (onThisDevice && (flags.has('headless') || client.isRemote)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--on-this-device opens the tab in the Orca desktop on this computer; leave out --headless, --environment and --pairing-code.'
+      )
+    }
+    // Not by cwd: a Windows shell in a \\wsl.localhost folder is on this computer.
+    if (onThisDevice && getWslCallerDistro('')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        "--on-this-device uses Windows' network, not this WSL distro's. Run the command from a Windows shell."
+      )
+    }
     const rawColor = getPresentStringFlag(flags, 'color')
     const color = rawColor === undefined ? undefined : parseBrowserTabColor(rawColor)
     const pinned = flags.has('pinned') ? true : undefined
@@ -104,7 +125,26 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         '--headless tabs have no workspace tab color or pin state'
       )
     }
-    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
+    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
+      unmatchedWslFolder: onThisDevice ? 'unset' : 'refuse'
+    })
+    // A moved project's workspace is on its WSL host, which only the window lists. As for any folder,
+    // the workspace around it goes before the caller's own, which `worktree` then names.
+    const wslFolder =
+      onThisDevice && [undefined, 'all'].includes(getPresentStringFlag(flags, 'worktree'))
+        ? await unlistedCallerWslFolder(cwd, client)
+        : undefined
+    if (
+      onThisDevice &&
+      worktree === undefined &&
+      !wslFolder &&
+      !isFloatingWorkspaceId(process.env.ORCA_WORKTREE_ID)
+    ) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Orca can't tell which workspace the tab belongs in: ${cwd} is in none, and this is not an Orca terminal. Pass --worktree <selector>.`
+      )
+    }
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
     const callerTabId = process.env.ORCA_TAB_ID
@@ -116,6 +156,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         profileId,
         ...(split ? { split, ...(callerTabId ? { splitFromTabId: callerTabId } : {}) } : {}),
         ...(flags.has('headless') ? { placement: { kind: 'server' } } : {}),
+        ...(onThisDevice ? { placement: { kind: 'thisDevice', wslFolder } } : {}),
         // A CLI has no screen, so a paired caller's default 'caller' audience would show it nowhere.
         ...(flags.has('focus') ? { activate: true, navigation: 'all' } : {})
       },

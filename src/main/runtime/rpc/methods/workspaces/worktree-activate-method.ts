@@ -11,7 +11,7 @@ export const WORKTREE_ACTIVATE_METHOD = defineMethod({
   },
   params: WorktreeActivate,
   handler: async (params, { runtime, clientKind, callerScope, plugin, signal }) =>
-    runtime.activateManagedWorktree(params.worktree, {
+    runtime.parts.workspaces.activateManagedWorktree(params.worktree, {
       reader: callerScope,
       notifyClients: params.notifyClients !== false,
       clientKind,
