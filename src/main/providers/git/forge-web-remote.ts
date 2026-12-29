@@ -2,7 +2,7 @@ import { getAzureDevOpsRepoRefForRemote } from '../../azure-devops/repository-re
 import type { HostedRemote } from '../../git/remotes/hosted-remote-url'
 import type { ForgeRemoteResolvers } from '../../git/remotes/self-hosted-remote'
 import { configuredGiteaApiBaseUrlForHost } from '../../gitea/auth-config'
-import { getGiteaRepoRefForRemote } from '../../gitea/repository-ref'
+import { getGiteaRepoRefForRemote, type GiteaRepoRef } from '../../gitea/repository-ref'
 import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 function hostedAt(provider: HostedRemote['provider'], webUrl: string): HostedRemote {
@@ -12,10 +12,12 @@ function hostedAt(provider: HostedRemote['provider'], webUrl: string): HostedRem
 }
 
 /** Another port or folder on the same host can be another server, such as GitLab. */
-function isBelowServer(webBaseUrl: string, serverUrl: string): boolean {
-  const web = new URL(`${webBaseUrl}/`)
+function isOnServer(gitea: GiteaRepoRef, serverUrl: string): boolean {
+  const web = new URL(`${gitea.webBaseUrl}/`)
   const server = new URL(`${serverUrl}/`)
-  return web.port === server.port && web.pathname.startsWith(server.pathname)
+  return gitea.explicitHttpRemote
+    ? web.port === server.port && web.pathname.startsWith(server.pathname)
+    : web.pathname === '/' || web.pathname === server.pathname
 }
 
 /** The repository a remote names on Azure DevOps or on the Gitea server set in Orca. */
@@ -31,7 +33,7 @@ export const forgeRemotes: ForgeRemoteResolvers = {
       return null
     }
     const serverUrl = serverApiUrl.replace(/\/api\/v1$/i, '')
-    if (gitea.explicitHttpRemote && !isBelowServer(gitea.webBaseUrl, serverUrl)) {
+    if (!isOnServer(gitea, serverUrl)) {
       return null
     }
     // An SSH remote names neither the web scheme and port nor the subfolder; the setting does.
