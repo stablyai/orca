@@ -150,7 +150,10 @@ export function firstWorkRenameDeps(
       // A rename during generation clears the flag, and the user's name wins.
       if (
         saved?.pendingFirstAgentMessageRename === false &&
-        (replaces === undefined || saved.displayName !== replaces)
+        (replaces === undefined ||
+          saved.displayName !== replaces ||
+          // Dismiss keeps the title already shown.
+          saved.branchNameIsUserChosen === true)
       ) {
         return
       }
