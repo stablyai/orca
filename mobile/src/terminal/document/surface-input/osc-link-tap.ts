@@ -1,5 +1,6 @@
 import { viewportToCell } from '../viewport/viewport-cell'
-import type { TerminalDocumentScope } from '../document-scope'
+import type { ReplayScrollbackChange, TerminalDocumentScope } from '../document-scope'
+import { setTerminalScrollback } from '../engine/terminal-host-settings'
 import type {
   LegacyLink,
   TerminalDocumentBuffer,
@@ -98,6 +99,14 @@ export function oscLinkAtViewportPoint(
     }
     for (let tag = attrs?.payload; tag?.legacyLink; tag = tag.next) {
       const link = tag.legacyLink
+      if (tag.offset === -1) {
+        const lead = wideGlyphAtBlank(term, line, cell, hit?.getWidth?.())
+        const leadTag = lead?.extended?.payload
+        if (lead?.getWidth?.() === 2 && leadTag?.legacyLink === link && leadTag.offset === 0) {
+          return terminalOscLinkTarget(link.uri)
+        }
+        continue
+      }
       const start = cell.col - tag.offset
       const end = start + link.width
       if (
@@ -132,7 +141,11 @@ export function terminalOscLinkTarget(uri: unknown): TerminalOscLinkTarget | nul
 }
 
 // On an unopened probe only, stamp each printed code point with its ordinal in the RGB field.
-function traceReplay(probe: TerminalDocumentTerminal, replay: string): number {
+function traceReplay(
+  probe: TerminalDocumentTerminal,
+  replay: string,
+  limits: ReplayScrollbackChange[] = []
+): number {
   const { unicode } = probe
   const base = probe._core?.unicodeService?._providers?.[unicode.activeVersion]
   const input = probe._core?._inputHandler
@@ -159,12 +172,29 @@ function traceReplay(probe: TerminalDocumentTerminal, replay: string): number {
     }
   })
   unicode.activeVersion = 'orca-replay-trace'
-  let parsed = false
-  probe.write(replay, () => {
-    parsed = true
-  })
-  probe._core?._writeBuffer?.flushSyncAttempt?.()
-  return parsed && !synthetic && ordinal <= 0xffffff ? ordinal : 0
+  let start = 0
+  function parseTo(end: number) {
+    if (!Number.isInteger(end) || end < start || end > replay.length) {
+      return false
+    }
+    if (end === start) {
+      return true
+    }
+    let parsed = false
+    probe.write(replay.slice(start, end), () => {
+      parsed = true
+    })
+    probe._core?._writeBuffer?.flushSyncAttempt?.()
+    start = end
+    return parsed
+  }
+  for (const { offset, rows } of limits) {
+    if (!parseTo(offset)) {
+      return 0
+    }
+    setTerminalScrollback(probe, rows)
+  }
+  return parseTo(replay.length) && !synthetic && ordinal <= 0xffffff ? ordinal : 0
 }
 
 function printNumber(cell: TerminalDocumentCell | undefined): number {
@@ -197,9 +227,7 @@ function indexPrintPositions(
 function matchesProjectedCell(
   source: TerminalDocumentCell | undefined,
   target: TerminalDocumentCell | undefined,
-  live: TerminalDocumentCell | undefined,
-  positions: Int32Array,
-  position: number
+  live: TerminalDocumentCell | undefined
 ): boolean {
   if (!source || !target || !live || (source.extended?.urlId && !live.extended?.urlId)) {
     return false
@@ -210,8 +238,22 @@ function matchesProjectedCell(
     chars === target.getChars?.() &&
     chars === live.getChars?.() &&
     width === target.getWidth?.() &&
-    width === live.getWidth?.() &&
-    (!chars || positions[printNumber(source)] === position)
+    width === live.getWidth?.()
+  )
+}
+
+function hasWrapPadding(
+  buffer: TerminalDocumentBuffer,
+  row: number,
+  cols: number,
+  ordinal?: number
+) {
+  // xterm fills the last column with the wide glyph's attributes. Erasing it clears the stamp.
+  const pad = buffer.getLine(row - 1)?.getCell?.(cols - 1)
+  return (
+    pad?.getWidth?.() === 1 &&
+    pad.getChars?.() === '' &&
+    (ordinal === undefined || (pad.isFgRGB?.() && pad.getFgColor?.() === ordinal))
   )
 }
 
@@ -221,7 +263,8 @@ export function matchingLegacyLinks(
   target: TerminalDocumentTerminal,
   term: TerminalDocumentTerminal,
   replay: string,
-  links: TerminalOscLinkRange[]
+  links: TerminalOscLinkRange[],
+  limits: ReplayScrollbackChange[] = []
 ): TerminalOscLinkRange[] {
   if (
     source.unicode.activeVersion !== term.unicode.activeVersion ||
@@ -230,7 +273,7 @@ export function matchingLegacyLinks(
     return []
   }
   const count = traceReplay(source, replay)
-  if (!count || count !== traceReplay(target, replay)) {
+  if (!count || count !== traceReplay(target, replay, limits)) {
     return []
   }
   const before = source.buffer.active
@@ -245,47 +288,80 @@ export function matchingLegacyLinks(
   const originalCell = before.getNullCell?.()
   const liveCell = live.getNullCell?.()
   const matches: TerminalOscLinkRange[] = []
+
+  function appendFragments(from: TerminalDocumentLine, link: TerminalOscLinkRange) {
+    let fragment: TerminalOscLinkRange | undefined
+    for (let x = link.startCol; x < link.endCol; x++) {
+      const a = from.getCell?.(x, originalCell)
+      const id = printNumber(a)
+      const index = (positions[id] ?? 0) - 1
+      if (index < 0) {
+        continue
+      }
+      const row = Math.floor(index / term.cols)
+      const col = index % term.cols
+      const to = after.getLine(row)
+      const line = live.getLine(row)
+      if (
+        !to?.getCell ||
+        !line?.getCell ||
+        !matchesProjectedCell(a, to.getCell(col, resizedCell), line.getCell(col, liveCell))
+      ) {
+        continue
+      }
+      const wide = a?.getWidth?.() === 2
+      let endCol = col + 1
+      if (
+        wide &&
+        x + 1 < link.endCol &&
+        from.getCell?.(x + 1, originalCell)?.getWidth?.() === 0 &&
+        to.getCell(endCol, resizedCell)?.getWidth?.() === 0 &&
+        line.getCell(endCol, liveCell)?.getWidth?.() === 0
+      ) {
+        endCol++
+        x++
+      }
+      // A rewrap or overwrite can split one source label into several surviving runs.
+      if (fragment?.row === row && fragment.endCol === col) {
+        fragment.endCol = endCol
+        continue
+      }
+      if (
+        wide &&
+        col === 0 &&
+        row > 0 &&
+        to.isWrapped &&
+        line.isWrapped &&
+        hasWrapPadding(after, row, term.cols, id) &&
+        hasWrapPadding(live, row, term.cols)
+      ) {
+        matches.push({ row: row - 1, startCol: term.cols - 1, endCol: term.cols, uri: link.uri })
+      }
+      fragment = { row, startCol: col, endCol, uri: link.uri }
+      matches.push(fragment)
+    }
+  }
   for (const link of links) {
     if (link.row < 0 || link.row >= before.length || link.startCol >= link.endCol) {
       continue
     }
     const from = before.getLine(link.row)
-    if (!from?.getCell || link.startCol < 0 || link.endCol > source.cols) {
-      continue
-    }
-    const width = link.endCol - link.startCol
-    let index = -1
-    for (let i = 0; i < width; i++) {
-      const id = printNumber(from.getCell(link.startCol + i, originalCell))
-      if (id) {
-        index = (positions[id] ?? 0) - 1 - i
-        break
-      }
-    }
-    const row = Math.floor(index / term.cols)
-    const startCol = index % term.cols
-    if (index < 0 || startCol + width > term.cols) {
-      continue
-    }
-    const to = after.getLine(row)
-    const line = live.getLine(row)
-    if (!to?.getCell || !line?.getCell) {
-      continue
-    }
-    let i = 0
-    for (; i < width; i++) {
-      const a = from.getCell(link.startCol + i, originalCell)
-      const b = to.getCell(startCol + i, resizedCell)
-      const cell = line.getCell(startCol + i, liveCell)
-      if (!matchesProjectedCell(a, b, cell, positions, index + i + 1)) {
-        break
-      }
-    }
-    if (i === width) {
-      matches.push({ row, startCol, endCol: startCol + width, uri: link.uri })
+    if (from && link.startCol >= 0 && link.endCol <= source.cols) {
+      appendFragments(from, link)
     }
   }
   return matches
+}
+
+function wrappedLink(buffer: TerminalDocumentBuffer, row: number) {
+  if (row + 1 < buffer.length) {
+    const next = buffer.getLine(row + 1)
+    const lead = next?.isWrapped && next.getCell?.(0)
+    if (lead && lead.getWidth?.() === 2) {
+      return lead.extended?.payload?.legacyLink
+    }
+  }
+  return undefined
 }
 
 // Older hosts can send separate ranges without OSC 8. Keep them on the original cells through reflow and recycling.
@@ -327,6 +403,8 @@ export function attachLegacyOscLinks(
       continue
     }
     const end = Math.min(line.length, endCol)
+    const last = end === term.cols ? line.getCell(end - 1, scratch) : undefined
+    const textEnd = last?.getWidth?.() === 1 && last.getChars?.() === '' ? end - 1 : end
     let legacyLink: LegacyLink | undefined
     for (let col = startCol; col < end; col++) {
       const cell = line.getCell(col, scratch)
@@ -339,18 +417,29 @@ export function attachLegacyOscLinks(
       ) {
         continue
       }
-      legacyLink ??= {
-        uri,
-        startCol,
-        label: line.translateToString(false, startCol, end),
-        width: end - startCol
+      let offset = col - startCol
+      if (col === textEnd) {
+        // Keep padding separate: it disappears on widening and loses its link with its glyph.
+        const lead = wrappedLink(buffer, row)
+        if (!lead || lead.uri !== uri) {
+          continue
+        }
+        legacyLink = lead
+        offset = -1
+      } else {
+        legacyLink ??= {
+          uri,
+          startCol,
+          label: line.translateToString(false, startCol, textEnd),
+          width: textEnd - startCol
+        }
       }
       if (!legacyLink.label) {
         break
       }
       // A surviving suffix can match another label after an edit. Keep its original offset.
       cell.extended = attrs.clone()
-      cell.extended.payload = { legacyLink, offset: col - startCol, next: attrs.payload }
+      cell.extended.payload = { legacyLink, offset, next: attrs.payload }
       cell.updateExtended()
       line.setCell(col, cell)
     }

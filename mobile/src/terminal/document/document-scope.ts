@@ -36,6 +36,8 @@ import type { TerminalDocumentThemeMessage } from './engine/terminal-theme'
 
 // Keep cross-module mutable state per document; module-private state stays local to its factory-emitted module.
 
+export type ReplayScrollbackChange = { offset: number; rows: number }
+
 export type TerminalDocumentState = {
   term: TerminalDocumentTerminal | null
   // Pan is measured in viewport pixels.
@@ -85,7 +87,11 @@ export type TerminalDocumentState = {
   writeQueue: TerminalWriteQueueEntry[]
   writeQueueHead: number
   writesDraining: boolean
-  pendingReplayUpdates?: Set<() => void>
+  linkReplay?: {
+    pending: Set<() => void>
+    submitted: number
+    limits: ReplayScrollbackChange[]
+  }
   afterDrainCallbacks: (() => void)[]
   ready: boolean
   smoothScrollOffsetY: number

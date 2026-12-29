@@ -76,7 +76,7 @@ export function resetWriteQueue(scope: TerminalDocumentScope) {
     runtime.offset = 0
     runtime.frameStart = null
   }
-  scope.pendingReplayUpdates = undefined
+  scope.linkReplay = undefined
   scope.writeQueue = []
   scope.writeQueueHead = 0
 }
@@ -140,7 +140,7 @@ export function enqueueReplayUpdate(
   enqueueWriteBoundary(scope, () => {
     pending.delete(apply)
     if (pending.size === 0) {
-      scope.pendingReplayUpdates = undefined
+      scope.linkReplay = undefined
     }
     // Let init report ready first when no later output needs this grid yet.
     if (scope.writeQueueHead === scope.writeQueue.length) {
@@ -303,6 +303,9 @@ export function pumpWrites(scope: TerminalDocumentScope, gen: number): void {
   }
   scope.writesDraining = true
   // xterm parses writes asynchronously; wait for replayed attributes before resizing rows.
+  if (scope.linkReplay) {
+    scope.linkReplay.submitted += next.length
+  }
   scope.term.write(next, function () {
     if (gen !== scope.terminalGeneration) {
       return

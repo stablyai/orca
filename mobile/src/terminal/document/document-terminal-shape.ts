@@ -5,13 +5,19 @@ import type { XtermUnicodeServiceCore } from '../../../../src/shared/terminal/ap
 
 export type TerminalOscLinkService = { getLinkData?: (id: number) => { uri?: string } | undefined }
 
-type BufferMargins = { scrollTop: number; scrollBottom: number; x: number; savedX: number }
+type BufferMargins = {
+  scrollTop: number
+  scrollBottom: number
+  x: number
+  savedX: number
+  tabs: Record<number, boolean | undefined>
+}
 
 type TerminalRowChange = { index: number; amount: number }
 
 export type TerminalDocumentCore = XtermUnicodeServiceCore & {
   _renderService?: { dimensions?: { css: { cell: { height: number; width: number } } } }
-  _writeBuffer?: { flushSyncAttempt?: () => void }
+  _writeBuffer?: { flushSyncAttempt?: () => void; _pendingData?: number }
   buffers?: {
     normal?: BufferMargins
     alt?: BufferMargins
@@ -45,7 +51,12 @@ export type TerminalDocumentCore = XtermUnicodeServiceCore & {
   }
 }
 
-export type LegacyLink = { uri: string; label: string; width: number; startCol: number }
+export type LegacyLink = {
+  uri: string
+  label: string
+  width: number
+  startCol: number
+}
 
 type LegacyLinkCell = {
   legacyLink: LegacyLink

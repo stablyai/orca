@@ -61,7 +61,7 @@ function holdHostFrame(scope: TerminalDocumentScope, msg: TerminalHostMessage) {
 
 // Keep the grid stable while parsing a linked snapshot and any updates queued behind it.
 function afterLinkReplay(scope: TerminalDocumentScope, apply: () => void) {
-  const pending = scope.pendingReplayUpdates
+  const pending = scope.linkReplay?.pending
   if (!scope.ready || !pending) {
     apply()
     return
@@ -141,7 +141,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     setDocumentPredictiveInitReplaying(scope, false)
     resetDocumentPredictiveEcho(scope)
     scope.pendingReplayScrollAnchorRows = null
-    const updates = scope.pendingReplayUpdates
+    const updates = scope.linkReplay?.pending
     scope.terminalGeneration++
     resetWriteQueue(scope)
     resumeTerminalDataReplyAuthority(scope)

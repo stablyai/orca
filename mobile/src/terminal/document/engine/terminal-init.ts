@@ -194,15 +194,19 @@ export function init(
       // Live writes queued before ready can already replace the snapshot's labels.
       const { cols: sourceCols, rows: sourceRows } = nextTerm
       const sourceScrollback = nextTerm.options.scrollback
-      const updates = new Set<() => void>()
-      scope.pendingReplayUpdates = updates
+      const linkReplay: NonNullable<TerminalDocumentScope['linkReplay']> = {
+        pending: new Set(),
+        submitted: 0,
+        limits: []
+      }
+      scope.linkReplay = linkReplay
       enqueueWriteBoundary(scope, () => {
         // Optional xterm internals must never stall ready or live write acknowledgements.
         try {
           const resized =
             nextTerm.cols !== sourceCols ||
             nextTerm.rows !== sourceRows ||
-            nextTerm.options.scrollback !== sourceScrollback
+            linkReplay.limits.length > 0
           // A moved pane's snapshot can have more history than this phone retains.
           const buffer = nextTerm.buffer.active
           const possiblyTrimmed =
@@ -229,8 +233,15 @@ export function init(
             )
             let target: TerminalDocumentTerminal | undefined
             try {
-              target = createProbe(nextTerm.cols, nextTerm.rows, nextTerm.options.scrollback)
-              return matchingLegacyLinks(source, target, nextTerm, replay, nextOscLinks)
+              target = createProbe(nextTerm.cols, nextTerm.rows, sourceScrollback)
+              return matchingLegacyLinks(
+                source,
+                target,
+                nextTerm,
+                replay,
+                nextOscLinks,
+                linkReplay.limits
+              )
             } finally {
               source.dispose()
               target?.dispose()
@@ -242,8 +253,8 @@ export function init(
             resized || possiblyTrimmed ? validate : undefined
           )
         } catch {}
-        if (updates.size === 0) {
-          scope.pendingReplayUpdates = undefined
+        if (linkReplay.pending.size === 0) {
+          scope.linkReplay = undefined
         }
       })
     }

@@ -7,23 +7,12 @@ import type { TerminalDocumentScope } from '../document-scope'
 
 // Rewrap scrollback after PTY width changes; skip alternate screens, whose full repaints can lose SGR under local resize.
 export function reflow(scope: TerminalDocumentScope, cols: number, rows: number) {
-  if (!scope.term) {
+  if (!scope.term || isAlternateBufferActive(scope)) {
     return
   }
   const nextCols = cols || scope.term.cols
   const nextRows = rows || scope.term.rows
   if (nextCols === scope.term.cols && nextRows === scope.term.rows) {
-    return
-  }
-  // An in-flight write can enter or leave the alternate screen before the resize.
-  if (scope.writesDraining) {
-    const generation = scope.terminalGeneration
-    scope.term._core?._writeBuffer?.flushSyncAttempt?.()
-    if (generation !== scope.terminalGeneration) {
-      return
-    }
-  }
-  if (isAlternateBufferActive(scope)) {
     return
   }
   const buffer = scope.term.buffer.active
