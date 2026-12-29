@@ -24428,7 +24428,6 @@
         "paused": "Goal paused",
         "blocked": "Goal blocked",
         "limited": "Goal limited",
-        "attachmentsUnsupported": "Remove attachments before setting a goal.",
         "checks_one": "{{count}} check",
         "checks_other": "{{count}} checks",
         "last-check": "Last goal check"

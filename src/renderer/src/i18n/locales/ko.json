@@ -23193,7 +23193,6 @@
         "paused": "목표 일시 중지됨",
         "blocked": "목표 차단됨",
         "limited": "목표 제한됨",
-        "attachmentsUnsupported": "목표를 설정하기 전에 첨부 파일을 제거하세요.",
         "checks_one": "확인 {{count}}회",
         "checks_other": "확인 {{count}}회",
         "last-check": "마지막 목표 확인",

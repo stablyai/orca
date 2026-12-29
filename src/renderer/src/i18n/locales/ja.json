@@ -23189,7 +23189,6 @@
         "paused": "目標が一時停止中",
         "blocked": "目標がブロック中",
         "limited": "目標が制限に到達",
-        "attachmentsUnsupported": "目標を設定する前に添付ファイルを削除してください。",
         "checks_other": "チェック {{count}} 回",
         "last-check": "前回の目標チェック",
         "set": "目標",

@@ -24123,7 +24123,6 @@
         "paused": "Objectif suspendu",
         "blocked": "Objectif bloqué",
         "limited": "Objectif limité",
-        "attachmentsUnsupported": "Supprimez les pièces jointes avant de définir un objectif.",
         "checks_one": "{{count}} vérification",
         "checks_other": "{{count}} vérifications",
         "checks_many": "{{count}} vérifications",

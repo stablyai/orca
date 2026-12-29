@@ -4779,7 +4779,6 @@
       "clear": "Clear goal",
       "expand": "Show full goal",
       "collapse": "Hide full goal",
-      "attachmentsUnsupported": "Remove attachments before setting a goal.",
       "pause": "Pause",
       "resume": "Resume",
       "checks_one": "{{count}} check",

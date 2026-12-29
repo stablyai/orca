@@ -24413,7 +24413,6 @@
         "paused": "目標已暫停",
         "blocked": "目標受阻",
         "limited": "目標受限",
-        "attachmentsUnsupported": "在設定目標之前刪除附件。",
         "checks_other": "{{count}} 次檢查",
         "last-check": "最近一次目標檢查",
         "checks_one": "{{count}} 次檢查"

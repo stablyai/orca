@@ -23562,7 +23562,6 @@
         "paused": "Objetivo en pausa",
         "blocked": "Objetivo bloqueado",
         "limited": "Objetivo limitado",
-        "attachmentsUnsupported": "Quita los adjuntos antes de establecer un objetivo.",
         "checks_one": "{{count}} comprobación",
         "checks_other": "{{count}} comprobaciones",
         "checks_many": "{{count}} comprobaciones",

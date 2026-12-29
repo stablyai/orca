@@ -25268,7 +25268,6 @@
         "paused": "Цель приостановлена",
         "blocked": "Цель заблокирована",
         "limited": "Достигнут лимит цели",
-        "attachmentsUnsupported": "Уберите вложения перед постановкой цели.",
         "checks_one": "{{count}} проверка",
         "checks_other": "{{count}} проверки",
         "checks_few": "{{count}} проверки",

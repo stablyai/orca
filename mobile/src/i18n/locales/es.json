@@ -1193,7 +1193,6 @@
       "clear": "Borrar objetivo",
       "expand": "Mostrar objetivo completo",
       "collapse": "Ocultar objetivo completo",
-      "attachmentsUnsupported": "Elimina los adjuntos antes de establecer un objetivo.",
       "pause": "Pausar",
       "resume": "Reanudar",
       "checks_many": "{{count}} comprobaciones",

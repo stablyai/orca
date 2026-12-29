@@ -23099,7 +23099,6 @@
         "paused": "目标已暂停",
         "blocked": "目标受阻",
         "limited": "目标受限",
-        "attachmentsUnsupported": "在设定目标之前删除附件",
         "checks_other": "{{count}} 次检查",
         "last-check": "上次目标检查",
         "set": "目标",

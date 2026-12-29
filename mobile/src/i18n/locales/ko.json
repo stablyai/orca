@@ -1558,7 +1558,6 @@
       "clear": "목표 지우기",
       "expand": "전체 목표 표시",
       "collapse": "전체 목표 숨기기",
-      "attachmentsUnsupported": "목표를 설정하기 전에 첨부 파일을 제거하세요.",
       "pause": "일시 중지",
       "resume": "재개",
       "checks_one": "확인 {{count}}회",
