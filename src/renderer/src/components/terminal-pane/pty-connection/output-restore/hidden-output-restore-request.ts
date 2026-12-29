@@ -201,12 +201,6 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
           session.hiddenRestore.oweAgain()
           return
         }
-        if (drainOutcome === 'overflow') {
-          // Cut 1 (rc.7.perf loop): a FOREGROUND queue overflow means the stream outruns fetch+replay; re-fetching starves ACKs, so abandon and heal with one post-flood repaint.
-          session.noteHiddenOutputRestoreFloodBackpressure()
-          session.abandonHiddenOutputRestoreAndDrainPendingForeground(currentPtyId, { quiet: true })
-          return
-        }
         if (restoreIterations >= HIDDEN_OUTPUT_RESTORE_MAX_LOOP_ITERATIONS) {
           // Backstop: re-looping this many times means the stream is winning the race.
           warnTerminalLifecycleAnomaly('hidden output restore hit its iteration cap', {

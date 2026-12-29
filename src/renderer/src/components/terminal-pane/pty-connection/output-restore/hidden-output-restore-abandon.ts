@@ -63,9 +63,10 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
       session.rearmHiddenOutputRestoreInsteadOfWarning(expectedPtyId, 'abandon-deadline', {
         snapshotPending: opts.snapshotPending === true
       })
-    const hadPendingOverflow = session.hiddenRestoreQueue.takeOverflow()
-    const pendingChunks = session.hiddenRestoreQueue.takeAll()
     const { replayingSnapshot } = session.hiddenRestore
+    const lostOutput = session.hiddenRestoreQueue.lostOutputAfter(replayingSnapshot?.seq)
+    session.hiddenRestoreQueue.forgetLostOutput()
+    const pendingChunks = session.hiddenRestoreQueue.takeAll()
     session.hiddenRestore.abandon()
     session.hiddenRestoreBudget.resetDeferredRetries()
     if (
@@ -88,7 +89,7 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
     else if (!rearmedRestore && !opts.preserveReplayState) {
       session.writeAbandonedRestoreGap()
     }
-    if (hadPendingOverflow) {
+    if (lostOutput) {
       return
     }
     const replayedSeq = replayingSnapshot?.seq ?? null

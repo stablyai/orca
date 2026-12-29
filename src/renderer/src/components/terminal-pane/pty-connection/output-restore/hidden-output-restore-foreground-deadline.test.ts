@@ -229,6 +229,47 @@ it('keeps an image the host pushed while an older repaint was on its way', async
   expect(writes).toEqual(['image at 300', ' live'])
 })
 
+// A flood outran the restore: more was queued than the pane may hold.
+it.each([
+  ['shows the oldest of it', [550_000], '5678'],
+  ['ends before what was dropped', [100_000, 650_000], '678'],
+  ['was refused, but the host pushed one', [], '78']
+])('loses no queued output when the image %s', async (_name, images, tail) => {
+  const { getMainBufferSnapshot } = createSnapshotRequests()
+  const requests: ((snapshot: unknown) => void)[] = []
+  getMainBufferSnapshot.mockImplementation(() => new Promise((resolve) => requests.push(resolve)))
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  const deliver = (block: number): void =>
+    session.dataCallback(String(block).repeat(100_000), {
+      seq: (block + 1) * 100_000,
+      rawLength: 100_000
+    })
+  session.markHiddenOutputRestoreNeeded()
+  for (let block = 0; block < 7; block += 1) {
+    deliver(block)
+  }
+  if (images.length === 0) {
+    session.replayDataCallback('image', { snapshotSeq: 700_000 })
+    await vi.advanceTimersByTimeAsync(10)
+    deliver(7)
+    session.abandonHiddenOutputRestoreAndDrainPendingForeground('remote:host@@terminal', {
+      quiet: true
+    })
+  }
+  for (const [request, seq] of images.entries()) {
+    requests[request]({ data: 'image', cols: 80, rows: 24, seq })
+    await vi.advanceTimersByTimeAsync(10)
+    if (request === 0) {
+      deliver(7)
+    }
+  }
+  deliver(8)
+  await vi.advanceTimersByTimeAsync(10)
+  const shown = writes.slice(writes.lastIndexOf('image') + 1).join('')
+  expect(shown.replace(/(.)\1*/g, '$1')).toBe(tail)
+  expect(shown).toHaveLength(900_000 - (images.at(-1) ?? 700_000))
+})
+
 it('still writes held output when a blank image wipes the one that showed it', async () => {
   const { session, writes } = createRemotePane(async () => null)
   session.replayDataCallback('image at 100', { snapshotSeq: 100 })
