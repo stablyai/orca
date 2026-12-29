@@ -17,7 +17,7 @@ it('does not sleep a program started while the shell folders were read', async (
       listPanes: () => [{ paneKey: PANE, sessionId: 's1', wslDistro: 'Ubuntu' }],
       shellCwds: async () => {
         foreground = 'process-running'
-        return new Map([[PANE, '/home/alice/app']])
+        return new Map([['s1', '/home/alice/app']])
       },
       quiesce: {
         sleepWorkspaces,

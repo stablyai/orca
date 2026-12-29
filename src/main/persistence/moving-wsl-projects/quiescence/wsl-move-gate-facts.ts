@@ -11,6 +11,7 @@ import {
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '#shared/automations/history/automation-run'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import {
@@ -97,7 +98,7 @@ export async function collectWslMoveGateInputs(
 ): Promise<WslMoveGateInputs> {
   const terminals = withPaneKeys(sources, sources.listTerminals(scope.workspaceIds))
   // After the list: a terminal that ends in between is then in neither.
-  const live = await sources.liveSessions(scope).catch(() => null)
+  const live = await withTimeout(sources.liveSessions(scope), PROBE_TIMEOUT_MS, null)
   const probes = await probePtyRunningWorkWithInspection(
     terminals.map((terminal) => terminal.ptyId),
     { timeoutMs: PROBE_TIMEOUT_MS },

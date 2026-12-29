@@ -17,6 +17,7 @@ import {
   getDaemonProvider,
   isDeferredDaemonInitPending,
   listInProcessFallbackTerminals,
+  listInProcessTerminals,
   listLiveDaemonSessions
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { findUnlistedLiveDaemon } from '../../daemon/providers/lifecycle/unlisted-live-daemon'
@@ -62,13 +63,17 @@ async function initializeDeferredDaemon(): Promise<void> {
   }
 }
 
-/** Running sessions minted for the workspaces or shown in their tabs; null unless every daemon answered. */
+/**
+ * Running sessions minted for the workspaces or shown in their tabs; null when a daemon did not answer.
+ * Without a daemon a pause alone goes by Orca's own terminals; a move's exit proof would refuse anyway.
+ */
 export async function listWslMoveLiveSessions(
   session: WorkspaceSessionState,
-  { workspaceIds, workspaceKeys }: WslMoveTerminalScope
+  { workspaceIds, workspaceKeys }: WslMoveTerminalScope,
+  use: 'move' | 'pause-only'
 ): Promise<string[] | null> {
-  await initializeDeferredDaemon()
-  const daemon = await listLiveDaemonSessions()
+  await initializeDeferredDaemon().catch(() => {})
+  const daemon = getDaemonProvider() || use === 'move' ? await listLiveDaemonSessions() : []
   if (daemon === null) {
     return null
   }
@@ -80,7 +85,7 @@ export async function listWslMoveLiveSessions(
   )
   const sessions = [
     ...daemon.flatMap(({ sessionId, isAlive }) => (isAlive ? { id: sessionId } : [])),
-    ...(await listInProcessFallbackTerminals())
+    ...(await listInProcessTerminals())
   ]
   return sessions.flatMap((each: { id: string; worktreeId?: string }) => {
     const owner =

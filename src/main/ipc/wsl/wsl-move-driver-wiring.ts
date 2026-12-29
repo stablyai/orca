@@ -163,7 +163,7 @@ export function createWslMoveDriverDeps(
   ensureWslMoveStartupRegisteredInMain(userDataPath, store)
   const facts: WslMoveGateFactSources = {
     listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
-    liveSessions: (scope) => listWslMoveLiveSessions(store.getWorkspaceSession(), scope),
+    liveSessions: (scope) => listWslMoveLiveSessions(store.getWorkspaceSession(), scope, use),
     paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? wslMoveTerminals.paneKeyForPty(ptyId),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)

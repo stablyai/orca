@@ -48,7 +48,7 @@ export async function pauseWslMoveScope(
     })
   }
   const withCwds = panes.map((pane) => {
-    const shellCwd = cwds.get(pane.paneKey)
+    const shellCwd = cwds.get(pane.sessionId)
     return shellCwd ? { ...pane, shellCwd } : pane
   })
   try {

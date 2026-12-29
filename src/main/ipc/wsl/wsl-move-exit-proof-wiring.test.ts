@@ -8,12 +8,14 @@ import type { Store } from '../../persistence/loading-store/store'
 const app = vi.hoisted(() => {
   const state: {
     daemon: object[] | null
+    hasDaemon: boolean
     inProcess: object[]
     other: string | null
     historyDir: string
   } = {
     other: null,
     daemon: [],
+    hasDaemon: true,
     inProcess: [],
     historyDir: ''
   }
@@ -23,9 +25,14 @@ vi.mock('../../daemon/launch/daemon-launch-paths', () => ({
   getDaemonHistoryDirPath: () => app.historyDir
 }))
 vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', () => ({
-  getDaemonProvider: () => ({}),
+  getDaemonProvider: () => (app.hasDaemon ? {} : null),
+  isDeferredDaemonInitPending: () => !app.hasDaemon,
+  ensureDaemonPtyProviderInitialized: async () => {
+    throw new Error('the daemon did not start')
+  },
   listLiveDaemonSessions: async () => app.daemon,
-  listInProcessFallbackTerminals: async () => app.inProcess
+  listInProcessFallbackTerminals: async () => app.inProcess,
+  listInProcessTerminals: async () => app.inProcess
 }))
 vi.mock('../../daemon/providers/lifecycle/unlisted-live-daemon', () => ({
   findUnlistedLiveDaemon: async () => app.other
@@ -41,6 +48,7 @@ const OTHER_PROJECT = 'repo-2::C:\\code\\other'
 beforeEach(() => {
   Object.assign(app, {
     daemon: [],
+    hasDaemon: true,
     inProcess: [],
     other: null,
     historyDir: mkdtempSync(join(tmpdir(), 'wsl-move-exit-proof-'))
@@ -227,11 +235,15 @@ it('lists the running terminals a pause of the workspace could end', async () =>
     { sessionId: `${OTHER_PROJECT}@@other`, isAlive: true }
   ]
   app.inProcess = [{ id: '7', cwd: '', worktreeId: moved }]
-  await expect(listWslMoveLiveSessions(session, scope)).resolves.toEqual([
+  await expect(listWslMoveLiveSessions(session, scope, 'pause-only')).resolves.toEqual([
     `${alias}@@own`,
     `${OTHER_PROJECT}@@shown`,
     '7'
   ])
   app.daemon = null
-  await expect(listWslMoveLiveSessions(session, scope)).resolves.toBeNull()
+  await expect(listWslMoveLiveSessions(session, scope, 'pause-only')).resolves.toBeNull()
+
+  app.hasDaemon = false
+  await expect(listWslMoveLiveSessions(session, scope, 'pause-only')).resolves.toEqual(['7'])
+  await expect(listWslMoveLiveSessions(session, scope, 'move')).resolves.toBeNull()
 })
