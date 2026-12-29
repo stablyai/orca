@@ -139,7 +139,7 @@ if ($env:ORCA_OMP_STATUS_EXTENSION -or -not (Test-Path Function:omp)) {
             }
             $a = @($j) + $a
         }
-        if ($e) { $a = @(__OrcaEscapeNativeArgs $e $a); if ($MyInvocation.ExpectingInput) { $input | & $e @a } else { & $e @a } } else {
+        if ($e) { $a = @(__OrcaEscapeNativeArgs $e $a); if ($MyInvocation.ExpectingInput) { $input | & $e @a } else { & $e @a }; $global:__ox = $LASTEXITCODE } else {
             $global:LASTEXITCODE = 127
             Write-Error "omp not found, or its batch file cuts multi-line prompts"
         }

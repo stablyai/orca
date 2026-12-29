@@ -118,19 +118,19 @@ set -e __orca_codex_type`
 export function getPowerShellCodexShellLaunchPreflight(): string {
   return `if (Get-Command codex -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript) {
     function Global:codex {
-        $exe = Get-Command codex -CommandType Application,ExternalScript -ea 0 | Select-Object -First 1 -ExpandProperty Source
-        if (-not $exe) {
+        $e = Get-Command codex -Type Application,ExternalScript -ea 0 | Select-Object -First 1 -Expand Source
+        if (-not $e) {
             Write-Error "codex executable not found"
             $global:LASTEXITCODE = 127
             return
         }
-        $flags = @()
+        $f = @()
         # Why: execution policy can block npm's codex.ps1 shim, so run the Node entry point it wraps.
-        $dir = Split-Path $exe
-        $js = "$dir/node_modules/@openai/codex/bin/codex.js"
-        if ($exe -like '*.ps1' -and (Test-Path -LiteralPath $js)) {
-            $exe = if (Test-Path -LiteralPath "$dir/node.exe") { "$dir/node.exe" } else { 'node.exe' }
-            $flags = @($js)
+        $d = Split-Path $e
+        $js = "$d/node_modules/@openai/codex/bin/codex.js"
+        if ($e -like '*.ps1' -and (Test-Path -LiteralPath $js)) {
+            $e = if (Test-Path -LiteralPath "$d/node.exe") { "$d/node.exe" } else { 'node.exe' }
+            $f = @($js)
         }
         # Why try/catch: under the user's $ErrorActionPreference = 'Stop', a failing prep or probe must not abort the launch.
         if ($env:ORCA_CODEX_LAUNCH_PREFLIGHT) {
@@ -139,38 +139,38 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
             } catch {
             }
         }
-        $isolate = $env:ORCA_CODEX_ISOLATE -ne '0' -and -not (@($args) -cmatch '${CODEX_SHARED_SERVER_ARG_PATTERN}')
-        if ($isolate -and @($args) -cnotcontains '--no-daemon') {
+        $iso = $env:ORCA_CODEX_ISOLATE -ne '0' -and -not (@($args) -cmatch '${CODEX_SHARED_SERVER_ARG_PATTERN}')
+        if ($iso -and @($args) -cnotcontains '--no-daemon') {
             try {
-                if ((& $exe @flags --help 2>$null) -match '--no-daemon') {
-                    $flags += '--no-daemon'
+                if ((& $e @f --help 2>$null) -match '--no-daemon') {
+                    $f += '--no-daemon'
                 }
             } catch {
             }
         }
-        $remoteClip = $env:${REMOTE_VIEWER_CLIPBOARD_ENV} -eq '1' -and -not (Test-Path Env:SSH_CONNECTION) -and -not (Test-Path Env:SSH_TTY)
-        $identity = @()
-        if ($isolate) {
-            foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and -not $v.Contains("'")) { $identity += '-c', "${identitySetArg('$k', '$v')}" } }
-            if ($remoteClip -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $identity += '-c', "${CLEAR_SSH_MARKER_ARG}" }
-            if ($env:ORCA_CODEX_HOME) { $identity += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
+        $rc = $env:${REMOTE_VIEWER_CLIPBOARD_ENV} -eq '1' -and -not (Test-Path Env:SSH_CONNECTION) -and -not (Test-Path Env:SSH_TTY)
+        $id = @()
+        if ($iso) {
+            foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and -not $v.Contains("'")) { $id += '-c', "${identitySetArg('$k', '$v')}" } }
+            if ($rc -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $id += '-c', "${CLEAR_SSH_MARKER_ARG}" }
+            if ($env:ORCA_CODEX_HOME) { $id += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
         }
-        $argv = @(__OrcaEscapeNativeArgs $exe (@($identity) + @($args)))
-        if ($remoteClip) { $env:SSH_CONNECTION = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' }
-        $kitty = $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and -not (Test-Path Env:KITTY_WINDOW_ID)
-        if ($kitty) { $env:KITTY_WINDOW_ID = '${CODEX_KITTY_WINDOW_ID}' }
+        $a = @(__OrcaEscapeNativeArgs $e (@($id) + @($args)))
+        if ($rc) { $env:SSH_CONNECTION = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' }
+        $kw = $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and -not (Test-Path Env:KITTY_WINDOW_ID)
+        if ($kw) { $env:KITTY_WINDOW_ID = '${CODEX_KITTY_WINDOW_ID}' }
         # Why: a native command inside a function never sees the function's pipeline input on its own.
         try {
             if ($MyInvocation.ExpectingInput) {
-                $input | & $exe @flags @argv
+                $input | & $e @f @a
             } else {
-                & $exe @flags @argv
+                & $e @f @a
             }
         } finally {
-            if ($remoteClip) { Remove-Item Env:SSH_CONNECTION }
-            if ($kitty) { Remove-Item Env:KITTY_WINDOW_ID }
+            if ($rc) { Remove-Item Env:SSH_CONNECTION }
+            if ($kw) { Remove-Item Env:KITTY_WINDOW_ID }
         }
-        $global:LASTEXITCODE = $LASTEXITCODE
+        $global:__ox = $global:LASTEXITCODE = $LASTEXITCODE
     }
 }`
 }

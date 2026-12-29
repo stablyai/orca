@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { runPowerShellAgentCommands } from '../../../../providers/shell-launch/windows/powershell-agent-exit.test-fixture'
 import { AgentHookServer } from '../../agent-hook-server'
 import { refusesPaneResume } from '../../panes/pane-agent-identity'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
@@ -111,6 +112,18 @@ describe('an agent a signal ends', () => {
     expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
     expect(exits).toContain(PANE)
   }
+
+  it.runIf(process.platform === 'win32')(
+    'keeps the resume when a wrapped PowerShell agent crashes',
+    async () => {
+      const output = runPowerShellAgentCommands('codex 1')
+      probe.mockResolvedValue('exited')
+      runtime.parts.ingestion.onPtyData('pty-1', output, 1)
+      await settle()
+      expectEnded()
+      expect(server.paneAgentIdentity(PANE)?.resumeKept).toBe(true)
+    }
+  )
 
   it('ends its presence and keeps the pane’s resume (SIGTERM, 143, a title, the probe)', async () => {
     await post({ hook_event_name: 'SessionEnd', reason: 'other' })
