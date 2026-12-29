@@ -1,4 +1,5 @@
 import {
+  BOT_SENTENCE_PUNCTUATION,
   isBalancedInlineMarker,
   trailingInlineMarkerCut,
   wrappedMarkerEnd
@@ -213,7 +214,7 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
     if (close > keep) {
       const markerEnd = findMarkdownLineEnd(message, close)
       const tail = message.slice(close, markerEnd).trimEnd()
-      const punctuation = /^[.!?]+/.exec(tail)?.[0]
+      const punctuation = BOT_SENTENCE_PUNCTUATION.exec(tail)?.[0]
       if (punctuation) {
         const token = tail.slice(punctuation.length).trimStart()
         const growing = streamLastLine && markerEnd >= limit

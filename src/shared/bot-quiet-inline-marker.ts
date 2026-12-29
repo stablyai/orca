@@ -19,7 +19,7 @@ const GLUED_PREFIX_OPENERS: Readonly<Record<string, string>> = {
   '[': ']'
 }
 
-const isSentencePunct = (ch: string | undefined): boolean => ch === '.' || ch === '!' || ch === '?'
+export const BOT_SENTENCE_PUNCTUATION = /^[.!?\u3002\uFF01\uFF1F]+/u
 const isDressingCode = (code: number): boolean => code === 96 || code === 42 || code === 95
 const isTrailingMarkerCode = (code: number): boolean =>
   isDressingCode(code) || code === 46 || code === 33
@@ -305,7 +305,7 @@ function hasLocalMarkerBoundary(line: string, lastNeedle: number, maxAfterNeedle
   }
   for (let i = lastNeedle - 1, floor = local > 0 ? local - 1 : 0; i >= floor; i -= 1) {
     const code = line.charCodeAt(i)
-    if (code === 32 || code === 9 || code === 46 || code === 33 || code === 63) {
+    if (code === 32 || code === 9 || BOT_SENTENCE_PUNCTUATION.test(line[i]!)) {
       return true
     }
   }
@@ -345,7 +345,7 @@ export function trailingInlineMarkerCut(
     while (wsStart >= 0 && (line[wsStart] === ' ' || line[wsStart] === '\t')) {
       wsStart -= 1
     }
-    if (wsStart >= 0 && isSentencePunct(line[wsStart])) {
+    if (wsStart >= 0 && BOT_SENTENCE_PUNCTUATION.test(line[wsStart]!)) {
       const spacedToken = line.slice(tokenStart)
       const lead = MARKER_DRESSING.exec(spacedToken)![0].length
       if (
@@ -371,7 +371,7 @@ export function trailingInlineMarkerCut(
     return -1
   }
   for (let punctIndex = scan; punctIndex >= minPunct; punctIndex -= 1) {
-    if (!isSentencePunct(line[punctIndex])) {
+    if (!BOT_SENTENCE_PUNCTUATION.test(line[punctIndex]!)) {
       continue
     }
     const token = line.slice(punctIndex + 1)

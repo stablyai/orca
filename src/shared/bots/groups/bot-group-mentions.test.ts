@@ -25,6 +25,11 @@ const group: Pick<BotGroup, 'members' | 'replyMode'> = {
 
 it.each([
   ['https://x.org/@Alice', false],
+  ['https://x.org/search?q=ping+@Alice', false],
+  [String.raw`@Bob check {"message":"Say \"@everyone hello\" now"}`, false],
+  [String.raw`{"message":"Say \"@Alice hello\""} @Alice check`, true],
+  ['https://x.org/?reviewers=@Bob,@everyone', false],
+  ['https://x.org/?q=+@everyone then @Alice', true],
   ['www.example.org?to=@everyone', false],
   ['example.org#@everyone', false],
   ['[profile](https://example.org/@Alice) and @Alice', true],
