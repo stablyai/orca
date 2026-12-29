@@ -14,7 +14,8 @@ import { translate } from '@/i18n/i18n'
 export const TABLE_CELL_CHECKBOX_NODE = 'tableCellCheckbox'
 
 const CELL_CHECKBOX_PREFIX = /^\[([ xX])\](?=[ \t]|$)/
-const CELL_CHECKBOX_INPUT_RULE = /^\[([ xX]?)\] $/
+const CELL_CHECKBOX_INPUT_RULE = /^\[([ \u00a0xX]?)\][ \u00a0]$/
+const HTML_LINE_BREAK = /^<br\s*\/?>$/i
 const CELL_CHECKBOX_NORMALIZE_KEY = new PluginKey('richMarkdownCellCheckboxNormalize')
 
 function isCheckedMarkerChar(char: string | undefined): boolean {
@@ -40,6 +41,24 @@ function markerForChecked(checked: unknown): '[x]' | '[ ]' {
   return checked ? '[x]' : '[ ]'
 }
 
+function isCellHardBreakToken(token: MarkdownToken | undefined): boolean {
+  return (
+    token?.type === 'br' ||
+    (token?.type === 'rawMarkdownHtmlInline' &&
+      typeof token.text === 'string' &&
+      HTML_LINE_BREAK.test(token.text.trim()))
+  )
+}
+
+function isHardBreakContentNode(node: JSONContent | undefined): boolean {
+  return (
+    node?.type === 'hardBreak' ||
+    (node?.type === 'rawMarkdownHtmlInline' &&
+      typeof node.attrs?.value === 'string' &&
+      HTML_LINE_BREAK.test(node.attrs.value.trim()))
+  )
+}
+
 export function parseTableCellInline(
   tokens: MarkdownToken[] | undefined,
   helpers: MarkdownParseHelpers
@@ -63,13 +82,18 @@ export function parseTableCellInline(
   }
   const rawRest = first.raw.slice(rawMatch[0].length)
   const textRest = first.text.slice(textMatch[0].length)
-  // When the marker ends the text token, require end of cell so `[ ]`code`` stays plain text.
+  // When the marker ends the text token, require end of cell or a line break so `[ ]`code`` stays plain text.
   if (rawRest.length === 0 || textRest.length === 0) {
-    if (rawRest.length !== 0 || textRest.length !== 0 || rest.length > 0) {
+    if (
+      rawRest.length !== 0 ||
+      textRest.length !== 0 ||
+      (rest.length > 0 && !isCellHardBreakToken(rest[0]))
+    ) {
       return helpers.parseInline(tokens)
     }
     return [
-      helpers.createNode(TABLE_CELL_CHECKBOX_NODE, { checked: isCheckedMarkerChar(rawMatch[1]) })
+      helpers.createNode(TABLE_CELL_CHECKBOX_NODE, { checked: isCheckedMarkerChar(rawMatch[1]) }),
+      ...(rest.length > 0 ? helpers.parseInline(rest) : [])
     ]
   }
   const remainingTokens: MarkdownToken[] = [{ ...first, raw: rawRest, text: textRest }, ...rest]
@@ -87,6 +111,7 @@ export function ensureSpaceAfterLeadingCellCheckbox(
   if (
     firstParagraph?.type === 'paragraph' &&
     firstParagraph.content?.[0]?.type === TABLE_CELL_CHECKBOX_NODE &&
+    !isHardBreakContentNode(firstParagraph.content[1]) &&
     /^\[[ xX]\](?![ \t]|$)/.test(markdown)
   ) {
     return `${markdown.slice(0, 3)} ${markdown.slice(3)}`
@@ -390,23 +415,27 @@ export const RichMarkdownCellCheckbox = Node.create({
           if (ranges.length === 0) {
             return null
           }
-          const invalidPositions = new Map<number, '[x]' | '[ ]'>()
+          const invalidNodes = new Map<number, ProseMirrorNode>()
           for (const [scanFrom, scanTo] of ranges) {
             newState.doc.nodesBetween(scanFrom, scanTo, (node, pos) => {
               if (node.type === checkboxType && !isValidCellCheckboxPosition(newState.doc, pos)) {
-                invalidPositions.set(pos, markerForChecked(node.attrs.checked))
+                invalidNodes.set(pos, node)
                 return false
               }
               return node.type.name !== 'codeBlock'
             })
           }
-          if (invalidPositions.size === 0) {
+          if (invalidNodes.size === 0) {
             return null
           }
           const tr = newState.tr
-          const sorted = [...invalidPositions.entries()].sort((a, b) => b[0] - a[0])
-          for (const [pos, marker] of sorted) {
-            tr.replaceWith(pos, pos + 1, newState.schema.text(marker))
+          const sorted = [...invalidNodes.entries()].sort((a, b) => b[0] - a[0])
+          for (const [pos, node] of sorted) {
+            tr.replaceWith(
+              pos,
+              pos + 1,
+              newState.schema.text(markerForChecked(node.attrs.checked), node.marks)
+            )
           }
           return tr
         }

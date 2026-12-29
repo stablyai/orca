@@ -551,4 +551,100 @@ describe('rich markdown table source style', () => {
       editor.destroy()
     }
   })
+
+  it('matches Chromium NBSP trailing spaces in empty table cells without inserting taskList', () => {
+    const editor = createRealEditor(
+      '| A | B | C | D | E |\n| --- | --- | --- | --- | --- |\n|  |  |  |  |  |\n',
+      true
+    )
+    try {
+      const inputs = ['[ ]\u00a0', '[\u00a0]\u00a0', '[x]\u00a0', '[]\u00a0', '[X]\u00a0']
+      for (let index = 0; index < inputs.length; index += 1) {
+        const cellStarts: number[] = []
+        editor.state.doc.descendants((node, pos) => {
+          if (node.type.name === 'tableCell') {
+            cellStarts.push(pos + 2)
+          }
+        })
+        editor.commands.setTextSelection(cellStarts[index]!)
+        typeIntoEditor(editor, inputs[index]!)
+      }
+
+      let taskListCount = 0
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === 'taskList') {
+          taskListCount += 1
+        }
+      })
+      expect(taskListCount).toBe(0)
+      expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([
+        false,
+        false,
+        true,
+        false,
+        true
+      ])
+      expect(editor.state.doc.textContent).not.toContain('\u00a0')
+      expect(editor.getMarkdown()).toContain('| [ ] | [ ] | [x] | [ ] | [x] |')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('preserves marks on misplaced checkboxes and round-trips checkboxes before <br> hard breaks', () => {
+    const markEditor = createRealEditor('| Task |\n| --- |\n| [x] Ship |\n', true)
+    try {
+      const checkboxPos = collectCellCheckboxes(markEditor)[0]!.pos
+      markEditor.commands.setTextSelection({ from: checkboxPos, to: checkboxPos + 6 })
+      markEditor.commands.setBold()
+      markEditor.commands.insertContentAt(checkboxPos, 'pre ')
+      expect(collectCellCheckboxes(markEditor)).toHaveLength(0)
+
+      let markerHasBold = false
+      markEditor.state.doc.descendants((node) => {
+        if (
+          node.isText &&
+          node.text?.includes('[x]') &&
+          node.marks.some((m) => m.type.name === 'bold')
+        ) {
+          markerHasBold = true
+        }
+      })
+      expect(markerHasBold).toBe(true)
+    } finally {
+      markEditor.destroy()
+    }
+
+    const breakSource = '| Task |\n| --- |\n| [x]<br>Ship |\n| [ ]<br/>Next |\n'
+    const breakEditor = createRealEditor(breakSource, true)
+    try {
+      expect(collectCellCheckboxes(breakEditor).map((entry) => entry.checked)).toEqual([
+        true,
+        false
+      ])
+      expect(breakEditor.getMarkdown()).toContain('| [x]<br>Ship  |')
+      expect(breakEditor.getMarkdown()).toContain('| [ ]<br/>Next |')
+
+      // Native ProseMirror hardBreak right after a checkbox also serializes and reopens cleanly.
+      const nativeEditor = createRealEditor('| Task |\n| --- |\n| [x] Ship |\n', true)
+      try {
+        const cbPos = collectCellCheckboxes(nativeEditor)[0]!.pos
+        nativeEditor.commands.setTextSelection({ from: cbPos + 1, to: cbPos + 2 })
+        nativeEditor.commands.setHardBreak()
+        const saved = nativeEditor.getMarkdown()
+        expect(saved).toContain('| [x]<br>Ship |')
+        const reopened = createRealEditor(saved)
+        try {
+          expect(collectCellCheckboxes(reopened).map((entry) => entry.checked)).toEqual([true])
+          expect(reopened.getMarkdown()).toContain('| [x]<br>Ship |')
+        } finally {
+          reopened.destroy()
+        }
+      } finally {
+        nativeEditor.destroy()
+      }
+    } finally {
+      breakEditor.destroy()
+    }
+  })
 })
